@@ -1,0 +1,35 @@
+# Journal of Phase 0: the recon
+
+Draft: the build of Rattle is still running. What was tried, what got stuck, how it was solved and how long it took. An AI assistant does the work, so the times are its own, except the ones of the mini PC.
+
+## Building Rattle
+
+2026-12-23. Rattle has no release, no tag and no ready binary: its packages are all `v0.0.0`, and there is one commit. So the first step is to build the compiler from source, which its README puts at 4 to 6 hours on 12 cores with 32 GiB of memory.
+
+Two machines build the same commit, `3237c1496bb7566637d2bacf51c67d8c984d4e56`:
+
+| | Cloud container | Maintainer's mini PC |
+|---|---|---|
+| Processor | 4 cores | Ryzen 5 7430U, 6 cores and 12 threads |
+| Memory | 15 GiB, and 16 GiB of swap | 61 GiB |
+| Free disk | 36 GB | more than 300 GB |
+| Jobs at once | 2, and 3 from 18:18 UTC on | 10 |
+| Stage 0, the build of AnTT with Cargo | 18m 11s | 13m 08s |
+| Stage 1, syntax and names | about 52 minutes | to be measured |
+| Stage 1, 2,679 batches of MIR | to be measured | to be measured |
+| Stages 2 to 5 | to be measured | to be measured |
+| Most memory in use, one reading each 30 seconds | 6.8 GiB so far, in stage 0 | not measured |
+
+The container is temporary and only serves the recon. The mini PC keeps the compiler for Phases 2 to 5.
+
+## What got stuck, and how it was solved
+
+- **Less memory than the README asks for.** The container has half of it. The build was started again with 2 jobs, 16 GiB of swap and no other containers beside it. So far it never used the swap.
+- **Blocked sites.** The network of the container refuses `releases.bazel.build` and `bcr.bazel.build`. Bazelisk accepts the official copies on GitHub instead. The feed of the USGS and the site of LanguageTool had to be allowed by the maintainer.
+- **Silence is normal.** The log may say nothing for an hour. Counting the finished files of the current step shows whether it moves.
+
+## To write when the build ends
+
+- The times that are missing, the size on disk and the SHA-256 of the compiler on each machine.
+- The examples of Rattle: which ones ran, and how long the first proof took.
+- The TCP example: whether it was proved, and what it cost.
