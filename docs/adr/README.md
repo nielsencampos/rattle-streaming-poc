@@ -15,3 +15,6 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 7 | [Chosen MCP tools, and no free SQL](0007-chosen-mcp-tools-and-no-free-sql.md) |
 | 8 | [The proofs run outside GitHub](0008-proofs-run-outside-github.md) |
 | 10 | [Alembic, with plain SQL](0010-alembic-with-plain-sql.md) |
+| 11 | [confluent-kafka for the producer](0011-confluent-kafka-for-the-producer.md) |
+| 12 | [A binary message of our own](0012-a-binary-message-of-our-own.md) |
+| 13 | [Two feeds: the day and the week](0013-two-feeds-the-day-and-the-week.md) |

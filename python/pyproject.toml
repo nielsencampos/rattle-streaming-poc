@@ -5,8 +5,14 @@ description = "The Python side of rattle-streaming-poc: the earthquake producer,
 requires-python = "==3.13.*"
 dependencies = [
     "alembic==1.20.1",
+    "confluent-kafka==2.16.2",
     "psycopg[binary]==3.3.11",
+    "pydantic==2.14.4",
 ]
+
+[project.scripts]
+produce = "tremor_producer.main:main"
+show-messages = "tremor_producer.show:main"
 
 [dependency-groups]
 dev = [
@@ -17,13 +23,16 @@ dev = [
     "ruff==0.17.8",
 ]
 
-# There is no package to install yet: only the migrations, the scripts and their tests.
-[tool.uv]
-package = false
+[build-system]
+requires = ["hatchling==1.33.0"] # exact: uv.lock does not cover it
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tremor_producer"]
 
 [tool.codespell]
 # codespell only knows English. LanguageTool checks the other two languages.
-skip = "*/.git,*/.venv,*/.cache,*/.*_cache,*/uv.lock,*.pt-BR.md,*.es-419.md,*/text_check.toml"
+skip = "*/.git,*/.venv,*/.cache,*/.*_cache,*/uv.lock,*.geojson,*.pt-BR.md,*.es-419.md,*/text_check.toml"
 check-hidden = true
 
 [tool.pytest.ini_options]
@@ -32,7 +41,7 @@ pythonpath = ["../scripts"]
 addopts = "--tb=short -W error --strict-markers"
 
 [tool.coverage.run]
-source = ["migrations", "../scripts"]
+source = ["src", "migrations", "../scripts"]
 branch = true
 
 [tool.coverage.report]
@@ -42,13 +51,13 @@ exclude_also = ['if __name__ == "__main__":']
 
 [tool.mypy]
 strict = true
-files = ["migrations", "tests", "../scripts"]
+files = ["src", "migrations", "tests", "../scripts"]
 mypy_path = ["../scripts"]
 
 [tool.ruff]
 target-version = "py313"
 line-length = 100
-src = ["migrations", "tests", "../scripts"]
+src = ["src", "migrations", "tests", "../scripts"]
 
 [tool.ruff.lint]
 select = [

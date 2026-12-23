@@ -12,7 +12,9 @@ all = [
     # Kafka: its API names and the words of its protocol.
     "ApiVersions", "Metadata", "ListOffsets", "Fetch", "fetch", "broker", "controller", "consumer", "Consumer", "consumers", "CRC32C",
     "big", "endian", "UTF-8",
-    "producer", "Producer", "batch", "batches", "record", "magic",
+    "producer", "Producer", "confluent-kafka", "confluent", "kafka", "librdkafka",
+    "string", "String", "strings", "array", "Array", "arrays", "decoder", "encoder", "localhost", "log", "Avro", "Protobuf",
+    "batch", "batches", "record", "magic",
     # PostgreSQL: SQL, the messages of its protocol, its client library and its authentication.
     "SELECT", "COPY", "COMMIT", "Parse", "Bind", "Execute", "Sync", "ErrorResponse",
     "NoticeResponse", "ParameterStatus", "libpq", "psql", "UTC", "upsert", "update", "schema", "Schema",
@@ -51,6 +53,8 @@ en-US = [
 pt-BR = [
     # The language link at the top of each doc is a name.
     { text = "Português", rule = "GENTILICOS_LINGUAS" },
+    # "os publica": the verb, not the adjective "pública".
+    { text = "os publica", rule = "PARONYM_PUBLICA_535" },
     # Versions of Kafka and of the protocol of PostgreSQL, not decimal numbers.
     { text = "3.0", rule = "DECIMAL_COMMA" },
     { text = "4.0", rule = "DECIMAL_COMMA" },
@@ -63,6 +67,8 @@ es-419 = [
     { text = "rattle", rule = "UPPERCASE_SENTENCE_START" },
     # An acronym at the start of a sentence stays as it is.
     { text = "ID", rule = "MAYUSCULAS_INICIO_FRASE" },
+    # "nunca lee": the verb, and not the pronoun "le".
+    { text = "lee", rule = "LEE_LE" },
 ]
 
 [disabled]
@@ -76,6 +82,9 @@ pt-BR = [
     "PORTUGUESE_WORD_REPEAT_BEGINNING_RULE",
     # Negative numbers are written with a hyphen, as in the code.
     "NUMERO_NEGATIVO_SINAL_DE_MENOS",
+    "DASH_ENUMERATION_SPACE_RULE",
+    # Prefers "após" to "depois de". Both are correct.
+    "DEPOIS_DE_APÓS",
     # Loanwords that Brazilian developers use as they are.
     "PT_BARBARISMS_REPLACE_STATUS",
     "PT_BARBARISMS_REPLACE_SCRIPT",

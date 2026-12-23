@@ -25,7 +25,7 @@ Both run in Docker, on this machine only: no port is open to the network. `docke
 ```mermaid
 flowchart LR
     usgs["USGS feeds"]
-    producer["Producer<br/>Python, planned"]
+    producer["Producer<br/>Python"]
     kafka[("Kafka 4.4.0<br/>topic earthquakes")]
     consumer["Consumer<br/>Rattle, planned"]
     postgres[("PostgreSQL 19.0<br/>database tremor")]
@@ -38,6 +38,36 @@ flowchart LR
 ```
 
 Kafka has one node, which is broker and controller, and no password. It never creates a topic by itself: a command creates `earthquakes`, with one partition, no compression and no expiry.
+
+## The producer
+
+One program, which does one thing at a time: it waits for the next feed, reads it, sends what is new and waits for Kafka to confirm.
+
+```mermaid
+flowchart TD
+    wait["Wait for the next feed"]
+    ask["Ask the USGS, only if it changed"]
+    read["Read each event with Decimal"]
+    bad["Log and count the malformed one"]
+    known{"Sent before?"}
+    send["Encode and send to Kafka"]
+    confirmed{"Confirmed by the broker?"}
+    remember["Remember it as sent"]
+    again["Ask for the whole feed next time"]
+
+    wait --> ask
+    ask -->|"304"| wait
+    ask -->|"no answer, or an error: wait longer"| wait
+    ask -->|"200"| read
+    read --> bad
+    read --> known
+    known -->|"yes"| wait
+    known -->|"no"| send --> confirmed
+    confirmed -->|"yes"| remember --> wait
+    confirmed -->|"no"| again --> wait
+```
+
+What was sent lives only in memory. After a restart, everything in the feeds goes again, and the consumer ignores what it already has. The [message format](message-format.md) describes the bytes, and the decisions [11](adr/0011-confluent-kafka-for-the-producer.md), [12](adr/0012-a-binary-message-of-our-own.md) and [13](adr/0013-two-feeds-the-day-and-the-week.md) say why it is like this.
 
 ## The database
 
@@ -76,7 +106,7 @@ The [data model](data-model.md) describes each table, column and permission.
 |---|---|---|---|
 | Checks of the texts and of the docs | Python | 1 | Ready |
 | Kafka, PostgreSQL and the tables | Docker and SQL | 1 | Ready |
-| Producer | Python | 1 | Planned |
+| Producer | Python | 1 | Ready |
 | Kafka and PostgreSQL clients | Rattle | 2 to 4 | Planned |
 | Consumer | Rattle | 5 | Planned |
 | MCP server | Python | 6 | Planned |

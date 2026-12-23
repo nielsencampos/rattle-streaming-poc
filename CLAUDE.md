@@ -11,6 +11,7 @@ Rules for AI assistants, and people, who work on this project. Read [docs/plan-1
 - No secret, no private email and no name of an AI model in files, commits or pull requests. Passwords live only in `.env`.
 - Never build SQL from strings.
 - A new table, view or column needs its `COMMENT ON` and its place in `docs/data-model.md`, in the three languages. Tests compare them.
+- The message changes in four places at once: `message.py`, `testdata/message-v1.json`, `docs/message-format.md` and the Rattle code.
 - A migration that is on `main` never changes: write a new one.
 - `docs/plan-1.0.md` changes only in the maintainer's planning session. Its translations follow it.
 - Before a pull request: the ADRs, the journal of the phase and `docs/architecture.md`, then `/ponytail-review`. At the end of a phase, `/ponytail-audit`. They only report.
@@ -30,6 +31,8 @@ uv run pytest --cov                                              # tests, needs 
 uv run codespell --toml pyproject.toml ..                        # spelling of everything in English
 uv run python ../scripts/check_docs.py                           # links and equal structure
 uv run --env-file ../.env alembic upgrade head                   # the tables, on the local PostgreSQL
+uv run --env-file ../.env produce --once                         # read the feeds and publish, once
+uv run --env-file ../.env show-messages --last 5                 # what is in the topic
 ../scripts/languagetool.sh --background                          # needs Java 17+, downloads once
 uv run python ../scripts/check_text.py                           # grammar in the three languages
 ```

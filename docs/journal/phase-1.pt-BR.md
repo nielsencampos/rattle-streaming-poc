@@ -36,3 +36,22 @@ O que foi tentado, o que travou, como se resolveu e quanto tempo levou. O trabal
 - **Um teste que não falhava.** Cinco mudanças feitas de propósito nas páginas foram percebidas, e uma não: uma coluna que diz "Não" com uma observação depois. O teste foi corrigido.
 
 **Uma escolha para conhecer.** O Alembic mantém uma tabela própria, `alembic_version`. Ela também tem comentários e um lugar no catálogo, então a regra de que tudo é descrito não tem exceção.
+
+## Pull request 3: a mensagem e o producer
+
+23/12/2026. Cerca de 13 minutos do início até o pull request.
+
+**O que foi tentado.** O formato da mensagem, com um encoder e um decoder em Python, os exemplos que o Rattle também vai usar e o producer. Depois, uma execução com os feeds e o Kafka de verdade.
+
+**O que funcionou de primeira.** Os 10.835 eventos do último mês cabem todos no formato, com 110 bytes cada um, em média. A primeira execução real publicou 1.812 terremotos em 1,3 segundo, e a segunda não teve erro. A USGS responde 304 quando nada mudou.
+
+**O que travou e como se resolveu.**
+
+- **Um feed que não mudou podia esconder uma falha.** Se o Kafka estivesse fora do ar e a USGS depois respondesse "não mudou", os eventos esperariam a próxima mudança. Por isso, o producer só diz qual versão tem quando o Kafka confirmou tudo.
+- **Uma mensagem atrasada não está perdida.** Depois de 30 segundos sem resposta, a biblioteca continua tentando. Enviar o mesmo evento de novo o repetiria, então o producer também se lembra do que está a caminho.
+- **O Kafka fora do ar enchia o log.** Era uma linha por mensagem, quase 2.000 a cada vez. Agora é uma linha por tipo de erro, com a contagem.
+- **Um encoder não serve para conferir o próprio trabalho.** Os bytes dos exemplos vêm de outro programa pequeno, que não divide código com o encoder. Os dois concordaram.
+- **Ler os números como ponto flutuante não quebrava nenhum teste.** A auditoria do fim da fase mudou o código de propósito para descobrir isso. Agora um teste tem um número que diferencia os dois.
+- **O nome "localhost" tem dois endereços em muitas máquinas.** O Kafka escuta só em 127.0.0.1, e o CI também tentou o de IPv6, que recusou. O producer tenta de novo sozinho, mas o `show-messages` desistia. Uma simulação aqui falhou 9 vezes em 20. Agora os dois usam só IPv4.
+
+**Eventos reais nos testes.** São seis, do feed do último mês: sem magnitude, sem lugar, com magnitude negativa, com profundidade negativa, com dois IDs e texto fora do ASCII, e um comum.
