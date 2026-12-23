@@ -10,8 +10,9 @@ Before you write any code, get your bearings on `rattle-streaming-poc`. Do not c
 1. Ask me which language to talk in, and use it from then on. Code, comments, commits and pull
    requests stay in English.
 
-2. Read CLAUDE.md, docs/plan-1.0.md, docs/adr/README.md and the last journal in docs/journal/.
-   If they contradict each other, the code or this prompt, ask me instead of inventing.
+2. Read CLAUDE.md, docs/plan-1.0.md, docs/adr/README.md and, in docs/journal/, the journal of the
+   last phase that the plan marks as done. If they contradict each other, the code or this prompt,
+   ask me instead of inventing.
 
 3. Check the real state, and trust it over your memory and over this prompt:
    - `git status`, the current branch and `git log origin/main -5`
