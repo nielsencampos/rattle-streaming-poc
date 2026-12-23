@@ -18,7 +18,8 @@ Two machines build the same commit, `3237c1496bb7566637d2bacf51c67d8c984d4e56`:
 | Stage 0, the build of AnTT with Cargo | 18m 11s | 13m 08s |
 | Stage 0, all of it | about 19 minutes | 13m 44s |
 | Stage 1, syntax and names | about 52 minutes | 43m 00s |
-| Stage 1, 2,679 batches of MIR | about 2 hours | to be measured |
+| Stage 1, 2,679 batches of MIR | about 2 hours | less than an hour |
+| Stage 1, all of it | to be measured | 2h 17m 32s |
 | Stages 2 to 5 | to be measured | to be measured |
 | Most memory in use, one reading each 30 seconds | 6.8 GiB so far, in stage 0 | not measured |
 
@@ -34,6 +35,12 @@ The container is temporary and only serves the recon. The mini PC keeps the comp
 - **Blocked sites.** The network of the container refuses `releases.bazel.build` and `bcr.bazel.build`. Bazelisk accepts the official copies on GitHub instead. The feed of the USGS and the site of LanguageTool had to be allowed by the maintainer.
 - **Silence is normal, but it does not feel so.** The MIR step took almost 2 hours in the container and wrote nothing in the log while it moved. The progress bar was made by hand: `ls build/stage1/bootstrap.work | grep -cE '^Mir[0-9]+$'` counts the finished batches, out of 2,679.
 - **A wrong estimate.** With 348 batches left, the assistant said 20 minutes, from the pace so far. It took a little over 30, since the last batches are the heaviest.
+
+- **Scary lines that are normal.** Stage 1 prints 146 `skipped` lines and 10 `not compiled` ones. The first compiler is provisional and does not know the whole language. Rattle keeps the lists of what it expects, `bootstrap/skipped` and `bootstrap/uncompiled`, and the build stops if anything else shows up.
+
+## What this build does not give
+
+The script ends with "no theorem covers it": the compiler built this way comes with no proof about itself. What our proofs say about our code rests on trusting this build.
 
 ## To write when the build ends
 
