@@ -1,0 +1,133 @@
+# Data model
+
+**English** · [Português (Brasil)](data-model.pt-BR.md) · [Español (Latinoamérica)](data-model.es-419.md)
+
+What each table and each column of the database is for, with the types and the rules. A test compares this page with the real database, so it cannot get old in silence.
+
+The migrations in `python/migrations/` create everything here, and nothing else changes a table. Each description also lives in the database, in English: `\d+ earthquakes` in psql shows it. The consumer is Phase 5 of the [plan](plan-1.0.md): until then, the tables are empty.
+
+- **Can be empty** says whether the column takes `NULL`, and what `NULL` means there.
+- **Times** are in UTC. PostgreSQL shows them in the time zone of your session.
+- **Nobody deletes a row.** Only the owner of the tables could.
+
+```mermaid
+erDiagram
+    earthquakes ||--|{ earthquake_revisions : "event_id"
+    earthquakes }o--o| earthquakes : "superseded_by"
+    consumer_offsets ||--o{ rejected_events : "topic, partition_id"
+
+    earthquakes {
+        text event_id PK
+        timestamptz updated_at
+        text superseded_by
+    }
+    earthquake_revisions {
+        text event_id PK
+        timestamptz updated_at PK
+    }
+    rejected_events {
+        text topic PK
+        integer partition_id PK
+        bigint record_offset PK
+    }
+    consumer_offsets {
+        text topic PK
+        integer partition_id PK
+        bigint next_offset
+    }
+```
+
+## `earthquakes`
+
+One row per earthquake, with the latest version that the USGS published. The consumer writes it. A row changes when a newer version arrives, or when another id takes its place. An event that the USGS deletes stays here, since the feed does not tell.
+
+| Column | Type | Can be empty | Default | Limits and unit | Comes from | What it is |
+|---|---|---|---|---|---|---|
+| `event_id` | `text` | No | - | - | USGS, `id` | USGS id of the event, the preferred one when it was read. Also the key of the Kafka message. Primary key. |
+| `occurred_at` | `timestamptz` | No | - | UTC | USGS, `time` | When the earthquake happened, in UTC. |
+| `updated_at` | `timestamptz` | No | - | UTC | USGS, `updated` | When the USGS last changed this event, in UTC. A newer version replaces an older one, never the reverse. |
+| `latitude` | `numeric(8,6)` | No | - | `-90` to `90` degrees, 6 decimal places | USGS, `coordinates` | Latitude of the epicenter in decimal degrees (WGS84). Negative is south. The producer rounds it. |
+| `longitude` | `numeric(9,6)` | No | - | `-180` to `180` degrees, 6 decimal places | USGS, `coordinates` | Longitude of the epicenter in decimal degrees (WGS84). Negative is west. The producer rounds it. |
+| `depth_km` | `numeric(7,3)` | No | - | `-10` to `1000` km, 3 decimal places | USGS, `coordinates` | Depth of the event in kilometers. Negative is above the reference level, such as inside a volcano. The producer rounds it to the meter. |
+| `magnitude` | `numeric(4,2)` | No | - | `-3` to `10`, 2 decimal places | USGS, `mag` | Magnitude that the USGS considers official. Very small earthquakes have a negative one. An event with no magnitude is refused, and goes to `rejected_events`. |
+| `magnitude_type` | `text` | Yes: the USGS gives none | - | - | USGS, `magType` | Method used to calculate the magnitude, such as `ml`, `md` or `mww`. Null when the USGS gives none. |
+| `event_type` | `text` | No | - | - | USGS, `type` | Kind of seismic event, such as `earthquake`, `quarry blast` or `explosion`. |
+| `status` | `text` | No | - | - | USGS, `status` | Review state given by the USGS: `automatic` (not checked by a person) or `reviewed`. |
+| `network` | `text` | No | - | - | USGS, `net` | Code of the seismic network that is the preferred source, such as `us`, `ak` or `nc`. |
+| `place` | `text` | Yes: the USGS gives none | - | - | USGS, `place` | Text that describes a place near the event. Null when the USGS gives none. |
+| `superseded_by` | `text` | Yes: this row is current | - | - | Consumer | Id that replaced this one, when the USGS changed the preferred id. Null while this row is current. It is not a foreign key: see the end of the page. |
+
+## `current_earthquakes`
+
+The earthquakes without the rows whose id was replaced: one row per event. Questions start here. It is a view: it keeps nothing, and always shows what is in `earthquakes`. It has the same columns, except `superseded_by`, which would always be empty.
+
+## `earthquake_revisions`
+
+One row per version of an event that the consumer read, to show how its magnitude changed. The consumer writes it with the event. A row never changes. A version that came and went between two readings of the feed is not here.
+
+| Column | Type | Can be empty | Default | Limits and unit | Comes from | What it is |
+|---|---|---|---|---|---|---|
+| `event_id` | `text` | No | - | - | USGS, `id` | USGS id that the event had in this version. |
+| `updated_at` | `timestamptz` | No | - | UTC | USGS, `updated` | When the USGS published this version, in UTC. |
+| `magnitude` | `numeric(4,2)` | No | - | 2 decimal places | USGS, `mag` | Magnitude in this version. The limits are checked only in `earthquakes`, which gets the same event. |
+| `status` | `text` | No | - | - | USGS, `status` | Review state in this version: `automatic` or `reviewed`. |
+
+## `rejected_events`
+
+One row per Kafka record that the validator refused, kept so that nothing disappears in silence. The consumer writes it, in the transaction that moves the offset. A row never changes.
+
+| Column | Type | Can be empty | Default | Limits and unit | Comes from | What it is |
+|---|---|---|---|---|---|---|
+| `topic` | `text` | No | - | - | Kafka | Kafka topic of the record. |
+| `partition_id` | `integer` | No | - | - | Kafka | Partition of the topic. |
+| `record_offset` | `bigint` | No | - | - | Kafka | Offset of the record in the partition. With the topic and the partition, it identifies the record. |
+| `reason` | `text` | No | - | - | Consumer | Why it was refused, such as a missing magnitude or a latitude out of range. |
+| `payload` | `bytea` | No | - | Bytes | Kafka | Value of the record, byte for byte as it came from Kafka. |
+| `rejected_at` | `timestamptz` | No | `now()` | UTC | PostgreSQL | When the transaction that refused it started, in UTC. It is when the consumer read it, not when the USGS published it. |
+
+## `consumer_offsets`
+
+Where the consumer resumes in each partition. It changes in the same transaction as the events. The MCP user cannot read it. One row per partition, and there is one partition.
+
+| Column | Type | Can be empty | Default | Limits and unit | Comes from | What it is |
+|---|---|---|---|---|---|---|
+| `topic` | `text` | No | - | - | Kafka | Kafka topic. |
+| `partition_id` | `integer` | No | - | - | Kafka | Partition of the topic. |
+| `next_offset` | `bigint` | No | - | - | Consumer | Offset of the next record to read: every record before it is already saved or refused. The consumer changes it only if it is still the one it started from. |
+
+## `alembic_version`
+
+One row, with the last migration that ran. Only Alembic uses it. It changes with each migration.
+
+| Column | Type | Can be empty | Default | Limits and unit | Comes from | What it is |
+|---|---|---|---|---|---|---|
+| `version_num` | `character varying(32)` | No | - | - | Alembic | Id of the migration, such as 0001. |
+
+## Who may do what
+
+`tremor_owner` owns the tables and runs the migrations. The other two have only what is here:
+
+| Table or view | `tremor_consumer` | `tremor_mcp` |
+|---|---|---|
+| `earthquakes` | `SELECT`, `INSERT`, `UPDATE` | `SELECT` |
+| `current_earthquakes` | No access | `SELECT` |
+| `earthquake_revisions` | `SELECT`, `INSERT` | `SELECT` |
+| `rejected_events` | `INSERT` | `SELECT` |
+| `consumer_offsets` | `SELECT`, `INSERT`, `UPDATE` | No access |
+| `alembic_version` | No access | No access |
+
+- **The consumer reads what it writes** because an `INSERT` with `ON CONFLICT` looks for the row first.
+- **The MCP user** is in read-only mode, and each query stops after 5 seconds. A session could turn both off, but it would still have only `SELECT`.
+- **The superuser** of the image, `postgres`, only creates these three.
+
+## Indexes and keys
+
+| Index | On | Why |
+|---|---|---|
+| `earthquakes_pkey` | `earthquakes (event_id)` | Primary key. Finds the event that a new version changes. |
+| `earthquake_revisions_pkey` | `earthquake_revisions (event_id, updated_at)` | Primary key. The same version twice is one row. |
+| `rejected_events_pkey` | `rejected_events (topic, partition_id, record_offset)` | Primary key. The same record is never refused twice. |
+| `consumer_offsets_pkey` | `consumer_offsets (topic, partition_id)` | Primary key. One place to resume in each partition. |
+| `alembic_version_pkc` | `alembic_version (version_num)` | Primary key, made by Alembic. |
+
+There are no other indexes: the tables are small, and one is added when a query shows that it needs it. There are no foreign keys either. Versions and ids may arrive in any order ([ADR 6](adr/0006-an-event-may-change-its-id.md)), so a row may point to one that is not there yet.
