@@ -14,7 +14,9 @@ Two machines build the same commit, `3237c1496bb7566637d2bacf51c67d8c984d4e56`:
 | Memory | 15 GiB, and 16 GiB of swap | 61 GiB |
 | Free disk | 36 GB | more than 300 GB |
 | Jobs at once | 2, and 3 from 18:18 UTC on | 10 |
+| Start | 16:21:29 UTC | 18:20:54 UTC |
 | Stage 0, the build of AnTT with Cargo | 18m 11s | 13m 08s |
+| Stage 0, all of it | about 19 minutes | 13m 44s |
 | Stage 1, syntax and names | about 52 minutes | to be measured |
 | Stage 1, 2,679 batches of MIR | to be measured | to be measured |
 | Stages 2 to 5 | to be measured | to be measured |
