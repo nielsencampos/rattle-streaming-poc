@@ -23,3 +23,9 @@ Rattle pone el código, el contrato y la prueba en el mismo lenguaje y lleva la 
 - **El costo puede ser demasiado alto.** Construir el compilador lleva horas, y una prueba puede ser mucho más larga que el código. Este proyecto mide las dos cosas.
 
 Por eso, el proyecto no intenta mostrar que la apuesta es correcta. Construye algo real, con un flujo de datos reales, y registra lo que las pruebas dieron y cuánto costaron. El [diario](journal/phase-1.es-419.md) cuenta la historia de cada fase, y el [plan](plan-1.0.es-419.md) dice lo que las pruebas dirán y lo que no.
+
+## El lema
+
+> En TI nada es imposible, solo lleva más tiempo y más *gambiarras*.
+
+*Gambiarra* es la palabra brasileña para un arreglo ingenioso con lo que hay a mano. Quien mantiene el proyecto tiene una definición formal: "un artificio técnico de desvío". Aquí, cada una que importa se convierte en una [decisión](adr/README.es-419.md), con su motivo y su precio. Desde entonces es una decisión de arquitectura documentada, con restricciones conocidas.

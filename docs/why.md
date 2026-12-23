@@ -23,3 +23,9 @@ Rattle puts the code, the contract and the proof in the same language, and takes
 - **The cost may be too high.** Building the compiler takes hours, and a proof may be much longer than the code. This project measures both.
 
 So the project does not try to show that the bet is right. It builds something real, with a stream of real data, and writes down what the proofs gave and what they cost. The [journal](journal/phase-1.md) has the story of each phase, and the [plan](plan-1.0.md) says what the proofs will and will not say.
+
+## The motto
+
+> In IT nothing is impossible. It only takes longer, and more *gambiarras*.
+
+*Gambiarra* is the Brazilian word for a clever fix with whatever is at hand. The maintainer has a formal definition: "a technical artifice of deviation". Here each one that matters becomes a [decision](adr/README.md), with its reason and its price. From then on it is a workaround with documented trade-offs.
