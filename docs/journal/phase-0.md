@@ -26,13 +26,13 @@ Two machines build the same commit, `3237c1496bb7566637d2bacf51c67d8c984d4e56`:
 
 So the same build is measured twice: on a medium machine, and on one with few resources, below what the README asks for. It is not a clean comparison, since the processor, the memory and the number of jobs all change at once. It does show what a developer can expect from each.
 
-The gap depends on the step. The names go one module at a time, so more cores help little: 43 minutes against 52. The pieces of the first executable run side by side: about 22 a minute against 8, in short readings. In stage 2 the smaller machine was the faster one: 40 minutes against 54. Cargo took longer in it, 17m 50s against 12m 54s, so it won in the modules, about 22 minutes against 41. The reason was not measured. A look at the mini PC in stage 3 speaks against heat: 4.14 GHz and 85 °C, with the processor 30% in use. That points to work that runs mostly one piece at a time, where the speed of one core matters more than how many there are.
+The gap depends on the step. The names go one module at a time, so more cores help little: 43 minutes against 52. The pieces of the first executable run side by side: about 22 a minute against 8, in short readings. In stage 2 the smaller machine was the faster one: 40 minutes against 54. Cargo took longer in it, 17m 50s against 12m 54s, so it won in the modules, about 22 minutes against 41. The reason was not measured. Two looks at the mini PC in stage 3, five minutes apart, leave it open. The processor was about 30% in use, at 4.14 and then 3.90 GHz, which points to work that runs mostly one piece at a time. But the temperature stayed flat at 84 to 85 °C while the load went up and down, as it would if the machine held itself at a limit. So heat may count too.
 
 The container is temporary and only serves the recon. The mini PC keeps the compiler for Phases 2 to 5.
 
 ![The mini PC standing on a black plastic box, with a metal mesh on its side and a small desk fan behind it, its display at 100](img/mini-pc.jpg)
 
-The medium machine, with its cooling system: a portable desk fan. It ran at level 1 until early in stage 3, and at 100 from then on, so the times after that are not under the same conditions.
+The medium machine, with its cooling system: a portable desk fan. It ran at level 1 until early in stage 3, and at 100 from then on, so the times after that are not under the same conditions. The temperature went from 85 to 84 °C.
 
 ## What got stuck, and how it was solved
 
