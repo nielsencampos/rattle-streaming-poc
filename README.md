@@ -36,7 +36,7 @@ To start again from nothing, `docker compose --env-file .env -f docker/docker-co
 
 ## Contributing
 
-This is a proof of concept, made to learn. So there is no support, no sponsorship, and no issues or pull requests from outside. The MIT license lets you fork it and run your own experiments.
+This is a proof of concept, made to learn. So there is no support, no sponsorship, and no issues or pull requests from outside. It is a template: take a copy and run your own experiments. See [contributing](CONTRIBUTING.md), the [security policy](SECURITY.md) and the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Credits
 

@@ -26,7 +26,7 @@ all = [
     "Compose", "Alembic", "SQLAlchemy", "uv", "codespell", "ruff", "Ruff", "mypy", "Pyright", "pytest",
     "docstring", "digest", "digests", "Hub", "stack", "skills",
     # Git, GitHub and the docs.
-    "commit", "branch", "merges", "issues", "pull", "requests", "fork", "tag", "tags", "release", "logs", "README",
+    "commit", "branch", "merges", "issue", "issues", "pull", "requests", "tag", "tags", "release", "logs", "README",
     "READMEs", "docs", "ADR", "ADRs", "IDs", "build", "bootstrap",
     # Versions and phases: "v3", "4b".
     "v0", "v1", "v2", "v3", "v4", "v1.0", "4b",

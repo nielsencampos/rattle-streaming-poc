@@ -1,0 +1,12 @@
+# The page of a new issue has only these links: nobody outside the project can open one from there.
+blank_issues_enabled: false
+contact_links:
+  - name: "🐍 No issue here will be read"
+    url: https://github.com/nielsencampos/rattle-streaming-poc/blob/main/CONTRIBUTING.md
+    about: "This is a proof of concept: no support, no roadmap, no promises. The snake only shakes its rattle."
+  - name: "🧪 Do you have an idea? Make your own laboratory"
+    url: https://github.com/new?template_name=rattle-streaming-poc&template_owner=nielsencampos
+    about: "This repository is a template. Take a copy, break it, prove it, and have fun."
+  - name: "🔒 A security flaw"
+    url: https://github.com/nielsencampos/rattle-streaming-poc/security/advisories/new
+    about: "The one thing that is read. In private, please."

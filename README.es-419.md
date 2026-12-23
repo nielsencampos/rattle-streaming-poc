@@ -36,7 +36,7 @@ Para empezar de cero, `docker compose --env-file .env -f docker/docker-compose.y
 
 ## Contribuciones
 
-Este proyecto es una prueba de concepto, hecha para aprender. Por eso, no tiene soporte, no recibe patrocinio y no acepta issues ni pull requests externos. La licencia MIT permite hacer un fork y probar tus propias ideas.
+Este proyecto es una prueba de concepto, hecha para aprender. Por eso, no tiene soporte, no recibe patrocinio y no acepta issues ni pull requests externos. El repositorio es una plantilla: haz una copia y prueba tus propias ideas. Mira [cómo contribuir](CONTRIBUTING.es-419.md), la [política de seguridad](SECURITY.es-419.md) y el [código de conducta](CODE_OF_CONDUCT.es-419.md).
 
 ## Créditos
 
