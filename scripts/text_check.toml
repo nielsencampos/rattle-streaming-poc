@@ -1,0 +1,75 @@
+# What scripts/check_text.py allows in the docs. Add here only what LanguageTool gets wrong, never
+# a real error. Each table has one list per language, named as in the docs' file names (es-419 is
+# checked as LanguageTool's plain Spanish).
+
+[allow]
+# Never spelling errors: names and technical terms.
+all = [
+    # The project and the language links at the top of each doc.
+    "rattle-streaming-poc", "rattle", "poc", "English", "Português", "Brasil", "Español", "Latinoamérica",
+    # Rattle and what is around it.
+    "Rattle", "Sockets", "sockets", "parser", "AnTT", "Bazel", "FFI", "Ryzen", "zlib", "GiB", "heap",
+    # Kafka: its API names and the words of its protocol.
+    "ApiVersions", "Metadata", "ListOffsets", "Fetch", "fetch", "broker", "consumer", "Consumer", "consumers", "CRC32C",
+    "big", "endian", "UTF-8",
+    "producer", "Producer", "batch", "batches", "record", "magic",
+    # PostgreSQL: SQL, the messages of its protocol, its client library and its authentication.
+    "SELECT", "COPY", "COMMIT", "Parse", "Bind", "Execute", "Sync", "ErrorResponse",
+    "NoticeResponse", "ParameterStatus", "libpq", "upsert", "update", "schema", "Schema",
+    "migrations", "Migrations", "SCRAM", "SHA", "HMAC", "Base64", "SASLprep",
+    # The earthquakes and the MCP server.
+    "USGS", "feeds", "MCP", "RPC", "SDK", "tool", "tools", "Tools",
+    # The tools of the project.
+    "Compose", "Alembic", "codespell", "ruff", "Ruff", "mypy", "Pyright", "pytest",
+    "docstring", "digest", "stack", "skills",
+    # Git, GitHub and the docs.
+    "commit", "branch", "merges", "tag", "tags", "README",
+    "READMEs", "docs", "ADR", "ADRs", "IDs", "build", "bootstrap",
+    # Versions and phases: "v3", "4b".
+    "v0", "v1", "v2", "v3", "v4", "v1.0", "4b",
+]
+en-US = [
+    "recon", "Recon",
+]
+pt-BR = [
+    "front", "end", "ER",
+]
+es-419 = [
+    "códecs", "Códec", "ER", "i16", "i32", "i64",
+]
+
+[ignore]
+# Single findings that LanguageTool gets wrong: the text and its rule.
+en-US = []
+pt-BR = [
+    # The language link at the top of each doc is a name.
+    { text = "Português", rule = "GENTILICOS_LINGUAS" },
+    # Versions of Kafka and of the protocol of PostgreSQL, not decimal numbers.
+    { text = "3.0", rule = "DECIMAL_COMMA" },
+    { text = "4.0", rule = "DECIMAL_COMMA" },
+    # "o build" is masculine in the jargon.
+    { text = "o build", rule = "ERRO_DE_CONCORDNCIA_DO_GÉNERO_MASCULINO_O" },
+    { text = "O build", rule = "ERRO_DE_CONCORDNCIA_DO_GÉNERO_MASCULINO_O" },
+]
+es-419 = [
+    # The name of the project is in lowercase, even as a title.
+    { text = "rattle", rule = "UPPERCASE_SENTENCE_START" },
+]
+
+[disabled]
+# Rules that do not fit these docs.
+en-US = [
+    # Lists whose items start with code, which reads as the same word each time.
+    "ENGLISH_WORD_REPEAT_BEGINNING_RULE",
+]
+pt-BR = [
+    # As above.
+    "PORTUGUESE_WORD_REPEAT_BEGINNING_RULE",
+    # Negative numbers are written with a hyphen, as in the code.
+    "NUMERO_NEGATIVO_SINAL_DE_MENOS",
+    # Loanwords that Brazilian developers use as they are.
+    "PT_BARBARISMS_REPLACE_STATUS",
+    "PT_BARBARISMS_REPLACE_SCRIPT",
+    "PT_BARBARISMS_REPLACE_SCRIPTS",
+]
+es-419 = []

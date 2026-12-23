@@ -1,0 +1,30 @@
+# Claude
+.claude/worktrees/
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+
+# Caches, LanguageTool and coverage
+.cache/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Secrets: only the example goes to git
+.env
+.env.*
+!.env.example
+
+# Bazel
+/rattle/bazel-*
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
