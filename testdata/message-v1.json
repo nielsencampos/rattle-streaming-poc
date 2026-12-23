@@ -1,0 +1,71 @@
+{
+  "about": "Examples of version 1 of the message (docs/message-format.md). valid: an event of the feed, the fields of its message and its bytes. invalid: bytes that a decoder must refuse.",
+  "valid": [
+    {
+      "name": "no magnitude, and no magnitude type",
+      "feature": {"id": "us6000uh1u", "properties": {"mag": null, "place": "289 km ESE of Attu Station, Alaska", "time": 1796746771786, "updated": 1796832419040, "status": "reviewed", "net": "us", "ids": ",aka2026yhcdcu,us6000uh1u,", "magType": null, "type": "earthquake"}, "geometry": {"coordinates": [177.0305, 51.744, 6.892]}},
+      "fields": {"updated": 1796832419040, "time": 1796746771786, "latitude": 51744000, "longitude": 177030500, "depth": 6892, "magnitude": null, "event_id": "us6000uh1u", "other_ids": ["aka2026yhcdcu"], "place": "289 km ESE of Attu Station, Alaska", "magnitude_type": null, "event_type": "earthquake", "status": "reviewed", "network": "us"},
+      "hex": "0102000001a25b8edce0000001a25673fd4a03158d000a8d456400001aec0000000a7573363030307568317500000001000d616b61323032367968636463750022323839206b6d20455345206f6620417474752053746174696f6e2c20416c61736b61ffff000a65617274687175616b650008726576696577656400027573"
+    },
+    {
+      "name": "no place",
+      "feature": {"id": "us7000u5xf", "properties": {"mag": 3.4, "place": null, "time": 1797120595970, "updated": 1797894407040, "status": "reviewed", "net": "us", "ids": ",aka2026ypbxgf,us7000u5xf,", "magType": "ml", "type": "earthquake"}, "geometry": {"coordinates": [179.9975, 51.5301, 10]}},
+      "fields": {"updated": 1797894407040, "time": 1797120595970, "latitude": 51530100, "longitude": 179997500, "depth": 10000, "magnitude": 340, "event_id": "us7000u5xf", "other_ids": ["aka2026ypbxgf"], "place": null, "magnitude_type": "ml", "event_type": "earthquake", "status": "reviewed", "network": "us"},
+      "hex": "0103000001a29adb8380000001a26cbc1802031249740aba8b3c000027100154000a7573373030307535786600000001000d616b6132303236797062786766ffff00026d6c000a65617274687175616b650008726576696577656400027573"
+    },
+    {
+      "name": "negative magnitude",
+      "feature": {"id": "av94561928", "properties": {"mag": -0.99, "place": "61 km ENE of Pedro Bay, Alaska", "time": 1797983352920, "updated": 1797986155530, "status": "reviewed", "net": "av", "ids": ",av94561928,", "magType": "ml", "type": "earthquake"}, "geometry": {"coordinates": [-153.094333333333, 60.0061666666667, 5]}},
+      "fields": {"updated": 1797986155530, "time": 1797983352920, "latitude": 60006167, "longitude": -153094333, "depth": 5000, "magnitude": -99, "event_id": "av94561928", "other_ids": [], "place": "61 km ENE of Pedro Bay, Alaska", "magnitude_type": "ml", "event_type": "earthquake", "status": "reviewed", "network": "av"},
+      "hex": "0103000001a2a0537c0a000001a2a028b85803939f17f6dff74300001388ff9d000a6176393435363139323800000000001e3631206b6d20454e45206f6620506564726f204261792c20416c61736b6100026d6c000a65617274687175616b650008726576696577656400026176"
+    },
+    {
+      "name": "negative depth",
+      "feature": {"id": "uu80008448", "properties": {"mag": 0.47, "place": "39 km E of West Yellowstone, Montana", "time": 1798037685020, "updated": 1798045940730, "status": "reviewed", "net": "uu", "ids": ",uu80008448,", "magType": "md", "type": "earthquake"}, "geometry": {"coordinates": [-110.614166666667, 44.6261666666667, -0.71]}},
+      "fields": {"updated": 1798045940730, "time": 1798037685020, "latitude": 44626167, "longitude": -110614167, "depth": -710, "magnitude": 47, "event_id": "uu80008448", "other_ids": [], "place": "39 km E of West Yellowstone, Montana", "magnitude_type": "md", "event_type": "earthquake", "status": "reviewed", "network": "uu"},
+      "hex": "0103000001a2a3e3bbfa000001a2a365c31c02a8f0f7f9682969fffffd3a002f000a757538303030383434380000000000243339206b6d2045206f6620576573742059656c6c6f7773746f6e652c204d6f6e74616e6100026d64000a65617274687175616b650008726576696577656400027575"
+    },
+    {
+      "name": "text outside ASCII",
+      "feature": {"id": "hv75087722", "properties": {"mag": 2.51, "place": "5 km SSW of Pāhala, Hawaii", "time": 1797886599050, "updated": 1797896044410, "status": "reviewed", "net": "hv", "ids": ",us7000u7r2,hv75087722,", "magType": "ml", "type": "earthquake"}, "geometry": {"coordinates": [-155.493166666667, 19.1508333333333, 33.25]}},
+      "fields": {"updated": 1797896044410, "time": 1797886599050, "latitude": 19150833, "longitude": -155493167, "depth": 33250, "magnitude": 251, "event_id": "hv75087722", "other_ids": ["us7000u7r2"], "place": "5 km SSW of Pāhala, Hawaii", "magnitude_type": "ml", "event_type": "earthquake", "status": "reviewed", "network": "hv"},
+      "hex": "0103000001a29af47f7a000001a29a645f8a012437f1f6bb5cd1000081e200fb000a6876373530383737323200000001000a75733730303075377232001b35206b6d20535357206f662050c48168616c612c2048617761696900026d6c000a65617274687175616b650008726576696577656400026876"
+    },
+    {
+      "name": "made up: several ids, one of them repeated, and no depth",
+      "feature": {"id": "us1", "properties": {"mag": 7, "place": "Ñuñoa, 日本 🌎", "time": 1, "updated": 2, "status": "automatic", "net": "us", "ids": ",ci1,us1,nc1,ci1,ak1,", "magType": "mww", "type": "quarry blast"}, "geometry": {"coordinates": [0, 0, null]}},
+      "fields": {"updated": 2, "time": 1, "latitude": 0, "longitude": 0, "depth": null, "magnitude": 700, "event_id": "us1", "other_ids": ["ci1", "nc1", "ak1"], "place": "Ñuñoa, 日本 🌎", "magnitude_type": "mww", "event_type": "quarry blast", "status": "automatic", "network": "us"},
+      "hex": "01010000000000000002000000000000000100000000000000000000000002bc000375733100000003000363693100036e63310003616b310014c39175c3b16f612c20e697a5e69cac20f09f8c8e00036d7777000c71756172727920626c61737400096175746f6d6174696300027573"
+    },
+    {
+      "name": "made up: ties go to the even digit, and times before 1970",
+      "feature": {"id": "x", "properties": {"mag": 2.345, "place": "", "time": -1, "updated": -2, "status": "automatic", "net": "x", "ids": ",x,", "magType": null, "type": "earthquake"}, "geometry": {"coordinates": [-0.0000025, 0.0000015, 0.0005]}},
+      "fields": {"updated": -2, "time": -1, "latitude": 2, "longitude": -2, "depth": 0, "magnitude": 234, "event_id": "x", "other_ids": [], "place": "", "magnitude_type": null, "event_type": "earthquake", "status": "automatic", "network": "x"},
+      "hex": "0103fffffffffffffffeffffffffffffffff00000002fffffffe0000000000ea000178000000000000ffff000a65617274687175616b6500096175746f6d61746963000178"
+    },
+    {
+      "name": "made up: zero is not the same as missing",
+      "feature": {"id": "x", "properties": {"mag": 0, "place": "x", "time": 0, "updated": 0, "status": "automatic", "net": "x", "ids": ",x,", "magType": "ml", "type": "earthquake"}, "geometry": {"coordinates": [180, -90, 0]}},
+      "fields": {"updated": 0, "time": 0, "latitude": -90000000, "longitude": 180000000, "depth": 0, "magnitude": 0, "event_id": "x", "other_ids": [], "place": "x", "magnitude_type": "ml", "event_type": "earthquake", "status": "automatic", "network": "x"},
+      "hex": "010300000000000000000000000000000000faa2b5800aba95000000000000000001780000000000017800026d6c000a65617274687175616b6500096175746f6d61746963000178"
+    }
+  ],
+  "invalid": [
+    {"name": "empty", "hex": ""},
+    {"name": "version 0", "hex": "000300000000000000000000000000000000faa2b5800aba95000000000000000001780000000000017800026d6c000a65617274687175616b6500096175746f6d61746963000178"},
+    {"name": "version 2", "hex": "020300000000000000000000000000000000faa2b5800aba95000000000000000001780000000000017800026d6c000a65617274687175616b6500096175746f6d61746963000178"},
+    {"name": "unknown flag", "hex": "010700000000000000000000000000000000faa2b5800aba95000000000000000001780000000000017800026d6c000a65617274687175616b6500096175746f6d61746963000178"},
+    {"name": "magnitude that is missing and not 0", "hex": "010200000000000000000000000000000000faa2b5800aba95000000000000010001780000000000017800026d6c000a65617274687175616b6500096175746f6d61746963000178"},
+    {"name": "depth that is missing and not 0", "hex": "010100000000000000000000000000000000faa2b5800aba95000000000100000001780000000000017800026d6c000a65617274687175616b6500096175746f6d61746963000178"},
+    {"name": "numbers cut short", "hex": "010300000000000000000000000000000000faa2b5800aba95000000000000"},
+    {"name": "last byte missing", "hex": "010300000000000000000000000000000000faa2b5800aba95000000000000000001780000000000017800026d6c000a65617274687175616b6500096175746f6d617469630001"},
+    {"name": "one byte left at the end", "hex": "010300000000000000000000000000000000faa2b5800aba95000000000000000001780000000000017800026d6c000a65617274687175616b6500096175746f6d6174696300017800"},
+    {"name": "null event id", "hex": "010300000000000000000000000000000000faa2b5800aba9500000000000000ffff0000000000017800026d6c000a65617274687175616b6500096175746f6d61746963000178"},
+    {"name": "size below -1 in a string that may be null", "hex": "010300000000000000000000000000000000faa2b5800aba950000000000000000017800000000fffe00026d6c000a65617274687175616b6500096175746f6d61746963000178"},
+    {"name": "negative count of ids", "hex": "010300000000000000000000000000000000faa2b5800aba9500000000000000000178ffffffff00017800026d6c000a65617274687175616b6500096175746f6d61746963000178"},
+    {"name": "count of ids larger than the message", "hex": "010300000000000000000000000000000000faa2b5800aba95000000000000000001787fffffff00017800026d6c000a65617274687175616b6500096175746f6d61746963000178"},
+    {"name": "null id among the others", "hex": "010300000000000000000000000000000000faa2b5800aba950000000000000000017800000001ffff00017800026d6c000a65617274687175616b6500096175746f6d61746963000178"},
+    {"name": "text that is not UTF-8", "hex": "010300000000000000000000000000000000faa2b5800aba95000000000000000001ff0000000000017800026d6c000a65617274687175616b6500096175746f6d61746963000178"},
+    {"name": "null network", "hex": "010300000000000000000000000000000000faa2b5800aba95000000000000000001780000000000017800026d6c000a65617274687175616b6500096175746f6d61746963ffff"}
+  ]
+}
