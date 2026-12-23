@@ -10,8 +10,9 @@ Antes de escrever qualquer código, se situe no projeto `rattle-streaming-poc`. 
 1. Me pergunte em que idioma conversar e use esse idioma dali em diante. Código, comentários,
    commits e pull requests ficam em inglês.
 
-2. Leia CLAUDE.md, docs/plan-1.0.md, docs/adr/README.md e o último diário em docs/journal/. Se
-   eles contradisserem um ao outro, o código ou este prompt, pergunte em vez de inventar.
+2. Leia CLAUDE.md, docs/plan-1.0.md, docs/adr/README.md e, em docs/journal/, o diário da última
+   fase que o plano marca como pronta. Se eles contradisserem um ao outro, o código ou este
+   prompt, pergunte em vez de inventar.
 
 3. Verifique o estado real, e confie nele mais do que na sua memória e neste prompt:
    - `git status`, a branch atual e `git log origin/main -5`
