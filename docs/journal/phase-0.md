@@ -30,6 +30,10 @@ The gap depends on the step. The names go one module at a time, so more cores he
 
 The container is temporary and only serves the recon. The mini PC keeps the compiler for Phases 2 to 5.
 
+![The mini PC standing on a black plastic box, with a metal mesh on its side and a small desk fan behind it, its display at 100](img/mini-pc.jpg)
+
+The medium machine, with its cooling system: a portable desk fan. It ran at level 1 until early in stage 3, and at 100 from then on, so the times after that are not under the same conditions.
+
 ## What got stuck, and how it was solved
 
 - **Less memory than the README asks for.** The container has half of it. The build was started again with 2 jobs, 16 GiB of swap and no other containers beside it. So far it never used the swap.
