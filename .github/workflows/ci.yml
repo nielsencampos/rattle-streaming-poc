@@ -1,0 +1,120 @@
+# Checks the Python, the texts and the docs. The proofs in Rattle do not run here (ADR 8).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Every action is pinned to a full commit SHA, so a moved tag cannot change what runs here.
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.14.0"
+
+defaults:
+  run:
+    working-directory: python
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Run linter
+        run: uv run ruff check --config pyproject.toml . ../scripts
+
+      - name: Check formatting
+        run: uv run ruff format --check --config pyproject.toml . ../scripts
+
+      - name: Check types
+        run: uv run mypy
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Run tests with coverage
+        run: uv run pytest --cov
+
+  text:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21.0.13"
+
+      - name: Cache LanguageTool
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/LanguageTool-*
+          key: languagetool-${{ hashFiles('scripts/languagetool.sh') }}
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Check spelling (codespell, English)
+        run: uv run codespell --toml pyproject.toml ..
+
+      - name: Check the links and the structure of the docs
+        run: uv run python ../scripts/check_docs.py
+
+      - name: Check grammar and spelling (LanguageTool, three languages)
+        run: |
+          ../scripts/languagetool.sh --background
+          uv run python ../scripts/check_text.py
+
+  # The one check that the branch rules need to ask for. A new job goes in its `needs`.
+  ci-ok:
+    needs: [lint, test, text]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+
+    steps:
+      - name: Check the results of the other jobs
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "Results: $RESULTS"
+          echo "$RESULTS" | jq -e 'all(. == "success")'
