@@ -7,9 +7,26 @@ Uma prova de conceito: clientes Kafka e PostgreSQL escritos em [Rattle](https://
 > [!WARNING]
 > Este é um projeto de estudo. O Rattle é uma prévia de pesquisa: não tem manutenção, não passou por auditoria de segurança e não foi feito para produção. Este projeto também não.
 
-Nada roda ainda: a Fase 1, a infraestrutura e o producer, está em andamento. Leia o [plano](docs/plan-1.0.pt-BR.md), a [arquitetura](docs/architecture.pt-BR.md), as [decisões](docs/adr/README.pt-BR.md) e o [diário](docs/journal/phase-1.pt-BR.md).
+A Fase 1, a infraestrutura e o producer, está em andamento: o Kafka e o PostgreSQL já rodam, e nada publica terremotos ainda. Leia o [plano](docs/plan-1.0.pt-BR.md), a [arquitetura](docs/architecture.pt-BR.md), o [modelo de dados](docs/data-model.pt-BR.md), as [decisões](docs/adr/README.pt-BR.md) e o [diário](docs/journal/phase-1.pt-BR.md).
 
 CI verde não quer dizer que as provas passaram: [elas rodam fora do GitHub](docs/adr/0008-proofs-run-outside-github.pt-BR.md), e ainda não existe nenhuma.
+
+## Como rodar
+
+Com o Docker e o [uv](https://docs.astral.sh/uv/), na raiz do projeto:
+
+```bash
+cp .env.example .env    # then change the passwords in it
+docker compose --env-file .env -f docker/docker-compose.yml up --detach --wait
+docker compose --env-file .env -f docker/docker-compose.yml run --rm create-topic
+cd python
+uv sync
+uv run --env-file ../.env alembic upgrade head
+```
+
+Para recomeçar do zero, `docker compose --env-file .env -f docker/docker-compose.yml down --volumes` **apaga tudo** no Kafka e no PostgreSQL. Também é a saída se a primeira execução falhou ou para usar senhas novas.
+
+## Créditos
 
 Dados de terremotos: U.S. Geological Survey (USGS), domínio público. Crédito: U.S. Geological Survey.
 

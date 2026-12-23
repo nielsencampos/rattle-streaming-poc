@@ -18,12 +18,64 @@ flowchart LR
 
 A USGS publica cada terremoto e o altera depois, quando uma pessoa o revisa. O projeto acompanha essas mudanças, guarda a versão atual de cada evento e responde a perguntas sobre eles.
 
+## Contêineres
+
+Os dois rodam no Docker, só nesta máquina: nenhuma porta fica aberta para a rede. O `docker/docker-compose.yml` tem as versões exatas.
+
+```mermaid
+flowchart LR
+    usgs["Feeds da USGS"]
+    producer["Producer<br/>Python, planejado"]
+    kafka[("Kafka 4.4.0<br/>tópico earthquakes")]
+    consumer["Consumer<br/>Rattle, planejado"]
+    postgres[("PostgreSQL 19.0<br/>banco tremor")]
+    mcp["Servidor MCP<br/>Python, planejado"]
+    migrations["Migrations<br/>Alembic"]
+
+    usgs --> producer --> kafka --> consumer --> postgres
+    migrations --> postgres
+    postgres --> mcp
+```
+
+O Kafka tem um nó, que é broker e controller, e nenhuma senha. Ele nunca cria um tópico sozinho: um comando cria o `earthquakes`, com uma partição, sem compressão e sem prazo de validade.
+
+## O banco de dados
+
+```mermaid
+erDiagram
+    earthquakes ||--|{ earthquake_revisions : "event_id"
+    earthquakes }o--o| earthquakes : "superseded_by"
+    consumer_offsets ||--o{ rejected_events : "topic, partition_id"
+```
+
+Cada programa tem o seu usuário, com o que o trabalho dele precisa e nada além. O offset fica no banco, ao lado dos eventos ([ADR 5](adr/0005-the-offset-lives-with-the-data.pt-BR.md)).
+
+```mermaid
+flowchart LR
+    owner(["tremor_owner"])
+    consumer(["tremor_consumer"])
+    mcp(["tremor_mcp"])
+    schema["schema public"]
+    events["earthquakes<br/>earthquake_revisions"]
+    rejected["rejected_events"]
+    offsets["consumer_offsets"]
+
+    owner -->|"cria tudo"| schema
+    consumer -->|"lê e grava"| events
+    consumer -->|"lê e grava"| offsets
+    consumer -->|"só acrescenta"| rejected
+    mcp -->|"só lê"| events
+    mcp -->|"só lê"| rejected
+```
+
+O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permissão.
+
 ## O que existe hoje
 
 | Parte | Escrita em | Fase | Situação |
 |---|---|---|---|
 | Checagens dos textos e dos docs | Python | 1 | Pronta |
-| Kafka, PostgreSQL e as tabelas | Docker e SQL | 1 | Planejada |
+| Kafka, PostgreSQL e as tabelas | Docker e SQL | 1 | Pronta |
 | Producer | Python | 1 | Planejada |
 | Clientes Kafka e PostgreSQL | Rattle | 2 a 4 | Planejada |
 | Consumer | Rattle | 5 | Planejada |
