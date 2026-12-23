@@ -2,8 +2,8 @@
 name: ponytail-review
 description: >
   Quality review of a change to this earthquake streaming project: the Python
-  producer, the message format, Kafka, PostgreSQL migrations and users, Docker,
-  CI and docs. Is the logic right, can an event be lost or changed, is a secret
+  producer, the message format, the Rattle codecs and their proofs, Kafka,
+  PostgreSQL migrations and users, Docker, CI and docs. Is the logic right, can an event be lost or changed, is a secret
   exposed, does it survive a broken feed or broker, is risky code tested, and is
   every line needed. Reads the connected code, not only the diff. Each finding
   is explained in plain English. Use for "review this", "code review", "review
@@ -58,7 +58,29 @@ user asked for, so give it in full.
    finding.
 7. **Docs:** a claim that the code does not support, a language left behind, a
    command that does not work as written, a missing ADR or journal entry.
-8. **Lean:** code that should not exist or should be smaller.
+8. **Rattle:** the code in `rattle/`, from Phase 2 on. Read `specs/` and the
+   clauses in `src/` as the claim, and the proofs only to see that they prove
+   that claim.
+   - A spec that a lazy or hostile program meets: an `ensures` on only part
+     of the result, a decoder that may refuse good bytes, a `requires` that no
+     caller can meet or that hides the hard case, `a - b` on ℕ that stops at
+     0, a name in a pattern that binds a variable (`Some K ↦` matches any
+     `Some`).
+   - A spec changed in the same pull request as its proof, with no reason in
+     the description. A weaker spec that makes a proof pass is a finding.
+   - A decoder that is not `#[total]`, or that trusts a length from the
+     network before it checks what is left.
+   - A message tested only by a round trip. An error made the same way in the
+     encoder and the decoder passes it, so each message needs the bytes of a
+     real Kafka in `testdata/`, and the CRC32C needs the public vectors.
+   - `proved = False`, `unproved`, an axiom or a hole.
+     `scripts/scan_rattle.py` looks for these, and the CI runs it.
+   - Foreign code, or `#[unconfined]` outside the thin layer of system calls
+     (ADR 1). No script looks for these: read for them.
+   - A change to `rattle/` without the output of `scripts/check_rattle.sh` in
+     the pull request. The CI does not prove anything (ADR 8).
+   - `docs/metrics.md` and the journal of the phase not updated.
+9. **Lean:** code that should not exist or should be smaller.
    - delete: dead code, unused options, features for a later phase
    - reuse: the repo already has this helper (name the path)
    - native: the standard library, Pydantic, Kafka or PostgreSQL does it
@@ -74,6 +96,9 @@ user asked for, so give it in full.
 - What the plan and the ADRs decided is not a finding. Two examples: the
   producer does not apply the physical limits, because the validator in Rattle
   does, and events may repeat after a restart, because the consumer handles it.
+- A contract that seems too weak: say which wrong body it accepts. If the
+  compiler is on this machine, break a copy of the body and run `bazel run
+  //PACKAGE:NAME.dev`: if it proves the broken body, the case is shown.
 - Propose the smallest fix that works. Prefer fixes that delete code.
 - No style taste (Ruff and mypy cover it), no "consider", no vague worries.
 

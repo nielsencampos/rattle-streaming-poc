@@ -1,0 +1,20 @@
+# Métricas das provas
+
+[English](metrics.md) · **Português (Brasil)** · [Español (Latinoamérica)](metrics.es-419.md)
+
+Quanto cada módulo de `rattle/` levou para ser escrito e provado. Cada pull request que muda um módulo atualiza a linha dele, e o [diário](journal/phase-2.pt-BR.md) conta a história por trás dos números.
+
+## Como se conta
+
+- **Programa:** as linhas de `src/`, com os contratos, que são parte do código.
+- **Especificação:** as linhas de `specs/`, as definições que os contratos usam.
+- **Prova:** as linhas de `proofs/`.
+- **Linhas** como o `wc -l` conta, então comentários e linhas em branco também contam.
+- **Build:** o tempo do `bazel build` do módulo no mini PC, com a biblioteca padrão já no cache do Bazel. Com o cache vazio, a biblioteca soma uns 5 min 40 s ao primeiro build.
+- **Tentativas:** as execuções de `bazel run //PACOTE:NOME.dev` e `bazel build` até o build passar.
+
+## Por módulo
+
+| Módulo | Fase | Programa | Especificação | Prova | Build | Tentativas |
+|---|---|---|---|---|---|---|
+| `here` | 0 | 44 | 51 | 63 | 3 s | umas 8 |

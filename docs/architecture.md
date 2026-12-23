@@ -105,6 +105,7 @@ The [data model](data-model.md) describes each table, column and permission.
 | Part | Written in | Phase | State |
 |---|---|---|---|
 | Checks of the texts and of the docs | Python | 1 | Ready |
+| Proofs in one command, and the scan for holes and axioms | Bash and Python | 2 | Ready |
 | Kafka, PostgreSQL and the tables | Docker and SQL | 1 | Ready |
 | Producer | Python | 1 | Ready |
 | Site | Astro and Starlight | 7, started early | Ready |

@@ -105,6 +105,7 @@ O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permiss�
 | Parte | Escrita em | Fase | Situação |
 |---|---|---|---|
 | Checagens dos textos e dos docs | Python | 1 | Pronta |
+| As provas em um comando, e a busca por buracos e axiomas | Bash e Python | 2 | Pronta |
 | Kafka, PostgreSQL e as tabelas | Docker e SQL | 1 | Pronta |
 | Producer | Python | 1 | Pronta |
 | Site | Astro e Starlight | 7, adiantada | Pronta |

@@ -2,8 +2,9 @@
 name: ponytail-audit
 description: >
   Quality audit of the whole earthquake streaming project, at the end of a
-  phase: the Python producer, the message format, Kafka, PostgreSQL migrations
-  and users, Docker, CI, scripts and docs. Bugs, lost data, exposed secrets,
+  phase: the Python producer, the message format, the Rattle codecs and
+  their proofs, Kafka, PostgreSQL migrations and users, Docker, CI, scripts
+  and docs. Bugs, lost data, exposed secrets,
   pieces that disagree, risky code without tests, and what to delete, merge or
   split. Ranked, each finding explained in plain English. Changes nothing. Use
   for "audit this codebase", "review the whole repo", "find bloat", "what can I
@@ -25,7 +26,8 @@ has only what is different in an audit.
 - Read CLAUDE.md, the plan, every ADR, the README, `python/`, `docker/`,
   `scripts/`, the workflow and the tests.
 - Follow the main flows from end to end: from a clean clone to a running
-  stream, an event from the feed to Kafka, a new version of the same event, a
+  stream, the bytes of a Kafka response through each decoder in `rattle/`,
+  an event from the feed to Kafka, a new version of the same event, a
   bad event, and Kafka or the feed out of reach.
 - Read in full what costs the most when wrong: the encoder, what marks an event
   as sent, the migrations and the permissions of each database user.
@@ -39,6 +41,11 @@ has only what is different in an audit.
 - Each command, path and claim in the docs, against what really happens.
 - The three languages of each doc.
 - What the plan asked of this phase, against what was delivered.
+- Each spec in `rattle/` against the document that it claims to follow: the
+  official Kafka protocol, `docs/message-format.md`, the CRC32C definition.
+- The commit of Rattle and the SHA-256 of the compiler in
+  `scripts/check_rattle.sh`, the plan and the journals.
+- `docs/metrics.md` against the lines in `rattle/` today.
 
 ## 3. Output
 
