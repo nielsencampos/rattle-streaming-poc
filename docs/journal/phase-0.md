@@ -45,7 +45,7 @@ The container is temporary and only serves the recon. The mini PC keeps the comp
 
 ![The mini PC standing on a black plastic box, with a metal mesh on its side and a small desk fan behind it, its display at 100](img/mini-pc.jpg)
 
-The medium machine, with its cooling system: a portable desk fan. It ran at level 1 until early in stage 3, and at 100 from then on, so the times after that are not under the same conditions. The temperature went from 85 to 84 °C.
+The medium machine, with its cooling system: a portable desk fan. It ran at level 1 until early in stage 3, and at 100 from then on, so the times after that are not under the same conditions. The temperature went from 85 to 84 °C. With the build finished and the fan still at 100, it fell to 63 °C, at 4.34 GHz and with 7% of the processor in use.
 
 ## What got stuck, and how it was solved
 
