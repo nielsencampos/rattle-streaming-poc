@@ -1,0 +1,233 @@
+# Plan de la v1.0
+
+[English](plan-1.0.md) · [Português (Brasil)](plan-1.0.pt-BR.md) · **Español (Latinoamérica)**
+
+Estado: **aprobado** por el responsable del proyecto el 23/12/2026. La Fase 0 sigue abierta, y la Fase 1 puede avanzar a su lado, porque no tiene Rattle.
+Toda sesión de ejecución lee este archivo antes de empezar.
+
+## Reglas para todas las fases
+
+- Una branch y un pull request por cambio, siempre pequeños. Nada va directo a `main`. La descripción dice qué cambió y por qué. Solo el responsable del proyecto aprueba merges y tags.
+- Todo archivo, clase y función tiene docstring, en inglés: `"""` en Python, `//!` y `///` en Rattle, un comentario al inicio de cada archivo AnTT y un comentario en cada definición y lema.
+- Nada de `latest`: imágenes por tag y digest, paquetes por versión exacta, Rattle por commit.
+- Ningún secreto en el repositorio, ningún SQL armado con textos, ninguna FFI, ningún `proved = False`, ningún axioma, ningún hueco (`?`) en una fase terminada.
+- Antes de cada pull request: los ADR, el diario de la fase, las métricas de las pruebas formales y `docs/architecture.md`, en inglés, portugués y español.
+- Números de los ADR: del 0001 al 0009 son de la Fase 0, y la Fase 1 empieza en 0010.
+- Verificaciones: `bazel build` de todos los objetivos en Rattle, ruff, mypy, pytest con cobertura, codespell, LanguageTool.
+- Las verificaciones de texto van primero: codespell y LanguageTool son lo primero que monta la Fase 1, antes de cualquier otro código, y también revisan los docs que ya existen.
+- Dos skills de revisión, `ponytail-review` y `ponytail-audit`, están en `.claude/skills/`, adaptadas de Dummy User Manager a este stack. `ponytail-review` corre en cada pull request antes de que el responsable lo lea, y `ponytail-audit` corre al final de cada fase. Solo señalan problemas. La Fase 1 trae las dos, y la Fase 2 agrega lo que Rattle necesita.
+
+## Fases
+
+- [ ] **0. Reconocimiento.** Pendiente: terminar el build de Rattle, correr sus ejemplos, probar formalmente el ejemplo de TCP, escribir el diario.
+- [ ] **1. Infraestructura y producer.** Compose, migrations, producer, formato del mensaje en Python, catálogo de datos.
+- [ ] **2. Códec de Kafka** (Rattle). Primitivos, encabezados, las cuatro API, record batch v2, CRC32C.
+- [ ] **3. Cliente de Kafka** (Rattle). Capa de sockets, una partición, offset manual, prueba de integración.
+- [ ] **4a. Códec y sesión de PostgreSQL** (Rattle). Mensajes, protocolo extendido, estados de la transacción, errores.
+- [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, el intercambio de mensajes, prueba de integración.
+- [ ] **5. Consumer de terremotos** (Rattle). Validador, una transacción por lote, prueba de caída, consultas SQL.
+- [ ] **6. Servidor MCP** (Python, solo lectura).
+- [ ] **7. Entrega.** Informe, los README, sitio, notas de la versión, revisión final del catálogo de datos.
+
+## Lo que encontró el reconocimiento
+
+### Rattle, commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`
+
+- Es el único commit, sin tag. No encontramos un binario listo ni una imagen oficial.
+- El bootstrap usa Cargo y AnTT, no Bazel. Su README pide 32 GiB de memoria y habla de 4 a 6 horas en 12 núcleos. Usar el compilador ya terminado pide 16 GiB, AVX2 y cerca de 10 GB de disco.
+- El mini PC del responsable (Linux, Ryzen 5 7430U con 6 núcleos y 12 hilos, 61 GiB de memoria) cumple con eso, en cuanto se confirme su espacio libre en disco. El compilador de las Fases 2 a 5 se compila ahí. El build de la Fase 0 está en un contenedor temporal y solo sirve para el reconocimiento.
+- TCP no necesita FFI. `std::os::linux` envuelve `socket`, `connect`, `read`, `write` y `close`, y sus contratos dicen los bytes exactos que cada llamada envió y recibió. `specs/Allows.antt` limita las llamadas que puede hacer un módulo.
+- `std::net::TcpStream` no tiene contrato sobre sus bytes y necesita `#[unconfined]`. Por eso, los clientes usan las llamadas directas.
+- Los códecs y las máquinas de estados pueden ser `#[total]`: nunca entran en pánico y siempre terminan. El código que hace E/S no puede ser total.
+- `rattle/logic/semantics/denotation/src/Sha256.antt` tiene la ronda y la expansión del mensaje de SHA-256 como especificación (Apache-2.0: conserva el aviso de licencia si lo copias). El ejemplo de zlib no tiene CRC32C.
+- Un programa verificado todavía puede abortar por falta de pila o de heap. No se afirma nada sobre el tiempo de ejecución, así que no se prueba que SCRAM sea de tiempo constante.
+
+### Kafka 4.4.0 (`apache/kafka:4.4.0`)
+
+| API | El broker acepta | Flexible desde |
+|---|---|---|
+| ApiVersions | 0 a 5 | 3 |
+| Metadata | 0 a 13 | 9 |
+| ListOffsets | 1 a 11 | 6 |
+| Fetch | 4 a 18 | 12 |
+
+- El encabezado de la respuesta de ApiVersions es siempre v0, incluso cuando su cuerpo es flexible.
+- El CRC32C cubre todo lo que viene después del campo CRC. El byte magic se lee antes.
+- Un batch puede quedar vacío después de la compactación, y los batches de control nunca llegan a la aplicación.
+
+### PostgreSQL 19.0
+
+- El protocolo 3.0 sigue siendo aceptado, y libpq todavía lo pide de forma predeterminada. Usamos el 3.0.
+- Después de un error, el servidor descarta mensajes hasta `Sync` y responde a cada `Sync` con exactamente un `ReadyForQuery`.
+- SCRAM-SHA-256 usa 4096 iteraciones de forma predeterminada. El servidor ignora el nombre de usuario dentro del mensaje SCRAM.
+
+### Feed del USGS, medido el 23/12/2026
+
+- Todos los feeds de resumen se actualizan cada minuto, con `cache-control: max-age=60`.
+- En los últimos 30 días (10 820 eventos), la última actualización llegó más de 1 hora después del evento en el 76,7 % de ellos, más de 24 horas en el 53,0 % y más de 7 días en el 20,0 %.
+- El `id` es el preferido y puede cambiar con el tiempo. `ids` los lista todos, y 1370 eventos tenían más de uno.
+- 3 eventos no tenían magnitud y 2 no tenían lugar. 310 lugares tenían texto fuera de ASCII, y casi todos tienen comas.
+- Observado: magnitud de -1,33 a 7,4 y profundidad de -3,44 a 662,493 km. El USGS da [-1, 10] y [0, 1000] como típicos, no como límites.
+- Las coordenadas vienen con hasta 13 decimales, así que el producer tiene que redondearlas.
+
+## Decisiones
+
+1. **Nombres:** `tremor_kafka` y `tremor_pg`.
+2. **Mensaje:** un registro binario con versión, big-endian, solo con enteros: `updated` y `time` (i64, ms), latitud y longitud (i32, millonésimas de grado), profundidad (i32, metros), magnitud (i16, centésimas, con un flag para ausente) y, después, textos en UTF-8 con su tamaño al inicio (ID del evento, otros ID, lugar, tipo de magnitud, tipo de evento, estado, red).
+3. **Versiones de Kafka:** ApiVersions v3, Metadata v4, ListOffsets v1, Fetch v4.
+4. **Autenticación:** SCRAM-SHA-256, en una fase propia (4b). Contraseñas en ASCII imprimible, donde SASLprep no cambia nada.
+5. **Alcance de PostgreSQL:** como en el brief, sin COPY, que no tiene `ON CONFLICT`. Los enteros y las fechas viajan en formato binario.
+6. **MCP:** `mcp` 2.4.1, tools elegidas, ninguna tool de SQL libre.
+7. **Biblioteca del producer:** `confluent-kafka` 2.16.2, `compression.type=none`, y `compression.type=uncompressed` en el tópico.
+8. **Feed:** `all_day` cada minuto y `all_week` cada hora. El producer omite un par (`id`, `updated`) que ya envió.
+9. **Cambios de ID:** la fila con el ID anterior se marca con `superseded_by`, en la misma transacción.
+10. **Límites:** latitud ±90, longitud ±180, profundidad de -10 a 1000 km, magnitud de -3 a 10. Un evento sin magnitud se rechaza, con el motivo.
+11. **CI:** Python, docs y sitio en GitHub. Las pruebas formales en Rattle corren donde se compiló el compilador, y su salida va en el pull request.
+
+### Tools del MCP
+
+`search_earthquakes` (período, región, magnitud, límite), `largest_earthquakes` (días, límite), `get_earthquake`, `earthquake_revisions`, `earthquake_counts` (por día o rango de magnitud), `list_rejected_events`, `data_freshness`.
+
+## Schema
+
+```sql
+CREATE TABLE earthquakes (
+    event_id      text PRIMARY KEY,
+    occurred_at   timestamptz NOT NULL,
+    updated_at    timestamptz NOT NULL,
+    latitude      numeric(8, 6) NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+    longitude     numeric(9, 6) NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+    depth_km      numeric(7, 3) NOT NULL CHECK (depth_km BETWEEN -10 AND 1000),
+    magnitude     numeric(4, 2) NOT NULL CHECK (magnitude BETWEEN -3 AND 10),
+    magnitude_type text,
+    event_type    text NOT NULL,
+    status        text NOT NULL,
+    network       text NOT NULL,
+    place         text,
+    superseded_by text
+);
+
+COMMENT ON TABLE earthquakes IS
+    'One row per earthquake, with the latest version that the USGS published.';
+COMMENT ON COLUMN earthquakes.event_id IS
+    'USGS id of the event, the preferred one when it was read. Also the key of the Kafka message.';
+COMMENT ON COLUMN earthquakes.occurred_at IS
+    'When the earthquake happened, in UTC.';
+COMMENT ON COLUMN earthquakes.updated_at IS
+    'When the USGS last changed this event, in UTC. A newer version replaces an older one, never the reverse.';
+COMMENT ON COLUMN earthquakes.latitude IS
+    'Latitude of the epicenter in decimal degrees (WGS84). Negative is south.';
+COMMENT ON COLUMN earthquakes.longitude IS
+    'Longitude of the epicenter in decimal degrees (WGS84). Negative is west.';
+COMMENT ON COLUMN earthquakes.depth_km IS
+    'Depth of the event in kilometers. Negative is above the reference level, such as inside a volcano.';
+COMMENT ON COLUMN earthquakes.magnitude IS
+    'Magnitude that the USGS considers official. Very small earthquakes have a negative one.';
+COMMENT ON COLUMN earthquakes.magnitude_type IS
+    'Method used to calculate the magnitude, such as ml, md or mww. Null when the USGS gives none.';
+COMMENT ON COLUMN earthquakes.event_type IS
+    'Kind of seismic event, such as earthquake, quarry blast or explosion.';
+COMMENT ON COLUMN earthquakes.status IS
+    'Review state given by the USGS: automatic (not checked by a person) or reviewed.';
+COMMENT ON COLUMN earthquakes.network IS
+    'Code of the seismic network that is the preferred source, such as us, ak or nc.';
+COMMENT ON COLUMN earthquakes.place IS
+    'Text that describes a place near the event. Null when the USGS gives none.';
+COMMENT ON COLUMN earthquakes.superseded_by IS
+    'Id that replaced this one, when the USGS changed the preferred id. Null while this row is current.';
+
+CREATE TABLE earthquake_revisions (
+    event_id   text NOT NULL,
+    updated_at timestamptz NOT NULL,
+    magnitude  numeric(4, 2) NOT NULL,
+    status     text NOT NULL,
+    PRIMARY KEY (event_id, updated_at)
+);
+
+COMMENT ON TABLE earthquake_revisions IS
+    'One row per version of an event that the consumer read, to show how its magnitude changed.';
+COMMENT ON COLUMN earthquake_revisions.event_id IS
+    'USGS id that the event had in this version.';
+COMMENT ON COLUMN earthquake_revisions.updated_at IS
+    'When the USGS published this version, in UTC.';
+COMMENT ON COLUMN earthquake_revisions.magnitude IS
+    'Magnitude in this version.';
+COMMENT ON COLUMN earthquake_revisions.status IS
+    'Review state in this version: automatic or reviewed.';
+
+CREATE TABLE rejected_events (
+    topic         text NOT NULL,
+    partition_id  integer NOT NULL,
+    record_offset bigint NOT NULL,
+    reason        text NOT NULL,
+    payload       bytea NOT NULL,
+    rejected_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (topic, partition_id, record_offset)
+);
+
+COMMENT ON TABLE rejected_events IS
+    'One row per Kafka record that the validator refused, kept so that nothing disappears in silence.';
+COMMENT ON COLUMN rejected_events.topic IS
+    'Kafka topic of the record.';
+COMMENT ON COLUMN rejected_events.partition_id IS
+    'Partition of the topic.';
+COMMENT ON COLUMN rejected_events.record_offset IS
+    'Offset of the record in the partition. With the topic and the partition, it identifies the record.';
+COMMENT ON COLUMN rejected_events.reason IS
+    'Why it was refused, such as a missing magnitude or a latitude out of range.';
+COMMENT ON COLUMN rejected_events.payload IS
+    'Value of the record, byte for byte as it came from Kafka.';
+COMMENT ON COLUMN rejected_events.rejected_at IS
+    'When the transaction that refused it started, in UTC.';
+
+CREATE TABLE consumer_offsets (
+    topic        text NOT NULL,
+    partition_id integer NOT NULL,
+    next_offset  bigint NOT NULL,
+    PRIMARY KEY (topic, partition_id)
+);
+
+COMMENT ON TABLE consumer_offsets IS
+    'Where the consumer resumes in each partition. It changes in the same transaction as the events. The MCP user cannot read it.';
+COMMENT ON COLUMN consumer_offsets.topic IS
+    'Kafka topic.';
+COMMENT ON COLUMN consumer_offsets.partition_id IS
+    'Partition of the topic.';
+COMMENT ON COLUMN consumer_offsets.next_offset IS
+    'Offset of the next record to read: every record before it is already saved or refused.';
+```
+
+- Toda tabla y toda columna tiene un `COMMENT ON`, así que la descripción vive en la base de datos. Una prueba falla cuando falta alguna.
+- El upsert solo sobrescribe cuando el nuevo `updated_at` es más reciente.
+- Una vista, `current_earthquakes`, deja fuera las filas con `superseded_by`. La fila con el `updated_at` más reciente es la actual, sea cual sea el orden de llegada ([ADR 6](adr/0006-an-event-may-change-its-id.es-419.md)).
+- El offset avanza con `UPDATE ... WHERE next_offset = <el que se leyó>`. Si no cambia ninguna fila, otro consumer llegó antes, y la transacción se deshace.
+- Migrations: Alembic 1.20.1 con SQL puro, como en Dummy User Manager.
+
+### Catálogo de datos
+
+`docs/data-model.md`, en los tres idiomas, según el modelo del que tiene Dummy User Manager. La Fase 1 lo crea junto con las migrations, cada fase que cambia el schema lo actualiza, y la Fase 7 lo revisa.
+
+- **Cada tabla:** qué es una fila, quién la escribe y cuándo cambia o desaparece.
+- **Cada columna:** tipo, si puede quedar vacía y qué significa el vacío, valor predeterminado, unidad, límites y de dónde viene el valor (el campo del USGS, Kafka o el consumer). El texto empieza con el `COMMENT ON` de la columna.
+- **También:** índices y claves con el motivo de cada uno, el diagrama ER y qué usuario de la base de datos puede leer o escribir cada tabla.
+- **Una prueba** compara la página con la base de datos migrada, en los tres idiomas, para que no envejezca en silencio.
+
+## Carpetas
+
+```text
+rattle/            módulo de Bazel
+  wire/            enteros big-endian, lector y escritor que verifican los límites
+  tremor_kafka/    codec/  crc32c/  client/
+  tremor_pg/       codec/  session/  scram/  client/
+  event/           formato del mensaje y validador
+  consumer/        el programa
+python/            producer, servidor MCP, migrations, pruebas
+docker/            archivos de Compose
+docs/              adr/  journal/  arquitectura, métricas, informe, este plan
+site/              Starlight, generado a partir de docs/
+```
+
+## Lo que las pruebas formales dirán y lo que no
+
+- **Probado:** los códecs decodifican lo que codifican y nunca leen fuera de los límites, un CRC incorrecto siempre se rechaza, todo evento enviado a PostgreSQL está dentro de los límites, y la sesión nunca envía `COMMIT` antes del update del offset de la misma transacción.
+- **Supuesto:** que Kafka y PostgreSQL se comportan como dice su documentación, los modelos de Linux y de x86, AnTT y el front-end de Rattle. Así que "exactamente una vez" es una prueba sobre lo que enviamos, más una prueba de caída.

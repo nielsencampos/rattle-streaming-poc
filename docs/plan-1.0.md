@@ -1,5 +1,7 @@
 # Plan for v1.0
 
+**English** · [Português (Brasil)](plan-1.0.pt-BR.md) · [Español (Latinoamérica)](plan-1.0.es-419.md)
+
 Status: **approved** by the maintainer on 2026-12-23. Phase 0 is still open, and Phase 1 can go on beside it, since it has no Rattle.
 Every execution session reads this file before it starts.
 
