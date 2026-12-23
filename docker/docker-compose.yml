@@ -1,0 +1,92 @@
+# Kafka and PostgreSQL for development, on this machine only. From the root of the project:
+#
+#   docker compose --env-file .env -f docker/docker-compose.yml up -d --wait
+#   docker compose --env-file .env -f docker/docker-compose.yml run --rm create-topic
+#
+# The tests start this same file, with other ports and another project name.
+
+name: rattle-streaming-poc
+
+x-kafka-image: &kafka-image apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+
+services:
+  # One node that is broker and controller (KRaft), with no TLS and no password: PLAINTEXT.
+  kafka:
+    image: *kafka-image
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # The same port inside and outside, since a client goes on to the address that Kafka announces.
+      KAFKA_LISTENERS: PLAINTEXT://:${TREMOR_KAFKA_PORT:-9092},CONTROLLER://localhost:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:${TREMOR_KAFKA_PORT:-9092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      # The internal topics ask for three brokers by default. There is one.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    ports:
+      - "127.0.0.1:${TREMOR_KAFKA_PORT:-9092}:${TREMOR_KAFKA_PORT:-9092}"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "${TREMOR_KAFKA_PORT:-9092}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  # Creates the topic and exits. Not part of `up`: it is a command to run once, and again does no harm.
+  create-topic:
+    image: *kafka-image
+    profiles: [tools]
+    network_mode: service:kafka
+    depends_on:
+      kafka:
+        condition: service_healthy
+    command:
+      - /opt/kafka/bin/kafka-topics.sh
+      - --bootstrap-server=localhost:${TREMOR_KAFKA_PORT:-9092}
+      - --create
+      - --if-not-exists
+      - --topic=earthquakes
+      - --partitions=1
+      - --replication-factor=1
+      - --config=compression.type=uncompressed
+      - --config=retention.ms=-1
+
+  postgres:
+    image: postgres:19.0-alpine3.25@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    environment:
+      POSTGRES_DB: tremor
+      # The superuser of the image. It only creates the three users of the project, and nobody else uses it.
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?copy .env.example to .env, and use --env-file .env}
+      POSTGRES_OWNER_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?set it in .env}
+      POSTGRES_CONSUMER_PASSWORD: ${POSTGRES_CONSUMER_PASSWORD:?set it in .env}
+      POSTGRES_MCP_PASSWORD: ${POSTGRES_MCP_PASSWORD:?set it in .env}
+      # A password for every connection, even from inside the container.
+      POSTGRES_INITDB_ARGS: --auth=scram-sha-256
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+    ports:
+      - "127.0.0.1:${TREMOR_POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      # Runs once, when the volume is empty.
+      - ./postgres/create-users.sql:/docker-entrypoint-initdb.d/create-users.sql:ro
+    healthcheck:
+      # Over TCP: while the image creates the users, it answers only on the socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "tremor"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+volumes:
+  kafka-data:
+  postgres-data:
