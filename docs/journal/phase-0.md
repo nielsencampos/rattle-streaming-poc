@@ -22,6 +22,10 @@ Two machines build the same commit, `3237c1496bb7566637d2bacf51c67d8c984d4e56`:
 | Stages 2 to 5 | to be measured | to be measured |
 | Most memory in use, one reading each 30 seconds | 6.8 GiB so far, in stage 0 | not measured |
 
+So the same build is measured twice: on a medium machine, and on one with few resources, below what the README asks for. It is not a clean comparison, since the processor, the memory and the number of jobs all change at once. It does show what a developer can expect from each.
+
+The gap depends on the step. The names go one module at a time, so more cores help little: 43 minutes against 52. The pieces of the first executable run side by side: about 22 a minute against 8, in short readings.
+
 The container is temporary and only serves the recon. The mini PC keeps the compiler for Phases 2 to 5.
 
 ## What got stuck, and how it was solved
