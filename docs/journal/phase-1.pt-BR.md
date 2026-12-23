@@ -16,6 +16,6 @@ O que foi tentado, o que travou, como se resolveu e quanto tempo levou. O trabal
 - **Um desenho foi lido como prosa.** A árvore de pastas do plano deu 17 avisos sobre espaços. O Dummy User Manager confere os seus blocos `text` porque um deles é um prompt. Aqui nenhum é, então todo bloco de código fica de fora.
 - **O artigo antes de um trecho de código.** Em inglês, ele depende do som da palavra seguinte, e o LanguageTool não sabe como o código soa. O script só pula essa regra quando há código logo depois dele.
 - **O plano só existia em inglês.** O mantenedor escolheu traduzi-lo. As três versões têm o mesmo SQL, e nada impedia que uma delas envelhecesse. Por isso, a checagem dos docs agora também compara o código, não só os títulos e as tabelas.
-- **Dois pontos cegos.** O codespell pula pastas ocultas por padrão, então não lia `.github/` nem `.claude/`. A checagem dos docs se perdia depois de um bloco de código em uma linguagem como `c++`. Os dois foram achados na revisão, e o segundo tem um teste.
+- **Três pontos cegos.** O codespell pula pastas ocultas por padrão, então não lia `.github/` nem `.claude/`. A checagem dos docs se perdia depois de um bloco de código em uma linguagem como `c++`. Ela também aceitava um link quebrado que tivesse título. Todos foram achados na revisão, e os dois últimos têm testes.
 
 **O que é diferente do Dummy User Manager.** O mypy no lugar do Pyright, como o plano pede. Nada de pre-commit, já que o CI roda as mesmas checagens. Uma regra do Ruff recusa arquivo, classe ou função sem docstring.

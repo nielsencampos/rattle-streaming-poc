@@ -61,9 +61,13 @@ def test_good_docs_pass(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("link", "error"),
     [
-        ("nowhere.md", "docs/page.md:5: broken link: nowhere.md"),
-        ("../../outside.md", "broken link: ../../outside.md"),
-        ("#nothing", "no such heading: #nothing"),
+        ("[a](nowhere.md)", "docs/page.md:5: broken link: nowhere.md"),
+        ('[a](nowhere.md "title")', "broken link: nowhere.md"),
+        ("[a]: nowhere.md", "broken link: nowhere.md"),
+        ('<img src="nowhere.png">', "broken link: nowhere.png"),
+        ("[a](../../outside.md)", "broken link: ../../outside.md"),
+        ("[a](#nothing)", "no such heading: #nothing"),
+        ("[a](../docs#nothing)", "no such heading: ../docs#nothing"),
     ],
 )
 def test_wrong_link(
@@ -72,7 +76,7 @@ def test_wrong_link(
     """
     A link to a missing file, to a file outside the project or to a missing heading is an error.
     """
-    write_page(tmp_path, f"[link]({link})")
+    write_page(tmp_path, link)
 
     assert error in errors_of(tmp_path, capsys)
 
@@ -112,7 +116,7 @@ def test_different_structure(
     output = errors_of(tmp_path, capsys)
 
     assert "docs/page.pt-BR.md" in output
-    assert "but page.md:" in output
+    assert ", but page.md:" in output
     assert "page.es-419.md" not in output
 
 
@@ -123,6 +127,17 @@ def test_code_in_any_language_ends(tmp_path: Path, capsys: pytest.CaptureFixture
     write_page(tmp_path, "```c++ title\nint a;\n```\n\n[link](nowhere.md)")
 
     assert "docs/page.md:9: broken link: nowhere.md" in errors_of(tmp_path, capsys)
+
+
+def test_different_line_of_code(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """
+    The error shows only the first line of code that is different.
+    """
+    write_page(tmp_path, "```sql\nA;\nB;\nC;\n```", es="```sql\nA;\nX;\nC;\n```")
+
+    assert "docs/page.es-419.md:7: code 'X;', but page.md:7 has code 'B;'" in errors_of(
+        tmp_path, capsys
+    )
 
 
 def test_text_blocks_are_translated(tmp_path: Path) -> None:

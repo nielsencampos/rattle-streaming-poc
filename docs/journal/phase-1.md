@@ -16,6 +16,6 @@ What was tried, what got stuck, how it was solved and how long it took. The work
 - **A drawing was read as prose.** The tree of folders in the plan gave 17 warnings about spaces. Dummy User Manager checks its `text` blocks because one of them is a prompt. Here none is, so every code block is skipped.
 - **The article before a piece of code.** English chooses it by the sound of the next word, and LanguageTool cannot tell how code sounds. The script skips that rule only when code comes right after it.
 - **The plan was only in English.** The maintainer chose to translate it. The three versions have the same SQL, and nothing stopped one of them from getting old. So the check of the docs now also compares the code, not only the headings and tables.
-- **Two blind spots.** codespell skips hidden folders by default, so it did not read `.github/` nor `.claude/`. The check of the docs lost its place after a block of code in a language such as `c++`. Both were found in the review, and the second one has a test.
+- **Three blind spots.** codespell skips hidden folders by default, so it did not read `.github/` nor `.claude/`. The check of the docs lost its place after a block of code in a language such as `c++`. It also accepted a broken link that had a title. All were found in the review, and the last two have tests.
 
 **What is different from Dummy User Manager.** mypy in place of Pyright, as the plan asks. No pre-commit, since the CI runs the same checks. A rule of Ruff refuses a file, class or function with no docstring.

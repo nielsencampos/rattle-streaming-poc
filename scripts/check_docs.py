@@ -37,7 +37,11 @@ HEADING: Final[re.Pattern[str]] = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*$", re.
 TABLE: Final[re.Pattern[str]] = re.compile(
     r"^\|((?:[ \t]*:?-+:?[ \t]*\|)+)[ \t]*$((?:\n\|.*)*)", re.MULTILINE
 )
-LINK: Final[re.Pattern[str]] = re.compile(r"\]\(([^)\s]+)\)|\b(?:src|href)=\"([^\"]+)\"")
+# An inline link, with or without a title, a reference (`[name]: target`) or an HTML attribute.
+LINK: Final[re.Pattern[str]] = re.compile(
+    r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|^\[[^\]]+\]:[ \t]*(\S+)|\b(?:src|href)=\"([^\"]+)\"",
+    re.MULTILINE,
+)
 EXTERNAL: Final[re.Pattern[str]] = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|//)", re.IGNORECASE)
 
 # A piece of a doc: (line number, what it is).
@@ -79,14 +83,17 @@ def code_blocks(text: str) -> list[Block]:
         text (str): The whole file.
 
     Returns:
-        list[Block]: Each one by its language, and by its code when it is not to be translated.
+        list[Block]: Each one by its language, then its lines when they are not to be translated.
     """
     blocks: list[Block] = []
 
     for match in CODE_BLOCK.finditer(text):
-        name: str = f"code block ({match.group(1) or 'no language'})"
-        code: str = "" if match.group(1) in TRANSLATED_CODE else f":\n{match.group(2)}"
-        blocks.append((line_at(text, match.start()), name + code))
+        start: int = line_at(text, match.start())
+        blocks.append((start, f"code block ({match.group(1) or 'no language'})"))
+
+        if match.group(1) not in TRANSLATED_CODE:
+            code: list[str] = match.group(2).splitlines()
+            blocks += [(number, f"code '{line}'") for number, line in enumerate(code, start + 1)]
 
     return blocks
 
@@ -152,7 +159,7 @@ def links(text: str) -> list[tuple[int, str]]:
     """
     prose: str = CODE_SPAN.sub(blank, CODE_BLOCK.sub(blank, text))
     found: list[tuple[int, str]] = [
-        (line_at(prose, match.start()), match.group(1) or match.group(2))
+        (line_at(prose, match.start()), match.group(match.lastindex or 0))
         for match in LINK.finditer(prose)
     ]
 
@@ -192,7 +199,7 @@ def link_error(path: Path, link: str, root: Path) -> str | None:
     if not target.is_relative_to(root) or not target.exists():
         return f"broken link: {link}"
 
-    if anchor and anchor not in anchors(target.read_text(encoding="utf-8")):
+    if anchor and (target.is_dir() or anchor not in anchors(target.read_text(encoding="utf-8"))):
         return f"no such heading: {link}"
 
     english, language = split_language(path)
@@ -254,8 +261,8 @@ def check_structure(english: Path, translated: Path, root: Path) -> list[str]:
     for (english_line, expected), (line, actual) in pairs:
         if expected != actual:
             return [
-                f"{translated.relative_to(root)}:{line}: {actual}\n"
-                f"  but {english.name}:{english_line} has {expected}"
+                f"{translated.relative_to(root)}:{line}: {actual}"
+                f", but {english.name}:{english_line} has {expected}"
             ]
 
     return []
