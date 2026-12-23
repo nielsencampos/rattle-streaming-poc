@@ -6,6 +6,15 @@
 
 **English** · [Português (Brasil)](README.pt-BR.md) · [Español (Latinoamérica)](README.es-419.md)
 
+> **Do not trust the code. Make it prove itself.**
+
+[![CI](https://github.com/nielsencampos/rattle-streaming-poc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nielsencampos/rattle-streaming-poc/actions/workflows/ci.yml)
+[![Rattle](https://img.shields.io/badge/Rattle-3237c14-c8102e)](https://github.com/anthropics/rattle)
+[![Python 3.13](https://img.shields.io/badge/Python-3.13-3776ab?logo=python&logoColor=white)](python/pyproject.toml)
+[![Kafka 4.4.0](https://img.shields.io/badge/Kafka-4.4.0-231f20?logo=apachekafka&logoColor=white)](docker/docker-compose.yml)
+[![PostgreSQL 19](https://img.shields.io/badge/PostgreSQL-19-4169e1?logo=postgresql&logoColor=white)](docker/docker-compose.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-f2b705)](LICENSE)
+
 A proof of concept: Kafka and PostgreSQL clients written in [Rattle](https://github.com/anthropics/rattle), a language that proves programs correct down to the executable, reading a real stream of earthquakes.
 
 [Why this project](docs/why.md) tells the bet behind it: trusting code that an AI writes.
@@ -13,9 +22,39 @@ A proof of concept: Kafka and PostgreSQL clients written in [Rattle](https://git
 > [!WARNING]
 > This is a study project. Rattle is a research preview: it is not maintained, not security audited and not meant for production. Neither is this.
 
-Phases 0 and 1 are done. [Rattle was built from source](docs/journal/phase-0.md), the first program was proved, and the producer reads the earthquakes of the USGS and publishes them in Kafka. The consumer, in Rattle, is still to come, so the tables of PostgreSQL are empty. Read the [plan](docs/plan-1.0.md), the [architecture](docs/architecture.md), the [data model](docs/data-model.md), the [message format](docs/message-format.md), the [decisions](docs/adr/README.md) and the journal of phases [0](docs/journal/phase-0.md) and [1](docs/journal/phase-1.md).
+## The path of an earthquake
 
-A green CI does not mean that the proofs passed: [they run outside GitHub](docs/adr/0008-proofs-run-outside-github.md), and so far there is one, [`rattle/here`](rattle/here/src/main.rt).
+```mermaid
+flowchart LR
+    usgs["USGS feeds"] --> producer["Producer<br/>Python"] --> kafka[("Kafka")]
+    kafka -.-> consumer["Consumer<br/>Rattle"] -.-> postgres[("PostgreSQL")]
+    postgres -.-> mcp["MCP server<br/>Python"] -.-> assistant["AI assistant"]
+```
+
+Solid lines work today. Dotted ones are still to come: the consumer, with its own Kafka and PostgreSQL clients, is what Rattle will prove.
+
+## Where it is
+
+| Phase | What | State |
+|---|---|---|
+| 0 | Rattle built from source, and the first proof | ✅ Done, [journal](docs/journal/phase-0.md) |
+| 1 | Kafka, PostgreSQL and the producer | ✅ Done, [journal](docs/journal/phase-1.md) |
+| 2 | The messages of Kafka, in Rattle | ⏳ To do |
+| 3 | The Kafka client, in Rattle | ⏳ To do |
+| 4 | The PostgreSQL client, in Rattle | ⏳ To do |
+| 5 | The earthquake consumer, in Rattle | ⏳ To do |
+| 6 | The MCP server, for AI assistants | ⏳ To do |
+| 7 | Final report and delivery | ⏳ To do |
+
+## The first proof
+
+[`rattle/here`](rattle/here/src/main.rt) opens a TCP connection, says `I'm here, World!` and exits with 0 only if the same bytes come back. Before it runs, the compiler proves that:
+
+- It makes at most four system calls, always in the same order, and nothing else.
+- It never panics.
+- Exit code 0 means that the greeting came back.
+
+A program broken on purpose, in three ways, was refused each time. A green CI does not mean that the proofs passed: [they run outside GitHub](docs/adr/0008-proofs-run-outside-github.md).
 
 ## Run it
 
@@ -33,6 +72,19 @@ uv run --env-file ../.env show-messages --last 5   # what is in the topic
 ```
 
 To start again from nothing, `docker compose --env-file .env -f docker/docker-compose.yml down --volumes` **deletes everything** in Kafka and PostgreSQL. It is also the way out if the first start failed, or to use new passwords.
+
+## Read more
+
+| To know | Read |
+|---|---|
+| Why this project exists | [The bet](docs/why.md) |
+| What happened, with times and mistakes | Journal of phases [0](docs/journal/phase-0.md) and [1](docs/journal/phase-1.md) |
+| What comes next | [Plan](docs/plan-1.0.md) |
+| How the parts fit together | [Architecture](docs/architecture.md) |
+| What each table and column means | [Data model](docs/data-model.md) |
+| What goes through Kafka, byte by byte | [Message format](docs/message-format.md) |
+| Why it was done this way | [Decisions](docs/adr/README.md) |
+| How to start a session with an AI assistant | [Session prompt](docs/session-prompt.md) |
 
 ## Contributing
 

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Rules for AI assistants, and people, who work on this project. Read [docs/plan-1.0.md](docs/plan-1.0.md) and the [decisions](docs/adr/README.md) first: they say what to build and why.
+Rules for AI assistants, and people, who work on this project. Read [docs/plan-1.0.md](docs/plan-1.0.md) and the [decisions](docs/adr/README.md) first: they say what to build and why. To start a session, paste [docs/session-prompt.md](docs/session-prompt.md).
 
 ## Rules
 

@@ -6,6 +6,15 @@
 
 [English](README.md) · [Português (Brasil)](README.pt-BR.md) · **Español (Latinoamérica)**
 
+> **No confíes en el código. Haz que se demuestre.**
+
+[![CI](https://github.com/nielsencampos/rattle-streaming-poc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nielsencampos/rattle-streaming-poc/actions/workflows/ci.yml)
+[![Rattle](https://img.shields.io/badge/Rattle-3237c14-c8102e)](https://github.com/anthropics/rattle)
+[![Python 3.13](https://img.shields.io/badge/Python-3.13-3776ab?logo=python&logoColor=white)](python/pyproject.toml)
+[![Kafka 4.4.0](https://img.shields.io/badge/Kafka-4.4.0-231f20?logo=apachekafka&logoColor=white)](docker/docker-compose.yml)
+[![PostgreSQL 19](https://img.shields.io/badge/PostgreSQL-19-4169e1?logo=postgresql&logoColor=white)](docker/docker-compose.yml)
+[![Licencia: MIT](https://img.shields.io/badge/license-MIT-f2b705)](LICENSE)
+
 Una prueba de concepto: clientes de Kafka y PostgreSQL escritos en [Rattle](https://github.com/anthropics/rattle), un lenguaje que prueba que los programas son correctos hasta el ejecutable, leyendo un flujo real de terremotos.
 
 [Por qué este proyecto](docs/why.es-419.md) cuenta la apuesta detrás de él: confiar en el código que escribe una IA.
@@ -13,9 +22,39 @@ Una prueba de concepto: clientes de Kafka y PostgreSQL escritos en [Rattle](http
 > [!WARNING]
 > Este es un proyecto de estudio. Rattle es una versión preliminar de investigación: no tiene mantenimiento, no pasó por una auditoría de seguridad y no está hecho para producción. Este proyecto tampoco.
 
-Las Fases 0 y 1 están listas. [Rattle se compiló desde el código](docs/journal/phase-0.es-419.md), se probó el primer programa, y el producer lee los terremotos del USGS y los publica en Kafka. El consumer, en Rattle, todavía está por llegar, así que las tablas de PostgreSQL están vacías. Lee el [plan](docs/plan-1.0.es-419.md), la [arquitectura](docs/architecture.es-419.md), el [modelo de datos](docs/data-model.es-419.md), el [formato del mensaje](docs/message-format.es-419.md), las [decisiones](docs/adr/README.es-419.md) y el diario de las fases [0](docs/journal/phase-0.es-419.md) y [1](docs/journal/phase-1.es-419.md).
+## El camino de un terremoto
 
-Un CI en verde no significa que las pruebas formales pasaron: [corren fuera de GitHub](docs/adr/0008-proofs-run-outside-github.es-419.md), y por ahora hay una, [`rattle/here`](rattle/here/src/main.rt).
+```mermaid
+flowchart LR
+    usgs["Feeds del USGS"] --> producer["Producer<br/>Python"] --> kafka[("Kafka")]
+    kafka -.-> consumer["Consumer<br/>Rattle"] -.-> postgres[("PostgreSQL")]
+    postgres -.-> mcp["Servidor MCP<br/>Python"] -.-> assistant["Asistente de IA"]
+```
+
+Las líneas continuas ya funcionan. Las punteadas están por llegar: el consumer, con sus propios clientes de Kafka y PostgreSQL, es lo que Rattle va a probar.
+
+## En qué está
+
+| Fase | Qué | Estado |
+|---|---|---|
+| 0 | Rattle compilado desde el código, y la primera prueba formal | ✅ Lista, [diario](docs/journal/phase-0.es-419.md) |
+| 1 | Kafka, PostgreSQL y el producer | ✅ Lista, [diario](docs/journal/phase-1.es-419.md) |
+| 2 | Los mensajes de Kafka, en Rattle | ⏳ Por hacer |
+| 3 | El cliente de Kafka, en Rattle | ⏳ Por hacer |
+| 4 | El cliente de PostgreSQL, en Rattle | ⏳ Por hacer |
+| 5 | El consumer de terremotos, en Rattle | ⏳ Por hacer |
+| 6 | El servidor MCP, para asistentes de IA | ⏳ Por hacer |
+| 7 | Informe final y entrega | ⏳ Por hacer |
+
+## La primera prueba formal
+
+[`rattle/here`](rattle/here/src/main.rt) abre una conexión TCP, dice `I'm here, World!` y sale con 0 solo si vuelven los mismos bytes. Antes de que corra, el compilador prueba que:
+
+- Hace como máximo cuatro llamadas al sistema, siempre en el mismo orden, y nada más.
+- Nunca entra en pánico.
+- El código de salida 0 significa que el saludo volvió.
+
+Roto a propósito, de tres maneras, el programa fue rechazado todas las veces. Un CI en verde no significa que las pruebas formales pasaron: [corren fuera de GitHub](docs/adr/0008-proofs-run-outside-github.es-419.md).
 
 ## Cómo correrlo
 
@@ -33,6 +72,19 @@ uv run --env-file ../.env show-messages --last 5   # what is in the topic
 ```
 
 Para empezar de cero, `docker compose --env-file .env -f docker/docker-compose.yml down --volumes` **borra todo** en Kafka y en PostgreSQL. También es la salida si el primer arranque falló o para usar contraseñas nuevas.
+
+## Lee más
+
+| Para saber | Lee |
+|---|---|
+| El motivo de este proyecto | [La apuesta](docs/why.es-419.md) |
+| Qué pasó, con tiempos y errores | Diario de las fases [0](docs/journal/phase-0.es-419.md) y [1](docs/journal/phase-1.es-419.md) |
+| Qué viene después | [Plan](docs/plan-1.0.es-419.md) |
+| Cómo encajan las partes | [Arquitectura](docs/architecture.es-419.md) |
+| Qué significa cada tabla y columna | [Modelo de datos](docs/data-model.es-419.md) |
+| Qué pasa por Kafka, byte por byte | [Formato del mensaje](docs/message-format.es-419.md) |
+| El motivo de cada elección | [Decisiones](docs/adr/README.es-419.md) |
+| Cómo empezar una sesión con un asistente de IA | [Prompt de sesión](docs/session-prompt.es-419.md) |
 
 ## Contribuciones
 
