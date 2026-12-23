@@ -1,0 +1,21 @@
+# Journal of Phase 1: infrastructure and producer
+
+**English** · [Português (Brasil)](phase-1.pt-BR.md) · [Español (Latinoamérica)](phase-1.es-419.md)
+
+What was tried, what got stuck, how it was solved and how long it took. The work is done by an AI assistant, so the times are its own, on a cloud machine.
+
+## Pull request 1: the base
+
+2026-12-23. About 7 minutes from the approval to the pull request.
+
+**What was tried.** The text checks of Dummy User Manager, first as they were, on the docs that already existed. Then the same checks adapted, the check of the docs, the Python project, the CI and the two review skills.
+
+**What got stuck, and how it was solved.**
+
+- **Correct texts were refused.** With no change, the scripts found 176 problems in 29 docs. All were technical terms, names or false alarms, so no existing text had to change. The terms are now in `scripts/text_check.toml`.
+- **A drawing was read as prose.** The tree of folders in the plan gave 17 warnings about spaces. Dummy User Manager checks its `text` blocks because one of them is a prompt. Here none is, so every code block is skipped.
+- **The article before a piece of code.** English chooses it by the sound of the next word, and LanguageTool cannot tell how code sounds. The script skips that rule only when code comes right after it.
+- **The plan was only in English.** The maintainer chose to translate it. The three versions have the same SQL, and nothing stopped one of them from getting old. So the check of the docs now also compares the code, not only the headings and tables.
+- **Three blind spots.** codespell skips hidden folders by default, so it did not read `.github/` nor `.claude/`. The check of the docs lost its place after a block of code in a language such as `c++`. It also accepted a broken link that had a title. All were found in the review, and the last two have tests.
+
+**What is different from Dummy User Manager.** mypy in place of Pyright, as the plan asks. No pre-commit, since the CI runs the same checks. A rule of Ruff refuses a file, class or function with no docstring.
