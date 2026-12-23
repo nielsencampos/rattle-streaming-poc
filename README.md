@@ -34,6 +34,10 @@ uv run --env-file ../.env show-messages --last 5   # what is in the topic
 
 To start again from nothing, `docker compose --env-file .env -f docker/docker-compose.yml down --volumes` **deletes everything** in Kafka and PostgreSQL. It is also the way out if the first start failed, or to use new passwords.
 
+## Contributing
+
+This is a proof of concept, made to learn. So there is no support, no sponsorship, and no issues or pull requests from outside. The MIT license lets you fork it and run your own experiments.
+
 ## Credits
 
 Earthquake data: U.S. Geological Survey (USGS), public domain. Credit: U.S. Geological Survey.
