@@ -6,6 +6,8 @@
 
 **English** · [Português (Brasil)](README.pt-BR.md) · [Español (Latinoamérica)](README.es-419.md)
 
+> **Do not trust the code. Make it prove itself.**
+
 [![CI](https://github.com/nielsencampos/rattle-streaming-poc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nielsencampos/rattle-streaming-poc/actions/workflows/ci.yml)
 [![Rattle](https://img.shields.io/badge/Rattle-3237c14-c8102e)](https://github.com/anthropics/rattle)
 [![Python 3.13](https://img.shields.io/badge/Python-3.13-3776ab?logo=python&logoColor=white)](python/pyproject.toml)
@@ -82,6 +84,7 @@ To start again from nothing, `docker compose --env-file .env -f docker/docker-co
 | What each table and column means | [Data model](docs/data-model.md) |
 | What goes through Kafka, byte by byte | [Message format](docs/message-format.md) |
 | Why it was done this way | [Decisions](docs/adr/README.md) |
+| How to start a session with an AI assistant | [Session prompt](docs/session-prompt.md) |
 
 ## Contributing
 
