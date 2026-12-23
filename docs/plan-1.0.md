@@ -71,7 +71,7 @@ Every execution session reads this file before it starts.
 ## Decisions
 
 1. **Names:** `tremor_kafka` and `tremor_pg`.
-2. **Message:** a versioned binary record, big-endian, with integers only: `updated` and `time` (i64, ms), latitude and longitude (i32, millionths of a degree), depth (i32, meters), magnitude (i16, hundredths, with a flag for missing), then length-prefixed UTF-8 strings (id, other IDs, place, magnitude type, event type, status, network).
+2. **Message:** a versioned binary record, big-endian, with integers only: `updated` and `time` (i64, ms), latitude and longitude (i32, millionths of a degree), depth (i32, meters), magnitude (i16, hundredths, with a flag for missing), then length-prefixed UTF-8 strings (event ID, other IDs, place, magnitude type, event type, status, network).
 3. **Kafka versions:** ApiVersions v3, Metadata v4, ListOffsets v1, Fetch v4.
 4. **Authentication:** SCRAM-SHA-256, as its own phase (4b). Passwords in printable ASCII, where SASLprep changes nothing.
 5. **PostgreSQL scope:** as in the brief, without COPY, which has no `ON CONFLICT`. Integers and timestamps travel in binary format.
