@@ -88,7 +88,7 @@ Para recomeçar do zero, `docker compose --env-file .env -f docker/docker-compos
 
 ## Contribuições
 
-Este projeto é uma prova de conceito, feita para aprender. Por isso, não tem suporte, não recebe patrocínio e não aceita issues nem pull requests de fora. O repositório é um modelo: faça uma cópia e teste as suas próprias ideias. Veja [como contribuir](CONTRIBUTING.pt-BR.md), a [política de segurança](SECURITY.pt-BR.md) e o [código de conduta](CODE_OF_CONDUCT.pt-BR.md).
+Este projeto é uma prova de conceito, feita para aprender. Por isso, não tem suporte, nenhuma issue é lida e nenhum pull request de fora é aceito. Um [café para a cobra](https://github.com/sponsors/nielsencampos) é bem-vindo, e também não compra suporte. O repositório é um modelo: faça uma cópia e teste as suas próprias ideias. Veja [como contribuir](CONTRIBUTING.pt-BR.md), a [política de segurança](SECURITY.pt-BR.md) e o [código de conduta](CODE_OF_CONDUCT.pt-BR.md).
 
 ## Créditos
 
