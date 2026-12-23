@@ -19,8 +19,9 @@ Two machines build the same commit, `3237c1496bb7566637d2bacf51c67d8c984d4e56`:
 | Stage 0, all of it | about 19 minutes | 13m 44s |
 | Stage 1, syntax and names | about 52 minutes | 43m 00s |
 | Stage 1, 2,679 batches of MIR | about 2 hours | less than an hour |
-| Stage 1, all of it | to be measured | 2h 17m 32s |
-| Stages 2 to 5 | to be measured | to be measured |
+| Stage 1, all of it | about 4h 29m | 2h 17m 32s |
+| Stage 2, the whole compiler for the first time | to be measured | 54m 13s |
+| Stages 3 to 5 | to be measured | to be measured |
 | Most memory in use, one reading each 30 seconds | 6.8 GiB so far, in stage 0 | not measured |
 
 So the same build is measured twice: on a medium machine, and on one with few resources, below what the README asks for. It is not a clean comparison, since the processor, the memory and the number of jobs all change at once. It does show what a developer can expect from each.
