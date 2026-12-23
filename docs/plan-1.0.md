@@ -15,14 +15,14 @@ Every execution session reads this file before it starts.
 ## Phases
 
 - [ ] **0. Recon.** Open: finish the Rattle build, run its examples, prove the TCP example, get the decisions approved.
-- [ ] **1. Infra and producer.** Compose, migrations, producer, message format in Python.
+- [ ] **1. Infra and producer.** Compose, migrations, producer, message format in Python, data catalog.
 - [ ] **2. Kafka codec** (Rattle). Primitives, headers, the four APIs, record batch v2, CRC32C.
 - [ ] **3. Kafka client** (Rattle). Socket shell, one partition, manual offset, integration test.
 - [ ] **4a. PostgreSQL codec and session** (Rattle). Messages, extended protocol, transaction states, errors.
 - [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, the exchange, integration test.
 - [ ] **5. Earthquake consumer** (Rattle). Validator, transaction per batch, crash test, SQL queries.
 - [ ] **6. MCP server** (Python, read-only).
-- [ ] **7. Delivery.** Report, READMEs, site, release notes.
+- [ ] **7. Delivery.** Report, READMEs, site, release notes, final review of the data catalog.
 
 ## Findings of the recon
 
@@ -195,6 +195,15 @@ COMMENT ON COLUMN consumer_offsets.next_offset IS
 - The upsert overwrites only when the new `updated_at` is later.
 - The offset moves with `UPDATE ... WHERE next_offset = <the one read>`. If no row changes, another consumer got there first, and the transaction rolls back.
 - Migrations: Alembic 1.20.1 with plain SQL, as in Dummy User Manager.
+
+### Data catalog
+
+`docs/data-model.md`, in the three languages, on the model of the one in Dummy User Manager. Phase 1 creates it with the migrations, any phase that changes the schema updates it, and Phase 7 reviews it.
+
+- **Each table:** what a row is, who writes it, and when it changes or goes away.
+- **Each column:** type, whether it can be empty and what empty means, default, unit, limits, and where the value comes from (the USGS field, Kafka or the consumer). The text starts with the column's `COMMENT ON`.
+- **Also:** indexes and keys with the reason for each, the ER diagram, and which database user can read or write each table.
+- **A test** compares the page with the migrated database, in the three languages, so it cannot get old in silence.
 
 ## Proposed folders
 
