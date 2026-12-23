@@ -26,6 +26,6 @@ So the project does not try to show that the bet is right. It builds something r
 
 ## The motto
 
-> In IT nothing is impossible. It only takes longer, and more *gambiarras*.
+> In IT nothing is impossible. It only takes longer, and more workarounds.
 
-*Gambiarra* is the Brazilian word for a clever fix with whatever is at hand. The maintainer has a formal definition: "a technical artifice of deviation". Here each one that matters becomes a [decision](adr/README.md), with its reason and its price. From then on it is a workaround with documented trade-offs.
+A workaround, in the maintainer's formal definition, is "a technical artifice of deviation". Here each one that matters becomes a [decision](adr/README.md), with its reason and its price. From then on it is a documented architectural decision, under known constraints.
