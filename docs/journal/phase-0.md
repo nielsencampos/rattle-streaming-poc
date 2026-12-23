@@ -47,3 +47,4 @@ The script ends with "no theorem covers it": the compiler built this way comes w
 - The times that are missing, the size on disk and the SHA-256 of the compiler on each machine.
 - The examples of Rattle: which ones ran, and how long the first proof took.
 - The TCP example: whether it was proved, and what it cost.
+- Whether the finished compiler can be kept as a container image, on GitHub Packages and not in Git: its size, the licences it has to carry, and whether a runner of GitHub can prove our code with it. If it can, decision 8 changes.
