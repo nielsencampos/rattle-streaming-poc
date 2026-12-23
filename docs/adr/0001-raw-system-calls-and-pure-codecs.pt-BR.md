@@ -16,7 +16,7 @@ Os clientes precisam de TCP. No Rattle, uma chamada a C é um axioma, e um axiom
 
 ## Decisão
 
-Usamos `std::os::linux`, em uma camada fina que só abre, lê, grava e fecha. Todo o resto, os codecs e o estado de cada sessão, é código puro: entram bytes, saem bytes. Código puro pode ser `#[total]`, ou seja, nunca entra em pânico e sempre termina.
+Usamos `std::os::linux`, em uma camada fina que só abre, lê, grava e fecha. O resto, os codecs e o estado de cada sessão, é código puro: entram bytes, saem bytes. Código puro pode ser `#[total]`, ou seja, nunca entra em pânico e sempre termina.
 
 ## Consequências
 

@@ -12,6 +12,8 @@ Every execution session reads this file before it starts.
 - Before each pull request: ADRs, the phase's journal, proof metrics and `docs/architecture.md`, in en, pt-BR and es-419.
 - ADR numbers: 0001 to 0009 belong to Phase 0, and Phase 1 starts at 0010.
 - Checks: `bazel build` of all Rattle targets, ruff, mypy, pytest with coverage, codespell, LanguageTool.
+- The text checks come first: codespell and LanguageTool are the first thing that Phase 1 sets up, before any other code, and they also check the docs that already exist.
+- Two review skills, `ponytail-review` and `ponytail-audit`, live in `.claude/skills/`, adapted from Dummy User Manager to this stack. `ponytail-review` runs on each pull request before the maintainer reads it, and `ponytail-audit` runs at the end of each phase. They only report. Phase 1 brings them, and Phase 2 adds what Rattle needs.
 
 ## Phases
 
@@ -31,6 +33,7 @@ Every execution session reads this file before it starts.
 
 - The only commit, with no tag. No prebuilt binary or official image was found.
 - The bootstrap uses Cargo and AnTT, not Bazel. Its README asks for 32 GiB of memory and gives 4 to 6 hours on 12 cores. Using the finished compiler asks for 16 GiB, AVX2 and about 10 GB of disk.
+- The maintainer's mini PC (Linux, Ryzen 5 7430U with 6 cores and 12 threads, 61 GiB of memory) meets these, once its free disk is confirmed. The compiler for Phases 2 to 5 is built there. The build of Phase 0 is in a temporary container and only serves the recon.
 - TCP needs no FFI. `std::os::linux` wraps `socket`, `connect`, `read`, `write` and `close`, and their contracts state the exact bytes that each call sent and received. `specs/Allows.antt` limits the calls that a module may make.
 - `std::net::TcpStream` has no contract about its bytes and needs `#[unconfined]`. So the clients use the raw calls.
 - Codecs and state machines can be `#[total]`: they never panic and always end. Code that does IO cannot be total.
@@ -54,7 +57,7 @@ Every execution session reads this file before it starts.
 
 - Protocol 3.0 is still supported, and libpq still asks for it by default. We use 3.0.
 - After an error, the server discards messages until `Sync`, and answers each `Sync` with exactly one `ReadyForQuery`.
-- SCRAM-SHA-256 uses 4,096 iterations by default. The server ignores the user name inside the SCRAM message.
+- SCRAM-SHA-256 uses 4,096 iterations by default. The server ignores the username inside the SCRAM message.
 
 ### USGS feed, measured on 2026-12-23
 
@@ -68,14 +71,14 @@ Every execution session reads this file before it starts.
 ## Decisions
 
 1. **Names:** `tremor_kafka` and `tremor_pg`.
-2. **Message:** a versioned binary record, big-endian, with integers only: `updated` and `time` (i64, ms), latitude and longitude (i32, millionths of a degree), depth (i32, metres), magnitude (i16, hundredths, with a flag for missing), then length-prefixed UTF-8 strings (id, other ids, place, magnitude type, event type, status, network).
+2. **Message:** a versioned binary record, big-endian, with integers only: `updated` and `time` (i64, ms), latitude and longitude (i32, millionths of a degree), depth (i32, meters), magnitude (i16, hundredths, with a flag for missing), then length-prefixed UTF-8 strings (event ID, other IDs, place, magnitude type, event type, status, network).
 3. **Kafka versions:** ApiVersions v3, Metadata v4, ListOffsets v1, Fetch v4.
 4. **Authentication:** SCRAM-SHA-256, as its own phase (4b). Passwords in printable ASCII, where SASLprep changes nothing.
 5. **PostgreSQL scope:** as in the brief, without COPY, which has no `ON CONFLICT`. Integers and timestamps travel in binary format.
 6. **MCP:** `mcp` 2.4.1, curated tools, no free SQL tool.
 7. **Producer library:** `confluent-kafka` 2.16.2, `compression.type=none`, and `compression.type=uncompressed` on the topic.
-8. **Feed:** `all_day` each minute and `all_week` each hour. The producer skips an (id, updated) pair that it already sent.
-9. **Changed ids:** the row under an old id is marked with `superseded_by`, in the same transaction.
+8. **Feed:** `all_day` each minute and `all_week` each hour. The producer skips an (`id`, `updated`) pair that it already sent.
+9. **Changed IDs:** the row under an old ID is marked with `superseded_by`, in the same transaction.
 10. **Limits:** latitude ±90, longitude ±180, depth -10 to 1,000 km, magnitude -3 to 10. An event with no magnitude is rejected, with the reason.
 11. **CI:** Python, docs and site on GitHub. The Rattle proofs run where the compiler was built, and their output goes into the pull request.
 
