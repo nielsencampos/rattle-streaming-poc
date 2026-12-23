@@ -1,0 +1,12 @@
+# Decisions
+
+**English** · [Português (Brasil)](README.pt-BR.md) · [Español (Latinoamérica)](README.es-419.md)
+
+An ADR (architecture decision record) is a short note about one decision: the context, the options, what was chosen and what it costs. A decision can change. Then the old page stays, says which one replaced it, and the new one gets the next number.
+
+| | Decision |
+|---|---|
+| 1 | [Raw system calls and pure codecs](0001-raw-system-calls-and-pure-codecs.md) |
+| 2 | [One flexible Kafka API, and three simple ones](0002-kafka-api-versions.md) |
+| 3 | [SCRAM-SHA-256, written in Rattle](0003-scram-written-in-rattle.md) |
+| 4 | [The extended protocol, without COPY](0004-extended-protocol-without-copy.md) |
