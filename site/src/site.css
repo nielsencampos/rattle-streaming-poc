@@ -1,0 +1,82 @@
+/* The red, yellow and black of the snake, in place of Starlight's blue. */
+:root {
+  --sl-color-accent-low: #3a2c00;
+  --sl-color-accent: #c4180f;
+  --sl-color-accent-high: #ffd503;
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #eeecea;
+  --sl-color-gray-2: #c5c1bd;
+  --sl-color-gray-3: #9a948f;
+  --sl-color-gray-4: #5b5651;
+  --sl-color-gray-5: #393532;
+  --sl-color-gray-6: #262321;
+  --sl-color-black: #161413;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #ffefad;
+  --sl-color-accent: #c4180f;
+  --sl-color-accent-high: #6e0c06;
+  --sl-color-white: #161413;
+  --sl-color-gray-1: #262321;
+  --sl-color-gray-2: #393532;
+  --sl-color-gray-3: #5b5651;
+  --sl-color-gray-4: #8a847f;
+  --sl-color-gray-5: #c5c1bd;
+  --sl-color-gray-6: #eeecea;
+  --sl-color-gray-7: #f6f5f4;
+  --sl-color-black: #ffffff;
+}
+
+/* The skin of the snake, along the top of every page. */
+header.header {
+  border-bottom: 0;
+}
+
+header.header::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: repeating-linear-gradient(100deg, #e2231a 0 72px, #000 72px 82px, #ffd503 82px 94px, #000 94px 104px);
+}
+
+/* The outline of the logo is black: on the dark theme it gets a white one around it. */
+:root[data-theme='dark'] :is(.snake, .site-title img) {
+  filter: drop-shadow(1px 0 #fff) drop-shadow(-1px 0 #fff) drop-shadow(0 1px #fff) drop-shadow(0 -1px #fff);
+}
+
+.snake {
+  width: min(70%, 22rem);
+  margin-inline: auto;
+}
+
+/* The languages of the home page, for a screen where Starlight shows no menu for them. */
+[data-has-hero] .sl-markdown-content > p:first-child {
+  text-align: center;
+}
+
+@media (min-width: 50rem) {
+  [data-has-hero] .sl-markdown-content > p:first-child {
+    display: none;
+  }
+}
+
+pre.mermaid {
+  border: 0;
+  background: none;
+  overflow-x: auto;
+  text-align: center;
+}
+
+/* On a phone a diagram scrolls sideways, instead of shrinking until nobody can read it. */
+@media (max-width: 50rem) {
+  pre.mermaid svg {
+    min-width: 40rem;
+  }
+}
+
+/* Until it is drawn, the code of a diagram would flash on the screen. */
+pre.mermaid:not([data-processed]) {
+  visibility: hidden;
+}

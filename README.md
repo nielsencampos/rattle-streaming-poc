@@ -8,6 +8,8 @@
 
 A proof of concept: Kafka and PostgreSQL clients written in [Rattle](https://github.com/anthropics/rattle), a language that proves programs correct down to the executable, reading a real stream of earthquakes.
 
+**Read it on the [site of the project](https://nielsencampos.github.io/rattle-streaming-poc/)**, with a menu, a search and the journal of each phase.
+
 [Why this project](docs/why.md) tells the bet behind it: trusting code that an AI writes.
 
 > [!WARNING]

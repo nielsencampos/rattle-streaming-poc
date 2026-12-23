@@ -107,6 +107,7 @@ O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permiss√
 | Checagens dos textos e dos docs | Python | 1 | Pronta |
 | Kafka, PostgreSQL e as tabelas | Docker e SQL | 1 | Pronta |
 | Producer | Python | 1 | Pronta |
+| Site | Astro e Starlight | 7, adiantada | Pronta |
 | Clientes Kafka e PostgreSQL | Rattle | 2 a 4 | Planejada |
 | Consumer | Rattle | 5 | Planejada |
 | Servidor MCP | Python | 6 | Planejada |
