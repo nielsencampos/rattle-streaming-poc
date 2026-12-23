@@ -84,6 +84,8 @@ The message was `ping` at first. Changing it to the greeting changed a few numbe
 
 Then the program met a real network, with [`check_here.py`](../../scripts/check_here.py): a server that repeats, one that lies, one that stops halfway, and none. The exit codes were 0, 5, 4 and 2, as they should be.
 
+The program was also broken on purpose, in three ways: exit code 0 for any reply, another message, and one extra `write`. With the same specification and proof, none of them passed.
+
 What the proof does not say: that a server answers, or that a short read is tried again. A client that does this is the work of Phase 3.
 
 So [decision 1](../adr/0001-raw-system-calls-and-pure-codecs.md) stands: TCP with raw system calls can be proved.

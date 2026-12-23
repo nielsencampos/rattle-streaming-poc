@@ -84,6 +84,8 @@ No começo, a mensagem era `ping`. Trocar pela saudação mudou alguns números 
 
 Depois, o programa encontrou uma rede real, com o [`check_here.py`](../../scripts/check_here.py): um servidor que repete, um que mente, um que para no meio e nenhum. Os códigos de saída foram 0, 5, 4 e 2, como deviam ser.
 
+O programa também foi quebrado de propósito, de três jeitos: código de saída 0 para qualquer resposta, outra mensagem e um `write` a mais. Com a mesma especificação e a mesma prova, nenhum passou.
+
 O que a prova não diz: que um servidor responde, ou que uma leitura parcial é tentada de novo. Um cliente que faz isso é o trabalho da Fase 3.
 
 Então a [decisão 1](../adr/0001-raw-system-calls-and-pure-codecs.pt-BR.md) fica de pé: dá para provar TCP com chamadas de sistema diretas.

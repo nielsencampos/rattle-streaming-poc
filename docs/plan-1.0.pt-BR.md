@@ -19,7 +19,7 @@ Toda sessão de execução lê este arquivo antes de começar.
 
 ## Fases
 
-- [x] **0. Reconhecimento.** Rattle compilado em duas máquinas, os exemplos dele, o exemplo de TCP provado, o diário. Pronta em 23/12/2026 ([diário](journal/phase-0.pt-BR.md)).
+- [x] **0. Reconhecimento.** Rattle compilado em duas máquinas, três exemplos dele e o de TCP provados, o diário. Pronta em 23/12/2026 ([diário](journal/phase-0.pt-BR.md)).
 - [x] **1. Infra e producer.** Compose, migrations, producer, formato da mensagem em Python, catálogo de dados. Pronta em 23/12/2026 ([diário](journal/phase-1.pt-BR.md)).
 - [ ] **2. Codec do Kafka** (Rattle). Primitivos, cabeçalhos, as quatro APIs, record batch v2, CRC32C.
 - [ ] **3. Cliente Kafka** (Rattle). Camada de sockets, uma partição, offset manual, teste de integração. Conecta em `127.0.0.1`, por IPv4, porque o Docker não abre a porta em `::1`. Quem usa a biblioteca nunca escreve o loop: entrega o que fazer com um lote, e a biblioteca busca, espera, reconecta e para direito.
