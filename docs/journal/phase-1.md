@@ -52,5 +52,6 @@ What was tried, what got stuck, how it was solved and how long it took. The work
 - **Kafka down filled the log.** There was one line for each message, almost 2,000 each time. Now there is one line for each kind of error, with the count.
 - **An encoder cannot check itself.** The bytes of the examples come from another small program, which shares no code with the encoder. Both agreed.
 - **Reading numbers as floats broke no test.** The audit at the end of the phase changed the code on purpose to find that out. Now one test has a number that tells the two apart.
+- **The name "localhost" has two addresses on many machines.** Kafka listens only on 127.0.0.1, and the CI also tried the IPv6 one, which refused. The producer tries again by itself, but `show-messages` gave up. A simulation here failed 9 times in 20. Now both use only IPv4.
 
 **Real events in the tests.** Six of them, from the feed of the past month: no magnitude, no place, negative magnitude, negative depth, two ids with text outside ASCII, and a common one.

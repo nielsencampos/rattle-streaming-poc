@@ -52,5 +52,6 @@ Qué se intentó, qué se trabó, cómo se resolvió y cuánto tiempo llevó. El
 - **Kafka caído llenaba el log.** Era una línea por mensaje, casi 2000 cada vez. Ahora es una línea por tipo de error, con la cantidad.
 - **Un encoder no se verifica a sí mismo.** Los bytes de los ejemplos vienen de otro programa pequeño, que no comparte código con el encoder. Los dos coincidieron.
 - **Leer los números como punto flotante no rompía ninguna prueba.** La auditoría del final de la fase cambió el código a propósito para descubrirlo. Ahora una prueba tiene un número que distingue los dos.
+- **El nombre "localhost" tiene dos direcciones en muchas máquinas.** Kafka escucha solo en 127.0.0.1, y el CI también intentó la de IPv6, que rechazó la conexión. El producer lo intenta otra vez por sí solo, pero `show-messages` se rendía. Una simulación aquí falló 9 veces de 20. Ahora los dos usan solo IPv4.
 
 **Eventos reales en las pruebas.** Son seis, del feed del último mes: sin magnitud, sin lugar, con magnitud negativa, con profundidad negativa, con dos ID y texto fuera de ASCII, y uno común.

@@ -16,6 +16,8 @@ log: Final[logging.Logger] = logging.getLogger(__name__)
 
 TOPIC: Final[str] = "earthquakes"
 FLUSH_SECONDS: Final[float] = 30
+# Docker opens the port on 127.0.0.1, and on many machines "localhost" is also ::1, in IPv6.
+IPV4: Final[str] = "v4"
 
 # One version of one event: its id and its `updated`.
 type Version = tuple[str, int]
@@ -39,6 +41,7 @@ class Publisher:
         self.producer: Producer = Producer(
             {
                 "bootstrap.servers": servers,
+                "broker.address.family": IPV4,
                 "acks": "all",
                 "enable.idempotence": True,
                 "compression.type": "none",

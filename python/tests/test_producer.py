@@ -20,7 +20,7 @@ from confluent_kafka.admin import AdminClient
 from conftest import Stack
 from tremor_producer import main, show, source
 from tremor_producer.feed import parse
-from tremor_producer.publisher import TOPIC, Publisher
+from tremor_producer.publisher import IPV4, TOPIC, Publisher
 from tremor_producer.source import Source
 
 FEED = (Path(__file__).parent / "fixtures" / "feed.geojson").read_bytes()
@@ -104,7 +104,7 @@ def topic(stack: Stack, monkeypatch: pytest.MonkeyPatch) -> Iterator[Stack]:
     stack.compose("run", "--rm", "create-topic")
     monkeypatch.setenv("TREMOR_KAFKA_PORT", stack.environment["TREMOR_KAFKA_PORT"])
     yield stack
-    admin = AdminClient({"bootstrap.servers": main.kafka_address()})
+    admin = AdminClient({"bootstrap.servers": main.kafka_address(), "broker.address.family": IPV4})
     admin.delete_topics([TOPIC])[TOPIC].result(10)
 
 
@@ -319,7 +319,7 @@ def test_show_a_message_that_is_not_ours(topic: Stack, capsys: pytest.CaptureFix
     """
     Bytes that cannot be read are shown as an error, and do not hide the next message.
     """
-    producer = Producer({"bootstrap.servers": main.kafka_address()})
+    producer = Producer({"bootstrap.servers": main.kafka_address(), "broker.address.family": IPV4})
     producer.produce(TOPIC, value=b"\x02")
     producer.produce(TOPIC, value=RECORDS[0].value)
     producer.flush(10)

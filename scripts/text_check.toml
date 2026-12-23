@@ -13,7 +13,7 @@ all = [
     "ApiVersions", "Metadata", "ListOffsets", "Fetch", "fetch", "broker", "controller", "consumer", "Consumer", "consumers", "CRC32C",
     "big", "endian", "UTF-8",
     "producer", "Producer", "confluent-kafka", "confluent", "kafka", "librdkafka",
-    "string", "String", "strings", "array", "Array", "arrays", "decoder", "encoder", "log", "Avro", "Protobuf",
+    "string", "String", "strings", "array", "Array", "arrays", "decoder", "encoder", "localhost", "log", "Avro", "Protobuf",
     "batch", "batches", "record", "magic",
     # PostgreSQL: SQL, the messages of its protocol, its client library and its authentication.
     "SELECT", "COPY", "COMMIT", "Parse", "Bind", "Execute", "Sync", "ErrorResponse",

@@ -52,5 +52,6 @@ O que foi tentado, o que travou, como se resolveu e quanto tempo levou. O trabal
 - **O Kafka fora do ar enchia o log.** Era uma linha por mensagem, quase 2.000 a cada vez. Agora é uma linha por tipo de erro, com a contagem.
 - **Um encoder não serve para conferir o próprio trabalho.** Os bytes dos exemplos vêm de outro programa pequeno, que não divide código com o encoder. Os dois concordaram.
 - **Ler os números como ponto flutuante não quebrava nenhum teste.** A auditoria do fim da fase mudou o código de propósito para descobrir isso. Agora um teste tem um número que diferencia os dois.
+- **O nome "localhost" tem dois endereços em muitas máquinas.** O Kafka escuta só em 127.0.0.1, e o CI também tentou o de IPv6, que recusou. O producer tenta de novo sozinho, mas o `show-messages` desistia. Uma simulação aqui falhou 9 vezes em 20. Agora os dois usam só IPv4.
 
 **Eventos reais nos testes.** São seis, do feed do último mês: sem magnitude, sem lugar, com magnitude negativa, com profundidade negativa, com dois IDs e texto fora do ASCII, e um comum.

@@ -14,7 +14,7 @@ from confluent_kafka import Consumer, KafkaException, Message, TopicPartition
 
 from tremor_producer.main import kafka_address
 from tremor_producer.message import MessageError, decode
-from tremor_producer.publisher import TOPIC
+from tremor_producer.publisher import IPV4, TOPIC
 
 TIMEOUT_SECONDS: Final[float] = 10
 
@@ -34,7 +34,12 @@ def read_last(servers: str, count: int) -> Iterator[Message]:
         KafkaException: If Kafka does not answer.
     """
     consumer = Consumer(
-        {"bootstrap.servers": servers, "group.id": "show-messages", "enable.auto.commit": False}
+        {
+            "bootstrap.servers": servers,
+            "broker.address.family": IPV4,
+            "group.id": "show-messages",
+            "enable.auto.commit": False,
+        }
     )
 
     try:
