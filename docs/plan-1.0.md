@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](plan-1.0.pt-BR.md) · [Español (Latinoamérica)](plan-1.0.es-419.md)
 
-Status: **approved** by the maintainer on 2026-12-23. Phase 0 is still open, and Phase 1 can go on beside it, since it has no Rattle.
+Status: **approved** by the maintainer on 2026-12-23. Phase 1 is done. Phase 0 is still open, and Phase 2 waits for the compiler.
 Every execution session reads this file before it starts.
 
 ## Rules for every phase
@@ -12,7 +12,7 @@ Every execution session reads this file before it starts.
 - No `latest`: images by tag and digest, packages by exact version, Rattle by commit.
 - No secret in the repository, no SQL built from strings, no FFI, no `proved = False`, no axioms, no hole (`?`) in a finished phase.
 - Before each pull request: ADRs, the phase's journal, proof metrics and `docs/architecture.md`, in en, pt-BR and es-419.
-- ADR numbers: 0001 to 0009 belong to Phase 0, and Phase 1 starts at 0010.
+- ADR numbers: 0001 to 0009 belong to Phase 0, 0010 to 0013 to Phase 1, and Phase 2 starts at 0014.
 - Checks: `bazel build` of all Rattle targets, ruff, mypy, pytest with coverage, codespell, LanguageTool.
 - The text checks come first: codespell and LanguageTool are the first thing that Phase 1 sets up, before any other code, and they also check the docs that already exist.
 - Two review skills, `ponytail-review` and `ponytail-audit`, live in `.claude/skills/`, adapted from Dummy User Manager to this stack. `ponytail-review` runs on each pull request before the maintainer reads it, and `ponytail-audit` runs at the end of each phase. They only report. Phase 1 brings them, and Phase 2 adds what Rattle needs.
@@ -20,12 +20,12 @@ Every execution session reads this file before it starts.
 ## Phases
 
 - [ ] **0. Recon.** Open: finish the Rattle build, run its examples, prove the TCP example, write the journal.
-- [ ] **1. Infra and producer.** Compose, migrations, producer, message format in Python, data catalog.
+- [x] **1. Infra and producer.** Compose, migrations, producer, message format in Python, data catalog. Done on 2026-12-23 ([journal](journal/phase-1.md)).
 - [ ] **2. Kafka codec** (Rattle). Primitives, headers, the four APIs, record batch v2, CRC32C.
-- [ ] **3. Kafka client** (Rattle). Socket shell, one partition, manual offset, integration test.
+- [ ] **3. Kafka client** (Rattle). Socket shell, one partition, manual offset, integration test. It connects to `127.0.0.1`, over IPv4, since Docker does not open the port on `::1`.
 - [ ] **4a. PostgreSQL codec and session** (Rattle). Messages, extended protocol, transaction states, errors.
 - [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, the exchange, integration test.
-- [ ] **5. Earthquake consumer** (Rattle). Validator, transaction per batch, crash test, SQL queries.
+- [ ] **5. Earthquake consumer** (Rattle). Validator, which also refuses a text with the character zero (U+0000), since PostgreSQL does not accept it, transaction per batch, crash test, SQL queries.
 - [ ] **6. MCP server** (Python, read-only).
 - [ ] **7. Delivery.** Report, READMEs, site, release notes, final review of the data catalog.
 
@@ -73,7 +73,7 @@ Every execution session reads this file before it starts.
 ## Decisions
 
 1. **Names:** `tremor_kafka` and `tremor_pg`.
-2. **Message:** a versioned binary record, big-endian, with integers only: `updated` and `time` (i64, ms), latitude and longitude (i32, millionths of a degree), depth (i32, meters), magnitude (i16, hundredths, with a flag for missing), then length-prefixed UTF-8 strings (event ID, other IDs, place, magnitude type, event type, status, network).
+2. **Message** ([format](message-format.md)): a versioned binary record, big-endian, with integers only: `updated` and `time` (i64, ms), latitude and longitude (i32, millionths of a degree), depth (i32, meters), magnitude (i16, hundredths, with a flag for missing), then length-prefixed UTF-8 strings (event ID, other IDs, place, magnitude type, event type, status, network).
 3. **Kafka versions:** ApiVersions v3, Metadata v4, ListOffsets v1, Fetch v4.
 4. **Authentication:** SCRAM-SHA-256, as its own phase (4b). Passwords in printable ASCII, where SASLprep changes nothing.
 5. **PostgreSQL scope:** as in the brief, without COPY, which has no `ON CONFLICT`. Integers and timestamps travel in binary format.

@@ -2,7 +2,7 @@
 
 [English](plan-1.0.md) · **Português (Brasil)** · [Español (Latinoamérica)](plan-1.0.es-419.md)
 
-Situação: **aprovado** pelo mantenedor em 23/12/2026. A Fase 0 continua aberta, e a Fase 1 pode andar ao lado dela, porque não tem Rattle.
+Situação: **aprovado** pelo mantenedor em 23/12/2026. A Fase 1 está pronta. A Fase 0 continua aberta, e a Fase 2 espera o compilador.
 Toda sessão de execução lê este arquivo antes de começar.
 
 ## Regras para todas as fases
@@ -12,7 +12,7 @@ Toda sessão de execução lê este arquivo antes de começar.
 - Nada de `latest`: imagens por tag e digest, pacotes por versão exata, Rattle por commit.
 - Nenhum segredo no repositório, nenhum SQL montado com textos, nenhuma FFI, nenhum `proved = False`, nenhum axioma, nenhuma lacuna (`?`) em uma fase terminada.
 - Antes de cada pull request: ADRs, o diário da fase, as métricas das provas e `docs/architecture.md`, em inglês, português e espanhol.
-- Números dos ADRs: de 0001 a 0009 são da Fase 0, e a Fase 1 começa em 0010.
+- Números dos ADRs: de 0001 a 0009 são da Fase 0, de 0010 a 0013 são da Fase 1, e a Fase 2 começa em 0014.
 - Checagens: `bazel build` de todos os alvos em Rattle, ruff, mypy, pytest com cobertura, codespell, LanguageTool.
 - As checagens de texto vêm primeiro: codespell e LanguageTool são a primeira coisa que a Fase 1 monta, antes de qualquer outro código, e também conferem os docs que já existem.
 - Duas skills de revisão, `ponytail-review` e `ponytail-audit`, ficam em `.claude/skills/`, adaptadas do Dummy User Manager para esta stack. A `ponytail-review` roda em cada pull request antes de o mantenedor ler, e a `ponytail-audit` roda no fim de cada fase. Elas só apontam problemas. A Fase 1 traz as duas, e a Fase 2 acrescenta o que o Rattle precisa.
@@ -20,12 +20,12 @@ Toda sessão de execução lê este arquivo antes de começar.
 ## Fases
 
 - [ ] **0. Reconhecimento.** Em aberto: terminar o build do Rattle, rodar os exemplos dele, provar o exemplo de TCP, escrever o diário.
-- [ ] **1. Infra e producer.** Compose, migrations, producer, formato da mensagem em Python, catálogo de dados.
+- [x] **1. Infra e producer.** Compose, migrations, producer, formato da mensagem em Python, catálogo de dados. Pronta em 23/12/2026 ([diário](journal/phase-1.pt-BR.md)).
 - [ ] **2. Codec do Kafka** (Rattle). Primitivos, cabeçalhos, as quatro APIs, record batch v2, CRC32C.
-- [ ] **3. Cliente Kafka** (Rattle). Camada de sockets, uma partição, offset manual, teste de integração.
+- [ ] **3. Cliente Kafka** (Rattle). Camada de sockets, uma partição, offset manual, teste de integração. Conecta em `127.0.0.1`, por IPv4, porque o Docker não abre a porta em `::1`.
 - [ ] **4a. Codec e sessão do PostgreSQL** (Rattle). Mensagens, protocolo estendido, estados da transação, erros.
 - [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, a troca de mensagens, teste de integração.
-- [ ] **5. Consumer de terremotos** (Rattle). Validador, uma transação por lote, teste de queda, consultas SQL.
+- [ ] **5. Consumer de terremotos** (Rattle). Validador, que também recusa um texto com o caractere zero (U+0000), porque o PostgreSQL não o aceita, uma transação por lote, teste de queda, consultas SQL.
 - [ ] **6. Servidor MCP** (Python, só leitura).
 - [ ] **7. Entrega.** Relatório, READMEs, site, notas da versão, revisão final do catálogo de dados.
 
@@ -73,7 +73,7 @@ Toda sessão de execução lê este arquivo antes de começar.
 ## Decisões
 
 1. **Nomes:** `tremor_kafka` e `tremor_pg`.
-2. **Mensagem:** um registro binário com versão, big-endian, só com inteiros: `updated` e `time` (i64, ms), latitude e longitude (i32, milionésimos de grau), profundidade (i32, metros), magnitude (i16, centésimos, com uma flag para ausente) e, depois, textos em UTF-8 com o tamanho na frente (ID do evento, outros IDs, lugar, tipo de magnitude, tipo de evento, status, rede).
+2. **Mensagem** ([formato](message-format.pt-BR.md)): um registro binário com versão, big-endian, só com inteiros: `updated` e `time` (i64, ms), latitude e longitude (i32, milionésimos de grau), profundidade (i32, metros), magnitude (i16, centésimos, com uma flag para ausente) e, depois, textos em UTF-8 com o tamanho na frente (ID do evento, outros IDs, lugar, tipo de magnitude, tipo de evento, status, rede).
 3. **Versões do Kafka:** ApiVersions v3, Metadata v4, ListOffsets v1, Fetch v4.
 4. **Autenticação:** SCRAM-SHA-256, em uma fase própria (4b). Senhas em ASCII imprimível, em que o SASLprep não muda nada.
 5. **Escopo do PostgreSQL:** como no briefing, sem COPY, que não tem `ON CONFLICT`. Inteiros e horários vão em formato binário.
