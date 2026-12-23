@@ -2,7 +2,7 @@
 
 [English](plan-1.0.md) · [Português (Brasil)](plan-1.0.pt-BR.md) · **Español (Latinoamérica)**
 
-Estado: **aprobado** por el responsable del proyecto el 23/12/2026. La Fase 1 está lista. La Fase 0 sigue abierta, y la Fase 2 espera el compilador.
+Estado: **aprobado** por el responsable del proyecto el 23/12/2026. Las Fases 0 y 1 están listas, en la release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0). La Fase 2 es la próxima.
 Toda sesión de ejecución lee este archivo antes de empezar.
 
 ## Reglas para todas las fases
@@ -27,7 +27,7 @@ Toda sesión de ejecución lee este archivo antes de empezar.
 - [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, el intercambio de mensajes, prueba de integración.
 - [ ] **5. Consumer de terremotos** (Rattle). Validador, que también rechaza un texto con el carácter cero (U+0000), porque PostgreSQL no lo acepta, una transacción por lote, prueba de caída, consultas SQL. Corre como servicio: arranca con un comando, queda activo y, al recibir SIGTERM, termina el lote y sale.
 - [ ] **6. Servidor MCP** (Python, solo lectura).
-- [ ] **7. Entrega.** Informe, los README, sitio, notas de la versión, revisión final del catálogo de datos.
+- [ ] **7. Entrega.** Informe, los README, notas de la versión, revisión final del catálogo de datos. El sitio se adelantó, justo después de la Fase 0 ([diario](journal/phase-7.es-419.md)).
 
 ## Lo que encontró el reconocimiento
 
