@@ -18,7 +18,7 @@ Quando publicar era a outra pergunta: a cada versão, como faz o Dummy User Mana
 
 ## Decisão
 
-Starlight, a partir do site do Dummy User Manager, com as mesmas versões exatas.
+Starlight, a partir do site do Dummy User Manager, com a versão mais nova de cada pacote nesta data, sempre exata.
 
 Os textos ficam onde estão e não são copiados para o Git. Um script, [`site/prepare.mjs`](../../site/prepare.mjs), monta as páginas durante o build, e o Git as ignora. Um texto não tem nada que só o site entenda.
 

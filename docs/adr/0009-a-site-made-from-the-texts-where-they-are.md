@@ -18,7 +18,7 @@ When to publish it was the other question: at each version, as Dummy User Manage
 
 ## Decision
 
-Starlight, starting from the site of Dummy User Manager, with the same exact versions.
+Starlight, starting from the site of Dummy User Manager, with the newest version of each package on this date, always exact.
 
 The texts stay where they are and are not copied into Git. A script, [`site/prepare.mjs`](../../site/prepare.mjs), makes the pages during the build, and Git ignores them. A text has nothing that only the site understands.
 

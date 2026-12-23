@@ -16,7 +16,7 @@ Rules for AI assistants, and people, who work on this project. Read [docs/plan-1
 - `docs/plan-1.0.md` changes only in the maintainer's planning session. Its translations follow it.
 - Before a pull request: the ADRs, the journal of the phase and `docs/architecture.md`, then `/ponytail-review`. At the end of a phase, `/ponytail-audit`. They only report.
 - Add to `scripts/text_check.toml` only what LanguageTool gets wrong, never a real error.
-- `site/` shows the texts where they are. A doc never gets anything only for the site: what does not work there is fixed in `site/prepare.mjs`. The home page, `site/home.md`, says what is done and what is proved: update it at the end of each phase.
+- `site/` shows the texts where they are. A doc never gets anything only for the site: what does not work there is fixed in `site/prepare.mjs`. The home page, `site/home.md`, says what is done and what is proved: update it at the end of each phase. In `site/package.json`, `overrides` forces the `css-select` and `css-what` that have security fixes: it leaves when `svgo` asks for them by itself.
 - A new CI job goes in the `needs` of `ci-ok`.
 
 ## Commands
