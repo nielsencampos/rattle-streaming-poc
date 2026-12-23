@@ -1,0 +1,153 @@
+# Plan for v1.0
+
+Status: **draft, waiting for approval**. Written on 2026-12-23, at the end of the Phase 0 recon.
+Every execution session reads this file before it starts.
+
+## Rules for every phase
+
+- One branch and one pull request per change, kept small. Nothing goes straight to `main`. The description says what changed and why. Only the maintainer approves merges and tags.
+- Every file, class and function has a docstring, in English: `"""` in Python, `//!` and `///` in Rattle, a header comment in each AnTT file and a comment on each definition and lemma.
+- No `latest`: images by tag and digest, packages by exact version, Rattle by commit.
+- No secret in the repository, no SQL built from strings, no FFI, no `proved = False`, no axioms, no hole (`?`) in a finished phase.
+- Before each pull request: ADRs, the phase's journal, proof metrics and `docs/architecture.md`, in en, pt-BR and es-419.
+- Checks: `bazel build` of all Rattle targets, ruff, mypy, pytest with coverage, codespell, LanguageTool.
+
+## Phases
+
+- [ ] **0. Recon.** Open: finish the Rattle build, run its examples, prove the TCP example, get the decisions approved.
+- [ ] **1. Infra and producer.** Compose, migrations, producer, message format in Python.
+- [ ] **2. Kafka codec** (Rattle). Primitives, headers, the four APIs, record batch v2, CRC32C.
+- [ ] **3. Kafka client** (Rattle). Socket shell, one partition, manual offset, integration test.
+- [ ] **4a. PostgreSQL codec and session** (Rattle). Messages, extended protocol, transaction states, errors.
+- [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, the exchange, integration test.
+- [ ] **5. Earthquake consumer** (Rattle). Validator, transaction per batch, crash test, SQL queries.
+- [ ] **6. MCP server** (Python, read-only).
+- [ ] **7. Delivery.** Report, READMEs, site, release notes.
+
+## Findings of the recon
+
+### Rattle, commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`
+
+- The only commit, with no tag. No prebuilt binary or official image was found.
+- The bootstrap uses Cargo and AnTT, not Bazel. Its README asks for 32 GiB of memory and gives 4 to 6 hours on 12 cores. Using the finished compiler asks for 16 GiB, AVX2 and about 10 GB of disk.
+- TCP needs no FFI. `std::os::linux` wraps `socket`, `connect`, `read`, `write` and `close`, and their contracts state the exact bytes that each call sent and received. `specs/Allows.antt` limits the calls that a module may make.
+- `std::net::TcpStream` has no contract about its bytes and needs `#[unconfined]`. So the clients use the raw calls.
+- Codecs and state machines can be `#[total]`: they never panic and always end. Code that does IO cannot be total.
+- `rattle/logic/semantics/denotation/src/Sha256.antt` has the SHA-256 round and schedule as a specification (Apache-2.0: keep the notice if copied). The zlib example has no CRC32C.
+- A verified program may still abort for lack of stack or heap. Nothing is claimed about timing, so SCRAM is not proved constant-time.
+
+### Kafka 4.4.0 (`apache/kafka:4.4.0`)
+
+| API | Broker accepts | Flexible from |
+|---|---|---|
+| ApiVersions | 0 to 5 | 3 |
+| Metadata | 0 to 13 | 9 |
+| ListOffsets | 1 to 11 | 6 |
+| Fetch | 4 to 18 | 12 |
+
+- The response header of ApiVersions is always v0, even when its body is flexible.
+- The CRC32C covers everything after the CRC field. The magic byte is read before it.
+- A batch may be empty after compaction, and control batches never reach the application.
+
+### PostgreSQL 19.0
+
+- Protocol 3.0 is still supported, and libpq still asks for it by default. We use 3.0.
+- After an error, the server discards messages until `Sync`, and answers each `Sync` with exactly one `ReadyForQuery`.
+- SCRAM-SHA-256 uses 4,096 iterations by default. The server ignores the user name inside the SCRAM message.
+
+### USGS feed, measured on 2026-12-23
+
+- Every summary feed is updated each minute, with `cache-control: max-age=60`.
+- In the past 30 days (10,820 events), the last update came more than 1 hour after the event in 76.7% of them, more than 24 hours in 53.0%, and more than 7 days in 20.0%.
+- The `id` is the preferred one and may change over time. `ids` lists all of them, and 1,370 events had more than one.
+- 3 events had no magnitude and 2 had no place. 310 places had non-ASCII text, and nearly all have commas.
+- Observed: magnitude -1.33 to 7.4, depth -3.44 to 662.493 km. USGS gives [-1, 10] and [0, 1000] as typical, not as limits.
+- Coordinates come with up to 13 decimal places, so the producer has to round them.
+
+## Proposed decisions
+
+1. **Names:** `tremor_kafka` and `tremor_pg`.
+2. **Message:** a versioned binary record, big-endian, with integers only: `updated` and `time` (i64, ms), latitude and longitude (i32, millionths of a degree), depth (i32, metres), magnitude (i16, hundredths, with a flag for missing), then length-prefixed UTF-8 strings (id, other ids, place, magnitude type, event type, status, network).
+3. **Kafka versions:** ApiVersions v3, Metadata v4, ListOffsets v1, Fetch v4.
+4. **Authentication:** SCRAM-SHA-256, as its own phase (4b). Passwords in printable ASCII, where SASLprep changes nothing.
+5. **PostgreSQL scope:** as in the brief, without COPY, which has no `ON CONFLICT`. Integers and timestamps travel in binary format.
+6. **MCP:** `mcp` 2.4.1, curated tools, no free SQL tool.
+7. **Producer library:** `confluent-kafka` 2.16.2, `compression.type=none`, and `compression.type=uncompressed` on the topic.
+8. **Feed:** `all_day` each minute and `all_week` each hour. The producer skips an (id, updated) pair that it already sent.
+9. **Changed ids:** the row under an old id is marked with `superseded_by`, in the same transaction.
+10. **Limits:** latitude ±90, longitude ±180, depth -10 to 1,000 km, magnitude -3 to 10. An event with no magnitude is rejected, with the reason.
+11. **CI:** Python, docs and site on GitHub. The Rattle proofs run where the compiler was built, and their output goes into the pull request.
+
+### MCP tools
+
+`search_earthquakes` (period, region, magnitude, limit), `largest_earthquakes` (days, limit), `get_earthquake`, `earthquake_revisions`, `earthquake_counts` (by day or magnitude range), `list_rejected_events`, `data_freshness`.
+
+## Proposed schema
+
+```sql
+CREATE TABLE earthquakes (
+    event_id      text PRIMARY KEY,
+    occurred_at   timestamptz NOT NULL,
+    updated_at    timestamptz NOT NULL,
+    latitude      numeric(8, 6) NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+    longitude     numeric(9, 6) NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+    depth_km      numeric(7, 3) NOT NULL CHECK (depth_km BETWEEN -10 AND 1000),
+    magnitude     numeric(4, 2) NOT NULL CHECK (magnitude BETWEEN -3 AND 10),
+    magnitude_type text,
+    event_type    text NOT NULL,
+    status        text NOT NULL,
+    network       text NOT NULL,
+    place         text,
+    superseded_by text
+);
+
+-- One row per version seen, for the history of the magnitude.
+CREATE TABLE earthquake_revisions (
+    event_id   text NOT NULL,
+    updated_at timestamptz NOT NULL,
+    magnitude  numeric(4, 2) NOT NULL,
+    status     text NOT NULL,
+    PRIMARY KEY (event_id, updated_at)
+);
+
+CREATE TABLE rejected_events (
+    topic         text NOT NULL,
+    partition_id  integer NOT NULL,
+    record_offset bigint NOT NULL,
+    reason        text NOT NULL,
+    payload       bytea NOT NULL,
+    rejected_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (topic, partition_id, record_offset)
+);
+
+CREATE TABLE consumer_offsets (
+    topic        text NOT NULL,
+    partition_id integer NOT NULL,
+    next_offset  bigint NOT NULL,
+    PRIMARY KEY (topic, partition_id)
+);
+```
+
+- The upsert overwrites only when the new `updated_at` is later.
+- The offset moves with `UPDATE ... WHERE next_offset = <the one read>`. If no row changes, another consumer got there first, and the transaction rolls back.
+- Migrations: Alembic 1.20.1 with plain SQL, as in Dummy User Manager.
+
+## Proposed folders
+
+```text
+rattle/            Bazel module
+  wire/            big-endian integers, bounds-checked reader and writer
+  tremor_kafka/    codec/  crc32c/  client/
+  tremor_pg/       codec/  session/  scram/  client/
+  event/           message format and validator
+  consumer/        the program
+python/            producer, MCP server, migrations, tests
+docker/            compose files
+docs/              adr/  journal/  architecture, metrics, report, this plan
+site/              Starlight, built from docs/
+```
+
+## What the proofs will and will not say
+
+- **Proved:** codecs round-trip and never read out of bounds, a bad CRC is always rejected, every event sent to PostgreSQL is within the limits, and the session never sends `COMMIT` before the offset update of the same transaction.
+- **Assumed:** that Kafka and PostgreSQL behave as documented, the Linux and x86 models, AnTT, and Rattle's front end. So "exactly once" is a proof about what we send, plus a crash test.
