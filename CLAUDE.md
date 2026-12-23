@@ -36,3 +36,13 @@ uv run --env-file ../.env show-messages --last 5                 # what is in th
 ../scripts/languagetool.sh --background                          # needs Java 17+, downloads once
 uv run python ../scripts/check_text.py                           # grammar in the three languages
 ```
+
+In `rattle/`, on the machine that has the compiler ([`MODULE.bazel`](rattle/MODULE.bazel) says how to point to it):
+
+```bash
+bazel run //here:here.dev                               # what is left to prove, in seconds, with no verdict
+bazel build //here                                      # the verdict: only this one counts
+python3 ../scripts/check_here.py bazel-bin/here/here    # the proved program against a real network
+```
+
+The skills `rattle` and `antt` come from Rattle's repository, unchanged, under Apache 2.0.

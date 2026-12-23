@@ -1,0 +1,11 @@
+"""The Bazel module of the Rattle code of this project.
+
+Rattle has no release, so the folder where its compiler was built is given in `local.bazelrc`, a file that
+stays out of Git and has one line:
+
+    common --override_module=rattle=/home/YOU/rattle/rattle
+"""
+
+module(name = "tremor")
+
+bazel_dep(name = "rattle")

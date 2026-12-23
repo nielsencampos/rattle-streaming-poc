@@ -19,13 +19,13 @@ Toda sessão de execução lê este arquivo antes de começar.
 
 ## Fases
 
-- [ ] **0. Reconhecimento.** Em aberto: terminar o build do Rattle, rodar os exemplos dele, provar o exemplo de TCP, escrever o diário.
+- [x] **0. Reconhecimento.** Rattle compilado em duas máquinas, três exemplos dele e o de TCP provados, o diário. Pronta em 23/12/2026 ([diário](journal/phase-0.pt-BR.md)).
 - [x] **1. Infra e producer.** Compose, migrations, producer, formato da mensagem em Python, catálogo de dados. Pronta em 23/12/2026 ([diário](journal/phase-1.pt-BR.md)).
 - [ ] **2. Codec do Kafka** (Rattle). Primitivos, cabeçalhos, as quatro APIs, record batch v2, CRC32C.
-- [ ] **3. Cliente Kafka** (Rattle). Camada de sockets, uma partição, offset manual, teste de integração. Conecta em `127.0.0.1`, por IPv4, porque o Docker não abre a porta em `::1`.
+- [ ] **3. Cliente Kafka** (Rattle). Camada de sockets, uma partição, offset manual, teste de integração. Conecta em `127.0.0.1`, por IPv4, porque o Docker não abre a porta em `::1`. Quem usa a biblioteca nunca escreve o loop: entrega o que fazer com um lote, e a biblioteca busca, espera, reconecta e para direito.
 - [ ] **4a. Codec e sessão do PostgreSQL** (Rattle). Mensagens, protocolo estendido, estados da transação, erros.
 - [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, a troca de mensagens, teste de integração.
-- [ ] **5. Consumer de terremotos** (Rattle). Validador, que também recusa um texto com o caractere zero (U+0000), porque o PostgreSQL não o aceita, uma transação por lote, teste de queda, consultas SQL.
+- [ ] **5. Consumer de terremotos** (Rattle). Validador, que também recusa um texto com o caractere zero (U+0000), porque o PostgreSQL não o aceita, uma transação por lote, teste de queda, consultas SQL. Roda como serviço: sobe com um comando, fica no ar e, ao receber SIGTERM, termina o lote e sai.
 - [ ] **6. Servidor MCP** (Python, só leitura).
 - [ ] **7. Entrega.** Relatório, READMEs, site, notas da versão, revisão final do catálogo de dados.
 
@@ -35,7 +35,7 @@ Toda sessão de execução lê este arquivo antes de começar.
 
 - É o único commit, sem tag. Não encontramos binário pronto nem imagem oficial.
 - O bootstrap usa Cargo e AnTT, não Bazel. O README dele pede 32 GiB de memória e fala em 4 a 6 horas em 12 núcleos. Usar o compilador pronto pede 16 GiB, AVX2 e cerca de 10 GB de disco.
-- O mini PC do mantenedor (Linux, Ryzen 5 7430U com 6 núcleos e 12 threads, 61 GiB de memória) atende a isso, assim que o espaço livre em disco for confirmado. O compilador das Fases 2 a 5 é compilado nele. O build da Fase 0 fica em um contêiner temporário e só serve ao reconhecimento.
+- O mini PC do mantenedor (Linux, Ryzen 5 7430U com 6 núcleos e 12 threads, 61 GiB de memória) atende a isso, com mais de 300 GB de disco livre. Ele construiu o compilador das Fases 2 a 5 em 3 h 42 min 48 s, em `~/rattle`, fora do projeto.
 - TCP não precisa de FFI. `std::os::linux` envolve `socket`, `connect`, `read`, `write` e `close`, e os contratos dizem os bytes exatos que cada chamada enviou e recebeu. `specs/Allows.antt` limita as chamadas que um módulo pode fazer.
 - `std::net::TcpStream` não tem contrato sobre os seus bytes e precisa de `#[unconfined]`. Por isso, os clientes usam as chamadas diretas.
 - Codecs e máquinas de estado podem ser `#[total]`: nunca entram em pânico e sempre terminam. Código que faz E/S não pode ser total.
@@ -82,7 +82,7 @@ Toda sessão de execução lê este arquivo antes de começar.
 8. **Feed:** `all_day` a cada minuto e `all_week` a cada hora. O producer pula um par (`id`, `updated`) que já enviou.
 9. **IDs trocados:** a linha com o ID antigo é marcada com `superseded_by`, na mesma transação.
 10. **Limites:** latitude ±90, longitude ±180, profundidade de -10 a 1.000 km, magnitude de -3 a 10. Um evento sem magnitude é rejeitado, com o motivo.
-11. **CI:** Python, docs e site no GitHub. As provas em Rattle rodam onde o compilador foi compilado, e a saída entra no pull request.
+11. **CI:** Python, docs e site no GitHub. As provas em Rattle rodam onde o compilador foi compilado, e a saída entra no pull request. A Fase 2 traz um comando único, `scripts/check_rattle.sh`, que compila e prova tudo o que é em Rattle no mini PC e escreve o resumo para colar ali: o resultado, o tempo, o commit do Rattle e o SHA-256 do compilador.
 
 ### Tools do MCP
 
@@ -216,6 +216,7 @@ COMMENT ON COLUMN consumer_offsets.next_offset IS
 
 ```text
 rattle/            módulo Bazel
+  here/            a primeira prova: TCP com chamadas de sistema diretas
   wire/            inteiros big-endian, leitor e escritor que conferem os limites
   tremor_kafka/    codec/  crc32c/  client/
   tremor_pg/       codec/  session/  scram/  client/

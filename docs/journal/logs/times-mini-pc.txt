@@ -1,0 +1,9 @@
+2026-12-23 15:59:16 Stage 0
+2026-12-23 15:59:16 Stage 1
+2026-12-23 16:16:34 names: bootstrap
+2026-12-23 16:17:38 MIR: 2679 batches
+2026-12-23 17:52:10 Stage 2
+2026-12-23 18:46:23 Stage 3
+2026-12-23 18:58:39 Stage 4
+2026-12-23 19:01:45 Stage 5
+2026-12-23 19:03:42 Stages 4 and 5 are equal. The compiler is build/rattle, and no theorem covers it.

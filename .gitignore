@@ -23,6 +23,7 @@ htmlcov/
 
 # Bazel
 /rattle/bazel-*
+/rattle/local.bazelrc
 
 # Editors and operating systems
 .idea/

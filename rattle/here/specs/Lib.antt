@@ -1,0 +1,51 @@
+-- What `here` claims: the system calls that it makes, and what its exit code 0 means.
+
+from Prim.Native.Nat use ℕ, zero
+pub from Rattle.std.specs.System.Io use Own, all_calls
+from Rattle.std.specs.System.Io use Exchange, bytes_read
+from Rattle.std.specs.System.Linux use request
+from RattleIntegers.Integer use pos
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- "I'm here, World!"
+abbrev pub greeting : List ℕ
+greeting = [ 73, 39, 109, 32, 104, 101, 114, 101, 44, 32, 87, 111, 114, 108, 100, 33 ]
+
+-- 127.0.0.1:7777, as Linux wants it: family, port, address and padding.
+abbrev pub address : List ℕ
+address = [ 2, 0, 30, 97, 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0 ]
+
+-- It asks for a TCP socket.
+abbrev pub Opens : Exchange → Type 0
+Opens call = call.request ≡ request "socket" [ 2, 1, 0 ] []
+
+-- It connects the socket that it opened to the address.
+abbrev pub Connects : (opened call : Exchange) → Type 0
+Connects opened call =
+    (file : ℕ) × (opened.result ≡ pos file) × (call.request ≡ request "connect" [ file, 1, 16 ] [ address ])
+
+-- It asks to send the greeting, whole, on that socket.
+abbrev pub Sends : (opened call : Exchange) → Type 0
+Sends opened call =
+    (file : ℕ) × (opened.result ≡ pos file) × (call.request ≡ request "write" [ file, 16 ] [ greeting ])
+
+-- It asks for as many bytes as it sent, from that socket.
+abbrev pub Receives : (opened call : Exchange) → Type 0
+Receives opened call =
+    (file : ℕ) × (opened.result ≡ pos file) × (call.request ≡ request "read" [ file, 16 ] [])
+
+-- These calls, in this order, on the one socket that it opened, and nothing else.
+abbrev pub Echoing : List Exchange → Type 0
+Echoing [] = Unit {0}
+Echoing [ a ] = Opens a
+Echoing [ a, b ] = Opens a × Connects a b
+Echoing [ a, b, c ] = Opens a × Connects a b × Sends a c
+Echoing [ a, b, c, d ] = Opens a × Connects a b × Sends a c × Receives a d
+Echoing _ = ⊥
+
+-- Status 0 means that all four calls were made and that the reply was the greeting.
+abbrev pub Exits : (status : ℕ) → List Exchange → Type 0
+Exits zero [ _, _, _, reply ] = bytes_read reply ≡ greeting
+Exits zero _ = ⊥
+Exits _ _ = Unit {0}

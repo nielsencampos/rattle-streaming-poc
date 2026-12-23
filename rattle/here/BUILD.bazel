@@ -1,0 +1,8 @@
+"""The first program of the project: it says that it is here, and proves that it does nothing else."""
+
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "here",
+    deps = ["@rattle//library/std"],
+)

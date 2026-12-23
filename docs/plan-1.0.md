@@ -19,13 +19,13 @@ Every execution session reads this file before it starts.
 
 ## Phases
 
-- [ ] **0. Recon.** Open: finish the Rattle build, run its examples, prove the TCP example, write the journal.
+- [x] **0. Recon.** Rattle built on two machines, three of its examples and the TCP example proved, the journal. Done on 2026-12-23 ([journal](journal/phase-0.md)).
 - [x] **1. Infra and producer.** Compose, migrations, producer, message format in Python, data catalog. Done on 2026-12-23 ([journal](journal/phase-1.md)).
 - [ ] **2. Kafka codec** (Rattle). Primitives, headers, the four APIs, record batch v2, CRC32C.
-- [ ] **3. Kafka client** (Rattle). Socket shell, one partition, manual offset, integration test. It connects to `127.0.0.1`, over IPv4, since Docker does not open the port on `::1`.
+- [ ] **3. Kafka client** (Rattle). Socket shell, one partition, manual offset, integration test. It connects to `127.0.0.1`, over IPv4, since Docker does not open the port on `::1`. Whoever uses the library never writes the loop: they hand over what to do with a batch, and the library fetches, waits, connects again and stops cleanly.
 - [ ] **4a. PostgreSQL codec and session** (Rattle). Messages, extended protocol, transaction states, errors.
 - [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, the exchange, integration test.
-- [ ] **5. Earthquake consumer** (Rattle). Validator, which also refuses a text with the character zero (U+0000), since PostgreSQL does not accept it, transaction per batch, crash test, SQL queries.
+- [ ] **5. Earthquake consumer** (Rattle). Validator, which also refuses a text with the character zero (U+0000), since PostgreSQL does not accept it, transaction per batch, crash test, SQL queries. It runs as a service: it starts with one command, stays up, and on SIGTERM finishes the batch and leaves.
 - [ ] **6. MCP server** (Python, read-only).
 - [ ] **7. Delivery.** Report, READMEs, site, release notes, final review of the data catalog.
 
@@ -35,7 +35,7 @@ Every execution session reads this file before it starts.
 
 - The only commit, with no tag. No prebuilt binary or official image was found.
 - The bootstrap uses Cargo and AnTT, not Bazel. Its README asks for 32 GiB of memory and gives 4 to 6 hours on 12 cores. Using the finished compiler asks for 16 GiB, AVX2 and about 10 GB of disk.
-- The maintainer's mini PC (Linux, Ryzen 5 7430U with 6 cores and 12 threads, 61 GiB of memory) meets these, once its free disk is confirmed. The compiler for Phases 2 to 5 is built there. The build of Phase 0 is in a temporary container and only serves the recon.
+- The maintainer's mini PC (Linux, Ryzen 5 7430U with 6 cores and 12 threads, 61 GiB of memory) meets these, with more than 300 GB of free disk. It built the compiler for Phases 2 to 5 in 3 h 42 min 48 s, in `~/rattle`, outside the project.
 - TCP needs no FFI. `std::os::linux` wraps `socket`, `connect`, `read`, `write` and `close`, and their contracts state the exact bytes that each call sent and received. `specs/Allows.antt` limits the calls that a module may make.
 - `std::net::TcpStream` has no contract about its bytes and needs `#[unconfined]`. So the clients use the raw calls.
 - Codecs and state machines can be `#[total]`: they never panic and always end. Code that does IO cannot be total.
@@ -82,7 +82,7 @@ Every execution session reads this file before it starts.
 8. **Feed:** `all_day` each minute and `all_week` each hour. The producer skips an (`id`, `updated`) pair that it already sent.
 9. **Changed IDs:** the row under an old ID is marked with `superseded_by`, in the same transaction.
 10. **Limits:** latitude ±90, longitude ±180, depth -10 to 1,000 km, magnitude -3 to 10. An event with no magnitude is rejected, with the reason.
-11. **CI:** Python, docs and site on GitHub. The Rattle proofs run where the compiler was built, and their output goes into the pull request.
+11. **CI:** Python, docs and site on GitHub. The Rattle proofs run where the compiler was built, and their output goes into the pull request. Phase 2 brings one command, `scripts/check_rattle.sh`, that builds and proves everything in Rattle on the mini PC and writes the summary to paste there: the result, the time, the commit of Rattle and the SHA-256 of the compiler.
 
 ### MCP tools
 
@@ -216,6 +216,7 @@ COMMENT ON COLUMN consumer_offsets.next_offset IS
 
 ```text
 rattle/            Bazel module
+  here/            the first proof: TCP with raw system calls
   wire/            big-endian integers, bounds-checked reader and writer
   tremor_kafka/    codec/  crc32c/  client/
   tremor_pg/       codec/  session/  scram/  client/
