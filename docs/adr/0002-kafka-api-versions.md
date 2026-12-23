@@ -11,7 +11,7 @@ Kafka 4.4.0 accepts ApiVersions 0 to 5, Metadata 0 to 13, ListOffsets 1 to 11 an
 ## Options
 
 - **The lowest of each: 0, 0, 1 and 4.** The least code. No tagged field would ever be read.
-- **The highest of each.** Topic ids, fetch sessions and leader epochs, which one consumer of one partition does not need.
+- **The highest of each.** Topic IDs, fetch sessions and leader epochs, which one consumer of one partition does not need.
 - **The lowest that helps: 3, 4, 1 and 4.**
 
 ## Decision

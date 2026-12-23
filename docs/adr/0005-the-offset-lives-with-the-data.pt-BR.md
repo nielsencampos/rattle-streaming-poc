@@ -1,4 +1,4 @@
-# 5. O offset mora junto com os dados
+# 5. O offset mora com os dados
 
 [English](0005-the-offset-lives-with-the-data.md) · **Português (Brasil)** · [Español (Latinoamérica)](0005-the-offset-lives-with-the-data.es-419.md)
 
