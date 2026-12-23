@@ -26,7 +26,7 @@ Two machines build the same commit, `3237c1496bb7566637d2bacf51c67d8c984d4e56`:
 
 So the same build is measured twice: on a medium machine, and on one with few resources, below what the README asks for. It is not a clean comparison, since the processor, the memory and the number of jobs all change at once. It does show what a developer can expect from each.
 
-The gap depends on the step. The names go one module at a time, so more cores help little: 43 minutes against 52. The pieces of the first executable run side by side: about 22 a minute against 8, in short readings. In stage 2 the smaller machine was the faster one: 40 minutes against 54. Cargo took longer in it, 17m 50s against 12m 54s, so it won in the modules, about 22 minutes against 41. The reason was not measured.
+The gap depends on the step. The names go one module at a time, so more cores help little: 43 minutes against 52. The pieces of the first executable run side by side: about 22 a minute against 8, in short readings. In stage 2 the smaller machine was the faster one: 40 minutes against 54. Cargo took longer in it, 17m 50s against 12m 54s, so it won in the modules, about 22 minutes against 41. The reason was not measured. A look at the mini PC in stage 3 speaks against heat: 4.14 GHz and 85 °C, with the processor 30% in use. That points to work that runs mostly one piece at a time, where the speed of one core matters more than how many there are.
 
 The container is temporary and only serves the recon. The mini PC keeps the compiler for Phases 2 to 5.
 
