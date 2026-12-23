@@ -15,7 +15,7 @@ Every execution session reads this file before it starts.
 
 ## Phases
 
-- [ ] **0. Recon.** Open: finish the Rattle build, run its examples, prove the TCP example, write the journal and the ADRs of the decisions below.
+- [ ] **0. Recon.** Open: finish the Rattle build, run its examples, prove the TCP example, write the journal.
 - [ ] **1. Infra and producer.** Compose, migrations, producer, message format in Python, data catalog.
 - [ ] **2. Kafka codec** (Rattle). Primitives, headers, the four APIs, record batch v2, CRC32C.
 - [ ] **3. Kafka client** (Rattle). Socket shell, one partition, manual offset, integration test.
@@ -194,6 +194,7 @@ COMMENT ON COLUMN consumer_offsets.next_offset IS
 
 - Every table and column has a `COMMENT ON`, so the description lives in the database. A test fails if one is missing.
 - The upsert overwrites only when the new `updated_at` is later.
+- A view, `current_earthquakes`, leaves out the rows with `superseded_by`. The row with the latest `updated_at` is the current one, whatever the order of arrival ([ADR 6](adr/0006-an-event-may-change-its-id.md)).
 - The offset moves with `UPDATE ... WHERE next_offset = <the one read>`. If no row changes, another consumer got there first, and the transaction rolls back.
 - Migrations: Alembic 1.20.1 with plain SQL, as in Dummy User Manager.
 
