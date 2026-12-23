@@ -82,7 +82,7 @@ Toda sesión de ejecución lee este archivo antes de empezar.
 8. **Feed:** `all_day` cada minuto y `all_week` cada hora. El producer omite un par (`id`, `updated`) que ya envió.
 9. **Cambios de ID:** la fila con el ID anterior se marca con `superseded_by`, en la misma transacción.
 10. **Límites:** latitud ±90, longitud ±180, profundidad de -10 a 1000 km, magnitud de -3 a 10. Un evento sin magnitud se rechaza, con el motivo.
-11. **CI:** Python, docs y sitio en GitHub. Las pruebas formales en Rattle corren donde se compiló el compilador, y su salida va en el pull request.
+11. **CI:** Python, docs y sitio en GitHub. Las pruebas formales en Rattle corren donde se compiló el compilador, y su salida va en el pull request. La Fase 2 trae un solo comando, `scripts/check_rattle.sh`, que compila y prueba formalmente todo lo que está en Rattle en el mini PC y escribe el resumen para pegar ahí: el resultado, el tiempo, el commit de Rattle y el SHA-256 del compilador.
 
 ### Tools del MCP
 

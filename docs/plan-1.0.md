@@ -82,7 +82,7 @@ Every execution session reads this file before it starts.
 8. **Feed:** `all_day` each minute and `all_week` each hour. The producer skips an (`id`, `updated`) pair that it already sent.
 9. **Changed IDs:** the row under an old ID is marked with `superseded_by`, in the same transaction.
 10. **Limits:** latitude ±90, longitude ±180, depth -10 to 1,000 km, magnitude -3 to 10. An event with no magnitude is rejected, with the reason.
-11. **CI:** Python, docs and site on GitHub. The Rattle proofs run where the compiler was built, and their output goes into the pull request.
+11. **CI:** Python, docs and site on GitHub. The Rattle proofs run where the compiler was built, and their output goes into the pull request. Phase 2 brings one command, `scripts/check_rattle.sh`, that builds and proves everything in Rattle on the mini PC and writes the summary to paste there: the result, the time, the commit of Rattle and the SHA-256 of the compiler.
 
 ### MCP tools
 

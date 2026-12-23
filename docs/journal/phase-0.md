@@ -18,7 +18,7 @@ Two machines build the same commit, `3237c1496bb7566637d2bacf51c67d8c984d4e56`:
 | Stage 0, the build of AnTT with Cargo | 18m 11s | 13m 08s |
 | Stage 0, all of it | about 19 minutes | 13m 44s |
 | Stage 1, syntax and names | about 52 minutes | 43m 00s |
-| Stage 1, 2,679 batches of MIR | to be measured | to be measured |
+| Stage 1, 2,679 batches of MIR | about 2 hours | to be measured |
 | Stages 2 to 5 | to be measured | to be measured |
 | Most memory in use, one reading each 30 seconds | 6.8 GiB so far, in stage 0 | not measured |
 
