@@ -1,6 +1,6 @@
 # Plan for v1.0
 
-Status: **draft, waiting for approval**. Written on 2026-12-23, at the end of the Phase 0 recon.
+Status: **approved** by the maintainer on 2026-12-23. Phase 0 is still open, and Phase 1 can go on beside it, since it has no Rattle.
 Every execution session reads this file before it starts.
 
 ## Rules for every phase
@@ -10,11 +10,12 @@ Every execution session reads this file before it starts.
 - No `latest`: images by tag and digest, packages by exact version, Rattle by commit.
 - No secret in the repository, no SQL built from strings, no FFI, no `proved = False`, no axioms, no hole (`?`) in a finished phase.
 - Before each pull request: ADRs, the phase's journal, proof metrics and `docs/architecture.md`, in en, pt-BR and es-419.
+- ADR numbers: 0001 to 0009 belong to Phase 0, and Phase 1 starts at 0010.
 - Checks: `bazel build` of all Rattle targets, ruff, mypy, pytest with coverage, codespell, LanguageTool.
 
 ## Phases
 
-- [ ] **0. Recon.** Open: finish the Rattle build, run its examples, prove the TCP example, get the decisions approved.
+- [ ] **0. Recon.** Open: finish the Rattle build, run its examples, prove the TCP example, write the journal and the ADRs of the decisions below.
 - [ ] **1. Infra and producer.** Compose, migrations, producer, message format in Python, data catalog.
 - [ ] **2. Kafka codec** (Rattle). Primitives, headers, the four APIs, record batch v2, CRC32C.
 - [ ] **3. Kafka client** (Rattle). Socket shell, one partition, manual offset, integration test.
@@ -64,7 +65,7 @@ Every execution session reads this file before it starts.
 - Observed: magnitude -1.33 to 7.4, depth -3.44 to 662.493 km. USGS gives [-1, 10] and [0, 1000] as typical, not as limits.
 - Coordinates come with up to 13 decimal places, so the producer has to round them.
 
-## Proposed decisions
+## Decisions
 
 1. **Names:** `tremor_kafka` and `tremor_pg`.
 2. **Message:** a versioned binary record, big-endian, with integers only: `updated` and `time` (i64, ms), latitude and longitude (i32, millionths of a degree), depth (i32, metres), magnitude (i16, hundredths, with a flag for missing), then length-prefixed UTF-8 strings (id, other ids, place, magnitude type, event type, status, network).
@@ -82,7 +83,7 @@ Every execution session reads this file before it starts.
 
 `search_earthquakes` (period, region, magnitude, limit), `largest_earthquakes` (days, limit), `get_earthquake`, `earthquake_revisions`, `earthquake_counts` (by day or magnitude range), `list_rejected_events`, `data_freshness`.
 
-## Proposed schema
+## Schema
 
 ```sql
 CREATE TABLE earthquakes (
@@ -205,7 +206,7 @@ COMMENT ON COLUMN consumer_offsets.next_offset IS
 - **Also:** indexes and keys with the reason for each, the ER diagram, and which database user can read or write each table.
 - **A test** compares the page with the migrated database, in the three languages, so it cannot get old in silence.
 
-## Proposed folders
+## Folders
 
 ```text
 rattle/            Bazel module
