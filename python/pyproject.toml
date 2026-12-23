@@ -1,0 +1,63 @@
+[project]
+name = "rattle-streaming-poc"
+version = "0.0.0"
+description = "The Python side of rattle-streaming-poc: the earthquake producer, the migrations and the MCP server."
+requires-python = "==3.13.*"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "codespell==2.4.3",
+    "mypy==2.5.0",
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.8",
+]
+
+# There is no package to install yet: only the scripts and their tests.
+[tool.uv]
+package = false
+
+[tool.codespell]
+# codespell only knows English. LanguageTool checks the other two languages.
+skip = "*/.git,*/.venv,*/.cache,*/.*_cache,*/uv.lock,*.pt-BR.md,*.es-419.md,*/text_check.toml"
+check-hidden = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["../scripts"]
+addopts = "--tb=short -W error --strict-markers"
+
+[tool.coverage.run]
+source = ["../scripts"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+exclude_also = ['if __name__ == "__main__":']
+
+[tool.mypy]
+strict = true
+files = ["tests", "../scripts"]
+mypy_path = ["../scripts"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["tests", "../scripts"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade
+    "D1",  # a docstring in every file, class and function
+    "C90", # functions that do too much
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 8
