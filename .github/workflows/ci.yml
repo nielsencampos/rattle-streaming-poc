@@ -44,6 +44,9 @@ jobs:
       - name: Check types
         run: uv run mypy
 
+      - name: Look for holes, axioms and skipped proofs in Rattle
+        run: uv run python ../scripts/scan_rattle.py
+
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -32,6 +32,7 @@ uv run mypy                                                      # types, strict
 uv run pytest --cov                                              # tests, needs Docker and a browser, fails under 95%
 uv run codespell --toml pyproject.toml ..                        # spelling of everything in English
 uv run python ../scripts/check_docs.py                           # links and equal structure
+uv run python ../scripts/scan_rattle.py                          # no hole, axiom or skipped proof in rattle/
 uv run --env-file ../.env alembic upgrade head                   # the tables, on the local PostgreSQL
 uv run --env-file ../.env produce --once                         # read the feeds and publish, once
 uv run --env-file ../.env show-messages --last 5                 # what is in the topic
@@ -56,6 +57,7 @@ In `rattle/`, on the machine that has the compiler ([`MODULE.bazel`](rattle/MODU
 bazel run //here:here.dev                               # what is left to prove, in seconds, with no verdict
 bazel build //here                                      # the verdict: only this one counts
 python3 ../scripts/check_here.py bazel-bin/here/here    # the proved program against a real network
+../scripts/check_rattle.sh                              # proves everything, prints the summary for the PR
 ```
 
 The skills `rattle` and `antt` come from Rattle's repository, unchanged, under Apache 2.0.

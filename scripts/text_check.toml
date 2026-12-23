@@ -8,7 +8,7 @@ all = [
     # The project and the language links at the top of each doc.
     "rattle-streaming-poc", "rattle", "poc", "English", "Português", "Brasil", "Español", "Latinoamérica",
     # Rattle and what is around it.
-    "Rattle", "Gambiarra", "gambiarras", "Rust", "Sockets", "sockets", "parser", "AnTT", "Bazel", "Bazelisk", "Anthropic", "PBC", "MIR", "MiB", "stage", "Stage", "stages", "swap",
+    "Rattle", "crate", "Gambiarra", "gambiarras", "Rust", "Sockets", "sockets", "parser", "AnTT", "Bazel", "Bazelisk", "Anthropic", "PBC", "MIR", "MiB", "stage", "Stage", "stages", "swap",
     "socket", "FFI", "Ryzen", "zlib", "GiB", "heap",
     # Kafka: its API names and the words of its protocol.
     "ApiVersions", "Metadata", "ListOffsets", "Fetch", "fetch", "broker", "controller", "consumer", "Consumer", "consumers", "CRC32C",
@@ -27,7 +27,7 @@ all = [
     "docstring", "digest", "digests", "Hub", "stack", "skills",
     # Git, GitHub and the docs.
     "commit", "branch", "merges", "issue", "issues", "pull", "requests", "tag", "tags", "release", "logs", "README",
-    "READMEs", "docs", "ADR", "ADRs", "IDs", "build", "bootstrap",
+    "READMEs", "docs", "ADR", "ADRs", "IDs", "build", "Build", "bootstrap", "Bash",
     # The site: its generator and another one, the diagrams, what builds it and where it is published.
     "Starlight", "Docusaurus", "Mermaid", "Node", "npm", "Pages", "Git", "merge", "job", "Playwright", "greenlets",
     # Versions and phases: "v3", "4b".
