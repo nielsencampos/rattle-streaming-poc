@@ -1,0 +1,353 @@
+"""
+Tests of the producer: a small server in the place of the USGS, and the real Kafka.
+"""
+
+import json
+import os
+import signal
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Event as Flag
+from threading import Thread
+from time import sleep
+from typing import Any
+
+import pytest
+from confluent_kafka import KafkaError, KafkaException, Producer
+from confluent_kafka.admin import AdminClient
+
+from conftest import Stack
+from tremor_producer import main, show, source
+from tremor_producer.feed import parse
+from tremor_producer.publisher import TOPIC, Publisher
+from tremor_producer.source import Source
+
+FEED = (Path(__file__).parent / "fixtures" / "feed.geojson").read_bytes()
+RECORDS = parse(FEED)[0]
+MODIFIED = "Wed, 23 Dec 2026 17:50:17 GMT"
+
+
+class FakeUsgs(ThreadingHTTPServer):
+    """
+    Answers with a feed that a test may change, and keeps what it was asked.
+    """
+
+    def __init__(self) -> None:
+        """
+        Listen on a free port.
+        """
+        super().__init__(("127.0.0.1", 0), FakeUsgsHandler)
+        self.status = 200
+        self.text = FEED
+        self.asked: list[str | None] = []
+        self.release = Flag()
+
+    @property
+    def url(self) -> str:
+        """
+        Give the address of the feed.
+        """
+        return f"http://127.0.0.1:{self.server_port}/feed"
+
+
+class FakeUsgsHandler(BaseHTTPRequestHandler):
+    """
+    Answers one request, like the server of the USGS.
+    """
+
+    server: FakeUsgs
+
+    def do_GET(self) -> None:
+        """
+        Answer with the feed, with 304 if it did not change, or not at all.
+        """
+        since = self.headers["If-Modified-Since"]
+        self.server.asked.append(since)
+
+        if self.server.status == 0:
+            self.server.release.wait(10)
+
+            return
+
+        self.send_response(304 if since == MODIFIED else self.server.status)
+        self.send_header("Cache-Control", "public, max-age=90")
+        self.send_header("Last-Modified", MODIFIED)
+        self.end_headers()
+
+        if since != MODIFIED:
+            self.wfile.write(self.server.text)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        """
+        Keep the output of the tests clean.
+        """
+
+
+@pytest.fixture
+def usgs() -> Iterator[FakeUsgs]:
+    """
+    Start the server, and stop it after the test.
+    """
+    with FakeUsgs() as server:
+        Thread(target=server.serve_forever).start()
+        yield server
+        server.release.set()
+        server.shutdown()
+
+
+@pytest.fixture
+def topic(stack: Stack, monkeypatch: pytest.MonkeyPatch) -> Iterator[Stack]:
+    """
+    Give an empty topic, made by the command of the project, and delete it at the end.
+    """
+    stack.compose("run", "--rm", "create-topic")
+    monkeypatch.setenv("TREMOR_KAFKA_PORT", stack.environment["TREMOR_KAFKA_PORT"])
+    yield stack
+    admin = AdminClient({"bootstrap.servers": main.kafka_address()})
+    admin.delete_topics([TOPIC])[TOPIC].result(10)
+
+
+def shown(capsys: pytest.CaptureFixture[str], count: int = 100) -> list[dict[str, Any]]:
+    """
+    Read the topic with the command that shows it.
+    """
+    capsys.readouterr()
+    show.main(["--last", str(count)])
+
+    return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+
+
+def test_only_what_changed_is_asked_again(usgs: FakeUsgs) -> None:
+    """
+    The first request asks for everything, and the next one only if the feed changed.
+    """
+    feed = Source("feed", usgs.url, interval=60)
+
+    assert feed.fetch() == (FEED, MODIFIED)
+
+    feed.last_modified = MODIFIED
+
+    assert feed.fetch() is None
+    assert usgs.asked == [None, MODIFIED]
+    assert feed.max_age == 90
+
+
+def test_schedule() -> None:
+    """
+    The wait is never shorter than the cache asks, and after errors it doubles up to 15 minutes.
+    """
+    feed = Source("feed", "", interval=60, max_age=90)
+    waits = []
+
+    for failed in (False, *[True] * 7, False):
+        feed.schedule(1000, failed=failed)
+        waits.append(feed.due - 1000)
+
+    assert waits == [90, 60, 120, 240, 480, 900, 900, 900, 90]
+
+    feed.failures = 100_000
+    feed.schedule(0, failed=True)
+
+    assert feed.due == 900
+
+
+@pytest.mark.parametrize(("status", "text"), [(500, FEED), (200, b"<html>"), (0, b"")])
+def test_a_feed_that_cannot_be_read(
+    usgs: FakeUsgs, status: int, text: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    An error, a page that is not a feed and no answer at all are failures, and not crashes.
+    """
+    monkeypatch.setattr(source, "TIMEOUT_SECONDS", 0.2)
+    usgs.status, usgs.text = status, text
+    feed = Source("feed", usgs.url, interval=60)
+
+    assert not main.read_once(feed, Publisher("127.0.0.1:1"))
+    assert feed.last_modified is None
+
+
+def test_the_same_version_goes_once(
+    usgs: FakeUsgs, topic: Stack, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    A feed read twice is sent once, and a new version of an event goes too.
+    """
+    publisher = Publisher(main.kafka_address())
+    feed = Source("feed", usgs.url, interval=60)
+
+    assert main.read_once(feed, publisher)
+    assert main.read_once(feed, publisher)
+    assert usgs.asked == [None, MODIFIED]
+
+    feed.last_modified = None
+    usgs.text = FEED.replace(b'"updated":1798048217279', b'"updated":1798048217280')
+
+    assert main.read_once(feed, publisher)
+
+    messages = shown(capsys)
+
+    assert [one["event_id"] for one in messages] == [
+        *(record.event_id for record in RECORDS),
+        "us7000u7xj",
+    ]
+    assert messages[-1]["updated"] == 1798048217280
+
+
+def test_batches_are_not_compressed(topic: Stack) -> None:
+    """
+    What is in the disk of Kafka is what the plan asks for: no compression, and idempotence.
+    """
+    publisher = Publisher(main.kafka_address())
+    publisher.publish(RECORDS)
+    log_file = f"/var/lib/kafka/data/{TOPIC}-0/00000000000000000000.log"
+    dump = topic.compose(
+        "exec", "-T", "kafka", "/opt/kafka/bin/kafka-dump-log.sh", "--files", log_file
+    )
+    batches = [line for line in dump.splitlines() if line.startswith("baseOffset")]
+
+    assert batches
+    assert publisher.has_all(RECORDS)
+
+    for batch in batches:
+        assert "compresscodec: none" in batch
+        assert "magic: 2" in batch
+        assert "producerId: -1" not in batch
+
+
+def test_nothing_counts_as_sent_without_kafka(
+    usgs: FakeUsgs, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    With Kafka out of reach, the events stay as not sent, and the feed is asked for in full again.
+    """
+    monkeypatch.setattr("tremor_producer.publisher.FLUSH_SECONDS", 5)
+    publisher = Publisher("127.0.0.1:1", message_timeout_ms=300)
+    feed = Source("feed", usgs.url, interval=60)
+
+    assert not main.read_once(feed, publisher)
+    assert not main.read_once(feed, publisher)
+    assert publisher.confirmed == publisher.pending == set()
+    assert usgs.asked == [None, None]
+    assert "6 message(s) not delivered" in caplog.text
+
+
+def test_a_version_on_its_way_is_not_sent_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    While Kafka may still confirm a message, another copy of it does not go.
+    """
+    monkeypatch.setattr("tremor_producer.publisher.FLUSH_SECONDS", 0.1)
+    publisher = Publisher("127.0.0.1:1")
+
+    assert publisher.publish(RECORDS) == 6
+    assert publisher.publish(RECORDS) == 0
+    assert not publisher.has_all(RECORDS)
+
+    publisher.producer.purge()
+    publisher.producer.flush(1)
+
+
+def test_a_fatal_error_stops_the_program() -> None:
+    """
+    After one, this producer would never send anything again, so it does not go on in silence.
+    """
+    publisher = Publisher("127.0.0.1:1")
+    fatal = KafkaError(KafkaError._FATAL, "made up", fatal=True)
+
+    with pytest.raises(KafkaException):
+        publisher.on_delivery(("id", 1), fatal, None)  # type: ignore[arg-type]
+
+    assert publisher.confirmed == set()
+
+
+def test_once_and_again(
+    usgs: FakeUsgs,
+    topic: Stack,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Two runs in a row have no error. The second one sends everything again, and the consumer knows.
+    """
+    monkeypatch.setattr(main, "usgs_sources", lambda: [Source("feed", usgs.url, interval=60)])
+
+    assert main.main(["--once"]) == 0
+    assert main.main(["--once"]) == 0
+    assert len(shown(capsys)) == 12
+    assert [one["offset"] for one in shown(capsys, 2)] == [10, 11]
+
+    usgs.status = 500
+
+    assert main.main(["--once"]) == 1
+
+
+def test_it_runs_until_a_signal(
+    usgs: FakeUsgs, topic: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    It reads each feed when its time comes, and SIGTERM stops it in the middle of a wait.
+    """
+    handlers = {number: signal.getsignal(number) for number in (signal.SIGINT, signal.SIGTERM)}
+    feeds = [Source("slow", usgs.url, interval=3600), Source("fast", usgs.url, interval=0.05)]
+    monkeypatch.setattr(main, "usgs_sources", lambda: feeds)
+    monkeypatch.setattr(Source, "remember_max_age", lambda *_: None)
+
+    def stop_after_five_requests() -> None:
+        """
+        Wait for some readings, and send the signal.
+        """
+        while len(usgs.asked) < 5:
+            sleep(0.01)
+
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    watcher = Thread(target=stop_after_five_requests)
+    watcher.start()
+
+    try:
+        assert main.main([]) == 0
+    finally:
+        watcher.join()
+
+        for number, handler in handlers.items():
+            signal.signal(number, handler)
+
+    assert feeds[0].due > feeds[1].due
+
+
+def test_show_a_message_that_is_not_ours(topic: Stack, capsys: pytest.CaptureFixture[str]) -> None:
+    """
+    Bytes that cannot be read are shown as an error, and do not hide the next message.
+    """
+    producer = Producer({"bootstrap.servers": main.kafka_address()})
+    producer.produce(TOPIC, value=b"\x02")
+    producer.produce(TOPIC, value=RECORDS[0].value)
+    producer.flush(10)
+
+    assert show.main([]) == 1
+
+    first, second = capsys.readouterr().out.splitlines()
+
+    assert json.loads(first) == {"offset": 0, "error": "version 2 is unknown"}
+    assert json.loads(second)["event_id"] == RECORDS[0].event_id
+
+
+def test_show_without_kafka(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    With no Kafka, the command says so and does not wait forever.
+    """
+    monkeypatch.setattr(show, "TIMEOUT_SECONDS", 0.2)
+    monkeypatch.setenv("TREMOR_KAFKA_PORT", "1")
+
+    with pytest.raises(KafkaException):
+        show.main([])
+
+
+def test_feeds_of_the_usgs() -> None:
+    """
+    The week is read each hour and the day each minute, and the week goes first.
+    """
+    assert [(one.name, one.interval) for one in source.usgs_sources()] == [
+        ("all_week", 3600),
+        ("all_day", 60),
+    ]
