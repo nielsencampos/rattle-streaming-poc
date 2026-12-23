@@ -56,6 +56,13 @@ The medium machine, with its cooling system: a portable desk fan. It ran at leve
 
 - **Scary lines that are normal.** Stage 1 prints 146 `skipped` lines and 10 `not compiled` ones. The first compiler is provisional and does not know the whole language. Rattle keeps the lists of what it expects, `bootstrap/skipped` and `bootstrap/uncompiled`, and the build stops if anything else shows up.
 
+## The first proof
+
+In the container, with 3 jobs, from the finished compiler:
+
+- **`tests/programs/cat`**, a program that copies what it reads. The proof took 8m 20s, and almost all of it was the logic and the standard library, which only have to be checked once. The program then ran and copied a line.
+- **From our own module, the library is checked again.** Bazel sees it under another name, so what it had kept did not serve. The project should have a single Bazel module, to pay for this only once.
+
 ## What this build does not give
 
 The script ends with "no theorem covers it": the compiler built this way comes with no proof about itself. What our proofs say about our code rests on trusting this build.
