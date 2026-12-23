@@ -10,3 +10,7 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 2 | [One flexible Kafka API, and three simple ones](0002-kafka-api-versions.md) |
 | 3 | [SCRAM-SHA-256, written in Rattle](0003-scram-written-in-rattle.md) |
 | 4 | [The extended protocol, without COPY](0004-extended-protocol-without-copy.md) |
+| 5 | [The offset lives with the data](0005-the-offset-lives-with-the-data.md) |
+| 6 | [An event may change its id](0006-an-event-may-change-its-id.md) |
+| 7 | [Chosen MCP tools, and no free SQL](0007-chosen-mcp-tools-and-no-free-sql.md) |
+| 8 | [The proofs run outside GitHub](0008-proofs-run-outside-github.md) |
