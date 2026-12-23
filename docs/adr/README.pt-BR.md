@@ -15,3 +15,6 @@ Um ADR (registro de decisão de arquitetura) é uma nota curta sobre uma decisã
 | 7 | [Tools de MCP escolhidas, e nada de SQL livre](0007-chosen-mcp-tools-and-no-free-sql.pt-BR.md) |
 | 8 | [As provas rodam fora do GitHub](0008-proofs-run-outside-github.pt-BR.md) |
 | 10 | [Alembic, com SQL puro](0010-alembic-with-plain-sql.pt-BR.md) |
+| 11 | [confluent-kafka para o producer](0011-confluent-kafka-for-the-producer.pt-BR.md) |
+| 12 | [Uma mensagem binária nossa](0012-a-binary-message-of-our-own.pt-BR.md) |
+| 13 | [Dois feeds: o do dia e o da semana](0013-two-feeds-the-day-and-the-week.pt-BR.md) |

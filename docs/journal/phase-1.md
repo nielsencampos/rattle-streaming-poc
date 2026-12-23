@@ -36,3 +36,21 @@ What was tried, what got stuck, how it was solved and how long it took. The work
 - **A test that could not fail.** Five changes made on purpose in the pages were noticed, and one was not: a column that says "No" with a note after it. The test was fixed.
 
 **A choice to know about.** Alembic keeps a table of its own, `alembic_version`. It has comments and a place in the catalog too, so the rule that everything is described has no exception.
+
+## Pull request 3: the message and the producer
+
+2026-12-23. About 13 minutes from the start to the pull request.
+
+**What was tried.** The message format, with an encoder and a decoder in Python, the examples that Rattle will also use, and the producer. Then a run with the real feeds and the real Kafka.
+
+**What worked at once.** The 10,835 events of the past month all fit the format, with 110 bytes each on average. The first real run published 1,812 earthquakes in 1.3 seconds, and the second one had no error. The USGS answers 304 when nothing changed.
+
+**What got stuck, and how it was solved.**
+
+- **A feed that did not change could hide a failure.** If Kafka was down and the USGS then answered "not changed", the events would wait for the next change. So the producer says which version it has only when Kafka confirmed all of it.
+- **A message that is late is not lost.** After 30 seconds with no answer, the library still tries. Sending the same event again would repeat it, so the producer also remembers what is on its way.
+- **Kafka down filled the log.** There was one line for each message, almost 2,000 each time. Now there is one line for each kind of error, with the count.
+- **An encoder cannot check itself.** The bytes of the examples come from another small program, which shares no code with the encoder. Both agreed.
+- **Reading numbers as floats broke no test.** The audit at the end of the phase changed the code on purpose to find that out. Now one test has a number that tells the two apart.
+
+**Real events in the tests.** Six of them, from the feed of the past month: no magnitude, no place, negative magnitude, negative depth, two ids with text outside ASCII, and a common one.

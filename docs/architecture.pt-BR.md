@@ -25,7 +25,7 @@ Os dois rodam no Docker, só nesta máquina: nenhuma porta fica aberta para a re
 ```mermaid
 flowchart LR
     usgs["Feeds da USGS"]
-    producer["Producer<br/>Python, planejado"]
+    producer["Producer<br/>Python"]
     kafka[("Kafka 4.4.0<br/>tópico earthquakes")]
     consumer["Consumer<br/>Rattle, planejado"]
     postgres[("PostgreSQL 19.0<br/>banco tremor")]
@@ -38,6 +38,36 @@ flowchart LR
 ```
 
 O Kafka tem um nó, que é broker e controller, e nenhuma senha. Ele nunca cria um tópico sozinho: um comando cria o `earthquakes`, com uma partição, sem compressão e sem prazo de validade.
+
+## O producer
+
+Um programa que faz uma coisa de cada vez: espera o próximo feed, lê, envia o que é novo e aguarda o Kafka confirmar.
+
+```mermaid
+flowchart TD
+    wait["Esperar o próximo feed"]
+    ask["Pedir à USGS, só se mudou"]
+    read["Ler cada evento com Decimal"]
+    bad["Registrar e contar o malformado"]
+    known{"Já foi enviado?"}
+    send["Codificar e enviar ao Kafka"]
+    confirmed{"O broker confirmou?"}
+    remember["Guardar como enviado"]
+    again["Pedir o feed inteiro da próxima vez"]
+
+    wait --> ask
+    ask -->|"304"| wait
+    ask -->|"sem resposta ou erro: esperar mais"| wait
+    ask -->|"200"| read
+    read --> bad
+    read --> known
+    known -->|"sim"| wait
+    known -->|"não"| send --> confirmed
+    confirmed -->|"sim"| remember --> wait
+    confirmed -->|"não"| again --> wait
+```
+
+O que foi enviado fica só na memória. Depois de reiniciar, tudo o que está nos feeds vai de novo, e o consumer ignora o que já tem. O [formato da mensagem](message-format.pt-BR.md) descreve os bytes, e as decisões [11](adr/0011-confluent-kafka-for-the-producer.pt-BR.md), [12](adr/0012-a-binary-message-of-our-own.pt-BR.md) e [13](adr/0013-two-feeds-the-day-and-the-week.pt-BR.md) dizem por que é assim.
 
 ## O banco de dados
 
@@ -76,7 +106,7 @@ O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permiss�
 |---|---|---|---|
 | Checagens dos textos e dos docs | Python | 1 | Pronta |
 | Kafka, PostgreSQL e as tabelas | Docker e SQL | 1 | Pronta |
-| Producer | Python | 1 | Planejada |
+| Producer | Python | 1 | Pronta |
 | Clientes Kafka e PostgreSQL | Rattle | 2 a 4 | Planejada |
 | Consumer | Rattle | 5 | Planejada |
 | Servidor MCP | Python | 6 | Planejada |

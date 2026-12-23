@@ -25,7 +25,7 @@ Los dos corren en Docker, solo en esta máquina: ningún puerto queda abierto a 
 ```mermaid
 flowchart LR
     usgs["Feeds del USGS"]
-    producer["Producer<br/>Python, planeado"]
+    producer["Producer<br/>Python"]
     kafka[("Kafka 4.4.0<br/>tópico earthquakes")]
     consumer["Consumer<br/>Rattle, planeado"]
     postgres[("PostgreSQL 19.0<br/>base de datos tremor")]
@@ -38,6 +38,36 @@ flowchart LR
 ```
 
 Kafka tiene un nodo, que es broker y controller, y ninguna contraseña. Nunca crea un tópico por sí solo: un comando crea `earthquakes`, con una partición, sin compresión y sin vencimiento.
+
+## El producer
+
+Un programa que hace una cosa a la vez: espera el próximo feed, lo lee, envía lo nuevo y aguarda a que Kafka confirme.
+
+```mermaid
+flowchart TD
+    wait["Esperar el próximo feed"]
+    ask["Pedir al USGS, solo si cambió"]
+    read["Leer cada evento con Decimal"]
+    bad["Registrar y contar el malformado"]
+    known{"¿Ya se envió?"}
+    send["Codificar y enviar a Kafka"]
+    confirmed{"¿Confirmó el broker?"}
+    remember["Guardar como enviado"]
+    again["Pedir el feed completo la próxima vez"]
+
+    wait --> ask
+    ask -->|"304"| wait
+    ask -->|"sin respuesta o error: esperar más"| wait
+    ask -->|"200"| read
+    read --> bad
+    read --> known
+    known -->|"sí"| wait
+    known -->|"no"| send --> confirmed
+    confirmed -->|"sí"| remember --> wait
+    confirmed -->|"no"| again --> wait
+```
+
+Lo que se envió está solo en la memoria. Después de un reinicio, todo lo que está en los feeds va otra vez, y el consumer ignora lo que ya tiene. El [formato del mensaje](message-format.es-419.md) describe los bytes, y las decisiones [11](adr/0011-confluent-kafka-for-the-producer.es-419.md), [12](adr/0012-a-binary-message-of-our-own.es-419.md) y [13](adr/0013-two-feeds-the-day-and-the-week.es-419.md) dicen por qué es así.
 
 ## La base de datos
 
@@ -76,7 +106,7 @@ El [modelo de datos](data-model.es-419.md) describe cada tabla, columna y permis
 |---|---|---|---|
 | Verificaciones de los textos y de los docs | Python | 1 | Lista |
 | Kafka, PostgreSQL y las tablas | Docker y SQL | 1 | Lista |
-| Producer | Python | 1 | Planeada |
+| Producer | Python | 1 | Lista |
 | Clientes de Kafka y PostgreSQL | Rattle | 2 a 4 | Planeada |
 | Consumer | Rattle | 5 | Planeada |
 | Servidor MCP | Python | 6 | Planeada |
