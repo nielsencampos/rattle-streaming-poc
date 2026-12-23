@@ -34,6 +34,10 @@ uv run --env-file ../.env show-messages --last 5   # what is in the topic
 
 Para recomeçar do zero, `docker compose --env-file .env -f docker/docker-compose.yml down --volumes` **apaga tudo** no Kafka e no PostgreSQL. Também é a saída se a primeira execução falhou ou para usar senhas novas.
 
+## Contribuições
+
+Este projeto é uma prova de conceito, feita para aprender. Por isso, não tem suporte, não recebe patrocínio e não aceita issues nem pull requests de fora. O repositório é um modelo: faça uma cópia e teste as suas próprias ideias. Veja [como contribuir](CONTRIBUTING.pt-BR.md), a [política de segurança](SECURITY.pt-BR.md) e o [código de conduta](CODE_OF_CONDUCT.pt-BR.md).
+
 ## Créditos
 
 Dados de terremotos: U.S. Geological Survey (USGS), domínio público. Crédito: U.S. Geological Survey.
