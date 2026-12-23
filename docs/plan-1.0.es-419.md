@@ -2,7 +2,7 @@
 
 [English](plan-1.0.md) · [Português (Brasil)](plan-1.0.pt-BR.md) · **Español (Latinoamérica)**
 
-Estado: **aprobado** por el responsable del proyecto el 23/12/2026. La Fase 0 sigue abierta, y la Fase 1 puede avanzar a su lado, porque no tiene Rattle.
+Estado: **aprobado** por el responsable del proyecto el 23/12/2026. La Fase 1 está lista. La Fase 0 sigue abierta, y la Fase 2 espera el compilador.
 Toda sesión de ejecución lee este archivo antes de empezar.
 
 ## Reglas para todas las fases
@@ -12,7 +12,7 @@ Toda sesión de ejecución lee este archivo antes de empezar.
 - Nada de `latest`: imágenes por tag y digest, paquetes por versión exacta, Rattle por commit.
 - Ningún secreto en el repositorio, ningún SQL armado con textos, ninguna FFI, ningún `proved = False`, ningún axioma, ningún hueco (`?`) en una fase terminada.
 - Antes de cada pull request: los ADR, el diario de la fase, las métricas de las pruebas formales y `docs/architecture.md`, en inglés, portugués y español.
-- Números de los ADR: del 0001 al 0009 son de la Fase 0, y la Fase 1 empieza en 0010.
+- Números de los ADR: del 0001 al 0009 son de la Fase 0, del 0010 al 0013 son de la Fase 1, y la Fase 2 empieza en 0014.
 - Verificaciones: `bazel build` de todos los objetivos en Rattle, ruff, mypy, pytest con cobertura, codespell, LanguageTool.
 - Las verificaciones de texto van primero: codespell y LanguageTool son lo primero que monta la Fase 1, antes de cualquier otro código, y también revisan los docs que ya existen.
 - Dos skills de revisión, `ponytail-review` y `ponytail-audit`, están en `.claude/skills/`, adaptadas de Dummy User Manager a este stack. `ponytail-review` corre en cada pull request antes de que el responsable lo lea, y `ponytail-audit` corre al final de cada fase. Solo señalan problemas. La Fase 1 trae las dos, y la Fase 2 agrega lo que Rattle necesita.
@@ -20,12 +20,12 @@ Toda sesión de ejecución lee este archivo antes de empezar.
 ## Fases
 
 - [ ] **0. Reconocimiento.** Pendiente: terminar el build de Rattle, correr sus ejemplos, probar formalmente el ejemplo de TCP, escribir el diario.
-- [ ] **1. Infraestructura y producer.** Compose, migrations, producer, formato del mensaje en Python, catálogo de datos.
+- [x] **1. Infraestructura y producer.** Compose, migrations, producer, formato del mensaje en Python, catálogo de datos. Lista el 23/12/2026 ([diario](journal/phase-1.es-419.md)).
 - [ ] **2. Códec de Kafka** (Rattle). Primitivos, encabezados, las cuatro API, record batch v2, CRC32C.
-- [ ] **3. Cliente de Kafka** (Rattle). Capa de sockets, una partición, offset manual, prueba de integración.
+- [ ] **3. Cliente de Kafka** (Rattle). Capa de sockets, una partición, offset manual, prueba de integración. Se conecta a `127.0.0.1`, por IPv4, porque Docker no abre el puerto en `::1`.
 - [ ] **4a. Códec y sesión de PostgreSQL** (Rattle). Mensajes, protocolo extendido, estados de la transacción, errores.
 - [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, el intercambio de mensajes, prueba de integración.
-- [ ] **5. Consumer de terremotos** (Rattle). Validador, una transacción por lote, prueba de caída, consultas SQL.
+- [ ] **5. Consumer de terremotos** (Rattle). Validador, que también rechaza un texto con el carácter cero (U+0000), porque PostgreSQL no lo acepta, una transacción por lote, prueba de caída, consultas SQL.
 - [ ] **6. Servidor MCP** (Python, solo lectura).
 - [ ] **7. Entrega.** Informe, los README, sitio, notas de la versión, revisión final del catálogo de datos.
 
@@ -73,7 +73,7 @@ Toda sesión de ejecución lee este archivo antes de empezar.
 ## Decisiones
 
 1. **Nombres:** `tremor_kafka` y `tremor_pg`.
-2. **Mensaje:** un registro binario con versión, big-endian, solo con enteros: `updated` y `time` (i64, ms), latitud y longitud (i32, millonésimas de grado), profundidad (i32, metros), magnitud (i16, centésimas, con un flag para ausente) y, después, textos en UTF-8 con su tamaño al inicio (ID del evento, otros ID, lugar, tipo de magnitud, tipo de evento, estado, red).
+2. **Mensaje** ([formato](message-format.es-419.md)): un registro binario con versión, big-endian, solo con enteros: `updated` y `time` (i64, ms), latitud y longitud (i32, millonésimas de grado), profundidad (i32, metros), magnitud (i16, centésimas, con un flag para ausente) y, después, textos en UTF-8 con su tamaño al inicio (ID del evento, otros ID, lugar, tipo de magnitud, tipo de evento, estado, red).
 3. **Versiones de Kafka:** ApiVersions v3, Metadata v4, ListOffsets v1, Fetch v4.
 4. **Autenticación:** SCRAM-SHA-256, en una fase propia (4b). Contraseñas en ASCII imprimible, donde SASLprep no cambia nada.
 5. **Alcance de PostgreSQL:** como en el brief, sin COPY, que no tiene `ON CONFLICT`. Los enteros y las fechas viajan en formato binario.
