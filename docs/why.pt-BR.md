@@ -22,7 +22,7 @@ O Rattle põe o código, o contrato e a prova na mesma linguagem e leva a prova 
 - **O mundo fica do lado de fora.** Nenhuma prova cobre a rede, o disco, o Kafka ou o PostgreSQL. Ela cobre o que o nosso código faz com o que eles respondem.
 - **O custo pode ser alto demais.** Construir o compilador leva horas, e uma prova pode ser bem maior que o código. Este projeto mede os dois.
 
-Por isso, o projeto não tenta mostrar que a aposta está certa. Ele constrói algo real, com um fluxo de dados reais, e registra o que as provas deram e quanto custaram. O [diário](journal/phase-1.pt-BR.md) conta a história de cada fase, e o [plano](plan-1.0.pt-BR.md) diz o que as provas vão e não vão dizer.
+Isto aqui é um laboratório. Não tem certo nem errado, tem experimento e observação. Por isso, o projeto não tenta mostrar que a aposta está certa. Ele constrói algo real, com um fluxo de dados reais, e registra o que as provas deram e quanto custaram. O [diário](journal/phase-1.pt-BR.md) conta a história de cada fase, e o [plano](plan-1.0.pt-BR.md) diz o que as provas vão e não vão dizer.
 
 ## O lema
 

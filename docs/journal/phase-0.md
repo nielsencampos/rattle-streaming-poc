@@ -35,6 +35,8 @@ f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0
 
 So anyone can build the pinned commit and check that they have the compiler used here.
 
+The logs are here as they came out, with only the personal folder replaced by `~`: the build on the [mini PC](logs/bootstrap-mini-pc.txt) and its [times](logs/times-mini-pc.txt), the build in the [container](logs/bootstrap-container.txt) and its [memory](logs/memory-container.txt). In the times of the mini PC, stages 0 and 1 carry the hour in which the clock was turned on, and not their own.
+
 The same build is measured twice: on a medium machine, and on one with few resources, below what the README asks for. It is not a clean comparison, since the processor, the memory and the number of jobs all change at once. It does show what a developer can expect from each.
 
 The gap depends on the step. The names go one module at a time, so more cores help little: 43 minutes against 52. The pieces of the first executable run side by side: about 22 a minute against 8, in short readings. In stage 2 the smaller machine was the faster one: 40 minutes against 54. Cargo took longer in it, 17m 50s against 12m 54s, so it won in the modules, about 22 minutes against 41. The reason was not measured. Two looks at the mini PC in stage 3, five minutes apart, leave it open. The processor was about 30% in use, at 4.14 and then 3.90 GHz, which points to work that runs mostly one piece at a time. But the temperature stayed flat at 84 to 85 °C while the load went up and down, as it would if the machine held itself at a limit. So heat may count too.
