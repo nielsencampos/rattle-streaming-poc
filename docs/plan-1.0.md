@@ -22,10 +22,10 @@ Every execution session reads this file before it starts.
 - [ ] **0. Recon.** Open: finish the Rattle build, run its examples, prove the TCP example, write the journal.
 - [x] **1. Infra and producer.** Compose, migrations, producer, message format in Python, data catalog. Done on 2026-12-23 ([journal](journal/phase-1.md)).
 - [ ] **2. Kafka codec** (Rattle). Primitives, headers, the four APIs, record batch v2, CRC32C.
-- [ ] **3. Kafka client** (Rattle). Socket shell, one partition, manual offset, integration test. It connects to `127.0.0.1`, over IPv4, since Docker does not open the port on `::1`.
+- [ ] **3. Kafka client** (Rattle). Socket shell, one partition, manual offset, integration test. It connects to `127.0.0.1`, over IPv4, since Docker does not open the port on `::1`. Whoever uses the library never writes the loop: they hand over what to do with a batch, and the library fetches, waits, connects again and stops cleanly.
 - [ ] **4a. PostgreSQL codec and session** (Rattle). Messages, extended protocol, transaction states, errors.
 - [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, the exchange, integration test.
-- [ ] **5. Earthquake consumer** (Rattle). Validator, which also refuses a text with the character zero (U+0000), since PostgreSQL does not accept it, transaction per batch, crash test, SQL queries.
+- [ ] **5. Earthquake consumer** (Rattle). Validator, which also refuses a text with the character zero (U+0000), since PostgreSQL does not accept it, transaction per batch, crash test, SQL queries. It runs as a service: it starts with one command, stays up, and on SIGTERM finishes the batch and leaves.
 - [ ] **6. MCP server** (Python, read-only).
 - [ ] **7. Delivery.** Report, READMEs, site, release notes, final review of the data catalog.
 

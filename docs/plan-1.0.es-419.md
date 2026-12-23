@@ -22,10 +22,10 @@ Toda sesión de ejecución lee este archivo antes de empezar.
 - [ ] **0. Reconocimiento.** Pendiente: terminar el build de Rattle, correr sus ejemplos, probar formalmente el ejemplo de TCP, escribir el diario.
 - [x] **1. Infraestructura y producer.** Compose, migrations, producer, formato del mensaje en Python, catálogo de datos. Lista el 23/12/2026 ([diario](journal/phase-1.es-419.md)).
 - [ ] **2. Códec de Kafka** (Rattle). Primitivos, encabezados, las cuatro API, record batch v2, CRC32C.
-- [ ] **3. Cliente de Kafka** (Rattle). Capa de sockets, una partición, offset manual, prueba de integración. Se conecta a `127.0.0.1`, por IPv4, porque Docker no abre el puerto en `::1`.
+- [ ] **3. Cliente de Kafka** (Rattle). Capa de sockets, una partición, offset manual, prueba de integración. Se conecta a `127.0.0.1`, por IPv4, porque Docker no abre el puerto en `::1`. Quien usa la biblioteca nunca escribe el bucle: entrega qué hacer con un lote, y la biblioteca busca, espera, se reconecta y se detiene bien.
 - [ ] **4a. Códec y sesión de PostgreSQL** (Rattle). Mensajes, protocolo extendido, estados de la transacción, errores.
 - [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, el intercambio de mensajes, prueba de integración.
-- [ ] **5. Consumer de terremotos** (Rattle). Validador, que también rechaza un texto con el carácter cero (U+0000), porque PostgreSQL no lo acepta, una transacción por lote, prueba de caída, consultas SQL.
+- [ ] **5. Consumer de terremotos** (Rattle). Validador, que también rechaza un texto con el carácter cero (U+0000), porque PostgreSQL no lo acepta, una transacción por lote, prueba de caída, consultas SQL. Corre como servicio: arranca con un comando, queda activo y, al recibir SIGTERM, termina el lote y sale.
 - [ ] **6. Servidor MCP** (Python, solo lectura).
 - [ ] **7. Entrega.** Informe, los README, sitio, notas de la versión, revisión final del catálogo de datos.
 
