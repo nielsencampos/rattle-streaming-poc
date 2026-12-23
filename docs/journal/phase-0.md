@@ -28,7 +28,8 @@ The container is temporary and only serves the recon. The mini PC keeps the comp
 
 - **Less memory than the README asks for.** The container has half of it. The build was started again with 2 jobs, 16 GiB of swap and no other containers beside it. So far it never used the swap.
 - **Blocked sites.** The network of the container refuses `releases.bazel.build` and `bcr.bazel.build`. Bazelisk accepts the official copies on GitHub instead. The feed of the USGS and the site of LanguageTool had to be allowed by the maintainer.
-- **Silence is normal.** The log may say nothing for an hour. Counting the finished files of the current step shows whether it moves.
+- **Silence is normal, but it does not feel so.** The MIR step took almost 2 hours in the container and wrote nothing in the log while it moved. The progress bar was made by hand: `ls build/stage1/bootstrap.work | grep -cE '^Mir[0-9]+$'` counts the finished batches, out of 2,679.
+- **A wrong estimate.** With 348 batches left, the assistant said 20 minutes, from the pace so far. It took a little over 30, since the last batches are the heaviest.
 
 ## To write when the build ends
 
