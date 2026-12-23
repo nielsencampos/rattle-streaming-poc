@@ -18,6 +18,7 @@ show-messages = "tremor_producer.show:main"
 dev = [
     "codespell==2.4.3",
     "mypy==2.5.0",
+    "playwright==1.66.1",
     "pytest==9.2.0",
     "pytest-cov==7.1.0",
     "ruff==0.17.8",
@@ -32,7 +33,7 @@ packages = ["src/tremor_producer"]
 
 [tool.codespell]
 # codespell only knows English. LanguageTool checks the other two languages.
-skip = "*/.git,*/.venv,*/.cache,*/.*_cache,*/uv.lock,*.geojson,*.pt-BR.md,*.es-419.md,*/text_check.toml"
+skip = "*/.git,*/.venv,*/.cache,*/.*_cache,*/uv.lock,*.geojson,*.pt-BR.md,*.es-419.md,*/text_check.toml,*/site/package-lock.json,*/site/node_modules,*/site/.astro,*/site/dist,*/site/public,*/site/src/content"
 check-hidden = true
 
 [tool.pytest.ini_options]
@@ -43,6 +44,7 @@ addopts = "--tb=short -W error --strict-markers"
 [tool.coverage.run]
 source = ["src", "migrations", "../scripts"]
 branch = true
+concurrency = ["thread", "greenlet"] # Playwright runs on greenlets
 
 [tool.coverage.report]
 fail_under = 95

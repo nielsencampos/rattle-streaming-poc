@@ -1,4 +1,4 @@
-# Checks the Python, the texts and the docs. The proofs in Rattle do not run here (ADR 8).
+# Checks the Python, the texts, the docs and the site, and publishes the site from main. The proofs in Rattle do not run here (ADR 8).
 name: CI
 
 on:
@@ -7,6 +7,7 @@ on:
   pull_request:
 
 # Every action is pinned to a full commit SHA, so a moved tag cannot change what runs here.
+# Read-only: only site-publish gets more.
 permissions:
   contents: read
 
@@ -59,6 +60,9 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
 
+      - name: Install the browser
+        run: uv run playwright install --only-shell chromium
+
       - name: Run tests with coverage
         run: uv run pytest --cov
 
@@ -101,9 +105,53 @@ jobs:
           ../scripts/languagetool.sh --background
           uv run python ../scripts/check_text.py
 
+  # The site, built from the texts of docs/ and checked as a visitor gets it (ADR 9). On main,
+  # site-publish publishes this same build.
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      ASTRO_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: site/package.json
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Install dependencies
+        run: |
+          uv sync --locked
+          npm ci --prefix ../site
+
+      - name: Build the site
+        run: npm run build --prefix ../site
+
+      - name: Install the browser
+        run: uv run playwright install --only-shell chromium
+
+      - name: Check the links and the diagrams of the site
+        run: uv run python ../scripts/check_site.py
+
+      - name: Keep the site for site-publish
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site/dist
+
   # The one check that the branch rules need to ask for. A new job goes in its `needs`.
   ci-ok:
-    needs: [lint, test, text]
+    needs: [lint, test, text, site]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -118,3 +166,23 @@ jobs:
         run: |
           echo "Results: $RESULTS"
           echo "$RESULTS" | jq -e 'all(. == "success")'
+
+  # Publishes the site at each merge, and only when every check passed.
+  site-publish:
+    needs: ci-ok
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+
+    steps:
+      - name: Publish the site
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

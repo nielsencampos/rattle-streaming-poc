@@ -15,7 +15,7 @@ TRANSLATIONS: Final[tuple[str, ...]] = ("pt-BR", "es-419")
 
 def find_docs(root: Path) -> list[Path]:
     """
-    Find every Markdown doc at the root and under `docs/`.
+    Find every Markdown doc at the root, under `docs/` and in `site/`, which has the home page.
 
     Args:
         root (Path): The folder of the project.
@@ -23,7 +23,7 @@ def find_docs(root: Path) -> list[Path]:
     Returns:
         list[Path]: The docs, in order.
     """
-    return sorted({*root.glob("*.md"), *root.glob("docs/**/*.md")})
+    return sorted({*root.glob("*.md"), *root.glob("docs/**/*.md"), *root.glob("site/*.md")})
 
 
 def split_language(path: Path) -> tuple[Path, str]:

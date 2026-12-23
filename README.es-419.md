@@ -17,6 +17,8 @@
 
 Una prueba de concepto: clientes de Kafka y PostgreSQL escritos en [Rattle](https://github.com/anthropics/rattle), un lenguaje que prueba que los programas son correctos hasta el ejecutable, leyendo un flujo real de terremotos.
 
+**Léelo en el [sitio del proyecto](https://nielsencampos.github.io/rattle-streaming-poc/es-419/)**, con menú, búsqueda y el diario de cada fase.
+
 [Por qué este proyecto](docs/why.es-419.md) cuenta la apuesta detrás de él: confiar en el código que escribe una IA.
 
 > [!WARNING]

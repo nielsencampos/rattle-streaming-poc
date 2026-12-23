@@ -16,6 +16,7 @@ Rules for AI assistants, and people, who work on this project. Read [docs/plan-1
 - `docs/plan-1.0.md` changes only in the maintainer's planning session. Its translations follow it.
 - Before a pull request: the ADRs, the journal of the phase and `docs/architecture.md`, then `/ponytail-review`. At the end of a phase, `/ponytail-audit`. They only report.
 - Add to `scripts/text_check.toml` only what LanguageTool gets wrong, never a real error.
+- `site/` shows the texts where they are. A doc never gets anything only for the site: what does not work there is fixed in `site/prepare.mjs`. The home page, `site/home.md`, says what is done and what is proved: update it at the end of each phase. In `site/package.json`, `overrides` forces the `css-select` and `css-what` that have security fixes: it leaves when `svgo` asks for them by itself.
 - A new CI job goes in the `needs` of `ci-ok`.
 
 ## Commands
@@ -24,10 +25,11 @@ In `python/`, with [uv](https://docs.astral.sh/uv/):
 
 ```bash
 uv sync                                                          # install, exactly as in uv.lock
+uv run playwright install --only-shell chromium                  # the browser of the tests, once
 uv run ruff check --config pyproject.toml . ../scripts           # lint (add --fix to correct)
 uv run ruff format --config pyproject.toml . ../scripts          # format (CI adds --check)
 uv run mypy                                                      # types, strict
-uv run pytest --cov                                              # tests, needs Docker, fails under 95%
+uv run pytest --cov                                              # tests, needs Docker and a browser, fails under 95%
 uv run codespell --toml pyproject.toml ..                        # spelling of everything in English
 uv run python ../scripts/check_docs.py                           # links and equal structure
 uv run --env-file ../.env alembic upgrade head                   # the tables, on the local PostgreSQL
@@ -36,6 +38,17 @@ uv run --env-file ../.env show-messages --last 5                 # what is in th
 ../scripts/languagetool.sh --background                          # needs Java 17+, downloads once
 uv run python ../scripts/check_text.py                           # grammar in the three languages
 ```
+
+In `site/`, with the Node of [`package.json`](site/package.json):
+
+```bash
+npm ci                                      # install, exactly as in package-lock.json
+npm run dev                                 # the site on this computer: it prints the address
+npm run build                               # the site as it is published, in dist/
+cd ../python && uv run python ../scripts/check_site.py    # its links and diagrams, after the build
+```
+
+`npm run dev` copies the texts when it starts. After changing one, start it again.
 
 In `rattle/`, on the machine that has the compiler ([`MODULE.bazel`](rattle/MODULE.bazel) says how to point to it):
 

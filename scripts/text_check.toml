@@ -28,6 +28,8 @@ all = [
     # Git, GitHub and the docs.
     "commit", "branch", "merges", "issue", "issues", "pull", "requests", "tag", "tags", "release", "logs", "README",
     "READMEs", "docs", "ADR", "ADRs", "IDs", "build", "bootstrap",
+    # The site: its generator and another one, the diagrams, what builds it and where it is published.
+    "Starlight", "Docusaurus", "Mermaid", "Node", "npm", "Pages", "Git", "merge", "job", "Playwright", "greenlets",
     # Versions and phases: "v3", "4b".
     "v0", "v1", "v2", "v3", "v4", "v1.0", "4b",
 ]
