@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.png" alt="Logo del proyecto: una serpiente roja, amarilla y negra en forma de S, que agita su cascabel" width="220">
+</p>
+
 # rattle-streaming-poc
 
 [English](README.md) · [Português (Brasil)](README.pt-BR.md) · **Español (Latinoamérica)**

@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.png" alt="Logo do projeto: uma cobra vermelha, amarela e preta em forma de S, balançando o chocalho" width="220">
+</p>
+
 # rattle-streaming-poc
 
 [English](README.md) · **Português (Brasil)** · [Español (Latinoamérica)](README.es-419.md)

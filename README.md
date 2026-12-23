@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.png" alt="Logo of the project: a red, yellow and black snake in the shape of an S, shaking its rattle" width="220">
+</p>
+
 # rattle-streaming-poc
 
 **English** · [Português (Brasil)](README.pt-BR.md) · [Español (Latinoamérica)](README.es-419.md)
