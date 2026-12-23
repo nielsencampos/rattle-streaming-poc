@@ -13,9 +13,9 @@ A proof of concept: Kafka and PostgreSQL clients written in [Rattle](https://git
 > [!WARNING]
 > This is a study project. Rattle is a research preview: it is not maintained, not security audited and not meant for production. Neither is this.
 
-Phase 1 is done: the producer reads the earthquakes of the USGS and publishes them in Kafka. The consumer, in Rattle, is still to come, so the tables of PostgreSQL are empty. Read the [plan](docs/plan-1.0.md), the [architecture](docs/architecture.md), the [data model](docs/data-model.md), the [message format](docs/message-format.md), the [decisions](docs/adr/README.md) and the [journal](docs/journal/phase-1.md).
+Phases 0 and 1 are done. [Rattle was built from source](docs/journal/phase-0.md), the first program was proved, and the producer reads the earthquakes of the USGS and publishes them in Kafka. The consumer, in Rattle, is still to come, so the tables of PostgreSQL are empty. Read the [plan](docs/plan-1.0.md), the [architecture](docs/architecture.md), the [data model](docs/data-model.md), the [message format](docs/message-format.md), the [decisions](docs/adr/README.md) and the journal of phases [0](docs/journal/phase-0.md) and [1](docs/journal/phase-1.md).
 
-A green CI does not mean that the proofs passed: [they run outside GitHub](docs/adr/0008-proofs-run-outside-github.md), and there are none yet.
+A green CI does not mean that the proofs passed: [they run outside GitHub](docs/adr/0008-proofs-run-outside-github.md), and so far there is one, [`rattle/here`](rattle/here/src/main.rt).
 
 ## Run it
 
@@ -38,4 +38,4 @@ To start again from nothing, `docker compose --env-file .env -f docker/docker-co
 
 Earthquake data: U.S. Geological Survey (USGS), public domain. Credit: U.S. Geological Survey.
 
-The code is under the [MIT license](LICENSE).
+The code is under the [MIT license](LICENSE). The skills `rattle` and `antt`, in `.claude/skills`, come unchanged from [Rattle](https://github.com/anthropics/rattle), Copyright 2026 Anthropic PBC, under the [Apache License 2.0](.claude/skills/rattle/LICENSE).

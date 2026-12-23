@@ -13,9 +13,9 @@ Uma prova de conceito: clientes Kafka e PostgreSQL escritos em [Rattle](https://
 > [!WARNING]
 > Este é um projeto de estudo. O Rattle é uma prévia de pesquisa: não tem manutenção, não passou por auditoria de segurança e não foi feito para produção. Este projeto também não.
 
-A Fase 1 está pronta: o producer lê os terremotos da USGS e os publica no Kafka. O consumer, em Rattle, ainda vai chegar, então as tabelas do PostgreSQL estão vazias. Leia o [plano](docs/plan-1.0.pt-BR.md), a [arquitetura](docs/architecture.pt-BR.md), o [modelo de dados](docs/data-model.pt-BR.md), o [formato da mensagem](docs/message-format.pt-BR.md), as [decisões](docs/adr/README.pt-BR.md) e o [diário](docs/journal/phase-1.pt-BR.md).
+As Fases 0 e 1 estão prontas. [O Rattle foi compilado a partir do código](docs/journal/phase-0.pt-BR.md), o primeiro programa foi provado, e o producer lê os terremotos da USGS e os publica no Kafka. O consumer, em Rattle, ainda vai chegar, então as tabelas do PostgreSQL estão vazias. Leia o [plano](docs/plan-1.0.pt-BR.md), a [arquitetura](docs/architecture.pt-BR.md), o [modelo de dados](docs/data-model.pt-BR.md), o [formato da mensagem](docs/message-format.pt-BR.md), as [decisões](docs/adr/README.pt-BR.md) e o diário das fases [0](docs/journal/phase-0.pt-BR.md) e [1](docs/journal/phase-1.pt-BR.md).
 
-CI verde não quer dizer que as provas passaram: [elas rodam fora do GitHub](docs/adr/0008-proofs-run-outside-github.pt-BR.md), e ainda não existe nenhuma.
+CI verde não quer dizer que as provas passaram: [elas rodam fora do GitHub](docs/adr/0008-proofs-run-outside-github.pt-BR.md), e por enquanto existe uma, [`rattle/here`](rattle/here/src/main.rt).
 
 ## Como rodar
 
@@ -38,4 +38,4 @@ Para recomeçar do zero, `docker compose --env-file .env -f docker/docker-compos
 
 Dados de terremotos: U.S. Geological Survey (USGS), domínio público. Crédito: U.S. Geological Survey.
 
-O código está sob a [licença MIT](LICENSE).
+O código está sob a [licença MIT](LICENSE). As skills `rattle` e `antt`, em `.claude/skills`, vêm sem mudanças do [Rattle](https://github.com/anthropics/rattle), Copyright 2026 Anthropic PBC, sob a [licença Apache 2.0](.claude/skills/rattle/LICENSE).

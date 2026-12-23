@@ -23,4 +23,4 @@ We use `std::os::linux`, in a thin layer that only opens, reads, writes and clos
 - The hard proofs never touch the network, and the codecs can be tested without a server.
 - Partial reads, partial writes and interrupted calls are ours to handle.
 - Code that does IO cannot be total. Nothing proves that the network answers.
-- The minimal example is written, but not proved yet. If the proof fails, a new ADR replaces this one.
+- The minimal example, [`rattle/here`](../../rattle/here/src/main.rt), was proved on 2026-12-23.

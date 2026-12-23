@@ -19,7 +19,7 @@ Every execution session reads this file before it starts.
 
 ## Phases
 
-- [ ] **0. Recon.** Open: finish the Rattle build, run its examples, prove the TCP example, write the journal.
+- [x] **0. Recon.** Rattle built on two machines, its examples, the TCP example proved, the journal. Done on 2026-12-23 ([journal](journal/phase-0.md)).
 - [x] **1. Infra and producer.** Compose, migrations, producer, message format in Python, data catalog. Done on 2026-12-23 ([journal](journal/phase-1.md)).
 - [ ] **2. Kafka codec** (Rattle). Primitives, headers, the four APIs, record batch v2, CRC32C.
 - [ ] **3. Kafka client** (Rattle). Socket shell, one partition, manual offset, integration test. It connects to `127.0.0.1`, over IPv4, since Docker does not open the port on `::1`. Whoever uses the library never writes the loop: they hand over what to do with a batch, and the library fetches, waits, connects again and stops cleanly.
@@ -35,7 +35,7 @@ Every execution session reads this file before it starts.
 
 - The only commit, with no tag. No prebuilt binary or official image was found.
 - The bootstrap uses Cargo and AnTT, not Bazel. Its README asks for 32 GiB of memory and gives 4 to 6 hours on 12 cores. Using the finished compiler asks for 16 GiB, AVX2 and about 10 GB of disk.
-- The maintainer's mini PC (Linux, Ryzen 5 7430U with 6 cores and 12 threads, 61 GiB of memory) meets these, once its free disk is confirmed. The compiler for Phases 2 to 5 is built there. The build of Phase 0 is in a temporary container and only serves the recon.
+- The maintainer's mini PC (Linux, Ryzen 5 7430U with 6 cores and 12 threads, 61 GiB of memory) meets these, with more than 300 GB of free disk. It built the compiler for Phases 2 to 5 in 3 h 42 min 48 s, in `~/rattle`, outside the project.
 - TCP needs no FFI. `std::os::linux` wraps `socket`, `connect`, `read`, `write` and `close`, and their contracts state the exact bytes that each call sent and received. `specs/Allows.antt` limits the calls that a module may make.
 - `std::net::TcpStream` has no contract about its bytes and needs `#[unconfined]`. So the clients use the raw calls.
 - Codecs and state machines can be `#[total]`: they never panic and always end. Code that does IO cannot be total.
@@ -216,6 +216,7 @@ COMMENT ON COLUMN consumer_offsets.next_offset IS
 
 ```text
 rattle/            Bazel module
+  here/            the first proof: TCP with raw system calls
   wire/            big-endian integers, bounds-checked reader and writer
   tremor_kafka/    codec/  crc32c/  client/
   tremor_pg/       codec/  session/  scram/  client/

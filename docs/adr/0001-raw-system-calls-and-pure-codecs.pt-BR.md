@@ -23,4 +23,4 @@ Usamos `std::os::linux`, em uma camada fina que só abre, lê, grava e fecha. O 
 - As provas difíceis nunca tocam na rede, e os codecs podem ser testados sem servidor.
 - Leituras parciais, gravações parciais e chamadas interrompidas ficam por nossa conta.
 - Código que faz E/S não pode ser total. Nada prova que a rede responde.
-- O exemplo mínimo está escrito, mas ainda não foi provado. Se a prova falhar, um novo ADR substitui este.
+- O exemplo mínimo, [`rattle/here`](../../rattle/here/src/main.rt), foi provado em 23/12/2026.

@@ -13,9 +13,9 @@ Una prueba de concepto: clientes de Kafka y PostgreSQL escritos en [Rattle](http
 > [!WARNING]
 > Este es un proyecto de estudio. Rattle es una versión preliminar de investigación: no tiene mantenimiento, no pasó por una auditoría de seguridad y no está hecho para producción. Este proyecto tampoco.
 
-La Fase 1 está lista: el producer lee los terremotos del USGS y los publica en Kafka. El consumer, en Rattle, todavía está por llegar, así que las tablas de PostgreSQL están vacías. Lee el [plan](docs/plan-1.0.es-419.md), la [arquitectura](docs/architecture.es-419.md), el [modelo de datos](docs/data-model.es-419.md), el [formato del mensaje](docs/message-format.es-419.md), las [decisiones](docs/adr/README.es-419.md) y el [diario](docs/journal/phase-1.es-419.md).
+Las Fases 0 y 1 están listas. [Rattle se compiló desde el código](docs/journal/phase-0.es-419.md), se probó el primer programa, y el producer lee los terremotos del USGS y los publica en Kafka. El consumer, en Rattle, todavía está por llegar, así que las tablas de PostgreSQL están vacías. Lee el [plan](docs/plan-1.0.es-419.md), la [arquitectura](docs/architecture.es-419.md), el [modelo de datos](docs/data-model.es-419.md), el [formato del mensaje](docs/message-format.es-419.md), las [decisiones](docs/adr/README.es-419.md) y el diario de las fases [0](docs/journal/phase-0.es-419.md) y [1](docs/journal/phase-1.es-419.md).
 
-Un CI en verde no significa que las pruebas formales pasaron: [corren fuera de GitHub](docs/adr/0008-proofs-run-outside-github.es-419.md), y todavía no hay ninguna.
+Un CI en verde no significa que las pruebas formales pasaron: [corren fuera de GitHub](docs/adr/0008-proofs-run-outside-github.es-419.md), y por ahora hay una, [`rattle/here`](rattle/here/src/main.rt).
 
 ## Cómo correrlo
 
@@ -38,4 +38,4 @@ Para empezar de cero, `docker compose --env-file .env -f docker/docker-compose.y
 
 Datos de terremotos: U.S. Geological Survey (USGS), dominio público. Crédito: U.S. Geological Survey.
 
-El código está bajo la [licencia MIT](LICENSE).
+El código está bajo la [licencia MIT](LICENSE). Las skills `rattle` y `antt`, en `.claude/skills`, vienen sin cambios de [Rattle](https://github.com/anthropics/rattle), Copyright 2026 Anthropic PBC, bajo la [licencia Apache 2.0](.claude/skills/rattle/LICENSE).

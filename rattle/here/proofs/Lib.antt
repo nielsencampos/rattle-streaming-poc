@@ -1,0 +1,63 @@
+-- The proof that `main` keeps what `specs/Lib.antt` claims. The tactic `auto` answers all but the last goal.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.core.specs.Lemmas.Auto use with_lists
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
+from RattleIntegers.Integer use pos, positive_part
+from RattleLinuxSignatures.Signatures use named
+from RattleSpecs.SystemCalls use IsAnswer
+from Rattle.std.specs.System.Io use Exchange, all_calls, bytes_read, count_of
+from Rattle.std.specs.Lemmas.Claims use only_own
+from Rattle.here.crate.needs use main-returns-goal
+from Rattle.here.specs use Echoing, Exits, greeting
+from native.List use get_or, length, take
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- Taking few of the first many is taking few.
+pub take_twice : (few many : ℕ) (all : List ℕ) → few ≤ many → take few (take many all) ≡ take few all
+take_twice zero _ _ _ = grind
+take_twice (suc _) zero _ less = absurd omega
+take_twice (suc _) (suc _) [] _ = refl
+take_twice (suc few) (suc many) (x ∷ rest) less = ap (λ tail. x ∷ tail) (take_twice few many rest omega)
+
+-- A call that read 16 bytes into a buffer that then holds the greeting has read the greeting.
+pub reads_greeting : (call : Exchange) (buffer : List ℕ)
+    → count_of call ≡ 16
+    → 16 ≤ length (get_or call.received 0 [])
+    → take (length (get_or call.received 0 [])) buffer ≡ get_or call.received 0 []
+    → buffer ≡ greeting
+    → bytes_read call ≡ greeting
+reads_greeting call buffer four enough starts is_greeting =
+    let got = get_or call.received 0 [] in
+    ap (λ count. take count got) four
+    ∙ sym (ap (take 16) starts)
+    ∙ take_twice 16 (length got) buffer enough
+    ∙ ap (take 16) is_greeting
+
+-- Exit code 0 means that the four calls were made and that the greeting came back.
+pub main-returns {𝓁} : main-returns-goal {𝓁}
+main-returns known = elim known.if-eq.branch [
+  | inl way ↦ λ log ends.
+      let (opened, _) = known.socket-answer.ensures.io in
+      let (connected, _) = known.connect.ensures.io in
+      let (sent, _) = known.write.ensures.io in
+      let (received, (is, ((_, starts), _))) = known.read.ensures.io in
+      let calls : [ opened.call, connected.call, sent.call, received.call ] ≡ all_calls log =
+          grind only (opened.is_next, connected.is_next, sent.is_next, received.is_next, only_own ends) in
+      let four : received.call.result ≡ pos 16 = sym is ∙ known.if-read-ne16.is in
+      let enough : 16 ≤ length (get_or received.call.received 0 []) =
+          (subst (λ answer. IsAnswer (named "read") received.call answer) four received.is_call.1).0 in
+      let is_greeting : known.borrow-read.new ≡ greeting = grind with_lists in
+      let reply = reads_greeting received.call known.borrow-read.new
+          (ap positive_part four) enough starts is_greeting in
+      record {
+        plain = tt;
+        io = subst (λ status. Exits status (all_calls log)) (sym way.value-is) (subst (Exits 0) calls reply);
+      }
+  | inr way ↦ λ log _. grind
+]

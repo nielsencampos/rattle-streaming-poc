@@ -8,7 +8,8 @@ all = [
     # The project and the language links at the top of each doc.
     "rattle-streaming-poc", "rattle", "poc", "English", "Português", "Brasil", "Español", "Latinoamérica",
     # Rattle and what is around it.
-    "Rattle", "Gambiarra", "gambiarras", "Rust", "Sockets", "sockets", "parser", "AnTT", "Bazel", "FFI", "Ryzen", "zlib", "GiB", "heap",
+    "Rattle", "Gambiarra", "gambiarras", "Rust", "Sockets", "sockets", "parser", "AnTT", "Bazel", "Bazelisk", "Anthropic", "PBC", "MIR", "MiB", "stage", "Stage", "stages", "swap",
+    "socket", "FFI", "Ryzen", "zlib", "GiB", "heap",
     # Kafka: its API names and the words of its protocol.
     "ApiVersions", "Metadata", "ListOffsets", "Fetch", "fetch", "broker", "controller", "consumer", "Consumer", "consumers", "CRC32C",
     "big", "endian", "UTF-8",
@@ -25,7 +26,7 @@ all = [
     "Compose", "Alembic", "SQLAlchemy", "uv", "codespell", "ruff", "Ruff", "mypy", "Pyright", "pytest",
     "docstring", "digest", "digests", "Hub", "stack", "skills",
     # Git, GitHub and the docs.
-    "commit", "branch", "merges", "tag", "tags", "README",
+    "commit", "branch", "merges", "tag", "tags", "release", "logs", "README",
     "READMEs", "docs", "ADR", "ADRs", "IDs", "build", "bootstrap",
     # Versions and phases: "v3", "4b".
     "v0", "v1", "v2", "v3", "v4", "v1.0", "4b",

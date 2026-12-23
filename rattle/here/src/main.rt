@@ -1,0 +1,44 @@
+//! Sends "I'm here, World!" to 127.0.0.1:7777 and exits with 0 only if the same bytes come back.
+//!
+//! It is the first proof of the project: that TCP can be proved with raw system calls (ADR 1). No foreign
+//! code: each call goes through `os::linux`. A short read or write ends the program, since a client that
+//! tries again is the work of Phase 3.
+
+#![targets("x86_64-linux")]
+
+use std::os::linux;
+
+/// The family of IPv4.
+const AF_INET: u32 = 2;
+/// A stream, which is TCP here.
+const SOCK_STREAM: u32 = 1;
+
+/// Makes at most four calls (`socket`, `connect`, `write`, `read`), and exits with 0 only for the right reply.
+///
+/// The other codes say which step went wrong: 1 to 4 for the calls, in order, and 5 for another reply.
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own specs.Echoing io.log }
+    ensures io { specs.Exits result (specs.all_calls io.log) }
+{
+    let answer = linux::socket(AF_INET, SOCK_STREAM, 0);
+    if answer < 0 || answer > 0x7fff_ffff {
+        return 1;
+    }
+    let socket = answer as u32;
+
+    // Family, port 7777 (0x1e61) in big-endian, 127.0.0.1, and padding.
+    let address = [2, 0, 0x1e, 0x61, 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+    if linux::connect(socket, Some(&address), 16) != 0 {
+        return 2;
+    }
+    if linux::write(socket, b"I'm here, World!") != 16 {
+        return 3;
+    }
+
+    let mut reply = [0; 16];
+    if linux::read(socket, &mut reply) != 16 {
+        return 4;
+    }
+    if &reply == b"I'm here, World!" { 0 } else { 5 }
+}

@@ -22,7 +22,7 @@ Rattle puts the code, the contract and the proof in the same language, and takes
 - **The world is outside.** No proof covers the network, the disk, Kafka or PostgreSQL. It covers what our code does with what they answer.
 - **The cost may be too high.** Building the compiler takes hours, and a proof may be much longer than the code. This project measures both.
 
-This is a laboratory. There is no right or wrong here, only an experiment and what was observed. So the project does not try to show that the bet is right. It builds something real, with a stream of real data, and writes down what the proofs gave and what they cost. The [journal](journal/phase-1.md) has the story of each phase, and the [plan](plan-1.0.md) says what the proofs will and will not say.
+This is a laboratory. There is no right or wrong here, only an experiment and what was observed. So the project does not try to show that the bet is right. It builds something real, with a stream of real data, and writes down what the proofs gave and what they cost. The [journal](journal/phase-0.md) has the story of each phase, and the [plan](plan-1.0.md) says what the proofs will and will not say.
 
 ## The motto
 

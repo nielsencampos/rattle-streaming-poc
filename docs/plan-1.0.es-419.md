@@ -19,7 +19,7 @@ Toda sesión de ejecución lee este archivo antes de empezar.
 
 ## Fases
 
-- [ ] **0. Reconocimiento.** Pendiente: terminar el build de Rattle, correr sus ejemplos, probar formalmente el ejemplo de TCP, escribir el diario.
+- [x] **0. Reconocimiento.** Rattle compilado en dos máquinas, sus ejemplos, el ejemplo de TCP probado formalmente, el diario. Lista el 23/12/2026 ([diario](journal/phase-0.es-419.md)).
 - [x] **1. Infraestructura y producer.** Compose, migrations, producer, formato del mensaje en Python, catálogo de datos. Lista el 23/12/2026 ([diario](journal/phase-1.es-419.md)).
 - [ ] **2. Códec de Kafka** (Rattle). Primitivos, encabezados, las cuatro API, record batch v2, CRC32C.
 - [ ] **3. Cliente de Kafka** (Rattle). Capa de sockets, una partición, offset manual, prueba de integración. Se conecta a `127.0.0.1`, por IPv4, porque Docker no abre el puerto en `::1`. Quien usa la biblioteca nunca escribe el bucle: entrega qué hacer con un lote, y la biblioteca busca, espera, se reconecta y se detiene bien.
@@ -35,7 +35,7 @@ Toda sesión de ejecución lee este archivo antes de empezar.
 
 - Es el único commit, sin tag. No encontramos un binario listo ni una imagen oficial.
 - El bootstrap usa Cargo y AnTT, no Bazel. Su README pide 32 GiB de memoria y habla de 4 a 6 horas en 12 núcleos. Usar el compilador ya terminado pide 16 GiB, AVX2 y cerca de 10 GB de disco.
-- El mini PC del responsable (Linux, Ryzen 5 7430U con 6 núcleos y 12 hilos, 61 GiB de memoria) cumple con eso, en cuanto se confirme su espacio libre en disco. El compilador de las Fases 2 a 5 se compila ahí. El build de la Fase 0 está en un contenedor temporal y solo sirve para el reconocimiento.
+- El mini PC del responsable (Linux, Ryzen 5 7430U con 6 núcleos y 12 hilos, 61 GiB de memoria) cumple con eso, con más de 300 GB libres en disco. Construyó el compilador de las Fases 2 a 5 en 3 h 42 min 48 s, en `~/rattle`, fuera del proyecto.
 - TCP no necesita FFI. `std::os::linux` envuelve `socket`, `connect`, `read`, `write` y `close`, y sus contratos dicen los bytes exactos que cada llamada envió y recibió. `specs/Allows.antt` limita las llamadas que puede hacer un módulo.
 - `std::net::TcpStream` no tiene contrato sobre sus bytes y necesita `#[unconfined]`. Por eso, los clientes usan las llamadas directas.
 - Los códecs y las máquinas de estados pueden ser `#[total]`: nunca entran en pánico y siempre terminan. El código que hace E/S no puede ser total.
@@ -216,6 +216,7 @@ COMMENT ON COLUMN consumer_offsets.next_offset IS
 
 ```text
 rattle/            módulo de Bazel
+  here/            la primera prueba formal: TCP con llamadas al sistema directas
   wire/            enteros big-endian, lector y escritor que verifican los límites
   tremor_kafka/    codec/  crc32c/  client/
   tremor_pg/       codec/  session/  scram/  client/
