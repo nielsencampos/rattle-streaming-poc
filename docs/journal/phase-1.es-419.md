@@ -19,3 +19,20 @@ Qué se intentó, qué se trabó, cómo se resolvió y cuánto tiempo llevó. El
 - **Tres puntos ciegos.** codespell omite las carpetas ocultas de forma predeterminada, así que no leía `.github/` ni `.claude/`. La verificación de los docs se perdía después de un bloque de código en un lenguaje como `c++`. También aceptaba un enlace roto que tuviera título. Todos se encontraron en la revisión, y los dos últimos tienen pruebas.
 
 **Qué es diferente de Dummy User Manager.** mypy en lugar de Pyright, como pide el plan. Nada de pre-commit, ya que el CI corre las mismas verificaciones. Una regla de Ruff rechaza un archivo, una clase o una función sin docstring.
+
+## Pull request 2: Docker, la base de datos y el catálogo de datos
+
+23/12/2026. Cerca de 10 minutos desde el inicio hasta el pull request.
+
+**Qué se intentó.** El SQL del plan, como estaba, en PostgreSQL 19. Después, Kafka y PostgreSQL en Docker Compose, las migrations, los tres usuarios y el catálogo de datos con sus pruebas. Las pruebas levantan el mismo archivo de Compose que usan todos, en puertos libres.
+
+**Qué funcionó a la primera.** El plan solo había probado su SQL en PostgreSQL 16. En el 19 no hizo falta ningún cambio. Los digests de las dos imágenes son los que están en Docker Hub.
+
+**Qué se trabó y cómo se resolvió.**
+
+- **Kafka anuncia su propia dirección.** Un cliente sigue hacia la dirección que Kafka le da, así que el puerto debe ser el mismo dentro y fuera del contenedor. Las pruebas necesitan otro puerto, por eso una sola variable los cambia todos.
+- **PostgreSQL confía en quien está dentro del contenedor**, de forma predeterminada. Una opción del primer arranque ahora pide una contraseña ahí también.
+- **Un primer arranque que falla deja media base de datos.** La imagen no vuelve a intentar crear los usuarios. El README dice cómo empezar de cero.
+- **Una prueba que no fallaba.** Cinco cambios hechos a propósito en las páginas se notaron, y uno no: una columna que dice "No" con una nota después. La prueba se corrigió.
+
+**Una elección para conocer.** Alembic mantiene una tabla propia, `alembic_version`. También tiene comentarios y un lugar en el catálogo, así que la regla de que todo está descrito no tiene excepción.

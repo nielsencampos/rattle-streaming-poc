@@ -14,3 +14,4 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 6 | [An event may change its ID](0006-an-event-may-change-its-id.md) |
 | 7 | [Chosen MCP tools, and no free SQL](0007-chosen-mcp-tools-and-no-free-sql.md) |
 | 8 | [The proofs run outside GitHub](0008-proofs-run-outside-github.md) |
+| 10 | [Alembic, with plain SQL](0010-alembic-with-plain-sql.md) |

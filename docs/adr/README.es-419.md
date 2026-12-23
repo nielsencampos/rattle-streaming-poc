@@ -14,3 +14,4 @@ Un ADR (registro de decisión de arquitectura) es una nota corta sobre una decis
 | 6 | [Un evento puede cambiar de ID](0006-an-event-may-change-its-id.es-419.md) |
 | 7 | [Tools de MCP elegidas, y nada de SQL libre](0007-chosen-mcp-tools-and-no-free-sql.es-419.md) |
 | 8 | [Las pruebas formales corren fuera de GitHub](0008-proofs-run-outside-github.es-419.md) |
+| 10 | [Alembic, con SQL puro](0010-alembic-with-plain-sql.es-419.md) |

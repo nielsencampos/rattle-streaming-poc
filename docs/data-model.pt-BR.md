@@ -1,0 +1,133 @@
+# Modelo de dados
+
+[English](data-model.md) · **Português (Brasil)** · [Español (Latinoamérica)](data-model.es-419.md)
+
+Para que serve cada tabela e cada coluna do banco, com os tipos e as regras. Um teste compara esta página com o banco de verdade, então ela não envelhece em silêncio.
+
+As migrations em `python/migrations/` criam tudo o que está aqui, e nada mais altera uma tabela. Cada descrição também mora no banco, em inglês: `\d+ earthquakes` no psql mostra. O consumer é a Fase 5 do [plano](plan-1.0.pt-BR.md): até lá, as tabelas ficam vazias.
+
+- **Pode ficar vazia** diz se a coluna aceita `NULL` e o que o `NULL` significa ali.
+- **Os horários** estão em UTC. O PostgreSQL mostra no fuso horário da sua sessão.
+- **Ninguém exclui uma linha.** Só o dono das tabelas poderia.
+
+```mermaid
+erDiagram
+    earthquakes ||--|{ earthquake_revisions : "event_id"
+    earthquakes }o--o| earthquakes : "superseded_by"
+    consumer_offsets ||--o{ rejected_events : "topic, partition_id"
+
+    earthquakes {
+        text event_id PK
+        timestamptz updated_at
+        text superseded_by
+    }
+    earthquake_revisions {
+        text event_id PK
+        timestamptz updated_at PK
+    }
+    rejected_events {
+        text topic PK
+        integer partition_id PK
+        bigint record_offset PK
+    }
+    consumer_offsets {
+        text topic PK
+        integer partition_id PK
+        bigint next_offset
+    }
+```
+
+## `earthquakes`
+
+Uma linha por terremoto, com a última versão que a USGS publicou. Quem grava é o consumer. Uma linha muda quando chega uma versão mais nova ou quando outro ID toma o lugar dela. Um evento que a USGS exclui continua aqui, já que o feed não avisa.
+
+| Coluna | Tipo | Pode ficar vazia | Padrão | Limites e unidade | De onde vem | O que é |
+|---|---|---|---|---|---|---|
+| `event_id` | `text` | Não | - | - | USGS, `id` | ID do evento na USGS, o preferido quando foi lido. Também é a chave da mensagem no Kafka. Chave primária. |
+| `occurred_at` | `timestamptz` | Não | - | UTC | USGS, `time` | Quando o terremoto aconteceu, em UTC. |
+| `updated_at` | `timestamptz` | Não | - | UTC | USGS, `updated` | Quando a USGS alterou este evento pela última vez, em UTC. Uma versão mais nova substitui a mais antiga, nunca o contrário. |
+| `latitude` | `numeric(8,6)` | Não | - | De `-90` a `90` graus, 6 casas decimais | USGS, `coordinates` | Latitude do epicentro em graus decimais (WGS84). Negativa é ao sul. O producer a arredonda. |
+| `longitude` | `numeric(9,6)` | Não | - | De `-180` a `180` graus, 6 casas decimais | USGS, `coordinates` | Longitude do epicentro em graus decimais (WGS84). Negativa é a oeste. O producer a arredonda. |
+| `depth_km` | `numeric(7,3)` | Não | - | De `-10` a `1000` km, 3 casas decimais | USGS, `coordinates` | Profundidade do evento em quilômetros. Negativa é acima do nível de referência, como no interior de um vulcão. O producer a arredonda para o metro. |
+| `magnitude` | `numeric(4,2)` | Não | - | De `-3` a `10`, 2 casas decimais | USGS, `mag` | Magnitude que a USGS considera oficial. Terremotos muito pequenos têm magnitude negativa. Um evento sem magnitude é recusado e vai para `rejected_events`. |
+| `magnitude_type` | `text` | Sim: a USGS não informa | - | - | USGS, `magType` | Método usado para calcular a magnitude, como `ml`, `md` ou `mww`. Nulo quando a USGS não informa. |
+| `event_type` | `text` | Não | - | - | USGS, `type` | Tipo de evento sísmico, como `earthquake` (terremoto), `quarry blast` (detonação em pedreira) ou `explosion` (explosão). |
+| `status` | `text` | Não | - | - | USGS, `status` | Situação da revisão informada pela USGS: `automatic` (nenhuma pessoa conferiu) ou `reviewed` (revisado). |
+| `network` | `text` | Não | - | - | USGS, `net` | Código da rede sísmica que é a fonte preferida, como `us`, `ak` ou `nc`. |
+| `place` | `text` | Sim: a USGS não informa | - | - | USGS, `place` | Texto que descreve um lugar perto do evento. Nulo quando a USGS não informa. |
+| `superseded_by` | `text` | Sim: esta linha é a atual | - | - | Consumer | ID que substituiu este, quando a USGS trocou o ID preferido. Nulo enquanto esta linha é a atual. Não é uma chave estrangeira: veja o fim da página. |
+
+## `current_earthquakes`
+
+Os terremotos sem as linhas cujo ID foi trocado: uma linha por evento. As perguntas começam aqui. É uma view: não guarda nada e sempre mostra o que está em `earthquakes`. Tem as mesmas colunas, menos `superseded_by`, que estaria sempre vazia.
+
+## `earthquake_revisions`
+
+Uma linha por versão de um evento que o consumer leu, para mostrar como a magnitude mudou. Quem grava é o consumer, com o evento. Uma linha nunca muda. Uma versão que veio e se foi entre duas leituras do feed não está aqui.
+
+| Coluna | Tipo | Pode ficar vazia | Padrão | Limites e unidade | De onde vem | O que é |
+|---|---|---|---|---|---|---|
+| `event_id` | `text` | Não | - | - | USGS, `id` | ID da USGS que o evento tinha nesta versão. |
+| `updated_at` | `timestamptz` | Não | - | UTC | USGS, `updated` | Quando a USGS publicou esta versão, em UTC. |
+| `magnitude` | `numeric(4,2)` | Não | - | 2 casas decimais | USGS, `mag` | Magnitude nesta versão. Os limites são conferidos só em `earthquakes`, que recebe o mesmo evento. |
+| `status` | `text` | Não | - | - | USGS, `status` | Situação da revisão nesta versão: `automatic` ou `reviewed`. |
+
+## `rejected_events`
+
+Uma linha por registro do Kafka que o validador recusou, guardada para nada sumir em silêncio. Quem grava é o consumer, na transação que avança o offset. Uma linha nunca muda.
+
+| Coluna | Tipo | Pode ficar vazia | Padrão | Limites e unidade | De onde vem | O que é |
+|---|---|---|---|---|---|---|
+| `topic` | `text` | Não | - | - | Kafka | Tópico do registro no Kafka. |
+| `partition_id` | `integer` | Não | - | - | Kafka | Partição do tópico. |
+| `record_offset` | `bigint` | Não | - | - | Kafka | Offset do registro na partição. Com o tópico e a partição, identifica o registro. |
+| `reason` | `text` | Não | - | - | Consumer | Motivo da recusa, como falta de magnitude ou latitude fora do limite. |
+| `payload` | `bytea` | Não | - | Bytes | Kafka | Valor do registro, byte a byte como veio do Kafka. |
+| `rejected_at` | `timestamptz` | Não | `now()` | UTC | PostgreSQL | Quando começou a transação que o recusou, em UTC. É quando o consumer o leu, não quando a USGS o publicou. |
+
+## `consumer_offsets`
+
+De onde o consumer continua em cada partição. Muda na mesma transação dos eventos. O usuário do MCP não consegue ler. É uma linha por partição, e só existe uma partição.
+
+| Coluna | Tipo | Pode ficar vazia | Padrão | Limites e unidade | De onde vem | O que é |
+|---|---|---|---|---|---|---|
+| `topic` | `text` | Não | - | - | Kafka | Tópico do Kafka. |
+| `partition_id` | `integer` | Não | - | - | Kafka | Partição do tópico. |
+| `next_offset` | `bigint` | Não | - | - | Consumer | Offset do próximo registro a ler: todos os anteriores já foram gravados ou recusados. O consumer só o altera se ele ainda for o mesmo de onde partiu. |
+
+## `alembic_version`
+
+Uma linha, com a última migration que rodou. Só o Alembic a usa. Ela muda a cada migration.
+
+| Coluna | Tipo | Pode ficar vazia | Padrão | Limites e unidade | De onde vem | O que é |
+|---|---|---|---|---|---|---|
+| `version_num` | `character varying(32)` | Não | - | - | Alembic | ID da migration, como 0001. |
+
+## Quem pode fazer o quê
+
+O `tremor_owner` é o dono das tabelas e roda as migrations. Os outros dois têm só o que está aqui:
+
+| Tabela ou view | `tremor_consumer` | `tremor_mcp` |
+|---|---|---|
+| `earthquakes` | `SELECT`, `INSERT`, `UPDATE` | `SELECT` |
+| `current_earthquakes` | Sem acesso | `SELECT` |
+| `earthquake_revisions` | `SELECT`, `INSERT` | `SELECT` |
+| `rejected_events` | `INSERT` | `SELECT` |
+| `consumer_offsets` | `SELECT`, `INSERT`, `UPDATE` | Sem acesso |
+| `alembic_version` | Sem acesso | Sem acesso |
+
+- **O consumer lê o que grava** porque um `INSERT` com `ON CONFLICT` procura a linha antes.
+- **O usuário do MCP** fica em modo só leitura, e cada consulta para depois de 5 segundos. Uma sessão poderia desligar os dois, mas continuaria só com `SELECT`.
+- **O superusuário** da imagem, `postgres`, só cria esses três.
+
+## Índices e chaves
+
+| Índice | Em | Motivo |
+|---|---|---|
+| `earthquakes_pkey` | `earthquakes (event_id)` | Chave primária. Encontra o evento que uma versão nova altera. |
+| `earthquake_revisions_pkey` | `earthquake_revisions (event_id, updated_at)` | Chave primária. A mesma versão duas vezes é uma linha só. |
+| `rejected_events_pkey` | `rejected_events (topic, partition_id, record_offset)` | Chave primária. O mesmo registro nunca é recusado duas vezes. |
+| `consumer_offsets_pkey` | `consumer_offsets (topic, partition_id)` | Chave primária. Um único ponto de retomada em cada partição. |
+| `alembic_version_pkc` | `alembic_version (version_num)` | Chave primária, criada pelo Alembic. |
+
+Não há outros índices: as tabelas são pequenas, e um índice entra quando uma consulta mostrar que precisa dele. Também não há chaves estrangeiras. Versões e IDs podem chegar em qualquer ordem ([ADR 6](adr/0006-an-event-may-change-its-id.pt-BR.md)), então uma linha pode apontar para outra que ainda não existe.

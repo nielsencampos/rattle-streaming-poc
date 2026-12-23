@@ -10,18 +10,18 @@ all = [
     # Rattle and what is around it.
     "Rattle", "Sockets", "sockets", "parser", "AnTT", "Bazel", "FFI", "Ryzen", "zlib", "GiB", "heap",
     # Kafka: its API names and the words of its protocol.
-    "ApiVersions", "Metadata", "ListOffsets", "Fetch", "fetch", "broker", "consumer", "Consumer", "consumers", "CRC32C",
+    "ApiVersions", "Metadata", "ListOffsets", "Fetch", "fetch", "broker", "controller", "consumer", "Consumer", "consumers", "CRC32C",
     "big", "endian", "UTF-8",
     "producer", "Producer", "batch", "batches", "record", "magic",
     # PostgreSQL: SQL, the messages of its protocol, its client library and its authentication.
     "SELECT", "COPY", "COMMIT", "Parse", "Bind", "Execute", "Sync", "ErrorResponse",
-    "NoticeResponse", "ParameterStatus", "libpq", "upsert", "update", "schema", "Schema",
-    "migrations", "Migrations", "SCRAM", "SHA", "HMAC", "Base64", "SASLprep",
+    "NoticeResponse", "ParameterStatus", "libpq", "psql", "UTC", "upsert", "update", "schema", "Schema",
+    "migration", "migrations", "Migrations", "SCRAM", "SHA", "HMAC", "Base64", "SASLprep",
     # The earthquakes and the MCP server.
     "USGS", "feeds", "MCP", "RPC", "SDK", "tool", "tools", "Tools",
     # The tools of the project.
-    "Compose", "Alembic", "codespell", "ruff", "Ruff", "mypy", "Pyright", "pytest",
-    "docstring", "digest", "stack", "skills",
+    "Compose", "Alembic", "SQLAlchemy", "uv", "codespell", "ruff", "Ruff", "mypy", "Pyright", "pytest",
+    "docstring", "digest", "digests", "Hub", "stack", "skills",
     # Git, GitHub and the docs.
     "commit", "branch", "merges", "tag", "tags", "README",
     "READMEs", "docs", "ADR", "ADRs", "IDs", "build", "bootstrap",
@@ -40,7 +40,14 @@ es-419 = [
 
 [ignore]
 # Single findings that LanguageTool gets wrong: the text and its rule.
-en-US = []
+en-US = [
+    # The comments of the database, which the pages repeat, write "id" in lowercase.
+    { text = "id", rule = "ID_CASING" },
+    { text = "ids", rule = "ID_CASING" },
+    { text = "Id", rule = "EN_CONTRACTION_SPELLING" },
+    # "Also the key of the message" has no comma.
+    { text = "Also", rule = "SENT_START_CONJUNCTIVE_LINKING_ADVERB_COMMA" },
+]
 pt-BR = [
     # The language link at the top of each doc is a name.
     { text = "Português", rule = "GENTILICOS_LINGUAS" },
@@ -54,6 +61,8 @@ pt-BR = [
 es-419 = [
     # The name of the project is in lowercase, even as a title.
     { text = "rattle", rule = "UPPERCASE_SENTENCE_START" },
+    # An acronym at the start of a sentence stays as it is.
+    { text = "ID", rule = "MAYUSCULAS_INICIO_FRASE" },
 ]
 
 [disabled]

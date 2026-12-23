@@ -10,6 +10,8 @@ Rules for AI assistants, and people, who work on this project. Read [docs/plan-1
 - Never `latest`: images by tag and digest, packages by exact version, actions by commit SHA, runners by version.
 - No secret, no private email and no name of an AI model in files, commits or pull requests. Passwords live only in `.env`.
 - Never build SQL from strings.
+- A new table, view or column needs its `COMMENT ON` and its place in `docs/data-model.md`, in the three languages. Tests compare them.
+- A migration that is on `main` never changes: write a new one.
 - `docs/plan-1.0.md` changes only in the maintainer's planning session. Its translations follow it.
 - Before a pull request: the ADRs, the journal of the phase and `docs/architecture.md`, then `/ponytail-review`. At the end of a phase, `/ponytail-audit`. They only report.
 - Add to `scripts/text_check.toml` only what LanguageTool gets wrong, never a real error.
@@ -24,9 +26,10 @@ uv sync                                                          # install, exac
 uv run ruff check --config pyproject.toml . ../scripts           # lint (add --fix to correct)
 uv run ruff format --config pyproject.toml . ../scripts          # format (CI adds --check)
 uv run mypy                                                      # types, strict
-uv run pytest --cov                                              # tests, fails under 95% of coverage
+uv run pytest --cov                                              # tests, needs Docker, fails under 95%
 uv run codespell --toml pyproject.toml ..                        # spelling of everything in English
 uv run python ../scripts/check_docs.py                           # links and equal structure
+uv run --env-file ../.env alembic upgrade head                   # the tables, on the local PostgreSQL
 ../scripts/languagetool.sh --background                          # needs Java 17+, downloads once
 uv run python ../scripts/check_text.py                           # grammar in the three languages
 ```

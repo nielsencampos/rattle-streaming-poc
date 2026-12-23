@@ -19,3 +19,20 @@ What was tried, what got stuck, how it was solved and how long it took. The work
 - **Three blind spots.** codespell skips hidden folders by default, so it did not read `.github/` nor `.claude/`. The check of the docs lost its place after a block of code in a language such as `c++`. It also accepted a broken link that had a title. All were found in the review, and the last two have tests.
 
 **What is different from Dummy User Manager.** mypy in place of Pyright, as the plan asks. No pre-commit, since the CI runs the same checks. A rule of Ruff refuses a file, class or function with no docstring.
+
+## Pull request 2: Docker, the database and the data catalog
+
+2026-12-23. About 10 minutes from the start to the pull request.
+
+**What was tried.** The SQL of the plan, as it was, on PostgreSQL 19. Then Kafka and PostgreSQL in Docker Compose, the migrations, the three users, and the data catalog with its tests. The tests start the same Compose file that everybody uses, on free ports.
+
+**What worked at once.** The plan had tested its SQL only on PostgreSQL 16. Version 19 needed no change. The digests of both images are the ones on Docker Hub.
+
+**What got stuck, and how it was solved.**
+
+- **Kafka announces its own address.** A client goes on to the address that Kafka gives, so the port has to be the same inside and outside the container. The tests need another port, so one variable changes all of them.
+- **PostgreSQL trusts whoever is inside the container**, by default. An option of the first start now asks for a password there too.
+- **A first start that fails leaves half a database.** The image does not try the users again. The README says how to start from nothing.
+- **A test that could not fail.** Five changes made on purpose in the pages were noticed, and one was not: a column that says "No" with a note after it. The test was fixed.
+
+**A choice to know about.** Alembic keeps a table of its own, `alembic_version`. It has comments and a place in the catalog too, so the rule that everything is described has no exception.
