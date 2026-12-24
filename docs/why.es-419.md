@@ -12,9 +12,26 @@ Un lenguaje con contratos y pruebas formales tiene una respuesta. El contrato di
 
 Esto también es bueno para quien escribe código. Un contrato es una especificación que no envejece en silencio, ya que el código debe coincidir con ella en cada compilación.
 
+El mantenedor lo dice así:
+
+> Confío, siempre que haya código y documentación, y que yo pueda verificarlo.
+
 ## Por qué Rattle
 
 Rattle pone el código, el contrato y la prueba en el mismo lenguaje y lleva la prueba hasta el ejecutable. Es una versión preliminar de investigación, sin mantenimiento, y puede que nunca sea un producto. La apuesta es por la idea, y no por este lenguaje. Si la idea llega a Rust, a Python o a un lenguaje que todavía no existe, saber escribir un contrato seguirá siendo útil.
+
+## Los símbolos
+
+Las pruebas tienen símbolos que ningún teclado tiene, como `ℕ`, `≡` y `⊥`. Para la mayoría de los lenguajes de programación, ese cambio no valía la pena: un símbolo se lee muchas veces, pero antes alguien tiene que escribirlo, así que el código se quedó con lo que tiene el teclado. Cuando es la IA la que escribe, ese costo casi desaparece, y lo que queda es la facilidad de leer.
+
+Dos líneas de nuestra [primera prueba](../rattle/here/specs/Lib.antt), sobre el código de salida 0:
+
+```text
+Exits zero [ _, _, _, reply ] = bytes_read reply ≡ greeting
+Exits zero _ = ⊥
+```
+
+Dicen: para salir con 0, se hicieron cuatro llamadas, y los bytes que leyó la última son iguales (`≡`) al saludo. Salir con 0 de cualquier otra forma es imposible (`⊥`). Los símbolos todavía hay que aprenderlos, pero son pocos, y son los mismos que usa la matemática.
 
 ## Qué puede mostrar que la apuesta está equivocada
 
