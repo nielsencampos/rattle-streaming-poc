@@ -1,0 +1,23 @@
+//! The connection: every byte of a message goes out or comes in, until a time limit or SIGTERM.
+
+/// The two descriptors that each wait looks at.
+#[derive(Clone, Copy)]
+pub struct Line {
+    /// The connected socket.
+    pub socket: u32,
+    /// The descriptor of the program's `Signals`, which is ready while one of them is pending.
+    pub signals: u32,
+}
+
+/// Why a message did not go out, or did not come in, whole. The connection is of no more use.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Broken {
+    /// A signal came, such as SIGTERM: the client leaves. The signal is still there to be read.
+    Signal,
+    /// The time limit of the whole request passed.
+    TimedOut,
+    /// The other side closed the connection.
+    Closed,
+    /// Linux refused a call, with this error number.
+    Failed { errno: u32 },
+}

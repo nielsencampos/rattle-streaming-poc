@@ -1,15 +1,19 @@
-//! The Kafka client: reads one partition and hands its records over. So far only its rules, which
-//! do no IO.
+//! The Kafka client: reads one partition and hands its records over. So far its rules, which do no
+//! IO, and the sending and receiving of a whole message.
 
 #![targets("x86_64-linux")]
 #![total]
 
 mod answer;
 mod choice;
+mod line;
+mod message;
 mod rules;
 #[cfg(test)]
 mod tests;
 
 pub use answer::{Answer, NotAsked, read_answer};
 pub use choice::{Chosen, Handed, Wrong, choose};
+pub use line::{Broken, Line};
+pub use message::Unheard;
 pub use rules::{After, Place, Refused, after_code, longer, place, quota_wait, refused};

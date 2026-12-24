@@ -1,0 +1,94 @@
+-- What each answer of Linux leads to, on small examples, computed by the checker.
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌^◌
+from Rattle.client.specs.Line use
+    Asks, Moment, Next, clock, clocked, deadline_after, ends, entries, look, millis, move, moved,
+    next, sending, start, time_in, wait,
+    wait_for, waited
+from Rattle.client.specs.Message use size_in
+from Rattle.client.types use
+    line-Broken as Broken, line-Line as Line, message-Unheard as Unheard
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use request
+from RattleGenerated.Prelude use Err, Ok
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- Socket 3, and signals 4.
+abbrev line : Line
+line = record { socket = 3; signals = 4 }
+
+-- The clock at 100 seconds and 7 milliseconds, less one nanosecond.
+abbrev at_100_006 : Exchange
+at_100_006 = record {
+  request = clock;
+  received = [ [ 100, 0, 0, 0, 0, 0, 0, 0, 191, 207, 106, 0, 0, 0, 0, 0 ] ];
+  result = pos 0;
+}
+
+-- Part of a millisecond does not count.
+pub times : (time_in at_100_006 ≡ 100006) × (deadline_after 10000 at_100_006 ≡ 110006)
+times = (refl, refl)
+
+-- The wait is what is left until the deadline, and is never endless.
+pub waits : (wait_for 110006 at_100_006 ≡ 10000) × (wait_for 100007 at_100_006 ≡ 1)
+    × (wait_for (2 ^ 40) at_100_006 ≡ 2 ^ 31 - 1)
+waits = (refl, refl, refl)
+
+-- A wait for bytes, with these answers for the socket and for the signals.
+abbrev poll : (socket signals : ℕ) → ℤ → Exchange
+poll socket signals result = record {
+  request = request "poll" [ 2, 5 ] [ entries line 1 ];
+  received = [ [ 3, 0, 0, 0, 1, 0, socket, 0, 4, 0, 0, 0, 1, 0, signals, 0 ] ];
+  result = result;
+}
+
+-- What follows a moment of a receive whose deadline is at 100,007.
+abbrev then : Moment → Next
+then = next line 1 100007
+
+-- A turn starts with the clock. One millisecond before the deadline there is still a wait, and at
+-- the deadline there is none.
+pub clock_first : (then start ≡ look) × (then (clocked at_100_006) ≡ wait)
+    × (next line 1 100006 (clocked at_100_006) ≡ ends Broken.TimedOut)
+clock_first = (refl, refl, refl)
+
+-- Bytes, or the end of the stream (0x10), lead to a read, which tells them apart. With a signal, no
+-- byte moves. With nothing, or an interruption, the clock is read again.
+pub after_a_wait : (then (waited (poll 1 0 (pos 1))) ≡ move)
+    × (then (waited (poll 16 0 (pos 1))) ≡ move)
+    × (then (waited (poll 1 1 (pos 2))) ≡ ends Broken.Signal)
+    × (then (waited (poll 0 1 (pos 1))) ≡ ends Broken.Signal)
+    × (then (waited (poll 0 0 (pos 0))) ≡ look)
+    × (then (waited (poll 0 0 (negsuc 3))) ≡ look)
+    × (then (waited (poll 0 0 (negsuc 11))) ≡ ends (Broken.Failed 12))
+after_a_wait = (refl, refl, refl, refl, refl, refl, refl)
+
+-- A send or a receive, with this result.
+abbrev gives : ℤ → Moment
+gives result = moved (record { request = clock; received = []; result = result })
+
+-- Some bytes: another turn, and the clock again. None: the other side closed. Not ready (11):
+-- another turn. EPIPE (32), where a SIGPIPE would be, and ECONNRESET (104): a lost connection.
+pub after_a_move : (then (gives (pos 1)) ≡ look) × (then (gives (pos 0)) ≡ ends Broken.Closed)
+    × (then (gives (negsuc 10)) ≡ look)
+    × (then (gives (negsuc 31)) ≡ ends (Broken.Failed 32))
+    × (then (gives (negsuc 103)) ≡ ends (Broken.Failed 104))
+after_a_move = (refl, refl, refl, refl, refl)
+
+-- After Linux took 2 of 5 bytes, only the other 3 may be sent.
+pub rest_only : Asks line (sending [ 1, 2, 3, 4, 5 ]) [ 1, 2 ]
+    (request "sendto" [ 3, 3, 0x4040, 0, 0 ] [ [ 3, 4, 5 ] ])
+rest_only = refl
+
+-- With the default limit, -1, 0 and 3 are refused, 4 is the least, and the limit is the most.
+pub sizes : (size_in 104858624 [ 255, 255, 255, 255 ] ≡ Err (Unheard.Size (negsuc 0) 104858624))
+    × (size_in 104858624 [ 0, 0, 0, 0 ] ≡ Err (Unheard.Size (pos 0) 104858624))
+    × (size_in 104858624 [ 0, 0, 0, 3 ] ≡ Err (Unheard.Size (pos 3) 104858624))
+    × (size_in 104858624 [ 0, 0, 0, 4 ] ≡ Ok 4)
+    × (size_in 104858624 [ 6, 64, 4, 0 ] ≡ Ok 104858624)
+    × (size_in 104858624 [ 6, 64, 4, 1 ] ≡ Err (Unheard.Size (pos 104858625) 104858624))
+    × (size_in 104858624 [ 127, 255, 255, 255 ]
+        ≡ Err (Unheard.Size (pos (2 ^ 31 - 1)) 104858624))
+sizes = (refl, refl, refl, refl, refl, refl, refl)

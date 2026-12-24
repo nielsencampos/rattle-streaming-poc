@@ -1,0 +1,177 @@
+-- How the bytes of a message go out and come in: which system calls, in which order, and what each
+-- answer of Linux leads to. Every turn reads the clock, then waits, then moves bytes.
+
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.client.types use line-Broken as Broken, line-Line as Line
+from Rattle.core.specs.Numbers.Bits use little_endian, of_little_endian
+from Rattle.std.specs.System.Io use Exchange, count_of
+from Rattle.std.specs.System.Linux use Appends, request
+from RattleDenotation.Platform use SystemRequest
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleIntegers.Integer use negsuc, pos
+from native.Bool use eqb, leb
+from native.List use drop, get_or, length, take
+from std.Bool use Bool, cond, not, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- ---- The clock
+
+-- Clock 1 of Linux, CLOCK_MONOTONIC: setting the time of the computer does not move it.
+abbrev pub clock : SystemRequest
+clock = request "clock_gettime" [ 1 ] []
+
+-- What it wrote, in whole milliseconds: 8 bytes of seconds, then the nanoseconds.
+abbrev pub millis : List ℕ → ℕ
+millis bytes =
+    min (2 ^ 64 - 1)
+      (of_little_endian (take 8 bytes) * 1000 + of_little_endian (take 4 (drop 8 bytes)) / 10 ^ 6)
+
+-- The time that a call to the clock gave.
+abbrev pub time_in : Exchange → ℕ
+time_in call = millis (get_or call.received 0 [])
+
+-- The moment that is `limit` milliseconds after a call to the clock.
+abbrev pub deadline_after : (limit : ℕ) → Exchange → ℕ
+deadline_after limit call = min (2 ^ 64 - 1) (time_in call + limit)
+
+-- ---- The wait
+
+-- How long to wait: exactly what is left until the deadline. From 2 ^ 31 on, `poll` would take the
+-- time as negative and wait forever, so a longer wait, of 24 days, is cut there.
+abbrev pub wait_for : (deadline : ℕ) → Exchange → ℕ
+wait_for deadline seen = min (2 ^ 31 - 1) (deadline - time_in seen)
+
+-- What `poll` gets: the socket, for `events`, and the signals, to be read.
+abbrev pub entries : Line → (events : ℕ) → List ℕ
+entries line events =
+    little_endian 4 line.socket ++ [ events, 0, 0, 0 ]
+    ++ little_endian 4 line.signals ++ [ 1, 0, 0, 0 ]
+
+-- Those entries after the call, with what Linux wrote over them.
+abbrev pub answered : Line → (events : ℕ) → Exchange → List ℕ
+answered line events call =
+    let got = get_or call.received 0 [] in got ++ drop (length got) (entries line events)
+
+-- Whether Linux wrote anything in the answer that starts at this byte, an error too.
+abbrev pub has_news : (at : ℕ) → List ℕ → Bool
+has_news at bytes = not (eqb (get_or bytes at 0) 0 && eqb (get_or bytes (at + 1) 0) 0)
+
+-- ---- What to do after each answer
+
+-- The last call of the turn, if there is one.
+pub data Moment : Type 0 where
+  start : Moment
+  clocked waited moved : Exchange → Moment
+
+pub data Next : Type 0 where
+  -- Read the clock, wait or move bytes.
+  look wait move : Next
+  -- Stop, for this reason.
+  ends : Broken → Next
+
+-- After a wait that found something. The signal comes first, so bytes that keep coming do not hide
+-- it.
+abbrev pub after_news : List ℕ → Next
+after_news bytes =
+    cond (has_news 14 bytes) (ends Broken.Signal) (cond (has_news 6 bytes) move look)
+
+-- An error of a call. 4 is an interruption, and 11 is that the socket was not ready after all: both
+-- start a new turn, with the same deadline.
+abbrev pub after_error : (number : ℕ) → Next
+after_error number = cond (eqb number 4 || eqb number 11) look (ends (Broken.Failed number))
+
+abbrev pub next : Line → (events deadline : ℕ) → Moment → Next
+next _ _ _ start = look
+next line events deadline (clocked call) = elim call.result [
+    pos _ ↦ cond (leb deadline (time_in call)) (ends Broken.TimedOut) wait
+  | negsuc n ↦ ends (Broken.Failed (suc n))
+  ]
+next line events deadline (waited call) = elim call.result [
+    pos zero ↦ look
+  | pos (suc _) ↦ after_news (answered line events call)
+  | negsuc n ↦ after_error (suc n)
+  ]
+next line events deadline (moved call) = elim call.result [
+    pos zero ↦ ends Broken.Closed
+  | pos (suc _) ↦ look
+  | negsuc n ↦ after_error (suc n)
+  ]
+
+-- ---- The turns
+
+-- What the turns are for: a whole message to send, or a count of bytes to receive.
+pub data Task : Type 0 where
+  sending : (message : List ℕ) → Task
+  getting : (count : ℕ) → Task
+
+-- What `poll` waits for: room to send, POLLOUT, or bytes to read, POLLIN.
+abbrev pub events_of : Task → ℕ
+events_of (sending _) = 4
+events_of (getting _) = 1
+
+-- Which request may follow the bytes that are done. To send, it has all that is left of the
+-- message. To receive, it has room for some bytes, and never for more than what is missing.
+-- MSG_DONTWAIT, 0x40, means that only `poll` ever waits. MSG_NOSIGNAL, 0x4000, means that a closed
+-- connection is an error, and not a SIGPIPE.
+abbrev pub Asks : Line → Task → (done : List ℕ) → SystemRequest → Type 0
+Asks line (sending message) done asked =
+    let left = drop (length done) message in
+    asked ≡ request "sendto" [ line.socket, length left, 0x4040, 0, 0 ] [ left ]
+Asks line (getting count) done asked =
+    (room : ℕ) × (0 < room) × (length done + room ≤ count)
+    × (asked ≡ request "recvfrom_no_address" [ line.socket, room, 0x40, 0 ] [])
+
+-- The bytes that an answer adds: those that Linux took, or those that it gave.
+abbrev pub moved_by : Task → Exchange → List ℕ
+moved_by (sending _) call = take (count_of call) (get_or call.request.sent 0 [])
+moved_by (getting _) call = take (count_of call) (get_or call.received 0 [])
+
+-- The calls made since `before`, the last one of the turn, and the bytes that are done. A call may
+-- only come where `next` says so, and the deadline is the same in every turn.
+pub data Turns (line : Line) (deadline : ℕ) (task : Task) (before : List Exchange)
+    : (now : List Exchange) (at : Moment) (done : List ℕ) → Type 0 where
+  begun : Turns line deadline task before before start []
+  looks : (now after : List Exchange) (at : Moment) (done : List ℕ)
+      → Turns line deadline task before now at done
+      → next line (events_of task) deadline at ≡ look
+      → (new : Appends clock now after)
+      → Turns line deadline task before after (clocked new.call) done
+  waits : (now after : List Exchange) (seen : Exchange) (done : List ℕ)
+      → Turns line deadline task before now (clocked seen) done
+      → next line (events_of task) deadline (clocked seen) ≡ wait
+      → (new : Appends (request "poll" [ 2, wait_for deadline seen ]
+            [ entries line (events_of task) ]) now after)
+      → Turns line deadline task before after (waited new.call) done
+  moves : (now after : List Exchange) (seen : Exchange) (done : List ℕ) (asked : SystemRequest)
+      → Turns line deadline task before now (waited seen) done
+      → next line (events_of task) deadline (waited seen) ≡ move
+      → Asks line task done asked
+      → (new : Appends asked now after)
+      → Turns line deadline task before after (moved new.call) (done ++ moved_by task new.call)
+
+-- At any moment, also in the middle of a wait that never ends.
+abbrev pub Going : Line → (deadline : ℕ) → Task → (before now : List Exchange) → Type 0
+Going line deadline task before now =
+    (at : Moment) × (done : List ℕ) × Turns line deadline task before now at done
+
+-- At the end: all of it is done, or the last answer is the reason why it is not.
+abbrev pub Ends : Line → (deadline : ℕ) → Task → (before after : List Exchange)
+    → (Whole : List ℕ → Type 0) → Result (List ℕ) Broken → Type 0
+Ends line deadline task before after Whole (Ok bytes) =
+    (at : Moment) × Turns line deadline task before after at bytes × Whole bytes
+Ends line deadline task before after _ (Err why) =
+    (at : Moment) × (done : List ℕ) × Turns line deadline task before after at done
+    × (next line (events_of task) deadline at ≡ ends why)
+
+-- What `send` ends with: Linux took exactly the message, each byte once and in order.
+abbrev pub Sent : Line → (deadline : ℕ) → (message : List ℕ) → (before after : List Exchange)
+    → Result (List ℕ) Broken → Type 0
+Sent line deadline message before after =
+    Ends line deadline (sending message) before after (λ bytes. bytes ≡ message)
+
+-- What `receive` ends with: exactly the bytes that Linux gave, in order, and `count` of them.
+abbrev pub Got : Line → (deadline count : ℕ) → (before after : List Exchange)
+    → Result (List ℕ) Broken → Type 0
+Got line deadline count before after =
+    Ends line deadline (getting count) before after (λ bytes. length bytes ≡ count)

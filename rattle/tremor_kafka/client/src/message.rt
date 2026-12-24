@@ -1,0 +1,12 @@
+//! A whole message: a request, and then its response, whose first 4 bytes are its size.
+
+use crate::Broken;
+
+/// Why there is no response.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Unheard {
+    /// The connection broke. But for a signal, the client connects again.
+    Broken { why: Broken },
+    /// The declared size is below 4 or above `limit`. The client stops.
+    Size { size: i32, limit: u32 },
+}
