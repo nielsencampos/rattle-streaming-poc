@@ -325,4 +325,6 @@ La hipótesis era correcta. Un cliente en la misma máquina que Kafka, sin un co
 
 **Un cambio en la especificación.** Decía que `strace` confirmaría que el Fetch había salido y que nada había vuelto. Lo hace un intermediario: un programa pequeño entre el cliente y Kafka, que no cambia nada y guarda los bytes de cada lado. No retrasa al cliente, muestra los batches cortados, y funciona en la CI.
 
+**Qué se trabó.** La primera ejecución en la CI falló en el caso de las caídas, por el `proxy`, después de una parada limpia. El cliente había guardado exactamente lo que estaba en el log. El que no mandó todos sus `records` en 60 segundos fue el producer del test. No volvió a pasar en 24 caídas en el mini PC, 14 de ellas con poca CPU, así que la causa no se conoce. `librdkafka` espera 60 segundos por un pedido perdido, tanto como el test, así que ahora espera 10. Si falla de nuevo, el test dice cuántos `records` quedaron, y los errores.
+
 **Lo que esto no muestra.** Es un test, no una prueba formal. No se probó: un corte de energía, en el cliente o en el broker, que puede perder `records` que el cliente ya leyó y dar sus `offsets` a otros; otras versiones de Kafka; más de un broker; una red de verdad; un disco lleno; y días de ejecución.

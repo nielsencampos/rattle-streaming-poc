@@ -325,4 +325,6 @@ The hypothesis was right. A client on the same machine as Kafka, with no contain
 
 **A change from the spec.** The spec said that `strace` would confirm that the Fetch had gone out and nothing had come back. A relay does it: a small program between the client and Kafka, which changes nothing and keeps the bytes of each way. It does not slow the client down, it shows the batches that were cut, and it works in the CI.
 
+**What got stuck.** The first run in the CI failed in the case of the outages, through the proxy, after a clean stop. The client had saved exactly what was in the log. It was the producer of the test that did not send all of its records in 60 seconds. It did not happen again in 24 outages on the mini PC, 14 of them with little CPU, so the cause is not known. `librdkafka` waits 60 seconds for a lost request, as long as the test did, so now it waits 10. If it fails again, the test says how many records were left, and the errors.
+
 **What this does not show.** It is a test, not a proof. Not tested: a power cut, in the client or in the broker, which may lose records that the client already read and give their offsets to others; other versions of Kafka; more than one broker; a real network; a full disk; and days of running.
