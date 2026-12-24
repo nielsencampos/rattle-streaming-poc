@@ -128,7 +128,10 @@ def reset(client: socket.socket, case: Case) -> None:
 
 
 def finish_and_reset(client: socket.socket, _: Case) -> None:
-    """Says that it is done, and then drops what still comes: a send gives EPIPE, and a SIGPIPE."""
+    """Says that it is done, and then drops what still comes: a send gives EPIPE, and a SIGPIPE.
+
+    A program in Rattle starts by ignoring SIGPIPE, so it would live: strace says if one was sent.
+    """
     client.recv(10)
     client.shutdown(socket.SHUT_WR)
     time.sleep(0.05)
@@ -191,7 +194,18 @@ CASES = [
     Case("closed in the middle", raw(b"\0\0\0\x0a12345", stay=False), "closed"),
     Case("reset in the middle of a send", reset, "lost 104", request=20 * MIB),
     Case("closed in the middle of a send", close_early, "lost 104", request=20 * MIB),
-    Case("a send that would get a SIGPIPE", finish_and_reset, "lost 32", request=20 * MIB),
+    Case(
+        "a send that would get a SIGPIPE",
+        finish_and_reset,
+        "lost 32",
+        request=20 * MIB,
+        most_calls=4,
+    ),
+    # The last millisecond is where a wait of 0 ms would come, and Linux ends a long wait late.
+    *(
+        Case(f"silence for {ms} ms", silent, "timed out", limit_ms=ms, most_calls=4)
+        for ms in range(1, 6)
+    ),
     Case("silence", silent, "timed out", limit_ms=1000, seconds=(0.999, 1.1), most_calls=4),
     Case(
         "one byte each 20 ms",
@@ -253,6 +267,15 @@ def started(
     return subprocess.Popen(command, stdout=files[0], stderr=files[1])
 
 
+def ending(process: subprocess.Popen[bytes]) -> int:
+    """Waits for the end and gives the exit code. After 10 s, it kills the program."""
+    try:
+        return process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        return process.wait()
+
+
 def judge(case: Case, code: int, output: tuple[bytes, bytes], seconds: float) -> None:
     """Compares how it ended with how it had to end."""
     response, outcome = output[0], output[1].decode()
@@ -284,18 +307,22 @@ def run(program: str, case: Case) -> str:
         if case.signal_after is not None:
             time.sleep(case.signal_after)
             process.send_signal(signal.SIGTERM)
-        code = process.wait(timeout=10)
+        code = ending(process)
         seconds = time.monotonic() - start
         case.ended.set()
         server.join()
         out.seek(0)
         err.seek(0)
         output = (out.read(), err.read())
-        calls = len(log.read_text().splitlines()) if log.exists() else None
-    if calls is not None and case.most_calls is not None and calls > case.most_calls:
-        case.problems.append(f"it made {calls} calls")
+        made = log.read_text().splitlines() if log.exists() else []
+    if case.most_calls is not None and len(made) > case.most_calls:
+        case.problems.append(f"it made {len(made)} calls")
+    if any(re.match(r"poll\(.*, 0\) ", line) for line in made):
+        case.problems.append("it waited for 0 ms, which is a turn for nothing")
+    if any("SIGPIPE" in line for line in made):
+        case.problems.append("a SIGPIPE was sent")
     judge(case, code, output, seconds)
-    counted = "" if calls is None else f", {calls} calls"
+    counted = f", {len(made)} calls" if made else ""
     return f"{output[1].decode()}, {seconds:.3f} s{counted}"
 
 
