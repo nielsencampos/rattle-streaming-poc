@@ -16,7 +16,7 @@ Las bibliotecas no escriben log: es la decisión 12 del [plan](../plan-1.0.es-41
 
 ## Decisión
 
-El trait de la [decisión 17](0017-the-function-says-how-far-it-saved.es-419.md) tiene un segundo método, que recibe cada evento como un valor con tipo: conectó, perdió la conexión y por qué, un código de error del broker y en qué pedido, la función pidió intentar de nuevo, y se está deteniendo. Cada nuevo intento tiene su evento, con su número y cuánto va a esperar el cliente antes, así que ninguna espera queda en silencio.
+El trait de la [decisión 17](0017-the-function-says-how-far-it-saved.es-419.md) tiene un segundo método, que recibe cada evento como un valor con tipo: conectó, perdió la conexión y por qué, un código de error del broker y en qué pedido, una cuota y su `throttle_time_ms`, la función pidió intentar de nuevo, y se está deteniendo. Cada nuevo intento tiene su evento, con su número y cuánto va a esperar el cliente antes, así que ninguna espera queda en silencio.
 
 El método no devuelve nada, y su contrato dice que no cambia lo que está guardado. El fin del cliente no es un evento: es lo que devuelve la llamada, con el motivo y el offset.
 

@@ -16,7 +16,7 @@ The libraries write no log: decision 12 of the [plan](../plan-1.0.md). But a cli
 
 ## Decision
 
-The trait of [decision 17](0017-the-function-says-how-far-it-saved.md) has a second method, which receives each event as a typed value: connected, connection lost and why, an error code of the broker and in which request, the function asked to try again, and stopping. Each new try has its own event, with its number and how long the client will wait before it, so no wait is silent.
+The trait of [decision 17](0017-the-function-says-how-far-it-saved.md) has a second method, which receives each event as a typed value: connected, connection lost and why, an error code of the broker and in which request, a quota and its `throttle_time_ms`, the function asked to try again, and stopping. Each new try has its own event, with its number and how long the client will wait before it, so no wait is silent.
 
 The method gives nothing back, and its contract says that it does not change what is saved. The end of the client is not an event: it is what the call gives back, with the reason and the offset.
 

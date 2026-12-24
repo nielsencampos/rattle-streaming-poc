@@ -25,6 +25,17 @@ Um Kafka 4.4.0 real mostrou o que acontece quando ele sai do ar. Parado normalme
 | Tentar de novo por até 60 segundos, e então parar | 3, o tópico ou a partição não existe |
 | Parar | 1, 2, 17, 29, 35, 76 e qualquer outro |
 
+**Uma resposta que chega inteira, mas errada**, para o cliente sem nova tentativa, porque viria a mesma resposta ou algo está quebrado. O erro diz qual foi o caso, e o offset, se já houver um:
+
+- O `correlation_id` não é o do pedido.
+- O decoder recusa os bytes: um CRC errado, um batch comprimido, bytes sobrando no fim.
+- Há um batch cortado e nenhum inteiro.
+- Um tópico ou uma partição que não foi pedida, ou uma que foi pedida e falta.
+
+Uma resposta que para no meio, porque a conexão caiu ou o tempo acabou, é uma conexão perdida: o cliente tenta de novo.
+
+**A exceção é uma cota.** Quando um cliente passa de uma, o Kafka responde ao Fetch sem erro, sem nenhum tópico e com um `throttle_time_ms` acima de 0. Quer dizer "espere e peça de novo". Só essa resposta exata é tentada de novo, como um erro do broker que passa. A espera é a maior entre a normal e o `throttle_time_ms`, até 30 segundos, porque o número vem da rede. Ela não conta como resposta boa. O evento dela diz que foi uma cota, o `throttle_time_ms` que veio e quanto o cliente vai esperar, para não parecer uma queda do Kafka.
+
 **Os limites de tempo**, cada um para uma resposta inteira: 10 segundos para conectar e para cada pedido, e no Fetch 10 a mais que `max_wait_ms`, o que dá 15 por padrão.
 
 **A espera antes de uma nova tentativa** é a mesma para uma conexão perdida, um limite de tempo e um erro do broker: 100 ms, depois o dobro a cada vez, até 5 segundos, sem desistir. Depois de qualquer um deles, o cliente conecta outra vez e recomeça do início, do mesmo offset. A espera só volta ao começo depois de uma resposta do Fetch sem erro. Cada nova tentativa é um evento ([decisão 18](0018-the-client-reports-what-happens.pt-BR.md)).
@@ -40,6 +51,7 @@ Se essa pergunta falhar, por qualquer motivo, o cliente para do mesmo jeito, sem
 ## Consequências
 
 - Um broker que nunca volta é tentado para sempre, uma vez a cada 5 segundos, e cada tentativa é avisada.
+- Com uma cota, o cliente ainda deve avançar: o broker reduz cada Fetch ao que cabe na janela da cota. Mas o primeiro batch vem inteiro, então um maior que essa janela pode ficar preso para sempre, e os eventos mostrariam isso. Isso vem da leitura do código do Kafka, e o pull request 6 testa com uma cota de verdade.
 - Um nome de tópico errado leva um minuto para parar o cliente. Em troca, um tópico em criação não o para.
 - Os offsets que se foram não são uma contagem de records: a compactação e os batches de controle deixam buracos.
 - Com um cliente e um broker, a espera não precisa de uma parte aleatória, que o cliente do próprio Kafka tem.

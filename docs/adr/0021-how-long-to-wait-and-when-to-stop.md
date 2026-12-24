@@ -25,6 +25,17 @@ A real Kafka 4.4.0 showed what happens when it goes away. Stopped cleanly, it fi
 | Try again for up to 60 seconds, then stop | 3, the topic or the partition does not exist |
 | Stop | 1, 2, 17, 29, 35, 76 and any other |
 
+**A response that arrives whole, but wrong**, stops the client with no new try, since the same answer would come again or something is broken. The error says which case it was, and the offset, if there is one yet:
+
+- The `correlation_id` is not the one of the request.
+- The decoder refuses the bytes: a wrong CRC, a compressed batch, bytes left at the end.
+- There is a cut batch and no whole one.
+- A topic or a partition that was not asked for, or one that was and is missing.
+
+A response that stops midway, because of a lost connection or a time limit, is not in this list: the client tries again, as after any lost connection.
+
+**The exception is a quota.** When a client goes over one, Kafka answers Fetch with no error, no topic at all and a `throttle_time_ms` above 0. It means "wait, then ask again". Only that exact response is tried again, as an error of the broker that passes. The wait is the longer of the usual one and `throttle_time_ms`, up to 30 seconds, since the number comes from the network. It does not count as a good answer. Its event says that it was a quota, the `throttle_time_ms` that came and how long the client will wait, so that it does not look like Kafka being down.
+
 **The time limits**, each for a whole response: 10 seconds to connect and for each request, and for Fetch 10 more than `max_wait_ms`, which is 15 by default.
 
 **The wait before a new try** is the same for a lost connection, a time limit and an error of the broker: 100 ms, then twice as long each time, up to 5 seconds, forever. After any of them the client connects again and starts from the beginning, from the same offset. The wait starts over only after a response to Fetch with no error. Each new try is an event ([decision 18](0018-the-client-reports-what-happens.md)).
@@ -40,6 +51,7 @@ If that question fails, for any reason, the client stops all the same, with no n
 ## Consequences
 
 - A broker that never comes back is tried forever, once every 5 seconds, and each try is reported.
+- With a quota, the client should still move on: the broker lowers each Fetch to what fits in the window of the quota. But the first batch comes whole, so one that is larger than that window may be held forever, and the events would show it. This is from reading the code of Kafka, and pull request 6 tests it with a real quota.
 - A wrong name of a topic takes a minute to stop the client. In exchange, a topic that is still being created does not stop it.
 - The offsets that are gone are not a count of records: compaction and control batches leave gaps.
 - With one client and one broker, the wait needs no random part, which Kafka's own client has.
