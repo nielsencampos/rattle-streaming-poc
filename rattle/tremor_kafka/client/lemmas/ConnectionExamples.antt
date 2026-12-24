@@ -1,0 +1,196 @@
+-- What each answer leads to when a connection opens, and in the first questions, computed by the
+-- checker. The answers of Linux 7.0 and of Kafka 4.4.0 here are real ones.
+
+from Prim.Native.Nat use ℕ
+from Rattle.client.specs.Connection use
+    Carries, Status, address, after_connect, after_error_asked, after_name_asked, asks_error,
+    asks_name, connects, failed, going, heard, moved_on, opens, ready, refused
+from Rattle.client.specs.Questions use
+    all_taken, asks_offset, asks_place, asks_versions, earliest, needed, offset_in, place_in,
+    read_offset, read_place, read_versions
+from Rattle.client.types use
+    answer-NotAsked as NotAsked, connection-Connection as Connection, connection-Fault as Fault,
+    line-Broken as Broken, message-Unheard as Unheard
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use may_pass
+from RattleGenerated.Prelude use Err, None, Ok, Some, ⊤
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- Port 9092 is 0x2384.
+pub address_of : address 9092 ≡ [ 2, 0, 35, 132, 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0 ]
+address_of = refl
+
+-- Rattle's table of system calls lets these arguments pass.
+pub allowed : (may_pass "socket" opens.arguments ≡ true)
+    × (may_pass "getsockopt_error" (asks_error 3).arguments ≡ true)
+    × (may_pass "getsockname" (asks_name 3).arguments ≡ true)
+allowed = (refl, refl, refl)
+
+-- The answer of `connect`.
+abbrev connected : ℤ → Exchange
+connected result = record { request = connects 3 9092; received = []; result = result }
+
+-- EINPROGRESS goes on, and so does an interruption. ECONNREFUSED is a lost connection, and so is
+-- EADDRNOTAVAIL. EACCES is a defect.
+pub after_a_connect : (after_connect (connected (negsuc 114)) ≡ going)
+    × (after_connect (connected (negsuc 3)) ≡ going)
+    × (after_connect (connected (pos 0)) ≡ going)
+    × (after_connect (connected (negsuc 110)) ≡ failed (Fault.Broken (Broken.Lost 111)))
+    × (after_connect (connected (negsuc 98)) ≡ failed (Fault.Broken (Broken.Lost 99)))
+    × (after_connect (connected (negsuc 12)) ≡ failed (Fault.Broken (Broken.Defect 13)))
+after_a_connect = (refl, refl, refl, refl, refl, refl)
+
+-- SO_ERROR, with this first byte.
+abbrev error_asked : ℕ → Exchange
+error_asked errno =
+    record { request = asks_error 3; received = [ [ errno, 0, 0, 0 ] ]; result = pos 0 }
+
+pub after_so_error : (after_error_asked (error_asked 0) ≡ going)
+    × (after_error_asked (error_asked 111) ≡ refused 111)
+after_so_error = (refl, refl)
+
+-- `getsockname`, with these two bytes of the port.
+abbrev named : (high low : ℕ) → Exchange
+named high low = record {
+  request = asks_name 3;
+  received = [ [ 2, 0, high, low, 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0 ], [ 16, 0, 0, 0 ] ];
+  result = pos 0;
+}
+
+-- What Linux gave: from port 35496 to port 44155 there is a server, and from 51726 to 51726 there
+-- is none.
+pub itself : (after_name_asked 44155 (named 138 168) ≡ ready)
+    × (after_name_asked 51726 (named 202 14) ≡ failed Fault.Itself)
+itself = (refl, refl)
+
+-- ---- The numbers of the requests
+
+abbrev at_number : ℤ → Connection
+at_number id = record { line = record { socket = 3; signals = 4 }; next_id = id }
+
+-- The largest int32 is followed by 1.
+pub numbers : ((moved_on (at_number (pos 1))).next_id ≡ pos 2)
+    × ((moved_on (at_number (pos 2147483647))).next_id ≡ pos 1)
+numbers = (refl, refl)
+
+-- "quakes", and each request with its number.
+abbrev quakes : List ℕ
+quakes = [ 113, 117, 97, 107, 101, 115 ]
+
+pub carried : Carries (pos 1) (asks_versions (at_number (pos 1)))
+    × Carries (pos 2) (asks_place quakes (at_number (pos 2)))
+    × Carries (pos 3) (asks_offset quakes (pos 0) earliest (at_number (pos 3)))
+carried = (refl, refl, refl)
+
+-- A response to request 7 when 7 was asked, and when 8 was. A closed connection passes as it is.
+pub hears : (heard (pos 7) (Ok [ 0, 0, 0, 7, 9 ]) ≡ Ok [ 0, 0, 0, 7, 9 ])
+    × (heard (pos 8) (Ok [ 0, 0, 0, 7, 9 ]) ≡ Err (Fault.Correlation (pos 8) (pos 7)))
+    × (heard (pos 8) (Err (Unheard.Broken Broken.Closed)) ≡ Err (Fault.Broken Broken.Closed))
+hears = (refl, refl, refl)
+
+-- What a socket connected to itself would read, if nothing else saw it: its own request, whose
+-- first 4 bytes are the API 18 and the version 3, and not the number 1.
+pub its_own_words : heard (pos 1) (Ok [ 0, 18, 0, 3, 0, 0, 0, 1 ])
+    ≡ Err (Fault.Correlation (pos 1) (pos 1179651))
+its_own_words = refl
+
+-- ---- ApiVersions
+
+-- What Kafka 4.4.0 takes of our four APIs.
+abbrev kafka_4_4 : List (ℤ × ℤ × ℤ)
+kafka_4_4 =
+    [ (pos 1, pos 4, pos 18), (pos 2, pos 1, pos 11), (pos 3, pos 0, pos 13),
+      (pos 18, pos 0, pos 5) ]
+
+pub all_there : all_taken needed kafka_4_4 ≡ Ok tt
+all_there = refl
+
+-- A broker that no longer takes Fetch v4, and one with no ListOffsets.
+pub not_there : (all_taken needed
+      [ (pos 1, pos 5, pos 19), (pos 2, pos 1, pos 11), (pos 3, pos 0, pos 13),
+        (pos 18, pos 0, pos 5) ]
+      ≡ Err (Fault.Versions (pos 1) (pos 4) (Some (pos 5, pos 19))))
+    × (all_taken needed [ (pos 3, pos 0, pos 13), (pos 18, pos 0, pos 5) ]
+      ≡ Err (Fault.Versions (pos 2) (pos 1) None))
+not_there = (refl, refl)
+
+-- The real answer to a version that Kafka 4.4.0 does not know: error 35, and versions 0 to 5.
+pub refused_35 : read_versions [ 0, 0, 0, 7, 0, 35, 0, 0, 0, 1, 0, 18, 0, 0, 0, 5 ]
+    ≡ Err (Fault.Versions (pos 18) (pos 3) (Some (pos 0, pos 5)))
+refused_35 = refl
+
+-- Error 35 with nothing after it still stops with the API and the version.
+pub refused_bare : read_versions [ 0, 0, 0, 7, 0, 35 ]
+    ≡ Err (Fault.Versions (pos 18) (pos 3) None)
+refused_bare = refl
+
+-- ---- Metadata
+
+-- "earthquakes".
+abbrev earthquakes : List ℕ
+earthquakes = [ 101, 97, 114, 116, 104, 113, 117, 97, 107, 101, 115 ]
+
+-- The real answer of our Kafka: the partition 0 is there, and the address is localhost:19092.
+abbrev real_place : List ℕ
+real_place = [
+    0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9, 108, 111, 99, 97, 108, 104, 111, 115,
+    116, 0, 0, 74, 148, 255, 255, 0, 22, 53, 76, 54, 103, 51, 110, 83, 104, 84, 45, 101, 77, 67,
+    116, 75, 45, 45, 88, 56, 54, 115, 119, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 11, 101, 97, 114,
+    116, 104, 113, 117, 97, 107, 101, 115, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
+    1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1
+  ]
+
+pub placed : (read_place earthquakes (pos 0) real_place
+      ≡ Ok ([ 108, 111, 99, 97, 108, 104, 111, 115, 116 ], pos 19092))
+    × (read_place earthquakes (pos 1) real_place ≡ Err (Fault.NoPartition 1))
+    × (read_place quakes (pos 0) real_place ≡ Err (Fault.NotAsked (pos 3) NotAsked.Other))
+placed = (refl, refl, refl)
+
+-- What the same Kafka said while it stopped: code 5 and the leader -1. The code comes first, so the
+-- client tries again, and does not stop because of the leader.
+abbrev stopping : List ℕ
+stopping = [
+    0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9, 108, 111, 99, 97, 108, 104, 111, 115,
+    116, 0, 0, 74, 148, 255, 255, 0, 22, 53, 76, 54, 103, 51, 110, 83, 104, 84, 45, 101, 77, 67,
+    116, 75, 45, 45, 88, 56, 54, 115, 119, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 11, 101, 97, 114,
+    116, 104, 113, 117, 97, 107, 101, 115, 0, 0, 0, 0, 1, 0, 5, 0, 0, 0, 0, 255, 255, 255, 255,
+    0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0
+  ]
+
+pub code_before_leader : read_place earthquakes (pos 0) stopping ≡ Err (Fault.Code (pos 3) (pos 5))
+code_before_leader = refl
+
+-- With no code, a leader that is not the only broker stops, and so do two brokers or none.
+pub leaders :
+    (place_in quakes (pos 0)
+      (pos 1, pos 0, [ (pos 1, [], pos 9092, None) ], None, pos 1,
+        [ (pos 0, quakes, false, [ (pos 0, pos 0, pos 2, [], []) ]) ])
+      ≡ Err (Fault.Leader (pos 2) (pos 1)))
+    × (place_in quakes (pos 0)
+      (pos 1, pos 0, [], None, pos 1, [ (pos 0, quakes, false, [ (pos 0, pos 0, pos 2, [], []) ]) ])
+      ≡ Err (Fault.Brokers 0))
+leaders = (refl, refl)
+
+-- ---- ListOffsets
+
+-- One partition in the answer, with this code and this offset.
+abbrev offset_answer : (code offset : ℤ) → ℤ × List (List ℕ × List (ℤ × ℤ × ℤ × ℤ))
+offset_answer code offset = (pos 1, [ (quakes, [ (pos 0, code, negsuc 0, offset) ]) ])
+
+-- A good one; error 6, whose offset of -1 is not looked at; and a -1 with no error.
+pub offsets_read : (offset_in quakes (pos 0) (offset_answer (pos 0) (pos 42)) ≡ Ok (pos 42))
+    × (offset_in quakes (pos 0) (offset_answer (pos 6) (negsuc 0))
+      ≡ Err (Fault.Code (pos 2) (pos 6)))
+    × (offset_in quakes (pos 0) (offset_answer (pos 0) (negsuc 0)) ≡ Err (Fault.Offset (negsuc 0)))
+offsets_read = (refl, refl, refl)
+
+-- The real answer for a topic with no record: 0.
+pub real_start : read_offset earthquakes (pos 0) [
+    0, 0, 0, 9, 0, 0, 0, 1, 0, 11, 101, 97, 114, 116, 104, 113, 117, 97, 107, 101, 115, 0, 0, 0,
+    1, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0
+  ]
+    ≡ Ok (pos 0)
+real_start = refl

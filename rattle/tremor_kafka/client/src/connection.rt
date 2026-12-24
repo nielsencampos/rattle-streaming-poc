@@ -1,0 +1,54 @@
+//! A connection to the broker: it opens without waiting forever, and closes exactly once.
+
+use crate::answer::NotAsked;
+use crate::line::{Broken, Line};
+use codec::Error;
+
+/// A connection that works, and the number of its next request.
+///
+/// It has no `Drop`, no `Copy` and no `Clone`, so the compiler refuses a program that forgets one,
+/// which would leave the descriptor open, and one that uses or closes it twice.
+pub struct Connection {
+    /// The socket and the signals.
+    line: Line,
+    /// The `correlation_id` of the next request.
+    next_id: i32,
+}
+
+/// Why there is no connection any more. Its descriptor is closed, whatever the reason.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Fault {
+    /// It did not open, or it broke. `why` says what the client does next.
+    Broken { why: Broken },
+    /// Nobody listens at the port, and Linux connected the socket to itself. The client connects
+    /// again.
+    Itself,
+    /// The size of a response is below 4 or above `limit`. The client stops.
+    Size { size: i32, limit: u32 },
+    /// The response is to another request. The client stops.
+    Correlation { asked: i32, came: i32 },
+    /// The decoder refused the response. The client stops.
+    Decoder { error: Error },
+    /// The broker does not take a version that this client needs. The client stops.
+    Versions {
+        /// The number of the API.
+        api: i16,
+        /// The version that this client uses.
+        wanted: i16,
+        /// The lowest and the highest that the broker takes, if it said so.
+        accepted: Option<(i16, i16)>,
+    },
+    /// An error code of Kafka, and the API that gave it. `after_code` says what the client does.
+    Code { api: i16, code: i16 },
+    /// The response is about something else. The client stops.
+    NotAsked { api: i16, why: NotAsked },
+    /// The topic exists, with this many partitions, and the one asked for is not among them. It is
+    /// as error 3: the client tries again for up to 60 seconds.
+    NoPartition { partitions: usize },
+    /// The cluster does not have exactly one broker. The client stops.
+    Brokers { count: usize },
+    /// The leader of the partition is not the only broker. The client stops.
+    Leader { leader: i32, broker: i32 },
+    /// The broker gave a negative offset with no error. The client stops.
+    Offset { offset: i64 },
+}
