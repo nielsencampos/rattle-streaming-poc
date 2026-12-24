@@ -56,3 +56,4 @@ If that question fails, for any reason, the client stops all the same, with no n
 - The offsets that are gone are not a count of records: compaction and control batches leave gaps.
 - With one client and one broker, the wait needs no random part, which Kafka's own client has.
 - That a good offset is never answered with error 1 while Kafka comes back was seen in one restart and one kill. It is not proved.
+- [Decision 25](0025-how-a-connection-opens-and-closes.md) adds what happens before the first record: a partition that does not exist is as error 3, and each error says at which step it was.

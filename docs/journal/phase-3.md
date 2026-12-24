@@ -177,3 +177,49 @@ The other two, memory taken by the declared size and a `sendto` that blocks, wer
 In the last run of the checks, one case failed: a server that never reads ended at more than 1.1 s. It failed 10 times in 10 with the machine busy, and 0 times in 8 with nothing else running. The client was right: from its first call to its end it took 1.0 s each time. The test also counted the time that the program takes to make a request of 20 MiB, before the limit starts. Now it counts from the first call.
 
 The CI refused the first push: `check_client.py` had no test of its own, and the coverage fell to 84%. The suite had not run on this machine before the push. Now a small client in Python takes the place of the proved one. The right one passes the 34 cases, and nine wrong ones are refused, each for its reason.
+
+## Pull request 4: connect, and the first questions
+
+2026-12-24. The client connects, checks that the broker can serve the partition, and asks where the log starts and ends. [Decision 25](../adr/0025-how-a-connection-opens-and-closes.md) has the rules.
+
+**The spec came first**, and the approval changed it in five places: the `RST` after a socket connected to itself, the empty list of an old broker with error 35, port 0, the three answers of a `connect` that does not wait, and errors that say at which step it was. The last one came from a question of the maintainer: refused, no answer, and "opens and drops" have different causes.
+
+**The proofs, the laws and the test program took 22 minutes**, from the commit of the spec to the next one. Of the goals, 41 needed an answer by hand. Five facts about the rules are proved with no code, and all count calls to `close`: a connection that opens has none, and every way that fails has exactly one, or none if Linux gave no socket. `locate`, which always ends the connection, has one too.
+
+**What answers each question.** The tests are the 51 cases of `scripts/check_connect.py`, a fake broker on the same machine. `strace` gives the answers of Linux that no server can provoke, and `gdb` changes the answer of a `connect` that was really made:
+
+| Question | Proved | Only tested | Assumed |
+|---|---|---|---|
+| `connect` never hangs | the socket has `SOCK_NONBLOCK`, `connect` is called once, and no wait starts after the 10 seconds | done at once, in progress, `EINTR`, and a server that never accepts: it ends in 10 s | that `poll` wakes on time |
+| Which step failed | each error has its step and its API | refused, no answer, opened and dropped, and closed or reset at each of the three requests | that `SO_ERROR` is how it ended |
+| One `close` on each error | exactly one, as the last call; a program that forgets the connection does not compile | 14,000 connections, 5,000 of them refused, with room for 32 descriptors: none left open | that `close` frees it also with an error |
+| Connected to itself | its own address is compared, and `SO_LINGER` comes before the `close` | made to happen, and a server took the port at once | that `SO_LINGER` with 0 frees the port |
+| The number of the response | compared in every request, from 1, one more each time | a wrong number in each of the three | nothing |
+| Versions | the four are checked, and the error says the API and the versions | too new, missing, error 35 with versions and with none | what an old Kafka sends |
+| Metadata | the error codes come before the rule of the leader | codes 3 and 5 with two brokers and no leader; two brokers, none, another leader | that one broker in the list is ours |
+| ListOffsets | which offset is asked for, and that a second question comes only after a good first one | the start, the end, a negative one, an error in each | that the offset is the one of the log |
+
+As before, that the client ends is only tested: a proof needs a clock that moves.
+
+**With a real Kafka 4.4.0**, in a container made for this and removed: a missing topic gives code 3, a log with 4 records deleted starts at 4, an offset below it gives "4 to 10: 1 gone", and 2,000 connections in a row left no descriptor. The answer to an unknown version of ApiVersions is now in `testdata/`: error 35, with the versions 0 to 5.
+
+**The strange case, connected to itself.** It can be made to happen: a client that tries a port of the range of Linux, with nobody there, gets it after some hundreds or thousands of tries. Only even ports did, since `connect` takes those first.
+
+**Broken on purpose**, 51 bugs, each alone in a copy, judged by `bazel build`, all refused, and a copy that was not broken passed. Where the refusal came only from a name that had changed, the bug was planted again in another shape. One of them is still like that: a wait that ignores that the socket is ready. The 51 are:
+
+- **Connecting:** a `connect` that waits; no `SOCK_CLOEXEC`; `EINTR` that ends it, or that calls `connect` again; an immediate success taken as an error; a refusal that goes on to the wait; no time limit; waiting for bytes and not for the connection; an error alone waiting again; trying forever.
+- **After the wait:** `SO_ERROR` not asked, asked twice, or ignored; the name not asked, never the same, the same for any address, or compared with another port.
+- **Closing:** no `close` after a failed `connect`, a failed request or a refused answer; two of them; one after a good answer; closing forever; `close` that does nothing; no `SO_LINGER`, or one that is off.
+- **Errors:** a request told as a `connect`, and the reverse; another API; the number of the response not checked; the same number for every request.
+- **Questions:** ApiVersions not asked; Fetch not checked; a version above the highest accepted; a range that nobody said; two brokers accepted; another leader; the leader before the code; a code below 0 accepted; another partition; the offset -1; the start asked twice; 100 seconds for each step; port 0.
+- **The second decoder:** the lowest and the highest exchanged; a byte left at the end; an API left out; an empty list as an error.
+
+**Breaking the tests too.** Three bugs were planted in the spec and in the code together, so that only the test could see them: no `RST`, `EINTR` that ends the `connect`, and 5 seconds in place of 10. It caught the three.
+
+**The review.** `/ponytail-review` ran before the pull request, and found no wrong rule. It found 19 definitions with no comment of their own and some 30 imports that were not used, the same mistakes as before, now fixed. It also found that one bug of the list, trying forever, had been refused because of a mistake in planting it. It was planted again, and refused for the right reason.
+
+**What got stuck.**
+
+- The case of the socket connected to itself failed once: the server could not take the port. The client was right. A client of another case had that port by chance, and left it taken for a minute, as usual. The case now runs first, at a port that is free.
+- The test said that the client closed twice. It was counting the socket that the test program opens at its end, to see that the descriptor is the same.
+- A new capture in `testdata/` broke a test of the capture tool, which knew how many there were. The whole suite, run before the push, showed it.

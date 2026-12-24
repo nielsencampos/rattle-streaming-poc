@@ -59,3 +59,4 @@ More than 64 KiB gains nothing, and the buffer lives on the stack.
 - An error that is not in the list stops a healthy client. That is on purpose: it shows up, and the list can grow.
 - The descriptors come in as numbers. Nothing proves that they are the right ones, only the tests.
 - That the clock never goes back, and what Linux means by each answer, are assumptions.
+- [Decision 25](0025-how-a-connection-opens-and-closes.md) is that type, and adds two errors to the list of the lost connections: `ENFILE` (23) and `EADDRNOTAVAIL` (99).

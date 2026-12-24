@@ -177,3 +177,49 @@ Os outros dois, memória reservada pelo tamanho anunciado e um envio que bloquei
 Na última rodada das verificações, um caso falhou: um servidor que nunca lê acabou depois de 1,1 s. Com a máquina ocupada, falhou 10 vezes em 10, e com ela livre, nenhuma em 8. O cliente estava certo: da primeira chamada até o fim, levou 1,0 s em todas. O teste contava também o tempo que o programa leva para montar um pedido de 20 MiB, antes de o limite começar. Agora conta a partir da primeira chamada.
 
 O CI recusou o primeiro envio: o `check_client.py` não tinha teste próprio, e a cobertura caiu para 84%. Os testes em Python não tinham rodado nesta máquina antes do envio. Agora um cliente pequeno em Python toma o lugar do provado. O certo passa nos 34 casos, e nove errados são recusados, cada um pelo seu motivo.
+
+## Pull request 4: conectar, e as primeiras perguntas
+
+24/12/2026. O cliente conecta, confere se o broker pode servir a partição, e pergunta onde o log começa e termina. A [decisão 25](../adr/0025-how-a-connection-opens-and-closes.pt-BR.md) tem as regras.
+
+**A especificação veio primeiro**, e a aprovação mudou cinco pontos dela: o `RST` depois de um socket conectado a ele mesmo, a lista vazia de um broker antigo com o erro 35, a porta 0, as três respostas de um `connect` que não espera, e erros que dizem em que passo foi. O último veio de uma pergunta do mantenedor: recusada, sem resposta, e "abre e cai" têm causas diferentes.
+
+**As provas, as leis e o programa de teste levaram 22 minutos**, do commit da especificação até o seguinte. Dos objetivos, 41 precisaram de uma resposta à mão. Cinco fatos sobre as regras estão provados sem código, e todos contam chamadas a `close`: uma conexão que abre não tem nenhuma, e todo caminho que falha tem exatamente uma, ou nenhuma se o Linux não deu um socket. O `locate`, que sempre encerra a conexão, também tem uma.
+
+**Cada pergunta, e o que a responde.** Os testes são os 51 casos de `scripts/check_connect.py`, um broker falso na mesma máquina. O `strace` dá as respostas do Linux que nenhum servidor consegue provocar, e o `gdb` muda a resposta de um `connect` de verdade:
+
+| Pergunta | Provado | Só testado | Suposição |
+|---|---|---|---|
+| O `connect` nunca trava | o socket tem `SOCK_NONBLOCK`, `connect` é chamado uma vez, e nenhuma espera começa depois dos 10 segundos | pronto na hora, em andamento, `EINTR`, e um servidor que nunca aceita: sai em 10 s | que o `poll` acorda na hora |
+| Que passo falhou | cada erro tem o seu passo e a sua API | recusada, sem resposta, aberta e derrubada, e fechada ou cortada em cada um dos três pedidos | que o `SO_ERROR` é como terminou |
+| Um `close` em cada erro | exatamente um, como última chamada; um programa que esquece a conexão não compila | 14.000 conexões, 5.000 delas recusadas, com lugar para 32 descritores: nenhum ficou aberto | que o `close` o libera também com erro |
+| Conectado a ele mesmo | o próprio endereço é comparado, e o `SO_LINGER` vem antes do `close` | provocado de verdade, e um servidor pegou a porta na hora | que o `SO_LINGER` com 0 libera a porta |
+| O número da resposta | comparado em todo pedido, a partir de 1, um a mais por vez | um número errado em cada um dos três | nada |
+| Versões | as quatro são conferidas, e o erro diz a API e as versões | nova demais, ausente, erro 35 com versões e sem nenhuma | o que um Kafka antigo manda |
+| Metadata | os códigos de erro vêm antes da regra do líder | códigos 3 e 5 com dois brokers e sem líder; dois brokers, nenhum, outro líder | que o único broker da lista é o nosso |
+| ListOffsets | que offset é pedido, e que a segunda pergunta só vem depois de uma primeira boa | o começo, o fim, um negativo, um erro em cada | que o offset é o do log |
+
+Como antes, que o cliente termina é só testado: uma prova precisa de um relógio que anda.
+
+**Com um Kafka 4.4.0 de verdade**, em um contêiner feito para isso e removido: um tópico que não existe dá o código 3, um log com 4 records apagados começa em 4, um offset abaixo dele dá "4 to 10: 1 gone", e 2.000 conexões seguidas não deixaram nenhum descritor aberto. A resposta a uma versão desconhecida do ApiVersions agora está em `testdata/`: erro 35, com as versões de 0 a 5.
+
+**O caso estranho, conectado a ele mesmo.** Dá para provocar: um cliente que tenta uma porta da faixa do Linux, sem ninguém lá, consegue isso depois de centenas ou milhares de tentativas. Só aconteceu em portas pares, porque o `connect` usa essas primeiro.
+
+**Quebrado de propósito**, 51 erros, cada um sozinho em uma cópia, julgados pelo `bazel build`, todos recusados, e uma cópia sem quebra passou. Onde a recusa vinha só de um nome que tinha mudado, o erro foi plantado de novo com outra forma. Um deles continua assim: uma espera que ignora que o socket está pronto. Os 51 são:
+
+- **Conectar:** um `connect` que espera; sem `SOCK_CLOEXEC`; `EINTR` que encerra, ou que chama `connect` de novo; um sucesso imediato tratado como erro; uma recusa que segue para a espera; sem limite de tempo; esperar por bytes e não pela conexão; um erro sozinho esperando de novo; tentar para sempre.
+- **Depois da espera:** `SO_ERROR` não pedido, pedido duas vezes ou ignorado; o nome não pedido, nunca igual, igual para qualquer endereço, ou comparado com outra porta.
+- **Fechar:** nenhum `close` depois de um `connect` que falhou, de um pedido que falhou ou de uma resposta recusada; dois deles; um depois de uma resposta boa; fechar para sempre; um `close` que não faz nada; sem `SO_LINGER`, ou com ele desligado.
+- **Erros:** um pedido contado como `connect`, e o contrário; outra API; o número da resposta não conferido; o mesmo número em todos os pedidos.
+- **Perguntas:** ApiVersions não perguntado; Fetch não conferido; uma versão acima da maior aceita; uma faixa que ninguém disse; dois brokers aceitos; outro líder; o líder antes do código; um código abaixo de 0 aceito; outra partição; o offset -1; o começo perguntado duas vezes; 100 segundos em cada passo; a porta 0.
+- **O segundo decoder:** a menor e a maior trocadas; um byte sobrando no fim; uma API deixada de fora; uma lista vazia como erro.
+
+**Quebrando também os testes.** Três erros foram plantados na especificação e no código ao mesmo tempo, para que só o teste pudesse vê-los: sem `RST`, `EINTR` que encerra o `connect`, e 5 segundos no lugar de 10. Ele pegou os três.
+
+**A revisão.** O `/ponytail-review` rodou antes do pull request, e não achou nenhuma regra errada. Achou 19 definições sem comentário próprio e umas 30 importações sem uso, os mesmos erros de antes, agora corrigidos. Achou também que um erro da lista, tentar para sempre, tinha sido recusado por um engano na hora de plantá-lo. Ele foi plantado de novo, e recusado pelo motivo certo.
+
+**O que travou.**
+
+- O caso do socket conectado a ele mesmo falhou uma vez: o servidor não conseguiu pegar a porta. O cliente estava certo. Um cliente de outro caso tinha essa porta por acaso, e a deixou ocupada por um minuto, como é normal. Agora o caso roda primeiro, em uma porta livre.
+- O teste dizia que o cliente fechava duas vezes. Ele estava contando o socket que o programa de teste abre no fim, para ver se o descritor é o mesmo.
+- Uma captura nova em `testdata/` quebrou um teste da ferramenta de captura, que sabia quantas eram. A suíte inteira, rodada antes de publicar, mostrou isso.
