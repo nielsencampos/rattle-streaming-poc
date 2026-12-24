@@ -175,3 +175,5 @@ Os outros dois, memória reservada pelo tamanho anunciado e um envio que bloquei
 **O que travou.** A primeira versão do teste ficou parada: um servidor que nunca lê não vê o cliente sair. Ela foi interrompida depois de 3 min 33 s. Agora os 34 casos levam menos de 3 segundos, quatro por vez. E a primeira medida de memória media o Python, e não o cliente, porque um processo começa com o pico daquele que o criou.
 
 Na última rodada das verificações, um caso falhou: um servidor que nunca lê acabou depois de 1,1 s. Com a máquina ocupada, falhou 10 vezes em 10, e com ela livre, nenhuma em 8. O cliente estava certo: da primeira chamada até o fim, levou 1,0 s em todas. O teste contava também o tempo que o programa leva para montar um pedido de 20 MiB, antes de o limite começar. Agora conta a partir da primeira chamada.
+
+O CI recusou o primeiro envio: o `check_client.py` não tinha teste próprio, e a cobertura caiu para 84%. Os testes em Python não tinham rodado nesta máquina antes do envio. Agora um cliente pequeno em Python toma o lugar do provado. O certo passa nos 34 casos, e nove errados são recusados, cada um pelo seu motivo.

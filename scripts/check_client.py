@@ -24,6 +24,7 @@ from typing import IO
 
 CALLS = "poll,sendto,recvfrom"
 MIB = 1024 * 1024
+HUNG_AFTER_S = 10.0
 
 
 @dataclass
@@ -267,9 +268,9 @@ def started(
 
 
 def ending(process: subprocess.Popen[bytes]) -> int:
-    """Waits for the end and gives the exit code. After 10 s, it kills the program."""
+    """Waits for the end and gives the exit code. A program that hangs is killed."""
     try:
-        return process.wait(timeout=10)
+        return process.wait(timeout=HUNG_AFTER_S)
     except subprocess.TimeoutExpired:
         process.kill()
         return process.wait()

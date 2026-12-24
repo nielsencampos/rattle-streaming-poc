@@ -175,3 +175,5 @@ The other two, memory taken by the declared size and a `sendto` that blocks, wer
 **What got stuck.** The first version of the test hung: a server that never reads does not see the client leave. It was stopped after 3 min 33 s. All 34 cases now take under 3 seconds, four at a time. And the first check of the memory measured Python, and not the client, since a process starts with the peak of the one that made it.
 
 In the last run of the checks, one case failed: a server that never reads ended at more than 1.1 s. It failed 10 times in 10 with the machine busy, and 0 times in 8 with nothing else running. The client was right: from its first call to its end it took 1.0 s each time. The test also counted the time that the program takes to make a request of 20 MiB, before the limit starts. Now it counts from the first call.
+
+The CI refused the first push: `check_client.py` had no test of its own, and the coverage fell to 84%. The suite had not run on this machine before the push. Now a small client in Python takes the place of the proved one. The right one passes the 34 cases, and nine wrong ones are refused, each for its reason.
