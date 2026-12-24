@@ -308,9 +308,10 @@ fn try_again<H: Handler>(
 ///   answer.
 /// - Every call to `save` has the records that `Handler` says. That is proved, and so are the two
 ///   offsets.
-/// - Not proved, only tested: that it ends; that each closed connection has one event; how long it
-///   really waits; that only a good answer to Fetch starts the waits over; and when a signal is
-///   seen. That Kafka sends all that it has is an assumption.
+/// - Not proved, only tested: that it ends, and the reason that it gives, but for `Refused`; that
+///   each closed connection has one event; how long it really waits; that only a good answer to
+///   Fetch starts the waits over; the number and the growth of the waits after `TryAgain`; and when
+///   a signal is seen. That Kafka sends all that it has is an assumption.
 /// - System calls: those of `open`, `offset_at`, `locate` and the other requests, the clock and
 ///   `poll`, and any that `handler` makes.
 #[partial]

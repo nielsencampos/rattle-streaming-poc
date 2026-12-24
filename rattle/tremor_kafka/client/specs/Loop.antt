@@ -5,16 +5,15 @@ from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌
 from Rattle.client.specs.Answer use Seen, answer, failed, quota, records
 from Rattle.client.specs.Choice use HandedView, Rising, chosen, handed_seen
 from Rattle.client.specs.Connection use QueriedIn, QueryingIn, Waits
-from Rattle.client.specs.Line use Moment, clock, deadline_after, ends, move, next, reason
+from Rattle.client.specs.Line use
+    Did, Moment, TimeRead, clock, deadline_after, ends, move, next, reason
 from Rattle.client.specs.Questions use OffsetAsked, client, earliest
 from Rattle.client.specs.Rules use after_code, count, longer, quota_wait, refused
 from Rattle.client.types use
-    fetching-Found as Code, pace-Course as CodeCourse,
-    connection-Connection as Connection, connection-Fault as Fault, line-Broken as Broken,
-    line-Line as Line, rules-After as After, rules-Refused as Refused, run-Cause as Cause,
-    run-Event as Event,
-    run-Pace as Pace, run-Settings as Settings, run-Start as Start, run-Step as Step,
-    run-Verdict as Verdict
+    connection-Connection as Connection, connection-Fault as Fault, fetching-Found as Code,
+    line-Broken as Broken, line-Line as Line, pace-Course as CodeCourse, rules-After as After,
+    rules-Refused as Refused, run-Cause as Cause, run-Event as Event, run-Pace as Pace,
+    run-Settings as Settings, run-Start as Start, run-Step as Step, run-Verdict as Verdict
 from Rattle.codec.specs.ApiVersions use framed
 use Rattle.codec.specs.Fetch as fetch
 from Rattle.std.specs.System.Io use Exchange
@@ -282,11 +281,14 @@ after_fault now pace fault = elim (course fault) [
   | leave ↦ Step.Over (Cause.Signal (Some fault))
   ]
 
--- The step that the client takes: the one of the rule, at some moment, or the end if the clock
--- failed.
+-- The step that the client takes: the one of the rule, or the end if the clock failed. Where the
+-- time matters, for the 60 seconds, it is what the clock gave, read once.
 abbrev pub Steps : Pace → Fault → Step → Type 0
 Steps pace fault step =
-    ((now : ℕ) × (step ≡ after_fault now pace fault))
+    ((now : ℕ)
+      × (course fault ≡ for_a_minute
+        → Did (λ before after. TimeRead (λ at. at) before after (Ok now)))
+      × (step ≡ after_fault now pace fault))
     ⊎ ((why : Broken) × (step ≡ Step.Over (Cause.Wait why)))
 
 -- The wait after the function asks to try again: 1 second, then twice as long, up to 30. It starts

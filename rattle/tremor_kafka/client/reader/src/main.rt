@@ -40,15 +40,13 @@ struct Keeper {
 
 /// Writes one line to standard error.
 #[unconfined]
-fn say(line: &str)
-{
+fn say(line: &str) {
     let _ = io::write(2, format!("{line}\n").as_bytes());
 }
 
 /// Waits, whatever signal comes: the program takes them only through its `Signals`.
 #[unconfined]
-fn rest(ms: u32)
-{
+fn rest(ms: u32) {
     if ms > 0 {
         let seconds = (ms / 1000).to_le_bytes();
         let nanoseconds = (ms % 1000 * 1_000_000).to_le_bytes();
@@ -87,7 +85,8 @@ impl Keeper {
                 break;
             }
             done = done.wrapping_add(1);
-            self.lines.extend_from_slice(format!("{} ", record.offset).as_bytes());
+            self.lines
+                .extend_from_slice(format!("{} ", record.offset).as_bytes());
             if let Some(value) = &record.value {
                 self.lines.extend_from_slice(value.as_slice());
             }
@@ -198,8 +197,7 @@ fn kept(text: &[u8]) -> (i64, Vec<u8>) {
 
 /// Reads until something stops it.
 #[unconfined]
-fn read(signals: u32)
-{
+fn read(signals: u32) {
     let path = argument(2);
     let (start, lines) = match fs::read(path.as_str()).ok() {
         Some(text) => {
@@ -245,8 +243,7 @@ fn read(signals: u32)
 /// Takes a port, the file, where to start if there is no file, the partition, the longest wait of a
 /// Fetch, the plan and how slow it is. Events, calls and the end go to standard error.
 #[unconfined]
-fn main() -> u8
-{
+fn main() -> u8 {
     let signals = match Signals::new(&[Signal::Interrupt, Signal::Terminate]) {
         Ok(signals) => signals,
         Err(_error) => return 101,
