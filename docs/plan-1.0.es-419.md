@@ -88,6 +88,7 @@ Toda sesión de ejecución lee este archivo antes de empezar.
 ### Reglas del cliente de Kafka
 
 - **Ningún bucle para quien la usa.** La biblioteca se encarga de él. Quien la usa entrega una función, que recibe los `records` y responde si los guardó. El cliente solo avanza después de un sí. Cómo queda esto en Rattle es un ADR de la Fase 3.
+- **Puntos de control por tiempo o tamaño.** Quien la usa elige cuánto esperar y cuántos bytes juntar, por ejemplo 5 segundos o 256 bytes, y lo que llegue primero activa el guardado. El propio Kafka hace esto, con `max_wait_ms` y `min_bytes` de Fetch. Los `records` y el próximo offset se guardan juntos, nunca el offset solo por el reloj. La Fase 3 elige los valores reales.
 - **Solo lo que se pidió.** Kafka manda lotes enteros, así que el cliente omite los `records` anteriores al offset que pidió y oculta los lotes de control. El próximo offset sale del lote, y no de su último `record` ([ADR 16](adr/0016-the-codec-reads-all-the-client-chooses.es-419.md)).
 - **Detenerse y avisar, nunca omitir en silencio.** El cliente se detiene con un error si el offset guardado apunta a una parte del log que Kafka ya descartó, si un lote está dañado o si solo llega un lote cortado. No salta a otro offset por su cuenta ni repite el mismo pedido para siempre.
 - **La red es otra historia.** Cuando la conexión se cae o el broker no responde, se reconecta, esperando más cada vez, y sigue desde el mismo offset.
