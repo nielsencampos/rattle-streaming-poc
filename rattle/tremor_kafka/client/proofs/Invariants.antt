@@ -2,22 +2,24 @@
 
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
 from Rattle.client.crate.given use connection-wait_for_it-given,
+    reading-before-given, reading-hand_over-given, reading-read_on-given, reading-run-given,
     choice-choose-given, choice-take_batch-given, line-receive-given, line-send-given,
     questions-partition_of-given, questions-taken-given
 from Rattle.client.specs.Choice use
     batch_fault, handed_seen, next_of, record_fault, wanted, wanted_of
 from Rattle.client.specs.Connection use Waits
 from Rattle.client.specs.Line use Moment, Turns, getting, look, next, sending
+from Rattle.client.specs.Loop use Gave, Holds, from_on
 from Rattle.client.specs.Questions use partition_of, taken
 from Rattle.codec.specs.ApiVersions use range
 from Rattle.codec.specs.Metadata use partition_seen
 from Rattle.codec.specs.Records use batch_seen, record_seen
-from native.List use length
+from native.List use drop, length
 from std.List use List, map, ◌++◌
-from RattleGenerated.Prelude use ◌≡◌
-from RattleIntegers.Integer use pos
+from RattleGenerated.Prelude use Some, ◌≡◌
+from RattleIntegers.Integer use pos, ◌≤ℤ◌
 
 -- The loop over the records of a batch: the fault of those that are left, from here, is the fault
 -- of all of them; and those handed over so far, then the wanted ones that are left, are what was
@@ -90,4 +92,44 @@ line-receive = record {
     × Turns now.line now.deadline (getting now.count) now.io.old now.io.now at now.done
     × (next now.line 1 now.deadline at ≡ look)
     × (length now.done ≤ now.count);
+}
+
+-- What was passed over is before the start.
+abbrev pub reading-before {𝓁} : reading-before-given {𝓁, _}
+reading-before = record {
+  count = λ now.
+    (now.count ≤ length now.records.now)
+    × (from_on now.start (map handed_seen (drop now.count now.records.now))
+      ≡ from_on now.start (map handed_seen now.records.now));
+  count-measure = λ now. length now.records - now.count;
+}
+
+-- What is left starts at the offset that follows what is saved.
+abbrev pub reading-hand_over {𝓁} : (g : _) → reading-hand_over-given {𝓁, _} g
+reading-hand_over g = record {
+  left = λ now.
+    Holds now.settings.now (g.H-Handler.position now.handler.old) now.at.old.saved
+        now.at.old.asked
+    × (now.at.old.asked ≡ Some now.start)
+    × (now.from ≤ℤ now.start)
+    × (now.start ≤ℤ now.next)
+    × (now.at.old.pace ≡ now.args.at.old.pace);
+}
+
+-- Every request starts at the offset that follows what is saved.
+abbrev pub reading-read_on {𝓁} : (g : _) → reading-read_on-given {𝓁, _} g
+reading-read_on g = record {
+  fetches = λ now.
+    Holds now.settings.now (g.H-Handler.position now.handler.old) now.at.old.saved
+        now.at.old.asked
+    × (now.at.old.asked ≡ Some now.from)
+    × (now.at.old.pace.wait_ms ≤ 5000);
+}
+
+-- Every connection too: what is saved and what is asked are the same after a failure.
+abbrev pub reading-run {𝓁} : (g : _) → reading-run-given {𝓁, _} g
+reading-run g = record {
+  tries = λ now.
+    Holds now.settings.now (g.H-Handler.position now.handler.old) now.at.saved now.at.asked
+    × (now.at.pace.wait_ms ≤ 5000);
 }

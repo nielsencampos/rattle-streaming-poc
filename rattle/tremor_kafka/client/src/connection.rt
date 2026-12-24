@@ -128,7 +128,7 @@ fn start(line: Line, port: u16) -> Result<(), Fault>
 /// Waits until `connect` ended, well or not.
 #[partial]
 #[never_panics]
-fn wait_for_it(line: Line, deadline: u64) -> Result<(), Broken>
+pub(crate) fn wait_for_it(line: Line, deadline: u64) -> Result<(), Broken>
     always io { Own (λ now. (at : _) × rules.Waits line deadline io.old now at) io.log }
     ensures io { rules.Waited line deadline io.old io.new result }
 {

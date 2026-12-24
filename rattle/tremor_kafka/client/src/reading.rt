@@ -1,0 +1,360 @@
+//! The loop: connects, reads, hands over, and tries again (ADRs 17 to 26).
+
+use crate::choice::{Chosen, Handed};
+use crate::connection::{Connection, Fault, close};
+use crate::fetching::{Found, fetch_at};
+use crate::opening::{EARLIEST, locate, offset_at, open};
+use crate::pace::{FRESH, function_wait, next_step, pause};
+use crate::rules::{Refused, refused};
+use crate::run::{Cause, End, Ended, Event, Handler, Pace, Settings, Start, Step, Verdict};
+
+ghost { use Rattle.client.specs.Loop as loops };
+ghost { from Rattle.client.specs.Choice use Rising, handed_seen };
+ghost { from native.List use drop };
+ghost { from std.List use map };
+
+/// Where the client is: what is saved, the next offset to ask for, and the waits.
+#[derive(Drop)]
+pub(crate) struct Reading {
+    /// Everything before this offset is saved. None if nothing is saved yet.
+    saved: Option<i64>,
+    /// The next offset to ask for. None if the start of the log is not known yet.
+    asked: Option<i64>,
+    /// The waits since the last good answer.
+    pace: Pace,
+}
+
+/// Why there is no connection any more.
+enum Left<R> {
+    /// It failed. The rule says if there is a new try.
+    Failed { fault: Fault },
+    /// The client stops.
+    Over { end: End<R> },
+}
+
+/// What is wrong with the settings, before any connection.
+fn check_settings(settings: &Settings) -> Option<Refused>
+    ensures { result ≡ loops.settings_refused settings.now }
+{
+    if settings.partition < 0 {
+        return Some(Refused::Partition {
+            partition: settings.partition,
+        });
+    }
+    if settings.topic.len() >= 0x8000 {
+        return Some(Refused::Topic {
+            length: settings.topic.len(),
+        });
+    }
+    if let Start::At { offset } = settings.start {
+        if offset < 0 {
+            return Some(Refused::Offset { offset });
+        }
+    }
+    refused(
+        settings.port,
+        settings.max_wait_ms,
+        settings.min_bytes,
+        settings.partition_max_bytes,
+        settings.max_bytes,
+        settings.limit,
+    )
+}
+
+/// What is saved before the first request.
+fn saved_before(start: Start) -> Option<i64>
+    ensures { result ≡ loops.saved_before start }
+{
+    match start {
+        Start::Earliest => None,
+        Start::At { offset } => Some(offset),
+    }
+}
+
+/// How many of the first records are before `start`, which are the ones already saved.
+fn before(records: &[Handed], start: i64) -> usize
+    requires { (low high : ℤ) × Rising low high (map handed_seen records.now) }
+    ensures short { result ≤ length records.now }
+    ensures {
+        map handed_seen (drop result records.now)
+            ≡ loops.from_on start (map handed_seen records.now)
+    }
+{
+    let mut count = 0;
+    'count: while count < records.len() {
+        if records[count].offset >= start {
+            return count;
+        }
+        count += 1;
+    }
+    count
+}
+
+/// Hands over what one response had, until all of it is saved. Gives why the client stops, or
+/// nothing if it goes on.
+#[partial]
+#[never_panics]
+fn hand_over<H: Handler>(
+    handler: &mut H,
+    settings: &Settings,
+    signals: u32,
+    from: i64,
+    chosen: Chosen,
+    at: &mut Reading,
+) -> Option<End<H::Reason>>
+    requires asked { at.old.asked ≡ Some from }
+    requires { loops.Holds settings.now (H-Handler.position handler.old) at.old.saved at.old.asked }
+    requires gave {
+        loops.Gave settings.now from (map handed_seen chosen.records, chosen.next)
+    }
+    always io { ⊤ }
+    ensures { loops.Holds settings.now (H-Handler.position handler.new) at.new.saved at.new.asked }
+    ensures known { result ≡ None → at.new.asked ≡ Some chosen.next }
+    ensures pace { at.new.pace ≡ at.old.pace }
+{
+    let Chosen { records, next } = chosen;
+    let mut start = from;
+    let mut wait_ms = 500;
+    let mut number: u64 = 0;
+    'left: loop {
+        let first = before(&records, start);
+        if first == records.len() {
+            at.asked = Some(next);
+            return None;
+        }
+        match handler.save(settings, &records[first..], start, next) {
+            Verdict::Saved => {
+                at.saved = Some(next);
+                at.asked = Some(next);
+                return None;
+            }
+            Verdict::Stop { saved_to, reason } => {
+                at.saved = Some(saved_to);
+                at.asked = Some(saved_to);
+                return Some(End::Told { reason });
+            }
+            Verdict::TryAgain { saved_to } => {
+                let progress = saved_to > start;
+                wait_ms = function_wait(progress, wait_ms);
+                number = if progress {
+                    1
+                } else {
+                    number.saturating_add(1)
+                };
+                start = saved_to;
+                at.saved = Some(saved_to);
+                at.asked = Some(saved_to);
+                handler.report(Event::AskedAgain {
+                    saved_to,
+                    number,
+                    wait_ms,
+                });
+                if let Some(cause) = pause(signals, wait_ms) {
+                    return Some(End::Own { cause });
+                }
+            }
+        }
+    }
+}
+
+/// Reads on one connection until it fails or the client has to stop. It is closed after this.
+#[partial]
+#[never_panics]
+fn read_on<H: Handler>(
+    handler: &mut H,
+    settings: &Settings,
+    signals: u32,
+    from: i64,
+    connection: Connection,
+    at: &mut Reading,
+) -> Left<H::Reason>
+    requires topic { length settings.now.topic < 2 ^ 15 }
+    requires asked { at.old.asked ≡ Some from }
+    requires { loops.Holds settings.now (H-Handler.position handler.old) at.old.saved at.old.asked }
+    requires pace { at.old.pace.wait_ms ≤ 5000 }
+    always io { ⊤ }
+    ensures { loops.Holds settings.now (H-Handler.position handler.new) at.new.saved at.new.asked }
+    ensures pace { at.new.pace.wait_ms ≤ 5000 }
+{
+    let mut connection = connection;
+    let mut from = from;
+    'fetches: loop {
+        let chosen = match fetch_at(connection, settings, from) {
+            Err(fault) => return Left::Failed { fault },
+            Ok((Found::OutOfRange, kept)) => {
+                let numbers = locate(
+                    kept,
+                    &settings.topic,
+                    settings.partition,
+                    from,
+                    settings.limit,
+                );
+                return Left::Over {
+                    end: End::Own {
+                        cause: Cause::OutOfRange { numbers },
+                    },
+                };
+            }
+            Ok((Found::Gave { chosen }, kept)) => {
+                connection = kept;
+                chosen
+            }
+        };
+        at.pace = FRESH;
+        let next = chosen.next;
+        if let Some(end) = hand_over(handler, settings, signals, from, chosen, at) {
+            close(connection);
+            return Left::Over { end };
+        }
+        from = next;
+    }
+}
+
+/// One connection, from the first call to the last: opens it, asks where the log starts if nothing
+/// is known yet, and reads.
+#[partial]
+#[never_panics]
+fn serve<H: Handler>(
+    handler: &mut H,
+    settings: &Settings,
+    signals: u32,
+    at: &mut Reading,
+) -> Left<H::Reason>
+    requires settings { loops.settings_refused settings.now ≡ None }
+    requires { loops.Holds settings.now (H-Handler.position handler.old) at.old.saved at.old.asked }
+    requires pace { at.old.pace.wait_ms ≤ 5000 }
+    always io { ⊤ }
+    ensures { loops.Holds settings.now (H-Handler.position handler.new) at.new.saved at.new.asked }
+    ensures pace { at.new.pace.wait_ms ≤ 5000 }
+{
+    let opened = open(
+        settings.port,
+        signals,
+        &settings.topic,
+        settings.partition,
+        settings.limit,
+    );
+    let (announced, connection) = match opened {
+        Ok(opened) => opened,
+        Err(fault) => return Left::Failed { fault },
+    };
+    handler.report(Event::Connected { announced });
+    if let Some(from) = at.asked {
+        return read_on(handler, settings, signals, from, connection, at);
+    }
+    let start = offset_at(
+        connection,
+        &settings.topic,
+        settings.partition,
+        EARLIEST,
+        settings.limit,
+    );
+    match start {
+        Err(fault) => Left::Failed { fault },
+        Ok((from, connection)) => {
+            at.asked = Some(from);
+            read_on(handler, settings, signals, from, connection, at)
+        }
+    }
+}
+
+/// After a fault, with no connection: reports the new try and waits for it, or says why the client
+/// stops. This is the only way to a new connection.
+#[partial]
+#[never_panics]
+fn try_again<H: Handler>(
+    handler: &mut H,
+    signals: u32,
+    fault: Fault,
+    pace: &mut Pace,
+) -> Option<Cause>
+    requires { pace.old.wait_ms ≤ 5000 }
+    always io { ⊤ }
+    ensures { H-Handler.position handler.new ≡ H-Handler.position handler.old }
+    ensures pace { pace.new.wait_ms ≤ 5000 }
+{
+    match next_step(*pace, fault) {
+        Step::Over { cause } => Some(cause),
+        Step::Retry {
+            wait_ms,
+            pace: after,
+        } => {
+            *pace = after;
+            handler.report(Event::Retry {
+                fault,
+                number: after.number,
+                wait_ms,
+            });
+            pause(signals, wait_ms)
+        }
+    }
+}
+
+/// Reads one partition of the broker on 127.0.0.1, and hands its records over until something stops
+/// it.
+///
+/// - Takes: `handler`, what the program does with the records and the events. What it says is
+///   saved must be where `settings` starts: that offset, or nothing for `Earliest`. `settings`. And
+///   `signals`, the descriptor of the program's `Signals`, which stop the client.
+/// - Gives: `saved`, the offset up to which the handler saved everything, for the next run to start
+///   from; `asked`, the offset of the last request or of the next one, which is where any error is,
+///   with nothing for the program between the two; and why it ended.
+/// - Errors: `Refused` if the settings are wrong, before any connection and with no event. An error
+///   that passes is not an end: the client reports it, waits and connects again, from the same
+///   offset. `Missing` after 60 seconds of a topic or partition that does not exist, `OutOfRange`
+///   if the offset is out of the log, and `Fault` for any other error that does not pass.
+/// - A signal ends any wait at once, also the one after `TryAgain`, with no other call to `save`.
+///   Records that already came are still handed over, once, and while `save` runs it waits for the
+///   answer.
+/// - Every call to `save` has the records that `Handler` says. That is proved, and so are the two
+///   offsets.
+/// - Not proved, only tested: that it ends; that each closed connection has one event; how long it
+///   really waits; that only a good answer to Fetch starts the waits over; and when a signal is
+///   seen. That Kafka sends all that it has is an assumption.
+/// - System calls: those of `open`, `offset_at`, `locate` and the other requests, the clock and
+///   `poll`, and any that `handler` makes.
+#[partial]
+#[never_panics]
+pub fn run<H: Handler>(handler: &mut H, settings: &Settings, signals: u32) -> Ended<H::Reason>
+    requires { H-Handler.position handler.old ≡ loops.saved_before settings.now.start }
+    always io { ⊤ }
+    ensures { loops.EndsAt settings.now (H-Handler.position handler.new) result.saved result.asked }
+    ensures refused {
+        (why : types.rules-Refused) → loops.settings_refused settings.now ≡ Some why
+        → result.end ≡ types.run-End.Refused why
+    }
+{
+    let first = saved_before(settings.start);
+    if let Some(why) = check_settings(settings) {
+        return Ended {
+            saved: first,
+            asked: first,
+            end: End::Refused { why },
+        };
+    }
+    let mut at = Reading {
+        saved: first,
+        asked: first,
+        pace: FRESH,
+    };
+    let end = 'tries: loop {
+        match serve(handler, settings, signals, &mut at) {
+            Left::Over { end } => break end,
+            Left::Failed { fault } => {
+                if let Some(cause) = try_again(handler, signals, fault, &mut at.pace) {
+                    break End::Own { cause };
+                }
+            }
+        }
+    };
+    let cause = match &end {
+        End::Own { cause } => Some(*cause),
+        _ => None,
+    };
+    handler.report(Event::Stopping { cause });
+    Ended {
+        saved: at.saved,
+        asked: at.asked,
+        end,
+    }
+}

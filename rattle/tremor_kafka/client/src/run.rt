@@ -131,6 +131,15 @@ pub struct Pace {
     pub missing_since: Option<u64>,
 }
 
+/// What comes after a fault.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Step {
+    /// Wait, and try again. `pace` has the waits after that.
+    Retry { wait_ms: u64, pace: Pace },
+    /// Stop.
+    Over { cause: Cause },
+}
+
 /// What a program does with the records and with the events.
 pub trait Handler {
     /// Why the function may stop the client.

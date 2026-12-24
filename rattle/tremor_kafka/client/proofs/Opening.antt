@@ -6,7 +6,8 @@ mod Opening {𝓁} ⦃this_target : ThisTarget⦄ where
 
 use Rattle.client.crate.needs {𝓁} as needs
 from Prim.Native.Nat use ℕ
-from Rattle.client.specs.Connection use Kept, Queried, Querying, Talked, Talking, closes, moved_on
+from Rattle.client.specs.Connection use
+    Kept, QueriedIn, QueryingIn, Talked, Talking, closes, moved_on
 from Rattle.client.specs.Questions use
     announced, asks_offset, asks_place, asks_versions, opened, read_offset, read_place,
     read_versions
@@ -22,47 +23,50 @@ from std.Logic use inl, inr
 from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
 -- During the request.
-while_asked : {A : Type 0} (it : Connection) (api : ℤ) {sent asked : List ℕ} (limit : ℕ)
-    (read : List ℕ → Result A Fault) {before now : List Exchange} → sent ≡ asked
-    → Talking it api sent 10000 limit before now → Querying it api asked limit read before now
-while_asked it api {sent} {asked} limit read {before} {now} same talking =
-    inl (subst (λ bytes. Talking it api bytes 10000 limit before now) same talking)
+pub while_asked : {A : Type 0} {wait_ms : ℕ} (it : Connection) (api : ℤ)
+    {sent asked : List ℕ} (limit : ℕ) (read : List ℕ → Result A Fault) {before now : List Exchange}
+    → sent ≡ asked
+    → Talking it api sent wait_ms limit before now
+    → QueryingIn wait_ms it api asked limit read before now
+while_asked {wait_ms = wait_ms} it api {sent} {asked} limit read {before} {now} same talking =
+    inl (subst (λ bytes. Talking it api bytes wait_ms limit before now) same talking)
 
 -- A response that was refused, and the `close` after it.
-while_kept : {A : Type 0} (it : Connection) (api : ℤ) (sent asked : List ℕ) (limit : ℕ)
-    (read : List ℕ → Result A Fault) (before middle now : List Exchange) (response : List ℕ)
-    (next_one : Connection) (why : Fault) → sent ≡ asked
-    → Talked it api sent 10000 limit before middle (Ok (response, next_one))
+pub while_kept : {A : Type 0} {wait_ms : ℕ} (it : Connection) (api : ℤ) (sent asked : List ℕ)
+    (limit : ℕ) (read : List ℕ → Result A Fault) (before middle now : List Exchange)
+    (response : List ℕ) (next_one : Connection) (why : Fault) → sent ≡ asked
+    → Talked it api sent wait_ms limit before middle (Ok (response, next_one))
     → read response ≡ Err why → Appends (closes next_one.line.socket) middle now
-    → Queried it api asked limit read before now (Err why)
-while_kept it api sent asked limit read before middle now response next_one why same talked wrong
-    closed =
+    → QueriedIn wait_ms it api asked limit read before now (Err why)
+while_kept {wait_ms = wait_ms} it api sent asked limit read before middle now response next_one
+    why same talked wrong closed =
     inr (middle, response, next_one,
-      subst (λ bytes. Talked it api bytes 10000 limit before middle (Ok (response, next_one))) same
-        talked,
+      subst (λ bytes. Talked it api bytes wait_ms limit before middle (Ok (response, next_one)))
+        same talked,
       wrong,
       subst (λ one. Appends (closes one.line.socket) middle now) talked.3 closed)
 
 -- After the request: what came of keeping the connection is what came of the question.
-kept : {A : Type 0} (it : Connection) (api : ℤ) (sent asked : List ℕ) (limit : ℕ)
-    (read : List ℕ → Result A Fault) (before middle after : List Exchange) (response : List ℕ)
-    (next_one : Connection) (got : Result A Fault) (result : Result (A × Connection) Fault)
-    → sent ≡ asked → Talked it api sent 10000 limit before middle (Ok (response, next_one))
+pub kept : {A : Type 0} {wait_ms : ℕ} (it : Connection) (api : ℤ) (sent asked : List ℕ)
+    (limit : ℕ) (read : List ℕ → Result A Fault) (before middle after : List Exchange)
+    (response : List ℕ) (next_one : Connection) (got : Result A Fault)
+    (result : Result (A × Connection) Fault)
+    → sent ≡ asked → Talked it api sent wait_ms limit before middle (Ok (response, next_one))
     → read response ≡ got → Kept next_one got middle after result
-    → Queried it api asked limit read before after result
-kept it api sent asked limit read before middle after response next_one (Ok value) result same
-    talked good (nothing_more, is) =
-    subst (Queried it api asked limit read before after) (sym is)
+    → QueriedIn wait_ms it api asked limit read before after result
+kept {wait_ms = wait_ms} it api sent asked limit read before middle after response next_one
+    (Ok value) result same talked good (nothing_more, is) =
+    subst (QueriedIn wait_ms it api asked limit read before after) (sym is)
       (response,
-        subst (λ end. Talked it api asked 10000 limit before end (Ok (response, next_one)))
+        subst (λ end. Talked it api asked wait_ms limit before end (Ok (response, next_one)))
           nothing_more
           (subst
-            (λ bytes. Talked it api bytes 10000 limit before middle (Ok (response, next_one))) same
-            talked),
+            (λ bytes. Talked it api bytes wait_ms limit before middle (Ok (response, next_one)))
+            same talked),
         good)
-kept it api sent asked limit read before middle after response next_one (Err why) result same
-    talked wrong (closed, is) =
-    subst (Queried it api asked limit read before after) (sym is)
+kept {wait_ms = wait_ms} it api sent asked limit read before middle after response next_one
+    (Err why) result same talked wrong (closed, is) =
+    subst (QueriedIn wait_ms it api asked limit read before after) (sym is)
       (while_kept it api sent asked limit read before middle after response next_one why same talked
         wrong closed)
 

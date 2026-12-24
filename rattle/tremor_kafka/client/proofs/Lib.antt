@@ -5,10 +5,13 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 pub mod Answers
 pub mod Connecting
+pub mod Fetching
+pub mod Handing
 pub mod Look
 pub mod Only
 pub mod Opening
 pub mod Asking
+pub mod Pausing
 pub mod Reading
 pub mod Receiving
 pub mod Sending
@@ -44,6 +47,27 @@ pub from Rattle.client.crate.proofs.Connecting use
     connection-wait_for_it-returns-in_err-look,
     connection-wait_for_it-turns-init,
     connection-wait_for_it-turns-preserved
+pub from Rattle.client.crate.proofs.Fetching use
+    fetching-fetch_at-ask-response-always,
+    fetching-fetch_at-keep-always,
+    fetching-fetch_at-returns
+pub from Rattle.client.crate.proofs.Pausing use
+    pace-pause-returns,
+    pace-pause-returns-in-Err,
+    pace-pause-wait_for_it-always
+pub from Rattle.client.crate.proofs.Handing use
+    reading-before-count-preserved,
+    reading-before-returns-then-offset-start-clause-unnamed-2,
+    reading-hand_over-before-first-requires,
+    reading-hand_over-left-preserved,
+    reading-hand_over-returns-in-Saved,
+    reading-hand_over-returns-in-Some,
+    reading-hand_over-returns-in-Stop,
+    reading-hand_over-returns-then-first-len,
+    reading-hand_over-save-requires-clause-records,
+    reading-run-returns-in-Some,
+    reading-run-tries-init,
+    reading-serve-read_on-in-Ok-requires
 pub from Rattle.client.crate.proofs.Look use
     line-look-poll-found-always,
     line-look-poll-found-requires,

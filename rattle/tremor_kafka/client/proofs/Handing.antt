@@ -1,0 +1,474 @@
+-- What the loop knows of its offsets: they follow what is saved, and what is handed over is all
+-- that is left.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Handing {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.client.crate.needs {𝓁} as needs
+from Prim.Native.Nat use zero, suc, ℕ, ◌<◌, ◌≤◌
+from Rattle.client.specs.Answer use Seen, answer, failed, quota, records
+from Rattle.client.specs.Choice use HandedView, Rising, chosen, handed_seen
+from Rattle.client.specs.Lemmas.Laws use in_order, moves_on
+from Rattle.client.specs.Loop use
+    EndsAt, Follows, Found, Gave, Handing, Holds, InRange, Quiet, StartsAt, found_in, from_on, gave,
+    here, out_of_range, over, read_fetch, saved_before, saved_to, settings_refused
+from Rattle.client.specs.Questions use OffsetAsked, earliest, offset_among, offset_in
+from Rattle.client.types use choice-Handed as Handed, connection-Connection as Connection
+from Rattle.client.types use
+    answer-NotAsked as NotAsked, choice-Wrong as Wrong, connection-Fault as Fault,
+    run-Settings as Settings, run-Start as Start
+use Rattle.codec.specs.Fetch as fetch
+use Rattle.codec.specs.ListOffsets as offsets
+from Rattle.codec.specs.Records use BatchView
+from Rattle.codec.types use compact-Error as Error
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from Rattle.core.specs.Traits.Cmp use list_eq
+from Rattle.std.specs.System.Io use Exchange
+from RattleGenerated.Prelude use eqb, Err, None, Ok, Option, Result, Some, false, inl, inr, true
+from RattleIntegers.Integer use eqb_ℤ, ltb_ℤ, pos, ℤ, ◌+ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
+from native.List use drop, drop-length, length, length-drop, length-map
+from std.Bool use Bool, cond
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- What a response gives
+
+-- The records are in order and in range, and the offset never goes back.
+well_chosen : (from : ℤ) (set : List BatchView × ℕ) (all : List HandedView) (next : ℤ)
+    → chosen from set ≡ Ok (all, next) → Rising from next all × (from ≤ℤ next)
+well_chosen from ([], cut) all next is =
+    (in_order from ([], cut) all next is, grind (is))
+well_chosen from (batch ∷ rest, cut) all next is =
+    let more = moves_on from batch rest cut all next is in
+    (in_order from (batch ∷ rest, cut) all next is, omega more)
+
+-- Which choice was behind the records.
+chosen_was : (from : ℤ) (got : Result (List HandedView × ℤ) Wrong) (all : List HandedView)
+    (next : ℤ)
+    → elim got [ Err wrong ↦ Err (Fault.Records wrong) | Ok found ↦ Ok (gave found) ]
+        ≡ Ok (gave (all, next))
+    → got ≡ Ok (all, next)
+chosen_was _ (Ok _) _ _ is = cc is
+chosen_was _ (Err _) _ _ is = absurd (cc is)
+
+-- An error code gives no records.
+no_records : (b : Bool) (code : ℤ) (found : List HandedView × ℤ)
+    → cond b (Ok out_of_range) (Err (Fault.Code (pos 1) code)) ≡ Ok (gave found) → ⊥
+no_records true _ _ is = cc is
+no_records false _ _ is = cc is
+
+-- The part about the partition.
+from_seen : (from : ℤ) (seen : Seen) (all : List HandedView) (next : ℤ)
+    → found_in from seen ≡ Ok (gave (all, next)) → Rising from next all × (from ≤ℤ next)
+from_seen _ (quota _) _ _ is = absurd (cc is)
+from_seen _ (failed code) all next is = absurd (no_records _ code (all, next) is)
+from_seen from (records set) all next is =
+    well_chosen from set all next (chosen_was from (chosen from set) all next is)
+
+-- The part about the topic and the number of the request.
+from_answer : (from : ℤ) (got : Result Seen NotAsked) (all : List HandedView) (next : ℤ)
+    → elim got [ Err why ↦ Err (Fault.NotAsked (pos 1) why) | Ok seen ↦ found_in from seen ]
+        ≡ Ok (gave (all, next))
+    → Rising from next all × (from ≤ℤ next)
+from_answer _ (Err _) _ _ is = absurd (cc is)
+from_answer from (Ok seen) all next is = from_seen from seen all next is
+
+-- The whole response.
+from_response : (it : Settings) (id from : ℤ) (got : Result fetch.Response Error)
+    (all : List HandedView) (next : ℤ)
+    → elim got [
+          Err wrong ↦ Err (Fault.Decoder (pos 1) wrong)
+        | Ok seen ↦ elim (answer id it.topic it.partition seen) [
+            Err why ↦ Err (Fault.NotAsked (pos 1) why)
+          | Ok seen ↦ found_in from seen
+          ]
+        ] ≡ Ok (gave (all, next))
+    → Rising from next all × (from ≤ℤ next)
+from_response _ _ _ (Err _) _ _ is = absurd (cc is)
+from_response it id from (Ok seen) all next is =
+    from_answer from (answer id it.topic it.partition seen) all next is
+
+-- So what Kafka gave is in order and in range.
+pub gave_well : (it : Settings) (from next : ℤ) (all : List HandedView)
+    → Gave it from (all, next) → Rising from next all × (from ≤ℤ next)
+gave_well it from next all (connection, _, _, _, (response, _, is)) =
+    from_response it connection.next_id from (fetch.response response) all next is
+
+-- ---- What is left of it
+
+-- With a higher start, a list whose first record is there is still in order.
+raised : (low start high : ℤ) (first : HandedView) (rest : List HandedView) → start ≤ℤ first.0
+    → Rising low high (first ∷ rest) → Rising start high (first ∷ rest)
+raised _ _ _ _ _ above (_, below, more) = (above, below, more)
+
+-- One more is still at `start` or after.
+after_it : (start offset : ℤ) → start ≤ℤ offset → start ≤ℤ offset +ℤ pos 1
+after_it _ _ above = grind (above)
+
+-- The same, over two steps.
+later : (start low offset : ℤ) → start ≤ℤ low → low ≤ℤ offset → start ≤ℤ offset +ℤ pos 1
+later _ _ _ one two = grind (one, two)
+
+-- Nothing is left out of a list that starts at `start` or after.
+all_left : (low start high : ℤ) (all : List HandedView) → start ≤ℤ low → Rising low high all
+    → from_on start all ≡ all
+all_left _ _ _ [] _ _ = refl
+all_left low start high (first ∷ rest) above (at_least, _, more) =
+    let kept : ltb_ℤ first.0 start ≡ false = grind only (above, at_least) in
+    let after = later start low first.0 above at_least in
+    rw (kept, all_left (first.0 +ℤ pos 1) start high rest after more) refl
+
+-- What is left, by whether the first record is before the start.
+left_step : (low start high : ℤ) (first : HandedView) (rest : List HandedView) (b : Bool)
+    → ltb_ℤ first.0 start ≡ b → Rising low high (first ∷ rest)
+    → Rising start high (from_on start rest)
+    → Rising start high (cond b [] [ first ] ++ from_on start rest)
+left_step _ _ _ _ _ true _ _ more = more
+left_step low start high first rest false is (at_least, below, more) _ =
+    let above : start ≤ℤ first.0 = grind only (is) in
+    let after = after_it start first.0 above in
+    subst (λ left. Rising start high (first ∷ left))
+      (sym (all_left (first.0 +ℤ pos 1) start high rest after more)) (above, below, more)
+
+-- What is left is in order, and starts at `start` or after.
+left_rises : (low start high : ℤ) (all : List HandedView) → Rising low high all
+    → Rising start high (from_on start all)
+left_rises _ _ _ [] _ = tt
+left_rises low start high (first ∷ rest) (at_least, below, more) =
+    left_step low start high first rest _ refl (at_least, below, more)
+      (left_rises (first.0 +ℤ pos 1) start high rest more)
+
+-- ---- The offsets
+
+-- Over a response with nothing left from `middle` on, the next offset still follows.
+passes : (it : Settings) (position : Option ℤ) (middle from high : ℤ) (all : List HandedView)
+    → Follows it position middle → Gave it from (all, high) → from ≤ℤ middle
+    → from_on middle all ≡ [] → Follows it position high
+passes _ (Some _) middle from high all before came behind empty =
+    over middle from high all before came behind empty
+passes _ None middle from high all (start, starts, before) came behind empty =
+    (start, starts, over middle from high all before came behind empty)
+
+-- What is saved follows itself.
+at_saved : (it : Settings) (position : Option ℤ) (offset : ℤ) → position ≡ Some offset
+    → pos 0 ≤ℤ offset → Holds it position (Some offset) (Some offset)
+at_saved it position offset is fine =
+    ((is, subst (λ p. Follows it p offset) (sym is) here), λ _ same. grind (fine, same))
+
+-- The offset asked for follows what is saved.
+follows_asked : (it : Settings) (position saved asked : Option ℤ) (start : ℤ)
+    → Holds it position saved asked → asked ≡ Some start → Follows it position start
+follows_asked it position saved asked start holds is = (rw is at holds).0.1
+
+-- With nothing left, the next offset takes the place of the one asked for.
+asks_next : (it : Settings) (position saved asked : Option ℤ) (start from next : ℤ)
+    (all : List HandedView)
+    → Holds it position saved asked → asked ≡ Some start → Gave it from (all, next)
+    → from ≤ℤ start → start ≤ℤ next → from_on start all ≡ []
+    → Holds it position saved (Some next)
+asks_next it position saved asked start from next all holds is came behind within empty =
+    let fine : pos 0 ≤ℤ start = holds.1 start is in
+    ((holds.0.0,
+      passes it position start from next all (follows_asked it position saved asked start holds is)
+        came behind empty),
+     λ _ same. grind (fine, within, same))
+
+-- With every record passed over, nothing is left.
+nothing_left : (left : List HandedView) (count : ℕ) (seen all_of : List Handed) → seen ≡ all_of
+    → map handed_seen (drop count seen) ≡ left → count ≡ length all_of
+    → left ≡ []
+nothing_left _ count seen _ same is all =
+    sym is ∙ ap (λ n. map handed_seen (drop n seen)) (all ∙ ap length (sym same))
+    ∙ ap (map handed_seen) (drop-length seen)
+
+-- With one record not passed over, something is left.
+some_left : (count : ℕ) (all : List Handed) (left : List Handed) (f : Handed → HandedView)
+    → left ≡ drop count all → count ≤ length all → (count ≡ length all → ⊥)
+    → 0 < length (map f left)
+some_left count all left f is short more =
+    subst (λ n. 0 < n) (sym (length-map left f ∙ ap length is ∙ length-drop count all))
+      (grind (short, more))
+
+-- ---- Where the log starts
+
+-- An offset that ListOffsets gave is not negative.
+one_offset : (a b c : Bool) (offset found : ℤ) (x y z : Fault) → ltb_ℤ offset (pos 0) ≡ c
+    → cond a (cond b (cond c (Err x) (Ok offset)) (Err y)) (Err z) ≡ Ok found → pos 0 ≤ℤ found
+one_offset true true false offset found _ _ _ is same = grind (is, same)
+one_offset true true true _ _ _ _ _ _ same = absurd (cc same)
+one_offset true false _ _ _ _ _ _ _ same = absurd (cc same)
+one_offset false _ _ _ _ _ _ _ _ same = absurd (cc same)
+
+-- The same for the partition,
+of_partition : (partition : ℤ) (all : List (ℤ × ℤ × ℤ × ℤ)) (found : ℤ)
+    → offset_among partition all ≡ Ok found → pos 0 ≤ℤ found
+of_partition _ [] _ same = absurd (cc same)
+of_partition partition [ only ] found same =
+    one_offset (eqb_ℤ only.0 partition) (eqb_ℤ only.1 (pos 0)) _ only.3 found _ _ _ refl same
+of_partition _ (_ ∷ _ ∷ _) _ same = absurd (cc same)
+
+-- for the topic,
+if_topic : (b : Bool) (partition : ℤ) (all : List (ℤ × ℤ × ℤ × ℤ)) (found : ℤ) (why : Fault)
+    → cond b (offset_among partition all) (Err why) ≡ Ok found → pos 0 ≤ℤ found
+if_topic true partition all found _ same = of_partition partition all found same
+if_topic false _ _ _ _ same = absurd (cc same)
+
+of_topics : (topic : List ℕ) (partition id : ℤ)
+    (topics : List (List ℕ × List (ℤ × ℤ × ℤ × ℤ))) (found : ℤ)
+    → offset_in topic partition (id, topics) ≡ Ok found → pos 0 ≤ℤ found
+of_topics _ _ _ [] _ same = absurd (cc same)
+of_topics topic partition _ (only ∷ []) found same =
+    if_topic (list_eq eqb only.0 topic) partition only.1 found _ same
+of_topics _ _ _ (_ ∷ _ ∷ _) _ same = absurd (cc same)
+
+-- and for the response.
+of_offsets : (topic : List ℕ) (partition : ℤ) (got : Result offsets.Response Error) (found : ℤ)
+    → elim got [
+          Err wrong ↦ Err (Fault.Decoder (pos 2) wrong)
+        | Ok found ↦ offset_in topic partition found
+        ] ≡ Ok found
+    → pos 0 ≤ℤ found
+of_offsets _ _ (Err _) _ same = absurd (cc same)
+of_offsets topic partition (Ok (id, topics)) found same =
+    of_topics topic partition id topics found same
+
+-- With nothing saved and no request yet, the first offset is where Kafka says that the log starts.
+starts_there : (it : Settings) (position saved asked : Option ℤ) (connection : Connection)
+    (found : ℤ × Connection) (before after : List Exchange)
+    → Holds it position saved asked → asked ≡ None
+    → OffsetAsked connection it.topic it.partition earliest it.limit before after (Ok found)
+    → Holds it position saved (Some found.0)
+starts_there it position saved asked connection found before after holds none came =
+    let empty : position ≡ None = (rw none at holds).0.1 in
+    ((holds.0.0,
+      subst (λ p. Follows it p found.0) (sym empty)
+        (found.0, (connection, found.1, before, after, came), here)),
+     λ offset same. subst (λ n. pos 0 ≤ℤ n) (grind only (same))
+       (of_offsets it.topic it.partition (offsets.response came.0) found.0 came.2))
+
+-- ---- The start
+
+-- What the settings say is saved follows itself.
+starts_well : (it : Settings) (start : Start) (position : Option ℤ)
+    → position ≡ saved_before start → EndsAt it position (saved_before start) (saved_before start)
+starts_well _ Start.Earliest _ is = (is, is)
+starts_well it (Start.At offset) position is =
+    (is, subst (λ p. Follows it p offset) (sym is) here)
+
+-- An offset that was not refused is not negative.
+not_negative : (it : Settings) (start : Start) → it.start ≡ start → settings_refused it ≡ None
+    → (offset : ℤ) → saved_before start ≡ Some offset → pos 0 ≤ℤ offset
+not_negative _ Start.Earliest _ _ _ is = absurd (cc is)
+not_negative it (Start.At first) which fine offset is = grind_qf (which, fine, is)
+
+-- ---- `before`
+
+-- The records from any place on are in order too.
+dropped_rises : (low high : ℤ) (count : ℕ) (all : List Handed)
+    → Rising low high (map handed_seen all)
+    → (from : ℤ) × Rising from high (map handed_seen (drop count all))
+dropped_rises low _ zero _ rises = (low, rises)
+dropped_rises low _ (suc _) [] _ = (low, tt)
+dropped_rises _ high (suc count) (first ∷ rest) (_, _, more) =
+    dropped_rises (first.offset +ℤ pos 1) high count rest more
+
+-- If the first record is at `start` or after, all of them are left.
+first_at : (low start high : ℤ) (first : HandedView) (rest : List HandedView) → start ≤ℤ first.0
+    → Rising low high (first ∷ rest) → from_on start (first ∷ rest) ≡ first ∷ rest
+first_at _ start high first rest above (_, below, more) =
+    all_left start start high (first ∷ rest) (grind) (above, below, more)
+
+-- If it is before, it is not left.
+first_before : (start : ℤ) (first : HandedView) (rest : List HandedView) → first.0 <ℤ start
+    → from_on start (first ∷ rest) ≡ from_on start rest
+first_before start first rest under =
+    let gone : ltb_ℤ first.0 start ≡ true = grind only (under) in
+    rw gone refl
+
+-- The first record that is not saved was found.
+pub reading-before-returns-then-offset-start-clause-unnamed-2 :
+    needs.reading-before-returns-then-offset-start-clause-unnamed-2-goal
+reading-before-returns-then-offset-start-clause-unnamed-2 known =
+    let records = known.args.records.now in
+    let (_, high, rises) = known.requires in
+    let (from, more) = dropped_rises _ high known.count.count records rises in
+    let next = drop_next records known.count.count known.element-records.is in
+    ap (map handed_seen) next
+    ∙ sym (first_at from known.args.start high (handed_seen known.element-records.value) _
+        known.if-offset-start.is (subst (λ it. Rising from high (map handed_seen it)) next more))
+    ∙ ap (λ it. from_on known.args.start (map handed_seen it)) (sym next)
+    ∙ known.count.invariant.1
+
+-- One more is passed over.
+pub reading-before-count-preserved : needs.reading-before-count-preserved-goal
+reading-before-count-preserved known =
+    let records = known.args.records.now in
+    let next = drop_next records known.count.count known.element-records.is in
+    (grind only (known.at-in_bounds-records, known.count-2.is),
+     ap (λ n. from_on known.args.start (map handed_seen (drop n records))) known.count-2.is
+     ∙ sym (first_before known.args.start (handed_seen known.element-records.value) _
+         known.if-offset-start.is)
+     ∙ ap (λ it. from_on known.args.start (map handed_seen it)) (sym next)
+     ∙ known.count.invariant.1)
+
+-- ---- `hand_over`
+
+-- The records of the response are in order.
+pub reading-hand_over-before-first-requires : needs.reading-hand_over-before-first-requires-goal
+reading-hand_over-before-first-requires _ known =
+    (known.args.from, known.args.chosen.next,
+      subst (λ all. Rising known.args.from known.args.chosen.next (map handed_seen all))
+        (sym known.deref.ensures.value)
+        (gave_well known.args.settings.now _ _ _ known.requires.plain.gave).0)
+
+-- Nothing is left, so the client goes on from the next offset.
+pub reading-hand_over-returns-then-first-len : needs.reading-hand_over-returns-then-first-len-goal
+reading-hand_over-returns-then-first-len _ known =
+    let holds = known.left.invariant in
+    let empty = ap (λ it. from_on known.left.start (map handed_seen it))
+            (sym known.deref.ensures.value)
+          ∙ nothing_left _ _ _ _ known.deref.ensures.value known.before-first.ensures.unnamed-2
+            (known.if-first-len.is ∙ known.len.ensures.value) in
+    record {
+      plain = record {
+        value = rw (known.end-at, known.end-handler)
+          (asks_next _ _ _ _ _ _ _ _ holds.0 holds.1 known.requires.plain.gave holds.2
+            holds.3 empty);
+        known = λ _. rw known.end-at refl;
+        pace = rw known.end-at refl;
+      };
+      io = tt;
+    }
+
+-- What is handed over.
+pub reading-hand_over-save-requires-clause-records :
+    needs.reading-hand_over-save-requires-clause-records-goal
+reading-hand_over-save-requires-clause-records _ known =
+    let holds = known.left.invariant in
+    let settings = known.args.settings.now in
+    let next = known.args.chosen.next in
+    let start = known.left.start in
+    let all = map handed_seen known.args.chosen.records in
+    let well = gave_well settings known.args.from next all known.requires.plain.gave in
+    let handed : map handed_seen known.index.result.now ≡ from_on start all =
+        ap (map handed_seen) (known.index.ensures.value ∙ ap (drop known.before-first.result)
+          (known.deref-2.ensures.value ∙ sym known.deref.ensures.value))
+        ∙ known.before-first.ensures.unnamed-2
+        ∙ ap (λ it. from_on start (map handed_seen it)) known.deref.ensures.value in
+    ((known.args.from, all, known.requires.plain.gave, holds.2, handed),
+      some_left known.before-first.result known.deref-2.result.now _ handed_seen
+        known.index.ensures.value
+        (subst (λ it. known.before-first.result ≤ length it)
+          (known.deref.ensures.value ∙ sym known.deref-2.ensures.value)
+          known.before-first.ensures.short)
+        (λ all. known.if-first-len.is (all ∙ ap length known.deref-2.ensures.value
+          ∙ sym known.len.ensures.value)),
+      subst (Rising start next) (sym handed) (left_rises known.args.from start next all well.0))
+
+-- All of it is saved.
+pub reading-hand_over-returns-in-Saved : needs.reading-hand_over-returns-in-Saved-goal
+reading-hand_over-returns-in-Saved _ known =
+    let holds = known.left.invariant in
+    let fine : pos 0 ≤ℤ known.args.chosen.next =
+        omega (holds.0.1 _ holds.1, holds.3) in
+    let saved = rw known.in-Saved.is at known.save.ensures.saved in
+    record {
+      plain = record {
+        value = rw (known.end-at, known.end-handler) (at_saved _ _ _ saved fine);
+        known = λ _. rw known.end-at refl;
+        pace = rw known.end-at refl;
+      };
+      io = tt;
+    }
+
+-- The function stops the client.
+pub reading-hand_over-returns-in-Stop : needs.reading-hand_over-returns-in-Stop-goal
+reading-hand_over-returns-in-Stop _ known =
+    let holds = known.left.invariant in
+    let within = rw known.in-Stop.is at known.save.ensures.within in
+    let fine : pos 0 ≤ℤ known.in-Stop.saved_to = omega (holds.0.1 _ holds.1, within.0) in
+    let saved = rw known.in-Stop.is at known.save.ensures.saved in
+    record {
+      plain = record {
+        value = rw (known.end-at, known.end-handler) (at_saved _ _ _ saved fine);
+        known = λ never. absurd (cc never);
+        pace = rw known.end-at refl;
+      };
+      io = tt;
+    }
+
+-- The wait after it asked to try again was cut short.
+pub reading-hand_over-returns-in-Some : needs.reading-hand_over-returns-in-Some-goal
+reading-hand_over-returns-in-Some _ known =
+    let holds = known.left.invariant in
+    let within = rw known.in-TryAgain.is at known.save.ensures.within in
+    let fine : pos 0 ≤ℤ known.in-TryAgain.saved_to = omega (holds.0.1 _ holds.1, within.0) in
+    let saved = known.report.ensures.value
+          ∙ rw known.in-TryAgain.is at known.save.ensures.saved in
+    record {
+      plain = record {
+        value = rw (known.end-at, known.end-handler) (at_saved _ _ _ saved fine);
+        known = λ never. absurd (cc never);
+        pace = rw known.end-at refl;
+      };
+      io = tt;
+    }
+
+-- After the wait, what is left starts where it says.
+pub reading-hand_over-left-preserved : needs.reading-hand_over-left-preserved-goal
+reading-hand_over-left-preserved _ known =
+    let holds = known.left.invariant in
+    let within = rw known.in-TryAgain.is at known.save.ensures.within in
+    let fine : pos 0 ≤ℤ known.in-TryAgain.saved_to = omega (holds.0.1 _ holds.1, within.0) in
+    let saved = known.report.ensures.value
+          ∙ rw known.in-TryAgain.is at known.save.ensures.saved in
+    (at_saved _ _ _ saved fine, refl, omega (holds.2, within.0), within.1, holds.4)
+
+-- ---- `serve` and `run`
+
+-- The log starts where Kafka says.
+pub reading-serve-read_on-in-Ok-requires : needs.reading-serve-read_on-in-Ok-requires-goal
+reading-serve-read_on-in-Ok-requires _ known =
+    let position = known.report.ensures.value in
+    let settings = known.args.settings.now in
+    let came = subst (λ topic. OffsetAsked known.in-Ok.field-0.1 topic settings.partition earliest
+          settings.limit known.open-opened.io known.offset_at-start.io
+          (Ok known.in-Ok-start.field-0)) known.deref-2.ensures.value
+          (rw known.in-Ok-start.is at known.offset_at-start.ensures.io) in
+    let old = subst (λ p. Holds settings p known.args.at.old.saved known.args.at.old.asked)
+          (sym position) known.requires.plain.unnamed-2 in
+    let holds = starts_there settings _ _ _ _ known.in-Ok-start.field-0 _ _ old known.in-None.is
+          came in
+    record {
+      plain = record {
+        topic = grind_qf only (known.requires.plain.settings);
+        asked = refl;
+        unnamed-3 = holds;
+        pace = known.requires.plain.pace;
+      };
+      io = tt;
+    }
+
+-- The settings were refused.
+pub reading-run-returns-in-Some : needs.reading-run-returns-in-Some-goal
+reading-run-returns-in-Some _ known =
+    let is = known.saved_before-first.ensures.value in
+    record {
+      plain = record {
+        value = rw (known.end-handler, is)
+          (starts_well _ known.args.settings.now.start _ known.requires.plain);
+        refused = λ why same.
+          grind only (same, known.check_settings.ensures.value, known.in-Some.is);
+      };
+      io = tt;
+    }
+
+-- Before the first connection.
+pub reading-run-tries-init : needs.reading-run-tries-init-goal
+reading-run-tries-init _ known =
+    let is = known.saved_before-first.ensures.value in
+    let settings = known.args.settings.now in
+    let fine : settings_refused settings ≡ None =
+        sym known.check_settings.ensures.value ∙ known.in-None.is in
+    (rw is (starts_well settings settings.start _ known.requires.plain,
+      not_negative settings settings.start refl fine), omega)

@@ -159,7 +159,7 @@ fn room_for(missing: usize) -> usize
 /// Reads the clock once, in whole milliseconds.
 #[partial]
 #[never_panics]
-fn read_clock() -> Result<u64, Broken>
+pub(crate) fn read_clock() -> Result<u64, Broken>
     always io { Own (Appends line_rules.clock io.old) io.log }
     ensures io { line_rules.TimeRead (λ time. time) io.old io.new result }
 {

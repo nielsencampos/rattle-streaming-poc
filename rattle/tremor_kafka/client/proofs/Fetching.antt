@@ -1,0 +1,117 @@
+-- The answers about `fetch_at`: one request, and then the connection is kept or closed.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Fetching {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.client.crate.needs {𝓁} as needs
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.client.crate.proofs.Opening {𝓁} use kept, while_asked, while_kept
+from Rattle.client.specs.Connection use Kept, Talked, Talking
+from Rattle.client.specs.Loop use asks_fetch, fetch_seen, found_seen, read_fetch
+from Rattle.client.specs.Rules use count
+from Rattle.client.types use
+    connection-Connection as Connection, connection-Fault as Fault, fetching-Found as Code
+from Rattle.std.specs.System.Io use Exchange
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleIntegers.Integer use negsuc, pos, positive_part, ℤ, ◌<ℤ◌, ◌≤ℤ◌
+from RattleStatements.Proofs.OwnCalls use own_steps
+from std.List use List
+from std.Logic use inl, inr
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+-- What was kept, with the records seen as the rules see them.
+kept_found : (next_one : Connection) (got : Result Code Fault) (middle after : List Exchange)
+    (result : Result (Code × Connection) Fault) → Kept next_one got middle after result
+    → Kept next_one (found_seen got) middle after (fetch_seen result)
+kept_found _ (Ok (Code.Gave _)) _ _ _ (nothing_more, is) = (nothing_more, ap fetch_seen is)
+kept_found _ (Ok Code.OutOfRange) _ _ _ (nothing_more, is) = (nothing_more, ap fetch_seen is)
+kept_found _ (Err _) _ _ _ (closed, is) = (closed, ap fetch_seen is)
+
+-- A fault is the same fault, however it is seen.
+refused_found : (got : Result Code Fault) (why : Fault) → got ≡ Err why → found_seen got ≡ Err why
+refused_found _ _ is = ap found_seen is
+
+-- What Kafka may gather, when it is not negative and when it is.
+some_wait : (n : ℤ) (usual : ℕ) → pos 0 <ℤ n → usual ≡ positive_part n → usual ≡ count n
+some_wait (pos _) _ _ same = same
+some_wait (negsuc _) _ more _ = absurd (omega more)
+
+no_wait : (n : ℤ) → n ≤ℤ pos 0 → 0 ≡ count n
+no_wait (pos _) none = omega none
+no_wait (negsuc _) _ = omega
+
+-- While Fetch is asked.
+pub fetching-fetch_at-ask-response-always : needs.fetching-fetch_at-ask-response-always-goal
+fetching-fetch_at-ask-response-always known =
+    let args = known.args in
+    let settings = args.settings.now in
+    let read = read_fetch settings args.connection.next_id args.from in
+    let same : known.deref-2.result.now ≡ asks_fetch settings args.from args.connection =
+        grind_qf (known.deref-2.ensures.value, known.deref.ensures.value,
+          known.fetch_request-request.ensures.value, known.next_id-id.ensures.value) in
+    let wait : known.if-max_wait_ms-gt0.usual ≡ count settings.max_wait_ms =
+        elim known.if-max_wait_ms-gt0.branch [
+          inl way ↦ way.usual-is ∙ some_wait _ _ way.if-max_wait_ms-gt0.is way.usual.is
+        | inr way ↦ way.usual-is ∙ no_wait _ way.if-max_wait_ms-gt0.is
+        ] in
+    own_steps λ now it. while_asked args.connection (pos 1) settings.limit read same
+      (subst (λ usual. Talking args.connection (pos 1) known.deref-2.result.now (usual + 10000)
+          settings.limit known.io.old now) wait it)
+
+-- While the response is refused.
+pub fetching-fetch_at-keep-always : needs.fetching-fetch_at-keep-always-goal
+fetching-fetch_at-keep-always known =
+    let args = known.args in
+    let settings = args.settings.now in
+    let read = read_fetch settings args.connection.next_id args.from in
+    let same : known.deref-2.result.now ≡ asks_fetch settings args.from args.connection =
+        grind_qf (known.deref-2.ensures.value, known.deref.ensures.value,
+          known.fetch_request-request.ensures.value, known.next_id-id.ensures.value) in
+    let wait : known.if-max_wait_ms-gt0.usual ≡ count settings.max_wait_ms =
+        elim known.if-max_wait_ms-gt0.branch [
+          inl way ↦ way.usual-is ∙ some_wait _ _ way.if-max_wait_ms-gt0.is way.usual.is
+        | inr way ↦ way.usual-is ∙ no_wait _ way.if-max_wait_ms-gt0.is
+        ] in
+    let talked = subst (λ usual. Talked args.connection (pos 1) known.deref-2.result.now
+          (usual + 10000) settings.limit known.io.old known.ask-response.io
+          (Ok known.in_ok-response.field-0)) wait
+          (rw known.in_ok-response.is at known.ask-response.ensures.io) in
+    let response = known.in_ok-response.field-0 in
+    let means : read response.0 ≡ found_seen known.read_fetch.result =
+        ap read (sym known.deref-3.ensures.value)
+        ∙ ap (λ id. read_fetch settings id args.from known.deref-3.result.now)
+            (sym known.next_id-id.ensures.value)
+        ∙ sym known.read_fetch.ensures.value in
+    own_steps λ now it. inr (it.0,
+      while_kept args.connection (pos 1) _ _ settings.limit read _ _ now response.0 response.1
+        it.0 same talked (means ∙ refused_found known.read_fetch.result it.0 it.1) it.2)
+
+-- After it.
+pub fetching-fetch_at-returns : needs.fetching-fetch_at-returns-goal
+fetching-fetch_at-returns known =
+    let args = known.args in
+    let settings = args.settings.now in
+    let read = read_fetch settings args.connection.next_id args.from in
+    let same : known.deref-2.result.now ≡ asks_fetch settings args.from args.connection =
+        grind_qf (known.deref-2.ensures.value, known.deref.ensures.value,
+          known.fetch_request-request.ensures.value, known.next_id-id.ensures.value) in
+    let wait : known.if-max_wait_ms-gt0.usual ≡ count settings.max_wait_ms =
+        elim known.if-max_wait_ms-gt0.branch [
+          inl way ↦ way.usual-is ∙ some_wait _ _ way.if-max_wait_ms-gt0.is way.usual.is
+        | inr way ↦ way.usual-is ∙ no_wait _ way.if-max_wait_ms-gt0.is
+        ] in
+    let talked = subst (λ usual. Talked args.connection (pos 1) known.deref-2.result.now
+          (usual + 10000) settings.limit known.io.old known.ask-response.io
+          (Ok known.in_ok-response.field-0)) wait
+          (rw known.in_ok-response.is at known.ask-response.ensures.io) in
+    let response = known.in_ok-response.field-0 in
+    let means : read response.0 ≡ found_seen known.read_fetch.result =
+        ap read (sym known.deref-3.ensures.value)
+        ∙ ap (λ id. read_fetch settings id args.from known.deref-3.result.now)
+            (sym known.next_id-id.ensures.value)
+        ∙ sym known.read_fetch.ensures.value in
+    record {
+      plain = tt;
+      io = kept args.connection (pos 1) _ _ settings.limit read _ _ _ response.0 response.1 _ _
+        same talked means (kept_found _ known.read_fetch.result _ _ _ known.keep.ensures.io);
+    }

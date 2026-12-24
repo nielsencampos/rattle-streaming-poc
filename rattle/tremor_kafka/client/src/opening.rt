@@ -15,7 +15,7 @@ ghost { from Rattle.std.specs.System.Io use Own };
 /// How long each step may take, in milliseconds.
 const STEP_MS: u32 = 10_000;
 /// How the client presents itself.
-const CLIENT: [u8; 6] = *b"tremor";
+pub(crate) const CLIENT: [u8; 6] = *b"tremor";
 /// The name of its software.
 const SOFTWARE: [u8; 12] = *b"tremor-kafka";
 /// The version of its software.
@@ -28,7 +28,10 @@ pub const LATEST: i64 = -1;
 /// Keeps the connection if the answer is good, and closes it if not.
 #[partial]
 #[never_panics]
-fn keep<A>(connection: Connection, read: Result<A, Fault>) -> Result<(A, Connection), Fault>
+pub(crate) fn keep<A>(
+    connection: Connection,
+    read: Result<A, Fault>,
+) -> Result<(A, Connection), Fault>
     always io { Own (rules.Keeping connection read io.old) io.log }
     ensures io { rules.Kept connection read io.old io.new result }
 {

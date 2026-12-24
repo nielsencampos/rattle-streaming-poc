@@ -10,10 +10,13 @@
 mod answer;
 mod choice;
 mod connection;
+mod fetching;
 mod line;
 mod message;
 mod opening;
+mod pace;
 mod questions;
+mod reading;
 mod rules;
 mod run;
 #[cfg(test)]
@@ -27,4 +30,5 @@ pub use message::{Unheard, ask};
 pub use opening::{EARLIEST, LATEST, locate, offset_at, open};
 pub use questions::Announced;
 pub use run::{Cause, End, Ended, Event, Handler, Pace, Settings, Start, Verdict};
+pub use reading::run;
 pub use rules::{After, Place, Refused, after_code, longer, place, quota_wait, refused};

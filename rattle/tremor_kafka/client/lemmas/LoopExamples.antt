@@ -2,12 +2,12 @@
 
 from Prim.Native.Nat use ℕ, ◌^◌
 from Rattle.client.specs.Loop use
-    Step, after_fault, fresh, from_on, function_wait, over, retry, settings_refused, slower
+    after_fault, fresh, from_on, function_wait, settings_refused
 from Rattle.client.specs.Choice use HandedView
 from Rattle.client.types use
     choice-Wrong as Wrong, connection-Fault as Fault, line-Broken as Broken,
     rules-Refused as Refused, run-Cause as Cause, run-Pace as Pace, run-Settings as Settings,
-    run-Start as Start
+    run-Start as Start, run-Step as Step
 from RattleGenerated.Prelude use None, Option, Some, false, true
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from std.List use List, [], ◌∷◌
@@ -19,8 +19,8 @@ from std.Path use refl, ◌≡◌
 abbrev waits : Pace → List (ℕ × Fault) → List ℕ
 waits _ [] = []
 waits pace (first ∷ rest) = elim (after_fault first.0 pace first.1) [
-    retry wait pace ↦ wait ∷ waits pace rest
-  | over _ ↦ []
+    Step.Retry wait pace ↦ wait ∷ waits pace rest
+  | Step.Over _ ↦ []
   ]
 
 -- The broker drops the connection after it answered ApiVersions, while it waits for Metadata.
@@ -56,22 +56,22 @@ missing_since first = record { wait_ms = 5000; number = 9; missing_since = Some 
 -- seconds it stops. It is the same for a partition that is not in the list, and for Fetch.
 pub sixty_seconds :
     (after_fault 1000 fresh no_topic
-      ≡ retry 100 (record { wait_ms = 200; number = 1; missing_since = Some 1000 }))
+      ≡ Step.Retry 100 (record { wait_ms = 200; number = 1; missing_since = Some 1000 }))
     × (after_fault 60999 (missing_since 1000) no_topic
-      ≡ retry 5000 (record { wait_ms = 5000; number = 10; missing_since = Some 1000 }))
-    × (after_fault 61000 (missing_since 1000) no_topic ≡ over (Cause.Missing no_topic 60000))
+      ≡ Step.Retry 5000 (record { wait_ms = 5000; number = 10; missing_since = Some 1000 }))
+    × (after_fault 61000 (missing_since 1000) no_topic ≡ Step.Over (Cause.Missing no_topic 60000))
     × (after_fault 61000 (missing_since 1000) (Fault.NoPartition 1)
-      ≡ over (Cause.Missing (Fault.NoPartition 1) 60000))
+      ≡ Step.Over (Cause.Missing (Fault.NoPartition 1) 60000))
     × (after_fault 61000 (missing_since 1000) (Fault.Code (pos 1) (pos 3))
-      ≡ over (Cause.Missing (Fault.Code (pos 1) (pos 3)) 60000))
+      ≡ Step.Over (Cause.Missing (Fault.Code (pos 1) (pos 3)) 60000))
 sixty_seconds = (refl, refl, refl, refl, refl)
 
 -- A lost connection in between breaks the row: Kafka went away, and the count starts over.
 pub row_broken :
     (after_fault 50000 (missing_since 1000) dropped
-      ≡ retry 5000 (record { wait_ms = 5000; number = 10; missing_since = None }))
+      ≡ Step.Retry 5000 (record { wait_ms = 5000; number = 10; missing_since = None }))
     × (after_fault 61000 (record { wait_ms = 5000; number = 10; missing_since = None }) no_topic
-      ≡ retry 5000 (record { wait_ms = 5000; number = 11; missing_since = Some 61000 }))
+      ≡ Step.Retry 5000 (record { wait_ms = 5000; number = 11; missing_since = Some 61000 }))
 row_broken = (refl, refl)
 
 -- ---- What stops
@@ -80,15 +80,15 @@ row_broken = (refl, refl)
 -- that does not pass stop, each with its step.
 pub stops :
     (after_fault 0 fresh (Fault.Connect Broken.Signal)
-      ≡ over (Cause.Signal (Some (Fault.Connect Broken.Signal))))
+      ≡ Step.Over (Cause.Signal (Some (Fault.Connect Broken.Signal))))
     × (after_fault 0 fresh (Fault.Request (pos 1) Broken.Signal)
-      ≡ over (Cause.Signal (Some (Fault.Request (pos 1) Broken.Signal))))
+      ≡ Step.Over (Cause.Signal (Some (Fault.Request (pos 1) Broken.Signal))))
     × (after_fault 0 fresh (Fault.Connect (Broken.Defect 24))
-      ≡ over (Cause.Fault (Fault.Connect (Broken.Defect 24))))
+      ≡ Step.Over (Cause.Fault (Fault.Connect (Broken.Defect 24))))
     × (after_fault 0 fresh (Fault.Records (Wrong.OnlyCut (pos 7) 100))
-      ≡ over (Cause.Fault (Fault.Records (Wrong.OnlyCut (pos 7) 100))))
+      ≡ Step.Over (Cause.Fault (Fault.Records (Wrong.OnlyCut (pos 7) 100))))
     × (after_fault 0 fresh (Fault.Code (pos 3) (pos 17))
-      ≡ over (Cause.Fault (Fault.Code (pos 3) (pos 17))))
+      ≡ Step.Over (Cause.Fault (Fault.Code (pos 3) (pos 17))))
 stops = (refl, refl, refl, refl, refl)
 
 -- ---- The function

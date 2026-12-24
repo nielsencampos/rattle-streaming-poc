@@ -21,7 +21,7 @@ pub const METADATA: i16 = 3;
 /// The number of the API ListOffsets.
 pub const LIST_OFFSETS: i16 = 2;
 /// The number of the API Fetch.
-const FETCH: i16 = 1;
+pub(crate) const FETCH: i16 = 1;
 
 /// Where the broker says that it is. The client reports it and does not use it (ADR 22).
 #[derive(Drop)]

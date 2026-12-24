@@ -1,0 +1,62 @@
+-- The answers about `pause`: the clock for its end, and then the turns.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Pausing {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.client.crate.needs {𝓁} as needs
+from Prim.Native.Nat use suc, min, ℕ, ◌+◌, ◌-◌, ◌^◌
+from Rattle.client.specs.Connection use Waits
+from Rattle.client.specs.Line use TimeRead, clock, deadline_after, reason
+from Rattle.client.specs.Loop use
+    Paused, Pausing, asks_time, cut_short, no_clock, nobody, still_waits, strange_news, waited_out
+from Rattle.client.types use line-Broken as Broken
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleStatements.Proofs.OwnCalls use own_steps
+from RattleGenerated.Prelude use inl, inr
+from std.List use List
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+-- The clock gave the end of the wait.
+ends_at : {before after : List Exchange} {result : Result ℕ Broken} {limit deadline : ℕ}
+    → TimeRead (λ time. min (2 ^ 64 - 1) (time + limit)) before after result
+    → result ≡ Ok deadline
+    → (it : Appends clock before after) × (deadline ≡ deadline_after limit it.call)
+ends_at read is = let (it, _, _, same) = rw is at read in (it, same)
+
+-- Linux refused the clock.
+pub pace-pause-returns-in-Err : needs.pace-pause-returns-in-Err-goal
+pace-pause-returns-in-Err known =
+    let (first, n, negative, why) = rw known.in-Err.is at known.deadline_in.ensures.io in
+    record {
+      plain = tt;
+      io = subst (Paused _ _ _ _) (sym (known.cut_short.ensures.value ∙ ap cut_short why))
+        (no_clock n first negative);
+    }
+
+-- During the wait.
+pub pace-pause-wait_for_it-always : needs.pace-pause-wait_for_it-always-goal
+pace-pause-wait_for_it-always known =
+    let (first, same) = ends_at known.deadline_in.ensures.io known.in-Ok.is in
+    own_steps λ now it. still_waits _ first it.0
+      (subst (λ d. Waits (nobody known.args.signals) d known.deadline_in.io now it.0) same it.1)
+
+-- After it.
+pub pace-pause-returns : needs.pace-pause-returns-goal
+pace-pause-returns known =
+    let (first, same) = ends_at known.deadline_in.ensures.io known.in-Ok.is in
+    record {
+      plain = tt;
+      io = elim known.match-wait_for_it.branch [
+          inl way ↦
+            let (at, sure, waited, leads) =
+                  rw (same, way.in-Ok-wait_for_it.is) at known.wait_for_it.ensures.io in
+            subst (Paused _ _ _ _) (sym way.value-is) (strange_news _ first at sure waited leads)
+        | inr way ↦
+            let (at, waited, leads) =
+                  rw (same, way.in-Err-wait_for_it.is) at known.wait_for_it.ensures.io in
+            subst (Paused _ _ _ _) (sym (way.value-is ∙ way.cut_short-in-Err.ensures.value))
+              (waited_out _ first at _ waited leads)
+        ];
+    }
