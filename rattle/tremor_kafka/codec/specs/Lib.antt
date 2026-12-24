@@ -1,10 +1,11 @@
 -- What `codec` claims: `Compact` defines the pieces of the flexible messages and `Classic` those of
--- the others; `ApiVersions`, `Metadata` and `ListOffsets` the requests and the responses of
--- ApiVersions v3, Metadata v4 and ListOffsets v1.
+-- the others; `ApiVersions`, `Metadata`, `ListOffsets` and `Fetch` the requests and the responses
+-- of ApiVersions v3, Metadata v4, ListOffsets v1 and Fetch v4; `Records` the record batches v2.
 
 pub mod ApiVersions
 pub mod Classic
 pub mod Compact
+pub mod Fetch
 pub mod ListOffsets
 pub mod Lemmas
 pub mod Metadata

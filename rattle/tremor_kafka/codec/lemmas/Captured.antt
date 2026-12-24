@@ -5,10 +5,12 @@
 
 from Prim.Native.Nat use ℕ
 from Rattle.codec.specs.Lemmas.CapturedBytes use
-    fetch_v4_cut_response, fetch_v4_empty_response, fetch_v4_records_response,
+    fetch_v4_cut_response, fetch_v4_empty_response, fetch_v4_middle_response,
+    fetch_v4_missing_response, fetch_v4_records_response,
     list_offsets_v1_earliest_response, list_offsets_v1_latest_response,
     metadata_v4_missing_response, metadata_v4_response
 from Rattle.codec.specs.Records use BatchView, record_set
+from Rattle.codec.specs.Fetch use response as fetch
 from Rattle.codec.specs.ListOffsets use response
 from Rattle.codec.specs.Metadata use response as metadata
 from RattleGenerated.Prelude use None, Ok, Some, false
@@ -104,3 +106,45 @@ pub records_empty
     : record_set (length (drop 55 fetch_v4_empty_response)) (drop 55 fetch_v4_empty_response)
       ≡ Ok ([], 0)
 records_empty = refl
+
+-- ---- Fetch v4, whole: the records above, inside the partition 0 of the topic batches
+
+-- The name of the topic, in ASCII.
+abbrev batches : List ℕ
+batches = [ 98, 97, 116, 99, 104, 101, 115 ]
+
+-- From offset 0: high watermark 8, no aborted transaction, as null, and both batches.
+pub fetch_whole
+    : fetch fetch_v4_records_response
+      ≡ Ok (pos 6, pos 0,
+          [ (batches, [ (pos 0, pos 0, pos 8, pos 8, None, Some ([ batch_a, batch_b ], 0)) ]) ])
+fetch_whole = refl
+
+-- From offset 2: the same batches, the first one whole.
+pub fetch_middle
+    : fetch fetch_v4_middle_response
+      ≡ Ok (pos 7, pos 0,
+          [ (batches, [ (pos 0, pos 0, pos 8, pos 8, None, Some ([ batch_a, batch_b ], 0)) ]) ])
+fetch_middle = refl
+
+-- From the end of the log: records that are empty, not null.
+pub fetch_empty
+    : fetch fetch_v4_empty_response
+      ≡ Ok (pos 8, pos 0, [ (batches, [ (pos 0, pos 0, pos 8, pos 8, None, Some ([], 0)) ]) ])
+fetch_empty = refl
+
+-- With at most 184 bytes: the first batch, and 50 bytes cut.
+pub fetch_cut
+    : fetch fetch_v4_cut_response
+      ≡ Ok (pos 9, pos 0,
+          [ (batches, [ (pos 0, pos 0, pos 8, pos 8, None, Some ([ batch_a ], 50)) ]) ])
+fetch_cut = refl
+
+-- A topic that does not exist: error code 3, -1 for both offsets, aborted transactions empty and
+-- not null, and no record.
+pub fetch_missing
+    : fetch fetch_v4_missing_response
+      ≡ Ok (pos 10, pos 0,
+          [ (no_such_topic,
+             [ (pos 0, pos 3, negsuc 0, negsuc 0, Some [], Some ([], 0)) ]) ])
+fetch_missing = refl

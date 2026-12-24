@@ -1,0 +1,252 @@
+-- The client reads back a Fetch response v4 that the broker writes, with whole batches and nothing
+-- cut, and the broker reads back the request that the client writes, if each number fits its
+-- field, each text is shorter than 2^15 bytes, each array has fewer than 2^31 items and the batches
+-- fit as `RecordsRoundTrip` says. Every statement groups its bytes to the right.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.codec.specs.ApiVersions use ended, short_string
+from Rattle.codec.specs.Classic use array, array_bytes, items_bytes, repeat
+from Rattle.codec.specs.Compact use and_then, at
+from Rattle.codec.specs.Lemmas.ClassicRoundTrip use
+    Each, int32_again, items_length, repeat_again, short_again
+from Rattle.codec.specs.Lemmas.RecordsRoundTrip use BatchFits, record_set_again
+from Rattle.codec.specs.Records use BatchView, batch_w
+use Rattle.codec.specs.Fetch as fetch
+from Rattle.codec.types use compact-Error as Error, compact-Field as Field
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.core.specs.Numbers.Int use Fits, unsigned as twos_complement
+from Rattle.codec.specs.Lemmas.MoreRoundTrips use header_again
+from Rattle.codec.specs.Lemmas.RoundTrip use short_again as short_read_again
+from Rattle.codec.specs.Metadata use request_header_v1
+from Rattle.wire.specs.Lemmas.RoundTrip use
+    bytes_again, i16_again, i32_again, i64_again, u32_again, u8_again
+from RattleGenerated.Prelude use None, Ok, Option, Result, Some
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from native.List use length, length-append
+from std.List use List, [], ◌++◌, ◌∷◌, append-nil, append_assoc, map
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- Arrays whose items read back as a view of what was written
+
+-- The items, one after the other, each read back as `view` of what was written.
+pub repeat_seen : {A B : Type 0} (item : List ℕ → Result (B × List ℕ) Error)
+    (write : A → List ℕ) (view : A → B) (good : A → Type 0)
+    → ((value : A) (more : List ℕ) → good value
+        → item (write value ++ more) ≡ Ok (view value, more))
+    → (values : List A) (rest : List ℕ) → Each good values
+    → repeat item (length values) (items_bytes write values ++ rest) ≡ Ok (map view values, rest)
+repeat_seen item write view good back [] rest _ = refl
+repeat_seen item write view good back (value ∷ values) rest goods =
+    let grouped : items_bytes write (value ∷ values) ++ rest
+          ≡ write value ++ (items_bytes write values ++ rest) =
+        append_assoc (write value) (items_bytes write values) rest in
+    ap (repeat item (suc (length values))) grouped
+    ∙ ap (λ read. and_then read (λ found after_found.
+            and_then (repeat item (length values) after_found)
+              (λ others left. Ok (found ∷ others, left))))
+        (back value (items_bytes write values ++ rest) goods.0)
+    ∙ ap (λ read. and_then read (λ others left. Ok (view value ∷ others, left)))
+        (repeat_seen item write view good back values rest goods.1)
+
+-- An ARRAY whose items read back as `view` of what was written.
+pub array_seen : {A B : Type 0} (total : ℕ) (field : Field)
+    (item : List ℕ → Result (B × List ℕ) Error) (write : A → List ℕ) (view : A → B)
+    (good : A → Type 0)
+    → ((value : A) (more : List ℕ) → good value
+        → item (write value ++ more) ≡ Ok (view value, more))
+    → ((value : A) → 1 ≤ length (write value))
+    → (values : List A) (rest : List ℕ) → Each good values → length values < 2 ^ 31
+    → array total field item (array_bytes write values ++ rest) ≡ Ok (map view values, rest)
+array_seen total field item write view good back some values rest goods few =
+    let items = items_bytes write values ++ rest in
+    let room : length values ≤ length items =
+        grind (length-append (items_bytes write values) rest, items_length write some values) in
+    ap (array total field item)
+      (append_assoc (big_endian 4 (length values)) (items_bytes write values) rest)
+    ∙ grind (u32_again (length values) items (omega few), room,
+        repeat_seen item write view good back values rest goods)
+
+-- ---- The pieces of a partition
+
+-- An aborted transaction whose numbers fit.
+abbrev pub AbortedFits : ℤ × ℤ → Type 0
+AbortedFits value = Fits 64 value.0 × Fits 64 value.1
+
+-- An aborted transaction.
+pub aborted_again : (total : ℕ) (value : ℤ × ℤ) (rest : List ℕ) → AbortedFits value
+    → fetch.aborted total (fetch.aborted_w value ++ rest) ≡ Ok (value, rest)
+aborted_again total (producer, first) rest fits =
+    let after = big_endian 8 (twos_complement 64 first) ++ rest in
+    ap (fetch.aborted total) (append_assoc (big_endian 8 (twos_complement 64 producer))
+        (big_endian 8 (twos_complement 64 first)) rest)
+    ∙ grind (i64_again producer after fits.0, i64_again first rest fits.1)
+
+-- An aborted transaction takes 16 bytes.
+aborted_some : (value : ℤ × ℤ) → 1 ≤ length (fetch.aborted_w value)
+aborted_some value = grind
+
+-- The aborted transactions, null or not.
+abbrev pub AbortedListFits : Option (List (ℤ × ℤ)) → Type 0
+AbortedListFits None = Unit {0}
+AbortedListFits (Some found) = Each AbortedFits found × length found < 2 ^ 31
+
+-- The aborted transactions.
+pub aborted_list_again : (total : ℕ) (value : Option (List (ℤ × ℤ))) (rest : List ℕ)
+    → AbortedListFits value
+    → fetch.aborted_list total (fetch.aborted_list_w value ++ rest) ≡ Ok (value, rest)
+aborted_list_again total None rest _ = grind (i32_again (negsuc 0) rest omega)
+aborted_list_again total (Some found) rest fits =
+    let items = items_bytes fetch.aborted_w found ++ rest in
+    let room : length found ≤ length items =
+        grind (length-append (items_bytes fetch.aborted_w found) rest,
+          items_length fetch.aborted_w aborted_some found) in
+    ap (fetch.aborted_list total)
+      (append_assoc (big_endian 4 (length found)) (items_bytes fetch.aborted_w found) rest)
+    ∙ grind (i32_again (pos (length found)) items (omega fits.1), room,
+        repeat_again (fetch.aborted total) fetch.aborted_w AbortedFits (aborted_again total)
+          found rest fits.0)
+
+-- The records, null or whole batches.
+abbrev pub RecordsFit : Option (List BatchView) → Type 0
+RecordsFit None = Unit {0}
+RecordsFit (Some found) = Each BatchFits found × length (items_bytes batch_w found) < 2 ^ 31
+
+-- The records.
+pub records_again : (total : ℕ) (value : Option (List BatchView)) (rest : List ℕ)
+    → RecordsFit value
+    → fetch.records total (fetch.records_w value ++ rest) ≡ Ok (fetch.whole_set value, rest)
+records_again total None rest _ = grind (i32_again (negsuc 0) rest omega)
+records_again total (Some found) rest fits =
+    let part = items_bytes batch_w found in
+    ap (fetch.records total) (append_assoc (big_endian 4 (length part)) part rest)
+    ∙ grind (i32_again (pos (length part)) (part ++ rest) (omega fits.1),
+        bytes_again part rest, record_set_again (at total rest) found fits.0)
+
+-- A partition whose numbers fit, as its aborted transactions and its records do.
+abbrev pub PartitionFits : fetch.Written → Type 0
+PartitionFits value =
+    Fits 32 value.0 × Fits 16 value.1 × Fits 64 value.2 × Fits 64 value.3
+    × AbortedListFits value.4 × RecordsFit value.5
+
+regroup5 : (a b c d e f rest : List ℕ)
+    → a ++ b ++ c ++ d ++ e ++ f ++ rest ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ rest)))))
+regroup5 a b c d e f rest = simp (append_assoc)
+
+-- A partition.
+pub partition_again : (total : ℕ) (value : fetch.Written) (rest : List ℕ) → PartitionFits value
+    → fetch.partition total (fetch.partition_w value ++ rest) ≡ Ok (fetch.written value, rest)
+partition_again total (index, code, high, stable, transactions, found) rest fits =
+    let a5 = fetch.records_w found ++ rest in
+    let a4 = fetch.aborted_list_w transactions ++ a5 in
+    let a3 = big_endian 8 (twos_complement 64 stable) ++ a4 in
+    let a2 = big_endian 8 (twos_complement 64 high) ++ a3 in
+    let a1 = big_endian 2 (twos_complement 16 code) ++ a2 in
+    ap (fetch.partition total)
+      (regroup5 (big_endian 4 (twos_complement 32 index)) (big_endian 2 (twos_complement 16 code))
+         (big_endian 8 (twos_complement 64 high)) (big_endian 8 (twos_complement 64 stable))
+         (fetch.aborted_list_w transactions) (fetch.records_w found) rest)
+    ∙ grind (
+        int32_again total Field.PartitionIndex index a1 fits.0,
+        i16_again code a2 fits.1, i64_again high a3 fits.2, i64_again stable a4 fits.3,
+        aborted_list_again total transactions a5 fits.4,
+        records_again total found rest fits.5)
+
+-- A partition takes at least one byte.
+partition_some : (value : fetch.Written) → 1 ≤ length (fetch.partition_w value)
+partition_some value = grind
+
+-- A topic whose name fits, with fewer than 2^31 partitions that fit.
+abbrev pub TopicFits : List ℕ × List fetch.Written → Type 0
+TopicFits value = length value.0 < 2 ^ 15 × Each PartitionFits value.1 × length value.1 < 2 ^ 31
+
+-- A topic.
+pub topic_again : (total : ℕ) (value : List ℕ × List fetch.Written) (rest : List ℕ)
+    → TopicFits value
+    → fetch.topic total (fetch.topic_w value ++ rest) ≡ Ok (fetch.written_topic value, rest)
+topic_again total (name, partitions) rest fits =
+    let after = array_bytes fetch.partition_w partitions ++ rest in
+    ap (fetch.topic total)
+      (append_assoc (short_string name) (array_bytes fetch.partition_w partitions) rest)
+    ∙ grind (
+        short_again total Field.TopicName name after fits.0,
+        array_seen total Field.Partitions (fetch.partition total) fetch.partition_w fetch.written
+          PartitionFits (partition_again total) partition_some partitions rest fits.1 fits.2)
+
+-- A topic takes at least one byte.
+topic_some : (value : List ℕ × List fetch.Written) → 1 ≤ length (fetch.topic_w value)
+topic_some value = grind
+
+-- The whole response: the client reads back what the broker wrote, with whole batches.
+pub response_again : (correlation throttle : ℤ) (topics : List (List ℕ × List fetch.Written))
+    → Fits 32 correlation → Fits 32 throttle → Each TopicFits topics → length topics < 2 ^ 31
+    → fetch.response (fetch.response_w (correlation, throttle, topics))
+      ≡ Ok (correlation, throttle, map fetch.written_topic topics)
+response_again correlation throttle topics fits_correlation fits_throttle fit_topics few =
+    let message = fetch.response_w (correlation, throttle, topics) in
+    let total = length message in
+    let after_throttle = array_bytes fetch.topic_w topics ++ [] in
+    let after_correlation = big_endian 4 (twos_complement 32 throttle) ++ after_throttle in
+    let grouped : message ≡ big_endian 4 (twos_complement 32 correlation) ++ after_correlation =
+        sym (append-nil message) ∙ simp (append_assoc) in
+    let fields : fetch.response_fields total
+            (big_endian 4 (twos_complement 32 correlation) ++ after_correlation)
+          ≡ Ok ((correlation, throttle, map fetch.written_topic topics), []) =
+        grind (
+          int32_again total Field.CorrelationId correlation after_correlation fits_correlation,
+          int32_again total Field.ThrottleTimeMs throttle after_throttle fits_throttle,
+          array_seen total Field.Topics (fetch.topic total) fetch.topic_w fetch.written_topic
+            TopicFits (topic_again total) topic_some topics [] fit_topics few) in
+    ap (λ bytes. ended total (fetch.response_fields total bytes)) grouped
+    ∙ ap (ended total) fields
+
+-- ---- The request, as the broker would read it
+
+regroup12 : (a b c d e f g h i j k l rest : List ℕ)
+    → a ++ b ++ c ++ d ++ e ++ f ++ g ++ h ++ i ++ j ++ k ++ l ++ rest
+      ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ (g ++ (h ++ (i ++ (j ++ (k ++ (l ++ rest)))))))))))
+regroup12 a b c d e f g h i j k l rest = simp (append_assoc)
+
+-- The request of Fetch v4: the broker reads back the header, the replica id -1, the limits, the
+-- isolation level 0, and the one partition of the one topic with its offset and most bytes.
+pub request_again : (correlation : ℤ) (client topic : List ℕ)
+    (partition offset wait fewest most partition_most : ℤ) (rest : List ℕ)
+    → Fits 32 correlation → length client < 2 ^ 15 → length topic < 2 ^ 15 → Fits 32 partition
+    → Fits 64 offset → Fits 32 wait → Fits 32 fewest → Fits 32 most → Fits 32 partition_most
+    → fetch.request_read
+        (fetch.request correlation client topic partition offset wait fewest most partition_most
+         ++ rest)
+      ≡ Some (((pos 1, pos 4, correlation, client), negsuc 0, wait, fewest, most, 0,
+            [ (topic, [ (partition, offset, partition_most) ]) ]), rest)
+request_again correlation client topic partition offset wait fewest most partition_most rest
+    fits_correlation short_client short_topic fits_partition fits_offset fits_wait fits_fewest
+    fits_most fits_partition_most =
+    let header = request_header_v1 (pos 1) (pos 4) correlation client in
+    let r11 = big_endian 4 (twos_complement 32 partition_most) ++ rest in
+    let r10 = big_endian 8 (twos_complement 64 offset) ++ r11 in
+    let r9 = big_endian 4 (twos_complement 32 partition) ++ r10 in
+    let r8 = big_endian 4 1 ++ r9 in
+    let r7 = short_string topic ++ r8 in
+    let r6 = big_endian 4 1 ++ r7 in
+    let r5 = [ 0 ] ++ r6 in
+    let r4 = big_endian 4 (twos_complement 32 most) ++ r5 in
+    let r3 = big_endian 4 (twos_complement 32 fewest) ++ r4 in
+    let r2 = big_endian 4 (twos_complement 32 wait) ++ r3 in
+    let r1 = big_endian 4 (twos_complement 32 (negsuc 0)) ++ r2 in
+    let key_fits : Fits 16 (pos 1) = grind in
+    let version_fits : Fits 16 (pos 4) = grind in
+    let replica_fits : Fits 32 (negsuc 0) = grind in
+    ap fetch.request_read
+      (regroup12 header (big_endian 4 (twos_complement 32 (negsuc 0)))
+         (big_endian 4 (twos_complement 32 wait)) (big_endian 4 (twos_complement 32 fewest))
+         (big_endian 4 (twos_complement 32 most)) [ 0 ] (big_endian 4 1) (short_string topic)
+         (big_endian 4 1) (big_endian 4 (twos_complement 32 partition))
+         (big_endian 8 (twos_complement 64 offset))
+         (big_endian 4 (twos_complement 32 partition_most)) rest)
+    ∙ grind (
+        header_again (pos 1) (pos 4) correlation client r1 key_fits version_fits fits_correlation
+          short_client,
+        i32_again (negsuc 0) r2 replica_fits, i32_again wait r3 fits_wait,
+        i32_again fewest r4 fits_fewest, i32_again most r5 fits_most, u8_again 0 r6 omega,
+        u32_again 1 r7 omega, short_read_again topic r8 short_topic, u32_again 1 r9 omega,
+        i32_again partition r10 fits_partition, i64_again offset r11 fits_offset,
+        i32_again partition_most rest fits_partition_most)

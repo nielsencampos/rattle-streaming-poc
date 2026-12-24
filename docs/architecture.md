@@ -111,6 +111,7 @@ The [data model](data-model.md) describes each table, column and permission.
 | Request and response headers, and ApiVersions v3 | Rattle | 2 | Proved, and tested with a real broker |
 | Metadata v4 and ListOffsets v1 | Rattle | 2 | Proved, and tested with a real broker |
 | Record batch v2, with its CRC32C | Rattle | 2 | Proved, and tested with a real broker |
+| Fetch v4 | Rattle | 2 | Proved, and tested with a real broker |
 | Kafka, PostgreSQL and the tables | Docker and SQL | 1 | Ready |
 | Producer | Python | 1 | Ready |
 | Site | Astro and Starlight | 7, started early | Ready |

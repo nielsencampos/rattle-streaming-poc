@@ -7,7 +7,9 @@ from Rattle.codec.crate.given use
     list_offsets-decode_list_offsets_response-given, list_offsets-read_topic-given,
     metadata-decode_metadata_response-given, metadata-read_int32s-given, metadata-read_topic-given,
     records-read_batch_records-given, records-read_record_fields-given,
-    records-read_record_set-given
+    records-read_record_set-given, fetch-decode_fetch_response-given, fetch-read_aborted_list-given,
+    fetch-read_topic-given
+use Rattle.codec.specs.Fetch as fetch
 use Rattle.codec.specs.Records as records
 from Prim.Native.Nat use ℕ, ◌≤◌
 from native.List use length
@@ -125,4 +127,34 @@ records-read_record_set = record {
           (records.batches now.total fuel now.input.old.now)
         ≡ records.batches now.total (length now.from.now) now.from.now));
   batches-measure = λ now. length now.input;
+}
+
+-- The loop over the aborted transactions of a partition.
+abbrev pub fetch-read_aborted_list {𝓁} : fetch-read_aborted_list-given {𝓁, _}
+fetch-read_aborted_list = record {
+  aborted = λ now.
+    after_all (map fetch.aborted_seen now.found)
+      (repeat (fetch.aborted now.total) now.left now.input.old.now)
+    ≡ repeat (fetch.aborted now.total) now.count now.from.now;
+  aborted-measure = λ now. now.left;
+}
+
+-- The loop over the partitions of a topic of Fetch.
+abbrev pub fetch-read_topic {𝓁} : fetch-read_topic-given {𝓁, _}
+fetch-read_topic = record {
+  partitions = λ now.
+    after_all (map fetch.partition_seen now.partitions)
+      (repeat (fetch.partition now.total) now.left now.input.old.now)
+    ≡ repeat (fetch.partition now.total) now.count now.from.now;
+  partitions-measure = λ now. now.left;
+}
+
+-- The loop over the topics of Fetch.
+abbrev pub fetch-decode_fetch_response {𝓁} : fetch-decode_fetch_response-given {𝓁, _}
+fetch-decode_fetch_response = record {
+  topics = λ now.
+    after_all (map fetch.topic_seen now.topics)
+      (repeat (fetch.topic now.total) now.left now.input.now)
+    ≡ repeat (fetch.topic now.total) now.count now.from.now;
+  topics-measure = λ now. now.left;
 }

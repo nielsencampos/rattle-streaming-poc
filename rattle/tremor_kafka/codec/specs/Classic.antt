@@ -60,6 +60,22 @@ array_count total field input =
     and_then (named field (at total input) (signed 4 input)) λ size rest.
       count_body field (at total input) (length_of size) rest
 
+-- The count of an ARRAY that may be null, once it is read: null is no error, and a count above the
+-- bytes left is refused.
+abbrev pub nullable_count_body : Field → (start : ℕ) → Option ℕ → List ℕ
+    → Result (Option ℕ × List ℕ) Error
+nullable_count_body _ _ None input = Ok (None, input)
+nullable_count_body field start (Some count) input =
+    cond (too_many count (length input))
+      (Err (Error.TooMany field start count (length input)))
+      (Ok (Some count, input))
+
+-- The count of an ARRAY that may be null, as an int32: a negative count is null.
+abbrev pub nullable_count : (total : ℕ) → Field → List ℕ → Result (Option ℕ × List ℕ) Error
+nullable_count total field input =
+    and_then (named field (at total input) (signed 4 input)) λ size rest.
+      nullable_count_body field (at total input) (length_of size) rest
+
 -- `count` items, one after the other.
 abbrev pub repeat : {A : Type 0} → (List ℕ → Result (A × List ℕ) Error) → (count : ℕ) → List ℕ
     → Result (List A × List ℕ) Error

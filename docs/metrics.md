@@ -20,4 +20,4 @@ How much each module of `rattle/` took to write and to prove. Each pull request 
 | `here` | 0 | 57 | 53 | 70 | 3 s | about 8 |
 | `wire` | 2 | 459, and 238 of tests | 120 | 159 | 4 s | about 23, and 17 broken on purpose |
 | `crc32c` | 2 | 69, and 55 of tests | 48 | 197 | 3 s | about 20, and 11 broken on purpose |
-| `codec` | 2 | 1,554, and 1,432 of tests | 1,063 | 2,047 | 15 s | about 140, and 54 broken on purpose |
+| `codec` | 2 | 1,876, and 1,775 of tests | 1,348 | 2,442 | 16 s | about 160, and 67 broken on purpose |

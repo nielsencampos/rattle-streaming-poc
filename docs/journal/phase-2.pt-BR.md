@@ -216,3 +216,24 @@ As linhas foram contadas de novo no fim de tudo, depois dos textos e da disposi�
 **Quebras de propósito**, uma de cada vez, com as provas ligadas. 16 mudanças, todas recusadas: sem conferir o CRC; o CRC sobre os bytes errados; magic 1 aceito; a compressão lida de 2 bits; o bit de controle lido do bit 16; `key` negativa lida como vazia; `key` de `header = null` aceita; tamanho de record igual aos bytes que restam recusado; o tamanho do record não conferido; bytes depois dos records aceitos; sem `TooMany` nos `headers`; corte com tamanho 48; o magic de um batch cortado não conferido; um batch inteiro bem no fim lido como cortado; contagem negativa de records lida como 0; o delta do `timestamp` lido como varint. E as 2 nos records reais, acima.
 
 **Testado**, 16 testes: os dois batches reais, com cada caso de `null` e vazio; os records antes do offset pedido; nenhum record; um batch cortado; um bit trocado de cada vez em cada uma das 113 posições sob o CRC de um batch real, 904 trocas, todas `BadCrc`; um batch bom e depois um ruim, que dá erro e nenhum record; o menor batch; outro magic, inteiro e cortado; os `attributes`; as contagens de records e `headers` no limite; o tamanho de um record; bytes depois dos records; um milhão de records num batch, um milhão de `headers` num record e um milhão de batches sem records. Todos passam em 1,4 s.
+
+## Pull request 7: Fetch v4
+
+24/12/2026. Notas de laboratório, em ordem. A especificação foi aprovada com o pull request 6, e nada nela mudou, então não foi mostrada de novo.
+
+**As peças.** A requisição: cabeçalho v1, `replica_id` −1, o tempo máximo de espera, o mínimo e o máximo de bytes, o nível de isolamento 0, e uma partição de um tópico com o seu offset e o seu máximo de bytes. A resposta: cabeçalho v0, o `throttle_ms`, e para cada partição o código de erro, o `high_watermark`, o `last_stable_offset`, as transações abortadas, um `ARRAY` que pode ser `null`, e os records, NULLABLE_BYTES que o `records.rt` lê. Um leitor novo no `classic.rt`: a contagem de um `ARRAY` que pode ser `null`, também com `TooMany`. Os records são lidos com posições contadas do início da resposta: o leitor deles recebe como `total` a posição em que eles terminam.
+
+**As provas.**
+
+| # | O quê | Resultado |
+|---|---|---|
+| 1 a 2 | A especificação | Faltava um `import`, e uma definição vinha depois do uso |
+| 3 | O código | A tática provou sozinha a requisição, os leitores, os records e a partição |
+| 4 | Os três laços: transações abortadas, partições, tópicos | Respondidos com `turn`, como antes: todos de primeira |
+| 5 a 6 | As idas e voltas da resposta | Dois lemas gerais, para arrays cujos itens voltam como uma visão do que foi escrito, já que batches inteiros voltam com corte 0. Um acerto: uma subtração onde o certo era `at` |
+| 7 | A ida e volta da requisição | De primeira, com um `grind` sobre doze peças |
+| 8 | As especificações nas 5 respostas reais | O verificador as lê inteiras, com records e CRC. Uma lista vazia de transações abortadas trocada por `null` foi recusada |
+
+**Quebras de propósito**, uma de cada vez, com as provas ligadas. 12 mudanças, todas recusadas: versão 5, nível de isolamento 1 e `replica_id` 0 na requisição; os dois limites de bytes trocados; transações abortadas `null` lidas como vazias; sem `TooMany` nelas; tamanho −1 dos records não lido como `null`; as posições dos records contadas a partir do lado errado; o `high_watermark` trocado com o `last_stable_offset`; os dois campos de uma transação abortada trocados; um byte a mais aceito; uma partição a menos. E a das respostas reais, acima.
+
+**Testado**, 12 testes: as cinco requisições são, byte a byte, as que o broker respondeu; as cinco respostas reais; todo prefixo de cada uma delas é erro; records com tamanho −1 são `null`, e com mais bytes que os que restam são erro; um bit trocado num batch real dá `BadCrc` na sua posição na resposta; as contagens de transações abortadas, partições e tópicos no limite; um byte depois do fim; 250.000 tópicos de 4 partições cada, um milhão de partições em listas numa lista; e um milhão de transações abortadas. Os 61 testes do codec passam em 1,6 s.

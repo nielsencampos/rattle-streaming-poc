@@ -216,3 +216,24 @@ The lines were counted again at the very end, after the texts and the layout: `w
 **Broken on purpose**, each alone, with the proofs on. 16 changes, all refused: no CRC check; the CRC over the wrong bytes; magic 1 accepted; the compression read from 2 bits; the control flag read from bit 16; a negative key read as empty; a null header key accepted; a record size equal to the bytes left refused; the record length not checked; bytes after the records accepted; no `TooMany` on headers; a cut length of 48; the magic of a cut batch not checked; a whole batch at the very end read as cut; a negative record count read as 0; the timestamp delta read as a varint. And the 2 on the real records above.
 
 **Tested**, 16 tests: both real batches, with every case of null and empty; the records before the offset asked for; no record; a cut batch; one bit changed at a time at each of the 113 positions under the CRC of a real batch, 904 changes, all `BadCrc`; a good batch then a bad one, which gives an error and no record; the shortest batch; another magic, whole and cut; the attributes; the counts of records and headers at the limit; the size of a record; bytes after the records; a million records in one batch, a million headers in one record, and a million batches with no record. All of them pass in 1.4 s.
+
+## Pull request 7: Fetch v4
+
+2026-12-24. Lab notes, in order. The spec was approved with pull request 6, and nothing in it changed, so it was not shown again.
+
+**The pieces.** The request: a header v1, the replica id -1, the most time to wait, the fewest and the most bytes, the isolation level 0, and one partition of one topic with its offset and most bytes. The response: a header v0, the throttle time, and for each partition the error code, the high watermark, the last stable offset, the aborted transactions, an ARRAY that may be `null`, and the records, NULLABLE_BYTES that `records.rt` reads. One new reader in `classic.rt`: the count of an ARRAY that may be `null`, with `TooMany` too. The records are read with positions counted from the start of the response: their reader takes as `total` the position where they end.
+
+**The proofs.**
+
+| # | What | Result |
+|---|---|---|
+| 1 to 2 | The spec | One import missing, and a definition that came after its use |
+| 3 | The code | The tactic proved alone the request, the readers, the records and the partition |
+| 4 | The three loops: aborted transactions, partitions, topics | Answered with `turn`, as before: all at the first run |
+| 5 to 6 | The round trips of the response | Two general lemmas, for arrays whose items read back as a view of what was written, since whole batches read back with a cut of 0. One fix: a subtraction where `at` was meant |
+| 7 | The round trip of the request | At the first run, with one `grind` over twelve pieces |
+| 8 | The specs on the 5 real responses | The checker reads them whole, records and CRC included. An empty list of aborted transactions changed to `null` was refused |
+
+**Broken on purpose**, each alone, with the proofs on. 12 changes, all refused: version 5, isolation level 1 and replica id 0 in the request; the two limits of bytes swapped; `null` aborted transactions read as empty; no `TooMany` on them; a length of -1 for the records not read as `null`; the positions of the records counted from the wrong end; the high watermark and the last stable offset swapped; the two fields of an aborted transaction swapped; a trailing byte accepted; one partition fewer. And the one on the real responses above.
+
+**Tested**, 12 tests: the five requests are byte for byte the ones that the broker answered; the five real responses; every prefix of each of them is an error; records with a length of -1 are `null`, and with more bytes than are left an error; one bit changed in a real batch gives `BadCrc` at its place in the response; the counts of aborted transactions, partitions and topics at the limit; a byte after the end; 250,000 topics of 4 partitions each, a million partitions in lists inside a list; and a million aborted transactions. All 61 tests of the codec pass in 1.6 s.

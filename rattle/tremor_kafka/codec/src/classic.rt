@@ -104,6 +104,39 @@ pub(crate) fn read_array_count(total: usize, input: &mut &[u8], field: Field) ->
     Ok(count)
 }
 
+/// The count of an ARRAY that may be null, as an int32: a negative count is null, and a count
+/// above the bytes left is refused as too many, before any item is read.
+pub(crate) fn read_nullable_array_count(
+    total: usize,
+    input: &mut &[u8],
+    field: Field,
+) -> Result<Option<u32>, Error>
+    ensures { result leaving input.new.now ≡ classic.nullable_count total field input.old.now }
+{
+    let start = at(total, input);
+    let size = match read_i32(input) {
+        Ok(size) => size,
+        Err(error) => return Err(Error::Wire {
+            field,
+            at: start,
+            error,
+        }),
+    };
+    if size < 0 {
+        return Ok(None);
+    }
+    let count = size as u32;
+    if count as usize > input.len() {
+        return Err(Error::TooMany {
+            field,
+            at: start,
+            count,
+            left: input.len(),
+        });
+    }
+    Ok(Some(count))
+}
+
 /// An int64 field, with its name and position for the error.
 pub(crate) fn read_i64_field(total: usize, input: &mut &[u8], field: Field) -> Result<i64, Error>
     ensures {

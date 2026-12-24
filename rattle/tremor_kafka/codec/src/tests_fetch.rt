@@ -1,0 +1,343 @@
+//! Fetch v4 against a real Kafka 4.4.0, with the bytes of `captured.rt`, and the cases that a
+//! broker rarely sends, with bytes made here: null and empty, each limit of a count, errors inside
+//! the records, and a million items in lists and in lists of lists.
+
+use super::*;
+use crate::captured::{
+    FETCH_V4_CUT_REQUEST, FETCH_V4_CUT_RESPONSE, FETCH_V4_EMPTY_REQUEST, FETCH_V4_EMPTY_RESPONSE,
+    FETCH_V4_MIDDLE_REQUEST, FETCH_V4_MIDDLE_RESPONSE, FETCH_V4_MISSING_REQUEST,
+    FETCH_V4_MISSING_RESPONSE, FETCH_V4_RECORDS_REQUEST, FETCH_V4_RECORDS_RESPONSE,
+};
+
+/// The most bytes that the captures asked for, in all and for the partition: 1 MiB.
+const WHOLE: i32 = 1 << 20;
+
+/// The item at `index`, if there is one.
+#[partial]
+fn nth<T>(items: &[T], index: usize) -> Option<&T> {
+    let (_, rest) = items.split_at_checked(index)?;
+    rest.first()
+}
+
+/// The error of a Fetch response, if it has one.
+#[partial]
+fn error_of(bytes: &[u8]) -> Option<Error> {
+    match decode_fetch_response(bytes) {
+        Ok(_) => None,
+        Err(error) => Some(error),
+    }
+}
+
+/// The request is byte for byte the one that the broker answered, after its size.
+#[partial]
+fn framed_as(framed: Vec<u8>, captured: &[u8]) -> bool {
+    framed.len() == 4 + captured.len() && framed.as_slice()[4..] == *captured
+}
+
+/// The bytes, with `value` written over them from `index` on.
+#[partial]
+fn with_bytes(bytes: &[u8], index: usize, value: &[u8]) -> Vec<u8> {
+    let mut changed = bytes.to_vec();
+    let slice = changed.as_mut_slice();
+    if index > slice.len() || value.len() > slice.len() - index {
+        panic!();
+    }
+    let mut offset = 0;
+    while offset < value.len() {
+        slice[index + offset] = value[offset];
+        offset += 1;
+    }
+    changed
+}
+
+/// The only partition of the only topic of a response.
+#[partial]
+fn only_partition(bytes: &[u8]) -> Option<FetchPartition> {
+    let Ok(fetch) = decode_fetch_response(bytes) else {
+        return None;
+    };
+    let mut topics = fetch.topics;
+    let topic = topics.pop()?;
+    let mut partitions = topic.partitions;
+    partitions.pop()
+}
+
+/// The five requests are the ones that the broker answered.
+#[test]
+#[partial]
+fn requests_as_captured() {
+    let records = fetch_request(6, b"tremor", b"batches", 0, 0, 100, 1, WHOLE, WHOLE);
+    assert!(framed_as(records, &FETCH_V4_RECORDS_REQUEST));
+    let middle = fetch_request(7, b"tremor", b"batches", 0, 2, 100, 1, WHOLE, WHOLE);
+    assert!(framed_as(middle, &FETCH_V4_MIDDLE_REQUEST));
+    let empty = fetch_request(8, b"tremor", b"batches", 0, 8, 100, 1, WHOLE, WHOLE);
+    assert!(framed_as(empty, &FETCH_V4_EMPTY_REQUEST));
+    let cut = fetch_request(9, b"tremor", b"batches", 0, 0, 100, 1, WHOLE, 184);
+    assert!(framed_as(cut, &FETCH_V4_CUT_REQUEST));
+    let missing = fetch_request(10, b"tremor", b"no-such-topic", 0, 0, 100, 1, WHOLE, WHOLE);
+    assert!(framed_as(missing, &FETCH_V4_MISSING_REQUEST));
+}
+
+/// The real response from offset 0: the topic, the partition, and both batches.
+#[test]
+#[partial]
+fn real_response() {
+    let Ok(fetch) = decode_fetch_response(&FETCH_V4_RECORDS_RESPONSE) else {
+        panic!();
+    };
+    assert!(fetch.correlation_id == 6 && fetch.throttle_ms == 0 && fetch.topics.len() == 1);
+    let Some(topic) = nth(fetch.topics.as_slice(), 0) else {
+        panic!();
+    };
+    assert!(topic.name.as_slice() == b"batches" && topic.partitions.len() == 1);
+    let Some(partition) = nth(topic.partitions.as_slice(), 0) else {
+        panic!();
+    };
+    assert!(partition.index == 0 && partition.error_code == 0);
+    assert!(partition.high_watermark == 8 && partition.last_stable_offset == 8);
+    assert!(partition.aborted_transactions.is_none());
+    let Some(records) = &partition.records else {
+        panic!();
+    };
+    assert!(records.batches.len() == 2 && records.cut == 0);
+}
+
+/// From offset 2 the batches are the same; from the end of the log the records are empty and not
+/// null; with 184 bytes, 50 are cut.
+#[test]
+#[partial]
+fn other_real_responses() {
+    let Some(middle) = only_partition(&FETCH_V4_MIDDLE_RESPONSE) else {
+        panic!();
+    };
+    let Some(set) = middle.records else {
+        panic!();
+    };
+    assert!(set.batches.len() == 2);
+    let Some(empty) = only_partition(&FETCH_V4_EMPTY_RESPONSE) else {
+        panic!();
+    };
+    let Some(none) = empty.records else {
+        panic!();
+    };
+    assert!(none.batches.len() == 0 && none.cut == 0);
+    let Some(cut) = only_partition(&FETCH_V4_CUT_RESPONSE) else {
+        panic!();
+    };
+    let Some(part) = cut.records else {
+        panic!();
+    };
+    assert!(part.batches.len() == 1 && part.cut == 50);
+}
+
+/// A topic that does not exist: error code 3, -1 for the offsets, aborted transactions empty and
+/// not null, and no record.
+#[test]
+#[partial]
+fn real_missing_topic() {
+    let Some(partition) = only_partition(&FETCH_V4_MISSING_RESPONSE) else {
+        panic!();
+    };
+    assert!(partition.error_code == 3 && partition.high_watermark == -1);
+    assert!(partition.aborted_transactions == Some(Vec::new()));
+    let Some(records) = partition.records else {
+        panic!();
+    };
+    assert!(records.batches.len() == 0);
+}
+
+/// Every prefix of each real response is an error.
+#[test]
+#[partial]
+fn every_cut() {
+    for end in 0..FETCH_V4_RECORDS_RESPONSE.len() {
+        assert!(decode_fetch_response(&FETCH_V4_RECORDS_RESPONSE[..end]).is_err());
+    }
+    for end in 0..FETCH_V4_MIDDLE_RESPONSE.len() {
+        assert!(decode_fetch_response(&FETCH_V4_MIDDLE_RESPONSE[..end]).is_err());
+    }
+    for end in 0..FETCH_V4_CUT_RESPONSE.len() {
+        assert!(decode_fetch_response(&FETCH_V4_CUT_RESPONSE[..end]).is_err());
+    }
+    for end in 0..FETCH_V4_EMPTY_RESPONSE.len() {
+        assert!(decode_fetch_response(&FETCH_V4_EMPTY_RESPONSE[..end]).is_err());
+    }
+    for end in 0..FETCH_V4_MISSING_RESPONSE.len() {
+        assert!(decode_fetch_response(&FETCH_V4_MISSING_RESPONSE[..end]).is_err());
+    }
+}
+
+/// Records with a negative length are null; with more bytes than are left, an error.
+#[test]
+#[partial]
+fn the_length_of_the_records() {
+    let null = with_bytes(&FETCH_V4_EMPTY_RESPONSE, 51, &[0xFF, 0xFF, 0xFF, 0xFF]);
+    let Some(partition) = only_partition(null.as_slice()) else {
+        panic!();
+    };
+    assert!(partition.records.is_none());
+    let long = with_bytes(&FETCH_V4_EMPTY_RESPONSE, 51, &[0, 0, 0, 5]);
+    let short = wire::Error::Short { needed: 5, left: 0 };
+    let refused = Error::Wire {
+        field: Field::Records,
+        at: 55,
+        error: short,
+    };
+    assert!(error_of(long.as_slice()) == Some(refused));
+}
+
+/// An error inside the records is the error of the whole response, at its place in the message:
+/// one bit changed in the first real batch.
+#[test]
+#[partial]
+fn an_error_inside_the_records() {
+    let changed = FETCH_V4_RECORDS_RESPONSE[55 + 40] ^ 1;
+    let bytes = with_bytes(&FETCH_V4_RECORDS_RESPONSE, 55 + 40, &[changed]);
+    let refused = match error_of(bytes.as_slice()) {
+        Some(Error::BadCrc { at, .. }) => at == 55 + 17,
+        _ => false,
+    };
+    assert!(refused);
+}
+
+/// The count of aborted transactions: as many as the bytes left, and one more.
+#[test]
+#[partial]
+fn count_of_aborted_at_the_limit() {
+    let as_many = with_bytes(&FETCH_V4_EMPTY_RESPONSE, 47, &[0, 0, 0, 4]);
+    let short = wire::Error::Short { needed: 8, left: 4 };
+    let read = Error::Wire {
+        field: Field::ProducerId,
+        at: 51,
+        error: short,
+    };
+    assert!(error_of(as_many.as_slice()) == Some(read));
+    let one_more = with_bytes(&FETCH_V4_EMPTY_RESPONSE, 47, &[0, 0, 0, 5]);
+    let too_many = Error::TooMany {
+        field: Field::AbortedTransactions,
+        at: 47,
+        count: 5,
+        left: 4,
+    };
+    assert!(error_of(one_more.as_slice()) == Some(too_many));
+}
+
+/// The counts of partitions and of topics: as many as the bytes left, and one more.
+#[test]
+#[partial]
+fn counts_of_partitions_and_topics_at_the_limit() {
+    let partitions = with_bytes(&FETCH_V4_EMPTY_RESPONSE, 21, &[0, 0, 0, 30]);
+    let short = wire::Error::Short { needed: 4, left: 0 };
+    let read = Error::Wire {
+        field: Field::PartitionIndex,
+        at: 55,
+        error: short,
+    };
+    assert!(error_of(partitions.as_slice()) == Some(read));
+    let more_partitions = with_bytes(&FETCH_V4_EMPTY_RESPONSE, 21, &[0, 0, 0, 31]);
+    let too_many = Error::TooMany {
+        field: Field::Partitions,
+        at: 21,
+        count: 31,
+        left: 30,
+    };
+    assert!(error_of(more_partitions.as_slice()) == Some(too_many));
+    let topics = with_bytes(&FETCH_V4_EMPTY_RESPONSE, 8, &[0, 0, 0, 43]);
+    let name = wire::Error::Short { needed: 2, left: 0 };
+    let read_name = Error::Wire {
+        field: Field::TopicName,
+        at: 55,
+        error: name,
+    };
+    assert!(error_of(topics.as_slice()) == Some(read_name));
+    let more_topics = with_bytes(&FETCH_V4_EMPTY_RESPONSE, 8, &[0, 0, 0, 44]);
+    let too_many_topics = Error::TooMany {
+        field: Field::Topics,
+        at: 8,
+        count: 44,
+        left: 43,
+    };
+    assert!(error_of(more_topics.as_slice()) == Some(too_many_topics));
+}
+
+/// A byte after the end of a real response.
+#[test]
+#[partial]
+fn a_byte_after_the_end() {
+    let mut longer = FETCH_V4_EMPTY_RESPONSE.to_vec();
+    wire::write_u8(&mut longer, 0);
+    assert!(error_of(longer.as_slice()) == Some(Error::Trailing { at: 55, left: 1 }));
+}
+
+/// The start of a response with `topics` topics.
+#[partial]
+fn response_start(topics: u32) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    wire::write_bytes(&mut bytes, &[0, 0, 0, 1, 0, 0, 0, 0]);
+    wire::write_u32(&mut bytes, topics);
+    bytes
+}
+
+/// A partition with no aborted transaction, as null, and empty records.
+#[partial]
+fn add_partition(bytes: &mut Vec<u8>, index: u32) {
+    wire::write_u32(bytes, index);
+    wire::write_bytes(bytes, &[0, 0]);
+    wire::write_i64(bytes, 8);
+    wire::write_i64(bytes, 8);
+    wire::write_bytes(bytes, &[0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0]);
+}
+
+/// 250,000 topics of 4 partitions each: a million partitions, in lists inside a list.
+#[test]
+#[partial]
+fn a_million_partitions_in_many_topics() {
+    let topics: u32 = 250_000;
+    let mut bytes = response_start(topics);
+    let mut written = 0;
+    while written < topics {
+        wire::write_bytes(&mut bytes, &[0, 1, 0x74, 0, 0, 0, 4]);
+        let mut index = 0;
+        while index < 4 {
+            add_partition(&mut bytes, index);
+            index += 1;
+        }
+        written += 1;
+    }
+    let Ok(fetch) = decode_fetch_response(bytes.as_slice()) else {
+        panic!();
+    };
+    let Some(last) = nth(fetch.topics.as_slice(), 249_999) else {
+        panic!();
+    };
+    assert!(fetch.topics.len() == 250_000 && last.partitions.len() == 4);
+}
+
+/// A million aborted transactions in one partition.
+#[test]
+#[partial]
+fn a_million_aborted_transactions() {
+    let count: u32 = 1_000_000;
+    let mut bytes = response_start(1);
+    wire::write_bytes(&mut bytes, &[0, 1, 0x74, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
+    wire::write_i64(&mut bytes, 8);
+    wire::write_i64(&mut bytes, 8);
+    wire::write_u32(&mut bytes, count);
+    let mut written = 0;
+    while written < count {
+        wire::write_i64(&mut bytes, 7);
+        wire::write_i64(&mut bytes, written as i64);
+        written += 1;
+    }
+    wire::write_bytes(&mut bytes, &[0, 0, 0, 0]);
+    let Some(partition) = only_partition(bytes.as_slice()) else {
+        panic!();
+    };
+    let Some(aborted) = partition.aborted_transactions else {
+        panic!();
+    };
+    let Some(last) = nth(aborted.as_slice(), 999_999) else {
+        panic!();
+    };
+    assert!(aborted.len() == 1_000_000 && last.first_offset == 999_999);
+}
