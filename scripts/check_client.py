@@ -127,6 +127,13 @@ def reset(client: socket.socket, case: Case) -> None:
     client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
 
 
+def finish_and_reset(client: socket.socket, _: Case) -> None:
+    """Says that it is done, and then drops what still comes: a send gives EPIPE, and a SIGPIPE."""
+    client.recv(10)
+    client.shutdown(socket.SHUT_WR)
+    time.sleep(0.05)
+
+
 def close_early(client: socket.socket, _: Case) -> None:
     """Reads a part of the request and closes, with bytes still to be read."""
     client.recv(10)
@@ -182,8 +189,9 @@ CASES = [
     Case("closed after 2 bytes of the size", raw(b"\0\0", stay=False), "closed"),
     Case("closed after the size", raw(b"\0\0\0\x0a", stay=False), "closed"),
     Case("closed in the middle", raw(b"\0\0\0\x0a12345", stay=False), "closed"),
-    Case("reset in the middle of a send", reset, "lost (32|104)", request=20 * MIB),
-    Case("closed in the middle of a send", close_early, "lost (32|104)", request=20 * MIB),
+    Case("reset in the middle of a send", reset, "lost 104", request=20 * MIB),
+    Case("closed in the middle of a send", close_early, "lost 104", request=20 * MIB),
+    Case("a send that would get a SIGPIPE", finish_and_reset, "lost 32", request=20 * MIB),
     Case("silence", silent, "timed out", limit_ms=1000, seconds=(0.999, 1.1), most_calls=4),
     Case(
         "one byte each 20 ms",
