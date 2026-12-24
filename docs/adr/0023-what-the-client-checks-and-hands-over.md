@@ -8,7 +8,7 @@
 
 The codec gives every batch and every record that came ([decision 16](0016-the-codec-reads-all-the-client-chooses.md)), and the client chooses. Phase 5 also needs the time of each record, to know when each version of an event entered Kafka. Three questions were open: which time, what to do with numbers that do not make sense, and how much a fault costs.
 
-A repeated offset is not only a theory. For a batch v2 that is not compressed, Kafka's `LogValidator` (`assignOffsetsNonCompressed` and `validateBatch`) checks the count in the header of the batch, but not the `offset_delta` of each record. So, from reading the code, a producer with a bug may send every record with the delta 0, and the broker takes it. Kafka's own consumer, `CompletedFetch`, would hand over the first one and skip the others without a word. Pull request 6 tries such a batch on a real Kafka.
+A repeated offset is not only a theory. For a batch v2 that is not compressed, Kafka's `LogValidator` (`assignOffsetsNonCompressed` and `validateBatch`) checks the count in the header of the batch, but not the `offset_delta` of each record. So, from reading the code, a producer with a bug may send every record with the delta 0, and the broker takes it. Kafka's own consumer, `CompletedFetch`, would hand over the first one and skip the others without a word. A real Kafka 4.4.0 took such a batch, in pull request 6.
 
 ## Options
 
@@ -45,6 +45,9 @@ A repeated offset is not only a theory. For a batch v2 that is not compressed, K
 ## Consequences
 
 - A bad batch in the log stops the client at the same place each time, until someone looks. The error says where. Kafka's consumer would go on, with records missing.
+- Three records with the delta 0 were sent to a real Kafka. `kafka-dump-log.sh`, which reads the file of the broker, shows the three at offset 0. This client stops, and hands over none. The consumer in Java hands over the first, and skips two without a word. `librdkafka` hands over the three.
+- The cost of stopping is that one such batch holds the whole partition, and a new run stops at the same place. The way out is by hand: look at the batch with `kafka-dump-log.sh`, decide what to do with its records, and start the client from the offset after it. In the test, that was offset 3, and it went on.
+- If the decoder refuses a batch, as with a compressed one, the offset in the error is the one that was asked for, and good batches may come between it and the bad one.
 - The good records before a fault wait too, up to a whole response of them.
 - `published_at` may not be null in the plan, and a record may come with no time. Our producer always sends one. Phase 5 decides what to do with the other case.
 - It is proved that `choose` gives exactly this, for any response, and that the records come in order, that none that is wanted is missing, and that the next offset moves on if any batch came. That the broker sent all that it has is an assumption.

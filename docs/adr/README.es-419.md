@@ -32,3 +32,4 @@ Un ADR (registro de decisión de arquitectura) es una nota corta sobre una decis
 | 24 | [Cómo salen y llegan los bytes de un mensaje](0024-how-the-bytes-of-a-message-move.es-419.md) |
 | 25 | [Cómo una conexión se abre, falla y se cierra](0025-how-a-connection-opens-and-closes.es-419.md) |
 | 26 | [El bucle intenta de nuevo, cuenta lo que pasa y termina](0026-the-loop-tries-again-tells-and-ends.es-419.md) |
+| 27 | [Los `records` de transacciones abortadas y abiertas también vienen](0027-records-of-aborted-transactions-come-too.es-419.md) |

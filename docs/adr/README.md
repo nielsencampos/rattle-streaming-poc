@@ -32,3 +32,4 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 24 | [How the bytes of a message go out and come in](0024-how-the-bytes-of-a-message-move.md) |
 | 25 | [How a connection opens, fails and closes](0025-how-a-connection-opens-and-closes.md) |
 | 26 | [The loop tries again, tells what happens, and ends](0026-the-loop-tries-again-tells-and-ends.md) |
+| 27 | [Records of aborted and open transactions come too](0027-records-of-aborted-transactions-come-too.md) |
