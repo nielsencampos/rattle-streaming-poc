@@ -17,7 +17,8 @@ from RattleIntegers.Integer use negsuc, pos, ℤ
 abbrev pub Parser : Type 0 → Type 0
 Parser A = List ℕ → Result (A × List ℕ) Error
 
--- What a reader in `src/` means as a parser: what it returned, and what it left in its input.
+-- What a reader in `src/` means as a parser: what it returned, and what it left in its input. An error
+-- says nothing about what was left, so the caller drops it.
 infix 60 ◌leaving◌
 abbrev pub ◌leaving◌ : {A : Type 0} → Result A Error → List ℕ → Result (A × List ℕ) Error
 Err e leaving _ = Err e
@@ -44,14 +45,18 @@ as_signed count (Ok found) = Ok (of_twos_complement (8 * count) found.0, found.1
 abbrev pub signed : (count : ℕ) → Parser ℤ
 signed count input = as_signed count (unsigned count input)
 
--- Kafka's varint: 7 bits in each byte, the lowest first, and the top bit set on each byte but the last.
--- It takes at most `most` bytes.
+-- ---- Varints
+--
+-- Kafka's varint: 7 bits in each byte, the lowest group first, and the top bit set on each byte but the
+-- last.
+
 -- Puts the low group under the groups that follow it.
 abbrev pub shifted : ℕ → Result (ℕ × List ℕ) Error → Result (ℕ × List ℕ) Error
 shifted _ (Err e) = Err e
 shifted low (Ok found) = Ok (low + 128 * found.0, found.1)
 
--- The groups of a varint, up to `most` bytes.
+-- The groups of a varint, in at most `most` bytes. Bytes that end first, or `most` bytes that all have
+-- the top bit set, are an error.
 abbrev pub groups : (most : ℕ) → Parser ℕ
 groups zero _ = Err Error.VarintTooLong
 groups (suc _) [] = Err (Error.Short 1 0)
@@ -66,11 +71,11 @@ below bits (Ok found) = cond (ltb found.0 (2 ^ bits)) (Ok found) (Err (Error.Var
 abbrev pub unsigned_varint : Parser ℕ
 unsigned_varint input = below 32 (groups 5 input)
 
--- Zigzag: 0, -1, 1, -2, 2 … are 0, 1, 2, 3, 4 …
+-- Read in zigzag: 0, 1, 2, 3, 4 … mean 0, -1, 1, -2, 2 …
 abbrev pub unzigzag : ℕ → ℤ
 unzigzag n = cond (eqb (n % 2) 0) (pos (n / 2)) (negsuc (n / 2))
 
--- The other way.
+-- Written in zigzag: 0, -1, 1, -2, 2 … become 0, 1, 2, 3, 4 …
 abbrev pub zigzag : ℤ → ℕ
 zigzag (pos n) = 2 * n
 zigzag (negsuc n) = 2 * n + 1
@@ -88,7 +93,8 @@ varint input = as_zigzag (unsigned_varint input)
 abbrev pub varlong : Parser ℤ
 varlong input = as_zigzag (below 64 (groups 10 input))
 
--- The bytes of a varint, in at most `most` of them.
+-- The bytes of a varint, in at most `most` of them. A value that needs more is cut short, so the writers
+-- only pass values that fit: below 2^32 in 5 bytes, and below 2^64 in 10.
 abbrev pub varint_bytes : (most value : ℕ) → List ℕ
 varint_bytes zero _ = []
 varint_bytes (suc most) value = cond (ltb value 128) [ value ] ((value % 128 + 128) ∷ varint_bytes most (value / 128))

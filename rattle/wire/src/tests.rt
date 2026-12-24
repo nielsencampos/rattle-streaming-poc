@@ -1,6 +1,7 @@
-//! The varints of Kafka's own tests, `ByteUtilsTest` of Kafka 4.4.0: each value is written as those bytes,
-//! and the bytes are read back as that value. The proofs say that reading undoes writing; these say that
-//! both agree with Kafka, which no proof here can say.
+//! Mostly the varints of Kafka's own tests, `ByteUtilsTest` of Kafka 4.4.0: each value is written as those
+//! bytes, and the bytes are read back as that value. The proofs say that reading undoes writing; these say
+//! that both agree with Kafka, which no proof here can say. The last tests check the exact errors, and a
+//! few integers.
 //!
 //! In Java, `-1` as an unsigned varint is 4294967295, the same 32 bits.
 
@@ -135,7 +136,8 @@ fn varlongs_of_kafka() {
     varlong_is(-9223372036854775808, &[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01]);
 }
 
-/// Kafka refuses these two, with one byte too many, and so does this.
+/// `testInvalidVarint` and `testInvalidVarlong`: Kafka refuses these two, with one byte too many, and so
+/// does this.
 #[test]
 #[partial]
 fn too_long_of_kafka() {

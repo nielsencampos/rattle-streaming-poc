@@ -16,6 +16,17 @@ const SOCK_STREAM: u32 = 1;
 /// Makes at most four calls (`socket`, `connect`, `write`, `read`), and exits with 0 only for the right reply.
 ///
 /// The other codes say which step went wrong: 1 to 4 for the calls, in order, and 5 for another reply.
+///
+/// - Takes: nothing. It talks to 127.0.0.1:7777.
+/// - Gives: the exit code. 0 means that all four calls were made, and that the 16 bytes read back were the
+///   greeting.
+/// - Errors: 1 if the socket could not be opened, 2 if it did not connect, 3 if fewer than 16 bytes were
+///   sent, 4 if fewer than 16 came back, and 5 if they were other bytes. It never panics.
+/// - System calls: only those four, in that order, on the socket that it opened. It stops at the first
+///   that fails, and a short read or write is not tried again.
+///
+/// The contract proves what 0 means, which calls it may make, and that it never panics. What 1 to 5 mean is
+/// only the code: `scripts/check_here.py` tests 0, 2, 4 and 5.
 #[never_panics]
 fn main() -> u8
     always io { specs.Own specs.Echoing io.log }

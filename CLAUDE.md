@@ -7,6 +7,7 @@ Rules for AI assistants, and people, who work on this project. Read [docs/plan-1
 - Nothing goes straight to `main`. One branch and one small pull request per change. Only the maintainer approves merges and tags.
 - Code, commits, pull requests and docs in English. Every doc, except this one, also in pt-BR and es-419, in the same commit.
 - A docstring in every file, class and function. Short functions.
+- In Rattle, the `///` of each public function says, in plain English and without the contract's symbols, what it takes, what it gives, when it fails and with which error, and what happens to `input` or `out`, also after an error, so that someone who does not read AnTT can check it. It says nothing that the contract does not prove, unless it says so. An internal, obvious function has one sentence.
 - Never `latest`: images by tag and digest, packages by exact version, actions by commit SHA, runners by version.
 - No secret, no private email and no name of an AI model in files, commits or pull requests. Passwords live only in `.env`.
 - Never build SQL from strings.

@@ -37,6 +37,12 @@ fn short(input: &[u8], needed: usize) -> Error
 
 /// The next `count` bytes, as a part of the input: nothing is copied, so a large count from the network
 /// costs no memory. `Error::Short` if fewer are left.
+///
+/// - Takes: `input`, the bytes still to be read, and `count`, how many to take.
+/// - Gives: the first `count` bytes of `input`, as they are.
+/// - Errors: `Short { needed: count, left }` if fewer than `count` bytes are left, with `left` the bytes
+///   there are. No memory is asked for, however large `count` is.
+/// - `input`: moves past the `count` bytes. After an error, nothing is promised about `input`: drop it.
 pub fn read_bytes<'a>(input: &mut &'a [u8], count: usize) -> Result<&'a [u8], Error>
     ensures {
         elim result [
@@ -53,6 +59,11 @@ pub fn read_bytes<'a>(input: &mut &'a [u8], count: usize) -> Result<&'a [u8], Er
 }
 
 /// One byte.
+///
+/// - Takes: `input`, the bytes still to be read.
+/// - Gives: the byte, from 0 to 255.
+/// - Errors: `Short { needed: 1, left: 0 }` if no byte is left.
+/// - `input`: moves past the byte. After an error, nothing is promised about `input`: drop it.
 pub fn read_u8(input: &mut &[u8]) -> Result<u8, Error>
     ensures { result leaving input.new.now ≡ specs.unsigned 1 input.old.now }
 {
@@ -64,6 +75,11 @@ pub fn read_u8(input: &mut &[u8]) -> Result<u8, Error>
 }
 
 /// Two bytes, the most significant first.
+///
+/// - Takes: `input`, the bytes still to be read.
+/// - Gives: the number that the 2 bytes make, from 0 to 65,535.
+/// - Errors: `Short { needed: 2, left }` if fewer than 2 bytes are left, with `left` the bytes there are.
+/// - `input`: moves past the 2 bytes. After an error, nothing is promised about `input`: drop it.
 pub fn read_u16(input: &mut &[u8]) -> Result<u16, Error>
     ensures { result leaving input.new.now ≡ specs.unsigned 2 input.old.now }
 {
@@ -75,6 +91,11 @@ pub fn read_u16(input: &mut &[u8]) -> Result<u16, Error>
 }
 
 /// Four bytes, the most significant first.
+///
+/// - Takes: `input`, the bytes still to be read.
+/// - Gives: the number that the 4 bytes make, from 0 to 2^32 - 1.
+/// - Errors: `Short { needed: 4, left }` if fewer than 4 bytes are left, with `left` the bytes there are.
+/// - `input`: moves past the 4 bytes. After an error, nothing is promised about `input`: drop it.
 pub fn read_u32(input: &mut &[u8]) -> Result<u32, Error>
     ensures { result leaving input.new.now ≡ specs.unsigned 4 input.old.now }
 {
@@ -86,6 +107,11 @@ pub fn read_u32(input: &mut &[u8]) -> Result<u32, Error>
 }
 
 /// Eight bytes, the most significant first.
+///
+/// - Takes: `input`, the bytes still to be read.
+/// - Gives: the number that the 8 bytes make, from 0 to 2^64 - 1.
+/// - Errors: `Short { needed: 8, left }` if fewer than 8 bytes are left, with `left` the bytes there are.
+/// - `input`: moves past the 8 bytes. After an error, nothing is promised about `input`: drop it.
 pub fn read_u64(input: &mut &[u8]) -> Result<u64, Error>
     ensures { result leaving input.new.now ≡ specs.unsigned 8 input.old.now }
 {
@@ -97,6 +123,11 @@ pub fn read_u64(input: &mut &[u8]) -> Result<u64, Error>
 }
 
 /// One byte, in two's complement.
+///
+/// - Takes: `input`, the bytes still to be read.
+/// - Gives: the byte as a signed number, from -128 to 127.
+/// - Errors: `Short { needed: 1, left: 0 }` if no byte is left.
+/// - `input`: moves past the byte. After an error, nothing is promised about `input`: drop it.
 pub fn read_i8(input: &mut &[u8]) -> Result<i8, Error>
     ensures { result leaving input.new.now ≡ specs.signed 1 input.old.now }
 {
@@ -108,6 +139,11 @@ pub fn read_i8(input: &mut &[u8]) -> Result<i8, Error>
 }
 
 /// Two bytes, in two's complement, the most significant first.
+///
+/// - Takes: `input`, the bytes still to be read.
+/// - Gives: the signed number that the 2 bytes make, from -32,768 to 32,767.
+/// - Errors: `Short { needed: 2, left }` if fewer than 2 bytes are left, with `left` the bytes there are.
+/// - `input`: moves past the 2 bytes. After an error, nothing is promised about `input`: drop it.
 pub fn read_i16(input: &mut &[u8]) -> Result<i16, Error>
     ensures { result leaving input.new.now ≡ specs.signed 2 input.old.now }
 {
@@ -119,6 +155,11 @@ pub fn read_i16(input: &mut &[u8]) -> Result<i16, Error>
 }
 
 /// Four bytes, in two's complement, the most significant first.
+///
+/// - Takes: `input`, the bytes still to be read.
+/// - Gives: the signed number that the 4 bytes make, from -2^31 to 2^31 - 1.
+/// - Errors: `Short { needed: 4, left }` if fewer than 4 bytes are left, with `left` the bytes there are.
+/// - `input`: moves past the 4 bytes. After an error, nothing is promised about `input`: drop it.
 pub fn read_i32(input: &mut &[u8]) -> Result<i32, Error>
     ensures { result leaving input.new.now ≡ specs.signed 4 input.old.now }
 {
@@ -130,6 +171,11 @@ pub fn read_i32(input: &mut &[u8]) -> Result<i32, Error>
 }
 
 /// Eight bytes, in two's complement, the most significant first.
+///
+/// - Takes: `input`, the bytes still to be read.
+/// - Gives: the signed number that the 8 bytes make, from -2^63 to 2^63 - 1.
+/// - Errors: `Short { needed: 8, left }` if fewer than 8 bytes are left, with `left` the bytes there are.
+/// - `input`: moves past the 8 bytes. After an error, nothing is promised about `input`: drop it.
 pub fn read_i64(input: &mut &[u8]) -> Result<i64, Error>
     ensures { result leaving input.new.now ≡ specs.signed 8 input.old.now }
 {
@@ -141,6 +187,11 @@ pub fn read_i64(input: &mut &[u8]) -> Result<i64, Error>
 }
 
 /// Adds the bytes as they are.
+///
+/// - Takes: `out`, where the bytes go, and `bytes`.
+/// - Gives: nothing. It adds `bytes`, as they are.
+/// - `out`: gets those bytes at its end, and keeps what it had. Nothing can fail, but memory may run out, as
+///   for any `Vec`.
 pub fn write_bytes(out: &mut Vec<u8>, bytes: &[u8])
     ensures { out.new ≡ out.old ++ bytes.now }
 {
@@ -148,6 +199,11 @@ pub fn write_bytes(out: &mut Vec<u8>, bytes: &[u8])
 }
 
 /// Adds one byte.
+///
+/// - Takes: `out`, where the bytes go, and `value`.
+/// - Gives: nothing. It adds the 1 byte of `value`.
+/// - `out`: gets those bytes at its end, and keeps what it had. Nothing can fail, but memory may run out, as
+///   for any `Vec`.
 pub fn write_u8(out: &mut Vec<u8>, value: u8)
     ensures { out.new ≡ out.old ++ big_endian 1 value }
 {
@@ -155,6 +211,11 @@ pub fn write_u8(out: &mut Vec<u8>, value: u8)
 }
 
 /// Adds two bytes, the most significant first.
+///
+/// - Takes: `out`, where the bytes go, and `value`.
+/// - Gives: nothing. It adds the 2 bytes of `value`, the most significant first.
+/// - `out`: gets those bytes at its end, and keeps what it had. Nothing can fail, but memory may run out, as
+///   for any `Vec`.
 pub fn write_u16(out: &mut Vec<u8>, value: u16)
     ensures { out.new ≡ out.old ++ big_endian 2 value }
 {
@@ -162,6 +223,11 @@ pub fn write_u16(out: &mut Vec<u8>, value: u16)
 }
 
 /// Adds four bytes, the most significant first.
+///
+/// - Takes: `out`, where the bytes go, and `value`.
+/// - Gives: nothing. It adds the 4 bytes of `value`, the most significant first.
+/// - `out`: gets those bytes at its end, and keeps what it had. Nothing can fail, but memory may run out, as
+///   for any `Vec`.
 pub fn write_u32(out: &mut Vec<u8>, value: u32)
     ensures { out.new ≡ out.old ++ big_endian 4 value }
 {
@@ -169,6 +235,11 @@ pub fn write_u32(out: &mut Vec<u8>, value: u32)
 }
 
 /// Adds eight bytes, the most significant first.
+///
+/// - Takes: `out`, where the bytes go, and `value`.
+/// - Gives: nothing. It adds the 8 bytes of `value`, the most significant first.
+/// - `out`: gets those bytes at its end, and keeps what it had. Nothing can fail, but memory may run out, as
+///   for any `Vec`.
 pub fn write_u64(out: &mut Vec<u8>, value: u64)
     ensures { out.new ≡ out.old ++ big_endian 8 value }
 {
@@ -176,6 +247,11 @@ pub fn write_u64(out: &mut Vec<u8>, value: u64)
 }
 
 /// Adds one byte, in two's complement.
+///
+/// - Takes: `out`, where the bytes go, and `value`.
+/// - Gives: nothing. It adds the 1 byte of `value` in two's complement.
+/// - `out`: gets those bytes at its end, and keeps what it had. Nothing can fail, but memory may run out, as
+///   for any `Vec`.
 pub fn write_i8(out: &mut Vec<u8>, value: i8)
     ensures { out.new ≡ out.old ++ big_endian 1 (twos_complement 8 value) }
 {
@@ -183,6 +259,11 @@ pub fn write_i8(out: &mut Vec<u8>, value: i8)
 }
 
 /// Adds two bytes, in two's complement, the most significant first.
+///
+/// - Takes: `out`, where the bytes go, and `value`.
+/// - Gives: nothing. It adds the 2 bytes of `value` in two's complement, the most significant first.
+/// - `out`: gets those bytes at its end, and keeps what it had. Nothing can fail, but memory may run out, as
+///   for any `Vec`.
 pub fn write_i16(out: &mut Vec<u8>, value: i16)
     ensures { out.new ≡ out.old ++ big_endian 2 (twos_complement 16 value) }
 {
@@ -190,6 +271,11 @@ pub fn write_i16(out: &mut Vec<u8>, value: i16)
 }
 
 /// Adds four bytes, in two's complement, the most significant first.
+///
+/// - Takes: `out`, where the bytes go, and `value`.
+/// - Gives: nothing. It adds the 4 bytes of `value` in two's complement, the most significant first.
+/// - `out`: gets those bytes at its end, and keeps what it had. Nothing can fail, but memory may run out, as
+///   for any `Vec`.
 pub fn write_i32(out: &mut Vec<u8>, value: i32)
     ensures { out.new ≡ out.old ++ big_endian 4 (twos_complement 32 value) }
 {
@@ -197,6 +283,11 @@ pub fn write_i32(out: &mut Vec<u8>, value: i32)
 }
 
 /// Adds eight bytes, in two's complement, the most significant first.
+///
+/// - Takes: `out`, where the bytes go, and `value`.
+/// - Gives: nothing. It adds the 8 bytes of `value` in two's complement, the most significant first.
+/// - `out`: gets those bytes at its end, and keeps what it had. Nothing can fail, but memory may run out, as
+///   for any `Vec`.
 pub fn write_i64(out: &mut Vec<u8>, value: i64)
     ensures { out.new ≡ out.old ++ big_endian 8 (twos_complement 64 value) }
 {
@@ -221,6 +312,14 @@ fn read_groups(input: &mut &[u8], most: u32) -> Result<u128, Error>
 }
 
 /// An unsigned varint of 32 bits, in at most 5 bytes. A larger value is refused.
+///
+/// - Takes: `input`, the bytes still to be read, which start with Kafka's varint: 7 bits in each byte, the
+///   lowest first, and the top bit set on each byte but the last.
+/// - Gives: the value, from 0 to 2^32 - 1.
+/// - Errors: `Short { needed: 1, left: 0 }` if the bytes end before a byte without the top bit;
+///   `VarintTooLong` if each of the first 5 bytes has the top bit set; `VarintTooLarge { bits: 32 }` if
+///   the value does not fit in 32 bits.
+/// - `input`: moves past the bytes of the varint. After an error, nothing is promised about `input`: drop it.
 pub fn read_unsigned_varint(input: &mut &[u8]) -> Result<u32, Error>
     ensures { result leaving input.new.now ≡ specs.unsigned_varint input.old.now }
 {
@@ -232,6 +331,12 @@ pub fn read_unsigned_varint(input: &mut &[u8]) -> Result<u32, Error>
 }
 
 /// A signed varint of 32 bits, in zigzag.
+///
+/// - Takes: `input`, the bytes still to be read, which start with an unsigned varint, as
+///   `read_unsigned_varint` reads it.
+/// - Gives: that value in zigzag, where 0, 1, 2, 3, 4 … mean 0, -1, 1, -2, 2 …, from -2^31 to 2^31 - 1.
+/// - Errors: the same as `read_unsigned_varint`.
+/// - `input`: moves past the bytes of the varint. After an error, nothing is promised about `input`: drop it.
 pub fn read_varint(input: &mut &[u8]) -> Result<i32, Error>
     ensures { result leaving input.new.now ≡ specs.varint input.old.now }
 {
@@ -241,6 +346,14 @@ pub fn read_varint(input: &mut &[u8]) -> Result<i32, Error>
 }
 
 /// A signed varint of 64 bits, in zigzag, in at most 10 bytes. A value above 64 bits is refused.
+///
+/// - Takes: `input`, the bytes still to be read, which start with Kafka's varint: 7 bits in each byte, the
+///   lowest first, and the top bit set on each byte but the last.
+/// - Gives: that value in zigzag, where 0, 1, 2, 3, 4 … mean 0, -1, 1, -2, 2 …, from -2^63 to 2^63 - 1.
+/// - Errors: `Short { needed: 1, left: 0 }` if the bytes end before a byte without the top bit;
+///   `VarintTooLong` if each of the first 10 bytes has the top bit set; `VarintTooLarge { bits: 64 }` if
+///   the value does not fit in 64 bits.
+/// - `input`: moves past the bytes of the varint. After an error, nothing is promised about `input`: drop it.
 pub fn read_varlong(input: &mut &[u8]) -> Result<i64, Error>
     ensures { result leaving input.new.now ≡ specs.varlong input.old.now }
 {
@@ -268,6 +381,12 @@ fn write_groups(out: &mut Vec<u8>, value: u64, most: u32)
 }
 
 /// Adds an unsigned varint of 32 bits.
+///
+/// - Takes: `out`, where the bytes go, and `value`.
+/// - Gives: nothing. It adds `value` as Kafka's varint: 7 bits in each byte, the lowest first, and the top
+///   bit set on each byte but the last. It takes 1 to 5 bytes: as few as the value needs.
+/// - `out`: gets those bytes at its end, and keeps what it had. Nothing can fail, but memory may run out, as
+///   for any `Vec`.
 pub fn write_unsigned_varint(out: &mut Vec<u8>, value: u32)
     ensures { out.new ≡ out.old ++ specs.varint_bytes 5 value }
 {
@@ -275,6 +394,12 @@ pub fn write_unsigned_varint(out: &mut Vec<u8>, value: u32)
 }
 
 /// Adds a signed varint of 32 bits, in zigzag.
+///
+/// - Takes: `out`, where the bytes go, and `value`.
+/// - Gives: nothing. It adds `value` in zigzag, where 0, -1, 1, -2, 2 … become 0, 1, 2, 3, 4 …, as an
+///   unsigned varint, as `write_unsigned_varint` writes it: 1 to 5 bytes.
+/// - `out`: gets those bytes at its end, and keeps what it had. Nothing can fail, but memory may run out, as
+///   for any `Vec`.
 pub fn write_varint(out: &mut Vec<u8>, value: i32)
     ensures { out.new ≡ out.old ++ specs.varint_bytes 5 (specs.zigzag value) }
 {
@@ -282,6 +407,13 @@ pub fn write_varint(out: &mut Vec<u8>, value: i32)
 }
 
 /// Adds a signed varint of 64 bits, in zigzag.
+///
+/// - Takes: `out`, where the bytes go, and `value`.
+/// - Gives: nothing. It adds `value` in zigzag, where 0, -1, 1, -2, 2 … become 0, 1, 2, 3, 4 …, as Kafka's
+///   varint: 7 bits in each byte, the lowest first, and the top bit set on each byte but the last. It takes 1
+///   to 10 bytes: as few as the value needs.
+/// - `out`: gets those bytes at its end, and keeps what it had. Nothing can fail, but memory may run out, as
+///   for any `Vec`.
 pub fn write_varlong(out: &mut Vec<u8>, value: i64)
     ensures { out.new ≡ out.old ++ specs.varint_bytes 10 (specs.zigzag value) }
 {

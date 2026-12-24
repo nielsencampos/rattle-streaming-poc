@@ -13,4 +13,5 @@ from std.List use append-nil, append_assoc
 pub at_least_a_group : (most : ℕ) → 0 < most → 128 ≤ 128 ^ most
 at_least_a_group most some = pow-le-pow_right {n = 128} omega {i = 1} {j = most} omega
 
+-- What the default tactic knows: Rattle's `auto`, two laws of lists and the lemma above.
 pub ruleset default_tactic = (auto, append-nil, append_assoc, at_least_a_group)

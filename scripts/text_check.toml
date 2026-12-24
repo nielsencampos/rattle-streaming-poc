@@ -25,7 +25,7 @@ all = [
     "USGS", "feeds", "MCP", "RPC", "SDK", "tool", "tools", "Tools",
     # The tools of the project.
     "Compose", "Alembic", "SQLAlchemy", "uv", "codespell", "ruff", "Ruff", "mypy", "Pyright", "pytest",
-    "docstring", "digest", "digests", "Hub", "stack", "skills",
+    "docstring", "digest", "digests", "Hub", "stack", "skill", "skills",
     # Git, GitHub and the docs.
     "commit", "branch", "merges", "issue", "issues", "pull", "requests", "tag", "tags", "release", "logs", "README",
     "READMEs", "docs", "ADR", "ADRs", "IDs", "build", "Build", "bootstrap", "Bash",

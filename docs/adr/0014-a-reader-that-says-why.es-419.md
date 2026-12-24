@@ -2,7 +2,7 @@
 
 [English](0014-a-reader-that-says-why.md) · [Português (Brasil)](0014-a-reader-that-says-why.pt-BR.md) · **Español (Latinoamérica)**
 
-**Propuesta**, el 23/12/2026 · [Todas las decisiones](README.es-419.md)
+**Aceptada**, el 23/12/2026 · [Todas las decisiones](README.es-419.md)
 
 ## Contexto
 

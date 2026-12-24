@@ -28,7 +28,7 @@ Qué se intentó, qué se trabó, cómo se resolvió y cuánto tiempo llevó. Un
 
 ## Pull request 2: los bytes en la red
 
-23/12/2026. Notas de laboratorio: cada intento, en orden, con lo que mostró. Unos 25 minutos del primer archivo a la última prueba.
+23/12/2026. Notas de laboratorio: cada intento, en orden, con lo que mostró. De las 23:54 a las 00:14 UTC, del primer archivo al commit, con la revisión del pull request 1 en el medio.
 
 **Estudiado antes.** La guía de Rattle y su ejemplo de zlib. Ahí, un parser es una función en AnTT de los bytes a un valor y los bytes después de él, o nada. Un lector recibe `&mut &[u8]`, y su contrato es `result leaving input.new ≡ spec input.old`. La biblioteca ya prueba `split_first_chunk`, `split_at_checked` y `from_be_bytes`, así que un lector de dos bytes tiene tres líneas.
 
@@ -42,8 +42,8 @@ Qué se intentó, qué se trabó, cómo se resolvió y cuánto tiempo llevó. Un
 | 4 a 6 | Varints, leídos y escritos por una recursión que sigue la especificación | Tres ejecuciones para encontrar los nombres de las medidas: `read_groups-size-type`, una función de los argumentos |
 | 7 | Los objetivos que quedaron | Dos: un límite para `128 ^ most`, y el `++` en el escritor. Un lema y dos leyes de listas en el tactic por defecto |
 | 8 | Lo mismo | Los argumentos implícitos van por nombre, `{n = 128}`. Después, probado en 3,1 s |
-| 9 a 11 | Lemas en `lemmas/` | Una línea `mod` va arriba de todo en su archivo, y los lemas no pueden importar el archivo que los lista. Así que las definiciones pasaron a `specs/Wire.antt` |
-| 12 a 14 | Idas y vueltas de tamaño fijo, con y sin signo | Cada una es una llamada de `grind`: con un número como tamaño, los bytes se calculan hasta el final. La biblioteca de Rattle prueba `of_big_endian (big_endian 8 n) ≡ n` de la misma forma |
+| 9 a 11 | Lemas en `lemmas/` | Una línea `mod` va arriba de todo en su archivo. Los lemas pasarían a importar el archivo que los lista, así que las definiciones pasaron a `specs/Wire.antt` antes de intentarlo |
+| 12 a 14 | Idas y vueltas de tamaño fijo, con y sin signo | `grind` prueba cada una, una vez para cada signo de un número con signo: con un número como tamaño, los bytes se calculan hasta el final. La biblioteca de Rattle prueba `of_big_endian (big_endian 8 n) ≡ n` con `omega`, por el mismo motivo |
 | 15 a 17 | Ida y vuelta de los varints, por inducción | `omega` no veía una hipótesis ligada como `_`: necesita un nombre |
 | 18 a 20 | Zigzag, y los varints como cadenas de los lemas | Probado |
 
@@ -66,6 +66,26 @@ Qué se intentó, qué se trabó, cómo se resolvió y cuánto tiempo llevó. Un
 
 **La revisión del pull request 1.** La sesión principal encontró tres brechas en las verificaciones. Cada una se mostró fallando antes de la corrección:
 
-- `proved = 0` y `proved = P` pasaban la búsqueda. Ahora cualquier cosa que no sea `True` falla, también un valor entre comillas, que la búsqueda convierte en espacios. Este último se le escapó a la primera corrección.
-- En un archivo `.rt`, un carácter como `b'"'` abría un texto falso y escondía el código hasta las próximas comillas. Cinco tests nuevos fallaron antes de la corrección.
+- `proved = 0`, `proved = P` y `proves_on_build = None` pasaban la búsqueda: tres tests nuevos fallaron antes de la corrección. Ahora cualquier cosa que no sea `True` falla, también un valor entre comillas, que la búsqueda convierte en espacios. Este último se le escapó a la primera corrección.
+- En un archivo `.rt`, un carácter como `b'"'` abría un texto falso y escondía el código hasta las próximas comillas. Dos tests nuevos fallaron antes de la corrección.
 - Un objetivo marcado como `manual` aparecía como probado, aunque `bazel build //...` lo salta. Un objetivo hecho para eso pasó la verificación, y ahora falla. En el camino: las reglas de Rattle también marcan los tests de cada crate como `manual`, así que nunca se construían. El script ahora los construye por nombre.
+
+### La revisión del pull request 2
+
+La sesión principal aprobó el código y pidió textos antes del merge: inglés simple en cada función pública, la regla en `CLAUDE.md` y en la skill de revisión, y una lectura del pull request entero como si fuera de otra persona. Solo cambiaron comentarios y docs. Ningún código, contrato, especificación ni prueba.
+
+**Qué dice ahora cada función pública.** Qué recibe, qué devuelve, cuándo falla y con qué error, y qué pasa con `input` u `out`. Quien no lee AnTT puede verificar la función con ese texto. Rattle no tiene un formato propio para esto: su biblioteca escribe frases simples. Así que cada función tiene cuatro líneas cortas: `Takes`, `Gives`, `Errors`, e `input` u `out`.
+
+**Dos cosas que los contratos no dicen, ahora escritas.**
+
+- Después de un error, el contrato de un lector no dice nada sobre `input`. Hoy un lector de tamaño fijo lo deja donde estaba, y un varint lo deja después de los bytes que leyó, pero nada de eso está probado. Los textos dicen solo que no se promete nada, y que quien llama lo descarta, como ya dice la decisión 14.
+- En `here`, el contrato prueba qué quiere decir el código de salida 0. Qué quieren decir 1 a 5 es solo el código, que `check_here.py` prueba para 0, 2, 4 y 5. El texto lo dice.
+
+**Mis propios errores, encontrados en la lectura.**
+
+- Las métricas de `wire` se contaron antes de los últimos comentarios: 101 líneas de especificación, 140 de prueba y 189 de tests, cuando `wc -l` daba 106, 153 y 192. La sesión principal lo encontró primero.
+- El diario decía "unos 25 minutos" para el trabajo. Las notas dan de las 23:54 a las 00:14 UTC, con la revisión del pull request 1 en el medio.
+- El diario decía que los lemas no pueden importar el archivo que los lista. Eso nunca se intentó: las definiciones se movieron antes.
+- Decía que cada ida y vuelta de tamaño fijo es una llamada de `grind`. Las con signo llevan dos, una para cada signo.
+- Atribuía solo a los caracteres los cinco tests que fallaron antes de la corrección de la búsqueda. Tres eran sobre `proved`, y dos sobre caracteres.
+- Cuatro comentarios no eran del todo verdad o faltaban: el formato de un varint estaba encima de la definición equivocada, el zigzag no decía en qué sentido, `varint_bytes` no decía que un valor demasiado grande sale cortado, y `zigzag_fits_64` no tenía ninguno.

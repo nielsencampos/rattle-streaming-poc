@@ -28,7 +28,7 @@ What was tried, what got stuck, how it was solved and how long it took. An AI as
 
 ## Pull request 2: the bytes on the wire
 
-2026-12-23. Lab notes: every try, in order, with what it showed. About 25 minutes from the first file to the last proof.
+2026-12-23. Lab notes: every try, in order, with what it showed. From 23:54 to 00:14 UTC, from the first file to the commit, with the review of pull request 1 in between.
 
 **Studied first.** Rattle's guide, and its zlib example. There a parser is an AnTT function from the bytes to a value and the bytes after it, or none. A reader takes `&mut &[u8]`, and its contract is `result leaving input.new ≡ spec input.old`. The library already proves `split_first_chunk`, `split_at_checked` and `from_be_bytes`, so a reader of two bytes is three lines.
 
@@ -42,8 +42,8 @@ What was tried, what got stuck, how it was solved and how long it took. An AI as
 | 4 to 6 | Varints, read and written by recursion that follows the spec | Three runs to find the names of the measures: `read_groups-size-type`, a function of the arguments |
 | 7 | The goals that were left | Two: a bound on `128 ^ most`, and `++` in the writer. One lemma and two laws of lists in the default tactic |
 | 8 | The same | Implicit arguments go by name, `{n = 128}`. Then proved in 3.1 s |
-| 9 to 11 | Lemmas in `lemmas/` | A `mod` line goes at the top of its file, and the lemmas cannot import the file that lists them. So the definitions moved to `specs/Wire.antt` |
-| 12 to 14 | Round trips of fixed size, with and without sign | Each one is a call of `grind`: with a numeral as the size, the bytes compute away. Rattle's library proves `of_big_endian (big_endian 8 n) ≡ n` the same way |
+| 9 to 11 | Lemmas in `lemmas/` | A `mod` line goes at the top of its file. The lemmas would then import the file that lists them, so the definitions moved to `specs/Wire.antt` before that was tried |
+| 12 to 14 | Round trips of fixed size, with and without sign | `grind` proves each one, once for each sign of a signed number: with a numeral as the size, the bytes compute away. Rattle's library proves `of_big_endian (big_endian 8 n) ≡ n` with `omega`, for the same reason |
 | 15 to 17 | Round trip of the varints, by induction | `omega` did not see a hypothesis bound as `_`: it has to be named |
 | 18 to 20 | Zigzag, and the varints as chains of the lemmas | Proved |
 
@@ -66,6 +66,26 @@ What was tried, what got stuck, how it was solved and how long it took. An AI as
 
 **The review of pull request 1.** The main session found three gaps in the checks. Each one was shown failing before the fix:
 
-- `proved = 0` and `proved = P` passed the scan. Now anything but `True` fails, also a quoted value, which the scan turns into spaces. That last one was missed by the first fix.
-- In a `.rt` file, a character such as `b'"'` opened a false text and hid the code up to the next quote. Five new tests failed before the fix.
+- `proved = 0`, `proved = P` and `proves_on_build = None` passed the scan: three new tests failed before the fix. Now anything but `True` fails, also a quoted value, which the scan turns into spaces. That last one was missed by the first fix.
+- In a `.rt` file, a character such as `b'"'` opened a false text and hid the code up to the next quote. Two new tests failed before the fix.
 - A target tagged `manual` was listed as proved, although `bazel build //...` skips it. A target made for that passed the check, and now fails it. On the way: the rules of Rattle tag the tests of each crate as `manual` too, so they were never built. The script now builds them by name.
+
+### The review of pull request 2
+
+The main session approved the code, and asked for texts before the merge: plain English on each public function, the rule in `CLAUDE.md` and in the review skill, and a reading of the whole pull request as if it were someone else's. Only comments and docs changed. No code, contract, spec or proof.
+
+**What each public function now says.** What it takes, what it gives, when it fails and with which error, and what happens to `input` or `out`. Someone who does not read AnTT can check the function from that text. Rattle has no format of its own for this: its library writes plain sentences. So each function has four short lines: `Takes`, `Gives`, `Errors`, and `input` or `out`.
+
+**Two things that the contracts do not say, now written down.**
+
+- After an error, a reader's contract says nothing about `input`. Today a reader of fixed size leaves it where it was, and a varint leaves it after the bytes that it read, but neither is proved. The texts say only that nothing is promised, and that the caller drops it, as decision 14 already says.
+- In `here`, the contract proves what exit code 0 means. What 1 to 5 mean is only the code, which `check_here.py` tests for 0, 2, 4 and 5. The text says so.
+
+**My own mistakes, found in the reading.**
+
+- The metrics of `wire` were counted before the last comments went in: 101 lines of spec, 140 of proof and 189 of tests, where `wc -l` gave 106, 153 and 192. The main session found it first.
+- The journal said "about 25 minutes" for the work. The notes give 23:54 to 00:14 UTC, with the review of pull request 1 in between.
+- The journal said that the lemmas cannot import the file that lists them. That was never tried: the definitions moved before.
+- It said that each round trip of fixed size is one call of `grind`. The signed ones take two, one for each sign.
+- It gave the five tests that failed before the fix of the scan to the characters alone. Three were about `proved`, and two about characters.
+- Four comments were not quite true or were missing: the format of a varint stood above the wrong definition, the zigzag did not say which way, `varint_bytes` did not say that a value too large is cut short, and `zigzag_fits_64` had none.

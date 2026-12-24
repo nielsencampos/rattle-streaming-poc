@@ -1,7 +1,7 @@
 -- Reading what a writer wrote gives the same value back, and leaves what came after it.
 --
--- With a numeral as the size, `big_endian` and `of_big_endian` compute away, so each fixed size is one
--- call of `grind`. The varints are by induction on the most bytes that they may take.
+-- With a numeral as the size, `big_endian` and `of_big_endian` compute away, so `grind` proves each fixed
+-- size, once for each sign of a signed number. The varints are by induction on the most bytes that they may take.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.core.specs.Numbers.Bits use big_endian
@@ -87,11 +87,12 @@ pub zigzag_again : (value : ℤ) → unzigzag (zigzag value) ≡ value
 zigzag_again (pos n) = grind
 zigzag_again (negsuc n) = grind
 
--- A number of 32 or 64 bits in zigzag fits in as many bits, unsigned.
+-- A number of 32 bits in zigzag fits in 32 bits, unsigned.
 pub zigzag_fits_32 : (value : ℤ) → Fits 32 value → zigzag value < 2 ^ 32
 zigzag_fits_32 (pos n) fits = grind
 zigzag_fits_32 (negsuc n) fits = grind
 
+-- The same for 64 bits.
 pub zigzag_fits_64 : (value : ℤ) → Fits 64 value → zigzag value < 2 ^ 64
 zigzag_fits_64 (pos n) fits = grind
 zigzag_fits_64 (negsuc n) fits = grind
