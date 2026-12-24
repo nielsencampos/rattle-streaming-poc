@@ -230,15 +230,15 @@ As before, that the client ends is only tested: a proof needs a clock that moves
 
 **The spec came first**, and the approval added four things: a test of the greatest risk, from end to end; an interrupted wait that goes on; SIGTERM in the wait of a `TryAgain`; and a quota that says that it is one.
 
-**The proof took 12 minutes**, from the commit of the spec to the next one, and was of no use yet. The contract of the loop said which system calls it makes. In Rattle, that forbids any function that makes others, such as one that writes to a file, and no test program could be written. Ten more minutes gave each function that calls Linux a second contract, with no list of calls. The loop uses this one, and what it says about the records did not change.
+**The proof took 12 minutes**, from the commit of the spec to the next one, and was of no use yet. The contract of the loop said which system calls it makes. In Rattle, that forbids any function that makes others, such as one that writes to a file, and no test program could be written. Ten more minutes gave each function that calls Linux a second contract, with no list of calls. The loop uses this one. It says less than it seemed, as the end of this section tells.
 
 **What answers each question.** The tests are the 40 cases of `scripts/check_run.py`, a fake broker on the same machine:
 
 | Question | Proved | Only tested | Assumed |
 |---|---|---|---|
-| No record is passed over | each hand-over has all that the response had from the start on, and the offset only moves with an answer of the function | nothing lost, repeated or out of order, with the program killed | that Kafka sends all that it has, and that the function saved what it says |
+| No record is passed over | each hand-over is exactly what a well-formed response to a request from that offset would give, and the saved offset only moves with an answer of the function | that the response is the one that Kafka sent; nothing lost, repeated or out of order, with the program killed | that Kafka sends all that it has, and that the function saved what it says |
 | How long the waits are | the rule, for each fault | 100 ms to 5 s in a row; back to 100 ms only after a good Fetch; a quota of 1.5 s, and one of 90 s that waits 30 | that `poll` wakes on time |
-| The 60 seconds of "does not exist" | the rule, with the time that the clock gave | it stopped at about 61 s, and not when a lost connection or a good Fetch came between | that the clock goes on |
+| The 60 seconds of "does not exist" | the rule, for a time that the clock could give | that the time is the one that the clock gave; it stopped at about 61 s, and not when a lost connection or a good Fetch came between | that the clock goes on |
 | SIGTERM is seen | a wait ends with the signal, if `poll` shows it | nine moments, from the `connect` to the wait of a `TryAgain` | that `poll` shows it |
 | The program gets to know | what each event says of the wait | one `close` and one event for each connection | nothing |
 | Why it ended | only for refused settings | the reason, in each case | nothing |
@@ -252,7 +252,7 @@ Nothing was lost, repeated or out of order. It is the program that dies, not the
 
 **The test was wrong, and a planted bug showed it.** The first version said that it killed the program before each of 21 calls. A program that wrote the offset before the records passed. `strace` counts the calls of each name apart, so asking for the 5th of any name killed at the first name that got to 5, and never at the `rename`. Now each kill has a name and a number, and that same bug is seen at 18 of them.
 
-**Broken on purpose**, 42 bugs, each alone in a copy, judged by `bazel build`, all refused in the end. Where the refusal came only from a name, the bug was planted again in another shape. One bug passed at first: an error of the clock taken as 0. The rule of the 60 seconds took any time, so a program that never read the clock was also right. Now the time has to be the one that the clock gave, and the bug is refused. The bugs are:
+**Broken on purpose**, 42 bugs, each alone in a copy, judged by `bazel build`, all refused in the end. Where the refusal came only from a name, the bug was planted again in another shape. One bug passed at first: an error of the clock taken as 0. The rule of the 60 seconds took any time. Now it takes one that the clock could give, and the bug is refused, but only because the proof that is written no longer fits. The contract does not forbid it: another proof could make up the answer of the clock. The bugs are:
 
 - **Offsets:** saved or asked moves with no answer; it is the one of all the records after a `Stop` or a `TryAgain`; it stays behind after a `Saved`; it is lost after a `Stop`; the next request goes from the old one, or from another number; the end of the log in place of the start; the start forgotten.
 - **Records:** what is left after a `TryAgain` skipped, or all handed over again; the first one lost; one too many skipped; an empty list; a wrong start.
@@ -264,6 +264,15 @@ Nothing was lost, repeated or out of order. It is the program that dies, not the
 **Breaking the tests too.** What the proof says nothing about was broken in seven programs that it accepts, and the test caught all of them: the wait back to 100 ms after the connection, after ApiVersions, after Metadata, after ListOffsets and after a quota; the end told twice; and the offset written before the records.
 
 **The review.** `/ponytail-review` ran before the pull request. It found that the text of `run` promised the reason of the end as if it were proved. The contract only has it for refused settings, and the text now says so. The usual tidying came before it: comments that were missing and imports that were not used.
+
+**The review tried to fool the proof, and could.** The proofs passed, the tests passed, 42 planted bugs were refused, and the pull request was open. Then the maintainer's review did not break the code. It took the contract and looked for a lie that it would accept. It found a response that never existed.
+
+- **How.** The contract with no list says that there can be calls to Linux that give this result. It does not say that they were made. So the review made them up: a clock, a wait, a `sendto`, and a `recvfrom` with the bytes of a response written in Python, with one control batch at offset 7. The proof took them, and offset 7 was passed over with nothing from Kafka.
+- **What it broke.** Two laws said that no record is passed over if Kafka is honest. "Honest" was about every response that the contract allows, also the made-up ones, so it was false for any log with a record at that offset. A law that starts from something false proves nothing. The build passed all the same.
+- **What changed.** Honest is now about each response that was used, one by one, and the two laws were proved again. The texts promised that the records came from Kafka and that the time came from the clock. Now they say what is proved, and leave the rest to the tests and to the reading of the code. The code did not change.
+- **What stays.** `a_clock_that_nobody_read`, in `lemmas/LineLaws.antt`, proves that a clock that nobody read may give 0. It is there to show the limit of this contract.
+
+A planted bug asks if this proof still fits another program. It does not ask if the contract accepts a lie. For that, someone has to try to prove the lie.
 
 **What got stuck.**
 

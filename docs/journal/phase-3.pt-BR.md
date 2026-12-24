@@ -230,15 +230,15 @@ Como antes, que o cliente termina é só testado: uma prova precisa de um relóg
 
 **A especificação veio primeiro**, e a aprovação somou quatro coisas: um teste do maior risco, de ponta a ponta; uma espera interrompida que continua; o SIGTERM na espera de um `TryAgain`; e uma cota que diz que é uma cota.
 
-**A prova levou 12 minutos**, do commit da especificação ao seguinte, e ainda não servia para nada. O contrato do loop dizia quais chamadas de sistema ele faz. Em Rattle, isso proíbe qualquer função que faça outras, como uma que grava em um arquivo, e nenhum programa de teste podia ser escrito. Mais dez minutos deram a cada função que chama o Linux um segundo contrato, sem lista de chamadas. O loop usa esse, e o que ele diz sobre os records não mudou.
+**A prova levou 12 minutos**, do commit da especificação ao seguinte, e ainda não servia para nada. O contrato do loop dizia quais chamadas de sistema ele faz. Em Rattle, isso proíbe qualquer função que faça outras, como uma que grava em um arquivo, e nenhum programa de teste podia ser escrito. Mais dez minutos deram a cada função que chama o Linux um segundo contrato, sem lista de chamadas. O loop usa esse. Ele diz menos do que parecia, como conta o fim desta seção.
 
 **O que responde cada pergunta.** Os testes são os 40 casos de `scripts/check_run.py`, um broker falso na mesma máquina:
 
 | Pergunta | Provado | Só testado | Suposto |
 |---|---|---|---|
-| Nenhum record é pulado | cada entrega tem tudo o que a resposta tinha a partir do começo, e o offset só anda com uma resposta da função | nada perdido, repetido ou fora de ordem, com o programa morto | que o Kafka manda tudo o que tem, e que a função salvou o que diz |
+| Nenhum record é pulado | cada entrega é exatamente o que uma resposta bem formada, a um pedido a partir daquele offset, daria, e o offset salvo só anda com uma resposta da função | que a resposta é a que o Kafka mandou; nada perdido, repetido ou fora de ordem, com o programa morto | que o Kafka manda tudo o que tem, e que a função salvou o que diz |
 | Quanto duram as esperas | a regra, para cada falha | de 100 ms a 5 s em sequência; de volta a 100 ms só depois de um Fetch bom; uma cota de 1,5 s, e uma de 90 s que espera 30 | que o `poll` acorda na hora |
-| Os 60 segundos de "não existe" | a regra, com a hora que o relógio deu | parou em uns 61 s, e não parou quando uma conexão perdida ou um Fetch bom veio no meio | que o relógio anda |
+| Os 60 segundos de "não existe" | a regra, para uma hora que o relógio poderia dar | que a hora é a que o relógio deu; parou em uns 61 s, e não parou quando uma conexão perdida ou um Fetch bom veio no meio | que o relógio anda |
 | O SIGTERM é visto | uma espera termina com o sinal, se o `poll` o mostra | nove momentos, do `connect` à espera de um `TryAgain` | que o `poll` o mostra |
 | O programa fica sabendo | o que cada evento diz da espera | um `close` e um evento para cada conexão | nada |
 | Por que terminou | só para a configuração recusada | o motivo, em cada caso | nada |
@@ -252,7 +252,7 @@ Nada foi perdido, repetido ou saiu de ordem. Quem morre é o programa, e não o 
 
 **O teste estava errado, e um erro plantado mostrou isso.** A primeira versão dizia que matava o programa antes de cada uma de 21 chamadas. Um programa que gravava o offset antes dos records passou. O `strace` conta as chamadas de cada nome em separado, então pedir a 5ª de qualquer nome matava no primeiro nome que chegasse a 5, e nunca no `rename`. Agora cada morte tem um nome e um número, e o mesmo erro aparece em 18 delas.
 
-**Quebrado de propósito**, 42 erros, cada um sozinho em uma cópia, julgados pelo `bazel build`, todos recusados no fim. Onde a recusa vinha só de um nome, o erro foi plantado de novo com outra forma. Um deles passou no começo: um erro do relógio tomado como 0. A regra dos 60 segundos aceitava qualquer hora, então um programa que nunca lia o relógio também estava certo. Agora a hora tem que ser a que o relógio deu, e o erro é recusado. Os erros são:
+**Quebrado de propósito**, 42 erros, cada um sozinho em uma cópia, julgados pelo `bazel build`, todos recusados no fim. Onde a recusa vinha só de um nome, o erro foi plantado de novo com outra forma. Um deles passou no começo: um erro do relógio tomado como 0. A regra dos 60 segundos aceitava qualquer hora. Agora ela aceita uma que o relógio poderia dar, e o erro é recusado, mas só porque a prova escrita não fecha mais. O contrato não o proíbe: outra prova poderia inventar a resposta do relógio. Os erros são:
 
 - **Offsets:** o salvo ou o pedido anda sem resposta; é o de todos os records depois de um `Stop` ou de um `TryAgain`; fica para trás depois de um `Saved`; se perde depois de um `Stop`; o próximo pedido sai do antigo, ou de outro número; o fim do log no lugar do começo; o começo esquecido.
 - **Records:** o que sobrou de um `TryAgain` pulado, ou tudo entregue de novo; o primeiro perdido; um a mais pulado; uma lista vazia; um começo errado.
@@ -264,6 +264,15 @@ Nada foi perdido, repetido ou saiu de ordem. Quem morre é o programa, e não o 
 **Quebrando também os testes.** O que a prova não diz foi quebrado em sete programas que ela aceita, e o teste pegou todos: a espera de volta a 100 ms depois da conexão, do ApiVersions, do Metadata, do ListOffsets e de uma cota; o fim contado duas vezes; e o offset gravado antes dos records.
 
 **A revisão.** O `/ponytail-review` rodou antes do pull request. Ele achou que o texto de `run` prometia o motivo do fim como se fosse provado. O contrato só tem isso para a configuração recusada, e agora o texto diz isso. A arrumação de sempre veio antes: comentários que faltavam e nomes importados sem uso.
+
+**A revisão tentou enganar a prova, e conseguiu.** As provas passaram, os testes passaram, 42 erros plantados foram recusados, e o pull request estava aberto. Então a revisão do mantenedor não quebrou o código. Ela pegou o contrato e procurou uma mentira que ele aceitasse. Achou uma resposta que nunca existiu.
+
+- **Como.** O contrato sem a lista diz que pode haver chamadas ao Linux que dão aquele resultado. Ele não diz que elas foram feitas. Então a revisão as inventou: um relógio, uma espera, um `sendto`, e um `recvfrom` com os bytes de uma resposta escrita em Python, com um batch de controle no offset 7. A prova aceitou, e o offset 7 foi pulado sem nada do Kafka.
+- **O que isso quebrou.** Duas leis diziam que nenhum record é pulado se o Kafka for honesto. "Honesto" falava de toda resposta que o contrato permite, também das inventadas, então era falso para qualquer log com um record naquele offset. Uma lei que parte de algo falso não prova nada. O build passava mesmo assim.
+- **O que mudou.** Honesto agora fala de cada resposta que foi usada, uma por uma, e as duas leis foram provadas de novo. Os textos prometiam que os records vieram do Kafka e que a hora veio do relógio. Agora eles dizem o que está provado, e deixam o resto para os testes e para a leitura do código. O código não mudou.
+- **O que fica.** `a_clock_that_nobody_read`, em `lemmas/LineLaws.antt`, prova que um relógio que ninguém leu pode dar 0. Está lá para mostrar o limite desse contrato.
+
+Um erro plantado pergunta se esta prova ainda serve para outro programa. Ele não pergunta se o contrato aceita uma mentira. Para isso, alguém tem que tentar provar a mentira.
 
 **O que travou.**
 

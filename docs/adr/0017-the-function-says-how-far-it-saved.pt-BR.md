@@ -27,7 +27,7 @@ Quem usa implementa um trait. O método dele recebe os records de uma resposta, 
 A prova tem três partes:
 
 - **O que o cliente prova a cada chamada:** todo record está do começo em diante e antes do próximo offset, e nada do que está salvo vem depois do começo.
-- **O que o loop dele prova a cada volta:** entre o que está salvo e o começo, não há nenhum record para a aplicação. Sem isso, um protótipo que pulava os records deixados por um `TryAgain` passou na prova ([diário](../journal/phase-3.pt-BR.md)).
+- **O que o loop dele prova a cada volta:** entre o que está salvo e o começo, não há nenhum record para a aplicação. Sem isso, um protótipo que pulava os records deixados por um `TryAgain` passou na prova ([diário](../journal/phase-3.pt-BR.md)). O que ele não prova, que as respostas são as que o Kafka mandou, está na [decisão 26](0026-the-loop-tries-again-tells-and-ends.pt-BR.md).
 - **O que a função tem de provar:** `saved_to` não vem antes do começo nem depois do próximo offset, e a posição dela é exatamente `saved_to`.
 
 A prova recusa um `saved_to` fora desses limites, então nada o confere ao rodar.

@@ -27,7 +27,7 @@ Quien usa implementa un trait. Su método recibe los `records` de una respuesta,
 La prueba formal tiene tres partes:
 
 - **Lo que el cliente prueba en cada llamada:** todo record está desde el comienzo en adelante y antes del próximo offset, y nada de lo guardado viene después del comienzo.
-- **Lo que su loop prueba en cada vuelta:** entre lo guardado y el comienzo no hay ningún record para la aplicación. Sin eso, un prototipo que saltaba los `records` que dejaba un `TryAgain` pasó la prueba formal ([diario](../journal/phase-3.es-419.md)).
+- **Lo que su loop prueba en cada vuelta:** entre lo guardado y el comienzo no hay ningún record para la aplicación. Sin eso, un prototipo que saltaba los `records` que dejaba un `TryAgain` pasó la prueba formal ([diario](../journal/phase-3.es-419.md)). Lo que no prueba, que las respuestas son las que mandó Kafka, está en la [decisión 26](0026-the-loop-tries-again-tells-and-ends.es-419.md).
 - **Lo que la función tiene que probar:** `saved_to` no está antes del comienzo ni después del próximo offset, y su posición es exactamente `saved_to`.
 
 La prueba formal rechaza un `saved_to` fuera de esos límites, así que nada lo verifica al correr.

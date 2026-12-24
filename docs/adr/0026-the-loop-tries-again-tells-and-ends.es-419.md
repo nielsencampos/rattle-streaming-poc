@@ -42,12 +42,14 @@ También había un problema del lenguaje. En Rattle, un contrato sobre llamadas 
 
 **Un `TryAgain` con todo guardado** espera 1 segundo como los otros, y el cliente sigue con el próximo Fetch.
 
-**Dos contratos.** Cada función que llama a Linux tiene un contrato con la lista de las llamadas al sistema, para quien quiere saber exactamente qué se hizo, y uno sin ella, para el bucle. Los dos tienen su propia prueba formal. El segundo todavía dice que los `records` que recibe la función vinieron de una respuesta de Kafka a un pedido desde ese `offset`.
+**Dos contratos.** Cada función que llama a Linux tiene un contrato con la lista de las llamadas al sistema, para quien quiere saber exactamente qué se hizo, y uno sin ella, para el bucle. Los dos tienen su propia prueba formal.
+
+Lo que prueba el segundo es menos. Los `records` que recibe la función son exactamente lo que daría una respuesta bien formada a un pedido desde ese `offset`. No prueba que Kafka mandó esa respuesta, ni que una hora fue la que dio el reloj: sin la lista de llamadas, una prueba formal puede usar una respuesta que nunca existió. Esa parte queda para los tests y la lectura del código. Los contratos con la lista lo siguen diciendo, cada uno de su función.
 
 ## Consecuencias
 
 - La función puede guardar en un archivo o en una base de datos.
-- Para el propio bucle, la prueba formal no dice nada sobre el orden de las llamadas al sistema. Los tests miran eso desde afuera: un `close` y un evento para cada conexión.
+- Para el propio bucle, la prueba formal no dice qué llamadas al sistema se hicieron, ni que las respuestas son las que mandó Kafka. Un cambio en el bucle necesita los tests y una lectura con cuidado, también cuando la prueba formal pasa. Los tests miran eso desde afuera: los `records` que llegan, y un `close` y un evento para cada conexión.
 - La prueba formal de cada una de esas funciones es más larga, porque dice algunas cosas dos veces.
 - Lo que la función dice que guardó se toma como verdad. Que los datos estén de verdad ahí depende de quien escribe la función, y la de los tests de aquí guarda los `records` y el `offset` en el mismo archivo, de una vez.
 - Después de un SIGTERM con una respuesta en la mano, el tiempo para salir depende de la función.

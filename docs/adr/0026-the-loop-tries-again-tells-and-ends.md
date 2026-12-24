@@ -42,12 +42,14 @@ There was also a problem of the language. In Rattle, a contract about system cal
 
 **A `TryAgain` with everything saved** waits 1 second like the others, and the client goes on to the next Fetch.
 
-**Two contracts.** Each function that calls Linux has one contract with the list of the system calls, for whoever wants to know exactly what was done, and one without it, for the loop. Both are proved, each with its own proof. The second still says that the records that the function receives came from a response of Kafka to a request from that offset.
+**Two contracts.** Each function that calls Linux has one contract with the list of the system calls, for whoever wants to know exactly what was done, and one without it, for the loop. Both are proved, each with its own proof.
+
+What the second one proves is less. The records that the function receives are exactly what a well-formed response, to a request from that offset, would give. It does not prove that Kafka sent that response, nor that a time is the one that the clock gave: with no list of calls, a proof may use a response that never existed. That part is for the tests and for the reading of the code. The contracts with the list still say it, each for its own function.
 
 ## Consequences
 
 - The function may write to a file or to a database.
-- For the loop itself, the proof says nothing about the order of the system calls. The tests look at that from outside: one `close` and one event for each connection.
+- For the loop itself, the proof does not say which system calls were made, nor that the responses are the ones that Kafka sent. A change in the loop needs the tests and a careful reading, also when the proof passes. The tests look at it from outside: the records that arrive, and one `close` and one event for each connection.
 - The proof of each of those functions is longer, since it says some things twice.
 - What the function says that it saved is taken as true. That the data really is there is up to whoever writes the function, and the tests of this one save the records and the offset in the same file, at once.
 - After SIGTERM with a response in hand, the time to leave depends on the function.

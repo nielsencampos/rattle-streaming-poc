@@ -42,12 +42,14 @@ Também havia um problema da linguagem. Em Rattle, um contrato sobre chamadas de
 
 **Um `TryAgain` com tudo salvo** espera 1 segundo como os outros, e o cliente segue para o próximo Fetch.
 
-**Dois contratos.** Cada função que chama o Linux tem um contrato com a lista das chamadas de sistema, para quem quer saber exatamente o que foi feito, e um sem ela, para o loop. Os dois são provados, cada um com a sua prova. O segundo ainda diz que os records que a função recebe vieram de uma resposta do Kafka a um pedido a partir daquele offset.
+**Dois contratos.** Cada função que chama o Linux tem um contrato com a lista das chamadas de sistema, para quem quer saber exatamente o que foi feito, e um sem ela, para o loop. Os dois são provados, cada um com a sua prova.
+
+O que o segundo prova é menos. Os records que a função recebe são exatamente o que uma resposta bem formada, a um pedido a partir daquele offset, daria. Ele não prova que o Kafka mandou essa resposta, nem que uma hora foi a que o relógio deu: sem a lista de chamadas, uma prova pode usar uma resposta que nunca existiu. Essa parte fica com os testes e com a leitura do código. Os contratos com a lista continuam dizendo isso, cada um da sua função.
 
 ## Consequências
 
 - A função pode gravar em um arquivo ou em um banco de dados.
-- Para o próprio loop, a prova não diz nada sobre a ordem das chamadas de sistema. Os testes olham isso de fora: um `close` e um evento para cada conexão.
+- Para o próprio loop, a prova não diz quais chamadas de sistema foram feitas, nem que as respostas são as que o Kafka mandou. Uma mudança no loop precisa dos testes e de uma leitura com cuidado, também quando a prova passa. Os testes olham isso de fora: os records que chegam, e um `close` e um evento para cada conexão.
 - A prova de cada uma dessas funções é mais longa, porque diz algumas coisas duas vezes.
 - O que a função diz que salvou é aceito como verdade. Que os dados estão mesmo lá depende de quem escreve a função, e a dos testes daqui salva os records e o offset no mesmo arquivo, de uma vez.
 - Depois de um SIGTERM com uma resposta em mãos, o tempo para sair depende da função.
