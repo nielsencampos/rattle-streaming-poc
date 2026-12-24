@@ -80,6 +80,9 @@ user asked for, so give it in full.
    - A change to `rattle/` without the output of `scripts/check_rattle.sh` in
      the pull request. The CI does not prove anything (ADR 8).
    - `docs/metrics.md` and the journal of the phase not updated.
+   - A public function whose `///` does not say, in plain English, what it
+     takes, gives, fails with and does to `input` or `out`, or says more
+     than its contract proves without saying so (CLAUDE.md).
 9. **Lean:** code that should not exist or should be smaller.
    - delete: dead code, unused options, features for a later phase
    - reuse: the repo already has this helper (name the path)

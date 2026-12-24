@@ -25,3 +25,80 @@ What was tried, what got stuck, how it was solved and how long it took. An AI as
 - **The kinds of the targets have other names.** A `rattle_binary` is a `_binary rule` to `bazel query`, and each crate also makes `.dev` and `.tests` targets. The list of targets in the summary leaves those two out.
 
 **Broken on purpose.** `here` was changed to exit with 0 for any reply. The script failed in 2 seconds, with the error of the proof, and the file went back as it was.
+
+## Pull request 2: the bytes on the wire
+
+2026-12-23. Lab notes: every try, in order, with what it showed. From 23:54 to 00:14 UTC, from the first file to the commit, with the review of pull request 1 in between.
+
+**Studied first.** Rattle's guide, and its zlib example. There a parser is an AnTT function from the bytes to a value and the bytes after it, or none. A reader takes `&mut &[u8]`, and its contract is `result leaving input.new ≡ spec input.old`. The library already proves `split_first_chunk`, `split_at_checked` and `from_be_bytes`, so a reader of two bytes is three lines.
+
+**The tries.**
+
+| # | What | Result |
+|---|---|---|
+| 1 | `read_u8` and `read_u16` only | `.dev` in 1.4 s, `build` in 2.9 s, with no answer by hand |
+| 2 | `read_u16` with little-endian, on purpose | Refused: goal `returns` open |
+| 3 | All the readers and writers of fixed size, and `read_bytes` | One error: a clause wrote the spec's `none` and not `None`. Then proved, again with no answer by hand |
+| 4 to 6 | Varints, read and written by recursion that follows the spec | Three runs to find the names of the measures: `read_groups-size-type`, a function of the arguments |
+| 7 | The goals that were left | Two: a bound on `128 ^ most`, and `++` in the writer. One lemma and two laws of lists in the default tactic |
+| 8 | The same | Implicit arguments go by name, `{n = 128}`. Then proved in 3.1 s |
+| 9 to 11 | Lemmas in `lemmas/` | A `mod` line goes at the top of its file. The lemmas would then import the file that lists them, so the definitions moved to `specs/Wire.antt` before that was tried |
+| 12 to 14 | Round trips of fixed size, with and without sign | `grind` proves each one, once for each sign of a signed number: with a numeral as the size, the bytes compute away. Rattle's library proves `of_big_endian (big_endian 8 n) ≡ n` with `omega`, for the same reason |
+| 15 to 17 | Round trip of the varints, by induction | `omega` did not see a hypothesis bound as `_`: it has to be named |
+| 18 to 20 | Zigzag, and the varints as chains of the lemmas | Proved |
+
+**Broken on purpose.** Each change alone, then put back. All eight were refused by the build:
+
+- A false lemma: a round trip of two bytes, for values below 2 to the 17th.
+- A writer that forgets the top bit of a group.
+- A varint with the wrong sign.
+- An unsigned varint that accepts 35 bits.
+- A `read_u32` that does not move the input.
+- A `read_bytes` that gives the whole input.
+- A varint of up to 6 bytes.
+- In the first try, little-endian.
+
+**Errors that say why.** The main session asked for errors that the log of Phase 5 can use: one case for each failure, with the values that matter. The readers gave `None` for every failure, so they now give `Result<T, Error>`. The spec says which error comes, with which values: `Short` with the bytes needed and left, `VarintTooLong`, and `VarintTooLarge` with the bits. It took three runs, and no proof grew: the default tactic still answers everything. The bugs were planted again, with two more about the errors: the wrong case, and a wrong count of bytes left. All nine were refused.
+
+**The format against Kafka's.** The proofs say that reading undoes writing. An error made the same way on both sides would pass that. So the tests use the varints of Kafka's own tests, `ByteUtilsTest` of Kafka 4.4.0: 14 unsigned varints, 21 varints and 43 varlongs, each written as those bytes and read back. One byte changed on purpose made the test fail.
+
+**A difference from Kafka, on purpose.** Kafka's decoder keeps the low bits of the last byte of a varint and drops the rest, so `ff ff ff ff 1f` is a valid varint to it. No value that Kafka writes has those bits, and ours refuses them. A test shows it, and [decision 14](../adr/0014-a-reader-that-says-why.md) says why.
+
+**The review of pull request 1.** The main session found three gaps in the checks. Each one was shown failing before the fix:
+
+- `proved = 0`, `proved = P` and `proves_on_build = None` passed the scan: three new tests failed before the fix. Now anything but `True` fails, also a quoted value, which the scan turns into spaces. That last one was missed by the first fix.
+- In a `.rt` file, a character such as `b'"'` opened a false text and hid the code up to the next quote. Two new tests failed before the fix.
+- A target tagged `manual` was listed as proved, although `bazel build //...` skips it. A target made for that passed the check, and now fails it. On the way: the rules of Rattle tag the tests of each crate as `manual` too, so they were never built. The script now builds them by name.
+
+### The review of pull request 2
+
+The main session approved the code, and asked for texts before the merge: plain English on each public function, the rule in `CLAUDE.md` and in the review skill, and a reading of the whole pull request as if it were someone else's. Only comments and docs changed. No code, contract, spec or proof.
+
+**What each public function now says.** What it takes, what it gives, when it fails and with which error, and what happens to `input` or `out`. Someone who does not read AnTT can check the function from that text. Rattle has no format of its own for this: its library writes plain sentences. So each function has four short lines: `Takes`, `Gives`, `Errors`, and `input` or `out`.
+
+**Two things that the contracts do not say, now written down.**
+
+- After an error, a reader's contract says nothing about `input`. Today a reader of fixed size leaves it where it was, and a varint leaves it after the bytes that it read, but neither is proved. The texts say only that nothing is promised, and that the caller drops it, as decision 14 already says.
+- In `here`, the contract proves what exit code 0 means. What 1 to 5 mean is only the code, which `check_here.py` tests for 0, 2, 4 and 5. The text says so.
+
+**My own mistakes, found in the reading.**
+
+- The metrics of `wire` were counted before the last comments went in: 101 lines of spec, 140 of proof and 189 of tests, where `wc -l` gave 106, 153 and 192. The main session found it first.
+- The journal said "about 25 minutes" for the work. The notes give 23:54 to 00:14 UTC, with the review of pull request 1 in between.
+- The journal said that the lemmas cannot import the file that lists them. That was never tried: the definitions moved before.
+- It said that each round trip of fixed size is one call of `grind`. The signed ones take two, one for each sign.
+- It gave the five tests that failed before the fix of the scan to the characters alone. Three were about `proved`, and two about characters.
+- Four comments were not quite true or were missing: the format of a varint stood above the wrong definition, the zigzag did not say which way, `varint_bytes` did not say that a value too large is cut short, and `zigzag_fits_64` had none.
+
+**The layout of `rattle/`.** The main session asked for 100 columns, as in the Python, laid out by Rattle's own formatters. Only the layout could change, never what the code says.
+
+- `rattle_format`, from Rattle's `tools/format`, builds from our module with nothing changed in `~/rattle`. It was already in Bazel's cache. It laid out the three `.rt` files in 3 ms and refused none. Its width is 100, but it breaks some calls earlier, as `rustfmt` does: the long test vectors became four lines each, and each `if` of one line opened.
+- `antt fmt` read only 4 of the 8 `.antt` files. It breaks lines by the fixities of operators, which it reads in every imported module. Our proofs import `RattleGenerated.Prelude` and `Rattle.CRATE.crate.needs`, and the spec of `wire` imports `Rattle.wire.types`, and the compiler makes those modules: no file has them. In the 4 that it read, it took out three blank lines and sorted one list of imports.
+- When the work started there were 88 lines over 100 characters, not the 42 of the review: 46 more came from my own comments, which I had broken at 110. After the two formatters, 20 lines of code were broken by hand.
+- With spaces and comments taken out, every file is the same as before, apart from the order of the names in that one import list. Then the proofs and the tests passed again.
+- `scan_rattle.py` now fails on a line over 100 characters. It counts characters, not bytes, and a test has a line of 100 characters, most of them `ℕ`, which takes three bytes. `check_rattle.sh` also checks the layout, in under a second. A `.rt` and a `.antt` laid out wrong on purpose each failed it.
+- My mistake: I first broke the comments line by line, which left pieces such as "end too" alone on a line. I did them again by paragraph. Then a search for lines with an odd number of backticks found two code spans cut in half, and two ranges cut so that "- 1" looked like an item of a list.
+
+The review of all this found two things in my own script. Without the `antt` of Rattle's build, the check of the layout read 0 of 8 files and passed: shown by running its function with a folder that does not exist. Now it stops with a clear message. And when the layout was wrong, the script stopped before it removed its copy of the files, which stayed in `/tmp`: the one from the earlier test was still there. Now the copy goes away whenever the script ends.
+
+The lines were counted again at the very end, after the texts and the layout: `wire` has 459 lines of program and 238 of tests, 120 of spec and 159 of proof, and `here` has 57, 53 and 70. The comments and the shorter lines account for the growth.

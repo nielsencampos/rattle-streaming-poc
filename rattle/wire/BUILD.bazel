@@ -1,0 +1,15 @@
+"""Bytes on the wire: big-endian integers, varints, and a reader that never passes the end."""
+
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "wire",
+    visibility = ["//visibility:public"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "wire_test",
+    size = "small",
+    crate = ":wire",
+)

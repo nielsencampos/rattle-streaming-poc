@@ -1,0 +1,130 @@
+-- Reading what a writer wrote gives the same value back, and leaves what came after it.
+--
+-- With a numeral as the size, `big_endian` and `of_big_endian` compute away, so `grind` proves each
+-- fixed size, once for each sign of a signed number. The varints are by induction on the most bytes
+-- that they may take.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.core.specs.Numbers.Int use Fits, unsigned as twos_complement
+from Rattle.wire.specs.Wire use
+    as_zigzag, below, bytes, groups, signed, unsigned, unsigned_varint, unzigzag, varint,
+    varint_bytes, varlong, zigzag
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from native.List use drop_left, length, length-append, take_left
+from native.Nat use pow-suc, pow-zero
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from RattleGenerated.Prelude use Err, Ok, Result
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- The bytes as they are.
+pub bytes_again : (part rest : List ℕ) → bytes (length part) (part ++ rest) ≡ Ok (part, rest)
+bytes_again part rest = grind (take_left, drop_left, length-append)
+
+-- One byte.
+pub u8_again : (value : ℕ) (rest : List ℕ) → value < 2 ^ 8
+    → unsigned 1 (big_endian 1 value ++ rest) ≡ Ok (value, rest)
+u8_again value rest fits = grind
+
+-- Two bytes.
+pub u16_again : (value : ℕ) (rest : List ℕ) → value < 2 ^ 16
+    → unsigned 2 (big_endian 2 value ++ rest) ≡ Ok (value, rest)
+u16_again value rest fits = grind
+
+-- Four bytes.
+pub u32_again : (value : ℕ) (rest : List ℕ) → value < 2 ^ 32
+    → unsigned 4 (big_endian 4 value ++ rest) ≡ Ok (value, rest)
+u32_again value rest fits = grind
+
+-- Eight bytes.
+pub u64_again : (value : ℕ) (rest : List ℕ) → value < 2 ^ 64
+    → unsigned 8 (big_endian 8 value ++ rest) ≡ Ok (value, rest)
+u64_again value rest fits = grind
+
+-- One byte, in two's complement.
+pub i8_again : (value : ℤ) (rest : List ℕ) → Fits 8 value
+    → signed 1 (big_endian 1 (twos_complement 8 value) ++ rest) ≡ Ok (value, rest)
+i8_again (pos n) rest fits = grind
+i8_again (negsuc n) rest fits = grind
+
+-- Two bytes, in two's complement.
+pub i16_again : (value : ℤ) (rest : List ℕ) → Fits 16 value
+    → signed 2 (big_endian 2 (twos_complement 16 value) ++ rest) ≡ Ok (value, rest)
+i16_again (pos n) rest fits = grind
+i16_again (negsuc n) rest fits = grind
+
+-- Four bytes, in two's complement.
+pub i32_again : (value : ℤ) (rest : List ℕ) → Fits 32 value
+    → signed 4 (big_endian 4 (twos_complement 32 value) ++ rest) ≡ Ok (value, rest)
+i32_again (pos n) rest fits = grind
+i32_again (negsuc n) rest fits = grind
+
+-- Eight bytes, in two's complement.
+pub i64_again : (value : ℤ) (rest : List ℕ) → Fits 64 value
+    → signed 8 (big_endian 8 (twos_complement 64 value) ++ rest) ≡ Ok (value, rest)
+i64_again (pos n) rest fits = grind
+i64_again (negsuc n) rest fits = grind
+
+-- A value of two groups or more needs more than one byte.
+more_than_one : (most value : ℕ) → 128 ≤ value → value < 128 ^ most * 128 → 0 < most
+more_than_one zero _ big small = absurd omega
+more_than_one (suc _) _ _ _ = omega
+
+-- The groups of a value that fits in `most` of them. At least one byte is needed, even for 0.
+pub groups_again : (most value : ℕ) (rest : List ℕ) → 0 < most → value < 128 ^ most
+    → groups most (varint_bytes most value ++ rest) ≡ Ok (value, rest)
+groups_again zero _ _ none_at_all _ = absurd omega
+groups_again (suc most) value rest _ small =
+    let cases : (value < 128) ⊎ (128 ≤ value) = omega in
+    elim cases [
+      | inl one ↦ grind
+      | inr more ↦
+          let power : 128 ^ suc most ≡ 128 ^ most * 128 = pow-suc 128 most in
+          let high : value / 128 < 128 ^ most = omega (power, small) in
+          let place : 0 < most = more_than_one most value more (omega (power, small)) in
+          let again = groups_again most (value / 128) rest place high in
+          grind (again, more)
+    ]
+
+-- Zigzag goes back to the same number.
+pub zigzag_again : (value : ℤ) → unzigzag (zigzag value) ≡ value
+zigzag_again (pos n) = grind
+zigzag_again (negsuc n) = grind
+
+-- A number of 32 bits in zigzag fits in 32 bits, unsigned.
+pub zigzag_fits_32 : (value : ℤ) → Fits 32 value → zigzag value < 2 ^ 32
+zigzag_fits_32 (pos n) fits = grind
+zigzag_fits_32 (negsuc n) fits = grind
+
+-- The same for 64 bits.
+pub zigzag_fits_64 : (value : ℤ) → Fits 64 value → zigzag value < 2 ^ 64
+zigzag_fits_64 (pos n) fits = grind
+zigzag_fits_64 (negsuc n) fits = grind
+
+-- A value below the limit passes it.
+pub below_again : (bits value : ℕ) (rest : List ℕ) → value < 2 ^ bits
+    → below bits (Ok (value, rest)) ≡ Ok (value, rest)
+below_again bits value rest small = grind
+
+-- An unsigned varint of 32 bits.
+pub unsigned_varint_again : (value : ℕ) (rest : List ℕ) → value < 2 ^ 32
+    → unsigned_varint (varint_bytes 5 value ++ rest) ≡ Ok (value, rest)
+unsigned_varint_again value rest fits =
+    ap (below 32) (groups_again 5 value rest omega (omega fits)) ∙ below_again 32 value rest fits
+
+-- A varint of 32 bits, in zigzag.
+pub varint_again : (value : ℤ) (rest : List ℕ) → Fits 32 value
+    → varint (varint_bytes 5 (zigzag value) ++ rest) ≡ Ok (value, rest)
+varint_again value rest fits =
+    ap as_zigzag (unsigned_varint_again (zigzag value) rest (zigzag_fits_32 value fits))
+    ∙ ap (λ it. Ok (it, rest)) (zigzag_again value)
+
+-- A varlong, in zigzag.
+pub varlong_again : (value : ℤ) (rest : List ℕ) → Fits 64 value
+    → varlong (varint_bytes 10 (zigzag value) ++ rest) ≡ Ok (value, rest)
+varlong_again value rest fits =
+    let small = zigzag_fits_64 value fits in
+    ap as_zigzag (ap (below 64) (groups_again 10 (zigzag value) rest omega (omega small))
+      ∙ below_again 64 (zigzag value) rest small)
+    ∙ ap (λ it. Ok (it, rest)) (zigzag_again value)

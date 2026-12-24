@@ -12,9 +12,26 @@ A language with contracts and proofs has an answer. The contract says what must 
 
 This is good for people who write code too. A contract is a specification that cannot grow old in silence, since the code has to agree with it each time it is built.
 
+The maintainer puts it this way:
+
+> I trust it, as long as there is code and docs, and I can check them.
+
 ## Why Rattle
 
 Rattle puts the code, the contract and the proof in the same language, and takes the proof down to the executable. It is a research preview, with no maintenance, and it may never become a product. The bet is on the idea, and not on this language. If the idea comes to Rust, to Python or to a language that does not exist yet, knowing how to write a contract will still be useful.
+
+## The symbols
+
+The proofs have symbols that no keyboard has, such as `ℕ`, `≡` and `⊥`. For most programming languages this was a bad trade: a symbol is read many times, but somebody has to type it first, so code settled for what the keyboard has. When the AI types, that cost almost disappears, and what is left is how well it reads.
+
+Two lines of our [first proof](../rattle/here/specs/Lib.antt), about the exit code 0:
+
+```text
+Exits zero [ _, _, _, reply ] = bytes_read reply ≡ greeting
+Exits zero _ = ⊥
+```
+
+They say: to exit with 0, four calls were made, and the bytes that the last one read are equal (`≡`) to the greeting. To exit with 0 in any other way is impossible (`⊥`). The symbols still have to be learned, but they are few, and they are the same ones that mathematics uses.
 
 ## What could prove the bet wrong
 

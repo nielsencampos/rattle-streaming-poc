@@ -5,6 +5,9 @@ Find what a finished proof in `rattle/` may not have: a hole, an axiom, `sorry`,
 skipped. A passing `bazel build` already refuses a hole and prints each axiom. This is a second look
 that needs no compiler, so the CI on GitHub runs it too. Comments and quoted texts are left out, so
 a docstring may say "no axiom".
+
+It also finds a line longer than 100 characters, as in the Python. It counts characters, not bytes,
+since a symbol such as `≡` takes three bytes.
 """
 
 import re
@@ -16,11 +19,19 @@ ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 
 WORDS: Final = re.compile(r"\b(sorry|admit|axiom|axioms|postulate|unproved)\b")
 HOLE: Final = re.compile(r"(?:^|(?<=[\s(\[,=]))\?(?:[A-Za-z_][\w-]*)?(?=$|[\s)\],])|\{!")
-SKIPPED: Final = re.compile(r"\b(proved|proves_on_build)\s*=\s*False\b")
+# Anything but True, even a text, which the scan has turned into spaces.
+SKIPPED: Final = re.compile(r"\b(?:proved|proves_on_build)\s*=(?!\s*True\b)\s*\S*")
 
 ANTT_TEXT: Final = re.compile(r'\{-.*?-\}|--[^\n]*|"(?:\\.|[^"\\\n])*"', re.DOTALL)
-RATTLE_TEXT: Final = re.compile(r'/\*.*?\*/|//[^\n]*|b?"(?:\\.|[^"\\])*"', re.DOTALL)
+# A character, such as b'"' or '\'', closes right after one character or escape. A lifetime, such
+# as 'a, does not close, so it stays code.
+RATTLE_TEXT: Final = re.compile(
+    r'/\*.*?\*/|//[^\n]*|b?"(?:\\.|[^"\\])*"'
+    r"|b?'(?:\\(?:u\{[0-9A-Fa-f]+\}|x[0-9A-Fa-f]{2}|.)|[^'\\\n])'",
+    re.DOTALL,
+)
 BAZEL_TEXT: Final = re.compile(r'"""(?:.|\n)*?"""|#[^\n]*|"(?:\\.|[^"\\\n])*"')
+WIDTH: Final = 100
 NAMES: Final = ("*.antt", "*.rt", "BUILD.bazel", "*.bzl", "MODULE.bazel", ".bazelrc")
 
 
@@ -40,7 +51,7 @@ def blank(pattern: re.Pattern[str], text: str) -> str:
 
 def problems_in(path: Path, root: Path = ROOT) -> list[str]:
     """
-    List each forbidden thing in a file.
+    List each forbidden thing in a file, and each line that is too long.
 
     Args:
         path (Path): A spec, a proof, a Rattle source or a Bazel file.
@@ -58,12 +69,18 @@ def problems_in(path: Path, root: Path = ROOT) -> list[str]:
         code, checks = blank(BAZEL_TEXT, text), [WORDS, SKIPPED]
 
     place = path.relative_to(root)
-    return [
+    forbidden = [
         f"{place}:{number}: {match.group().strip()}"
         for number, line in enumerate(code.splitlines(), start=1)
         for check in checks
         for match in check.finditer(line)
     ]
+    too_wide = [
+        f"{place}:{number}: {len(line)} characters, more than {WIDTH}"
+        for number, line in enumerate(text.splitlines(), start=1)
+        if len(line) > WIDTH
+    ]
+    return forbidden + too_wide
 
 
 def files_to_scan(folder: Path) -> list[Path]:
@@ -95,7 +112,10 @@ def main(root: Path = ROOT) -> int:
         print(line)
 
     if problems:
-        print(f"{len(problems)} forbidden in a finished proof.", file=sys.stderr)
+        print(
+            f"{len(problems)} forbidden in a finished proof, or wider than {WIDTH}.",
+            file=sys.stderr,
+        )
         return 1
 
     return 0

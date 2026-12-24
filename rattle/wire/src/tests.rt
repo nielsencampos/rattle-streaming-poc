@@ -1,0 +1,238 @@
+//! Mostly the varints of Kafka's own tests, `ByteUtilsTest` of Kafka 4.4.0: each value is written
+//! as those bytes, and the bytes are read back as that value. The proofs say that reading undoes
+//! writing; these say that both agree with Kafka, which no proof here can say. The last tests check
+//! the exact errors, and a few integers.
+//!
+//! In Java, `-1` as an unsigned varint is 4294967295, the same 32 bits.
+
+use super::*;
+
+/// Writing gives exactly these bytes, and reading them gives the value and leaves nothing.
+#[partial]
+fn unsigned_is(value: u32, bytes: &[u8]) {
+    let mut out = Vec::new();
+    write_unsigned_varint(&mut out, value);
+    assert!(out.as_slice() == bytes);
+    let mut input = bytes;
+    assert!(read_unsigned_varint(&mut input) == Ok(value));
+    assert!(input.len() == 0);
+}
+
+/// The same for a signed varint.
+#[partial]
+fn varint_is(value: i32, bytes: &[u8]) {
+    let mut out = Vec::new();
+    write_varint(&mut out, value);
+    assert!(out.as_slice() == bytes);
+    let mut input = bytes;
+    assert!(read_varint(&mut input) == Ok(value));
+    assert!(input.len() == 0);
+}
+
+/// The same for a varlong.
+#[partial]
+fn varlong_is(value: i64, bytes: &[u8]) {
+    let mut out = Vec::new();
+    write_varlong(&mut out, value);
+    assert!(out.as_slice() == bytes);
+    let mut input = bytes;
+    assert!(read_varlong(&mut input) == Ok(value));
+    assert!(input.len() == 0);
+}
+
+/// The unsigned varints of `testUnsignedVarintSerde`.
+#[test]
+#[partial]
+fn unsigned_varints_of_kafka() {
+    unsigned_is(0, &[0x00]);
+    unsigned_is(4294967295, &[0xff, 0xff, 0xff, 0xff, 0x0f]);
+    unsigned_is(1, &[0x01]);
+    unsigned_is(63, &[0x3f]);
+    unsigned_is(4294967232, &[0xc0, 0xff, 0xff, 0xff, 0x0f]);
+    unsigned_is(64, &[0x40]);
+    unsigned_is(8191, &[0xff, 0x3f]);
+    unsigned_is(4294959104, &[0x80, 0xc0, 0xff, 0xff, 0x0f]);
+    unsigned_is(8192, &[0x80, 0x40]);
+    unsigned_is(4294959103, &[0xff, 0xbf, 0xff, 0xff, 0x0f]);
+    unsigned_is(1048575, &[0xff, 0xff, 0x3f]);
+    unsigned_is(1048576, &[0x80, 0x80, 0x40]);
+    unsigned_is(2147483647, &[0xff, 0xff, 0xff, 0xff, 0x07]);
+    unsigned_is(2147483648, &[0x80, 0x80, 0x80, 0x80, 0x08]);
+}
+
+/// The varints of `testVarintSerde`.
+#[test]
+#[partial]
+fn varints_of_kafka() {
+    varint_is(0, &[0x00]);
+    varint_is(-1, &[0x01]);
+    varint_is(1, &[0x02]);
+    varint_is(63, &[0x7e]);
+    varint_is(-64, &[0x7f]);
+    varint_is(64, &[0x80, 0x01]);
+    varint_is(-65, &[0x81, 0x01]);
+    varint_is(8191, &[0xfe, 0x7f]);
+    varint_is(-8192, &[0xff, 0x7f]);
+    varint_is(8192, &[0x80, 0x80, 0x01]);
+    varint_is(-8193, &[0x81, 0x80, 0x01]);
+    varint_is(1048575, &[0xfe, 0xff, 0x7f]);
+    varint_is(-1048576, &[0xff, 0xff, 0x7f]);
+    varint_is(1048576, &[0x80, 0x80, 0x80, 0x01]);
+    varint_is(-1048577, &[0x81, 0x80, 0x80, 0x01]);
+    varint_is(134217727, &[0xfe, 0xff, 0xff, 0x7f]);
+    varint_is(-134217728, &[0xff, 0xff, 0xff, 0x7f]);
+    varint_is(134217728, &[0x80, 0x80, 0x80, 0x80, 0x01]);
+    varint_is(-134217729, &[0x81, 0x80, 0x80, 0x80, 0x01]);
+    varint_is(2147483647, &[0xfe, 0xff, 0xff, 0xff, 0x0f]);
+    varint_is(-2147483648, &[0xff, 0xff, 0xff, 0xff, 0x0f]);
+}
+
+/// The varlongs of `testVarlongSerde`.
+#[test]
+#[partial]
+fn varlongs_of_kafka() {
+    varlong_is(0, &[0x00]);
+    varlong_is(-1, &[0x01]);
+    varlong_is(1, &[0x02]);
+    varlong_is(63, &[0x7e]);
+    varlong_is(-64, &[0x7f]);
+    varlong_is(64, &[0x80, 0x01]);
+    varlong_is(-65, &[0x81, 0x01]);
+    varlong_is(8191, &[0xfe, 0x7f]);
+    varlong_is(-8192, &[0xff, 0x7f]);
+    varlong_is(8192, &[0x80, 0x80, 0x01]);
+    varlong_is(-8193, &[0x81, 0x80, 0x01]);
+    varlong_is(1048575, &[0xfe, 0xff, 0x7f]);
+    varlong_is(-1048576, &[0xff, 0xff, 0x7f]);
+    varlong_is(1048576, &[0x80, 0x80, 0x80, 0x01]);
+    varlong_is(-1048577, &[0x81, 0x80, 0x80, 0x01]);
+    varlong_is(134217727, &[0xfe, 0xff, 0xff, 0x7f]);
+    varlong_is(-134217728, &[0xff, 0xff, 0xff, 0x7f]);
+    varlong_is(134217728, &[0x80, 0x80, 0x80, 0x80, 0x01]);
+    varlong_is(-134217729, &[0x81, 0x80, 0x80, 0x80, 0x01]);
+    varlong_is(2147483647, &[0xfe, 0xff, 0xff, 0xff, 0x0f]);
+    varlong_is(-2147483648, &[0xff, 0xff, 0xff, 0xff, 0x0f]);
+    varlong_is(17179869183, &[0xfe, 0xff, 0xff, 0xff, 0x7f]);
+    varlong_is(-17179869184, &[0xff, 0xff, 0xff, 0xff, 0x7f]);
+    varlong_is(17179869184, &[0x80, 0x80, 0x80, 0x80, 0x80, 0x01]);
+    varlong_is(-17179869185, &[0x81, 0x80, 0x80, 0x80, 0x80, 0x01]);
+    varlong_is(2199023255551, &[0xfe, 0xff, 0xff, 0xff, 0xff, 0x7f]);
+    varlong_is(-2199023255552, &[0xff, 0xff, 0xff, 0xff, 0xff, 0x7f]);
+    varlong_is(2199023255552, &[0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01]);
+    varlong_is(-2199023255553, &[0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01]);
+    varlong_is(281474976710655, &[0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f]);
+    varlong_is(
+        -281474976710656,
+        &[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f],
+    );
+    varlong_is(
+        281474976710656,
+        &[0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01],
+    );
+    varlong_is(
+        -281474976710657,
+        &[0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01],
+    );
+    varlong_is(
+        36028797018963967,
+        &[0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f],
+    );
+    varlong_is(
+        -36028797018963968,
+        &[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f],
+    );
+    varlong_is(
+        36028797018963968,
+        &[0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01],
+    );
+    varlong_is(
+        -36028797018963969,
+        &[0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01],
+    );
+    varlong_is(
+        4611686018427387903,
+        &[0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f],
+    );
+    varlong_is(
+        -4611686018427387904,
+        &[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f],
+    );
+    varlong_is(
+        4611686018427387904,
+        &[0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01],
+    );
+    varlong_is(
+        -4611686018427387905,
+        &[0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01],
+    );
+    varlong_is(
+        9223372036854775807,
+        &[0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01],
+    );
+    varlong_is(
+        -9223372036854775808,
+        &[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01],
+    );
+}
+
+/// `testInvalidVarint` and `testInvalidVarlong`: Kafka refuses these two, with one byte too many,
+/// and so does this.
+#[test]
+#[partial]
+fn too_long_of_kafka() {
+    let mut input: &[u8] = &[0xff, 0xff, 0xff, 0xff, 0xff, 0x01];
+    assert!(read_varint(&mut input) == Err(Error::VarintTooLong));
+    let mut input: &[u8] = &[
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01,
+    ];
+    assert!(read_varlong(&mut input) == Err(Error::VarintTooLong));
+}
+
+/// Kafka keeps the low bits of a fifth byte above 0x0f, and this refuses it: no value of 32 bits
+/// has it.
+#[test]
+#[partial]
+fn above_32_bits() {
+    let mut input: &[u8] = &[0xff, 0xff, 0xff, 0xff, 0x1f];
+    assert!(read_unsigned_varint(&mut input) == Err(Error::VarintTooLarge { bits: 32 }));
+}
+
+/// Each reader says how many bytes it needed and how many were left, and never reads past them.
+#[test]
+#[partial]
+fn ends_too_early() {
+    let mut input: &[u8] = &[0x12, 0x34, 0x56];
+    assert!(read_u32(&mut input) == Err(Error::Short { needed: 4, left: 3 }));
+    let mut input: &[u8] = &[0x80, 0x80];
+    assert!(read_unsigned_varint(&mut input) == Err(Error::Short { needed: 1, left: 0 }));
+    let mut input: &[u8] = &[1, 2, 3];
+    assert!(read_bytes(&mut input, 4) == Err(Error::Short { needed: 4, left: 3 }));
+    let mut input: &[u8] = &[];
+    assert!(read_u8(&mut input) == Err(Error::Short { needed: 1, left: 0 }));
+}
+
+/// A size from the network far beyond the bytes is an error, and asks for no memory.
+#[test]
+#[partial]
+fn absurd_size() {
+    let mut input: &[u8] = &[1, 2, 3];
+    assert!(
+        read_bytes(&mut input, 2147483647) == Err(Error::Short { needed: 2147483647, left: 3 })
+    );
+}
+
+/// Big-endian, and two's complement for the signed ones.
+#[test]
+#[partial]
+fn integers() {
+    let mut out = Vec::new();
+    write_u16(&mut out, 0x1234);
+    write_i32(&mut out, -2);
+    write_u64(&mut out, 1);
+    assert!(out.as_slice() == &[0x12, 0x34, 0xff, 0xff, 0xff, 0xfe, 0, 0, 0, 0, 0, 0, 0, 1]);
+    let mut input = out.as_slice();
+    assert!(read_u16(&mut input) == Ok(0x1234));
+    assert!(read_i32(&mut input) == Ok(-2));
+    assert!(read_u64(&mut input) == Ok(1));
+    assert!(input.len() == 0);
+}

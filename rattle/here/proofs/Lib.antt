@@ -1,4 +1,5 @@
--- The proof that `main` keeps what `specs/Lib.antt` claims. The tactic `auto` answers all but the last goal.
+-- The proof that `main` keeps what `specs/Lib.antt` claims. The tactic `auto` answers all but the
+-- last goal.
 
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
@@ -19,11 +20,14 @@ from std.Logic use inl, inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 -- Taking few of the first many is taking few.
-pub take_twice : (few many : ℕ) (all : List ℕ) → few ≤ many → take few (take many all) ≡ take few all
+pub take_twice : (few many : ℕ) (all : List ℕ)
+    → few ≤ many
+    → take few (take many all) ≡ take few all
 take_twice zero _ _ _ = grind
 take_twice (suc _) zero _ less = absurd omega
 take_twice (suc _) (suc _) [] _ = refl
-take_twice (suc few) (suc many) (x ∷ rest) less = ap (λ tail. x ∷ tail) (take_twice few many rest omega)
+take_twice (suc few) (suc many) (x ∷ rest) less =
+    ap (λ tail. x ∷ tail) (take_twice few many rest omega)
 
 -- A call that read 16 bytes into a buffer that then holds the greeting has read the greeting.
 pub reads_greeting : (call : Exchange) (buffer : List ℕ)
@@ -48,16 +52,19 @@ main-returns known = elim known.if-eq.branch [
       let (sent, _) = known.write.ensures.io in
       let (received, (is, ((_, starts), _))) = known.read.ensures.io in
       let calls : [ opened.call, connected.call, sent.call, received.call ] ≡ all_calls log =
-          grind only (opened.is_next, connected.is_next, sent.is_next, received.is_next, only_own ends) in
+          grind only (
+            opened.is_next, connected.is_next, sent.is_next, received.is_next, only_own ends) in
       let four : received.call.result ≡ pos 16 = sym is ∙ known.if-read-ne16.is in
       let enough : 16 ≤ length (get_or received.call.received 0 []) =
-          (subst (λ answer. IsAnswer (named "read") received.call answer) four received.is_call.1).0 in
+          (subst (λ answer. IsAnswer (named "read") received.call answer) four
+            received.is_call.1).0 in
       let is_greeting : known.borrow-read.new ≡ greeting = grind with_lists in
       let reply = reads_greeting received.call known.borrow-read.new
           (ap positive_part four) enough starts is_greeting in
       record {
         plain = tt;
-        io = subst (λ status. Exits status (all_calls log)) (sym way.value-is) (subst (Exits 0) calls reply);
+        io = subst (λ status. Exits status (all_calls log)) (sym way.value-is)
+          (subst (Exits 0) calls reply);
       }
   | inr way ↦ λ log _. grind
 ]
