@@ -1,0 +1,14 @@
+-- The measures of the recursive functions of `wire`: each call has one byte fewer that it may take.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.wire.crate.given use read_groups-size-type, write_groups-size-type
+
+-- Reading a varint: the bytes that it may still take.
+abbrev pub read_groups-size {𝓁} : read_groups-size-type {𝓁}
+read_groups-size _ most = most
+
+-- Writing a varint: the same.
+abbrev pub write_groups-size {𝓁} : write_groups-size-type {𝓁}
+write_groups-size _ _ most = most

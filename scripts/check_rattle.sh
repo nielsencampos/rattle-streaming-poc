@@ -61,7 +61,8 @@ mkdir -p "$ROOT/.cache"
 # be skipped by //... and still look proved.
 manual="$(query 'attr(tags, "\bmanual\b", //...) except attr(name, "[.](dev|tests|tests[.]dev)$", //...)')" || exit 1
 [[ -z "$manual" ]] || fail "//... skips these manual targets, so they are not proved: $manual"
-crates="$(query 'kind("^_(binary|library) rule", //...) except attr(name, "[.](dev|tests)$", //...)')" || exit 1
+# rattle_test adds NAME_harness and NAME_io_harness, which are built too, but not listed.
+crates="$(query 'kind("^_(binary|library) rule", //...) except attr(name, "([.](dev|tests)|_harness)$", //...)')" || exit 1
 suites="$(query 'attr(name, "[.]tests$", //...) except attr(name, "[.]dev$", //...)')" || exit 1
 
 start="$(date +%s)"
@@ -83,8 +84,8 @@ cat << EOF
 |---|---|
 | Result | **passed**: every proof checks, no hole, no axiom, nothing skipped |
 | Command | \`scripts/check_rattle.sh${*:+ $*}\` |
-| Targets | ${crates% }, with their tests: ${suites% } |
-| Tests | ${tests:-none} |
+| Targets | ${crates% } |
+| Tests | $(echo ${tests:-none}) |
 | Time | $(duration "$seconds") |
 | Bazel | ${processes:-no process line} Bazel reuses the result of an action whose inputs did not change. |
 | Rattle | commit \`$commit\` |

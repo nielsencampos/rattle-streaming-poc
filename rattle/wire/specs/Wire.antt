@@ -1,0 +1,94 @@
+-- What the bytes on the wire mean. Each reader is a parser: it takes from the front of the bytes, and gives
+-- a value and the bytes after it, or the error that stopped it. Each writer adds the bytes of a value at
+-- the end.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
+from Rattle.core.specs.Numbers.Int use signed as of_twos_complement
+from native.Bool use eqb, leb, ltb
+from native.List use drop, length, take
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+from Rattle.wire.types use Error
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleIntegers.Integer use negsuc, pos, ℤ
+
+-- A value and the bytes that are left after it, or why there is none.
+abbrev pub Parser : Type 0 → Type 0
+Parser A = List ℕ → Result (A × List ℕ) Error
+
+-- What a reader in `src/` means as a parser: what it returned, and what it left in its input.
+infix 60 ◌leaving◌
+abbrev pub ◌leaving◌ : {A : Type 0} → Result A Error → List ℕ → Result (A × List ℕ) Error
+Err e leaving _ = Err e
+Ok x leaving rest = Ok (x, rest)
+
+-- The bytes end: `needed` were asked for, and fewer are left.
+abbrev pub short : (needed : ℕ) → List ℕ → Error
+short needed input = Error.Short needed (length input)
+
+-- The first `count` bytes, as they are.
+abbrev pub bytes : (count : ℕ) → Parser (List ℕ)
+bytes count input = cond (leb count (length input)) (Ok (take count input, drop count input)) (Err (short count input))
+
+-- A number in `count` bytes, the most significant first.
+abbrev pub unsigned : (count : ℕ) → Parser ℕ
+unsigned count input = cond (leb count (length input)) (Ok (of_big_endian (take count input), drop count input)) (Err (short count input))
+
+-- The same number, read as a signed one in two's complement.
+abbrev pub as_signed : (count : ℕ) → Result (ℕ × List ℕ) Error → Result (ℤ × List ℕ) Error
+as_signed _ (Err e) = Err e
+as_signed count (Ok found) = Ok (of_twos_complement (8 * count) found.0, found.1)
+
+-- A signed number in `count` bytes.
+abbrev pub signed : (count : ℕ) → Parser ℤ
+signed count input = as_signed count (unsigned count input)
+
+-- Kafka's varint: 7 bits in each byte, the lowest first, and the top bit set on each byte but the last.
+-- It takes at most `most` bytes.
+-- Puts the low group under the groups that follow it.
+abbrev pub shifted : ℕ → Result (ℕ × List ℕ) Error → Result (ℕ × List ℕ) Error
+shifted _ (Err e) = Err e
+shifted low (Ok found) = Ok (low + 128 * found.0, found.1)
+
+-- The groups of a varint, up to `most` bytes.
+abbrev pub groups : (most : ℕ) → Parser ℕ
+groups zero _ = Err Error.VarintTooLong
+groups (suc _) [] = Err (Error.Short 1 0)
+groups (suc most) (byte ∷ rest) = cond (ltb byte 128) (Ok (byte, rest)) (shifted (byte - 128) (groups most rest))
+
+-- What it read, if it fits in `bits` bits.
+abbrev pub below : (bits : ℕ) → Result (ℕ × List ℕ) Error → Result (ℕ × List ℕ) Error
+below _ (Err e) = Err e
+below bits (Ok found) = cond (ltb found.0 (2 ^ bits)) (Ok found) (Err (Error.VarintTooLarge bits))
+
+-- An unsigned varint of 32 bits, in at most 5 bytes. Kafka would drop the bits above 32, and this refuses them.
+abbrev pub unsigned_varint : Parser ℕ
+unsigned_varint input = below 32 (groups 5 input)
+
+-- Zigzag: 0, -1, 1, -2, 2 … are 0, 1, 2, 3, 4 …
+abbrev pub unzigzag : ℕ → ℤ
+unzigzag n = cond (eqb (n % 2) 0) (pos (n / 2)) (negsuc (n / 2))
+
+-- The other way.
+abbrev pub zigzag : ℤ → ℕ
+zigzag (pos n) = 2 * n
+zigzag (negsuc n) = 2 * n + 1
+
+-- What was read, as zigzag.
+abbrev pub as_zigzag : Result (ℕ × List ℕ) Error → Result (ℤ × List ℕ) Error
+as_zigzag (Err e) = Err e
+as_zigzag (Ok found) = Ok (unzigzag found.0, found.1)
+
+-- A signed varint of 32 bits, in zigzag, as in Kafka's records.
+abbrev pub varint : Parser ℤ
+varint input = as_zigzag (unsigned_varint input)
+
+-- A signed varint of 64 bits, in zigzag, in at most 10 bytes.
+abbrev pub varlong : Parser ℤ
+varlong input = as_zigzag (below 64 (groups 10 input))
+
+-- The bytes of a varint, in at most `most` of them.
+abbrev pub varint_bytes : (most value : ℕ) → List ℕ
+varint_bytes zero _ = []
+varint_bytes (suc most) value = cond (ltb value 128) [ value ] ((value % 128 + 128) ∷ varint_bytes most (value / 128))

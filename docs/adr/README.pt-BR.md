@@ -19,3 +19,4 @@ Um ADR (registro de decisão de arquitetura) é uma nota curta sobre uma decisã
 | 11 | [confluent-kafka para o producer](0011-confluent-kafka-for-the-producer.pt-BR.md) |
 | 12 | [Uma mensagem binária nossa](0012-a-binary-message-of-our-own.pt-BR.md) |
 | 13 | [Dois feeds: o do dia e o da semana](0013-two-feeds-the-day-and-the-week.pt-BR.md) |
+| 14 | [Um leitor que diz por quê, e varints que recusam bits a mais](0014-a-reader-that-says-why.pt-BR.md) |

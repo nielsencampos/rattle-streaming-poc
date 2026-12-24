@@ -25,3 +25,47 @@ Qué se intentó, qué se trabó, cómo se resolvió y cuánto tiempo llevó. Un
 - **Los tipos de los objetivos tienen otros nombres.** Un `rattle_binary` es una `_binary rule` para `bazel query`, y cada crate también crea objetivos `.dev` y `.tests`. La lista de objetivos del resumen deja esos dos afuera.
 
 **Roto a propósito.** `here` se cambió para salir con 0 con cualquier respuesta. El script falló en 2 segundos, con el error de la prueba, y el archivo volvió a ser lo que era.
+
+## Pull request 2: los bytes en la red
+
+23/12/2026. Notas de laboratorio: cada intento, en orden, con lo que mostró. Unos 25 minutos del primer archivo a la última prueba.
+
+**Estudiado antes.** La guía de Rattle y su ejemplo de zlib. Ahí, un parser es una función en AnTT de los bytes a un valor y los bytes después de él, o nada. Un lector recibe `&mut &[u8]`, y su contrato es `result leaving input.new ≡ spec input.old`. La biblioteca ya prueba `split_first_chunk`, `split_at_checked` y `from_be_bytes`, así que un lector de dos bytes tiene tres líneas.
+
+**Los intentos.**
+
+| # | Qué | Resultado |
+|---|---|---|
+| 1 | Solo `read_u8` y `read_u16` | `.dev` en 1,4 s, `build` en 2,9 s, sin ninguna respuesta a mano |
+| 2 | `read_u16` con little-endian, a propósito | Rechazado: el objetivo `returns` quedó abierto |
+| 3 | Todos los lectores y escritores de tamaño fijo, y `read_bytes` | Un error: una cláusula escribió el `none` de la especificación, y no `None`. Después, probado, de nuevo sin respuesta a mano |
+| 4 a 6 | Varints, leídos y escritos por una recursión que sigue la especificación | Tres ejecuciones para encontrar los nombres de las medidas: `read_groups-size-type`, una función de los argumentos |
+| 7 | Los objetivos que quedaron | Dos: un límite para `128 ^ most`, y el `++` en el escritor. Un lema y dos leyes de listas en el tactic por defecto |
+| 8 | Lo mismo | Los argumentos implícitos van por nombre, `{n = 128}`. Después, probado en 3,1 s |
+| 9 a 11 | Lemas en `lemmas/` | Una línea `mod` va arriba de todo en su archivo, y los lemas no pueden importar el archivo que los lista. Así que las definiciones pasaron a `specs/Wire.antt` |
+| 12 a 14 | Idas y vueltas de tamaño fijo, con y sin signo | Cada una es una llamada de `grind`: con un número como tamaño, los bytes se calculan hasta el final. La biblioteca de Rattle prueba `of_big_endian (big_endian 8 n) ≡ n` de la misma forma |
+| 15 a 17 | Ida y vuelta de los varints, por inducción | `omega` no veía una hipótesis ligada como `_`: necesita un nombre |
+| 18 a 20 | Zigzag, y los varints como cadenas de los lemas | Probado |
+
+**Roto a propósito.** Cada cambio solo, y después deshecho. El build rechazó los ocho:
+
+- Un lema falso: una ida y vuelta de dos bytes, para valores por debajo de 2 elevado a 17.
+- Un escritor que olvida el bit de arriba de un grupo.
+- Un varint con el signo equivocado.
+- Un varint sin signo que acepta 35 bits.
+- Un `read_u32` que no avanza la entrada.
+- Un `read_bytes` que devuelve la entrada entera.
+- Un varint de hasta 6 bytes.
+- En el primer intento, little-endian.
+
+**Errores que dicen por qué.** La sesión principal pidió errores que el log de la Fase 5 pueda usar: un caso para cada falla, con los valores que importan. Los lectores daban `None` para cualquier falla, así que ahora dan `Result<T, Error>`. La especificación dice qué error viene, con qué valores: `Short` con los bytes pedidos y los que quedaban, `VarintTooLong`, y `VarintTooLarge` con los bits. Fueron tres ejecuciones, y ninguna prueba creció: el tactic por defecto sigue respondiendo todo. Los defectos se plantaron de nuevo, con dos más sobre los errores: el caso equivocado, y una cuenta equivocada de los bytes que quedaban. Los nueve fueron rechazados.
+
+**El formato contra el de Kafka.** Las pruebas dicen que leer deshace lo que se escribió. Un error hecho de la misma forma en los dos lados pasaría. Por eso, los tests usan los varints de los tests del propio Kafka, el `ByteUtilsTest` de Kafka 4.4.0: 14 varints sin signo, 21 varints y 43 varlongs, cada uno escrito como esos bytes y leído de vuelta. Un byte cambiado a propósito hizo fallar el test.
+
+**Una diferencia con Kafka, a propósito.** El decodificador de Kafka guarda los bits de abajo del último byte de un varint y descarta el resto, así que `ff ff ff ff 1f` es un varint válido para él. Ningún valor que Kafka escribe tiene esos bits, y el nuestro los rechaza. Un test lo muestra, y la [decisión 14](../adr/0014-a-reader-that-says-why.es-419.md) dice por qué.
+
+**La revisión del pull request 1.** La sesión principal encontró tres brechas en las verificaciones. Cada una se mostró fallando antes de la corrección:
+
+- `proved = 0` y `proved = P` pasaban la búsqueda. Ahora cualquier cosa que no sea `True` falla, también un valor entre comillas, que la búsqueda convierte en espacios. Este último se le escapó a la primera corrección.
+- En un archivo `.rt`, un carácter como `b'"'` abría un texto falso y escondía el código hasta las próximas comillas. Cinco tests nuevos fallaron antes de la corrección.
+- Un objetivo marcado como `manual` aparecía como probado, aunque `bazel build //...` lo salta. Un objetivo hecho para eso pasó la verificación, y ahora falla. En el camino: las reglas de Rattle también marcan los tests de cada crate como `manual`, así que nunca se construían. El script ahora los construye por nombre.

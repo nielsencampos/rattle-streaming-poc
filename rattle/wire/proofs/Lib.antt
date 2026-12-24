@@ -1,0 +1,16 @@
+-- The proofs of `wire`. The default tactic answers every goal, with two facts about lists and one about
+-- powers added to what it knows.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from native.Nat use pow-le-pow_right
+from std.List use append-nil, append_assoc
+
+-- A varint of at least one byte holds at least 7 bits.
+pub at_least_a_group : (most : ℕ) → 0 < most → 128 ≤ 128 ^ most
+at_least_a_group most some = pow-le-pow_right {n = 128} omega {i = 1} {j = most} omega
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc, at_least_a_group)

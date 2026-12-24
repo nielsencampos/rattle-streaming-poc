@@ -8,7 +8,7 @@ Quanto cada módulo de `rattle/` levou para ser escrito e provado. Cada pull req
 
 - **Programa:** as linhas de `src/`, com os contratos, que são parte do código.
 - **Especificação:** as linhas de `specs/`, as definições que os contratos usam.
-- **Prova:** as linhas de `proofs/`.
+- **Prova:** as linhas de `proofs/` e `lemmas/`.
 - **Linhas** como o `wc -l` conta, então comentários e linhas em branco também contam.
 - **Build:** o tempo do `bazel build` do módulo no mini PC, com a biblioteca padrão já no cache do Bazel. Com o cache vazio, a biblioteca soma uns 5 min 40 s ao primeiro build.
 - **Tentativas:** as execuções de `bazel run //PACOTE:NOME.dev` e `bazel build` até o build passar.
@@ -18,3 +18,4 @@ Quanto cada módulo de `rattle/` levou para ser escrito e provado. Cada pull req
 | Módulo | Fase | Programa | Especificação | Prova | Build | Tentativas |
 |---|---|---|---|---|---|---|
 | `here` | 0 | 44 | 51 | 63 | 3 s | umas 8 |
+| `wire` | 2 | 296, e 189 de testes | 101 | 140 | 4 s | umas 23, e 17 quebras de propósito |
