@@ -3,9 +3,13 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
+pub mod Answers
+pub mod Connecting
 pub mod Look
 pub mod Only
+pub mod Opening
 pub mod Asking
+pub mod Reading
 pub mod Receiving
 pub mod Sending
 pub mod Talk
@@ -15,6 +19,31 @@ from Rattle.client.crate.needs use
     answer-read_answer-returns-else-pop-2-goal, answer-read_answer-returns-goal,
     answer-read_answer-returns-then-not-eq-goal, choice-pick-returns-goal,
     choice-take_batch-records-preserved-goal
+pub from Rattle.client.crate.proofs.Connecting use
+    connection-ask_error-returns,
+    connection-ask_error-returns-then-errno-eq0,
+    connection-ask_name-returns,
+    connection-ask_name-returns-then-eq,
+    connection-connect-give_up-always,
+    connection-connect-reach-always,
+    connection-reach-ask_error-always,
+    connection-reach-ask_name-always,
+    connection-reach-deadline_in-always,
+    connection-reach-returns,
+    connection-reach-returns-in-Err,
+    connection-reach-returns-in-Err-2,
+    connection-reach-returns-in_err-ask_error,
+    connection-reach-returns-in_err-start,
+    connection-reach-start-always,
+    connection-reach-wait_for_it-always,
+    connection-start-returns,
+    connection-start-returns-then-answer-ge0,
+    connection-start-returns-then-errno-eq4,
+    connection-wait_for_it-look-always,
+    connection-wait_for_it-returns-in-Move,
+    connection-wait_for_it-returns-in_err-look,
+    connection-wait_for_it-turns-init,
+    connection-wait_for_it-turns-preserved
 pub from Rattle.client.crate.proofs.Look use
     line-look-poll-found-always,
     line-look-poll-found-requires,
@@ -25,6 +54,29 @@ pub from Rattle.client.crate.proofs.Look use
     line-look-returns-then-found-eq0,
     line-look-returns-then-found-lt0,
     line-look-returns-then-now-deadline
+pub from Rattle.client.crate.proofs.Opening use
+    opening-check_versions-ask-response-always,
+    opening-check_versions-keep-always,
+    opening-check_versions-returns,
+    opening-find_place-ask-response-always,
+    opening-find_place-keep-always,
+    opening-find_place-returns,
+    opening-offset_at-ask-response-always,
+    opening-offset_at-keep-always,
+    opening-offset_at-returns,
+    opening-locate-close-always,
+    opening-locate-offset_at-end-always,
+    opening-locate-returns-else-offset_at-2
+pub from Rattle.client.crate.proofs.Reading use
+    questions-read_offset-returns,
+    questions-read_place-returns,
+    questions-read_place-returns-else-partition_of,
+    questions-read_place-returns-else-pop-2,
+    questions-read_place-returns-then-code-ne0,
+    questions-read_place-returns-then-count-gt1,
+    questions-read_place-returns-then-error_code-ne0,
+    questions-read_place-returns-then-node_id-leader,
+    questions-read_place-returns-then-not-eq
 pub from Rattle.client.crate.proofs.Receiving use
     line-receive-look-always,
     line-receive-loop-done-init,

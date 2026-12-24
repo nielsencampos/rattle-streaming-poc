@@ -1,0 +1,331 @@
+-- How a connection opens, is used and closes, from decisions 21, 22, 24 and 25: which system calls,
+-- in which order, and what each answer leads to. Every way that ends without a connection has one
+-- `close` of its socket, and it is the last call. No way that ends with one has any.
+
+from Prim.Native.Nat use suc, ℕ, ◌-◌, ◌^◌
+from Rattle.client.specs.Line use
+    Moment, Next, clock, clocked, deadline_after, ends, entries, look, move, next, reason, start,
+    wait, wait_for, waited
+from Rattle.client.specs.Message use Asked, Asking
+from Rattle.client.types use
+    connection-Connection as Connection, connection-Fault as Fault, line-Broken as Broken,
+    line-Line as Line, message-Unheard as Unheard
+from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian, of_little_endian
+from Rattle.core.specs.Numbers.Int use signed, unsigned as twos_complement
+from Rattle.core.specs.Traits.Cmp use list_eq
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends, request
+from RattleDenotation.Platform use SystemRequest
+from RattleGenerated.Prelude use Err, Ok, Result, ⊤, ◌⊎◌
+from RattleIntegers.Integer use eqb_ℤ, negsuc, pos, ℤ, ◌+ℤ◌
+from native.Bool use eqb
+from native.List use drop, get_or, length, replicate, take
+from std.Bool use Bool, cond, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- ---- The requests
+
+-- 127.0.0.1 and the port, as Linux wants them: family, port, address and padding.
+abbrev pub address : (port : ℕ) → List ℕ
+address port = [ 2, 0 ] ++ big_endian 2 port ++ [ 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0 ]
+
+-- A TCP socket. SOCK_NONBLOCK, 0x800: `connect` does not wait, only `poll` does. SOCK_CLOEXEC,
+-- 0x8_0000: a program that this one starts does not get it.
+abbrev pub opens : SystemRequest
+opens = request "socket" [ 2, 0x8_0801, 0 ] []
+
+-- One try of a socket to reach the port.
+abbrev pub connects : (socket port : ℕ) → SystemRequest
+connects socket port = request "connect" [ socket, 1, 16 ] [ address port ]
+
+-- SO_ERROR: how a `connect` that did not wait ended. Reading it clears it, so it is read once.
+abbrev pub asks_error : (socket : ℕ) → SystemRequest
+asks_error socket = request "getsockopt_error" [ socket, 1, 4, 1 ] [ [ 128, 0, 0, 0 ] ]
+
+-- Which address the socket has on this side.
+abbrev pub asks_name : (socket : ℕ) → SystemRequest
+asks_name socket = request "getsockname" [ socket, 1 ] [ [ 128, 0, 0, 0 ] ]
+
+-- The end of a socket.
+abbrev pub closes : (socket : ℕ) → SystemRequest
+closes socket = request "close" [ socket ] []
+
+-- SO_LINGER, on and with 0 seconds: the next `close` sends a RST and leaves nothing behind.
+abbrev pub resets : (socket : ℕ) → SystemRequest
+resets socket = request "setsockopt_linger" [ socket, 1, 13, 1, 8 ] [ [ 1, 0, 0, 0, 0, 0, 0, 0 ] ]
+
+-- ---- What each answer leads to
+
+-- Where an attempt is: it goes on, it failed, or the socket is ready for requests.
+pub data Status : Type 0 where
+  going ready : Status
+  failed : Fault → Status
+
+-- A refusal of Linux, by the list of errors in `Line`.
+abbrev pub refused : (errno : ℕ) → Status
+refused errno = failed (Fault.Connect (reason errno))
+
+-- A call that has to work: the clock, or the socket.
+abbrev pub worked : Exchange → Status
+worked call = elim call.result [ pos _ ↦ going | negsuc n ↦ refused (suc n) ]
+
+-- The three answers with which Linux may still connect, or already did: 0, at once; EINPROGRESS,
+-- 115, the usual one; and EINTR, 4, after which Linux goes on by itself. All three go to the wait,
+-- which ends at once if the connection is there, and then to SO_ERROR. `connect` is never called
+-- again. Any other error ends it.
+abbrev pub after_connect : Exchange → Status
+after_connect call = elim call.result [
+    pos _ ↦ going
+  | negsuc n ↦ cond (eqb (suc n) 115 || eqb (suc n) 4) going (refused (suc n))
+  ]
+
+-- The wait for the connection is the one of `Line`, for POLLOUT, 4: the deadline and the signal
+-- come first there too.
+abbrev pub after_wait : Next → Status
+after_wait (ends why) = failed (Fault.Connect why)
+after_wait _ = going
+
+-- The 128 bytes of the answer, which were 0 before the call.
+abbrev pub filled : Exchange → List ℕ
+filled call = let got = get_or call.received 0 [] in got ++ drop (length got) (replicate 128 0)
+
+-- SO_ERROR is 0 for a connection that was made, and otherwise the number of the error.
+abbrev pub after_error_asked : Exchange → Status
+after_error_asked call = elim call.result [
+    pos _ ↦
+      let errno = of_little_endian (take 4 (filled call)) in
+      cond (eqb errno 0) going (refused errno)
+  | negsuc n ↦ refused (suc n)
+  ]
+
+-- The socket is connected to itself if its own address is the one it connected to: the same
+-- family, port and IP, which are the first 8 bytes.
+abbrev pub after_name_asked : (port : ℕ) → Exchange → Status
+after_name_asked port call = elim call.result [
+    pos _ ↦
+      cond (list_eq eqb (take 8 (filled call)) (take 8 (address port))) (failed Fault.Itself) ready
+  | negsuc n ↦ refused (suc n)
+  ]
+
+-- ---- Opening
+
+-- The turns of the wait: the clock, then `poll`, and no other call.
+pub data Waits (line : Line) (deadline : ℕ) (before : List Exchange)
+    : (now : List Exchange) (at : Moment) → Type 0 where
+  begun : Waits line deadline before before start
+  looks : (now after : List Exchange) (at : Moment)
+      → Waits line deadline before now at
+      → next line 4 deadline at ≡ look
+      → (new : Appends clock now after)
+      → Waits line deadline before after (clocked new.call)
+  waits : (now after : List Exchange) (seen : Exchange)
+      → Waits line deadline before now (clocked seen)
+      → next line 4 deadline (clocked seen) ≡ wait
+      → (new : Appends (request "poll" [ 2, wait_for deadline seen ] [ entries line 4 ]) now after)
+      → Waits line deadline before after (waited new.call)
+
+-- The connection answered, with success or not, and SO_ERROR was asked once: the clock for the
+-- deadline, one `connect`, the wait until `poll` finds the socket, and this call.
+pub data Settles (line : Line) (port limit_ms : ℕ) (before now : List Exchange) (last : Exchange)
+    : Type 0 where
+  settles : (one two three : List Exchange) (first : Appends clock before one)
+      (second : Appends (connects line.socket port) one two) (at : Moment) (sure : _)
+      → worked first.call ≡ going
+      → after_connect second.call ≡ going
+      → Waits line (deadline_after limit_ms first.call) two three at
+      → next line 4 (deadline_after limit_ms first.call) at ≡ move sure
+      → (third : Appends (asks_error line.socket) three now)
+      → last ≡ third.call
+      → Settles line port limit_ms before now last
+
+-- From a socket to a connection, at any moment.
+pub data Reaches (line : Line) (port limit_ms : ℕ) (before : List Exchange)
+    : (now : List Exchange) → Status → Type 0 where
+  begins : Reaches line port limit_ms before before going
+  times : (now : List Exchange) (first : Appends clock before now)
+      → Reaches line port limit_ms before now (worked first.call)
+  tries : (one now : List Exchange) (first : Appends clock before one)
+      → worked first.call ≡ going
+      → (second : Appends (connects line.socket port) one now)
+      → Reaches line port limit_ms before now (after_connect second.call)
+  waits_for_it : (one two now : List Exchange) (first : Appends clock before one)
+      (second : Appends (connects line.socket port) one two) (at : Moment)
+      → worked first.call ≡ going
+      → after_connect second.call ≡ going
+      → Waits line (deadline_after limit_ms first.call) two now at
+      → Reaches line port limit_ms before now
+          (after_wait (next line 4 (deadline_after limit_ms first.call) at))
+  asks_how : (now : List Exchange) (last : Exchange)
+      → Settles line port limit_ms before now last
+      → Reaches line port limit_ms before now (after_error_asked last)
+  asks_who : (one now : List Exchange) (last : Exchange)
+      → Settles line port limit_ms before one last
+      → after_error_asked last ≡ going
+      → (name : Appends (asks_name line.socket) one now)
+      → Reaches line port limit_ms before now (after_name_asked port name.call)
+
+-- The line that `connect` makes from the socket that Linux gave.
+abbrev pub line_of : (socket signals : ℕ) → Line
+line_of socket signals = record { socket = socket; signals = signals }
+
+-- How a socket that failed closes. One connected to itself holds the port of the broker, and after
+-- a usual `close` Linux would keep that port for a minute, in TIME_WAIT. So it resets first. If
+-- Linux refuses that, it closes all the same.
+abbrev pub Shuts : (socket : ℕ) → Fault → (before after : List Exchange) → Type 0
+Shuts socket Fault.Itself before after =
+    (middle : List Exchange) × Appends (resets socket) before middle
+    × Appends (closes socket) middle after
+Shuts socket _ before after = Appends (closes socket) before after
+
+-- The same at any moment.
+abbrev pub Shutting : (socket : ℕ) → Fault → (before now : List Exchange) → Type 0
+Shutting socket why before now =
+    ((why ≡ Fault.Itself) × Appends (resets socket) before now) ⊎ Shuts socket why before now
+
+-- `connect` at any moment, also if it never ends: the socket, then the way above, and one `close`
+-- if that failed.
+pub data Connecting (port signals limit_ms : ℕ) (before now : List Exchange) : Type 0 where
+  nothing : before ≡ now → Connecting port signals limit_ms before now
+  opening : Appends opens before now → Connecting port signals limit_ms before now
+  reaching : (one : List Exchange) (first : Appends opens before one) (socket : ℕ) (at : Status)
+      → first.call.result ≡ pos socket
+      → Reaches (line_of socket signals) port limit_ms one now at
+      → Connecting port signals limit_ms before now
+  closing : (one two : List Exchange) (first : Appends opens before one) (socket : ℕ) (why : Fault)
+      → first.call.result ≡ pos socket
+      → Reaches (line_of socket signals) port limit_ms one two (failed why)
+      → Shuts socket why two now
+      → Connecting port signals limit_ms before now
+  resetting : (one two : List Exchange) (first : Appends opens before one) (socket : ℕ)
+      → first.call.result ≡ pos socket
+      → Reaches (line_of socket signals) port limit_ms one two (failed Fault.Itself)
+      → Appends (resets socket) two now
+      → Connecting port signals limit_ms before now
+
+-- What `connect` gave. With no socket there is nothing to close. A connection starts at request 1.
+abbrev pub Connected : (port signals limit_ms : ℕ) (before after : List Exchange)
+    → Result Connection Fault → Type 0
+Connected port signals limit_ms before after (Ok connection) =
+    (one : List Exchange) × (first : Appends opens before one) × (socket : ℕ)
+    × (first.call.result ≡ pos socket)
+    × Reaches (line_of socket signals) port limit_ms one after ready
+    × (connection ≡ record { line = line_of socket signals; next_id = pos 1 })
+Connected port signals limit_ms before after (Err why) =
+    ((first : Appends opens before after) × (worked first.call ≡ failed why))
+    ⊎ ((one two : List Exchange) × (first : Appends opens before one) × (socket : ℕ)
+       × (first.call.result ≡ pos socket)
+       × Reaches (line_of socket signals) port limit_ms one two (failed why)
+       × Shuts socket why two after)
+
+-- ---- A request on a connection
+
+-- A `correlation_id` in a message: an int32, the most significant byte first.
+abbrev pub id_bytes : ℤ → List ℕ
+id_bytes id = big_endian 4 (twos_complement 32 id)
+
+-- Whether a request, with its size in front, is to this API and has the number that the connection
+-- gives it. After the 4 bytes of the size come the API and the version, with 2 bytes each, and then
+-- the number. `ask` requires it of its caller, so a fault never names another API.
+abbrev pub Carries : (api id : ℤ) → (asked : List ℕ) → Type 0
+Carries api id asked =
+    (take 2 (drop 4 asked) ≡ big_endian 2 (twos_complement 16 api))
+    × (take 4 (drop 8 asked) ≡ id_bytes id)
+
+-- The number after this one. After the largest int32 comes 1 again.
+abbrev pub id_after : ℤ → ℤ
+id_after id = cond (eqb_ℤ id (pos (2 ^ 31 - 1))) (pos 1) (id +ℤ pos 1)
+
+-- The connection after a good response: the same line, and the next number.
+abbrev pub moved_on : Connection → Connection
+moved_on it = record { line = it.line; next_id = id_after it.next_id }
+
+-- Every response starts with the number of its request, whatever the API, also with an error.
+abbrev pub heard : (api id : ℤ) → Result (List ℕ) Unheard → Result (List ℕ) Fault
+heard api _ (Err (Unheard.Broken why)) = Err (Fault.Request api why)
+heard api _ (Err (Unheard.Size size limit)) = Err (Fault.Size api size limit)
+heard api id (Ok response) =
+    cond (list_eq eqb (take 4 response) (id_bytes id)) (Ok response)
+      (Err (Fault.Correlation api id (signed 32 (of_big_endian (take 4 response)))))
+
+-- What `ask` gave: the response and the connection, still open, or a reason and one `close`.
+abbrev pub Talked : Connection → (api : ℤ) (asked : List ℕ) (limit_ms limit : ℕ)
+    (before after : List Exchange) → Result (List ℕ × Connection) Fault → Type 0
+Talked it api asked limit_ms limit before after (Ok (response, next_one)) =
+    (got : _) × Asked it.line asked limit_ms limit before after got
+    × (heard api it.next_id got ≡ Ok response) × (next_one ≡ moved_on it)
+Talked it api asked limit_ms limit before after (Err why) =
+    (middle : List Exchange) × (got : _) × Asked it.line asked limit_ms limit before middle got
+    × (heard api it.next_id got ≡ Err why) × Appends (closes it.line.socket) middle after
+
+-- `ask` at any moment.
+abbrev pub Talking : Connection → (api : ℤ) (asked : List ℕ) (limit_ms limit : ℕ)
+    (before now : List Exchange) → Type 0
+Talking it api asked limit_ms limit before now =
+    Asking it.line asked limit_ms limit before now
+    ⊎ ((why : Fault) × Talked it api asked limit_ms limit before now (Err why))
+
+-- ---- A request whose response is also read
+
+-- `read` says what the response means. If it refuses it, the connection closes too, once.
+abbrev pub Queried : {A : Type 0} → Connection → (api : ℤ) (asked : List ℕ) (limit : ℕ)
+    → (read : List ℕ → Result A Fault) → (before after : List Exchange)
+    → Result (A × Connection) Fault → Type 0
+Queried it api asked limit read before after (Ok (value, next_one)) =
+    (response : List ℕ)
+    × Talked it api asked 10000 limit before after (Ok (response, next_one))
+    × (read response ≡ Ok value)
+Queried it api asked limit read before after (Err why) =
+    Talked it api asked 10000 limit before after (Err why)
+    ⊎ ((middle : List Exchange) × (response : List ℕ) × (next_one : Connection)
+       × Talked it api asked 10000 limit before middle (Ok (response, next_one))
+       × (read response ≡ Err why) × Appends (closes it.line.socket) middle after)
+
+-- The same at any moment.
+abbrev pub Querying : {A : Type 0} → Connection → (api : ℤ) (asked : List ℕ) (limit : ℕ)
+    → (read : List ℕ → Result A Fault) → (before now : List Exchange) → Type 0
+Querying it api asked limit read before now =
+    Talking it api asked 10000 limit before now
+    ⊎ ((why : Fault) × Queried it api asked limit read before now (Err why))
+
+-- After a response is read, the connection goes on if it was good, and closes if not.
+abbrev pub Kept : {A : Type 0} → Connection → (read : Result A Fault)
+    → (before after : List Exchange) → Result (A × Connection) Fault → Type 0
+Kept it (Ok value) before after result = (before ≡ after) × (result ≡ Ok (value, it))
+Kept it (Err why) before after result =
+    Appends (closes it.line.socket) before after × (result ≡ Err why)
+
+-- The same at any moment: the only call is the `close`.
+abbrev pub Keeping : {A : Type 0} → Connection → (read : Result A Fault)
+    → (before now : List Exchange) → Type 0
+Keeping {A} it read before now =
+    (why : Fault) × (read ≡ Err why) × Appends (closes it.line.socket) before now
+
+-- ---- How the results of the code are seen
+
+-- What a result leads to, where success leads to `good`.
+abbrev pub status_of : (good : Status) → Result ⊤ Fault → Status
+status_of good (Ok _) = good
+status_of _ (Err why) = failed why
+
+-- One call, whose answer leads to what the result says.
+abbrev pub Answered : (asked : SystemRequest) → (leads : Exchange → Status) → (good : Status)
+    → (before after : List Exchange) → Result ⊤ Fault → Type 0
+Answered asked leads good before after result =
+    (it : Appends asked before after) × (leads it.call ≡ status_of good result)
+
+-- The socket that Linux gave, or why it did not.
+abbrev pub SocketGiven : (before after : List Exchange) → Result ℕ Fault → Type 0
+SocketGiven before after (Ok socket) =
+    (it : Appends opens before after) × (it.call.result ≡ pos socket)
+SocketGiven before after (Err why) =
+    (it : Appends opens before after) × (worked it.call ≡ failed why)
+
+-- The wait ended: the socket has news, or there is a reason to stop.
+abbrev pub Waited : (line : Line) (deadline : ℕ) (before after : List Exchange)
+    → Result ⊤ Broken → Type 0
+Waited line deadline before after (Ok _) =
+    (at : Moment) × (sure : Bool) × Waits line deadline before after at
+    × (next line 4 deadline at ≡ move sure)
+Waited line deadline before after (Err why) =
+    (at : Moment) × Waits line deadline before after at × (next line 4 deadline at ≡ ends why)

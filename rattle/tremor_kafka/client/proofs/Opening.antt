@@ -1,0 +1,252 @@
+-- The answers about the questions of `opening`: each is one request, and then the connection is
+-- kept or closed.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Opening {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.client.crate.needs {𝓁} as needs
+from Prim.Native.Nat use ℕ
+from Rattle.client.specs.Connection use Kept, Queried, Querying, Talked, Talking, closes, moved_on
+from Rattle.client.specs.Questions use
+    announced, asks_offset, asks_place, asks_versions, opened, read_offset, read_place,
+    read_versions
+from Rattle.client.types use
+    connection-Connection as Connection, connection-Fault as Fault, questions-Announced as Announced
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleIntegers.Integer use pos, ℤ
+from RattleStatements.Proofs.OwnCalls use own_steps
+from std.List use List, []
+from std.Logic use inl, inr
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+-- During the request.
+while_asked : {A : Type 0} (it : Connection) (api : ℤ) {sent asked : List ℕ} (limit : ℕ)
+    (read : List ℕ → Result A Fault) {before now : List Exchange} → sent ≡ asked
+    → Talking it api sent 10000 limit before now → Querying it api asked limit read before now
+while_asked it api {sent} {asked} limit read {before} {now} same talking =
+    inl (subst (λ bytes. Talking it api bytes 10000 limit before now) same talking)
+
+-- A response that was refused, and the `close` after it.
+while_kept : {A : Type 0} (it : Connection) (api : ℤ) (sent asked : List ℕ) (limit : ℕ)
+    (read : List ℕ → Result A Fault) (before middle now : List Exchange) (response : List ℕ)
+    (next_one : Connection) (why : Fault) → sent ≡ asked
+    → Talked it api sent 10000 limit before middle (Ok (response, next_one))
+    → read response ≡ Err why → Appends (closes next_one.line.socket) middle now
+    → Queried it api asked limit read before now (Err why)
+while_kept it api sent asked limit read before middle now response next_one why same talked wrong
+    closed =
+    inr (middle, response, next_one,
+      subst (λ bytes. Talked it api bytes 10000 limit before middle (Ok (response, next_one))) same
+        talked,
+      wrong,
+      subst (λ one. Appends (closes one.line.socket) middle now) talked.3 closed)
+
+-- After the request: what came of keeping the connection is what came of the question.
+kept : {A : Type 0} (it : Connection) (api : ℤ) (sent asked : List ℕ) (limit : ℕ)
+    (read : List ℕ → Result A Fault) (before middle after : List Exchange) (response : List ℕ)
+    (next_one : Connection) (got : Result A Fault) (result : Result (A × Connection) Fault)
+    → sent ≡ asked → Talked it api sent 10000 limit before middle (Ok (response, next_one))
+    → read response ≡ got → Kept next_one got middle after result
+    → Queried it api asked limit read before after result
+kept it api sent asked limit read before middle after response next_one (Ok value) result same
+    talked good (nothing_more, is) =
+    subst (Queried it api asked limit read before after) (sym is)
+      (response,
+        subst (λ end. Talked it api asked 10000 limit before end (Ok (response, next_one)))
+          nothing_more
+          (subst
+            (λ bytes. Talked it api bytes 10000 limit before middle (Ok (response, next_one))) same
+            talked),
+        good)
+kept it api sent asked limit read before middle after response next_one (Err why) result same
+    talked wrong (closed, is) =
+    subst (Queried it api asked limit read before after) (sym is)
+      (while_kept it api sent asked limit read before middle after response next_one why same talked
+        wrong closed)
+
+-- The same for the place, seen as the host and the port.
+kept_place : (next_one : Connection) (got : Result Announced Fault) (middle after : List Exchange)
+    (result : Result (Announced × Connection) Fault) → Kept next_one got middle after result
+    → Kept next_one (announced got) middle after (opened result)
+kept_place _ (Ok _) _ _ _ (nothing_more, is) = (nothing_more, ap opened is)
+kept_place _ (Err _) _ _ _ (closed, is) = (closed, ap opened is)
+
+-- A refusal is a refusal, however it is seen.
+refused_place : (got : Result Announced Fault) (why : Fault) → got ≡ Err why
+    → announced got ≡ Err why
+refused_place _ _ is = ap announced is
+
+-- While ApiVersions is asked.
+pub opening-check_versions-ask-response-always :
+    needs.opening-check_versions-ask-response-always-goal
+opening-check_versions-ask-response-always known =
+    let args = known.args in
+    let read = read_versions in
+    let same : known.deref.result.now ≡ asks_versions args.connection =
+        grind_qf (known.deref.ensures.value, known.api_versions_request-request.ensures.value,
+          known.next_id.ensures.value) in
+    own_steps λ _ it. while_asked args.connection (pos 18) args.limit read same it
+
+-- While its response is refused.
+pub opening-check_versions-keep-always : needs.opening-check_versions-keep-always-goal
+opening-check_versions-keep-always known =
+    let args = known.args in
+    let read = read_versions in
+    let same : known.deref.result.now ≡ asks_versions args.connection =
+        grind_qf (known.deref.ensures.value, known.api_versions_request-request.ensures.value,
+          known.next_id.ensures.value) in
+    let talked = rw known.in_ok-response.is at known.ask-response.ensures.io in
+    let response = known.in_ok-response.field-0 in
+    own_steps λ now it. inr (it.0,
+      while_kept args.connection (pos 18) _ _ args.limit read _ _ now
+        response.0 response.1 it.0 same talked
+        (ap read
+          (sym known.deref-2.ensures.value)
+          ∙ sym known.read_versions.ensures.value ∙ it.1) it.2)
+
+-- After it.
+pub opening-check_versions-returns : needs.opening-check_versions-returns-goal
+opening-check_versions-returns known =
+    let args = known.args in
+    let read = read_versions in
+    let same : known.deref.result.now ≡ asks_versions args.connection =
+        grind_qf (known.deref.ensures.value, known.api_versions_request-request.ensures.value,
+          known.next_id.ensures.value) in
+    let talked = rw known.in_ok-response.is at known.ask-response.ensures.io in
+    let response = known.in_ok-response.field-0 in
+    record {
+      plain = tt;
+      io = kept args.connection (pos 18) _ _ args.limit read _ _ _ response.0
+        response.1 _ _ same talked
+        (ap read
+          (sym known.deref-2.ensures.value)
+          ∙ sym known.read_versions.ensures.value)
+        known.keep.ensures.io;
+    }
+
+-- While Metadata is asked.
+pub opening-find_place-ask-response-always : needs.opening-find_place-ask-response-always-goal
+opening-find_place-ask-response-always known =
+    let args = known.args in
+    let read = read_place args.topic.now args.partition in
+    let same : known.deref.result.now ≡ asks_place args.topic.now args.connection =
+        grind_qf (known.deref.ensures.value, known.metadata_request-request.ensures.value,
+          known.next_id.ensures.value) in
+    own_steps λ _ it. while_asked args.connection (pos 3) args.limit read same it
+
+-- While its response is refused.
+pub opening-find_place-keep-always : needs.opening-find_place-keep-always-goal
+opening-find_place-keep-always known =
+    let args = known.args in
+    let read = read_place args.topic.now args.partition in
+    let same : known.deref.result.now ≡ asks_place args.topic.now args.connection =
+        grind_qf (known.deref.ensures.value, known.metadata_request-request.ensures.value,
+          known.next_id.ensures.value) in
+    let talked = rw known.in_ok-response.is at known.ask-response.ensures.io in
+    let response = known.in_ok-response.field-0 in
+    own_steps λ now it. inr (it.0,
+      while_kept args.connection (pos 3) _ _ args.limit read _ _ now
+        response.0 response.1 it.0 same talked
+        (ap read
+          (sym known.deref-2.ensures.value)
+          ∙ sym known.read_place.ensures.value
+          ∙ refused_place known.read_place.result it.0 it.1) it.2)
+
+-- After it.
+pub opening-find_place-returns : needs.opening-find_place-returns-goal
+opening-find_place-returns known =
+    let args = known.args in
+    let read = read_place args.topic.now args.partition in
+    let same : known.deref.result.now ≡ asks_place args.topic.now args.connection =
+        grind_qf (known.deref.ensures.value, known.metadata_request-request.ensures.value,
+          known.next_id.ensures.value) in
+    let talked = rw known.in_ok-response.is at known.ask-response.ensures.io in
+    let response = known.in_ok-response.field-0 in
+    record {
+      plain = tt;
+      io = kept args.connection (pos 3) _ _ args.limit read _ _ _ response.0
+        response.1 _ _ same talked
+        (ap read
+          (sym known.deref-2.ensures.value)
+          ∙ sym known.read_place.ensures.value)
+        (kept_place _ known.read_place.result _ _ _ known.keep.ensures.io);
+    }
+
+-- While ListOffsets is asked.
+pub opening-offset_at-ask-response-always : needs.opening-offset_at-ask-response-always-goal
+opening-offset_at-ask-response-always known =
+    let args = known.args in
+    let read = read_offset args.topic.now args.partition in
+    let same : known.deref.result.now
+          ≡ asks_offset args.topic.now args.partition args.timestamp args.connection =
+        grind_qf (known.deref.ensures.value, known.list_offsets_request-request.ensures.value,
+          known.next_id.ensures.value) in
+    own_steps λ _ it. while_asked args.connection (pos 2) args.limit read same it
+
+-- While its response is refused.
+pub opening-offset_at-keep-always : needs.opening-offset_at-keep-always-goal
+opening-offset_at-keep-always known =
+    let args = known.args in
+    let read = read_offset args.topic.now args.partition in
+    let same : known.deref.result.now
+          ≡ asks_offset args.topic.now args.partition args.timestamp args.connection =
+        grind_qf (known.deref.ensures.value, known.list_offsets_request-request.ensures.value,
+          known.next_id.ensures.value) in
+    let talked = rw known.in_ok-response.is at known.ask-response.ensures.io in
+    let response = known.in_ok-response.field-0 in
+    own_steps λ now it. inr (it.0,
+      while_kept args.connection (pos 2) _ _ args.limit read _ _ now
+        response.0 response.1 it.0 same talked
+        (ap read
+          (sym known.deref-2.ensures.value)
+          ∙ sym known.read_offset.ensures.value ∙ it.1) it.2)
+
+-- After it.
+pub opening-offset_at-returns : needs.opening-offset_at-returns-goal
+opening-offset_at-returns known =
+    let args = known.args in
+    let read = read_offset args.topic.now args.partition in
+    let same : known.deref.result.now
+          ≡ asks_offset args.topic.now args.partition args.timestamp args.connection =
+        grind_qf (known.deref.ensures.value, known.list_offsets_request-request.ensures.value,
+          known.next_id.ensures.value) in
+    let talked = rw known.in_ok-response.is at known.ask-response.ensures.io in
+    let response = known.in_ok-response.field-0 in
+    record {
+      plain = tt;
+      io = kept args.connection (pos 2) _ _ args.limit read _ _ _ response.0
+        response.1 _ _ same talked
+        (ap read
+          (sym known.deref-2.ensures.value)
+          ∙ sym known.read_offset.ensures.value)
+        known.keep.ensures.io;
+    }
+
+-- While the end is asked for.
+pub opening-locate-offset_at-end-always : needs.opening-locate-offset_at-end-always-goal
+opening-locate-offset_at-end-always known =
+    let start = rw known.in-Ok.is at known.offset_at-start.ensures.io in
+    own_steps λ now it. inr (inl (_, known.in-Ok.field-0.0, known.in-Ok.field-0.1, start, it))
+
+-- The end did not come.
+pub opening-locate-returns-else-offset_at-2 : needs.opening-locate-returns-else-offset_at-2-goal
+opening-locate-returns-else-offset_at-2 known =
+    let start = rw known.in-Ok.is at known.offset_at-start.ensures.io in
+    let end = rw known.in-Err-offset_at.is at known.offset_at-end.ensures.io in
+    record {
+      plain = tt;
+      io = inr (_, known.in-Ok.field-0.0, known.in-Ok.field-0.1, known.in-Err-offset_at.field-0,
+        start, end);
+    }
+
+-- While the connection closes.
+pub opening-locate-close-always : needs.opening-locate-close-always-goal
+opening-locate-close-always known =
+    let start = rw known.in-Ok.is at known.offset_at-start.ensures.io in
+    let end = rw known.in-Ok-offset_at.is at known.offset_at-end.ensures.io in
+    own_steps λ now it. inr (inr (_, _, known.in-Ok.field-0.0, known.in-Ok-offset_at.field-0.0,
+      known.in-Ok.field-0.1, known.in-Ok-offset_at.field-0.1, start, end, 
+      subst (λ line. Appends (closes line.socket) known.offset_at-end.io now)
+        (ap (λ one. one.line) (end.1.3 ∙ ap moved_on start.1.3)) it))

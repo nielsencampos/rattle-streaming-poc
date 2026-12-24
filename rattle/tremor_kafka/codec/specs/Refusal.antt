@@ -1,0 +1,38 @@
+-- What a broker says when it does not take ApiVersions v3: error code 35, and then a body in the
+-- format of version 0 (ApiVersionsResponse.parse in Kafka 4.4.0). `response` in `ApiVersions` stops
+-- at the code, so this reads the same bytes again.
+
+from Prim.Native.Nat use ℕ
+from Rattle.codec.specs.ApiVersions use ended, range
+from Rattle.codec.specs.Classic use array, int32
+from Rattle.codec.specs.Compact use and_then, at, named
+from Rattle.codec.types use
+    api_versions-ApiRange as ApiRange, compact-Error as Error, compact-Field as Field
+from Rattle.wire.specs.Wire use signed
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleIntegers.Integer use ℤ
+from native.List use length
+from std.List use List, map
+
+-- One API: its key, and its lowest and highest versions, as int16s with no tagged field.
+abbrev pub entry : (total : ℕ) → List ℕ → Result ((ℤ × ℤ × ℤ) × List ℕ) Error
+entry total input = and_then (named Field.ApiKey (at total input) (signed 2 input)) λ key after_key.
+    and_then (named Field.MinVersion (at total after_key) (signed 2 after_key)) λ low after_low.
+      and_then (named Field.MaxVersion (at total after_low) (signed 2 after_low))
+        λ high rest. Ok ((key, low, high), rest)
+
+-- The correlation id and the error code, which the client has seen, and then an ARRAY of what the
+-- broker does take. Kafka 4.4.0 sends only the versions of ApiVersions itself, and a Kafka before
+-- 2.4 sends none at all. Nothing may follow.
+abbrev pub refusal : List ℕ → Result (List (ℤ × ℤ × ℤ)) Error
+refusal message =
+    let total = length message in
+    ended total (
+      and_then (int32 total Field.CorrelationId message) λ _ after_header.
+        and_then (named Field.ErrorCode (at total after_header) (signed 2 after_header))
+          λ _ after_code. array total Field.ApiKeys (entry total) after_code)
+
+-- What the decoder of the code returned, in the terms of `refusal`.
+abbrev pub seen : Result (List ApiRange) Error → Result (List (ℤ × ℤ × ℤ)) Error
+seen (Err e) = Err e
+seen (Ok keys) = Ok (map range keys)

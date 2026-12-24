@@ -82,11 +82,12 @@ pub data Moment : Type 0 where
   clocked waited : Exchange → Moment
   moved : (sure : Bool) → Exchange → Moment
 
--- The errors of a lost connection, or of a lack of memory in Linux, which may pass: ENOMEM, EPIPE,
+-- The errors of a lost connection, or of something that Linux lacks for now: ENOMEM, ENFILE (too
+-- many files open in the whole computer), EPIPE, EADDRNOTAVAIL (no port left to connect from),
 -- ENETDOWN, ENETUNREACH, ENETRESET, ECONNABORTED, ECONNRESET, ENOBUFS, ETIMEDOUT, ECONNREFUSED,
 -- EHOSTDOWN and EHOSTUNREACH. EAGAIN is here for a move that was not sure.
 abbrev pub passing : List ℕ
-passing = [ 11, 12, 32, 100, 101, 102, 103, 104, 105, 110, 111, 112, 113 ]
+passing = [ 11, 12, 23, 32, 99, 100, 101, 102, 103, 104, 105, 110, 111, 112, 113 ]
 
 -- Any other error, such as EBADF or EINVAL, is a defect of ours: to connect again would hide it.
 abbrev pub reason : (errno : ℕ) → Broken

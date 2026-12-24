@@ -1,5 +1,7 @@
 -- The lemmas that other crates may import.
 
+pub mod ConnectionExamples
+pub mod ConnectionLaws
 pub mod Examples
 pub mod Laws
 pub mod LineExamples

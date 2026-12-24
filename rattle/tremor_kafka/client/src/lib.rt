@@ -1,19 +1,28 @@
-//! The Kafka client: reads one partition and hands its records over. So far its rules, which do no
-//! IO, and the sending and receiving of a whole message.
+//! The Kafka client: reads one partition and hands its records over. So far it opens a connection,
+//! asks the first questions and closes it, and has the rules for what comes after.
+//!
+//! `Line` and `ask` are the layer below a `Connection`. They are public for the test of that layer,
+//! `probe`. A program uses `open`, which has no way of leaving a socket behind.
 
 #![targets("x86_64-linux")]
 #![total]
 
 mod answer;
 mod choice;
+mod connection;
 mod line;
 mod message;
+mod opening;
+mod questions;
 mod rules;
 #[cfg(test)]
 mod tests;
 
 pub use answer::{Answer, NotAsked, read_answer};
 pub use choice::{Chosen, Handed, Wrong, choose};
+pub use connection::{Connection, Fault, close};
 pub use line::{Broken, Line};
 pub use message::{Unheard, ask};
+pub use opening::{EARLIEST, LATEST, locate, offset_at, open};
+pub use questions::Announced;
 pub use rules::{After, Place, Refused, after_code, longer, place, quota_wait, refused};

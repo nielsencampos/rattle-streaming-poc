@@ -1,0 +1,245 @@
+-- What the rules of `Connection` and `Questions` lead to, whatever Linux and the broker answer: the
+-- socket closes once if there is no connection at the end, and never if there is one.
+
+from Prim.Native.Nat use Ordering, suc, ℕ, ◌+◌
+from Prim.Native.String use String, compare
+from Rattle.client.specs.Connection use
+    Connected, Queried, Reaches, Settles, Shuts, Status, Waits, asks_how, asks_who, begins,
+    closes, failed, opens, settles, times, tries, waits_for_it, worked
+use Rattle.client.specs.Connection as rules
+from Rattle.client.specs.Line use
+    Asks, Moment, Task, Turns, begun, getting, looks, moves, sending, waits
+from Rattle.client.specs.Message use
+    Asked, no_clock, no_rest, no_size, not_sent, whole, wrong_size
+from Rattle.client.specs.Questions use
+    Located, OffsetAsked, Opened, asks_offset, asks_place, asks_versions, earliest, latest,
+    read_offset, read_place, read_versions
+from Rattle.client.types use
+    connection-Connection as Connection, connection-Fault as Fault, line-Line as Line,
+    message-Unheard as Unheard, rules-Place as Place
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends
+from RattleDenotation.Platform use SystemRequest
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleIntegers.Integer use pos, ℤ
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+-- ---- Counting
+
+-- Whether a request is a `close`, of any descriptor.
+abbrev is_close : SystemRequest → Bool
+is_close asked = elim (compare asked.name "close") [ Ordering.eq ↦ true | _ ↦ false ]
+
+-- How many calls of a log are a `close`.
+abbrev pub closings : List Exchange → ℕ
+closings [] = 0
+closings (call ∷ rest) = cond (is_close call.request) 1 0 + closings rest
+
+-- What a request adds to the count.
+abbrev count : SystemRequest → ℕ
+count asked = cond (is_close asked) 1 0
+
+-- One more call at the end of the log.
+one_more : (log : List Exchange) (call : Exchange)
+    → closings (log ++ [ call ]) ≡ closings log + cond (is_close call.request) 1 0
+one_more [] call = omega
+one_more (_ ∷ rest) call = omega only (one_more rest call)
+
+-- Any other call leaves the count as it is.
+quiet : {asked : SystemRequest} {before after : List Exchange} → is_close asked ≡ false
+    → Appends asked before after → closings after ≡ closings before
+quiet {asked} {before} other new =
+    let same : count new.call.request ≡ 0 = ap count new.is_call.0 ∙ rw other refl in
+    omega only (ap closings new.is_next, one_more before new.call, same)
+
+-- A `close` adds one.
+closed : {socket : ℕ} {before after : List Exchange} → Appends (closes socket) before after
+    → closings after ≡ suc (closings before)
+closed {before = before} new =
+    let same : count new.call.request ≡ 1 = ap count new.is_call.0 in
+    omega only (ap closings new.is_next, one_more before new.call, same)
+
+-- ---- A request never closes
+
+-- No turn that moves bytes has a `close`.
+moves_quiet : {line : Line} (task : Task) {done : List ℕ} {asked : SystemRequest}
+    → Asks line task done asked → is_close asked ≡ false
+moves_quiet (sending _) same = ap is_close same
+moves_quiet (getting _) same = ap is_close same
+
+-- So the turns of a message have none, whether all of it went out or came in, or not.
+turns_quiet : {line : Line} {deadline : ℕ} {task : Task} {before now : List Exchange} {at : Moment}
+    {done : List ℕ} → Turns line deadline task before now at done
+    → closings now ≡ closings before
+turns_quiet begun = refl
+turns_quiet (looks _ _ _ _ so_far _ new) = quiet refl new ∙ turns_quiet so_far
+turns_quiet (waits _ _ _ _ so_far _ new) = quiet refl new ∙ turns_quiet so_far
+turns_quiet {line} {task = task} (moves _ _ _ _ _ _ so_far _ asks new) =
+    quiet (moves_quiet {line = line} task asks) new ∙ turns_quiet so_far
+
+-- Nor a request with its response.
+asked_quiet : {line : Line} {message : List ℕ} {limit_ms limit : ℕ} {before after : List Exchange}
+    {result : Result (List ℕ) Unheard} → Asked line message limit_ms limit before after result
+    → closings after ≡ closings before
+asked_quiet (no_clock _ first _) = quiet refl first
+asked_quiet (not_sent _ first _ (_, _, sent, _)) = turns_quiet sent ∙ quiet refl first
+asked_quiet (no_size _ _ first _ (_, sent, _) (_, _, size, _)) =
+    turns_quiet size ∙ turns_quiet sent ∙ quiet refl first
+asked_quiet (wrong_size _ _ first _ _ (_, sent, _) (_, size, _) _) =
+    turns_quiet size ∙ turns_quiet sent ∙ quiet refl first
+asked_quiet (no_rest _ _ _ first _ _ _ (_, sent, _) (_, size, _) _ (_, _, rest, _)) =
+    turns_quiet rest ∙ turns_quiet size ∙ turns_quiet sent ∙ quiet refl first
+asked_quiet (whole _ _ _ first _ _ _ (_, sent, _) (_, size, _) _ (_, rest, _)) =
+    turns_quiet rest ∙ turns_quiet size ∙ turns_quiet sent ∙ quiet refl first
+
+-- ---- Connecting
+
+-- The wait for the connection has no `close`.
+wait_quiet : {line : Line} {deadline : ℕ} {before now : List Exchange} {at : Moment}
+    → Waits line deadline before now at → closings now ≡ closings before
+wait_quiet rules.begun = refl
+wait_quiet (rules.looks _ _ _ so_far _ new) = quiet refl new ∙ wait_quiet so_far
+wait_quiet (rules.waits _ _ _ so_far _ new) = quiet refl new ∙ wait_quiet so_far
+
+-- Nor does what comes before SO_ERROR.
+settles_quiet : {line : Line} {port limit_ms : ℕ} {before now : List Exchange} {last : Exchange}
+    → Settles line port limit_ms before now last → closings now ≡ closings before
+settles_quiet (settles _ _ _ first second _ _ _ _ wait _ third _) =
+    quiet refl third ∙ wait_quiet wait ∙ quiet refl second ∙ quiet refl first
+
+-- Nor does the whole way to a connection, however it ends.
+reaches_quiet : {line : Line} {port limit_ms : ℕ} {before now : List Exchange} {at : Status}
+    → Reaches line port limit_ms before now at → closings now ≡ closings before
+reaches_quiet begins = refl
+reaches_quiet (times _ first) = quiet refl first
+reaches_quiet (tries _ _ first _ second) = quiet refl second ∙ quiet refl first
+reaches_quiet (waits_for_it _ _ _ first second _ _ _ wait) =
+    wait_quiet wait ∙ quiet refl second ∙ quiet refl first
+reaches_quiet (asks_how _ _ settled) = settles_quiet settled
+reaches_quiet (asks_who _ _ _ settled _ name) = quiet refl name ∙ settles_quiet settled
+
+-- A socket that failed closes once, also after it asked for the RST.
+shuts_once : {socket : ℕ} (why : Fault) {before after : List Exchange}
+    → Shuts socket why before after → closings after ≡ suc (closings before)
+shuts_once Fault.Itself (_, reset, shut) = closed shut ∙ ap suc (quiet refl reset)
+shuts_once (Fault.Connect _) shut = closed shut
+shuts_once (Fault.Request _ _) shut = closed shut
+shuts_once (Fault.Size _ _ _) shut = closed shut
+shuts_once (Fault.Correlation _ _ _) shut = closed shut
+shuts_once (Fault.Decoder _ _) shut = closed shut
+shuts_once (Fault.Versions _ _ _) shut = closed shut
+shuts_once (Fault.Code _ _) shut = closed shut
+shuts_once (Fault.NotAsked _ _) shut = closed shut
+shuts_once (Fault.NoPartition _) shut = closed shut
+shuts_once (Fault.Brokers _) shut = closed shut
+shuts_once (Fault.Leader _ _) shut = closed shut
+shuts_once (Fault.Offset _) shut = closed shut
+
+-- Linux never gave a socket, so there was nothing to close.
+abbrev pub NoSocket : Fault → (before after : List Exchange) → Type 0
+NoSocket why before after =
+    (first : Appends opens before after) × (worked first.call ≡ failed why)
+    × (closings after ≡ closings before)
+
+mod _ (port signals limit_ms : ℕ) (before after : List Exchange) where
+  -- A connection that was made is open.
+  pub made_is_open : (it : Connection) → Connected port signals limit_ms before after (Ok it)
+      → closings after ≡ closings before
+  made_is_open _ (_, first, _, _, way, _) = reaches_quiet way ∙ quiet refl first
+
+  -- One that failed closed its socket once, or Linux never gave it a socket.
+  pub failed_closes_once : (why : Fault) → Connected port signals limit_ms before after (Err why)
+      → NoSocket why before after ⊎ (closings after ≡ suc (closings before))
+  failed_closes_once why (inl (first, refused)) = inl (first, refused, quiet refl first)
+  failed_closes_once why (inr (_, _, first, _, _, way, shut)) =
+      inr (shuts_once why shut ∙ ap suc (reaches_quiet way ∙ quiet refl first))
+
+-- ---- Asking
+
+-- After an answer that was read and is good, the connection is still open.
+query_ok : {A : Type 0} (it : Connection) (api : ℤ) (asked : List ℕ) (limit : ℕ)
+    (read : List ℕ → Result A Fault) (before after : List Exchange) (value : A × Connection)
+    → Queried it api asked limit read before after (Ok value) → closings after ≡ closings before
+query_ok _ _ _ _ _ _ _ _ (_, (_, heard, _, _), _) = asked_quiet heard
+
+-- After any error of a request or of its answer, the socket closed once.
+query_closes_once : {A : Type 0} (it : Connection) (api : ℤ) (asked : List ℕ) (limit : ℕ)
+    (read : List ℕ → Result A Fault) (before after : List Exchange) (why : Fault)
+    → Queried it api asked limit read before after (Err why)
+    → closings after ≡ suc (closings before)
+query_closes_once _ _ _ _ _ _ _ _ (inl (_, _, heard, _, shut)) =
+    closed shut ∙ ap suc (asked_quiet heard)
+query_closes_once _ _ _ _ _ _ _ _ (inr (_, _, _, (_, heard, _, _), _, shut)) =
+    closed shut ∙ ap suc (asked_quiet heard)
+
+-- ---- The whole opening, and the end
+
+mod _ (port signals : ℕ) (topic : List ℕ) (partition : ℤ) (limit : ℕ) (before after : List Exchange)
+    where
+  -- `open` that worked closed nothing.
+  pub opened_is_open : (found : (List ℕ × ℤ) × Connection)
+      → Opened port signals topic partition limit before after (Ok found)
+      → closings after ≡ closings before
+  opened_is_open found (one, two, first, second, connected, versions, seen) =
+      query_ok second (pos 3) (asks_place topic second) limit (read_place topic partition) two after
+        found seen
+      ∙ query_ok first (pos 18) (asks_versions first) limit read_versions one two (tt, second)
+        versions
+      ∙ made_is_open port signals 10000 before one first connected
+
+  -- `open` that failed closed its socket once, at whatever step, or Linux never gave it one.
+  pub unopened_closes_once : (why : Fault)
+      → Opened port signals topic partition limit before after (Err why)
+      → NoSocket why before after ⊎ (closings after ≡ suc (closings before))
+  unopened_closes_once why (inl connected) =
+      failed_closes_once port signals 10000 before after why connected
+  unopened_closes_once why (inr (inl (one, first, connected, versions))) =
+      inr (query_closes_once first (pos 18) (asks_versions first) limit read_versions one after why
+          versions
+        ∙ ap suc (made_is_open port signals 10000 before one first connected))
+  unopened_closes_once why (inr (inr (one, two, first, second, connected, versions, seen))) =
+      inr (query_closes_once second (pos 3) (asks_place topic second) limit
+          (read_place topic partition) two after why seen
+        ∙ ap suc
+          (query_ok first (pos 18) (asks_versions first) limit read_versions one two (tt, second)
+            versions
+          ∙ made_is_open port signals 10000 before one first connected))
+
+-- What a question about an end of the log did to the count.
+offset_ok : (it : Connection) (topic : List ℕ) (partition timestamp : ℤ) (limit : ℕ)
+    (before after : List Exchange) (found : ℤ × Connection)
+    → OffsetAsked it topic partition timestamp limit before after (Ok found)
+    → closings after ≡ closings before
+offset_ok it topic partition timestamp limit =
+    query_ok it (pos 2) (asks_offset topic partition timestamp it) limit
+      (read_offset topic partition)
+
+-- The same after an error.
+offset_closes_once : (it : Connection) (topic : List ℕ) (partition timestamp : ℤ) (limit : ℕ)
+    (before after : List Exchange) (why : Fault)
+    → OffsetAsked it topic partition timestamp limit before after (Err why)
+    → closings after ≡ suc (closings before)
+offset_closes_once it topic partition timestamp limit =
+    query_closes_once it (pos 2) (asks_offset topic partition timestamp it) limit
+      (read_offset topic partition)
+
+-- `locate` always closes, once.
+pub located_closes_once : (it : Connection) (topic : List ℕ) (partition offset : ℤ) (limit : ℕ)
+    (before after : List Exchange) (found : Option (ℤ × ℤ × Place))
+    → Located it topic partition offset limit before after found
+    → closings after ≡ suc (closings before)
+located_closes_once it topic partition _ limit before after (Some found)
+    (one, two, second, third, start, end, shut, _) =
+    closed shut
+    ∙ ap suc
+      (offset_ok second topic partition latest limit one two (found.1, third) end
+      ∙ offset_ok it topic partition earliest limit before one (found.0, second) start)
+located_closes_once it topic partition _ limit before after None (inl (why, start)) =
+    offset_closes_once it topic partition earliest limit before after why start
+located_closes_once it topic partition _ limit before after None
+    (inr (one, first, second, why, start, end)) =
+    offset_closes_once second topic partition latest limit one after why end
+    ∙ ap suc (offset_ok it topic partition earliest limit before one (first, second) start)

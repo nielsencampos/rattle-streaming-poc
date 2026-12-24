@@ -1,0 +1,192 @@
+//! The questions on a connection before the first record: which versions the broker takes, where
+//! the partition is, and where its log starts and ends. Each has 10 seconds, and any error closes.
+
+use crate::connection::{Connection, Fault, ask, close, connect};
+use crate::questions::{
+    Announced, LIST_OFFSETS, METADATA, VERSIONS, read_offset, read_place, read_versions,
+};
+use crate::rules::{Place, place};
+use codec::{api_versions_request, list_offsets_request, metadata_request};
+
+ghost { use Rattle.client.specs.Connection as rules };
+ghost { use Rattle.client.specs.Questions as questions };
+ghost { from Rattle.std.specs.System.Io use Own };
+
+/// How long each step may take, in milliseconds.
+const STEP_MS: u32 = 10_000;
+/// How the client presents itself.
+const CLIENT: [u8; 6] = *b"tremor";
+/// The name of its software.
+const SOFTWARE: [u8; 12] = *b"tremor-kafka";
+/// The version of its software.
+const VERSION: [u8; 5] = *b"0.1.0";
+/// The time that asks ListOffsets for the start of the log.
+pub const EARLIEST: i64 = -2;
+/// The time that asks ListOffsets for the end of the log: the offset of the next record.
+pub const LATEST: i64 = -1;
+
+/// Keeps the connection if the answer is good, and closes it if not.
+#[partial]
+#[never_panics]
+fn keep<A>(connection: Connection, read: Result<A, Fault>) -> Result<(A, Connection), Fault>
+    always io { Own (rules.Keeping connection read io.old) io.log }
+    ensures io { rules.Kept connection read io.old io.new result }
+{
+    match read {
+        Ok(value) => Ok((value, connection)),
+        Err(why) => {
+            close(connection);
+            Err(why)
+        }
+    }
+}
+
+/// Asks which versions the broker takes, and goes on only if it takes those of this client.
+#[partial]
+#[never_panics]
+fn check_versions(connection: Connection, limit: u32) -> Result<((), Connection), Fault>
+    always io {
+        Own
+          (rules.Querying connection (pos 18) (questions.asks_versions connection) limit
+            questions.read_versions io.old)
+          io.log
+    }
+    ensures io {
+        rules.Queried connection (pos 18) (questions.asks_versions connection) limit
+          questions.read_versions io.old io.new result
+    }
+{
+    let request = api_versions_request(connection.next_id(), &CLIENT, &SOFTWARE, &VERSION);
+    let (response, connection) = ask(connection, VERSIONS, &request, STEP_MS, limit)?;
+    keep(connection, read_versions(&response))
+}
+
+/// Asks where the partition is, and goes on only if the only broker leads it.
+#[partial]
+#[never_panics]
+fn find_place(
+    connection: Connection,
+    topic: &[u8],
+    partition: i32,
+    limit: u32,
+) -> Result<(Announced, Connection), Fault>
+    requires { length topic.now < 2 ^ 15 }
+    always io {
+        Own
+          (rules.Querying connection (pos 3) (questions.asks_place topic.now connection) limit
+            (questions.read_place topic.now partition) io.old)
+          io.log
+    }
+    ensures io {
+        rules.Queried connection (pos 3) (questions.asks_place topic.now connection) limit
+          (questions.read_place topic.now partition) io.old io.new (questions.opened result)
+    }
+{
+    let request = metadata_request(connection.next_id(), &CLIENT, topic);
+    let (response, connection) = ask(connection, METADATA, &request, STEP_MS, limit)?;
+    keep(connection, read_place(topic, partition, &response))
+}
+
+/// Asks for one offset of the log.
+///
+/// - Takes: the connection; `topic`, shorter than 32,768 bytes, and `partition`; `timestamp`, which
+///   is `EARLIEST` for the start of the log or `LATEST` for its end; and `limit`, the largest
+///   response.
+/// - Gives: the offset, which is not negative, and the connection for the next request.
+/// - Errors: those of a request; `Decoder` if the response can't be read; `NotAsked` if it is about
+///   another topic or partition, or about none; `Code` with the error of Kafka; and `Offset` if the
+///   offset is negative. After any error the connection is closed, once.
+/// - System calls: those of one request, and that `close`.
+/// - Not proved: that the offset is what Kafka has.
+#[partial]
+#[never_panics]
+pub fn offset_at(
+    connection: Connection,
+    topic: &[u8],
+    partition: i32,
+    timestamp: i64,
+    limit: u32,
+) -> Result<(i64, Connection), Fault>
+    requires { length topic.now < 2 ^ 15 }
+    always io {
+        Own
+          (rules.Querying connection (pos 2)
+            (questions.asks_offset topic.now partition timestamp connection) limit
+            (questions.read_offset topic.now partition) io.old)
+          io.log
+    }
+    ensures io {
+        questions.OffsetAsked connection topic.now partition timestamp limit io.old io.new result
+    }
+{
+    let request = list_offsets_request(connection.next_id(), &CLIENT, topic, partition, timestamp);
+    let (response, connection) = ask(connection, LIST_OFFSETS, &request, STEP_MS, limit)?;
+    keep(connection, read_offset(topic, partition, &response))
+}
+
+/// Connects to the broker on 127.0.0.1, and checks that it can serve the partition.
+///
+/// - Takes: `port`, which is not 0; `signals`, the descriptor of the program's `Signals`; `topic`,
+///   shorter than 32,768 bytes, and `partition`; and `limit`, the largest response.
+/// - Gives: the host and the port that the broker announces, which the client reports and does not
+///   use, and the connection for the next request.
+/// - Errors: those of the three steps, in this order. To connect: `Connect` and `Itself`. For
+///   ApiVersions: those of a request, `Decoder`, `Code`, and `Versions` for the first version that
+///   the broker does not take. For Metadata: those of a request, `Decoder`, `NotAsked`, `Code`,
+///   `NoPartition`, and then `Brokers` and `Leader`: an error code of Kafka comes before both.
+///   After any error the socket is closed, once, by the last call.
+/// - System calls: those of `connect` and of two requests, each with its own 10 seconds.
+/// - Not proved: that it ends, since that needs a clock that moves.
+#[partial]
+#[never_panics]
+pub fn open(
+    port: u16,
+    signals: u32,
+    topic: &[u8],
+    partition: i32,
+    limit: u32,
+) -> Result<(Announced, Connection), Fault>
+    requires { (0 < port) × (length topic.now < 2 ^ 15) }
+    always io { Own (questions.Opening port signals topic.now partition limit io.old) io.log }
+    ensures io {
+        questions.Opened port signals topic.now partition limit io.old io.new
+          (questions.opened result)
+    }
+{
+    let connection = connect(port, signals, STEP_MS)?;
+    let ((), connection) = check_versions(connection, limit)?;
+    find_place(connection, topic, partition, limit)
+}
+
+/// Says where a refused offset is, after error 1 of Kafka, and closes the connection.
+///
+/// - Takes: the connection; `topic`, shorter than 32,768 bytes, and `partition`; `offset`, the one
+///   that Kafka refused, which is not negative; and `limit`, the largest response.
+/// - Gives: the first offset of the log, the offset after its last, and where `offset` is between
+///   them. If either question fails it gives nothing, and does not ask again.
+/// - Errors: none. The connection is closed in any case, once, by the last call.
+/// - System calls: those of one or two requests, and that `close`.
+#[partial]
+#[never_panics]
+pub fn locate(
+    connection: Connection,
+    topic: &[u8],
+    partition: i32,
+    offset: i64,
+    limit: u32,
+) -> Option<(i64, i64, Place)>
+    requires { (length topic.now < 2 ^ 15) × (pos 0 ≤ℤ offset) }
+    always io { Own (questions.Locating connection topic.now partition limit io.old) io.log }
+    ensures io {
+        questions.Located connection topic.now partition offset limit io.old io.new result
+    }
+{
+    let Ok((start, connection)) = offset_at(connection, topic, partition, EARLIEST, limit) else {
+        return None;
+    };
+    let Ok((end, connection)) = offset_at(connection, topic, partition, LATEST, limit) else {
+        return None;
+    };
+    close(connection);
+    Some((start, end, place(start, end, offset)))
+}

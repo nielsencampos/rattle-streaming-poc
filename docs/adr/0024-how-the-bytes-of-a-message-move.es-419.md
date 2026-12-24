@@ -59,3 +59,4 @@ Más de 64 KiB no trae ninguna ventaja, y el buffer queda en la pila.
 - Un error que no está en la lista detiene a un cliente sano. Es a propósito: se ve, y la lista puede crecer.
 - Los descriptores entran como números. Nada prueba que son los correctos, solo los tests.
 - Que el reloj nunca vuelve atrás, y lo que Linux quiere decir con cada respuesta, son suposiciones.
+- La [decisión 25](0025-how-a-connection-opens-and-closes.es-419.md) es ese tipo, y agrega dos errores a la lista de las conexiones perdidas: `ENFILE` (23) y `EADDRNOTAVAIL` (99).

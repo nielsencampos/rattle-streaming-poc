@@ -4,6 +4,17 @@
 from Prim.Native.Nat use ℕ
 from std.List use List, [], ◌∷◌
 
+-- ApiVersions v99, which the broker does not have: error code 35, and a body of version 0. The
+-- request.
+abbrev pub api_versions_unknown_request : List ℕ
+api_versions_unknown_request = [ 0, 18, 0, 99, 0, 0, 0, 11, 0, 6, 116, 114, 101, 109, 111, 114, 0,
+    13, 116, 114, 101, 109, 111, 114, 45, 107, 97, 102, 107, 97, 6, 48, 46, 49, 46, 48, 0 ]
+
+-- ApiVersions v99, which the broker does not have: error code 35, and a body of version 0. The
+-- response.
+abbrev pub api_versions_unknown_response : List ℕ
+api_versions_unknown_response = [ 0, 0, 0, 11, 0, 35, 0, 0, 0, 1, 0, 18, 0, 0, 0, 5 ]
+
 -- ApiVersions v3: what the broker supports. The request.
 abbrev pub api_versions_v3_request : List ℕ
 api_versions_v3_request = [ 0, 18, 0, 3, 0, 0, 0, 1, 0, 6, 116, 114, 101, 109, 111, 114, 0, 13, 116,

@@ -56,3 +56,4 @@ Si esa pregunta falla, por cualquier motivo, el cliente se detiene igual, sin lo
 - Los `offsets` que se fueron no son una cuenta de `records`: la compactación y los batches de control dejan huecos.
 - Con un cliente y un broker, la espera no necesita una parte aleatoria, que el cliente del propio Kafka tiene.
 - Que un offset bueno nunca recibe el error 1 mientras Kafka vuelve se vio en un reinicio y en una muerte. No está probado formalmente.
+- La [decisión 25](0025-how-a-connection-opens-and-closes.es-419.md) agrega lo que pasa antes del primer `record`: una partición que no existe es como el error 3, y cada error dice en qué paso fue.

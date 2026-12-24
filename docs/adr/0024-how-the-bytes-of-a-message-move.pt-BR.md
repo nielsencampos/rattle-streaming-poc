@@ -59,3 +59,4 @@ Mais do que 64 KiB não traz ganho, e o buffer fica na pilha.
 - Um erro que não está na lista para um cliente saudável. É intencional: ele aparece, e a lista pode crescer.
 - Os descritores entram como números. Nada prova que são os certos, só os testes.
 - Que o relógio nunca volta, e o que o Linux quer dizer com cada resposta, são suposições.
+- A [decisão 25](0025-how-a-connection-opens-and-closes.pt-BR.md) é esse tipo, e acrescenta dois erros à lista das conexões perdidas: `ENFILE` (23) e `EADDRNOTAVAIL` (99).

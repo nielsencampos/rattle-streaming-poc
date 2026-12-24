@@ -1,0 +1,126 @@
+-- What one answer of Linux leads to, while a connection opens: the code tests a sign and a number,
+-- and the specs look at the call.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Answers ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.client.specs.Connection use
+    after_connect, after_error_asked, after_name_asked, address, failed, filled, going, ready,
+    refused, worked
+from Rattle.client.types use connection-Fault as Fault
+from Rattle.core.specs.Numbers.Bits use of_little_endian
+from Rattle.core.specs.Traits.Cmp use list_eq
+from Rattle.std.specs.System.Io use Exchange
+from RattleGenerated.Prelude use Some, false, true, ◌<ℤ◌, ◌≤ℤ◌
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from native.Bool use eqb
+from native.List use get_elem?, take
+from std.List use List, [], ◌∷◌
+from std.Bool use ◌||◌
+from std.Path use ap, refl, sym, ◌≡◌
+
+-- The number that the code makes of a negative answer.
+abbrev pub Number : (result : ℤ) (errno : ℕ) → Type 0
+Number result errno = (n : ℕ) → result ≡ negsuc n → errno ≡ suc n
+
+-- That number is never 0.
+pub no_zero : (result : ℤ) (errno : ℕ) → result <ℤ pos 0 → Number result errno → errno ≡ 0 → ⊥
+no_zero (pos n) _ below _ _ = absurd (omega only (below))
+no_zero (negsuc n) errno _ number none = absurd (omega only (number n refl, none))
+
+mod _ (call : Exchange) where
+  -- A call that has to work, and did not.
+  pub did_not_work : (errno : ℕ) (result : ℤ) → call.result ≡ result
+      → result <ℤ pos 0
+      → Number result errno
+      → worked call ≡ refused errno
+  did_not_work errno (negsuc n) is _ number = rw is (ap refused (sym (number n refl)))
+  did_not_work errno (pos n) _ below _ = absurd (omega only (below))
+
+  -- `connect` that connected at once.
+  pub at_once : (result : ℤ) → call.result ≡ result
+      → pos 0 ≤ℤ result
+      → after_connect call ≡ going
+  at_once (pos n) is _ = rw is refl
+  at_once (negsuc n) _ above = absurd (omega only (above))
+
+  -- `connect` that goes on by itself: 115 or 4.
+  pub goes_on : (errno : ℕ) (result : ℤ) → call.result ≡ result
+      → result <ℤ pos 0
+      → Number result errno
+      → (eqb errno 115 || eqb errno 4) ≡ true
+      → after_connect call ≡ going
+  goes_on errno (negsuc n) is _ number fact = rw is (grind only (fact, number n refl))
+  goes_on errno (pos n) _ below _ _ = absurd (omega only (below))
+
+  -- `connect` that Linux refused.
+  pub no_connect : (errno : ℕ) (result : ℤ) → call.result ≡ result
+      → result <ℤ pos 0
+      → Number result errno
+      → (eqb errno 115 || eqb errno 4) ≡ false
+      → after_connect call ≡ refused errno
+  no_connect errno (negsuc n) is _ number fact = rw is (grind only (fact, number n refl))
+  no_connect errno (pos n) _ below _ _ = absurd (omega only (below))
+
+  -- SO_ERROR that Linux did not give.
+  pub no_error_given : (errno : ℕ) (result : ℤ) → call.result ≡ result
+      → result <ℤ pos 0
+      → Number result errno
+      → after_error_asked call ≡ refused errno
+  no_error_given errno (negsuc n) is _ number = rw is (ap refused (sym (number n refl)))
+  no_error_given errno (pos n) _ below _ = absurd (omega only (below))
+
+  -- SO_ERROR is 0.
+  pub no_error : (errno : ℕ) (result : ℤ) → call.result ≡ result
+      → pos 0 ≤ℤ result
+      → errno ≡ of_little_endian (take 4 (filled call))
+      → errno ≡ 0
+      → after_error_asked call ≡ going
+  no_error errno (pos n) is _ same fact = rw (is, sym same, fact) refl
+  no_error errno (negsuc n) _ above _ _ = absurd (omega only (above))
+
+  -- SO_ERROR is an error.
+  pub an_error : (errno : ℕ) (result : ℤ) → call.result ≡ result
+      → pos 0 ≤ℤ result
+      → errno ≡ of_little_endian (take 4 (filled call))
+      → ¬ (errno ≡ 0)
+      → after_error_asked call ≡ refused errno
+  an_error errno (pos n) is _ same fact =
+      let off : eqb errno 0 ≡ false = grind only (fact) in rw (is, sym same, off) refl
+  an_error errno (negsuc n) _ above _ _ = absurd (omega only (above))
+
+  -- The name that Linux did not give.
+  pub no_name : (port errno : ℕ) (result : ℤ) → call.result ≡ result
+      → result <ℤ pos 0
+      → Number result errno
+      → after_name_asked port call ≡ refused errno
+  no_name port errno (negsuc n) is _ number = rw is (ap refused (sym (number n refl)))
+  no_name port errno (pos n) _ below _ = absurd (omega only (below))
+
+  -- The name is the address of the other side.
+  pub itself : (port : ℕ) (result : ℤ) → call.result ≡ result
+      → pos 0 ≤ℤ result
+      → list_eq eqb (take 8 (filled call)) (take 8 (address port)) ≡ true
+      → after_name_asked port call ≡ failed Fault.Itself
+  itself port (pos n) is _ fact = rw (is, fact) refl
+  itself port (negsuc n) _ above _ = absurd (omega only (above))
+
+  -- The name is another one.
+  pub another : (port : ℕ) (result : ℤ) → call.result ≡ result
+      → pos 0 ≤ℤ result
+      → list_eq eqb (take 8 (filled call)) (take 8 (address port)) ≡ false
+      → after_name_asked port call ≡ ready
+  another port (pos n) is _ fact = rw (is, fact) refl
+  another port (negsuc n) _ above _ = absurd (omega only (above))
+
+-- The first 4 bytes, read one by one.
+pub first_four : (bytes : List ℕ) (a b c d : ℕ) → get_elem? bytes 0 ≡ Some a
+    → get_elem? bytes 1 ≡ Some b → get_elem? bytes 2 ≡ Some c → get_elem? bytes 3 ≡ Some d
+    → take 4 bytes ≡ [ a, b, c, d ]
+first_four [] _ _ _ _ first _ _ _ = absurd (grind only (first))
+first_four (_ ∷ []) _ _ _ _ _ second _ _ = absurd (grind only (second))
+first_four (_ ∷ _ ∷ []) _ _ _ _ _ _ third _ = absurd (grind only (third))
+first_four (_ ∷ _ ∷ _ ∷ []) _ _ _ _ _ _ _ fourth = absurd (grind only (fourth))
+first_four (_ ∷ _ ∷ _ ∷ _ ∷ _) _ _ _ _ first second third fourth =
+    grind only (first, second, third, fourth)

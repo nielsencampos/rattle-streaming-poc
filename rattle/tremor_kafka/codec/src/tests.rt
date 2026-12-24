@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::tests_common::error_in;
-use crate::captured::{API_VERSIONS_V3_REQUEST, API_VERSIONS_V3_RESPONSE};
+use crate::captured::{
+    API_VERSIONS_UNKNOWN_RESPONSE, API_VERSIONS_V3_REQUEST, API_VERSIONS_V3_RESPONSE,
+};
 
 /// The versions that the response gives for one API, if it has it.
 #[partial]
@@ -63,6 +65,57 @@ fn unsupported_version() {
     assert!(
         error_in(decode_api_versions_response(&bytes))
             == Some(Error::UnsupportedVersion { api_key: 18, version: 3 })
+    );
+}
+
+/// What a real broker says of version 99: the versions that it takes come in the same response.
+#[test]
+#[partial]
+fn real_refusal() {
+    assert!(
+        error_in(decode_api_versions_response(&API_VERSIONS_UNKNOWN_RESPONSE))
+            == Some(Error::UnsupportedVersion { api_key: 18, version: 3 })
+    );
+    let Ok(keys) = decode_api_versions_refusal(&API_VERSIONS_UNKNOWN_RESPONSE) else {
+        panic!();
+    };
+    assert!(keys.len() == 1);
+    assert!((keys[0].key, keys[0].min, keys[0].max) == (18, 0, 5));
+    for end in 0..API_VERSIONS_UNKNOWN_RESPONSE.len() {
+        assert!(decode_api_versions_refusal(&API_VERSIONS_UNKNOWN_RESPONSE[..end]).is_err());
+    }
+}
+
+/// A Kafka from before 2.4 sends the same error with an empty list, and that is no error here.
+#[test]
+#[partial]
+fn refusal_with_no_version() {
+    let Ok(keys) = decode_api_versions_refusal(&[0, 0, 0, 1, 0, 0x23, 0, 0, 0, 0]) else {
+        panic!();
+    };
+    assert!(keys.len() == 0);
+}
+
+/// A null list, a count above the bytes left, and bytes after the end.
+#[test]
+#[partial]
+fn refusal_that_is_wrong() {
+    assert!(
+        error_in(decode_api_versions_refusal(&[0, 0, 0, 1, 0, 0x23, 0xff, 0xff, 0xff, 0xff]))
+            == Some(Error::Null { field: Field::ApiKeys, at: 6 })
+    );
+    assert!(
+        error_in(decode_api_versions_refusal(&[0, 0, 0, 1, 0, 0x23, 0x7f, 0xff, 0xff, 0xff]))
+            == Some(Error::TooMany {
+                field: Field::ApiKeys,
+                at: 6,
+                count: 0x7fff_ffff,
+                left: 0,
+            })
+    );
+    assert!(
+        error_in(decode_api_versions_refusal(&[0, 0, 0, 1, 0, 0x23, 0, 0, 0, 0, 9]))
+            == Some(Error::Trailing { at: 10, left: 1 })
     );
 }
 
