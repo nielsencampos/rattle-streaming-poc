@@ -722,14 +722,14 @@ def check_calls(case: Case, calls: list[str]) -> None:
         if call.startswith("socket(AF_INET"):
             number, steps = call.rsplit("= ", 1)[1], steps + "o"
         elif steps and call.startswith(f"close({number})"):
-            steps += "c"
+            steps += "x"
         elif re.match(r'write\(2, "(retry|stopping)', call):
             steps += "e"
         if re.match(r"poll\(.*, 0\) +=", call):
             case.problems.append("it waited for 0 ms, which is a turn for nothing")
     # The last pause may end by itself: then it stops with no connection.
-    if case.asked != [] and not re.fullmatch("(oce)+e?", steps):
-        case.problems.append(f"connections, closes and events came as {steps}")
+    if case.asked != [] and not re.fullmatch("(oxe)+e?", steps):
+        case.problems.append(f"connections, closes and events are {steps}")
 
 
 def check(program: str, case: Case) -> str:

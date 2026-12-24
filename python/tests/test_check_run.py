@@ -467,11 +467,11 @@ def test_a_file_that_never_changes_is_refused(
 @pytest.mark.parametrize(
     ("calls", "problem"),
     [
-        ([SOCKET, EVENT], "came as oe"),
-        ([SOCKET, CLOSE, CLOSE, EVENT], "came as occe"),
-        ([SOCKET, EVENT, CLOSE], "came as oec"),
-        ([SOCKET, CLOSE, EVENT, EVENT, EVENT], "came as oceee"),
-        ([SOCKET, CLOSE, SOCKET, CLOSE, EVENT], "came as ococe"),
+        ([SOCKET, EVENT], "are oe"),
+        ([SOCKET, CLOSE, CLOSE, EVENT], "are oxxe"),
+        ([SOCKET, EVENT, CLOSE], "are oex"),
+        ([SOCKET, CLOSE, EVENT, EVENT, EVENT], "are oxeee"),
+        ([SOCKET, CLOSE, SOCKET, CLOSE, EVENT], "are oxoxe"),
         ([SOCKET, CLOSE, EVENT, "poll([{fd=-1}], 2, 0) = 0 (Timeout)"], "it waited for 0 ms"),
     ],
 )

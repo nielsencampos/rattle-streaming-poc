@@ -285,15 +285,15 @@ def serve(listener: socket.socket, broker: Broker) -> None:
 def place_to_connect(case: Case) -> Iterator[int]:
     """Gives a port where a broker answers, where nobody listens, or where nobody accepts."""
     with contextlib.ExitStack() as stack:
+        if case.listens == "no":
+            # The port is taken and nobody listens: no other program gets it meanwhile.
+            holder = stack.enter_context(socket.socket())
+            holder.bind(("127.0.0.1", 0))
+            yield holder.getsockname()[1]
+            return
         listener = stack.enter_context(socket.create_server(("127.0.0.1", 0), backlog=0))
         port: int = listener.getsockname()[1]
-        if case.listens == "no":
-            # The port stays taken and closed to connections: no other program gets it meanwhile.
-            listener.close()
-            holder = stack.enter_context(socket.socket())
-            holder.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            holder.bind(("127.0.0.1", port))
-        elif case.listens == "full":
+        if case.listens == "full":
             for _ in range(4):
                 waiting = stack.enter_context(socket.socket())
                 waiting.setblocking(False)
