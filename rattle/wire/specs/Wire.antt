@@ -1,6 +1,6 @@
--- What the bytes on the wire mean. Each reader is a parser: it takes from the front of the bytes, and gives
--- a value and the bytes after it, or the error that stopped it. Each writer adds the bytes of a value at
--- the end.
+-- What the bytes on the wire mean. Each reader is a parser: it takes from the front of the bytes,
+-- and gives a value and the bytes after it, or the error that stopped it. Each writer adds the
+-- bytes of a value at the end.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
 from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
@@ -17,8 +17,8 @@ from RattleIntegers.Integer use negsuc, pos, ℤ
 abbrev pub Parser : Type 0 → Type 0
 Parser A = List ℕ → Result (A × List ℕ) Error
 
--- What a reader in `src/` means as a parser: what it returned, and what it left in its input. An error
--- says nothing about what was left, so the caller drops it.
+-- What a reader in `src/` means as a parser: what it returned, and what it left in its input. An
+-- error says nothing about what was left, so the caller drops it.
 infix 60 ◌leaving◌
 abbrev pub ◌leaving◌ : {A : Type 0} → Result A Error → List ℕ → Result (A × List ℕ) Error
 Err e leaving _ = Err e
@@ -30,11 +30,17 @@ short needed input = Error.Short needed (length input)
 
 -- The first `count` bytes, as they are.
 abbrev pub bytes : (count : ℕ) → Parser (List ℕ)
-bytes count input = cond (leb count (length input)) (Ok (take count input, drop count input)) (Err (short count input))
+bytes count input =
+    cond (leb count (length input))
+      (Ok (take count input, drop count input))
+      (Err (short count input))
 
 -- A number in `count` bytes, the most significant first.
 abbrev pub unsigned : (count : ℕ) → Parser ℕ
-unsigned count input = cond (leb count (length input)) (Ok (of_big_endian (take count input), drop count input)) (Err (short count input))
+unsigned count input =
+    cond (leb count (length input))
+      (Ok (of_big_endian (take count input), drop count input))
+      (Err (short count input))
 
 -- The same number, read as a signed one in two's complement.
 abbrev pub as_signed : (count : ℕ) → Result (ℕ × List ℕ) Error → Result (ℤ × List ℕ) Error
@@ -47,27 +53,29 @@ signed count input = as_signed count (unsigned count input)
 
 -- ---- Varints
 --
--- Kafka's varint: 7 bits in each byte, the lowest group first, and the top bit set on each byte but the
--- last.
+-- Kafka's varint: 7 bits in each byte, the lowest group first, and the top bit set on each byte but
+-- the last.
 
 -- Puts the low group under the groups that follow it.
 abbrev pub shifted : ℕ → Result (ℕ × List ℕ) Error → Result (ℕ × List ℕ) Error
 shifted _ (Err e) = Err e
 shifted low (Ok found) = Ok (low + 128 * found.0, found.1)
 
--- The groups of a varint, in at most `most` bytes. Bytes that end first, or `most` bytes that all have
--- the top bit set, are an error.
+-- The groups of a varint, in at most `most` bytes. Bytes that end first, or `most` bytes that all
+-- have the top bit set, are an error.
 abbrev pub groups : (most : ℕ) → Parser ℕ
 groups zero _ = Err Error.VarintTooLong
 groups (suc _) [] = Err (Error.Short 1 0)
-groups (suc most) (byte ∷ rest) = cond (ltb byte 128) (Ok (byte, rest)) (shifted (byte - 128) (groups most rest))
+groups (suc most) (byte ∷ rest) =
+    cond (ltb byte 128) (Ok (byte, rest)) (shifted (byte - 128) (groups most rest))
 
 -- What it read, if it fits in `bits` bits.
 abbrev pub below : (bits : ℕ) → Result (ℕ × List ℕ) Error → Result (ℕ × List ℕ) Error
 below _ (Err e) = Err e
 below bits (Ok found) = cond (ltb found.0 (2 ^ bits)) (Ok found) (Err (Error.VarintTooLarge bits))
 
--- An unsigned varint of 32 bits, in at most 5 bytes. Kafka would drop the bits above 32, and this refuses them.
+-- An unsigned varint of 32 bits, in at most 5 bytes. Kafka would drop the bits above 32, and this
+-- refuses them.
 abbrev pub unsigned_varint : Parser ℕ
 unsigned_varint input = below 32 (groups 5 input)
 
@@ -93,8 +101,9 @@ varint input = as_zigzag (unsigned_varint input)
 abbrev pub varlong : Parser ℤ
 varlong input = as_zigzag (below 64 (groups 10 input))
 
--- The bytes of a varint, in at most `most` of them. A value that needs more is cut short, so the writers
--- only pass values that fit: below 2^32 in 5 bytes, and below 2^64 in 10.
+-- The bytes of a varint, in at most `most` of them. A value that needs more is cut short, so the
+-- writers only pass values that fit: below 2^32 in 5 bytes, and below 2^64 in 10.
 abbrev pub varint_bytes : (most value : ℕ) → List ℕ
 varint_bytes zero _ = []
-varint_bytes (suc most) value = cond (ltb value 128) [ value ] ((value % 128 + 128) ∷ varint_bytes most (value / 128))
+varint_bytes (suc most) value =
+    cond (ltb value 128) [ value ] ((value % 128 + 128) ∷ varint_bytes most (value / 128))

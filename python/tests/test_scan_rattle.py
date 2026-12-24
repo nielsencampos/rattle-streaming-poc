@@ -50,6 +50,23 @@ def write(root: Path, name: str, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+def test_width_counts_characters(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """
+    A line of 100 characters passes, even with symbols of three bytes, and one of 101 fails.
+
+    Args:
+        tmp_path (Path): The project made for the test.
+        capsys (pytest.CaptureFixture[str]): What the scan prints.
+    """
+    write(tmp_path, "a/specs/Lib.antt", "x = " + "ℕ" * 96 + "\n")
+    write(tmp_path, "a/BUILD.bazel", "#" * 100 + "\n")
+    assert main(tmp_path) == 0
+
+    write(tmp_path, "a/src/lib.rt", "fn f() {}\n// " + "≡" * 98 + "\n")
+    assert main(tmp_path) == 1
+    assert "a/src/lib.rt:2: 101 characters, more than 100" in capsys.readouterr().out
+
+
 def test_the_real_folder_passes() -> None:
     """The proofs of the project have nothing forbidden."""
     assert main() == 0

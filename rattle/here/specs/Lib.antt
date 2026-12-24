@@ -23,12 +23,14 @@ Opens call = call.request ≡ request "socket" [ 2, 1, 0 ] []
 -- It connects the socket that it opened to the address.
 abbrev pub Connects : (opened call : Exchange) → Type 0
 Connects opened call =
-    (file : ℕ) × (opened.result ≡ pos file) × (call.request ≡ request "connect" [ file, 1, 16 ] [ address ])
+    (file : ℕ) × (opened.result ≡ pos file)
+    × (call.request ≡ request "connect" [ file, 1, 16 ] [ address ])
 
 -- It asks to send the greeting, whole, on that socket.
 abbrev pub Sends : (opened call : Exchange) → Type 0
 Sends opened call =
-    (file : ℕ) × (opened.result ≡ pos file) × (call.request ≡ request "write" [ file, 16 ] [ greeting ])
+    (file : ℕ) × (opened.result ≡ pos file)
+    × (call.request ≡ request "write" [ file, 16 ] [ greeting ])
 
 -- It asks for as many bytes as it sent, from that socket.
 abbrev pub Receives : (opened call : Exchange) → Type 0

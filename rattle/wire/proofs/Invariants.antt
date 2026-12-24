@@ -2,7 +2,6 @@
 
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
-
 from Rattle.wire.crate.given use read_groups-size-type, write_groups-size-type
 
 -- Reading a varint: the bytes that it may still take.

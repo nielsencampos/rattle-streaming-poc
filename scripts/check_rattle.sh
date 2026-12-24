@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Proves everything in rattle/ and prints the summary to paste in a pull request (ADR 8).
 #
-# It fails if the compiler is not the pinned one, if scan_rattle.py finds a hole, an axiom or a skipped
-# proof, if any proof or test fails, or if the build prints an axiom. Bazel's own log goes to
+# It fails if the compiler is not the pinned one, if scan_rattle.py finds a hole, an axiom, a skipped
+# proof or a line over 100 characters, if a file is not laid out as Rattle's formatters lay it out, if
+# any proof or test fails, or if the build prints an axiom. Bazel's own log goes to
 # .cache/check_rattle.log. Arguments go to Bazel, such as --jobs=4.
 #
 #   scripts/check_rattle.sh
@@ -39,6 +40,34 @@ query() {
   (cd "$ROOT/rattle" && bazel query "$1" 2>> "$LOG") | tr '\n' ' ' || fail "bazel query failed: see $LOG."
 }
 
+# Fails if a .rt file is not as rattle_format lays it out, or a .antt file not as antt fmt does. antt fmt
+# cannot read a file that imports a module that the compiler makes, such as RattleGenerated.Prelude, so
+# it prints how many it read.
+check_format() {
+  local copy file laid
+  (cd "$ROOT/rattle" && bazel build @rattle//tools/format/cli:rattle_format) >> "$LOG" 2>&1 ||
+    fail "rattle_format did not build: see $LOG."
+  copy="$(mktemp -d)"
+  while IFS= read -r file; do
+    mkdir -p "$copy/$(dirname "$file")" && cp "$ROOT/rattle/$file" "$copy/$file"
+  done < <(cd "$ROOT/rattle" && find . -name '*.rt' -not -path './bazel-*')
+  find "$copy" -name '*.rt' -exec "$ROOT/rattle/bazel-bin/external/rattle+/tools/format/cli/rattle_format" {} + ||
+    fail "rattle_format refused a file."
+  while IFS= read -r file; do
+    cmp -s "$ROOT/rattle/$file" "$copy/$file" || fail "$file is not as rattle_format lays it out."
+  done < <(cd "$ROOT/rattle" && find . -name '*.rt' -not -path './bazel-*')
+  rm -rf "$copy"
+  antt_read=0
+  antt_all=0
+  while IFS= read -r file; do
+    antt_all=$((antt_all + 1))
+    if laid="$("$folder/build/cargo/release/antt" fmt --stdout "$file" 2> /dev/null)"; then
+      antt_read=$((antt_read + 1))
+      [[ "$laid" == "$(cat "$file")" ]] || fail "$file is not as antt fmt lays it out."
+    fi
+  done < <(find "$ROOT/rattle" -name '*.antt' -not -path '*/bazel-*')
+}
+
 # Runs Bazel in rattle/, adding its output to the log.
 run_bazel() {
   (cd "$ROOT/rattle" && bazel "$@") >> "$LOG" 2>&1
@@ -57,6 +86,7 @@ python3 -I "$ROOT/scripts/scan_rattle.py" || fail "a finished proof may not have
 
 mkdir -p "$ROOT/.cache"
 : > "$LOG"
+check_format
 # The rules of Rattle tag NAME.dev, NAME.tests and NAME.tests.dev as manual. Any other manual target would
 # be skipped by //... and still look proved.
 manual="$(query 'attr(tags, "\bmanual\b", //...) except attr(name, "[.](dev|tests|tests[.]dev)$", //...)')" || exit 1
@@ -85,6 +115,7 @@ cat << EOF
 | Result | **passed**: every proof checks, no hole, no axiom, nothing skipped |
 | Command | \`scripts/check_rattle.sh${*:+ $*}\` |
 | Targets | ${crates% } |
+| Format | every \`.rt\` as \`rattle_format\` lays it out, and $antt_read of $antt_all \`.antt\` as \`antt fmt\` does: it cannot read the others, which import modules that the compiler makes |
 | Tests | $(echo ${tests:-none}) |
 | Time | $(duration "$seconds") |
 | Bazel | ${processes:-no process line} Bazel reuses the result of an action whose inputs did not change. |

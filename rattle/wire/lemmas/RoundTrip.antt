@@ -1,14 +1,15 @@
 -- Reading what a writer wrote gives the same value back, and leaves what came after it.
 --
--- With a numeral as the size, `big_endian` and `of_big_endian` compute away, so `grind` proves each fixed
--- size, once for each sign of a signed number. The varints are by induction on the most bytes that they may take.
+-- With a numeral as the size, `big_endian` and `of_big_endian` compute away, so `grind` proves each
+-- fixed size, once for each sign of a signed number. The varints are by induction on the most bytes
+-- that they may take.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.core.specs.Numbers.Int use Fits, unsigned as twos_complement
 from Rattle.wire.specs.Wire use
-    as_zigzag, below, bytes, groups, signed, unsigned, unsigned_varint, unzigzag, varint, varint_bytes, varlong,
-    zigzag
+    as_zigzag, below, bytes, groups, signed, unsigned, unsigned_varint, unzigzag, varint,
+    varint_bytes, varlong, zigzag
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from native.List use drop_left, length, length-append, take_left
 from native.Nat use pow-suc, pow-zero
@@ -22,19 +23,23 @@ pub bytes_again : (part rest : List ℕ) → bytes (length part) (part ++ rest) 
 bytes_again part rest = grind (take_left, drop_left, length-append)
 
 -- One byte.
-pub u8_again : (value : ℕ) (rest : List ℕ) → value < 2 ^ 8 → unsigned 1 (big_endian 1 value ++ rest) ≡ Ok (value, rest)
+pub u8_again : (value : ℕ) (rest : List ℕ) → value < 2 ^ 8
+    → unsigned 1 (big_endian 1 value ++ rest) ≡ Ok (value, rest)
 u8_again value rest fits = grind
 
 -- Two bytes.
-pub u16_again : (value : ℕ) (rest : List ℕ) → value < 2 ^ 16 → unsigned 2 (big_endian 2 value ++ rest) ≡ Ok (value, rest)
+pub u16_again : (value : ℕ) (rest : List ℕ) → value < 2 ^ 16
+    → unsigned 2 (big_endian 2 value ++ rest) ≡ Ok (value, rest)
 u16_again value rest fits = grind
 
 -- Four bytes.
-pub u32_again : (value : ℕ) (rest : List ℕ) → value < 2 ^ 32 → unsigned 4 (big_endian 4 value ++ rest) ≡ Ok (value, rest)
+pub u32_again : (value : ℕ) (rest : List ℕ) → value < 2 ^ 32
+    → unsigned 4 (big_endian 4 value ++ rest) ≡ Ok (value, rest)
 u32_again value rest fits = grind
 
 -- Eight bytes.
-pub u64_again : (value : ℕ) (rest : List ℕ) → value < 2 ^ 64 → unsigned 8 (big_endian 8 value ++ rest) ≡ Ok (value, rest)
+pub u64_again : (value : ℕ) (rest : List ℕ) → value < 2 ^ 64
+    → unsigned 8 (big_endian 8 value ++ rest) ≡ Ok (value, rest)
 u64_again value rest fits = grind
 
 -- One byte, in two's complement.
@@ -98,7 +103,8 @@ zigzag_fits_64 (pos n) fits = grind
 zigzag_fits_64 (negsuc n) fits = grind
 
 -- A value below the limit passes it.
-pub below_again : (bits value : ℕ) (rest : List ℕ) → value < 2 ^ bits → below bits (Ok (value, rest)) ≡ Ok (value, rest)
+pub below_again : (bits value : ℕ) (rest : List ℕ) → value < 2 ^ bits
+    → below bits (Ok (value, rest)) ≡ Ok (value, rest)
 below_again bits value rest small = grind
 
 -- An unsigned varint of 32 bits.

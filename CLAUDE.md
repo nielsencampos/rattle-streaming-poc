@@ -7,6 +7,7 @@ Rules for AI assistants, and people, who work on this project. Read [docs/plan-1
 - Nothing goes straight to `main`. One branch and one small pull request per change. Only the maintainer approves merges and tags.
 - Code, commits, pull requests and docs in English. Every doc, except this one, also in pt-BR and es-419, in the same commit.
 - A docstring in every file, class and function. Short functions.
+- In `rattle/`, at most 100 characters a line, as in the Python. `.rt` files as `rattle_format` lays them out, and `.antt` files as `antt fmt` does, where it can read them; break the rest by hand. Layout never changes what the code says.
 - In Rattle, the `///` of each public function says, in plain English and without the contract's symbols, what it takes, what it gives, when it fails and with which error, and what happens to `input` or `out`, also after an error, so that someone who does not read AnTT can check it. It says nothing that the contract does not prove, unless it says so. An internal, obvious function has one sentence.
 - Never `latest`: images by tag and digest, packages by exact version, actions by commit SHA, runners by version.
 - No secret, no private email and no name of an AI model in files, commits or pull requests. Passwords live only in `.env`.
@@ -59,6 +60,8 @@ bazel run //here:here.dev                               # what is left to prove,
 bazel build //here                                      # the verdict: only this one counts
 python3 ../scripts/check_here.py bazel-bin/here/here    # the proved program against a real network
 ../scripts/check_rattle.sh                              # proves everything, prints the summary for the PR
+bazel run @rattle//tools/format/cli:rattle_format -- "$PWD"/wire/src/*.rt    # lay out .rt files in place
+RATTLE/build/cargo/release/antt fmt wire/specs/Lib.antt  # lay out a .antt; RATTLE is local.bazelrc's folder
 ```
 
 The skills `rattle` and `antt` come from Rattle's repository, unchanged, under Apache 2.0.
