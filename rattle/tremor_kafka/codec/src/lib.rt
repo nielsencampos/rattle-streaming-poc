@@ -13,6 +13,7 @@ mod fetch;
 mod list_offsets;
 mod metadata;
 mod records;
+mod refusal;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -36,3 +37,4 @@ pub use metadata::{
     Broker, Metadata, Partition, Topic, decode_metadata_response, metadata_request,
 };
 pub use records::{Batch, Header, Record, RecordSet, decode_records};
+pub use refusal::decode_api_versions_refusal;

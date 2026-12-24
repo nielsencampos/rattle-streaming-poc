@@ -1,6 +1,6 @@
 -- The small rules of the client, from decisions 19 to 21.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌
 from Rattle.client.types use rules-After as After, rules-Place as Place, rules-Refused as Refused
 from RattleGenerated.Prelude use None, Option, Some, max, min
 from RattleIntegers.Integer use eqb_ℤ, ltb_ℤ, negsuc, pos, ℤ, ◌+ℤ◌, ◌-ℤ◌
@@ -29,10 +29,12 @@ longer most wait = min most (wait * 2)
 abbrev pub quota_wait : (usual throttle : ℕ) → ℕ
 quota_wait usual throttle = min 30000 (max usual throttle)
 
--- Why the settings are refused, if they are.
-abbrev pub refused : (max_wait min_bytes partition_max max_bytes : ℤ) → (limit : ℕ)
+-- Why the settings are refused, if they are. Linux refuses every connection to port 0, so the
+-- client would try forever.
+abbrev pub refused : (port : ℕ) (max_wait min_bytes partition_max max_bytes : ℤ) → (limit : ℕ)
     → Option Refused
-refused max_wait min_bytes partition_max max_bytes limit =
+refused zero _ _ _ _ _ = Some Refused.Port
+refused (suc _) max_wait min_bytes partition_max max_bytes limit =
     cond (ltb_ℤ max_wait (pos 1)) (Some (Refused.MaxWait max_wait))
       (cond (ltb_ℤ min_bytes (pos 1)) (Some (Refused.MinBytes min_bytes))
         (cond (ltb_ℤ partition_max min_bytes)

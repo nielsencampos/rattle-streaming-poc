@@ -1,0 +1,164 @@
+//! Opens connections to 127.0.0.1 with the client's `open`, asks for an offset if it is told to,
+//! and says how the last one ended.
+//!
+//! It is for `scripts/check_connect.py`, which plays the broker. Nothing here is proved: only what
+//! it calls of the client is.
+
+#![targets("x86_64-linux")]
+
+use client::{Broken, EARLIEST, Fault, NotAsked, Place, close, locate, offset_at, open};
+use std::io;
+use std::os::fd::AsRawFd;
+use std::os::linux;
+use std::signal::{Signal, Signals};
+
+/// The topic that it asks for.
+const TOPIC: [u8; 6] = *b"quakes";
+/// The largest response.
+const LIMIT: u32 = 1_048_576;
+
+/// Gives one of the arguments as a number, or 0.
+fn argument(place: usize) -> u32 {
+    match std::env::args().nth(place) {
+        Some(text) => text.parse().unwrap_or(0),
+        None => 0,
+    }
+}
+
+/// Says why a connection broke.
+fn told_broken(why: Broken) -> String {
+    match why {
+        Broken::Signal => format!("signal"),
+        Broken::TimedOut => format!("timed out"),
+        Broken::Closed => format!("closed"),
+        Broken::Lost { errno } => format!("lost {errno}"),
+        Broken::Defect { errno } => format!("defect {errno}"),
+        Broken::Descriptor => format!("descriptor"),
+    }
+}
+
+/// Says at which step it ended, and why.
+fn told(fault: Fault) -> String {
+    match fault {
+        Fault::Connect { why } => format!("connect: {}", told_broken(why)),
+        Fault::Itself => format!("connect: itself"),
+        Fault::Request { api, why } => format!("request {api}: {}", told_broken(why)),
+        Fault::Size { api, size, limit } => format!("request {api}: size {size} of {limit}"),
+        Fault::Correlation { api, asked, came } => {
+            format!("request {api}: asked {asked}, came {came}")
+        }
+        Fault::Decoder { api, error: _ } => format!("request {api}: unreadable"),
+        Fault::Versions {
+            api,
+            wanted,
+            accepted: Some((min, max)),
+        } => format!("api {api}: wanted {wanted}, accepted {min} to {max}"),
+        Fault::Versions {
+            api,
+            wanted,
+            accepted: None,
+        } => format!("api {api}: wanted {wanted}, none informed"),
+        Fault::Code { api, code } => format!("request {api}: code {code}"),
+        Fault::NotAsked {
+            api,
+            why: NotAsked::Missing,
+        } => format!("request {api}: nothing there"),
+        Fault::NotAsked { api, why: _ } => format!("request {api}: something else"),
+        Fault::NoPartition { partitions } => format!("no partition 0 of {partitions}"),
+        Fault::Brokers { count } => format!("{count} brokers"),
+        Fault::Leader { leader, broker } => format!("leader {leader}, broker {broker}"),
+        Fault::Offset { offset } => format!("offset {offset}"),
+    }
+}
+
+/// Says where a refused offset is.
+fn told_place(found: Option<(i64, i64, Place)>) -> String {
+    match found {
+        None => format!("no numbers"),
+        Some((start, end, Place::Discarded { gone })) => format!("{start} to {end}: {gone} gone"),
+        Some((start, end, Place::AboveTheEnd)) => format!("{start} to {end}: above"),
+        Some((start, end, Place::Between)) => format!("{start} to {end}: between"),
+    }
+}
+
+/// Opens one connection, asks what `ask` says, and closes it. 0 asks nothing, 1 asks for the start
+/// of the log, and above it asks where the offset `ask - 2` is.
+fn once(port: u16, signals: u32, ask: u32) -> (String, bool)
+    requires { 0 < port }
+    always io { ⊤ }
+{
+    let (announced, connection) = match open(port, signals, &TOPIC, 0, LIMIT) {
+        Ok(found) => found,
+        Err(fault) => return (told(fault), fault == Fault::Itself),
+    };
+    if ask == 0 {
+        close(connection);
+        return (format!("open, port {}", announced.port), false);
+    }
+    if ask > 1 {
+        let offset = (ask - 2) as i64;
+        return (
+            told_place(locate(connection, &TOPIC, 0, offset, LIMIT)),
+            false,
+        );
+    }
+    match offset_at(connection, &TOPIC, 0, EARLIEST, LIMIT) {
+        Ok((start, connection)) => {
+            close(connection);
+            (format!("starts at {start}"), false)
+        }
+        Err(fault) => (told(fault), false),
+    }
+}
+
+/// The number of the next descriptor, which grows if one was left open.
+fn next_descriptor() -> isize
+    always io { ⊤ }
+{
+    let answer = linux::socket(2, 1, 0);
+    if answer >= 0 {
+        unsafe { linux::close(answer as u32) };
+    }
+    answer
+}
+
+/// Opens as many connections as the arguments say, or until one is connected to itself.
+fn run(signals: &Signals) -> u8
+    always io { ⊤ }
+{
+    let port = argument(1);
+    let descriptor = signals.as_raw_fd();
+    if port == 0 || port > 65535 || descriptor < 0 {
+        return 102;
+    }
+    let before = next_descriptor();
+    let mut last = String::new();
+    let mut tries = 0;
+    for number in 0..argument(3) {
+        tries = number;
+        let (text, itself) = once(port as u16, descriptor as u32, argument(2));
+        last = text;
+        if itself {
+            break;
+        }
+    }
+    let same = next_descriptor() == before;
+    let _ = io::write(
+        2,
+        format!("{last}; {tries} tries before, same descriptors: {same}").as_bytes(),
+    );
+    0
+}
+
+/// Takes a port, what to ask, and how many times. How the last ended goes to standard error.
+fn main() -> u8
+    always io { ⊤ }
+{
+    let signals = match Signals::new(&[Signal::Interrupt, Signal::Terminate]) {
+        Ok(signals) => signals,
+        Err(_error) => return 101,
+    };
+    let code = run(&signals);
+    let _ = signals.close();
+    code
+}

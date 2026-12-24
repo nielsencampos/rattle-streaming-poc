@@ -4,7 +4,8 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 from Rattle.codec.crate.given use
     api_versions-decode_api_versions_response-given, compact-skip_tagged_fields-given,
-    list_offsets-decode_list_offsets_response-given, list_offsets-read_topic-given,
+    refusal-decode_api_versions_refusal-given, list_offsets-decode_list_offsets_response-given,
+    list_offsets-read_topic-given,
     metadata-decode_metadata_response-given, metadata-read_int32s-given, metadata-read_topic-given,
     records-read_batch_records-given, records-read_record_fields-given,
     records-read_record_set-given, fetch-decode_fetch_response-given, fetch-read_aborted_list-given,
@@ -15,6 +16,7 @@ from Prim.Native.Nat use ℕ, ◌≤◌
 from native.List use length
 from RattleGenerated.Prelude use Ok
 use Rattle.codec.specs.ListOffsets as offsets
+use Rattle.codec.specs.Refusal as refusal
 from Rattle.codec.specs.Classic use after_all, int32, repeat
 from Rattle.codec.specs.Metadata use
     broker, broker_seen, partition, partition_seen, topic, topic_seen
@@ -93,6 +95,16 @@ list_offsets-decode_list_offsets_response = record {
       (repeat (offsets.topic now.total) now.left now.input.now)
     ≡ repeat (offsets.topic now.total) now.count now.from.now;
   topics-measure = λ now. now.left;
+}
+
+-- The loop over the APIs of a refusal.
+abbrev pub refusal-decode_api_versions_refusal {𝓁} :
+    refusal-decode_api_versions_refusal-given {𝓁, _}
+refusal-decode_api_versions_refusal = record {
+  keys = λ now.
+    after_all (map range now.keys) (repeat (refusal.entry now.total) now.left now.input.now)
+    ≡ repeat (refusal.entry now.total) now.count now.from.now;
+  keys-measure = λ now. now.left;
 }
 
 -- The loop over the headers of a record.

@@ -1,0 +1,56 @@
+//! What a broker that does not take ApiVersions v3 says: which versions it does take.
+
+use crate::api_versions::ApiRange;
+use crate::classic::read_array_count;
+use crate::compact::{Error, Field, at, read_i16_field, read_i32_field};
+
+ghost { from Rattle.codec.specs use ◌leaving◌ };
+ghost { use Rattle.codec.specs.Refusal as refusal };
+
+/// One API of a refusal: its key, and its lowest and highest versions.
+fn read_old_entry(total: usize, input: &mut &[u8]) -> Result<ApiRange, Error>
+    ensures { specs.ranged result leaving input.new.now ≡ refusal.entry total input.old.now }
+{
+    let key = read_i16_field(total, input, Field::ApiKey)?;
+    let min = read_i16_field(total, input, Field::MinVersion)?;
+    let max = read_i16_field(total, input, Field::MaxVersion)?;
+    Ok(ApiRange { key, min, max })
+}
+
+/// Reads the versions in an ApiVersions response with error code 35, without its size in front.
+///
+/// - Takes: `message`, the bytes of the response after its size, the same ones that
+///   `decode_api_versions_response` refused with `UnsupportedVersion`.
+/// - Gives: each API with its lowest and highest versions, in the order that the broker sent them.
+///   There may be none. That Kafka 4.4.0 sends only ApiVersions itself, and that a Kafka before 2.4
+///   sends none, comes from Kafka and is not proved.
+/// - Errors: `Wire` if a field is cut short; `Null` if the array has a negative length; `TooMany`
+///   if its count is above the bytes left; `Trailing` if bytes follow the end. Each error has the
+///   field and its position.
+/// - Not checked here: that the error code is 35, and which request it answers.
+/// - Never panics, loops forever or reads out of bounds: that is proved. That the stack stays the
+///   same, however many APIs, is the reading of the code, which loops and does not recurse.
+pub fn decode_api_versions_refusal(message: &[u8]) -> Result<Vec<ApiRange>, Error>
+    ensures { refusal.seen result ≡ refusal.refusal message.now }
+{
+    let total = message.len();
+    let mut input = message;
+    read_i32_field(total, &mut input, Field::CorrelationId)?;
+    read_i16_field(total, &mut input, Field::ErrorCode)?;
+    let count = read_array_count(total, &mut input, Field::ApiKeys)?;
+    let from = input;
+    let mut keys = Vec::new();
+    let mut left = count;
+    'keys: while left > 0 {
+        let api = read_old_entry(total, &mut input)?;
+        keys.push(api);
+        left -= 1;
+    }
+    if input.len() != 0 {
+        return Err(Error::Trailing {
+            at: at(total, input),
+            left: input.len(),
+        });
+    }
+    Ok(keys)
+}

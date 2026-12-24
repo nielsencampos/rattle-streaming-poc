@@ -200,6 +200,6 @@ fn answers() {
 fn small_rules() {
     assert!(after_code(6) == After::TryAgain && after_code(1) == After::Stop);
     assert!(longer(5000, 3200) == 5000 && quota_wait(100, 7000) == 7000);
-    assert!(refused(5000, 1_048_576, 4_194_304, 4_194_304, 104_858_624) == None);
+    assert!(refused(9092, 5000, 1_048_576, 4_194_304, 4_194_304, 104_858_624) == None);
     assert!(place(5, 9, 2) == Place::Discarded { gone: 3 });
 }

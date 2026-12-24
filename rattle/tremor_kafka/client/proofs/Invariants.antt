@@ -3,11 +3,16 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.client.crate.given use
-    choice-choose-given, choice-take_batch-given, line-receive-given, line-send-given
+from Rattle.client.crate.given use connection-wait_for_it-given,
+    choice-choose-given, choice-take_batch-given, line-receive-given, line-send-given,
+    questions-partition_of-given, questions-taken-given
 from Rattle.client.specs.Choice use
     batch_fault, handed_seen, next_of, record_fault, wanted, wanted_of
+from Rattle.client.specs.Connection use Waits
 from Rattle.client.specs.Line use Moment, Turns, getting, look, next, sending
+from Rattle.client.specs.Questions use partition_of, taken
+from Rattle.codec.specs.ApiVersions use range
+from Rattle.codec.specs.Metadata use partition_seen
 from Rattle.codec.specs.Records use batch_seen, record_seen
 from native.List use length
 from std.List use List, map, ◌++◌
@@ -41,6 +46,29 @@ choice-choose = record {
       ≡ wanted now.from (map batch_seen now.args.set.batches))
     × (next_of now.next (map batch_seen now.batches-iterator)
       ≡ next_of now.from (map batch_seen now.args.set.batches));
+}
+
+-- No API so far is the one.
+abbrev pub questions-taken {𝓁} : questions-taken-given {𝓁, _}
+questions-taken = record {
+  loop-key = λ now.
+    taken now.api (map range now.key-iterator) ≡ taken now.api (map range now.keys.now);
+}
+
+-- No partition so far is the one.
+abbrev pub questions-partition_of {𝓁} : questions-partition_of-given {𝓁, _}
+questions-partition_of = record {
+  loop-partition = λ now.
+    partition_of now.index (map partition_seen now.partition-iterator)
+    ≡ partition_of now.index (map partition_seen now.args.partitions);
+}
+
+-- It is time to look again.
+abbrev pub connection-wait_for_it {𝓁} : connection-wait_for_it-given {𝓁, _}
+connection-wait_for_it = record {
+  turns = λ now.
+    (at : Moment) × Waits now.line now.deadline now.io.old now.io.now at
+    × (next now.line 4 now.deadline at ≡ look);
 }
 
 -- It is time to look again, and what went out so far, with what is left, is the message.

@@ -29,6 +29,8 @@ pub enum Place {
 /// Why the settings were refused.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Refused {
+    /// The port is 0, where Linux refuses every connection, so the client would try forever.
+    Port,
     /// The longest wait is below 1 ms, so an empty topic would be asked without a pause.
     MaxWait { max_wait_ms: i32 },
     /// The least bytes are below 1, so an empty topic would be asked without a pause.
@@ -97,22 +99,28 @@ pub fn quota_wait(usual: u64, throttle_ms: i32) -> u64
 
 /// Whether the settings of a client contradict each other (ADRs 19 and 20).
 ///
-/// - Takes: the longest wait and the bytes that a Fetch request asks for, and `limit`, the most
-///   bytes that a response may have.
-/// - Gives: the first of these that is wrong, or none: `MaxWait` if `max_wait_ms` is below 1;
-///   `MinBytes` if `min_bytes` is below 1; `AbovePartition` if `min_bytes` is above
-///   `partition_max_bytes`; `AboveResponse` if it is above `max_bytes`; and `Limit` if `limit` is
-///   less than 1,024 bytes above `partition_max_bytes`.
+/// - Takes: `port`, where the client will connect; the longest wait and the bytes that a Fetch
+///   request asks for; and `limit`, the most bytes that a response may have.
+/// - Gives: the first of these that is wrong, or none: `Port` if `port` is 0; `MaxWait` if
+///   `max_wait_ms` is below 1; `MinBytes` if `min_bytes` is below 1; `AbovePartition` if
+///   `min_bytes` is above `partition_max_bytes`; `AboveResponse` if it is above `max_bytes`; and
+///   `Limit` if `limit` is less than 1,024 bytes above `partition_max_bytes`.
 /// - Errors: none.
 pub fn refused(
+    port: u16,
     max_wait_ms: i32,
     min_bytes: i32,
     partition_max_bytes: i32,
     max_bytes: i32,
     limit: u32,
 ) -> Option<Refused>
-    ensures { result ≡ rules.refused max_wait_ms min_bytes partition_max_bytes max_bytes limit }
+    ensures {
+        result ≡ rules.refused port max_wait_ms min_bytes partition_max_bytes max_bytes limit
+    }
 {
+    if port == 0 {
+        return Some(Refused::Port);
+    }
     if max_wait_ms < 1 {
         return Some(Refused::MaxWait { max_wait_ms });
     }

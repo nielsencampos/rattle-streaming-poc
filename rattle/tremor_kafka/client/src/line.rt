@@ -16,7 +16,7 @@ const CLOCK_MONOTONIC: u32 = 1;
 /// There are bytes to read, or a signal.
 const POLLIN: u8 = 1;
 /// There is room to send.
-const POLLOUT: u8 = 4;
+pub(crate) const POLLOUT: u8 = 4;
 /// The descriptor is not valid.
 const POLLNVAL: u8 = 32;
 /// MSG_DONTWAIT: the call never waits.
@@ -77,7 +77,7 @@ fn millis(bytes: [u8; 16]) -> u64
 }
 
 /// The number of an error, from the negative answer of a call.
-fn number(answer: isize) -> u32
+pub(crate) fn number(answer: isize) -> u32
     requires { (n : ℕ) × (answer ≡ negsuc n) × (n < 4095) }
     ensures { (n : ℕ) → answer ≡ negsuc n → result ≡ suc n }
 {
@@ -85,7 +85,7 @@ fn number(answer: isize) -> u32
 }
 
 /// Whether an error is of a lost connection, or a defect of ours.
-fn reason(errno: u32) -> Broken
+pub(crate) fn reason(errno: u32) -> Broken
     ensures { result ≡ line_rules.reason errno }
 {
     match errno {
@@ -195,7 +195,7 @@ pub fn deadline_in(limit_ms: u32) -> Result<u64, Broken>
 /// The first two calls of a turn: the clock, and then one wait, for the time that is left.
 #[partial]
 #[never_panics]
-fn look(line: Line, events: u8, deadline: u64) -> Result<Ready, Broken>
+pub(crate) fn look(line: Line, events: u8, deadline: u64) -> Result<Ready, Broken>
     always io {
         Own (λ now. (at : _) × line_rules.Looking line events deadline io.old now at) io.log
     }

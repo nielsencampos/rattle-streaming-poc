@@ -19,7 +19,8 @@ from Rattle.codec.crate.needs use
     metadata-decode_metadata_response-topics-preserved-goal,
     metadata-read_topic-partitions-preserved-goal,
     api_versions-decode_api_versions_response-apis-preserved-goal,
-    compact-skip_tagged_fields-returns-in-Err-4-goal
+    compact-skip_tagged_fields-returns-in-Err-4-goal,
+    refusal-decode_api_versions_refusal-keys-preserved-goal
 from Rattle.codec.crate.proofs.Entries use after_one
 from Rattle.codec.crate.proofs.Batches use
     batches_ahead_err, batches_batch_err, batches_stop, batches_turn, bytes_rest, one_more
@@ -27,6 +28,7 @@ from Rattle.codec.crate.proofs.Loops use after_all_one, tagged_start, tags_data_
 from Rattle.codec.specs.Classic use after_all, repeat
 use Rattle.codec.specs.ListOffsets as offsets
 use Rattle.codec.specs.Records as records
+use Rattle.codec.specs.Refusal as refusal
 use Rattle.codec.specs.Fetch as fetch
 from Rattle.codec.specs.Metadata use
     broker, broker_read, broker_seen, partition, partition_read, partition_seen, topic, topic_read,
@@ -224,6 +226,25 @@ list_offsets-decode_list_offsets_response-topics-preserved known =
     ∙ turn offsets.topic_seen item done value fewer here next read
     ∙ ap (λ n. after_all (map offsets.topic_seen done) (repeat item n here)) count
     ∙ known.topics.invariant
+
+-- A turn of the loop over the APIs of a refusal.
+pub refusal-decode_api_versions_refusal-keys-preserved {𝓁} :
+    refusal-decode_api_versions_refusal-keys-preserved-goal {𝓁}
+refusal-decode_api_versions_refusal-keys-preserved known =
+    let item = refusal.entry known.len-total.result in
+    let here = known.keys.input.now in
+    let next = known.borrow-read_old_entry.new.now in
+    let value = known.in_ok-api.field-0 in
+    let done = known.keys.keys in
+    let fewer = known.left.result in
+    let read : Ok (range value, next) ≡ item here =
+        sym (ap (λ result. ranged result leaving next) known.in_ok-api.is)
+        ∙ known.read_old_entry-api.ensures.value in
+    let count : suc fewer ≡ known.keys.left = omega (known.keys-test.is, known.left.is) in
+    ap (λ items. after_all (map range items) (repeat item fewer next)) known.push.ensures.value
+    ∙ turn range item done value fewer here next read
+    ∙ ap (λ n. after_all (map range done) (repeat item n here)) count
+    ∙ known.keys.invariant
 
 -- A turn of the loop over the headers of a record.
 pub records-read_record_fields-headers-preserved {𝓁} :

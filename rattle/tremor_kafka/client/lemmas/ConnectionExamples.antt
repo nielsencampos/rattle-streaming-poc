@@ -4,7 +4,7 @@
 from Prim.Native.Nat use ℕ
 from Rattle.client.specs.Connection use
     Carries, Status, address, after_connect, after_error_asked, after_name_asked, asks_error,
-    asks_name, connects, failed, going, heard, moved_on, opens, ready, refused
+    asks_name, connects, failed, going, heard, moved_on, opens, ready, refused, resets
 from Rattle.client.specs.Questions use
     all_taken, asks_offset, asks_place, asks_versions, earliest, needed, offset_in, place_in,
     read_offset, read_place, read_versions
@@ -12,7 +12,7 @@ from Rattle.client.types use
     answer-NotAsked as NotAsked, connection-Connection as Connection, connection-Fault as Fault,
     line-Broken as Broken, message-Unheard as Unheard
 from Rattle.std.specs.System.Io use Exchange
-from Rattle.std.specs.System.Linux use may_pass
+from Rattle.std.specs.System.Linux use may_pass, may_start
 from RattleGenerated.Prelude use Err, None, Ok, Some, ⊤
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from std.Bool use false, true
@@ -27,7 +27,9 @@ address_of = refl
 pub allowed : (may_pass "socket" opens.arguments ≡ true)
     × (may_pass "getsockopt_error" (asks_error 3).arguments ≡ true)
     × (may_pass "getsockname" (asks_name 3).arguments ≡ true)
-allowed = (refl, refl, refl)
+    × (may_pass "setsockopt_linger" (resets 3).arguments ≡ true)
+    × (may_start "setsockopt_linger" (resets 3).sent ≡ true)
+allowed = (refl, refl, refl, refl, refl)
 
 -- The answer of `connect`.
 abbrev connected : ℤ → Exchange
@@ -38,9 +40,9 @@ connected result = record { request = connects 3 9092; received = []; result = r
 pub after_a_connect : (after_connect (connected (negsuc 114)) ≡ going)
     × (after_connect (connected (negsuc 3)) ≡ going)
     × (after_connect (connected (pos 0)) ≡ going)
-    × (after_connect (connected (negsuc 110)) ≡ failed (Fault.Broken (Broken.Lost 111)))
-    × (after_connect (connected (negsuc 98)) ≡ failed (Fault.Broken (Broken.Lost 99)))
-    × (after_connect (connected (negsuc 12)) ≡ failed (Fault.Broken (Broken.Defect 13)))
+    × (after_connect (connected (negsuc 110)) ≡ failed (Fault.Connect (Broken.Lost 111)))
+    × (after_connect (connected (negsuc 98)) ≡ failed (Fault.Connect (Broken.Lost 99)))
+    × (after_connect (connected (negsuc 12)) ≡ failed (Fault.Connect (Broken.Defect 13)))
 after_a_connect = (refl, refl, refl, refl, refl, refl)
 
 -- SO_ERROR, with this first byte.
@@ -80,21 +82,23 @@ numbers = (refl, refl)
 abbrev quakes : List ℕ
 quakes = [ 113, 117, 97, 107, 101, 115 ]
 
-pub carried : Carries (pos 1) (asks_versions (at_number (pos 1)))
-    × Carries (pos 2) (asks_place quakes (at_number (pos 2)))
-    × Carries (pos 3) (asks_offset quakes (pos 0) earliest (at_number (pos 3)))
-carried = (refl, refl, refl)
+pub carried : Carries (pos 18) (pos 1) (asks_versions (at_number (pos 1)))
+    × Carries (pos 3) (pos 2) (asks_place quakes (at_number (pos 2)))
+    × Carries (pos 2) (pos 3) (asks_offset quakes (pos 0) earliest (at_number (pos 3)))
+carried = ((refl, refl), (refl, refl), (refl, refl))
 
 -- A response to request 7 when 7 was asked, and when 8 was. A closed connection passes as it is.
-pub hears : (heard (pos 7) (Ok [ 0, 0, 0, 7, 9 ]) ≡ Ok [ 0, 0, 0, 7, 9 ])
-    × (heard (pos 8) (Ok [ 0, 0, 0, 7, 9 ]) ≡ Err (Fault.Correlation (pos 8) (pos 7)))
-    × (heard (pos 8) (Err (Unheard.Broken Broken.Closed)) ≡ Err (Fault.Broken Broken.Closed))
+pub hears : (heard (pos 3) (pos 7) (Ok [ 0, 0, 0, 7, 9 ]) ≡ Ok [ 0, 0, 0, 7, 9 ])
+    × (heard (pos 3) (pos 8) (Ok [ 0, 0, 0, 7, 9 ]) ≡
+      Err (Fault.Correlation (pos 3) (pos 8) (pos 7)))
+    × (heard (pos 3) (pos 8) (Err (Unheard.Broken Broken.Closed)) ≡
+      Err (Fault.Request (pos 3) Broken.Closed))
 hears = (refl, refl, refl)
 
 -- What a socket connected to itself would read, if nothing else saw it: its own request, whose
 -- first 4 bytes are the API 18 and the version 3, and not the number 1.
-pub its_own_words : heard (pos 1) (Ok [ 0, 18, 0, 3, 0, 0, 0, 1 ])
-    ≡ Err (Fault.Correlation (pos 1) (pos 1179651))
+pub its_own_words : heard (pos 18) (pos 1) (Ok [ 0, 18, 0, 3, 0, 0, 0, 1 ])
+    ≡ Err (Fault.Correlation (pos 18) (pos 1) (pos 1179651))
 its_own_words = refl
 
 -- ---- ApiVersions
@@ -121,6 +125,12 @@ not_there = (refl, refl)
 pub refused_35 : read_versions [ 0, 0, 0, 7, 0, 35, 0, 0, 0, 1, 0, 18, 0, 0, 0, 5 ]
     ≡ Err (Fault.Versions (pos 18) (pos 3) (Some (pos 0, pos 5)))
 refused_35 = refl
+
+-- What a Kafka before 2.4 says: error 35 and an empty list. It said no version, and so says the
+-- fault.
+pub refused_empty : read_versions [ 0, 0, 0, 1, 0, 35, 0, 0, 0, 0 ]
+    ≡ Err (Fault.Versions (pos 18) (pos 3) None)
+refused_empty = refl
 
 -- Error 35 with nothing after it still stops with the API and the version.
 pub refused_bare : read_versions [ 0, 0, 0, 7, 0, 35 ]

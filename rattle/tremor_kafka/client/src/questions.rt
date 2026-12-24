@@ -1,0 +1,253 @@
+//! What the client makes of the answers that come before the first record: the versions that the
+//! broker takes, where the partition is, and where its log starts and ends.
+
+use crate::answer::NotAsked;
+use crate::connection::Fault;
+use codec::{
+    ApiRange, Error, Partition, PartitionOffset, decode_api_versions_refusal,
+    decode_api_versions_response, decode_list_offsets_response, decode_metadata_response,
+};
+
+ghost { use Rattle.client.specs.Questions as questions };
+ghost { from Rattle.codec.specs.ApiVersions use range };
+ghost { use Rattle.codec.specs.ListOffsets as offsets };
+ghost { use Rattle.codec.specs.Metadata as metadata };
+ghost { from std.List use map };
+
+/// The number of the API ApiVersions.
+pub const VERSIONS: i16 = 18;
+/// The number of the API Metadata.
+pub const METADATA: i16 = 3;
+/// The number of the API ListOffsets.
+pub const LIST_OFFSETS: i16 = 2;
+/// The number of the API Fetch.
+const FETCH: i16 = 1;
+
+/// Where the broker says that it is. The client reports it and does not use it (ADR 22).
+#[derive(Drop)]
+pub struct Announced {
+    /// The host, as the broker wrote it.
+    pub host: Vec<u8>,
+    /// The port.
+    pub port: i32,
+}
+
+/// The versions of an API that the broker takes, if it has it.
+fn taken(api: i16, keys: &[ApiRange]) -> Option<(i16, i16)>
+    ensures { result ≡ questions.taken api (map range keys.now) }
+{
+    for &key in keys {
+        if key.key == api {
+            return Some((key.min, key.max));
+        }
+    }
+    None
+}
+
+/// Whether the broker takes this version of an API.
+fn check(api: i16, wanted: i16, keys: &[ApiRange]) -> Result<(), Fault>
+    ensures { result ≡ questions.all_taken [ (api, wanted) ] (map range keys.now) }
+{
+    let accepted = taken(api, keys);
+    if let Some((min, max)) = accepted {
+        if min <= wanted && wanted <= max {
+            return Ok(());
+        }
+    }
+    Err(Fault::Versions {
+        api,
+        wanted,
+        accepted,
+    })
+}
+
+/// The fault for a response to ApiVersions that the decoder refused.
+fn versions_fault(response: &[u8], error: Error) -> Fault
+    ensures { result ≡ questions.versions_fault response.now error }
+{
+    let Error::UnsupportedVersion { .. } = error else {
+        return Fault::Decoder {
+            api: VERSIONS,
+            error,
+        };
+    };
+    let accepted = match decode_api_versions_refusal(response) {
+        Ok(keys) => taken(VERSIONS, &keys),
+        Err(_error) => None,
+    };
+    Fault::Versions {
+        api: VERSIONS,
+        wanted: 3,
+        accepted,
+    }
+}
+
+/// Whether the broker takes the four versions that the client uses, from its response.
+pub fn read_versions(response: &[u8]) -> Result<(), Fault>
+    ensures { result ≡ questions.read_versions response.now }
+{
+    let found = match decode_api_versions_response(response) {
+        Ok(found) => found,
+        Err(error) => return Err(versions_fault(response, error)),
+    };
+    if found.error_code != 0 {
+        return Err(Fault::Code {
+            api: VERSIONS,
+            code: found.error_code,
+        });
+    }
+    check(VERSIONS, 3, &found.keys)?;
+    check(METADATA, 4, &found.keys)?;
+    check(LIST_OFFSETS, 1, &found.keys)?;
+    check(FETCH, 4, &found.keys)
+}
+
+/// The error code and the leader of the partition with this index, if it is there.
+fn partition_of(index: i32, partitions: Vec<Partition>) -> Option<(i16, i32)>
+    ensures {
+        result ≡ questions.code_and_leader
+            (questions.partition_of index (map metadata.partition_seen partitions))
+    }
+{
+    for partition in partitions {
+        if partition.index == index {
+            return Some((partition.error_code, partition.leader_id));
+        }
+    }
+    None
+}
+
+/// Where the partition is, from the response to Metadata: the error codes first, then the leader.
+pub fn read_place(topic: &[u8], partition: i32, response: &[u8]) -> Result<Announced, Fault>
+    ensures {
+        questions.announced result ≡ questions.read_place topic.now partition response.now
+    }
+{
+    let found = match decode_metadata_response(response) {
+        Ok(found) => found,
+        Err(error) => {
+            return Err(Fault::Decoder {
+                api: METADATA,
+                error,
+            });
+        }
+    };
+    let mut brokers = found.brokers;
+    let mut topics = found.topics;
+    if topics.len() > 1 {
+        return Err(other(METADATA));
+    }
+    let Some(only) = topics.pop() else {
+        return Err(missing(METADATA));
+    };
+    if only.name.as_slice() != topic {
+        return Err(other(METADATA));
+    }
+    if only.error_code != 0 {
+        return Err(Fault::Code {
+            api: METADATA,
+            code: only.error_code,
+        });
+    }
+    let count = only.partitions.len();
+    let Some((code, leader)) = partition_of(partition, only.partitions) else {
+        return Err(Fault::NoPartition { partitions: count });
+    };
+    if code != 0 {
+        return Err(Fault::Code {
+            api: METADATA,
+            code,
+        });
+    }
+    let count = brokers.len();
+    if count > 1 {
+        return Err(Fault::Brokers { count });
+    }
+    let Some(broker) = brokers.pop() else {
+        return Err(Fault::Brokers { count });
+    };
+    if broker.node_id != leader {
+        return Err(Fault::Leader {
+            leader,
+            broker: broker.node_id,
+        });
+    }
+    Ok(Announced {
+        host: broker.host,
+        port: broker.port,
+    })
+}
+
+/// The offset of the one partition that was asked for: its error code first.
+fn offset_of(partition: i32, only: PartitionOffset) -> Result<i64, Fault>
+    ensures { result ≡ questions.offset_among partition [ offsets.partition_seen only ] }
+{
+    if only.index != partition {
+        return Err(other(LIST_OFFSETS));
+    }
+    if only.error_code != 0 {
+        return Err(Fault::Code {
+            api: LIST_OFFSETS,
+            code: only.error_code,
+        });
+    }
+    if only.offset < 0 {
+        return Err(Fault::Offset {
+            offset: only.offset,
+        });
+    }
+    Ok(only.offset)
+}
+
+/// The offset in a response to ListOffsets.
+pub fn read_offset(topic: &[u8], partition: i32, response: &[u8]) -> Result<i64, Fault>
+    ensures { result ≡ questions.read_offset topic.now partition response.now }
+{
+    let found = match decode_list_offsets_response(response) {
+        Ok(found) => found,
+        Err(error) => {
+            return Err(Fault::Decoder {
+                api: LIST_OFFSETS,
+                error,
+            });
+        }
+    };
+    let mut topics = found.topics;
+    if topics.len() > 1 {
+        return Err(other(LIST_OFFSETS));
+    }
+    let Some(only) = topics.pop() else {
+        return Err(missing(LIST_OFFSETS));
+    };
+    if only.name.as_slice() != topic {
+        return Err(other(LIST_OFFSETS));
+    }
+    let mut partitions = only.partitions;
+    if partitions.len() > 1 {
+        return Err(other(LIST_OFFSETS));
+    }
+    let Some(last) = partitions.pop() else {
+        return Err(missing(LIST_OFFSETS));
+    };
+    offset_of(partition, last)
+}
+
+/// The response has something that was not asked for.
+fn other(api: i16) -> Fault
+    ensures { result ≡ questions.something_else api }
+{
+    Fault::NotAsked {
+        api,
+        why: NotAsked::Other,
+    }
+}
+
+/// The response lacks what was asked for.
+fn missing(api: i16) -> Fault
+    ensures { result ≡ questions.nothing_there api }
+{
+    Fault::NotAsked {
+        api,
+        why: NotAsked::Missing,
+    }
+}

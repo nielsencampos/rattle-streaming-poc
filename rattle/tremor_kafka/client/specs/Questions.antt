@@ -6,7 +6,7 @@ from Rattle.client.specs.Connection use Connected, Connecting, Queried, Querying
 from Rattle.client.specs.Rules use place
 from Rattle.client.types use
     answer-NotAsked as NotAsked, connection-Connection as Connection, connection-Fault as Fault,
-    rules-Place as Place
+    questions-Announced as Announced, rules-Place as Place
 from Rattle.codec.specs.ApiVersions use framed
 use Rattle.codec.specs.ApiVersions as versions
 use Rattle.codec.specs.ListOffsets as offsets
@@ -33,6 +33,16 @@ software = [ 116, 114, 101, 109, 111, 114, 45, 107, 97, 102, 107, 97 ]
 abbrev pub software_version : List ℕ
 software_version = [ 48, 46, 49, 46, 48 ]
 
+-- ---- An answer about something else
+
+-- The response has something that was not asked for.
+abbrev pub something_else : (api : ℤ) → Fault
+something_else api = Fault.NotAsked api NotAsked.Other
+
+-- The response lacks what was asked for.
+abbrev pub nothing_there : (api : ℤ) → Fault
+nothing_there api = Fault.NotAsked api NotAsked.Missing
+
 -- ---- ApiVersions
 
 -- Each API that the client uses, and the only version of it that the codec writes and reads.
@@ -58,17 +68,18 @@ all_taken (first ∷ rest) keys =
     let range = taken first.0 keys in
     cond (takes first.1 range) (all_taken rest keys) (Err (Fault.Versions first.0 first.1 range))
 
--- Error 35 is about ApiVersions itself. The fault has the versions that came with it. If they can't
--- be read, it has none, and the client stops all the same.
+-- Error 35 is about ApiVersions itself. The fault has the versions that came with it. A broker from
+-- before Kafka 2.4 sends an empty list: then it said none, and so says the fault. The same goes for
+-- a list that can't be read. The client stops in any case.
 abbrev pub not_taken : List ℕ → Fault
 not_taken response = elim (refused.refusal response) [
     Err _ ↦ Fault.Versions (pos 18) (pos 3) None
-  | Ok found ↦ Fault.Versions (pos 18) (pos 3) (taken (pos 18) found.2)
+  | Ok found ↦ Fault.Versions (pos 18) (pos 3) (taken (pos 18) found)
   ]
 
 abbrev pub versions_fault : (response : List ℕ) → Error → Fault
 versions_fault response (Error.UnsupportedVersion _ _) = not_taken response
-versions_fault _ wrong = Fault.Decoder wrong
+versions_fault _ wrong = Fault.Decoder (pos 18) wrong
 
 abbrev pub read_versions : List ℕ → Result ⊤ Fault
 read_versions response = elim (versions.response response) [
@@ -85,6 +96,11 @@ abbrev pub partition_of : (index : ℤ) → List (ℤ × ℤ × ℤ × List ℤ 
 partition_of _ [] = None
 partition_of index (first ∷ rest) =
     cond (eqb_ℤ first.1 index) (Some first) (partition_of index rest)
+
+-- What the code needs of it: the error code and the leader.
+abbrev pub code_and_leader : Option (ℤ × ℤ × ℤ × List ℤ × List ℤ) → Option (ℤ × ℤ)
+code_and_leader None = None
+code_and_leader (Some one) = Some (one.0, one.2)
 
 -- The rule of the leader, after every error code: one broker, and it leads. It gives the host and
 -- the port that the broker announces, which go in an event and are not used.
@@ -114,9 +130,19 @@ place_in topic partition found = elim found.5 [
 
 abbrev pub read_place : (topic : List ℕ) (partition : ℤ) → List ℕ → Result (List ℕ × ℤ) Fault
 read_place topic partition response = elim (metadata.response response) [
-    Err wrong ↦ Err (Fault.Decoder wrong)
+    Err wrong ↦ Err (Fault.Decoder (pos 3) wrong)
   | Ok found ↦ place_in topic partition found
   ]
+
+-- What the code returned, in the same terms.
+abbrev pub announced : Result Announced Fault → Result (List ℕ × ℤ) Fault
+announced (Err why) = Err why
+announced (Ok value) = Ok (value.host, value.port)
+
+-- The same with the connection beside it.
+abbrev pub opened : Result (Announced × Connection) Fault → Result ((List ℕ × ℤ) × Connection) Fault
+opened (Err why) = Err why
+opened (Ok (value, connection)) = Ok ((value.host, value.port), connection)
 
 -- ---- ListOffsets
 
@@ -150,7 +176,7 @@ offset_in topic partition found = elim found.1 [
 
 abbrev pub read_offset : (topic : List ℕ) (partition : ℤ) → List ℕ → Result ℤ Fault
 read_offset topic partition response = elim (offsets.response response) [
-    Err wrong ↦ Err (Fault.Decoder wrong)
+    Err wrong ↦ Err (Fault.Decoder (pos 2) wrong)
   | Ok found ↦ offset_in topic partition found
   ]
 
@@ -170,7 +196,8 @@ asks_offset topic partition timestamp it =
 abbrev pub OffsetAsked : Connection → (topic : List ℕ) (partition timestamp : ℤ) (limit : ℕ)
     → (before after : List Exchange) → Result (ℤ × Connection) Fault → Type 0
 OffsetAsked it topic partition timestamp limit =
-    Queried it (asks_offset topic partition timestamp it) limit (read_offset topic partition)
+    Queried it (pos 2) (asks_offset topic partition timestamp it) limit
+      (read_offset topic partition)
 
 -- ---- Opening: a connection, ApiVersions, and then Metadata
 
@@ -180,19 +207,19 @@ abbrev pub Opened : (port signals : ℕ) (topic : List ℕ) (partition : ℤ) (l
 Opened port signals topic partition limit before after (Ok found) =
     (one two : List Exchange) × (first second : Connection)
     × Connected port signals 10000 before one (Ok first)
-    × Queried first (asks_versions first) limit read_versions one two (Ok (tt, second))
-    × Queried second (asks_place topic second) limit (read_place topic partition) two after
+    × Queried first (pos 18) (asks_versions first) limit read_versions one two (Ok (tt, second))
+    × Queried second (pos 3) (asks_place topic second) limit (read_place topic partition) two after
         (Ok found)
 Opened port signals topic partition limit before after (Err why) =
     Connected port signals 10000 before after (Err why)
     ⊎ ((one : List Exchange) × (first : Connection)
        × Connected port signals 10000 before one (Ok first)
-       × Queried first (asks_versions first) limit read_versions one after (Err why))
+       × Queried first (pos 18) (asks_versions first) limit read_versions one after (Err why))
     ⊎ ((one two : List Exchange) × (first second : Connection)
        × Connected port signals 10000 before one (Ok first)
-       × Queried first (asks_versions first) limit read_versions one two (Ok (tt, second))
-       × Queried second (asks_place topic second) limit (read_place topic partition) two after
-           (Err why))
+       × Queried first (pos 18) (asks_versions first) limit read_versions one two (Ok (tt, second))
+       × Queried second (pos 3) (asks_place topic second) limit (read_place topic partition) two
+           after (Err why))
 
 -- The same at any moment.
 abbrev pub Opening : (port signals : ℕ) (topic : List ℕ) (partition : ℤ) (limit : ℕ)
@@ -201,11 +228,12 @@ Opening port signals topic partition limit before now =
     Connecting port signals 10000 before now
     ⊎ ((one : List Exchange) × (first : Connection)
        × Connected port signals 10000 before one (Ok first)
-       × Querying first (asks_versions first) limit read_versions one now)
+       × Querying first (pos 18) (asks_versions first) limit read_versions one now)
     ⊎ ((one two : List Exchange) × (first second : Connection)
        × Connected port signals 10000 before one (Ok first)
-       × Queried first (asks_versions first) limit read_versions one two (Ok (tt, second))
-       × Querying second (asks_place topic second) limit (read_place topic partition) two now)
+       × Queried first (pos 18) (asks_versions first) limit read_versions one two (Ok (tt, second))
+       × Querying second (pos 3) (asks_place topic second) limit (read_place topic partition) two
+           now)
 
 -- ---- After error 1
 
@@ -228,11 +256,11 @@ Located it topic partition _ limit before after None =
 abbrev pub Locating : Connection → (topic : List ℕ) (partition : ℤ) (limit : ℕ)
     → (before now : List Exchange) → Type 0
 Locating it topic partition limit before now =
-    Querying it (asks_offset topic partition earliest it) limit (read_offset topic partition)
-      before now
+    Querying it (pos 2) (asks_offset topic partition earliest it) limit
+      (read_offset topic partition) before now
     ⊎ ((one : List Exchange) × (start : ℤ) × (second : Connection)
        × OffsetAsked it topic partition earliest limit before one (Ok (start, second))
-       × Querying second (asks_offset topic partition latest second) limit
+       × Querying second (pos 2) (asks_offset topic partition latest second) limit
            (read_offset topic partition) one now)
     ⊎ ((one two : List Exchange) × (start end : ℤ) × (second third : Connection)
        × OffsetAsked it topic partition earliest limit before one (Ok (start, second))

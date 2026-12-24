@@ -144,8 +144,8 @@ waits = (refl, refl, refl, refl, refl, refl)
 
 -- The defaults are accepted, and one byte more than the partition gives is not.
 pub settings
-    : (refused (pos 5000) (pos 1048576) (pos 4194304) (pos 4194304) 104858624 ≡ None)
-    × (refused (pos 5000) (pos 1048577) (pos 1048576) (pos 4194304) 104858624
+    : (refused 9092 (pos 5000) (pos 1048576) (pos 4194304) (pos 4194304) 104858624 ≡ None)
+    × (refused 9092 (pos 5000) (pos 1048577) (pos 1048576) (pos 4194304) 104858624
         ≡ Some (Refused.AbovePartition (pos 1048577) (pos 1048576)))
 settings = (refl, refl)
 

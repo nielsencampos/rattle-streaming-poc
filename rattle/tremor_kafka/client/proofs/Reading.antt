@@ -1,0 +1,143 @@
+-- The answers about `read_place` and `read_offset`: `pop` takes the only item of each list, or
+-- shows that there is none.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Reading {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.client.crate.needs {𝓁} as needs
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.client.crate.proofs.Only use nobody, only
+from Rattle.client.specs.Questions use code_and_leader, led_by, partition_of
+from Rattle.client.types use connection-Fault as Fault
+from Rattle.codec.specs.Metadata use broker_seen, partition_seen
+from RattleGenerated.Prelude use Err, None, Option, Some
+from RattleIntegers.Integer use ℤ
+from native.List use length, length-map
+from std.List use List, [], map, ◌∷◌
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+
+-- With no partition that has the index, there is no code and no leader.
+no_partition : (found : Option (ℤ × ℤ × ℤ × List ℤ × List ℤ)) → None ≡ code_and_leader found
+    → found ≡ None
+no_partition None _ = refl
+no_partition (Some _) same = absurd (grind only (same))
+
+-- The code and the leader are those of the partition that was found.
+the_partition : (found : Option (ℤ × ℤ × ℤ × List ℤ × List ℤ)) (code leader : ℤ)
+    → Some (code, leader) ≡ code_and_leader found
+    → (one : ℤ × ℤ × ℤ × List ℤ × List ℤ) × (found ≡ Some one) × (one.0 ≡ code) × (one.2 ≡ leader)
+the_partition None _ _ same = absurd (grind only (same))
+the_partition (Some one) code leader same =
+    (one, refl, grind only (same), grind only (same))
+
+-- With more than one broker, the rule of the leader refuses them all.
+too_many : (leader : ℤ) (brokers : List (ℤ × List ℕ × ℤ × Option (List ℕ)))
+    → 1 < length brokers → led_by leader brokers ≡ Err (Fault.Brokers (length brokers))
+too_many _ [] many = absurd (omega many)
+too_many _ (_ ∷ []) many = absurd (omega many)
+too_many _ (_ ∷ _ ∷ _) _ = refl
+
+-- The topic is another one.
+pub questions-read_place-returns-then-not-eq : needs.questions-read_place-returns-then-not-eq-goal
+questions-read_place-returns-then-not-eq known =
+    let topics = only known.in-Ok.field-0.topics known.in-Some.field-0
+          (grind_qf only (known.len.ensures.value, known.if-len-gt1.is))
+          (sym known.in-Some.is ∙ known.pop-only.ensures.last) in
+    grind_qf (topics)
+
+-- The topic has an error code.
+pub questions-read_place-returns-then-error_code-ne0 :
+    needs.questions-read_place-returns-then-error_code-ne0-goal
+questions-read_place-returns-then-error_code-ne0 known =
+    let topics = only known.in-Ok.field-0.topics known.in-Some.field-0
+          (grind_qf only (known.len.ensures.value, known.if-len-gt1.is))
+          (sym known.in-Some.is ∙ known.pop-only.ensures.last) in
+    grind_qf (topics)
+
+-- The partition is not there.
+pub questions-read_place-returns-else-partition_of :
+    needs.questions-read_place-returns-else-partition_of-goal
+questions-read_place-returns-else-partition_of known =
+    let topics = only known.in-Ok.field-0.topics known.in-Some.field-0
+          (grind_qf only (known.len.ensures.value, known.if-len-gt1.is))
+          (sym known.in-Some.is ∙ known.pop-only.ensures.last) in
+    let none = no_partition _
+          (sym known.in-None-partition_of.is ∙ known.partition_of-code.ensures.value) in
+    grind_qf (topics, none, length-map known.in-Some.field-0.partitions partition_seen)
+
+-- The partition has an error code.
+pub questions-read_place-returns-then-code-ne0 :
+    needs.questions-read_place-returns-then-code-ne0-goal
+questions-read_place-returns-then-code-ne0 known =
+    let topics = only known.in-Ok.field-0.topics known.in-Some.field-0
+          (grind_qf only (known.len.ensures.value, known.if-len-gt1.is))
+          (sym known.in-Some.is ∙ known.pop-only.ensures.last) in
+    let one = the_partition _ _ _
+          (sym known.in-Some-partition_of.is ∙ known.partition_of-code.ensures.value) in
+    grind_qf (topics, one.1, one.2, one.3)
+
+-- There is more than one broker.
+pub questions-read_place-returns-then-count-gt1 :
+    needs.questions-read_place-returns-then-count-gt1-goal
+questions-read_place-returns-then-count-gt1 known =
+    let topics = only known.in-Ok.field-0.topics known.in-Some.field-0
+          (grind_qf only (known.len.ensures.value, known.if-len-gt1.is))
+          (sym known.in-Some.is ∙ known.pop-only.ensures.last) in
+    let one = the_partition _ _ _
+          (sym known.in-Some-partition_of.is ∙ known.partition_of-code.ensures.value) in
+    let brokers = known.in-Ok.field-0.brokers in
+    let size : length (map broker_seen brokers) ≡ known.len-count-2.result =
+        length-map brokers broker_seen ∙ sym known.len-count-2.ensures.value in
+    let refused = too_many one.0.2 (map broker_seen brokers)
+          (omega only (size, known.if-count-gt1.is)) in
+    grind_qf (topics, one.1, one.2, one.3, size, refused)
+
+-- There is no broker.
+pub questions-read_place-returns-else-pop-2 : needs.questions-read_place-returns-else-pop-2-goal
+questions-read_place-returns-else-pop-2 known =
+    let topics = only known.in-Ok.field-0.topics known.in-Some.field-0
+          (grind_qf only (known.len.ensures.value, known.if-len-gt1.is))
+          (sym known.in-Some.is ∙ known.pop-only.ensures.last) in
+    let one = the_partition _ _ _
+          (sym known.in-Some-partition_of.is ∙ known.partition_of-code.ensures.value) in
+    let brokers = nobody known.in-Ok.field-0.brokers
+          (known.pop-broker.ensures.some known.in-None-pop.is) in
+    grind_qf (topics, one.1, one.2, one.3, brokers)
+
+-- The only broker does not lead.
+pub questions-read_place-returns-then-node_id-leader :
+    needs.questions-read_place-returns-then-node_id-leader-goal
+questions-read_place-returns-then-node_id-leader known =
+    let topics = only known.in-Ok.field-0.topics known.in-Some.field-0
+          (grind_qf only (known.len.ensures.value, known.if-len-gt1.is))
+          (sym known.in-Some.is ∙ known.pop-only.ensures.last) in
+    let one = the_partition _ _ _
+          (sym known.in-Some-partition_of.is ∙ known.partition_of-code.ensures.value) in
+    let brokers = only known.in-Ok.field-0.brokers known.in-Some-pop.field-0
+          (grind_qf only (known.len-count-2.ensures.value, known.if-count-gt1.is))
+          (sym known.in-Some-pop.is ∙ known.pop-broker.ensures.last) in
+    grind_qf (topics, one.1, one.2, one.3, brokers)
+
+-- The only broker leads.
+pub questions-read_place-returns : needs.questions-read_place-returns-goal
+questions-read_place-returns known =
+    let topics = only known.in-Ok.field-0.topics known.in-Some.field-0
+          (grind_qf only (known.len.ensures.value, known.if-len-gt1.is))
+          (sym known.in-Some.is ∙ known.pop-only.ensures.last) in
+    let one = the_partition _ _ _
+          (sym known.in-Some-partition_of.is ∙ known.partition_of-code.ensures.value) in
+    let brokers = only known.in-Ok.field-0.brokers known.in-Some-pop.field-0
+          (grind_qf only (known.len-count-2.ensures.value, known.if-count-gt1.is))
+          (sym known.in-Some-pop.is ∙ known.pop-broker.ensures.last) in
+    grind_qf (topics, one.1, one.2, one.3, brokers)
+
+-- The offset of the only partition of the only topic.
+pub questions-read_offset-returns : needs.questions-read_offset-returns-goal
+questions-read_offset-returns known =
+    let topics = only known.in-Ok.field-0.topics known.in-Some.field-0
+          (grind_qf only (known.len.ensures.value, known.if-len-gt1.is))
+          (sym known.in-Some.is ∙ known.pop-only.ensures.last) in
+    let partitions = only known.in-Some.field-0.partitions known.in-Some-pop.field-0
+          (grind_qf only (known.len-2.ensures.value, known.if-len-gt1-2.is))
+          (sym known.in-Some-pop.is ∙ known.pop-last.ensures.last) in
+    grind_qf (topics, partitions)
