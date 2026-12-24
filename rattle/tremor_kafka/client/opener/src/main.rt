@@ -68,6 +68,8 @@ fn told(fault: Fault) -> String {
         Fault::Brokers { count } => format!("{count} brokers"),
         Fault::Leader { leader, broker } => format!("leader {leader}, broker {broker}"),
         Fault::Offset { offset } => format!("offset {offset}"),
+        Fault::Quota { throttle_ms } => format!("quota {throttle_ms}"),
+        Fault::Records { wrong: _ } => format!("wrong records"),
     }
 }
 

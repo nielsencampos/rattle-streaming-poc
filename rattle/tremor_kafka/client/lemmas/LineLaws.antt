@@ -2,15 +2,18 @@
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌^◌, ◌≤◌
 from Rattle.client.specs.Line use
-    Moment, Turns, after_error, after_news, answered, begun, clocked, has_flag, has_news, look,
-    looks, moved, moves, next, sending, time_in, wait, wait_for, waited, waits
+    Did, Moment, TimeRead, Turns, after_error, after_news, answered, begun, clock, clocked,
+    has_flag, has_news, look, looks, moved, moves, next, sending, time_in, wait, wait_for, waited,
+    waits
 from Rattle.client.types use line-Line as Line
 from Rattle.std.specs.System.Io use Exchange, count_of
+from Rattle.std.specs.System.Linux use Appends
+from RattleGenerated.Prelude use Ok
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from native.Bool use eqb, leb
-from native.List use drop, drop_left, get_or, length, take, take-append-drop
+from native.List use drop, drop_left, get_or, length, replicate, take, take-append-drop
 from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], append_assoc, ◌++◌
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
@@ -101,3 +104,20 @@ unsure_moves_end line events deadline seen (negsuc n) is so =
       inl four ↦ inr (ap negsuc (omega only (four)))
     | inr never ↦ absurd (cc only (never.0))
     ]
+
+-- ---- What a contract with no log does not say
+
+-- `Did` only says that calls like these can be. Here is one that nobody made: a clock that gives 0,
+-- for a program that never asked. So `Did` alone never shows that a time is what the clock gave,
+-- nor that a response is what Kafka sent.
+pub a_clock_that_nobody_read : Did (λ before after. TimeRead (λ at. at) before after (Ok 0))
+unfolding replicate
+a_clock_that_nobody_read before =
+    let call : Exchange = record {
+          request = clock;
+          received = [ replicate 16 0 ];
+          result = pos 0;
+        } in
+    let made : Appends clock before (before ++ [ call ]) =
+          record { call = call; is_call = (refl, (omega, (omega, tt))); is_next = refl } in
+    (before ++ [ call ], (made, 0, refl, refl))

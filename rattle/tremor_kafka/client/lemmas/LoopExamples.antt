@@ -1,0 +1,136 @@
+-- The rules of the loop on small examples, computed by the checker.
+
+from Prim.Native.Nat use ℕ
+from Rattle.client.specs.Loop use
+    after_fault, fresh, from_on, function_wait, settings_refused
+from Rattle.client.specs.Choice use HandedView
+from Rattle.client.types use
+    choice-Wrong as Wrong, connection-Fault as Fault, line-Broken as Broken,
+    rules-Refused as Refused, run-Cause as Cause, run-Pace as Pace, run-Settings as Settings,
+    run-Start as Start, run-Step as Step
+from RattleGenerated.Prelude use None, Some, false, true
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- ---- The waits
+
+-- What each fault in a list leads to, one after the other. The time of each is beside it.
+abbrev waits : Pace → List (ℕ × Fault) → List ℕ
+waits _ [] = []
+waits pace (first ∷ rest) = elim (after_fault first.0 pace first.1) [
+    Step.Retry wait pace ↦ wait ∷ waits pace rest
+  | Step.Over _ ↦ []
+  ]
+
+-- The broker drops the connection after it answered ApiVersions, while it waits for Metadata.
+abbrev dropped : Fault
+dropped = Fault.Request (pos 3) Broken.Closed
+
+-- A broker that connects, answers ApiVersions and then drops, nine times: the wait is never back at
+-- 100 ms.
+pub accepts_and_drops :
+    waits fresh [ (0, dropped), (0, dropped), (0, dropped), (0, dropped), (0, dropped),
+        (0, dropped), (0, dropped), (0, dropped), (0, dropped) ]
+    ≡ [ 100, 200, 400, 800, 1600, 3200, 5000, 5000, 5000 ]
+accepts_and_drops = refl
+
+-- A quota has its own wait, up to 30 seconds, and does not start the others over.
+pub quota_between :
+    waits fresh [ (0, dropped), (0, Fault.Quota (pos 7000)), (0, Fault.Quota (pos 90000)),
+        (0, Fault.Quota (pos 1)), (0, dropped) ]
+    ≡ [ 100, 7000, 30000, 800, 1600 ]
+quota_between = refl
+
+-- ---- The 60 seconds
+
+-- Metadata says that the topic does not exist.
+abbrev no_topic : Fault
+no_topic = Fault.Code (pos 3) (pos 3)
+
+-- A pace in which that was first said at this moment.
+abbrev missing_since : ℕ → Pace
+missing_since first = record { wait_ms = 5000; number = 9; missing_since = Some first }
+
+-- The count starts at the first answer. One millisecond before 60 seconds it tries again, and at 60
+-- seconds it stops. It is the same for a partition that is not in the list, and for Fetch.
+pub sixty_seconds :
+    (after_fault 1000 fresh no_topic
+      ≡ Step.Retry 100 (record { wait_ms = 200; number = 1; missing_since = Some 1000 }))
+    × (after_fault 60999 (missing_since 1000) no_topic
+      ≡ Step.Retry 5000 (record { wait_ms = 5000; number = 10; missing_since = Some 1000 }))
+    × (after_fault 61000 (missing_since 1000) no_topic ≡ Step.Over (Cause.Missing no_topic 60000))
+    × (after_fault 61000 (missing_since 1000) (Fault.NoPartition 1)
+      ≡ Step.Over (Cause.Missing (Fault.NoPartition 1) 60000))
+    × (after_fault 61000 (missing_since 1000) (Fault.Code (pos 1) (pos 3))
+      ≡ Step.Over (Cause.Missing (Fault.Code (pos 1) (pos 3)) 60000))
+sixty_seconds = (refl, refl, refl, refl, refl)
+
+-- A lost connection in between breaks the row: Kafka went away, and the count starts over.
+pub row_broken :
+    (after_fault 50000 (missing_since 1000) dropped
+      ≡ Step.Retry 5000 (record { wait_ms = 5000; number = 10; missing_since = None }))
+    × (after_fault 61000 (record { wait_ms = 5000; number = 10; missing_since = None }) no_topic
+      ≡ Step.Retry 5000 (record { wait_ms = 5000; number = 11; missing_since = Some 61000 }))
+row_broken = (refl, refl)
+
+-- ---- What stops
+
+-- A signal leaves from the connect and from a request. A defect of ours, wrong records and an error
+-- that does not pass stop, each with its step.
+pub stops :
+    (after_fault 0 fresh (Fault.Connect Broken.Signal)
+      ≡ Step.Over (Cause.Signal (Some (Fault.Connect Broken.Signal))))
+    × (after_fault 0 fresh (Fault.Request (pos 1) Broken.Signal)
+      ≡ Step.Over (Cause.Signal (Some (Fault.Request (pos 1) Broken.Signal))))
+    × (after_fault 0 fresh (Fault.Connect (Broken.Defect 24))
+      ≡ Step.Over (Cause.Fault (Fault.Connect (Broken.Defect 24))))
+    × (after_fault 0 fresh (Fault.Records (Wrong.OnlyCut (pos 7) 100))
+      ≡ Step.Over (Cause.Fault (Fault.Records (Wrong.OnlyCut (pos 7) 100))))
+    × (after_fault 0 fresh (Fault.Code (pos 3) (pos 17))
+      ≡ Step.Over (Cause.Fault (Fault.Code (pos 3) (pos 17))))
+stops = (refl, refl, refl, refl, refl)
+
+-- ---- The function
+
+-- It asks again with nothing new saved, and then with something.
+pub asked_again :
+    (function_wait true 100 ≡ 1000) × (function_wait false 1000 ≡ 2000)
+    × (function_wait false 16000 ≡ 30000) × (function_wait true 30000 ≡ 1000)
+asked_again = (refl, refl, refl, refl)
+
+-- A record of which only the offset matters.
+abbrev at_offset : ℤ → HandedView
+at_offset offset = (offset, None, None, None, [])
+
+-- What is left after it saved up to 11, and up to 13, over a hole in the offsets.
+pub left_over :
+    (from_on (pos 11) [ at_offset (pos 10), at_offset (pos 11), at_offset (pos 14) ]
+      ≡ [ at_offset (pos 11), at_offset (pos 14) ])
+    × (from_on (pos 13) [ at_offset (pos 10), at_offset (pos 11), at_offset (pos 14) ]
+      ≡ [ at_offset (pos 14) ])
+left_over = (refl, refl)
+
+-- ---- The settings
+
+-- The defaults, for this partition and this start.
+abbrev reading : (partition : ℤ) → Start → Settings
+reading partition from = record {
+  port = 9092;
+  topic = [ 113 ];
+  partition = partition;
+  start = from;
+  max_wait_ms = pos 5000;
+  min_bytes = pos 1048576;
+  partition_max_bytes = pos 4194304;
+  max_bytes = pos 4194304;
+  limit = 104858624;
+}
+
+-- A negative partition and a negative offset are refused before any connection.
+pub refusals :
+    (settings_refused (reading (pos 0) Start.Earliest) ≡ None)
+    × (settings_refused (reading (pos 0) (Start.At (pos 0))) ≡ None)
+    × (settings_refused (reading (negsuc 0) Start.Earliest) ≡ Some (Refused.Partition (negsuc 0)))
+    × (settings_refused (reading (pos 0) (Start.At (negsuc 1))) ≡ Some (Refused.Offset (negsuc 1)))
+refusals = (refl, refl, refl, refl)

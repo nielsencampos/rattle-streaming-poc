@@ -159,7 +159,9 @@ fn room_for(missing: usize) -> usize
 /// Reads the clock once, in whole milliseconds.
 #[partial]
 #[never_panics]
-fn read_clock() -> Result<u64, Broken>
+#[unconfined]
+pub(crate) fn read_clock() -> Result<u64, Broken>
+    ensures made { line_rules.Worked (line_rules.TimeRead (λ time. time)) result }
     always io { Own (Appends line_rules.clock io.old) io.log }
     ensures io { line_rules.TimeRead (λ time. time) io.old io.new result }
 {
@@ -179,7 +181,11 @@ fn read_clock() -> Result<u64, Broken>
 /// - System calls: the clock, once. That it never goes back is what Linux says, and is not proved.
 #[partial]
 #[never_panics]
+#[unconfined]
 pub fn deadline_in(limit_ms: u32) -> Result<u64, Broken>
+    ensures made {
+        line_rules.Worked (line_rules.TimeRead (λ time. min (2 ^ 64 - 1) (time + limit_ms))) result
+    }
     always io { Own (Appends line_rules.clock io.old) io.log }
     ensures io {
         line_rules.TimeRead (λ time. min (2 ^ 64 - 1) (time + limit_ms)) io.old io.new result
@@ -195,7 +201,9 @@ pub fn deadline_in(limit_ms: u32) -> Result<u64, Broken>
 /// The first two calls of a turn: the clock, and then one wait, for the time that is left.
 #[partial]
 #[never_panics]
+#[unconfined]
 pub(crate) fn look(line: Line, events: u8, deadline: u64) -> Result<Ready, Broken>
+    ensures made { line_rules.Worked (line_rules.Looked line events deadline) result }
     always io {
         Own (λ now. (at : _) × line_rules.Looking line events deadline io.old now at) io.log
     }
@@ -230,7 +238,15 @@ pub(crate) fn look(line: Line, events: u8, deadline: u64) -> Result<Ready, Broke
 /// - Not proved: that it ends, since that needs a clock that moves.
 #[partial]
 #[never_panics]
+#[unconfined]
 pub fn send(line: Line, deadline: u64, message: &[u8]) -> Result<(), Broken>
+    ensures made {
+        line_rules.Worked
+          (λ before after result.
+            line_rules.Sent line deadline message.now before after
+              (line_rules.all_of message.now result))
+          result
+    }
     always io {
         Own (line_rules.Going line deadline (line_rules.sending message.now) io.old) io.log
     }
@@ -270,7 +286,9 @@ pub fn send(line: Line, deadline: u64, message: &[u8]) -> Result<(), Broken>
 ///   the bytes that came, and not with `count`.
 #[partial]
 #[never_panics]
+#[unconfined]
 pub fn receive(line: Line, deadline: u64, count: usize) -> Result<Vec<u8>, Broken>
+    ensures made { line_rules.Worked (line_rules.Got line deadline count) result }
     always io { Own (line_rules.Going line deadline (line_rules.getting count) io.old) io.log }
     ensures io { line_rules.Got line deadline count io.old io.new result }
 {

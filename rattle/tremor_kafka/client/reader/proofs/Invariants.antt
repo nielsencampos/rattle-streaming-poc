@@ -1,0 +1,12 @@
+-- The invariant of the only loop that touches what is saved.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.reader.crate.given use impl-Keeper-keep-given
+from std.Path use ◌≡◌
+
+-- Writing the lines does not change the offset.
+abbrev pub impl-Keeper-keep {𝓁} : impl-Keeper-keep-given {𝓁, _}
+impl-Keeper-keep = record {
+  loop-record = λ now. now.self.old.saved ≡ now.args.self.old.saved;
+}

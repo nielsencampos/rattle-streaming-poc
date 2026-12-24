@@ -3,8 +3,8 @@
 
 from Prim.Native.Nat use ℕ
 from Rattle.client.specs.Choice use
-    HandedView, after, batch_fault, batch_wanted, chosen, entry_fault, fault, handed, inside_fault,
-    next_of, offset_of, one_fault, or_else, record_fault, unless, wanted, wanted_of
+    HandedView, Rising, after, batch_fault, batch_wanted, chosen, entry_fault, fault, handed,
+    inside_fault, next_of, offset_of, one_fault, or_else, record_fault, unless, wanted, wanted_of
 from Rattle.client.types use choice-Wrong as Wrong
 from Rattle.codec.specs.Records use BatchView, RecordView
 from RattleGenerated.Prelude use None, Ok, Option, Some, false, inl, inr, true, ⊤, ◌<ℤ◌, ◌≤ℤ◌, ◌⊎◌
@@ -17,11 +17,6 @@ from std.Path use ap, refl, subst, sym, ◌≡◌
 abbrev pub Has : {A : Type 0} → A → List A → Type 0
 Has _ [] = ⊥
 Has x (y ∷ rest) = (x ≡ y) ⊎ Has x rest
-
--- Each offset is at least `low`, above the one before it, and below `high`.
-abbrev pub Rising : (low high : ℤ) → List HandedView → Type 0
-Rising _ _ [] = ⊤
-Rising low high (x ∷ rest) = (low ≤ℤ x.0) × (x.0 <ℤ high) × Rising (x.0 +ℤ pos 1) high rest
 
 -- ---- Two faults that are none
 

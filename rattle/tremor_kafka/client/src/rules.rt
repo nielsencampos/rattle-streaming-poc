@@ -31,6 +31,12 @@ pub enum Place {
 pub enum Refused {
     /// The port is 0, where Linux refuses every connection, so the client would try forever.
     Port,
+    /// The partition is negative.
+    Partition { partition: i32 },
+    /// The topic has `length` bytes, and at most 32,767 fit in a request.
+    Topic { length: usize },
+    /// The offset to start from is negative.
+    Offset { offset: i64 },
     /// The longest wait is below 1 ms, so an empty topic would be asked without a pause.
     MaxWait { max_wait_ms: i32 },
     /// The least bytes are below 1, so an empty topic would be asked without a pause.

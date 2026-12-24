@@ -1,0 +1,85 @@
+-- What the rules of the loop mean, proved of the rules themselves. `is_record` is the log of Kafka:
+-- which offsets have a record for the program. Nothing here says that Kafka is honest: `Full` is
+-- that assumption, written down for one response, and each law takes it for its own responses.
+
+from Prim.Native.Nat use ◌<◌, ◌≤◌
+from Rattle.client.specs.Choice use HandedView
+from Rattle.client.specs.Loop use Handing, Quiet, from_on, here, over
+from Rattle.client.types use run-Settings as Settings
+from RattleGenerated.Prelude use false, inl, inr, true, ⊤, ◌⊎◌
+from RattleIntegers.Integer use ltb_ℤ, ℤ, ◌<ℤ◌, ◌≤ℤ◌
+from std.Bool use Bool, cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- The list has a record at this offset.
+abbrev pub Has : ℤ → List HandedView → Type 0
+Has _ [] = ⊥
+Has offset (first ∷ rest) = (first.0 ≡ offset) ⊎ Has offset rest
+
+-- The assumption about Kafka, for one response: it has every record from the offset that was asked
+-- for up to the next offset. It can't be about every response that `Gave` allows: that has all the
+-- well-formed ones, also those that never came, and some of them leave a record out.
+abbrev pub Full : (is_record : ℤ → Bool) → (from next : ℤ) → List HandedView → Type 0
+Full is_record from next all =
+    (offset : ℤ) → from ≤ℤ offset → offset <ℤ next → is_record offset ≡ true → Has offset all
+
+-- The same for each response between two offsets.
+abbrev pub EachFull : (it : Settings) (is_record : ℤ → Bool) (low high : ℤ) → Quiet it low high
+    → Type 0
+EachFull _ _ _ _ here = ⊤
+EachFull it is_record low high (over middle from _ all before _ _ _) =
+    EachFull it is_record low middle before × Full is_record from high all
+
+-- One step of the next law, by whether the first record is before `start`.
+has_step : (start offset : ℤ) (first : HandedView) (rest : List HandedView) (b : Bool)
+    → ltb_ℤ first.0 start ≡ b → start ≤ℤ offset
+    → (Has offset rest → Has offset (from_on start rest)) → Has offset (first ∷ rest)
+    → Has offset (cond b [] [ first ] ++ from_on start rest)
+has_step start offset first rest true is at_least _ (inl same) = absurd grind
+has_step _ _ _ _ true _ _ more (inr later) = more later
+has_step _ _ _ _ false _ _ _ (inl same) = inl same
+has_step _ _ _ _ false _ _ more (inr later) = inr (more later)
+
+-- What is left from an offset on still has every record from there on.
+pub still_there : (start offset : ℤ) (all : List HandedView) → start ≤ℤ offset
+    → Has offset all → Has offset (from_on start all)
+still_there _ _ [] _ none = none
+still_there start offset (first ∷ rest) at_least found =
+    has_step start offset first rest _ refl at_least (still_there start offset rest at_least) found
+
+-- An empty list has no record.
+nothing_in : (offset : ℤ) (all : List HandedView) → all ≡ [] → Has offset all → ⊥
+nothing_in _ [] _ none = none
+nothing_in _ (_ ∷ _) is _ = absurd grind
+
+-- The offset is before `middle`, or not.
+split_at : (offset middle : ℤ) (b : Bool) → ltb_ℤ offset middle ≡ b
+    → (offset <ℤ middle) ⊎ (middle ≤ℤ offset)
+split_at _ _ true is = inl grind
+split_at _ _ false is = inr grind
+
+-- If each response between what is saved and the next request had all its records, there is none
+-- there: no record is passed over without the function having saved it.
+pub nothing_between : (it : Settings) (is_record : ℤ → Bool) (low high : ℤ)
+    (quiet : Quiet it low high) → EachFull it is_record low high quiet
+    → (offset : ℤ) → low ≤ℤ offset → offset <ℤ high → is_record offset ≡ true → ⊥
+nothing_between _ _ _ _ here _ _ from until _ = absurd omega
+nothing_between it is_record low high (over middle from _ all before gave behind empty) full offset
+    at_least until is =
+    elim (split_at offset middle _ refl) [
+        inl sooner ↦
+          nothing_between it is_record low middle before full.0 offset at_least sooner is
+      | inr later ↦
+          nothing_in offset (from_on middle all) empty
+            (still_there middle offset all later (full.1 offset omega until is))
+      ]
+
+-- And what is handed over has every record of its range, if its response had them.
+pub all_handed : (it : Settings) (is_record : ℤ → Bool) (start next : ℤ) (handed : List HandedView)
+    (handing : Handing it start next handed) → Full is_record handing.0.0 next handing.0.1
+    → (offset : ℤ) → start ≤ℤ offset → offset <ℤ next → is_record offset ≡ true
+    → Has offset handed
+all_handed it is_record start next handed ((from, all, gave, behind, same), _, _) full offset
+    at_least until is =
+    rw same (still_there start offset all at_least (full offset omega until is))

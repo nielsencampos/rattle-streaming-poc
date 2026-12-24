@@ -1,0 +1,186 @@
+//! When to try again: the waits, the 60 seconds, and the pause between two tries (ADR 26).
+
+use crate::connection::{Fault, wait_for_it};
+use crate::line::{Broken, Line, deadline_in, read_clock};
+use crate::rules::{After, after_code, longer, quota_wait};
+use crate::run::{Cause, Pace, Step};
+
+ghost { use Rattle.client.specs.Loop as loops };
+ghost { from Rattle.std.specs.System.Io use Own };
+
+/// The longest wait between two tries, in milliseconds. That of a quota may be longer.
+const LONGEST_MS: u64 = 5_000;
+/// How long Kafka may say that the topic or the partition does not exist.
+const MISSING_MS: u64 = 60_000;
+
+/// The waits at the start, and after a good answer to Fetch. Nothing else may start them over.
+pub(crate) const FRESH: Pace = Pace {
+    wait_ms: 100,
+    number: 0,
+    missing_since: None,
+};
+
+/// What a fault leads to.
+#[derive(Clone, Copy)]
+enum Course {
+    /// Try again, forever.
+    Again,
+    /// The same, with at least the wait of a quota.
+    AgainAfter { throttle_ms: i32 },
+    /// Try again for up to 60 seconds in a row.
+    ForAMinute,
+    /// Stop.
+    Stop,
+    /// Leave: it was a signal.
+    Leave,
+}
+
+/// What a broken connection leads to.
+fn course_of_broken(why: Broken) -> Course
+    ensures { loops.course_seen result ≡ loops.course_of_broken why }
+{
+    match why {
+        Broken::Signal => Course::Leave,
+        Broken::TimedOut | Broken::Closed | Broken::Lost { errno: _ } => Course::Again,
+        Broken::Defect { errno: _ } | Broken::Descriptor => Course::Stop,
+    }
+}
+
+/// What each fault leads to.
+fn course(fault: Fault) -> Course
+    ensures { loops.course_seen result ≡ loops.course fault }
+{
+    match fault {
+        Fault::Connect { why } | Fault::Request { api: _, why } => course_of_broken(why),
+        Fault::Itself => Course::Again,
+        Fault::Code { api: _, code } => match after_code(code) {
+            After::TryAgain => Course::Again,
+            After::TryForAMinute => Course::ForAMinute,
+            After::GoOn | After::Stop => Course::Stop,
+        },
+        Fault::NoPartition { partitions: _ } => Course::ForAMinute,
+        Fault::Quota { throttle_ms } => Course::AgainAfter { throttle_ms },
+        _ => Course::Stop,
+    }
+}
+
+/// The waits after one more try.
+fn slower(missing_since: Option<u64>, pace: Pace) -> Pace
+    ensures { result ≡ loops.slower missing_since pace }
+{
+    Pace {
+        wait_ms: longer(LONGEST_MS, pace.wait_ms),
+        number: pace.number.saturating_add(1),
+        missing_since,
+    }
+}
+
+/// What comes after a fault, at the moment `now`.
+fn after_fault(now: u64, pace: Pace, fault: Fault) -> Step
+    ensures { result ≡ loops.after_fault now pace fault }
+{
+    match course(fault) {
+        Course::Again => Step::Retry {
+            wait_ms: pace.wait_ms,
+            pace: slower(None, pace),
+        },
+        Course::AgainAfter { throttle_ms } => Step::Retry {
+            wait_ms: quota_wait(pace.wait_ms, throttle_ms),
+            pace: slower(None, pace),
+        },
+        Course::ForAMinute => {
+            let first = match pace.missing_since {
+                Some(first) => first,
+                None => now,
+            };
+            let for_ms = now.saturating_sub(first);
+            if for_ms >= MISSING_MS {
+                return Step::Over {
+                    cause: Cause::Missing { fault, for_ms },
+                };
+            }
+            Step::Retry {
+                wait_ms: pace.wait_ms,
+                pace: slower(Some(first), pace),
+            }
+        }
+        Course::Stop => Step::Over {
+            cause: Cause::Fault { fault },
+        },
+        Course::Leave => Step::Over {
+            cause: Cause::Signal {
+                during: Some(fault),
+            },
+        },
+    }
+}
+
+/// What comes after a fault, now. Only the 60 seconds need the clock, so no other reason is lost if
+/// the clock fails.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub(crate) fn next_step(pace: Pace, fault: Fault) -> Step
+    ensures { loops.Steps pace fault result }
+{
+    let mut now = 0;
+    if let Course::ForAMinute = course(fault) {
+        now = match read_clock() {
+            Ok(now) => now,
+            Err(why) => {
+                return Step::Over {
+                    cause: Cause::Wait { why },
+                };
+            }
+        };
+    }
+    after_fault(now, pace, fault)
+}
+
+/// The wait after the function asks to try again.
+pub(crate) fn function_wait(progress: bool, last: u64) -> u64
+    ensures { result ≡ loops.function_wait progress last }
+{
+    if progress {
+        1_000
+    } else {
+        longer(30_000, last)
+    }
+}
+
+/// Why a wait ended, when the time did not just pass.
+fn cut_short(why: Broken) -> Option<Cause>
+    ensures { result ≡ loops.cut_short why }
+{
+    match why {
+        Broken::TimedOut => None,
+        Broken::Signal => Some(Cause::Signal { during: None }),
+        _ => Some(Cause::Wait { why }),
+    }
+}
+
+/// Waits between two tries. A signal ends it at once, and an interrupted `poll` waits for the time
+/// that is left. Gives nothing if the time passed, and why the client has to stop if not.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub(crate) fn pause(signals: u32, wait_ms: u64) -> Option<Cause>
+    requires { wait_ms < 2 ^ 32 }
+    always io { Own (loops.Pausing signals wait_ms io.old) io.log }
+    ensures io { loops.Paused signals wait_ms io.old io.new result }
+{
+    let deadline = match deadline_in(wait_ms as u32) {
+        Ok(deadline) => deadline,
+        Err(why) => return cut_short(why),
+    };
+    let nobody = Line {
+        socket: u32::MAX,
+        signals,
+    };
+    match wait_for_it(nobody, deadline) {
+        Ok(()) => Some(Cause::Wait {
+            why: Broken::Descriptor,
+        }),
+        Err(why) => cut_short(why),
+    }
+}

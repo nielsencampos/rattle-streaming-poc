@@ -1,0 +1,88 @@
+//! One request to Fetch, and what its response means.
+
+use crate::answer::{Answer, read_answer};
+use crate::choice::{Chosen, choose};
+use crate::connection::{Connection, Fault, ask};
+use crate::opening::{CLIENT, keep};
+use crate::questions::FETCH;
+use crate::run::Settings;
+use codec::{decode_fetch_response, fetch_request};
+
+ghost { use Rattle.client.specs.Line as line_rules };
+ghost { use Rattle.client.specs.Connection as rules };
+ghost { use Rattle.client.specs.Loop as loops };
+ghost { from Rattle.std.specs.System.Io use Own };
+
+/// How much longer than `max_wait_ms` a Fetch may take, in milliseconds.
+const MORE_MS: u32 = 10_000;
+
+/// What a good answer to Fetch has.
+#[derive(Drop)]
+pub(crate) enum Found {
+    /// The records from the offset asked for on, also none, and the next offset.
+    Gave { chosen: Chosen },
+    /// Error 1: the offset is out of the log.
+    OutOfRange,
+}
+
+/// Reads the response to the request `id`, which asked for `from`.
+fn read_fetch(settings: &Settings, id: i32, from: i64, response: &[u8]) -> Result<Found, Fault>
+    ensures { loops.found_seen result ≡ loops.read_fetch settings.now id from response.now }
+{
+    let fetch = match decode_fetch_response(response) {
+        Ok(fetch) => fetch,
+        Err(error) => return Err(Fault::Decoder { api: FETCH, error }),
+    };
+    match read_answer(id, &settings.topic, settings.partition, fetch) {
+        Err(why) => Err(Fault::NotAsked { api: FETCH, why }),
+        Ok(Answer::Quota { throttle_ms }) => Err(Fault::Quota { throttle_ms }),
+        Ok(Answer::Failed { code: 1 }) => Ok(Found::OutOfRange),
+        Ok(Answer::Failed { code }) => Err(Fault::Code { api: FETCH, code }),
+        Ok(Answer::Records { set }) => match choose(from, set) {
+            Ok(chosen) => Ok(Found::Gave { chosen }),
+            Err(wrong) => Err(Fault::Records { wrong }),
+        },
+    }
+}
+
+/// Asks for the records from an offset on. After any fault the connection is closed, once.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub(crate) fn fetch_at(
+    connection: Connection,
+    settings: &Settings,
+    from: i64,
+) -> Result<(Found, Connection), Fault>
+    requires { length settings.now.topic < 2 ^ 15 }
+    ensures made {
+        line_rules.Worked
+          (λ before after result.
+            loops.FetchAsked settings.now from connection before after (loops.fetch_seen result))
+          result
+    }
+    always io { Own (loops.FetchAsking settings.now from connection io.old) io.log }
+    ensures io {
+        loops.FetchAsked settings.now from connection io.old io.new (loops.fetch_seen result)
+    }
+{
+    let id = connection.next_id();
+    let request = fetch_request(
+        id,
+        &CLIENT,
+        &settings.topic,
+        settings.partition,
+        from,
+        settings.max_wait_ms,
+        settings.min_bytes,
+        settings.max_bytes,
+        settings.partition_max_bytes,
+    );
+    let usual = if settings.max_wait_ms > 0 {
+        settings.max_wait_ms as u32
+    } else {
+        0
+    };
+    let (response, connection) = ask(connection, FETCH, &request, usual + MORE_MS, settings.limit)?;
+    keep(connection, read_fetch(settings, id, from, &response))
+}

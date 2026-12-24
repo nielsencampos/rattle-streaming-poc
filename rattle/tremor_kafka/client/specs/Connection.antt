@@ -268,25 +268,39 @@ Talking it api asked limit_ms limit before now =
 -- ---- A request whose response is also read
 
 -- `read` says what the response means. If it refuses it, the connection closes too, once.
-abbrev pub Queried : {A : Type 0} → Connection → (api : ℤ) (asked : List ℕ) (limit : ℕ)
+-- `wait_ms` is how long it may take.
+abbrev pub QueriedIn : {A : Type 0} → (wait_ms : ℕ) → Connection → (api : ℤ) (asked : List ℕ)
+    → (limit : ℕ)
     → (read : List ℕ → Result A Fault) → (before after : List Exchange)
     → Result (A × Connection) Fault → Type 0
-Queried it api asked limit read before after (Ok (value, next_one)) =
+QueriedIn wait_ms it api asked limit read before after (Ok (value, next_one)) =
     (response : List ℕ)
-    × Talked it api asked 10000 limit before after (Ok (response, next_one))
+    × Talked it api asked wait_ms limit before after (Ok (response, next_one))
     × (read response ≡ Ok value)
-Queried it api asked limit read before after (Err why) =
-    Talked it api asked 10000 limit before after (Err why)
+QueriedIn wait_ms it api asked limit read before after (Err why) =
+    Talked it api asked wait_ms limit before after (Err why)
     ⊎ ((middle : List Exchange) × (response : List ℕ) × (next_one : Connection)
-       × Talked it api asked 10000 limit before middle (Ok (response, next_one))
+       × Talked it api asked wait_ms limit before middle (Ok (response, next_one))
        × (read response ≡ Err why) × Appends (closes it.line.socket) middle after)
 
 -- The same at any moment.
+abbrev pub QueryingIn : {A : Type 0} → (wait_ms : ℕ) → Connection → (api : ℤ) (asked : List ℕ)
+    → (limit : ℕ)
+    → (read : List ℕ → Result A Fault) → (before now : List Exchange) → Type 0
+QueryingIn wait_ms it api asked limit read before now =
+    Talking it api asked wait_ms limit before now
+    ⊎ ((why : Fault) × QueriedIn wait_ms it api asked limit read before now (Err why))
+
+-- The two for the first questions, each with 10 seconds.
+abbrev pub Queried : {A : Type 0} → Connection → (api : ℤ) (asked : List ℕ) (limit : ℕ)
+    → (read : List ℕ → Result A Fault) → (before after : List Exchange)
+    → Result (A × Connection) Fault → Type 0
+Queried = QueriedIn 10000
+
+-- And at any moment.
 abbrev pub Querying : {A : Type 0} → Connection → (api : ℤ) (asked : List ℕ) (limit : ℕ)
     → (read : List ℕ → Result A Fault) → (before now : List Exchange) → Type 0
-Querying it api asked limit read before now =
-    Talking it api asked 10000 limit before now
-    ⊎ ((why : Fault) × Queried it api asked limit read before now (Err why))
+Querying = QueryingIn 10000
 
 -- After a response is read, the connection goes on if it was good, and closes if not.
 abbrev pub Kept : {A : Type 0} → Connection → (read : Result A Fault)

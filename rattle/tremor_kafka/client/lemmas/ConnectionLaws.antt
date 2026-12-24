@@ -2,7 +2,7 @@
 -- socket closes once if there is no connection at the end, and never if there is one.
 
 from Prim.Native.Nat use Ordering, suc, ℕ, ◌+◌
-from Prim.Native.String use String, compare
+from Prim.Native.String use compare
 from Rattle.client.specs.Connection use
     Connected, Queried, Reaches, Settles, Shuts, Status, Waits, asks_how, asks_who, begins,
     closes, failed, opens, settles, times, tries, waits_for_it, worked
@@ -137,6 +137,8 @@ shuts_once (Fault.NoPartition _) shut = closed shut
 shuts_once (Fault.Brokers _) shut = closed shut
 shuts_once (Fault.Leader _ _) shut = closed shut
 shuts_once (Fault.Offset _) shut = closed shut
+shuts_once (Fault.Quota _) shut = closed shut
+shuts_once (Fault.Records _) shut = closed shut
 
 -- Linux never gave a socket, so there was nothing to close.
 abbrev pub NoSocket : Fault → (before after : List Exchange) → Type 0

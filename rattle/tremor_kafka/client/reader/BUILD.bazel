@@ -1,0 +1,11 @@
+"""A program for tests only: reads one partition by the proved client, into a file."""
+
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "reader",
+    deps = [
+        "//tremor_kafka/client",
+        "@rattle//library/std",
+    ],
+)

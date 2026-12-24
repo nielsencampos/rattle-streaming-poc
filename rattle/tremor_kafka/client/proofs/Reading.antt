@@ -7,7 +7,7 @@ mod Reading {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.client.crate.needs {𝓁} as needs
 from Prim.Native.Nat use ℕ, ◌<◌
 from Rattle.client.crate.proofs.Only use nobody, only
-from Rattle.client.specs.Questions use code_and_leader, led_by, partition_of
+from Rattle.client.specs.Questions use code_and_leader, led_by
 from Rattle.client.types use connection-Fault as Fault
 from Rattle.codec.specs.Metadata use broker_seen, partition_seen
 from RattleGenerated.Prelude use Err, None, Option, Some

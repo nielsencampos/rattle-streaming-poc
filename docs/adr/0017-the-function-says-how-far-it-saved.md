@@ -27,7 +27,7 @@ The user implements a trait. Its method receives the records of one response, th
 The proof has three parts:
 
 - **What the client proves at each call:** every record is in the range from the start to the next offset. Nothing that is saved comes after the start.
-- **What its loop proves at each turn:** there is no record for the application between what is saved and the start. Without this, a prototype that skipped the records left by a `TryAgain` passed the proof ([journal](../journal/phase-3.md)).
+- **What its loop proves at each turn:** there is no record for the application between what is saved and the start. Without this, a prototype that skipped the records left by a `TryAgain` passed the proof ([journal](../journal/phase-3.md)). What it does not prove, that the responses are the ones that Kafka sent, is in [decision 26](0026-the-loop-tries-again-tells-and-ends.md).
 - **What the function has to prove:** `saved_to` is not before the start nor after the next offset, and its position is exactly `saved_to`.
 
 A `saved_to` out of those limits is refused by the proof, so nothing checks it while running.

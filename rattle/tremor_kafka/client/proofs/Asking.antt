@@ -4,18 +4,28 @@ from RattleGenerated.Prelude use ThisTarget
 mod Asking {𝓁} ⦃this_target : ThisTarget⦄ where
 
 use Rattle.client.crate.needs {𝓁} as needs
-from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌^◌
-from Rattle.client.specs.Line use Going, TimeRead, clock, deadline_after, getting, sending
+from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
+from Rattle.client.crate.proofs.Look {𝓁} use ok_same
+from Rattle.client.specs.Connection use Talked, heard, moved_on
+from Rattle.client.specs.Line use
+    Did, Going, Got, Sent, TimeRead, clock, deadline_after, getting, sending
 from Rattle.client.specs.Message use
-    gets_rest, gets_size, no_clock, no_rest, no_size, not_sent, sends, size_in, whole, wrong_size
-from Rattle.client.types use line-Broken as Broken
+    Asked, checked, gets_rest, gets_size, no_clock, no_rest, no_size, not_sent, sends, size_in,
+    whole, wrong_size
+from Rattle.client.types use
+    connection-Connection as Connection, line-Broken as Broken, line-Line as Line,
+    message-Unheard as Unheard
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends
-from RattleGenerated.Prelude use Ok, Result
+from RattleGenerated.Prelude use Err, Ok, Result
 from std.Logic use inl, inr
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from Rattle.core.specs.Numbers.Bits use of_big_endian
+from Rattle.core.specs.Numbers.Int use signed
+from native.List use length
 from RattleStatements.Proofs.OwnCalls use own_steps
-from std.List use List
-from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+from std.List use List, []
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 -- The deadline was made by one call to the clock.
 made : {before after : List Exchange} {result : Result ℕ Broken} {limit deadline : ℕ}
@@ -24,25 +34,58 @@ made : {before after : List Exchange} {result : Result ℕ Broken} {limit deadli
     → (it : Appends clock before after) × (deadline ≡ deadline_after limit it.call)
 made read is = let (it, _, _, same) = rw is at read in (it, same)
 
+-- The four parts, one after the other, for a caller that keeps no log.
+did_all : (line : Line) (asked : List ℕ) (wait limit : ℕ) {deadline : ℕ} (header : List ℕ)
+    (size : ℕ) (response : List ℕ)
+    → Did (λ before after. TimeRead (λ time. min (2 ^ 64 - 1) (time + wait)) before after
+        (Ok deadline))
+    → Did (λ before after. Sent line deadline asked before after (Ok asked))
+    → Did (λ before after. Got line deadline 4 before after (Ok header))
+    → size_in limit header ≡ Ok size
+    → Did (λ before after. Got line deadline size before after (Ok response))
+    → Did (λ before after. Asked line asked wait limit before after (Ok response))
+did_all line asked wait limit {deadline} header size response read sent sized fine rest before =
+    let (one, clocked) = read before in
+    let (two, out) = sent one in
+    let (three, came) = sized two in
+    let (after, ends) = rest three in
+    let (it, same) = made clocked refl in
+    (after, whole one two three it header size response
+      (subst (λ d. Sent line d asked one two (Ok asked)) same out)
+      (subst (λ d. Got line d 4 two three (Ok header)) same came) fine
+      (subst (λ d. Got line d size three after (Ok response)) same ends))
+
+-- A size that was not refused is at least 4.
+size_fits : (limit : ℕ) (came : ℤ) (size : ℕ) → checked limit came ≡ Ok size → 4 ≤ size
+size_fits limit (pos n) size is = grind
+size_fits _ (negsuc _) _ is = absurd (cc is)
+
+-- So a response has the 4 bytes of its number.
+pub has_number : (line : Line) (asked : List ℕ) (wait limit : ℕ) (response : List ℕ)
+    {before after : List Exchange}
+    → Asked line asked wait limit before after (Ok response) → 4 ≤ length response
+has_number _ _ _ limit response (whole _ _ _ _ header size _ _ _ fine rest) =
+    subst (λ n. 4 ≤ n) (sym rest.2) (size_fits limit (signed 32 (of_big_endian header)) size fine)
+
 -- While the request goes out.
-pub message-ask-send-always : needs.message-ask-send-always-goal
-message-ask-send-always known =
+pub message-ask-io-send-always : needs.message-ask-io-send-always-goal
+message-ask-io-send-always known =
     let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
     own_steps λ now going. sends _ it
       (subst (λ d. Going known.args.line d (sending known.args.request.now)
         known.deadline_in.io now) same going)
 
 -- While the size comes.
-pub message-ask-receive-always : needs.message-ask-receive-always-goal
-message-ask-receive-always known =
+pub message-ask-io-receive-always : needs.message-ask-io-receive-always-goal
+message-ask-io-receive-always known =
     let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
     own_steps λ now going. gets_size _ _ it
       (rw (same, known.in-Ok-send.is) at known.send.ensures.io)
       (subst (λ d. Going known.args.line d (getting 4) known.send.io now) same going)
 
 -- While the rest comes.
-pub message-ask-receive-2-always : needs.message-ask-receive-2-always-goal
-message-ask-receive-2-always known =
+pub message-ask-io-receive-2-always : needs.message-ask-io-receive-2-always-goal
+message-ask-io-receive-2-always known =
     let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
     own_steps λ now going. gets_rest _ _ _ it known.in-Ok-receive.field-0 _
       (rw (same, known.in-Ok-send.is) at known.send.ensures.io)
@@ -53,39 +96,42 @@ message-ask-receive-2-always known =
         known.receive.io now) same going)
 
 -- Linux refused the clock.
-pub message-ask-returns-in-Err : needs.message-ask-returns-in-Err-goal
-message-ask-returns-in-Err known =
+pub message-ask-io-returns-in-Err : needs.message-ask-io-returns-in-Err-goal
+message-ask-io-returns-in-Err known =
     let (it, n, is, why) = rw known.in-Err.is at known.deadline_in.ensures.io in
-    record { plain = tt; io = rw why (no_clock n it is) }
+    record {
+      plain = record { made = λ _ never. absurd (cc never); };
+      io = rw why (no_clock n it is);
+    }
 
 -- The request did not go out.
-pub message-ask-returns-in-Err-2 : needs.message-ask-returns-in-Err-2-goal
-message-ask-returns-in-Err-2 known =
+pub message-ask-io-returns-in-Err-2 : needs.message-ask-io-returns-in-Err-2-goal
+message-ask-io-returns-in-Err-2 known =
     let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
     let broken = known.in-Err-send.field-0 in
     record {
-      plain = tt;
+      plain = record { made = λ _ never. absurd (cc never); };
       io = not_sent _ it broken
         (rw (same, known.in-Err-send.is) at known.send.ensures.io);
     }
 
 -- The size did not come.
-pub message-ask-returns-in-Err-3 : needs.message-ask-returns-in-Err-3-goal
-message-ask-returns-in-Err-3 known =
+pub message-ask-io-returns-in-Err-3 : needs.message-ask-io-returns-in-Err-3-goal
+message-ask-io-returns-in-Err-3 known =
     let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
     record {
-      plain = tt;
+      plain = record { made = λ _ never. absurd (cc never); };
       io = no_size _ _ it known.in-Err-receive.field-0
         (rw (same, known.in-Ok-send.is) at known.send.ensures.io)
         (rw (same, known.in-Err-receive.is) at known.receive.ensures.io);
     }
 
 -- The size is refused.
-pub message-ask-returns-in_err-size : needs.message-ask-returns-in_err-size-goal
-message-ask-returns-in_err-size known =
+pub message-ask-io-returns-in_err-size : needs.message-ask-io-returns-in_err-size-goal
+message-ask-io-returns-in_err-size known =
     let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
     record {
-      plain = tt;
+      plain = record { made = λ _ never. absurd (cc never); };
       io = wrong_size _ _ it known.in-Ok-receive.field-0 _
         (rw (same, known.in-Ok-send.is) at known.send.ensures.io)
         (rw (same, known.in-Ok-receive.is) at known.receive.ensures.io)
@@ -94,8 +140,8 @@ message-ask-returns-in_err-size known =
     }
 
 -- The rest came, or did not.
-pub message-ask-returns : needs.message-ask-returns-goal
-message-ask-returns known =
+pub message-ask-io-returns : needs.message-ask-io-returns-goal
+message-ask-io-returns known =
     let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
     let sent = rw (same, known.in-Ok-send.is) at known.send.ensures.io in
     let header = rw (same, known.in-Ok-receive.is) at known.receive.ensures.io in
@@ -104,14 +150,115 @@ message-ask-returns known =
     elim known.match-receive-2.branch [
       inl way ↦
         record {
-          plain = tt;
+          plain = record { made = λ response is.
+            did_all known.args.line known.args.request.now known.args.limit_ms known.args.limit
+          known.in-Ok-receive.field-0 known.in_ok-size.field-0 _
+          (known.deadline_in.ensures.plain.made _ known.in-Ok.is)
+          (known.send.ensures.plain.made _ known.in-Ok-send.is)
+          (known.receive.ensures.plain.made _ known.in-Ok-receive.is) size_is
+          (known.receive-2.ensures.plain.made _
+            (way.in-Ok-receive-2.is ∙ ap Ok (cc (way.value-is, is)))); };
           io = rw way.value-is (whole _ _ _ it _ _ _ sent header size_is
             (rw (same, way.in-Ok-receive-2.is) at known.receive-2.ensures.io));
         }
     | inr way ↦
         record {
-          plain = tt;
+          plain = record { made = λ _ never. absurd (cc (way.value-is, never)); };
           io = rw way.value-is (no_rest _ _ _ it _ _ _ sent header size_is
             (rw (same, way.in-Err-receive-2.is) at known.receive-2.ensures.io));
         }
     ]
+
+-- The rest came, for a caller that keeps no log.
+pub message-ask-returns-clause-made : needs.message-ask-returns-clause-made-goal
+message-ask-returns-clause-made known response is =
+    let size_is = ap (size_in known.args.limit) (sym known.deref.ensures.value)
+          ∙ sym known.size_in-size.ensures.value ∙ known.in_ok-size.is in
+    elim known.match-receive-2.branch [
+      inl way ↦
+        did_all known.args.line known.args.request.now known.args.limit_ms known.args.limit
+          known.in-Ok-receive.field-0 known.in_ok-size.field-0 _
+          (known.deadline_in.ensures.made _ known.in-Ok.is)
+          (known.send.ensures.made _ known.in-Ok-send.is)
+          (known.receive.ensures.made _ known.in-Ok-receive.is) size_is
+          (known.receive-2.ensures.made _ (way.in-Ok-receive-2.is ∙ ap Ok (cc (way.value-is, is))))
+    | inr way ↦ absurd (cc (way.value-is, is))
+    ]
+
+-- What came as the size has 4 bytes.
+pub message-ask-size_in-size-requires : needs.message-ask-size_in-size-requires-goal
+message-ask-size_in-size-requires known =
+    ap length known.deref.ensures.value
+      ∙ (known.receive.ensures.made _ known.in-Ok-receive.is []).1.2
+
+-- A response that came has the 4 bytes of its number.
+pub connection-ask-heard-requires : needs.connection-ask-heard-requires-goal
+connection-ask-heard-requires known response is =
+    has_number _ _ _ _ response (known.ask.ensures.made response is []).1
+
+-- What a good answer says of the request, for a caller that keeps no log.
+did_talk : (it : Connection) (api : ℤ) (asked : List ℕ) (limit_ms limit : ℕ)
+    (got : Result (List ℕ) Unheard) (response : List ℕ) (next_one : Connection)
+    → ((came : List ℕ) → got ≡ Ok came
+      → Did (λ before after. Asked it.line asked limit_ms limit before after (Ok came)))
+    → heard api it.next_id got ≡ Ok response → next_one ≡ moved_on it
+    → Did (λ before after.
+        Talked it api asked limit_ms limit before after (Ok (response, next_one)))
+did_talk it api asked limit_ms limit (Ok came) response next_one made_it fine same before =
+    let (after, once) = made_it came refl before in (after, (Ok came, once, fine, same))
+did_talk _ _ _ _ _ (Err (Unheard.Broken _)) _ _ _ never _ _ = absurd (cc never)
+did_talk _ _ _ _ _ (Err (Unheard.Size _ _)) _ _ _ never _ _ = absurd (cc never)
+
+-- After it, for a caller that keeps no log.
+pub connection-ask-returns-clause-made : needs.connection-ask-returns-clause-made-goal
+connection-ask-returns-clause-made known found is =
+    let args = known.args in
+    let fine : (found : List ℕ × Connection) → known.match-heard.value ≡ Ok found
+          → (heard args.api args.connection.next_id known.ask.result ≡ Ok found.0)
+            × (found.1 ≡ moved_on args.connection) =
+        λ found is. elim known.match-heard.branch [
+            inl way ↦
+              let same = ok_same (sym way.value-is ∙ is) in
+              (sym known.heard.ensures.value ∙ way.in-Ok.is ∙ ap (λ it. Ok it.0) same,
+                ap (λ it. it.1) (sym same)
+                  ∙ ap (λ id. record { line = args.connection.line; next_id = id })
+                      way.after-next_id.ensures.value)
+          | inr way ↦ absurd (cc (way.value-is, is))
+          ] in
+    did_talk args.connection args.api args.request.now args.limit_ms args.limit
+      known.ask.result found.0 found.1 known.ask.ensures.made (fine found is).0 (fine found is).1
+
+-- After it.
+pub connection-ask-io-returns : needs.connection-ask-io-returns-goal
+connection-ask-io-returns known =
+    let args = known.args in
+    let fine : (found : List ℕ × Connection) → known.match-heard.value ≡ Ok found
+          → (heard args.api args.connection.next_id known.ask.result ≡ Ok found.0)
+            × (found.1 ≡ moved_on args.connection) =
+        λ found is. elim known.match-heard.branch [
+            inl way ↦
+              let same = ok_same (sym way.value-is ∙ is) in
+              (sym known.heard.ensures.value ∙ way.in-Ok.is ∙ ap (λ it. Ok it.0) same,
+                ap (λ it. it.1) (sym same)
+                  ∙ ap (λ id. record { line = args.connection.line; next_id = id })
+                      way.after-next_id.ensures.value)
+          | inr way ↦ absurd (cc (way.value-is, is))
+          ] in
+    record {
+      plain = record {
+        made = λ found is.
+          did_talk args.connection args.api args.request.now args.limit_ms args.limit
+            known.ask.result found.0 found.1 known.ask.ensures.plain.made (fine found is).0
+            (fine found is).1;
+      };
+      io = elim known.match-heard.branch [
+          inl way ↦
+            rw (way.value-is, way.io-is)
+              (known.ask.result, known.ask.ensures.io, (fine _ way.value-is).0,
+                (fine _ way.value-is).1)
+        | inr way ↦
+            rw way.value-is
+              (_, known.ask.result, known.ask.ensures.io,
+                sym known.heard.ensures.value ∙ way.in-Err.is, rw way.io-is way.shut.ensures.io)
+        ];
+    }

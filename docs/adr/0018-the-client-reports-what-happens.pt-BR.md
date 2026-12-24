@@ -18,7 +18,7 @@ As bibliotecas não escrevem log: é a decisão 12 do [plano](../plan-1.0.pt-BR.
 
 O trait da [decisão 17](0017-the-function-says-how-far-it-saved.pt-BR.md) tem um segundo método, que recebe cada evento como um valor com tipo: conectou, perdeu a conexão e por quê, um código de erro do broker e em qual pedido, uma cota e o seu `throttle_time_ms`, a função pediu para tentar de novo, e está parando. Cada nova tentativa tem o seu evento, com o número dela e quanto o cliente vai esperar antes, então nenhuma espera fica calada.
 
-O método não devolve nada, e o contrato dele diz que ele não muda o que está salvo. O fim do cliente não é um evento: é o que a chamada devolve, com o motivo e o offset.
+O método não devolve nada, e o contrato dele diz que ele não muda o que está salvo. O fim do cliente é o que a chamada devolve, com o motivo e o offset. Ele também é um evento, desde a [decisão 26](0026-the-loop-tries-again-tells-and-ends.pt-BR.md), que corrige esta.
 
 ## Consequências
 

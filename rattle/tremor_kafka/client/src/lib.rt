@@ -1,8 +1,8 @@
-//! The Kafka client: reads one partition and hands its records over. So far it opens a connection,
-//! asks the first questions and closes it, and has the rules for what comes after.
+//! The Kafka client: reads one partition of a broker on this computer, and hands its records over.
 //!
-//! `Line` and `ask` are the layer below a `Connection`. They are public for the test of that layer,
-//! `probe`. A program uses `open`, which has no way of leaving a socket behind.
+//! A program implements `Handler` and calls `run`, which connects, reads, waits and tries again
+//! until something stops it. `open` and the functions after it are the layer below, and `Line` and
+//! `ask` the one below that. They are public for their tests, `opener` and `probe`.
 
 #![targets("x86_64-linux")]
 #![total]
@@ -10,11 +10,15 @@
 mod answer;
 mod choice;
 mod connection;
+mod fetching;
 mod line;
 mod message;
 mod opening;
+mod pace;
 mod questions;
+mod reading;
 mod rules;
+mod run;
 #[cfg(test)]
 mod tests;
 
@@ -25,4 +29,6 @@ pub use line::{Broken, Line};
 pub use message::{Unheard, ask};
 pub use opening::{EARLIEST, LATEST, locate, offset_at, open};
 pub use questions::Announced;
+pub use reading::run;
 pub use rules::{After, Place, Refused, after_code, longer, place, quota_wait, refused};
+pub use run::{Cause, End, Ended, Event, Handler, Pace, Settings, Start, Verdict};

@@ -11,4 +11,5 @@ pub mod Lemmas
 pub mod Line
 pub mod Message
 pub mod Questions
+pub mod Loop
 pub mod Rules

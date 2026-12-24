@@ -1,0 +1,353 @@
+-- The loop: what is asked of Kafka, which records are handed over, when to try again and when to
+-- stop, from decisions 17 to 26. The first part is about offsets, the second about time.
+
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+from Rattle.client.specs.Answer use Seen, answer, failed, quota, records
+from Rattle.client.specs.Choice use HandedView, Rising, chosen, handed_seen
+from Rattle.client.specs.Connection use QueriedIn, QueryingIn, Waits
+from Rattle.client.specs.Line use
+    Did, Moment, TimeRead, clock, deadline_after, ends, move, next, reason
+from Rattle.client.specs.Questions use OffsetAsked, client, earliest
+from Rattle.client.specs.Rules use after_code, count, longer, quota_wait, refused
+from Rattle.client.types use
+    connection-Connection as Connection, connection-Fault as Fault, fetching-Found as Code,
+    line-Broken as Broken, line-Line as Line, pace-Course as CodeCourse, rules-After as After,
+    rules-Refused as Refused, run-Cause as Cause, run-Event as Event, run-Pace as Pace,
+    run-Settings as Settings, run-Start as Start, run-Step as Step, run-Verdict as Verdict
+from Rattle.codec.specs.ApiVersions use framed
+use Rattle.codec.specs.Fetch as fetch
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, min, ⊤, ◌⊎◌
+from RattleIntegers.Integer use eqb_ℤ, ltb_ℤ, negsuc, pos, ℤ, ◌≤ℤ◌
+from native.Bool use leb
+from native.List use length
+from std.Bool use Bool, cond
+from std.List use List, map, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- ---- The settings
+
+-- What is refused before any connection. Kafka answers error 3 to a negative partition, and 1 to a
+-- negative offset, so the client would only find out later, or after a minute. A topic from 32,768
+-- bytes on does not fit in a request.
+abbrev pub settings_refused : Settings → Option Refused
+settings_refused it =
+    cond (ltb_ℤ it.partition (pos 0)) (Some (Refused.Partition it.partition))
+      (cond (leb (2 ^ 15) (length it.topic)) (Some (Refused.Topic (length it.topic)))
+        (elim it.start [
+            Start.Earliest ↦
+              refused it.port it.max_wait_ms it.min_bytes it.partition_max_bytes it.max_bytes
+                it.limit
+          | Start.At offset ↦
+              cond (ltb_ℤ offset (pos 0)) (Some (Refused.Offset offset))
+                (refused it.port it.max_wait_ms it.min_bytes it.partition_max_bytes it.max_bytes
+                  it.limit)
+          ]))
+
+-- What is saved before the client starts.
+abbrev pub saved_before : Start → Option ℤ
+saved_before Start.Earliest = None
+saved_before (Start.At offset) = Some offset
+
+-- ==== Offsets
+
+-- ---- One request to Fetch
+
+-- What a good answer has: records and the next offset, or that the offset is out of the log. The
+-- second keeps the connection, for the two questions of decision 21.
+pub data Found : Type 0 where
+  gave : List HandedView × ℤ → Found
+  out_of_range : Found
+
+-- How the code's values are seen.
+abbrev pub found_seen : Result Code Fault → Result Found Fault
+found_seen (Err why) = Err why
+found_seen (Ok Code.OutOfRange) = Ok out_of_range
+found_seen (Ok (Code.Gave chosen)) = Ok (gave (map handed_seen chosen.records, chosen.next))
+
+-- The same, with the connection that goes on.
+abbrev pub fetch_seen : Result (Code × Connection) Fault → Result (Found × Connection) Fault
+fetch_seen (Err why) = Err why
+fetch_seen (Ok (Code.OutOfRange, next_one)) = Ok (out_of_range, next_one)
+fetch_seen (Ok (Code.Gave chosen, next_one)) =
+    Ok (gave (map handed_seen chosen.records, chosen.next), next_one)
+
+-- The answer about the partition. A quota is a fault that passes. Error 1 is the only code that is
+-- not a fault. A response whose records are wrong is one, with the offset in its reason.
+abbrev pub found_in : (from : ℤ) → Seen → Result Found Fault
+found_in _ (quota throttle) = Err (Fault.Quota throttle)
+found_in _ (failed code) =
+    cond (eqb_ℤ code (pos 1)) (Ok out_of_range) (Err (Fault.Code (pos 1) code))
+found_in from (records set) = elim (chosen from set) [
+    Err wrong ↦ Err (Fault.Records wrong)
+  | Ok found ↦ Ok (gave found)
+  ]
+
+-- The whole response to a request with this number, which asked for `from`.
+abbrev pub read_fetch : Settings → (id from : ℤ) → List ℕ → Result Found Fault
+read_fetch it id from response = elim (fetch.response response) [
+    Err wrong ↦ Err (Fault.Decoder (pos 1) wrong)
+  | Ok seen ↦ elim (answer id it.topic it.partition seen) [
+      Err why ↦ Err (Fault.NotAsked (pos 1) why)
+    | Ok seen ↦ found_in from seen
+    ]
+  ]
+
+-- The request, from an offset.
+abbrev pub asks_fetch : Settings → (from : ℤ) → Connection → List ℕ
+asks_fetch it from connection =
+    framed (fetch.request connection.next_id client it.topic it.partition from it.max_wait_ms
+      it.min_bytes it.max_bytes it.partition_max_bytes)
+
+-- How long it may take: 10 seconds more than Kafka may gather records.
+abbrev pub fetch_ms : Settings → ℕ
+fetch_ms it = count it.max_wait_ms + 10000
+
+-- The request, its response and what it means. After any fault the connection is closed, once.
+abbrev pub FetchAsked : Settings → (from : ℤ) → Connection → (before after : List Exchange)
+    → Result (Found × Connection) Fault → Type 0
+FetchAsked it from connection =
+    QueriedIn (fetch_ms it) connection (pos 1) (asks_fetch it from connection) it.limit
+      (read_fetch it connection.next_id from)
+
+-- The same at any moment.
+abbrev pub FetchAsking : Settings → (from : ℤ) → Connection → (before now : List Exchange) → Type 0
+FetchAsking it from connection =
+    QueryingIn (fetch_ms it) connection (pos 1) (asks_fetch it from connection) it.limit
+      (read_fetch it connection.next_id from)
+
+-- ---- Where records come from
+
+-- These records, and this next offset, are exactly what some well-formed response to a request from
+-- `from` gives. It does not say that Kafka sent that response: the calls to Linux here are ones
+-- that could be, and a proof may make them up. The contract of `fetch_at` with the log says it, of
+-- its own calls. That the loop hands over that same response is for the tests and the reading of
+-- the code.
+abbrev pub Gave : Settings → (from : ℤ) → List HandedView × ℤ → Type 0
+Gave it from found =
+    (connection next_one : Connection) × (before after : List Exchange)
+    × FetchAsked it from connection before after (Ok (gave found, next_one))
+
+-- The log starts here, as some well-formed response would say. As in `Gave`, that Kafka sent it is
+-- only in the contract of `offset_at` with the log.
+abbrev pub StartsAt : Settings → ℤ → Type 0
+StartsAt it start =
+    (connection next_one : Connection) × (before after : List Exchange)
+    × OffsetAsked connection it.topic it.partition earliest it.limit before after
+        (Ok (start, next_one))
+
+-- The records from an offset on.
+abbrev pub from_on : ℤ → List HandedView → List HandedView
+from_on _ [] = []
+from_on start (first ∷ rest) =
+    cond (ltb_ℤ first.0 start) [] [ first ] ++ from_on start rest
+
+-- From one offset to another there was nothing for the program: each step is over a response that
+-- had no record from there on, such as one with only control batches. Each is a response as `Gave`
+-- says, so that it came from Kafka is not here.
+pub data Quiet (it : Settings) (low : ℤ) : ℤ → Type 0 where
+  here : Quiet it low low
+  over : (middle from high : ℤ) (all : List HandedView)
+      → Quiet it low middle
+      → Gave it from (all , high)
+      → from ≤ℤ middle
+      → from_on middle all ≡ []
+      → Quiet it low high
+
+-- An offset follows what is saved if nothing for the program is between them. With nothing saved
+-- yet, it follows a start of the log, as `StartsAt` says. Every request and every hand-over is from
+-- an offset like this, also after connecting again.
+abbrev pub Follows : Settings → (position : Option ℤ) → ℤ → Type 0
+Follows it (Some saved) offset = Quiet it saved offset
+Follows it None offset = (start : ℤ) × StartsAt it start × Quiet it start offset
+
+-- What is handed over: all that one response had from `start` on, and never nothing.
+abbrev pub Handing : Settings → (start next : ℤ) → List HandedView → Type 0
+Handing it start next handed =
+    ((from : ℤ) × (all : List HandedView) × Gave it from (all , next) × (from ≤ℤ start)
+      × (handed ≡ from_on start all))
+    × (0 < length handed) × Rising start next handed
+
+-- ---- What the function answers
+
+-- Up to where it says that it is saved.
+abbrev pub saved_to : {R : Type 0} → (next : ℤ) → Verdict R → ℤ
+saved_to next Verdict.Saved = next
+saved_to _ (Verdict.TryAgain offset) = offset
+saved_to _ (Verdict.Stop offset _) = offset
+
+-- The answer is about what was handed over.
+abbrev pub InRange : {R : Type 0} → (start next : ℤ) → Verdict R → Type 0
+InRange start next said = (start ≤ℤ saved_to next said) × (saved_to next said ≤ℤ next)
+
+-- ---- How it ends
+
+-- What `run` says of the offsets at the end: `saved` is exactly what the function saved last, or
+-- what was saved before if it was never called, and `asked` follows it. With no `asked`, nothing
+-- was ever saved.
+abbrev pub EndsAt : Settings → (position saved asked : Option ℤ) → Type 0
+EndsAt it position saved asked =
+    (position ≡ saved) × elim asked [
+        None ↦ position ≡ None
+      | Some offset ↦ Follows it position offset
+      ]
+
+-- The same while it runs, with a next offset that Kafka can be asked about: not negative.
+abbrev pub Holds : Settings → (position saved asked : Option ℤ) → Type 0
+Holds it position saved asked =
+    EndsAt it position saved asked × ((offset : ℤ) → asked ≡ Some offset → pos 0 ≤ℤ offset)
+
+-- ==== Time
+
+-- ---- What to do after a fault
+
+-- What a fault leads to.
+pub data Course : Type 0 where
+  -- Close, wait and try again, forever.
+  again : Course
+  -- The same, with at least this wait, in milliseconds.
+  again_after : ℕ → Course
+  -- The same, for up to 60 seconds in a row.
+  for_a_minute : Course
+  -- Stop.
+  stop : Course
+  -- Leave: it was a signal.
+  leave : Course
+
+-- How the code's value is seen.
+abbrev pub course_seen : CodeCourse → Course
+course_seen CodeCourse.Again = again
+course_seen (CodeCourse.AgainAfter throttle) = again_after (count throttle)
+course_seen CodeCourse.ForAMinute = for_a_minute
+course_seen CodeCourse.Stop = stop
+course_seen CodeCourse.Leave = leave
+
+-- How a connection broke.
+abbrev pub course_of_broken : Broken → Course
+course_of_broken Broken.Signal = leave
+course_of_broken Broken.TimedOut = again
+course_of_broken Broken.Closed = again
+course_of_broken (Broken.Lost _) = again
+course_of_broken (Broken.Defect _) = stop
+course_of_broken Broken.Descriptor = stop
+
+-- An error code, in any of the four requests. A code of 0 is no fault, so it never gets here.
+abbrev pub course_of_code : After → Course
+course_of_code After.TryAgain = again
+course_of_code After.TryForAMinute = for_a_minute
+course_of_code _ = stop
+
+-- Every fault. What arrived whole and is wrong stops, since the same would come again.
+abbrev pub course : Fault → Course
+course (Fault.Connect why) = course_of_broken why
+course Fault.Itself = again
+course (Fault.Request _ why) = course_of_broken why
+course (Fault.Code _ code) = course_of_code (after_code code)
+course (Fault.NoPartition _) = for_a_minute
+course (Fault.Quota throttle) = again_after (count throttle)
+course _ = stop
+
+-- ---- The waits
+
+-- At the start, and after each good answer to Fetch: one with no error whose records, also none,
+-- were all read. Nothing else starts the waits over: not a connection, not ApiVersions, not
+-- Metadata, not ListOffsets, not a quota.
+abbrev pub fresh : Pace
+fresh = record { wait_ms = 100; number = 0; missing_since = None }
+
+-- After one more try.
+abbrev pub slower : (missing_since : Option ℕ) → Pace → Pace
+slower missing_since pace = record {
+  wait_ms = longer 5000 pace.wait_ms;
+  number = min (2 ^ 64 - 1) (pace.number + 1);
+  missing_since = missing_since;
+}
+
+-- Since when Kafka says that the topic or the partition does not exist.
+abbrev pub since : (now : ℕ) → Pace → ℕ
+since now pace = elim pace.missing_since [ None ↦ now | Some first ↦ first ]
+
+-- The whole rule, at the moment `now` of the clock.
+--
+-- The 60 seconds count from the first answer of "does not exist" to the last one, in a row. Any
+-- other fault, such as a lost connection, breaks the row, and so does a good answer to Fetch. A
+-- good answer to Metadata does not: if Fetch then says error 3, the count goes on.
+abbrev pub after_fault : (now : ℕ) → Pace → Fault → Step
+after_fault now pace fault = elim (course fault) [
+    again ↦ Step.Retry pace.wait_ms (slower None pace)
+  | again_after throttle ↦ Step.Retry (quota_wait pace.wait_ms throttle) (slower None pace)
+  | for_a_minute ↦
+      let first = since now pace in
+      cond (leb 60000 (now - first)) (Step.Over (Cause.Missing fault (now - first)))
+        (Step.Retry pace.wait_ms (slower (Some first) pace))
+  | stop ↦ Step.Over (Cause.Fault fault)
+  | leave ↦ Step.Over (Cause.Signal (Some fault))
+  ]
+
+-- The step that the client takes: the one of the rule, or the end if the clock failed. Where the
+-- time matters, for the 60 seconds, it is one that the clock could give. It does not say that the
+-- clock was read, nor that it gave that: `Did` has no log. That is for the tests and the reading of
+-- the code.
+abbrev pub Steps : Pace → Fault → Step → Type 0
+Steps pace fault step =
+    ((now : ℕ)
+      × (course fault ≡ for_a_minute
+        → Did (λ before after. TimeRead (λ at. at) before after (Ok now)))
+      × (step ≡ after_fault now pace fault))
+    ⊎ ((why : Broken) × (step ≡ Step.Over (Cause.Wait why)))
+
+-- The wait after the function asks to try again: 1 second, then twice as long, up to 30. It starts
+-- over whenever something new was saved.
+abbrev pub function_wait : (progress : Bool) (last : ℕ) → ℕ
+function_wait progress last = cond progress 1000 (longer 30000 last)
+
+-- ---- The events
+
+-- What is true of an event when it is reported. The wait and the number of a new try are those of
+-- the rule for that fault, and the wait that follows is the one that the event says.
+abbrev pub Fits : (position : Option ℤ) → Event → Type 0
+Fits _ (Event.Retry fault number wait_ms) =
+    (now : ℕ) × (before after : Pace) × (after_fault now before fault ≡ Step.Retry wait_ms after)
+    × (number ≡ after.number)
+Fits position (Event.AskedAgain offset _ wait_ms) =
+    (position ≡ Some offset)
+    × (progress : Bool) × (last : ℕ) × (wait_ms ≡ function_wait progress last)
+Fits _ _ = ⊤
+
+-- ---- Waiting
+
+-- The wait between two tries has no socket. Linux ignores a negative descriptor in `poll`, and this
+-- is -1, so only the signals can end it early.
+abbrev pub nobody : (signals : ℕ) → Line
+nobody signals = record { socket = 2 ^ 32 - 1; signals = signals }
+
+-- Why a wait ended, when the time did not just pass.
+abbrev pub cut_short : Broken → Option Cause
+cut_short Broken.TimedOut = None
+cut_short Broken.Signal = Some (Cause.Signal None)
+cut_short why = Some (Cause.Wait why)
+
+-- The wait: the clock for its end, and then the same turns as any other, until the time passes or a
+-- signal comes. News about a descriptor that does not exist would be a defect.
+pub data Paused (signals wait_ms : ℕ) (before after : List Exchange) : Option Cause → Type 0 where
+  no_clock : (n : ℕ) (first : Appends clock before after)
+      → first.call.result ≡ negsuc n
+      → Paused signals wait_ms before after (cut_short (reason (suc n)))
+  waited_out : (one : List Exchange) (first : Appends clock before one) (at : Moment)
+      (why : Broken)
+      → Waits (nobody signals) (deadline_after wait_ms first.call) one after at
+      → next (nobody signals) 4 (deadline_after wait_ms first.call) at ≡ ends why
+      → Paused signals wait_ms before after (cut_short why)
+  strange_news : (one : List Exchange) (first : Appends clock before one) (at : Moment)
+      (sure : Bool)
+      → Waits (nobody signals) (deadline_after wait_ms first.call) one after at
+      → next (nobody signals) 4 (deadline_after wait_ms first.call) at ≡ move sure
+      → Paused signals wait_ms before after (Some (Cause.Wait Broken.Descriptor))
+
+-- The same at any moment: the clock, and then the turns.
+pub data Pausing (signals wait_ms : ℕ) (before now : List Exchange) : Type 0 where
+  asks_time : Appends clock before now → Pausing signals wait_ms before now
+  still_waits : (one : List Exchange) (first : Appends clock before one) (at : Moment)
+      → Waits (nobody signals) (deadline_after wait_ms first.call) one now at
+      → Pausing signals wait_ms before now
