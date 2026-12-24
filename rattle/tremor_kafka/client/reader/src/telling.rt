@@ -1,0 +1,107 @@
+//! The events and the end, as lines of text.
+
+use client::{Broken, Cause, End, Ended, Event, Fault, NotAsked, Place, Refused, Wrong};
+
+/// Says why a connection broke.
+fn told_broken(why: Broken) -> String {
+    match why {
+        Broken::Signal => format!("signal"),
+        Broken::TimedOut => format!("timed out"),
+        Broken::Closed => format!("closed"),
+        Broken::Lost { errno } => format!("lost {errno}"),
+        Broken::Defect { errno } => format!("defect {errno}"),
+        Broken::Descriptor => format!("descriptor"),
+    }
+}
+
+/// Says at which step a fault was, and why.
+fn told(fault: Fault) -> String {
+    match fault {
+        Fault::Connect { why } => format!("connect {}", told_broken(why)),
+        Fault::Request { api, why } => format!("request {api} {}", told_broken(why)),
+        Fault::Correlation { api, asked, came } => format!("request {api} {asked} not {came}"),
+        Fault::Decoder { api, error: _ } => format!("request {api} unreadable"),
+        Fault::Code { api, code } => format!("request {api} code {code}"),
+        Fault::NotAsked {
+            api,
+            why: NotAsked::Missing,
+        } => format!("request {api} nothing there"),
+        Fault::NoPartition { partitions } => format!("no partition of {partitions}"),
+        Fault::Quota { throttle_ms } => format!("quota {throttle_ms}"),
+        Fault::Records {
+            wrong: Wrong::BatchOrder { base, lowest },
+        } => format!("batch {base} below {lowest}"),
+        Fault::Records { wrong: _ } => format!("wrong records"),
+        _ => format!("another fault"),
+    }
+}
+
+/// Says why the client stopped by itself.
+fn told_cause(cause: Cause) -> String {
+    match cause {
+        Cause::Signal { during: None } => format!("signal in a wait"),
+        Cause::Signal {
+            during: Some(fault),
+        } => format!("signal in {}", told(fault)),
+        Cause::Fault { fault } => format!("fault {}", told(fault)),
+        Cause::Missing { fault, for_ms } => format!("missing for {for_ms} {}", told(fault)),
+        Cause::OutOfRange { numbers: None } => format!("out of range"),
+        Cause::OutOfRange {
+            numbers: Some((start, end, Place::Discarded { gone })),
+        } => format!("out of range {start} to {end}, {gone} gone"),
+        Cause::OutOfRange {
+            numbers: Some((start, end, _)),
+        } => format!("out of range {start} to {end}"),
+        Cause::Wait { why } => format!("wait {}", told_broken(why)),
+    }
+}
+
+/// Says what happened.
+pub fn told_event(event: Event) -> String {
+    match event {
+        Event::Connected { announced } => format!("connected {}", announced.port),
+        Event::Retry {
+            fault,
+            number,
+            wait_ms,
+        } => format!("retry {number} in {wait_ms}: {}", told(fault)),
+        Event::AskedAgain {
+            saved_to,
+            number,
+            wait_ms,
+        } => format!("again {number} in {wait_ms}: saved {saved_to}"),
+        Event::Stopping { cause: None } => format!("stopping: told"),
+        Event::Stopping { cause: Some(cause) } => format!("stopping: {}", told_cause(cause)),
+    }
+}
+
+/// Says why the settings were refused.
+fn told_refused(why: Refused) -> String {
+    match why {
+        Refused::Partition { partition } => format!("partition {partition}"),
+        Refused::Offset { offset } => format!("offset {offset}"),
+        Refused::Port => format!("port"),
+        Refused::MaxWait { max_wait_ms } => format!("max wait {max_wait_ms}"),
+        _ => format!("other"),
+    }
+}
+
+/// Says an offset, if there is one.
+fn told_offset(offset: Option<i64>) -> String {
+    match offset {
+        Some(offset) => format!("{offset}"),
+        None => format!("none"),
+    }
+}
+
+/// Says how it ended.
+pub fn told_end(ended: Ended<u8>) -> String {
+    let why = match ended.end {
+        End::Refused { why } => format!("refused {}", told_refused(why)),
+        End::Told { reason } => format!("told {reason}"),
+        End::Own { cause } => told_cause(cause),
+    };
+    let saved = told_offset(ended.saved);
+    let asked = told_offset(ended.asked);
+    format!("end saved {saved} asked {asked}: {why}")
+}
