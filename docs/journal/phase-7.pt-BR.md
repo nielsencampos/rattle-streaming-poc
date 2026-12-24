@@ -2,7 +2,7 @@
 
 [English](phase-7.md) · **Português (Brasil)** · [Español (Latinoamérica)](phase-7.es-419.md)
 
-O que foi tentado, o que travou e como foi resolvido. Esta fase ainda não está aberta: só o site foi adiantado, para que o diário possa ser lido enquanto o trabalho anda.
+O que foi tentado, o que travou e como foi resolvido. Esta fase ainda não está aberta: só o site foi adiantado, para que o diário possa ser lido enquanto o trabalho anda, e algumas anotações para o relatório final ficam guardadas aqui, enquanto estão frescas.
 
 ## O site
 
@@ -20,3 +20,43 @@ O que foi tentado, o que travou e como foi resolvido. Esta fase ainda não está
 - **Seis falhas de segurança conhecidas.** Todas vinham da `domutils`, que um pacote ainda pede em uma versão antiga. Forçar uma `css-select` mais nova, que usa a corrigida, resolveu todas.
 
 **O que é diferente do Dummy User Manager.** O menu tem o diário perto do topo, uma página sem lugar próprio vai para "Mais", e os avisos do GitHub viram caixas. O site vai ao ar a cada merge, e não a cada versão.
+
+## Anotações para o relatório final
+
+24/12/2026, no meio da Fase 3. Quem escreve é o assistente de IA que planeja e revisa, a partir de uma conversa com o mantenedor. As conclusões serão do próprio mantenedor.
+
+**"O `vibe coding` resolveria esse projeto?"** O mantenedor perguntou se alguém que não conhece Kafka nem PostgreSQL poderia só mandar uma IA fazer, e onde a sua participação estava causando impacto. A resposta do assistente: provavelmente sairia algo que roda, mas não este projeto. Ninguém tentou o outro caminho, então isso é uma opinião, e não um resultado.
+
+O que o mantenedor mudou no meio do trabalho:
+
+| O que foi dito | O que mudou |
+|---|---|
+| Não fazer tudo em uma sessão | Uma sessão faz o trabalho e outra revisa |
+| Ninguém deveria ter que escrever `while true` | A forma inteira da biblioteca do Kafka |
+| Salvar por tempo ou por tamanho | Substituiu a ideia do assistente e mostrou a armadilha do `min_bytes` ([decisão 19](../adr/0019-checkpoints-that-kafka-waits-for.pt-BR.md)) |
+| Explicar o que cada função recebe e devolve | O código em Rattle pode ser conferido por quem não lê provas |
+| Quero comparar quando os dados chegaram | Faltava a hora de chegada nas tabelas, e depois não haveria como recuperá-la |
+
+O que não mudou: as escolhas técnicas pequenas, como códigos de erro, `poll` e SIGPIPE. O mantenedor aprovou o que o assistente recomendou, e o resultado seria quase o mesmo sem essa aprovação.
+
+**"Dá para confiar na IA, sim, até agora."** Esse é o laudo do mantenedor, por enquanto. O assistente acrescenta uma condição: com conferência. Só na Fase 3, a IA escreveu isto com a mesma confiança do resto:
+
+- Uma regra que pararia um cliente saudável no dia em que alguém configurasse uma cota.
+- Um primeiro contrato que deixava records sumirem em silêncio.
+- Dois testes que passavam sem testar nada.
+- Um diário que dizia "poucas linhas" de uma prova com 52. A revisão leu e deixou passar.
+
+**O que cada camada pegou, no pull request 3 da Fase 3:**
+
+| Camada | O que pegou |
+|---|---|
+| A prova | 46 defeitos plantados de propósito: 37 pela sessão que escreveu o código e 9 pela que revisou |
+| Trapacear na especificação | Um cliente que envia para sempre e nunca volta era aceito |
+| Quebrar os testes de propósito | Dois testes que não valiam nada |
+| O CI | Um script sem teste próprio |
+| Uma máquina ocupada | Um teste que media a coisa errada |
+| O Linux dando respostas erradas, com o `strace` | Nada desta vez |
+
+A prova diz que o código faz o que está escrito. Alguém ainda teve que notar o que não estava escrito.
+
+**O que ainda vem,** e pode mudar o laudo: um Kafka real, o login do PostgreSQL e um consumer que roda por dias.

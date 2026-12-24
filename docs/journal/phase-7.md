@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](phase-7.pt-BR.md) · [Español (Latinoamérica)](phase-7.es-419.md)
 
-What was tried, what got stuck and how it was solved. This phase is not open yet: only the site came early, to let people read the journal while the work goes on.
+What was tried, what got stuck and how it was solved. This phase is not open yet: only the site came early, to let people read the journal while the work goes on, and some notes for the final report are kept here, while they are fresh.
 
 ## The site
 
@@ -20,3 +20,43 @@ What was tried, what got stuck and how it was solved. This phase is not open yet
 - **Six security alerts.** All came from `domutils`, which one package still asks for in an old version. Forcing a newer `css-select`, which uses the fixed one, took them to zero.
 
 **What is different from Dummy User Manager.** The menu has the journal near the top, a page with no place of its own goes to "More", and the warnings of GitHub become boxes. The site goes online at each merge, and not at each version.
+
+## Notes for the final report
+
+2026-12-24, in the middle of Phase 3. They are written by the AI assistant that plans and reviews, from a talk with the maintainer. The conclusions will be the maintainer's own.
+
+**"Would vibe coding do this project?"** The maintainer asked if someone who does not know Kafka or PostgreSQL could just tell an AI to do it, and where they were making a difference. The assistant's answer: it would probably give something that runs, but not this project. Nobody tried the other way, so this is an opinion, and not a result.
+
+What the maintainer changed in the middle of the work:
+
+| What they said | What it changed |
+|---|---|
+| Not everything in one session | One session does the work and another reviews it |
+| Nobody should have to write `while true` | The whole shape of the Kafka library |
+| Save by time or by size | It replaced the assistant's idea, and showed the trap of `min_bytes` ([decision 19](../adr/0019-checkpoints-that-kafka-waits-for.md)) |
+| Explain what each function takes and gives | The Rattle code can be checked by someone who does not read proofs |
+| I want to compare when the data arrived | The time of arrival was missing from the tables, and could not be recovered later |
+
+What they did not change: the small technical choices, such as error codes, `poll` and SIGPIPE. They approved what the assistant recommended, and the result would be almost the same without them.
+
+**"So far, the AI can be trusted."** That is the maintainer's verdict, for now. The assistant adds a condition: with checking. In Phase 3 alone, the AI wrote these with the same confidence as everything else:
+
+- A rule that would stop a healthy client on the day that someone set a quota.
+- A first contract that let records disappear in silence.
+- Two tests that passed without testing anything.
+- A journal that said "a few lines" of a proof with 52. The review read it and let it pass.
+
+**What each layer caught, in pull request 3 of Phase 3:**
+
+| Layer | What it caught |
+|---|---|
+| The proof | 46 bugs planted on purpose: 37 by the session that wrote the code, and 9 by the one that reviewed it |
+| Cheating on the specification | A client that sends forever and never returns was accepted |
+| Breaking the tests on purpose | Two tests that were worth nothing |
+| The CI | A script with no test of its own |
+| A busy machine | A test that measured the wrong thing |
+| Linux giving wrong answers, with `strace` | Nothing this time |
+
+The proof says that the code does what is written. Someone still had to notice what was not written.
+
+**Still to come,** and able to change the verdict: a real Kafka, the login of PostgreSQL, and a consumer that runs for days.
