@@ -5,10 +5,20 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use suc, ℕ, ◌-◌, ◌≤◌
 from Rattle.codec.crate.needs use
+    list_offsets-decode_list_offsets_response-topics-preserved-goal,
+    list_offsets-read_topic-partitions-preserved-goal,
+    metadata-decode_metadata_response-brokers-preserved-goal,
+    metadata-decode_metadata_response-topics-preserved-goal,
+    metadata-read_topic-partitions-preserved-goal,
     api_versions-decode_api_versions_response-apis-preserved-goal,
     compact-skip_tagged_fields-returns-in-Err-4-goal
 from Rattle.codec.crate.proofs.Entries use after_one
-from Rattle.codec.crate.proofs.Loops use tagged_start, tags_data_err, wire_gave
+from Rattle.codec.crate.proofs.Loops use tagged_start, tags_data_err, turn, wire_gave
+from Rattle.codec.specs.Classic use after_all, repeat
+use Rattle.codec.specs.ListOffsets as offsets
+from Rattle.codec.specs.Metadata use
+    broker, broker_read, broker_seen, partition, partition_read, partition_seen, topic, topic_read,
+    topic_seen
 from Rattle.codec.specs.ApiVersions use after, entries, entry, range, ranged
 from Rattle.codec.specs.Compact use and_then, at, rising, tagged, tags, ◌leaving◌
 from Rattle.codec.types use compact-Error as Error, compact-Field as Field
@@ -98,3 +108,106 @@ api_versions-decode_api_versions_response-apis-preserved known =
     ∙ sym (ap (after (map range known.apis.keys)) opened)
     ∙ ap (λ n. after (map range known.apis.keys) (entries total n here)) turn
     ∙ known.apis.invariant
+
+-- A turn of the loop over the partitions of a topic.
+pub metadata-read_topic-partitions-preserved {𝓁} : metadata-read_topic-partitions-preserved-goal {𝓁}
+metadata-read_topic-partitions-preserved known =
+    let item = partition known.args.total in
+    let here = known.partitions.input.now in
+    let next = known.borrow-read_partition.new.now in
+    let value = known.in_ok-partition.field-0 in
+    let done = known.partitions.partitions in
+    let fewer = known.left.result in
+    let read : Ok (partition_seen value, next) ≡ item here =
+        sym (ap (λ result. partition_read result leaving next) known.in_ok-partition.is)
+        ∙ known.read_partition-partition.ensures.value in
+    let count : suc fewer ≡ known.partitions.left =
+        omega (known.partitions-test.is, known.left.is) in
+    ap (λ items. after_all (map partition_seen items) (repeat item fewer next))
+      known.push.ensures.value
+    ∙ turn partition_seen item done value fewer here next read
+    ∙ ap (λ n. after_all (map partition_seen done) (repeat item n here)) count
+    ∙ known.partitions.invariant
+
+-- A turn of the loop over the brokers.
+pub metadata-decode_metadata_response-brokers-preserved {𝓁} :
+    metadata-decode_metadata_response-brokers-preserved-goal {𝓁}
+metadata-decode_metadata_response-brokers-preserved known =
+    let item = broker known.len-total.result in
+    let here = known.brokers.input.now in
+    let next = known.borrow-read_broker.new.now in
+    let value = known.in_ok-broker.field-0 in
+    let done = known.brokers.brokers in
+    let fewer = known.brokers_left.result in
+    let read : Ok (broker_seen value, next) ≡ item here =
+        sym (ap (λ result. broker_read result leaving next) known.in_ok-broker.is)
+        ∙ known.read_broker-broker.ensures.value in
+    let count : suc fewer ≡ known.brokers.brokers_left =
+        omega (known.brokers-test.is, known.brokers_left.is) in
+    ap (λ items. after_all (map broker_seen items) (repeat item fewer next))
+      known.push.ensures.value
+    ∙ turn broker_seen item done value fewer here next read
+    ∙ ap (λ n. after_all (map broker_seen done) (repeat item n here)) count
+    ∙ known.brokers.invariant
+
+-- A turn of the loop over the topics.
+pub metadata-decode_metadata_response-topics-preserved {𝓁} :
+    metadata-decode_metadata_response-topics-preserved-goal {𝓁}
+metadata-decode_metadata_response-topics-preserved known =
+    let item = topic known.len-total.result in
+    let here = known.topics.input.now in
+    let next = known.borrow-read_topic.new.now in
+    let value = known.in_ok-topic.field-0 in
+    let done = known.topics.topics in
+    let fewer = known.topics_left.result in
+    let read : Ok (topic_seen value, next) ≡ item here =
+        sym (ap (λ result. topic_read result leaving next) known.in_ok-topic.is)
+        ∙ known.read_topic-topic.ensures.value in
+    let count : suc fewer ≡ known.topics.topics_left =
+        omega (known.topics-test.is, known.topics_left.is) in
+    ap (λ items. after_all (map topic_seen items) (repeat item fewer next))
+      known.push-2.ensures.value
+    ∙ turn topic_seen item done value fewer here next read
+    ∙ ap (λ n. after_all (map topic_seen done) (repeat item n here)) count
+    ∙ known.topics.invariant
+
+-- A turn of the loop over the partitions of a topic of ListOffsets.
+pub list_offsets-read_topic-partitions-preserved {𝓁} :
+    list_offsets-read_topic-partitions-preserved-goal {𝓁}
+list_offsets-read_topic-partitions-preserved known =
+    let item = offsets.partition known.args.total in
+    let here = known.partitions.input.now in
+    let next = known.borrow-read_partition.new.now in
+    let value = known.in_ok-partition.field-0 in
+    let done = known.partitions.partitions in
+    let fewer = known.left.result in
+    let read : Ok (offsets.partition_seen value, next) ≡ item here =
+        sym (ap (λ result. offsets.partition_read result leaving next) known.in_ok-partition.is)
+        ∙ known.read_partition-partition.ensures.value in
+    let count : suc fewer ≡ known.partitions.left =
+        omega (known.partitions-test.is, known.left.is) in
+    ap (λ items. after_all (map offsets.partition_seen items) (repeat item fewer next))
+      known.push.ensures.value
+    ∙ turn offsets.partition_seen item done value fewer here next read
+    ∙ ap (λ n. after_all (map offsets.partition_seen done) (repeat item n here)) count
+    ∙ known.partitions.invariant
+
+-- A turn of the loop over the topics of ListOffsets.
+pub list_offsets-decode_list_offsets_response-topics-preserved {𝓁} :
+    list_offsets-decode_list_offsets_response-topics-preserved-goal {𝓁}
+list_offsets-decode_list_offsets_response-topics-preserved known =
+    let item = offsets.topic known.len-total.result in
+    let here = known.topics.input.now in
+    let next = known.borrow-read_topic.new.now in
+    let value = known.in_ok-topic.field-0 in
+    let done = known.topics.topics in
+    let fewer = known.left.result in
+    let read : Ok (offsets.topic_seen value, next) ≡ item here =
+        sym (ap (λ result. offsets.topic_read result leaving next) known.in_ok-topic.is)
+        ∙ known.read_topic-topic.ensures.value in
+    let count : suc fewer ≡ known.topics.left = omega (known.topics-test.is, known.left.is) in
+    ap (λ items. after_all (map offsets.topic_seen items) (repeat item fewer next))
+      known.push.ensures.value
+    ∙ turn offsets.topic_seen item done value fewer here next read
+    ∙ ap (λ n. after_all (map offsets.topic_seen done) (repeat item n here)) count
+    ∙ known.topics.invariant

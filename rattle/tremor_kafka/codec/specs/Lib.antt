@@ -1,9 +1,13 @@
--- What `codec` claims: `Compact` defines the pieces of the flexible messages, and `ApiVersions` the
--- request and the response of ApiVersions v3.
+-- What `codec` claims: `Compact` defines the pieces of the flexible messages and `Classic` those of
+-- the others; `ApiVersions`, `Metadata` and `ListOffsets` the requests and the responses of
+-- ApiVersions v3, Metadata v4 and ListOffsets v1.
 
 pub mod ApiVersions
+pub mod Classic
 pub mod Compact
+pub mod ListOffsets
 pub mod Lemmas
+pub mod Metadata
 pub from ApiVersions use
     after, compact_string, compact_string_read, entries, entries_bytes, entry, entry_bytes, framed,
     framed_read, got, no_tags, no_tags_read, range, ranged, request, request_header, request_read,

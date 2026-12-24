@@ -1,0 +1,184 @@
+-- Metadata v4, field by field as in Kafka 4.4.0's MetadataRequest.json and MetadataResponse.json.
+-- It is not flexible: the request has a header v1 and the response a header v0.
+
+from Prim.Native.Nat use ℕ
+from Rattle.codec.specs.ApiVersions use ended, got, short_string, short_string_read, then_got
+from Rattle.codec.specs.Classic use
+    array, array_bytes, boolean, boolean_bytes, int32, nullable_bytes, nullable_string, repeat_got,
+    string
+from Rattle.codec.specs.Compact use and_then, at, named
+from Rattle.codec.types use compact-Error as Error, compact-Field as Field
+from Rattle.codec.types use
+    metadata-Broker as Broker, metadata-Metadata as Metadata, metadata-Partition as Partition,
+    metadata-Topic as Topic
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.core.specs.Numbers.Int use unsigned as twos_complement
+from Rattle.wire.specs.Wire use signed, unsigned
+from RattleGenerated.Prelude use Err, Ok, Option, Result, Some
+from RattleIntegers.Integer use pos, ℤ
+from native.List use length
+from std.Bool use Bool
+from std.List use List, [], ◌++◌, ◌∷◌, map
+
+-- ---- The request, which the client writes
+
+-- Request header v1, for the versions that are not flexible: the API, its version, the correlation
+-- id and the client id as a NULLABLE_STRING, with no tagged field.
+abbrev pub request_header_v1 : (key version correlation : ℤ) → (client : List ℕ) → List ℕ
+request_header_v1 key version correlation client =
+    big_endian 2 (twos_complement 16 key) ++ big_endian 2 (twos_complement 16 version)
+    ++ big_endian 4 (twos_complement 32 correlation) ++ short_string client
+
+-- Metadata v4, API 3, for one topic: an ARRAY of one STRING, and AllowAutoTopicCreation false, so
+-- that the broker never creates a topic that is missing.
+abbrev pub request : (correlation : ℤ) → (client topic : List ℕ) → List ℕ
+request correlation client topic =
+    request_header_v1 (pos 3) (pos 4) correlation client ++ big_endian 4 1 ++ short_string topic
+    ++ [ 0 ]
+
+-- ---- The response, which the client reads
+
+-- A broker: its id, host, port and rack, which may be null.
+abbrev pub broker
+    : (total : ℕ) → List ℕ → Result ((ℤ × List ℕ × ℤ × Option (List ℕ)) × List ℕ) Error
+broker total input =
+    and_then (int32 total Field.NodeId input) λ node after_node.
+      and_then (string total Field.Host after_node) λ host after_host.
+        and_then (int32 total Field.Port after_host) λ port after_port.
+          and_then (nullable_string total Field.Rack after_port) λ rack after_rack.
+            Ok ((node, host, port, rack), after_rack)
+
+-- A partition: its error code, index and leader, and the ids of its replicas and of those in sync.
+abbrev pub partition : (total : ℕ) → List ℕ
+    → Result ((ℤ × ℤ × ℤ × List ℤ × List ℤ) × List ℕ) Error
+partition total input =
+    and_then (named Field.PartitionErrorCode (at total input) (signed 2 input)) λ code after_code.
+      and_then (int32 total Field.PartitionIndex after_code) λ index after_index.
+        and_then (int32 total Field.LeaderId after_index) λ leader after_leader.
+          and_then (array total Field.ReplicaNodes (int32 total Field.ReplicaNodes) after_leader)
+            λ replicas after_replicas.
+            and_then (array total Field.IsrNodes (int32 total Field.IsrNodes) after_replicas)
+              λ in_sync after_in_sync.
+              Ok ((code, index, leader, replicas, in_sync), after_in_sync)
+
+-- A topic: its error code, name, whether it is internal, and its partitions.
+abbrev pub topic : (total : ℕ) → List ℕ
+    → Result ((ℤ × List ℕ × Bool × List (ℤ × ℤ × ℤ × List ℤ × List ℤ)) × List ℕ) Error
+topic total input =
+    and_then (named Field.TopicErrorCode (at total input) (signed 2 input)) λ code after_code.
+      and_then (string total Field.TopicName after_code) λ name after_name.
+        and_then (boolean total Field.IsInternal after_name) λ internal after_internal.
+          and_then (array total Field.Partitions (partition total) after_internal)
+            λ partitions after_partitions.
+            Ok ((code, name, internal, partitions), after_partitions)
+
+-- What a response v4 holds: the correlation id, the throttle time, the brokers, the cluster id, the
+-- controller and the topics.
+abbrev pub Response : Type 0
+Response =
+    ℤ × ℤ × List (ℤ × List ℕ × ℤ × Option (List ℕ)) × Option (List ℕ) × ℤ
+    × List (ℤ × List ℕ × Bool × List (ℤ × ℤ × ℤ × List ℤ × List ℤ))
+
+-- The response: header v0, then the body v4, field by field.
+abbrev pub response_fields : (total : ℕ) → List ℕ → Result (Response × List ℕ) Error
+response_fields total input =
+    and_then (int32 total Field.CorrelationId input) λ correlation after_header.
+      and_then (int32 total Field.ThrottleTimeMs after_header) λ throttle after_throttle.
+        and_then (array total Field.Brokers (broker total) after_throttle) λ brokers after_brokers.
+          and_then (nullable_string total Field.ClusterId after_brokers) λ cluster after_cluster.
+            and_then (int32 total Field.ControllerId after_cluster) λ controller after_controller.
+              and_then (array total Field.Topics (topic total) after_controller)
+                λ topics after_topics.
+                Ok ((correlation, throttle, brokers, cluster, controller, topics), after_topics)
+
+-- The whole response, without its size: the fields, and no byte after them.
+abbrev pub response : List ℕ → Result Response Error
+response message = ended (length message) (response_fields (length message) message)
+
+-- ---- How the code's values are seen
+
+-- A broker of the code.
+abbrev pub broker_seen : Broker → ℤ × List ℕ × ℤ × Option (List ℕ)
+broker_seen value = (value.node_id, value.host, value.port, value.rack)
+
+-- What the reader of a broker returned.
+abbrev pub broker_read : Result Broker Error → Result (ℤ × List ℕ × ℤ × Option (List ℕ)) Error
+broker_read (Err e) = Err e
+broker_read (Ok value) = Ok (broker_seen value)
+
+-- A partition of the code.
+abbrev pub partition_seen : Partition → ℤ × ℤ × ℤ × List ℤ × List ℤ
+partition_seen value =
+    (value.error_code, value.index, value.leader_id, value.replicas, value.in_sync)
+
+-- What the reader of a partition returned.
+abbrev pub partition_read : Result Partition Error → Result (ℤ × ℤ × ℤ × List ℤ × List ℤ) Error
+partition_read (Err e) = Err e
+partition_read (Ok value) = Ok (partition_seen value)
+
+-- A topic of the code.
+abbrev pub topic_seen : Topic → ℤ × List ℕ × Bool × List (ℤ × ℤ × ℤ × List ℤ × List ℤ)
+topic_seen value =
+    (value.error_code, value.name, value.internal, map partition_seen value.partitions)
+
+-- What the reader of a topic returned.
+abbrev pub topic_read : Result Topic Error
+    → Result (ℤ × List ℕ × Bool × List (ℤ × ℤ × ℤ × List ℤ × List ℤ)) Error
+topic_read (Err e) = Err e
+topic_read (Ok value) = Ok (topic_seen value)
+
+-- What the decoder of the code returned, in the terms of `response`.
+abbrev pub seen : Result Metadata Error → Result Response Error
+seen (Err e) = Err e
+seen (Ok value) =
+    Ok (value.correlation_id, value.throttle_ms, map broker_seen value.brokers, value.cluster_id,
+        value.controller_id, map topic_seen value.topics)
+
+-- ---- The other direction, only for the round trips: what the broker writes
+
+-- An int32.
+abbrev pub int_bytes : ℤ → List ℕ
+int_bytes value = big_endian 4 (twos_complement 32 value)
+
+-- A broker.
+abbrev pub broker_bytes : ℤ × List ℕ × ℤ × Option (List ℕ) → List ℕ
+broker_bytes value =
+    int_bytes value.0 ++ short_string value.1 ++ int_bytes value.2 ++ nullable_bytes value.3
+
+-- A partition.
+abbrev pub partition_bytes : ℤ × ℤ × ℤ × List ℤ × List ℤ → List ℕ
+partition_bytes value =
+    big_endian 2 (twos_complement 16 value.0) ++ int_bytes value.1 ++ int_bytes value.2
+    ++ array_bytes int_bytes value.3 ++ array_bytes int_bytes value.4
+
+-- A topic.
+abbrev pub topic_bytes : ℤ × List ℕ × Bool × List (ℤ × ℤ × ℤ × List ℤ × List ℤ) → List ℕ
+topic_bytes value =
+    big_endian 2 (twos_complement 16 value.0) ++ short_string value.1 ++ boolean_bytes value.2
+    ++ array_bytes partition_bytes value.3
+
+-- A response v4, with its header v0.
+abbrev pub response_bytes : Response → List ℕ
+response_bytes value =
+    int_bytes value.0 ++ int_bytes value.1 ++ array_bytes broker_bytes value.2
+    ++ nullable_bytes value.3 ++ int_bytes value.4 ++ array_bytes topic_bytes value.5
+
+-- ---- The request, as the broker reads it. Any failure is `None`: only the round trip needs this.
+
+-- A request header v1.
+abbrev pub request_header_read : List ℕ → Option ((ℤ × ℤ × ℤ × List ℕ) × List ℕ)
+request_header_read input =
+    then_got (got (signed 2 input)) λ key after_key.
+      then_got (got (signed 2 after_key)) λ version after_version.
+        then_got (got (signed 4 after_version)) λ correlation after_correlation.
+          then_got (short_string_read after_correlation) λ client after_client.
+            Some ((key, version, correlation, client), after_client)
+
+-- The request: its header, the names of the topics, and AllowAutoTopicCreation as a byte.
+abbrev pub request_read : List ℕ → Option (((ℤ × ℤ × ℤ × List ℕ) × List (List ℕ) × ℕ) × List ℕ)
+request_read input =
+    then_got (request_header_read input) λ header after_header.
+      then_got (got (unsigned 4 after_header)) λ count after_count.
+        then_got (repeat_got short_string_read count after_count) λ topics after_topics.
+          then_got (got (unsigned 1 after_topics)) λ allow rest.
+            Some ((header, topics, allow), rest)

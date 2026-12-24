@@ -1,0 +1,6 @@
+{
+  "what": "ListOffsets v1: the latest offset of partition 0 of earthquakes.",
+  "kafka": "apache/kafka:4.4.0",
+  "request": "000200010000000500067472656d6f72ffffffff00000001000b65617274687175616b65730000000100000000ffffffffffffffff",
+  "response": "0000000500000001000b65617274687175616b657300000001000000000000ffffffffffffffff0000000000000003"
+}

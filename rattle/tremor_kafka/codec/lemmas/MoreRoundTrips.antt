@@ -1,0 +1,175 @@
+-- More round trips: the client reads back a ListOffsets response v1 that the broker writes, and the
+-- broker reads back the requests of Metadata v4 and ListOffsets v1 that the client writes. Every
+-- statement groups its bytes to the right, as the readers take them.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.codec.specs.ApiVersions use ended, got, short_string, short_string_read, then_got
+from Rattle.codec.specs.Classic use array_bytes, items_bytes, repeat_got
+from Rattle.codec.specs.Lemmas.ClassicRoundTrip use Each, array_back, short_again
+from Rattle.codec.specs.Lemmas.RoundTrip use short_again as short_read_again
+from Rattle.codec.specs.Metadata use request_header_read, request_header_v1
+use Rattle.codec.specs.ListOffsets as offsets
+use Rattle.codec.specs.Metadata as metadata
+from Rattle.codec.types use compact-Field as Field
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.core.specs.Numbers.Int use Fits, unsigned as twos_complement
+from Rattle.wire.specs.Lemmas.RoundTrip use i16_again, i32_again, i64_again, u32_again, u8_again
+from RattleGenerated.Prelude use Ok, Option, Some
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from native.List use length
+from std.List use List, [], ◌++◌, ◌∷◌, append-nil, append_assoc
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- `++` groups to the left: the same bytes, grouped to the right.
+regroup2 : (a b rest : List ℕ) → a ++ b ++ rest ≡ a ++ (b ++ rest)
+regroup2 a b rest = simp (append_assoc)
+
+regroup4 : (a b c d rest : List ℕ) → a ++ b ++ c ++ d ++ rest ≡ a ++ (b ++ (c ++ (d ++ rest)))
+regroup4 a b c d rest = simp (append_assoc)
+
+-- ---- ListOffsets v1, the response
+
+-- A partition whose numbers fit their fields.
+abbrev pub OffsetFits : ℤ × ℤ × ℤ × ℤ → Type 0
+OffsetFits value = Fits 32 value.0 × Fits 16 value.1 × Fits 64 value.2 × Fits 64 value.3
+
+-- A partition.
+pub offset_again : (total : ℕ) (value : ℤ × ℤ × ℤ × ℤ) (rest : List ℕ) → OffsetFits value
+    → offsets.partition total (offsets.partition_bytes value ++ rest) ≡ Ok (value, rest)
+offset_again total (index, code, timestamp, offset) rest fits =
+    let after_timestamp = big_endian 8 (twos_complement 64 offset) ++ rest in
+    let after_code = big_endian 8 (twos_complement 64 timestamp) ++ after_timestamp in
+    let after_index = big_endian 2 (twos_complement 16 code) ++ after_code in
+    ap (offsets.partition total)
+      (regroup4 (big_endian 4 (twos_complement 32 index)) (big_endian 2 (twos_complement 16 code))
+         (big_endian 8 (twos_complement 64 timestamp)) (big_endian 8 (twos_complement 64 offset))
+         rest)
+    ∙ grind (
+        i32_again index after_index fits.0, i16_again code after_code fits.1,
+        i64_again timestamp after_timestamp fits.2, i64_again offset rest fits.3)
+
+-- A partition takes at least one byte.
+offset_some : (value : ℤ × ℤ × ℤ × ℤ) → 1 ≤ length (offsets.partition_bytes value)
+offset_some value = grind
+
+-- A topic whose name fits and that has fewer than 2^31 partitions that fit.
+abbrev pub OffsetsFit : List ℕ × List (ℤ × ℤ × ℤ × ℤ) → Type 0
+OffsetsFit value = length value.0 < 2 ^ 15 × Each OffsetFits value.1 × length value.1 < 2 ^ 31
+
+-- A topic.
+pub offsets_topic_again : (total : ℕ) (value : List ℕ × List (ℤ × ℤ × ℤ × ℤ)) (rest : List ℕ)
+    → OffsetsFit value
+    → offsets.topic total (offsets.topic_bytes value ++ rest) ≡ Ok (value, rest)
+offsets_topic_again total (name, partitions) rest fits =
+    let after_name = array_bytes offsets.partition_bytes partitions ++ rest in
+    ap (offsets.topic total)
+      (regroup2 (short_string name) (array_bytes offsets.partition_bytes partitions) rest)
+    ∙ grind (
+        short_again total Field.TopicName name after_name fits.0,
+        array_back total Field.Partitions (offsets.partition total) offsets.partition_bytes
+          OffsetFits (offset_again total) offset_some partitions rest fits.1 fits.2)
+
+-- A topic takes at least one byte.
+offsets_topic_some : (value : List ℕ × List (ℤ × ℤ × ℤ × ℤ))
+    → 1 ≤ length (offsets.topic_bytes value)
+offsets_topic_some value = grind
+
+-- The whole response: the client reads back what the broker wrote.
+pub offsets_response_again : (correlation : ℤ) (topics : List (List ℕ × List (ℤ × ℤ × ℤ × ℤ)))
+    → Fits 32 correlation → Each OffsetsFit topics → length topics < 2 ^ 31
+    → offsets.response (offsets.response_bytes (correlation, topics)) ≡ Ok (correlation, topics)
+offsets_response_again correlation topics fits_correlation fit_topics few =
+    let message = offsets.response_bytes (correlation, topics) in
+    let total = length message in
+    let after_correlation = array_bytes offsets.topic_bytes topics ++ [] in
+    let grouped : message ≡ big_endian 4 (twos_complement 32 correlation) ++ after_correlation =
+        sym (append-nil message)
+        ∙ regroup2 (big_endian 4 (twos_complement 32 correlation))
+            (array_bytes offsets.topic_bytes topics) [] in
+    let fields : offsets.response_fields total
+            (big_endian 4 (twos_complement 32 correlation) ++ after_correlation)
+          ≡ Ok ((correlation, topics), []) =
+        grind (
+          i32_again correlation after_correlation fits_correlation,
+          array_back total Field.Topics (offsets.topic total) offsets.topic_bytes OffsetsFit
+            (offsets_topic_again total) offsets_topic_some topics [] fit_topics few) in
+    ap (λ bytes. ended total (offsets.response_fields total bytes)) grouped
+    ∙ ap (ended total) fields
+
+-- ---- The requests, as the broker would read them
+
+-- A request header v1.
+pub header_again : (key version correlation : ℤ) (client rest : List ℕ)
+    → Fits 16 key → Fits 16 version → Fits 32 correlation → length client < 2 ^ 15
+    → request_header_read (request_header_v1 key version correlation client ++ rest)
+      ≡ Some ((key, version, correlation, client), rest)
+header_again key version correlation client rest fits_key fits_version fits_correlation short =
+    let after_correlation = short_string client ++ rest in
+    let after_version = big_endian 4 (twos_complement 32 correlation) ++ after_correlation in
+    let after_key = big_endian 2 (twos_complement 16 version) ++ after_version in
+    ap request_header_read
+      (regroup4 (big_endian 2 (twos_complement 16 key)) (big_endian 2 (twos_complement 16 version))
+         (big_endian 4 (twos_complement 32 correlation)) (short_string client) rest)
+    ∙ grind (
+        i16_again key after_key fits_key, i16_again version after_version fits_version,
+        i32_again correlation after_correlation fits_correlation,
+        short_read_again client rest short)
+
+-- `++` groups to the left: the same bytes, grouped to the right.
+regroup7 : (a b c d e f g rest : List ℕ)
+    → a ++ b ++ c ++ d ++ e ++ f ++ g ++ rest
+      ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ (g ++ rest))))))
+regroup7 a b c d e f g rest = simp (append_assoc)
+
+-- The request of Metadata v4: the broker reads back the header, the one topic, and
+-- AllowAutoTopicCreation 0, which is false.
+pub metadata_request_again : (correlation : ℤ) (client topic rest : List ℕ)
+    → Fits 32 correlation → length client < 2 ^ 15 → length topic < 2 ^ 15
+    → metadata.request_read (metadata.request correlation client topic ++ rest)
+      ≡ Some (((pos 3, pos 4, correlation, client), [ topic ], 0), rest)
+metadata_request_again correlation client topic rest fits_correlation short_client short_topic =
+    let header = request_header_v1 (pos 3) (pos 4) correlation client in
+    let after_topic = [ 0 ] ++ rest in
+    let after_count = short_string topic ++ after_topic in
+    let after_header = big_endian 4 1 ++ after_count in
+    let key_fits : Fits 16 (pos 3) = grind in
+    let version_fits : Fits 16 (pos 4) = grind in
+    ap metadata.request_read (regroup4 header (big_endian 4 1) (short_string topic) [ 0 ] rest)
+    ∙ grind (
+        header_again (pos 3) (pos 4) correlation client after_header key_fits version_fits
+          fits_correlation short_client,
+        u32_again 1 after_count omega, short_read_again topic after_topic short_topic,
+        u8_again 0 rest omega)
+
+-- The request of ListOffsets v1: the broker reads back the header, the replica id -1, and the one
+-- partition of the one topic with its timestamp.
+pub offsets_request_again : (correlation : ℤ) (client topic : List ℕ) (partition timestamp : ℤ)
+    (rest : List ℕ)
+    → Fits 32 correlation → length client < 2 ^ 15 → length topic < 2 ^ 15 → Fits 32 partition
+    → Fits 64 timestamp
+    → offsets.request_read (offsets.request correlation client topic partition timestamp ++ rest)
+      ≡ Some (((pos 2, pos 1, correlation, client), negsuc 0,
+            [ (topic, [ (partition, timestamp) ]) ]), rest)
+offsets_request_again correlation client topic partition timestamp rest fits_correlation
+    short_client short_topic fits_partition fits_timestamp =
+    let header = request_header_v1 (pos 2) (pos 1) correlation client in
+    let after_partition = big_endian 8 (twos_complement 64 timestamp) ++ rest in
+    let after_count = big_endian 4 (twos_complement 32 partition) ++ after_partition in
+    let after_topic = big_endian 4 1 ++ after_count in
+    let after_topics = short_string topic ++ after_topic in
+    let after_replica = big_endian 4 1 ++ after_topics in
+    let after_header = big_endian 4 (twos_complement 32 (negsuc 0)) ++ after_replica in
+    let key_fits : Fits 16 (pos 2) = grind in
+    let version_fits : Fits 16 (pos 1) = grind in
+    let replica_fits : Fits 32 (negsuc 0) = grind in
+    ap offsets.request_read
+      (regroup7 header (big_endian 4 (twos_complement 32 (negsuc 0))) (big_endian 4 1)
+         (short_string topic) (big_endian 4 1) (big_endian 4 (twos_complement 32 partition))
+         (big_endian 8 (twos_complement 64 timestamp)) rest)
+    ∙ grind (
+        header_again (pos 2) (pos 1) correlation client after_header key_fits version_fits
+          fits_correlation short_client,
+        i32_again (negsuc 0) after_replica replica_fits, u32_again 1 after_topics omega,
+        short_read_again topic after_topic short_topic, u32_again 1 after_count omega,
+        i32_again partition after_partition fits_partition,
+        i64_again timestamp rest fits_timestamp)

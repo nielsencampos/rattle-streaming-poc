@@ -109,6 +109,7 @@ El [modelo de datos](data-model.es-419.md) describe cada tabla, columna y permis
 | Bytes en la red: enteros, varints, un lector que nunca pasa del final | Rattle | 2 | Probada |
 | CRC32C de un record batch, con una tabla | Rattle | 2 | Probada |
 | Encabezados de pedido y de respuesta, y ApiVersions v3 | Rattle | 2 | Probada, y probada con un broker real |
+| Metadata v4 y ListOffsets v1 | Rattle | 2 | Probada, y probada con un broker real |
 | Kafka, PostgreSQL y las tablas | Docker y SQL | 1 | Lista |
 | Producer | Python | 1 | Lista |
 | Sitio | Astro y Starlight | 7, adelantada | Lista |

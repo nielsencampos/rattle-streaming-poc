@@ -2,14 +2,15 @@
 -- `grind` stays inside its limits.
 
 from Prim.Native.Nat use suc, ℕ, ◌≤◌
-from Rattle.codec.specs.Compact use at, rising, tagged, tags
+from Rattle.codec.specs.Classic use after_all, repeat
+from Rattle.codec.specs.Compact use and_then, at, rising, tagged, tags
 from Rattle.codec.types use compact-Error as Error, compact-Field as Field
 from Rattle.wire.specs.Wire use bytes, unsigned_varint, ◌leaving◌
 from Rattle.wire.types use Error as WireError
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, true
 from native.List use length
-from std.List use List
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from std.List use List, [], ◌++◌, ◌∷◌, append_assoc, map, map-append
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 -- What a reader of `wire` gave, from its contract and its result.
 pub wire_gave : {A : Type 0} (result : Result A WireError) (rest : List ℕ)
@@ -33,3 +34,26 @@ pub tagged_start : (total count : ℕ) (input first : List ℕ)
     → unsigned_varint input ≡ Ok (count, first) → count ≤ length first
     → tagged total input ≡ tags total count None first
 tagged_start total count input first read room = grind only (read, room)
+
+-- One more item read: it goes from the front of what `repeat` reads to the end of what was read.
+pub after_all_one : {A : Type 0} (done : List A) (value : A) (rest : Result (List A × List ℕ) Error)
+    → after_all (done ++ [ value ]) rest
+      ≡ after_all done (and_then rest λ others left. Ok (value ∷ others, left))
+after_all_one done value (Err e) = refl
+after_all_one done value (Ok found) =
+    ap (λ items. Ok (items, found.1)) (append_assoc done [ value ] found.0)
+
+-- The turn of a loop that reads items into a `Vec`, seen through `view`: if the next item reads as
+-- `value`, the items read so far with it, then the rest, give what they gave before it.
+pub turn : {A B : Type 0} (view : A → B) (item : List ℕ → Result (B × List ℕ) Error)
+    (done : List A) (value : A) (fewer : ℕ) (here next : List ℕ)
+    → Ok (view value, next) ≡ item here
+    → after_all (map view (done ++ [ value ])) (repeat item fewer next)
+      ≡ after_all (map view done) (repeat item (suc fewer) here)
+turn view item done value fewer here next read =
+    let rest = repeat item fewer next in
+    ap (λ items. after_all items rest) (map-append view done [ value ])
+    ∙ after_all_one (map view done) (view value) rest
+    ∙ ap (λ first. after_all (map view done) (and_then first (λ found after_found.
+            and_then (repeat item fewer after_found) (λ others left. Ok (found ∷ others, left)))))
+        read

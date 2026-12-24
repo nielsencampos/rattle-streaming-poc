@@ -1,0 +1,151 @@
+-- The client reads back a Metadata response v4 that the broker writes, if each number fits its
+-- field, each text is shorter than 2^15 bytes and each array has fewer than 2^31 items. Every
+-- statement groups its bytes to the right, as the readers take them.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.codec.specs.Lemmas.ClassicRoundTrip use
+    Each, NullableFits, array_back, boolean_again, int32_again, nullable_again, short_again
+from Rattle.codec.specs.ApiVersions use ended, short_string
+from Rattle.codec.specs.Classic use array_bytes, boolean_bytes, int32, nullable_bytes
+from Rattle.codec.specs.Metadata use
+    broker, broker_bytes, int_bytes, partition, partition_bytes, response, response_bytes,
+    response_fields, topic, topic_bytes
+from Rattle.codec.types use compact-Field as Field
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.core.specs.Numbers.Int use Fits, unsigned as twos_complement
+from Rattle.wire.specs.Lemmas.RoundTrip use i16_again
+from RattleGenerated.Prelude use Ok, Option
+from RattleIntegers.Integer use ℤ
+from native.List use length
+from std.Bool use Bool
+from std.List use List, [], ◌++◌, append-nil, append_assoc
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+-- `++` groups to the left: the same bytes, grouped to the right.
+regroup4 : (a b c d rest : List ℕ) → a ++ b ++ c ++ d ++ rest ≡ a ++ (b ++ (c ++ (d ++ rest)))
+regroup4 a b c d rest = simp (append_assoc)
+
+regroup5 : (a b c d e rest : List ℕ)
+    → a ++ b ++ c ++ d ++ e ++ rest ≡ a ++ (b ++ (c ++ (d ++ (e ++ rest))))
+regroup5 a b c d e rest = simp (append_assoc)
+
+regroup6 : (a b c d e f rest : List ℕ)
+    → a ++ b ++ c ++ d ++ e ++ f ++ rest ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ rest)))))
+regroup6 a b c d e f rest = simp (append_assoc)
+
+-- An int32 takes 4 bytes.
+int_some : (value : ℤ) → 1 ≤ length (int_bytes value)
+int_some value = omega
+
+-- A broker whose numbers and texts fit their fields.
+abbrev pub BrokerFits : ℤ × List ℕ × ℤ × Option (List ℕ) → Type 0
+BrokerFits value =
+    Fits 32 value.0 × length value.1 < 2 ^ 15 × Fits 32 value.2 × NullableFits value.3
+
+-- A broker.
+pub broker_again : (total : ℕ) (value : ℤ × List ℕ × ℤ × Option (List ℕ)) (rest : List ℕ)
+    → BrokerFits value → broker total (broker_bytes value ++ rest) ≡ Ok (value, rest)
+broker_again total (node, host, port, rack) rest fits =
+    let after_port = nullable_bytes rack ++ rest in
+    let after_host = int_bytes port ++ after_port in
+    let after_node = short_string host ++ after_host in
+    ap (broker total) (regroup4 (int_bytes node) (short_string host) (int_bytes port)
+          (nullable_bytes rack) rest)
+    ∙ grind (
+        int32_again total Field.NodeId node after_node fits.0,
+        short_again total Field.Host host after_host fits.1,
+        int32_again total Field.Port port after_port fits.2,
+        nullable_again total Field.Rack rack rest fits.3)
+
+-- A partition whose numbers fit their fields, with fewer than 2^31 ids in each array.
+abbrev pub PartitionFits : ℤ × ℤ × ℤ × List ℤ × List ℤ → Type 0
+PartitionFits value =
+    Fits 16 value.0 × Fits 32 value.1 × Fits 32 value.2 × Each (Fits 32) value.3
+    × length value.3 < 2 ^ 31 × Each (Fits 32) value.4 × length value.4 < 2 ^ 31
+
+-- A partition.
+pub partition_again : (total : ℕ) (value : ℤ × ℤ × ℤ × List ℤ × List ℤ) (rest : List ℕ)
+    → PartitionFits value → partition total (partition_bytes value ++ rest) ≡ Ok (value, rest)
+partition_again total (code, index, leader, replicas, in_sync) rest fits =
+    let after_replicas = array_bytes int_bytes in_sync ++ rest in
+    let after_leader = array_bytes int_bytes replicas ++ after_replicas in
+    let after_index = int_bytes leader ++ after_leader in
+    let after_code = int_bytes index ++ after_index in
+    ap (partition total) (regroup5 (big_endian 2 (twos_complement 16 code)) (int_bytes index)
+          (int_bytes leader) (array_bytes int_bytes replicas) (array_bytes int_bytes in_sync) rest)
+    ∙ grind (
+        i16_again code after_code fits.0,
+        int32_again total Field.PartitionIndex index after_index fits.1,
+        int32_again total Field.LeaderId leader after_leader fits.2,
+        array_back total Field.ReplicaNodes (int32 total Field.ReplicaNodes) int_bytes (Fits 32)
+          (int32_again total Field.ReplicaNodes) int_some replicas after_replicas fits.3 fits.4,
+        array_back total Field.IsrNodes (int32 total Field.IsrNodes) int_bytes (Fits 32)
+          (int32_again total Field.IsrNodes) int_some in_sync rest fits.5 fits.6)
+
+-- A partition takes at least one byte.
+partition_some : (value : ℤ × ℤ × ℤ × List ℤ × List ℤ) → 1 ≤ length (partition_bytes value)
+partition_some value = grind
+
+-- A topic whose numbers and texts fit their fields, with fewer than 2^31 partitions.
+abbrev pub TopicFits : ℤ × List ℕ × Bool × List (ℤ × ℤ × ℤ × List ℤ × List ℤ) → Type 0
+TopicFits value =
+    Fits 16 value.0 × length value.1 < 2 ^ 15 × Each PartitionFits value.3 × length value.3 < 2 ^ 31
+
+-- A topic.
+pub topic_again : (total : ℕ) (value : ℤ × List ℕ × Bool × List (ℤ × ℤ × ℤ × List ℤ × List ℤ))
+    (rest : List ℕ)
+    → TopicFits value → topic total (topic_bytes value ++ rest) ≡ Ok (value, rest)
+topic_again total (code, name, internal, partitions) rest fits =
+    let after_internal = array_bytes partition_bytes partitions ++ rest in
+    let after_name = boolean_bytes internal ++ after_internal in
+    let after_code = short_string name ++ after_name in
+    ap (topic total) (regroup4 (big_endian 2 (twos_complement 16 code)) (short_string name)
+          (boolean_bytes internal) (array_bytes partition_bytes partitions) rest)
+    ∙ grind (
+        i16_again code after_code fits.0,
+        short_again total Field.TopicName name after_name fits.1,
+        boolean_again total Field.IsInternal internal after_internal,
+        array_back total Field.Partitions (partition total) partition_bytes PartitionFits
+          (partition_again total) partition_some partitions rest fits.2 fits.3)
+
+-- A broker and a topic take at least one byte.
+broker_some : (value : ℤ × List ℕ × ℤ × Option (List ℕ)) → 1 ≤ length (broker_bytes value)
+broker_some value = grind
+
+topic_some : (value : ℤ × List ℕ × Bool × List (ℤ × ℤ × ℤ × List ℤ × List ℤ))
+    → 1 ≤ length (topic_bytes value)
+topic_some value = grind
+
+-- The whole response: the client reads back what the broker wrote.
+pub response_again : (correlation throttle : ℤ) (brokers : List (ℤ × List ℕ × ℤ × Option (List ℕ)))
+    (cluster : Option (List ℕ)) (controller : ℤ)
+    (topics : List (ℤ × List ℕ × Bool × List (ℤ × ℤ × ℤ × List ℤ × List ℤ)))
+    → Fits 32 correlation → Fits 32 throttle → Each BrokerFits brokers → length brokers < 2 ^ 31
+    → NullableFits cluster → Fits 32 controller → Each TopicFits topics → length topics < 2 ^ 31
+    → response (response_bytes (correlation, throttle, brokers, cluster, controller, topics))
+      ≡ Ok (correlation, throttle, brokers, cluster, controller, topics)
+response_again correlation throttle brokers cluster controller topics fits_correlation fits_throttle
+    fit_brokers few_brokers fits_cluster fits_controller fit_topics few_topics =
+    let message = response_bytes (correlation, throttle, brokers, cluster, controller, topics) in
+    let total = length message in
+    let after_controller = array_bytes topic_bytes topics ++ [] in
+    let after_cluster = int_bytes controller ++ after_controller in
+    let after_brokers = nullable_bytes cluster ++ after_cluster in
+    let after_throttle = array_bytes broker_bytes brokers ++ after_brokers in
+    let after_correlation = int_bytes throttle ++ after_throttle in
+    let grouped : message ≡ int_bytes correlation ++ after_correlation =
+        sym (append-nil message)
+        ∙ regroup6 (int_bytes correlation) (int_bytes throttle) (array_bytes broker_bytes brokers)
+            (nullable_bytes cluster) (int_bytes controller) (array_bytes topic_bytes topics) [] in
+    let fields : response_fields total (int_bytes correlation ++ after_correlation)
+          ≡ Ok ((correlation, throttle, brokers, cluster, controller, topics), []) =
+        grind (
+          int32_again total Field.CorrelationId correlation after_correlation fits_correlation,
+          int32_again total Field.ThrottleTimeMs throttle after_throttle fits_throttle,
+          array_back total Field.Brokers (broker total) broker_bytes BrokerFits (broker_again total)
+            broker_some brokers after_brokers fit_brokers few_brokers,
+          nullable_again total Field.ClusterId cluster after_cluster fits_cluster,
+          int32_again total Field.ControllerId controller after_controller fits_controller,
+          array_back total Field.Topics (topic total) topic_bytes TopicFits (topic_again total)
+            topic_some topics [] fit_topics few_topics) in
+    ap (λ bytes. ended total (response_fields total bytes)) grouped ∙ ap (ended total) fields

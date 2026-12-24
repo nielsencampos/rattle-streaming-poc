@@ -1,0 +1,138 @@
+//! The pieces of the versions of Kafka's protocol that are not flexible: strings with an int16
+//! length, arrays with an int32 count, any negative length as null, and booleans.
+
+use crate::compact::{Error, Field, at};
+use wire::{read_bytes, read_i16, read_i32, read_i64, read_u8};
+
+ghost { from Rattle.codec.specs use ◌leaving◌ };
+ghost { use Rattle.codec.specs.Classic as classic };
+ghost { use Rattle.wire.specs as wire_specs };
+
+/// A copy of the bytes, in a `Vec` of their own.
+fn copy(bytes: &[u8]) -> Vec<u8>
+    ensures { result ≡ bytes.now }
+{
+    let mut out = Vec::new();
+    wire::write_bytes(&mut out, bytes);
+    out
+}
+
+/// A STRING that may not be null: its length as an int16, then its bytes.
+pub(crate) fn read_string(total: usize, input: &mut &[u8], field: Field) -> Result<Vec<u8>, Error>
+    ensures { result leaving input.new.now ≡ classic.string total field input.old.now }
+{
+    let start = at(total, input);
+    let size = match read_i16(input) {
+        Ok(size) => size,
+        Err(error) => return Err(Error::Wire {
+            field,
+            at: start,
+            error,
+        }),
+    };
+    if size < 0 {
+        return Err(Error::Null { field, at: start });
+    }
+    let data_at = at(total, input);
+    match read_bytes(input, size as usize) {
+        Ok(text) => Ok(copy(text)),
+        Err(error) => Err(Error::Wire {
+            field,
+            at: data_at,
+            error,
+        }),
+    }
+}
+
+/// A NULLABLE_STRING: a negative length is null.
+pub(crate) fn read_nullable_string(
+    total: usize,
+    input: &mut &[u8],
+    field: Field,
+) -> Result<Option<Vec<u8>>, Error>
+    ensures { result leaving input.new.now ≡ classic.nullable_string total field input.old.now }
+{
+    let start = at(total, input);
+    let size = match read_i16(input) {
+        Ok(size) => size,
+        Err(error) => return Err(Error::Wire {
+            field,
+            at: start,
+            error,
+        }),
+    };
+    if size < 0 {
+        return Ok(None);
+    }
+    let data_at = at(total, input);
+    match read_bytes(input, size as usize) {
+        Ok(text) => Ok(Some(copy(text))),
+        Err(error) => Err(Error::Wire {
+            field,
+            at: data_at,
+            error,
+        }),
+    }
+}
+
+/// The count of an ARRAY that may not be null, as an int32: a negative count is refused as null,
+/// and a count above the bytes left as too many, before any item is read.
+pub(crate) fn read_array_count(total: usize, input: &mut &[u8], field: Field) -> Result<u32, Error>
+    ensures { result leaving input.new.now ≡ classic.array_count total field input.old.now }
+{
+    let start = at(total, input);
+    let size = match read_i32(input) {
+        Ok(size) => size,
+        Err(error) => return Err(Error::Wire {
+            field,
+            at: start,
+            error,
+        }),
+    };
+    if size < 0 {
+        return Err(Error::Null { field, at: start });
+    }
+    let count = size as u32;
+    if count as usize > input.len() {
+        return Err(Error::TooMany {
+            field,
+            at: start,
+            count,
+            left: input.len(),
+        });
+    }
+    Ok(count)
+}
+
+/// An int64 field, with its name and position for the error.
+pub(crate) fn read_i64_field(total: usize, input: &mut &[u8], field: Field) -> Result<i64, Error>
+    ensures {
+        result leaving input.new.now
+        ≡ specs.named field (specs.at total input.old.now) (wire_specs.signed 8 input.old.now)
+    }
+{
+    let start = at(total, input);
+    match read_i64(input) {
+        Ok(value) => Ok(value),
+        Err(error) => Err(Error::Wire {
+            field,
+            at: start,
+            error,
+        }),
+    }
+}
+
+/// A BOOLEAN: one byte, and any byte but 0 is true.
+pub(crate) fn read_boolean(total: usize, input: &mut &[u8], field: Field) -> Result<bool, Error>
+    ensures { result leaving input.new.now ≡ classic.boolean total field input.old.now }
+{
+    let start = at(total, input);
+    match read_u8(input) {
+        Ok(byte) => Ok(byte != 0),
+        Err(error) => Err(Error::Wire {
+            field,
+            at: start,
+            error,
+        }),
+    }
+}

@@ -3,7 +3,13 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 from Rattle.codec.crate.given use
-    api_versions-decode_api_versions_response-given, compact-skip_tagged_fields-given
+    api_versions-decode_api_versions_response-given, compact-skip_tagged_fields-given,
+    list_offsets-decode_list_offsets_response-given, list_offsets-read_topic-given,
+    metadata-decode_metadata_response-given, metadata-read_int32s-given, metadata-read_topic-given
+use Rattle.codec.specs.ListOffsets as offsets
+from Rattle.codec.specs.Classic use after_all, int32, repeat
+from Rattle.codec.specs.Metadata use
+    broker, broker_seen, partition, partition_seen, topic, topic_seen
 from Rattle.codec.specs.ApiVersions use after, entries, range
 from std.List use map
 from Rattle.codec.specs.Compact use tags
@@ -26,4 +32,57 @@ api_versions-decode_api_versions_response = record {
   apis = λ now. after (map range now.keys) (entries now.total now.left now.input.now)
     ≡ entries now.total now.count now.apis_from.now;
   apis-measure = λ now. now.left;
+}
+
+-- The loop over the ids of an array of int32s.
+abbrev pub metadata-read_int32s {𝓁} : metadata-read_int32s-given {𝓁, _}
+metadata-read_int32s = record {
+  ids = λ now. after_all now.ids (repeat (int32 now.total now.field) now.left now.input.old.now)
+    ≡ repeat (int32 now.total now.field) now.count now.from.now;
+  ids-measure = λ now. now.left;
+}
+
+-- The loop over the partitions of a topic.
+abbrev pub metadata-read_topic {𝓁} : metadata-read_topic-given {𝓁, _}
+metadata-read_topic = record {
+  partitions = λ now.
+    after_all (map partition_seen now.partitions)
+      (repeat (partition now.total) now.left now.input.old.now)
+    ≡ repeat (partition now.total) now.count now.from.now;
+  partitions-measure = λ now. now.left;
+}
+
+-- The two loops of the response: over the brokers, then over the topics.
+abbrev pub metadata-decode_metadata_response {𝓁} : metadata-decode_metadata_response-given {𝓁, _}
+metadata-decode_metadata_response = record {
+  brokers = λ now.
+    after_all (map broker_seen now.brokers)
+      (repeat (broker now.total) now.brokers_left now.input.now)
+    ≡ repeat (broker now.total) now.broker_count now.brokers_from.now;
+  brokers-measure = λ now. now.brokers_left;
+  topics = λ now.
+    after_all (map topic_seen now.topics) (repeat (topic now.total) now.topics_left now.input.now)
+    ≡ repeat (topic now.total) now.topic_count now.topics_from.now;
+  topics-measure = λ now. now.topics_left;
+}
+
+-- The loop over the partitions of a topic of ListOffsets.
+abbrev pub list_offsets-read_topic {𝓁} : list_offsets-read_topic-given {𝓁, _}
+list_offsets-read_topic = record {
+  partitions = λ now.
+    after_all (map offsets.partition_seen now.partitions)
+      (repeat (offsets.partition now.total) now.left now.input.old.now)
+    ≡ repeat (offsets.partition now.total) now.count now.from.now;
+  partitions-measure = λ now. now.left;
+}
+
+-- The loop over the topics of ListOffsets.
+abbrev pub list_offsets-decode_list_offsets_response {𝓁} :
+    list_offsets-decode_list_offsets_response-given {𝓁, _}
+list_offsets-decode_list_offsets_response = record {
+  topics = λ now.
+    after_all (map offsets.topic_seen now.topics)
+      (repeat (offsets.topic now.total) now.left now.input.now)
+    ≡ repeat (offsets.topic now.total) now.count now.from.now;
+  topics-measure = λ now. now.left;
 }
