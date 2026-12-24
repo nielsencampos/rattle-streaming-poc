@@ -47,23 +47,28 @@ went_on line deadline sure call (pos (suc n)) done asked is _ _ whole =
     (some_moved line 4 deadline sure call n is, rw (is, asked) (rest_completes done (suc n) whole))
 went_on _ _ _ _ (negsuc n) _ _ _ above _ _ = absurd (omega only (above))
 
+-- A list with no length is empty.
 none_left : (l : List ℕ) → length l ≤ 0 → l ≡ []
 none_left [] _ = refl
 none_left (_ ∷ _) few = absurd (omega only (few))
 
+-- Before the first turn, nothing went out.
 pub line-send-loop-left-init : needs.line-send-loop-left-init-goal
 line-send-loop-left-init _ = (start, [], begun, refl, refl)
 
+-- The calls of a look go on from the turns so far.
 pub line-send-look-always : needs.line-send-look-always-goal
 line-send-look-always known = let (_, _, so_far, is_look, _) = known.loop-left.invariant in
     own_steps λ _ it. (_, _, looked so_far is_look it.1)
 
+-- The look ended it.
 pub line-send-returns-in_err-look : needs.line-send-returns-in_err-look-goal
 line-send-returns-in_err-look known =
     let (_, _, so_far, is_look, _) = known.loop-left.invariant in
     let (_, looking, leads) = rw known.in_err-look.is at known.look.ensures.io in
     record { plain = tt; io = (_, _, looked so_far is_look looking, leads) }
 
+-- The call that sends comes after a wait that found something.
 pub line-send-sendto-answer-always : needs.line-send-sendto-answer-always-goal
 line-send-sendto-answer-always known =
     let (_, done, so_far, is_look, whole) = known.loop-left.invariant in
@@ -72,6 +77,7 @@ line-send-sendto-answer-always known =
         (rw (known.in_ok-look.is, known.in-Move.is) at known.look.ensures.io)
         (asks_left known.args.line done whole) new)
 
+-- Linux took no byte.
 pub line-send-returns-then-answer-eq0 : needs.line-send-returns-then-answer-eq0-goal
 line-send-returns-then-answer-eq0 known =
     let (_, done, so_far, is_look, whole) = known.loop-left.invariant in
@@ -85,6 +91,7 @@ line-send-returns-then-answer-eq0 known =
           (sym same ∙ known.if-answer-eq0.is));
     }
 
+-- The call failed, and that ends it.
 pub line-send-returns-in_err-after_error : needs.line-send-returns-in_err-after_error-goal
 line-send-returns-in_err-after_error known =
     let (_, done, so_far, is_look, whole) = known.loop-left.invariant in

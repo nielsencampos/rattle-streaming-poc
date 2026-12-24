@@ -16,22 +16,42 @@ from Rattle.client.crate.needs use
     answer-read_answer-returns-then-not-eq-goal, choice-pick-returns-goal,
     choice-take_batch-records-preserved-goal
 pub from Rattle.client.crate.proofs.Look use
-    line-look-poll-found-always, line-look-poll-found-requires, line-look-read_clock-now-always,
-    line-look-returns, line-look-returns-in_err-after_error, line-look-returns-in_err-now,
-    line-look-returns-then-found-eq0, line-look-returns-then-found-lt0,
+    line-look-poll-found-always,
+    line-look-poll-found-requires,
+    line-look-read_clock-now-always,
+    line-look-returns,
+    line-look-returns-in_err-after_error,
+    line-look-returns-in_err-now,
+    line-look-returns-then-found-eq0,
+    line-look-returns-then-found-lt0,
     line-look-returns-then-now-deadline
 pub from Rattle.client.crate.proofs.Receiving use
-    line-receive-look-always, line-receive-loop-done-init, line-receive-loop-done-preserved,
-    line-receive-recvfrom_no_address-answer-always, line-receive-returns,
-    line-receive-returns-in_err-after_error, line-receive-returns-in_err-look,
+    line-receive-look-always,
+    line-receive-loop-done-init,
+    line-receive-loop-done-preserved,
+    line-receive-recvfrom_no_address-answer-always,
+    line-receive-returns,
+    line-receive-returns-in_err-after_error,
+    line-receive-returns-in_err-look,
     line-receive-returns-then-answer-eq0
 pub from Rattle.client.crate.proofs.Sending use
-    line-send-look-always, line-send-loop-left-init, line-send-loop-left-preserved,
-    line-send-returns, line-send-returns-in_err-after_error, line-send-returns-in_err-look,
-    line-send-returns-then-answer-eq0, line-send-sendto-answer-always
+    line-send-look-always,
+    line-send-loop-left-init,
+    line-send-loop-left-preserved,
+    line-send-returns,
+    line-send-returns-in_err-after_error,
+    line-send-returns-in_err-look,
+    line-send-returns-then-answer-eq0,
+    line-send-sendto-answer-always
 pub from Rattle.client.crate.proofs.Asking use
-    message-ask-returns, message-ask-returns-in-Err, message-ask-returns-in-Err-2,
-    message-ask-returns-in-Err-3, message-ask-returns-in_err-size
+    message-ask-receive-2-always,
+    message-ask-receive-always,
+    message-ask-returns,
+    message-ask-returns-in-Err,
+    message-ask-returns-in-Err-2,
+    message-ask-returns-in-Err-3,
+    message-ask-returns-in_err-size,
+    message-ask-send-always
 from Rattle.client.crate.proofs.Only use nobody, only
 from Rattle.client.crate.proofs.Turns use faults_go_on, known_other, no_fault, skipped, took
 from Rattle.client.specs.Choice use handed_seen, picked, record_fault, wanted_of

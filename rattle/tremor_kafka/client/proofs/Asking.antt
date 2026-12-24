@@ -5,16 +5,17 @@ mod Asking {𝓁} ⦃this_target : ThisTarget⦄ where
 
 use Rattle.client.crate.needs {𝓁} as needs
 from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌^◌
-from Rattle.client.specs.Line use TimeRead, clock, deadline_after
+from Rattle.client.specs.Line use Going, TimeRead, clock, deadline_after, getting, sending
 from Rattle.client.specs.Message use
-    no_clock, no_rest, no_size, not_sent, size_in, whole, wrong_size
+    gets_rest, gets_size, no_clock, no_rest, no_size, not_sent, sends, size_in, whole, wrong_size
 from Rattle.client.types use line-Broken as Broken
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends
 from RattleGenerated.Prelude use Ok, Result
 from std.Logic use inl, inr
+from RattleStatements.Proofs.OwnCalls use own_steps
 from std.List use List
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
 -- The deadline was made by one call to the clock.
 made : {before after : List Exchange} {result : Result ℕ Broken} {limit deadline : ℕ}
@@ -23,11 +24,41 @@ made : {before after : List Exchange} {result : Result ℕ Broken} {limit deadli
     → (it : Appends clock before after) × (deadline ≡ deadline_after limit it.call)
 made read is = let (it, _, _, same) = rw is at read in (it, same)
 
+-- While the request goes out.
+pub message-ask-send-always : needs.message-ask-send-always-goal
+message-ask-send-always known =
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    own_steps λ now going. sends _ it
+      (subst (λ d. Going known.args.line d (sending known.args.request.now)
+        known.deadline_in.io now) same going)
+
+-- While the size comes.
+pub message-ask-receive-always : needs.message-ask-receive-always-goal
+message-ask-receive-always known =
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    own_steps λ now going. gets_size _ _ it
+      (rw (same, known.in-Ok-send.is) at known.send.ensures.io)
+      (subst (λ d. Going known.args.line d (getting 4) known.send.io now) same going)
+
+-- While the rest comes.
+pub message-ask-receive-2-always : needs.message-ask-receive-2-always-goal
+message-ask-receive-2-always known =
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    own_steps λ now going. gets_rest _ _ _ it known.in-Ok-receive.field-0 _
+      (rw (same, known.in-Ok-send.is) at known.send.ensures.io)
+      (rw (same, known.in-Ok-receive.is) at known.receive.ensures.io)
+      (ap (size_in known.args.limit) (sym known.deref.ensures.value)
+        ∙ sym known.size_in-size.ensures.value ∙ known.in_ok-size.is)
+      (subst (λ d. Going known.args.line d (getting known.in_ok-size.field-0)
+        known.receive.io now) same going)
+
+-- Linux refused the clock.
 pub message-ask-returns-in-Err : needs.message-ask-returns-in-Err-goal
 message-ask-returns-in-Err known =
     let (it, n, is, why) = rw known.in-Err.is at known.deadline_in.ensures.io in
     record { plain = tt; io = rw why (no_clock n it is) }
 
+-- The request did not go out.
 pub message-ask-returns-in-Err-2 : needs.message-ask-returns-in-Err-2-goal
 message-ask-returns-in-Err-2 known =
     let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
@@ -38,6 +69,7 @@ message-ask-returns-in-Err-2 known =
         (rw (same, known.in-Err-send.is) at known.send.ensures.io);
     }
 
+-- The size did not come.
 pub message-ask-returns-in-Err-3 : needs.message-ask-returns-in-Err-3-goal
 message-ask-returns-in-Err-3 known =
     let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
@@ -48,6 +80,7 @@ message-ask-returns-in-Err-3 known =
         (rw (same, known.in-Err-receive.is) at known.receive.ensures.io);
     }
 
+-- The size is refused.
 pub message-ask-returns-in_err-size : needs.message-ask-returns-in_err-size-goal
 message-ask-returns-in_err-size known =
     let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
@@ -60,6 +93,7 @@ message-ask-returns-in_err-size known =
           ∙ sym known.size_in-size.ensures.value ∙ known.in_err-size.is);
     }
 
+-- The rest came, or did not.
 pub message-ask-returns : needs.message-ask-returns-goal
 message-ask-returns known =
     let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in

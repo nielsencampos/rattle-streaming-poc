@@ -3,7 +3,7 @@
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌^◌, ◌≤◌
 from Rattle.client.specs.Line use
     Moment, Turns, after_error, after_news, answered, begun, clocked, has_flag, has_news, look,
-    looks, move, moved, moves, next, reason, sending, time_in, wait, wait_for, waited, waits
+    looks, moved, moves, next, sending, time_in, wait, wait_for, waited, waits
 from Rattle.client.types use line-Line as Line
 from Rattle.std.specs.System.Io use Exchange, count_of
 from RattleIntegers.Integer use negsuc, pos, ℤ

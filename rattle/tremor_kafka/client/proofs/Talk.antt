@@ -8,7 +8,7 @@ from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌≤◌
 from Rattle.client.specs.Line use
     Asks, Looked, Looking, Moment, Task, Turns, after_error, after_news, answered, clock, clocked,
     ends, entries, events_of, getting, has_clock, has_waited, look, looks, move, moved, moved_by,
-    moves, next, reason, time_in, sending, told, wait, wait_for, waited, waits
+    moves, next, reason, time_in, sending, wait, wait_for, waited, waits
 from Rattle.client.types use line-Broken as Broken, line-Line as Line, line-Ready as Ready
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends, request
@@ -23,15 +23,18 @@ from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 mod _ (line : Line) (events deadline : ℕ) where
   -- ---- After the clock
 
+  -- An error of the clock ends it.
   pub clock_failed : (call : Exchange) (n : ℕ) → call.result ≡ negsuc n
       → next line events deadline (clocked call) ≡ ends (reason (suc n))
   clock_failed call n is = rw is refl
 
+  -- At the deadline or after it, the time is out.
   pub too_late : (call : Exchange) (n : ℕ) → call.result ≡ pos n → deadline ≤ time_in call
       → next line events deadline (clocked call) ≡ ends Broken.TimedOut
   too_late call n is late = let past : leb deadline (time_in call) ≡ true = grind only (late) in
       rw (is, past) refl
 
+  -- Before the deadline, the wait is next.
   pub in_time : (call : Exchange) (n : ℕ) → call.result ≡ pos n → suc (time_in call) ≤ deadline
       → next line events deadline (clocked call) ≡ wait
   in_time call n is early = let left : leb deadline (time_in call) ≡ false = grind only (early) in
@@ -39,10 +42,12 @@ mod _ (line : Line) (events deadline : ℕ) where
 
   -- ---- After the wait
 
+  -- A wait that found nothing leads to the clock.
   pub nothing_yet : (call : Exchange) → call.result ≡ pos zero
       → next line events deadline (waited call) ≡ look
   nothing_yet call is = rw is refl
 
+  -- A wait that found something leads to what its answer says.
   pub some_news : (call : Exchange) (result : ℤ) (bytes : List ℕ) → call.result ≡ result
       → pos 0 ≤ℤ result → ¬ (result ≡ pos 0) → bytes ≡ answered line events call
       → next line events deadline (waited call) ≡ after_news events bytes
@@ -50,6 +55,7 @@ mod _ (line : Line) (events deadline : ℕ) where
   some_news call (pos (suc n)) bytes is _ _ same = rw is (ap (after_news events) (sym same))
   some_news call (negsuc n) bytes _ above _ _ = absurd (omega only (above))
 
+  -- A wait that failed leads to what its error says.
   pub wait_failed : (call : Exchange) (result : ℤ) (errno : ℕ) → call.result ≡ result
       → result <ℤ pos 0 → ((n : ℕ) → result ≡ negsuc n → errno ≡ suc n)
       → next line events deadline (waited call) ≡ after_error false errno
@@ -59,14 +65,17 @@ mod _ (line : Line) (events deadline : ℕ) where
 
   -- ---- After a move
 
+  -- A call that moved no byte means a closed connection.
   pub nothing_moved : (sure : Bool) (call : Exchange) → call.result ≡ pos zero
       → next line events deadline (moved sure call) ≡ ends Broken.Closed
   nothing_moved sure call is = rw is refl
 
+  -- A call that moved some bytes leads to another turn.
   pub some_moved : (sure : Bool) (call : Exchange) (n : ℕ) → call.result ≡ pos (suc n)
       → next line events deadline (moved sure call) ≡ look
   some_moved sure call n is = rw is refl
 
+  -- A call that failed leads to what its error says.
   pub move_failed : (sure : Bool) (call : Exchange) (result : ℤ) (errno : ℕ)
       → call.result ≡ result → result <ℤ pos 0
       → ((n : ℕ) → result ≡ negsuc n → errno ≡ suc n)

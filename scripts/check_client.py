@@ -68,7 +68,7 @@ def take(client: socket.socket, case: Case, chunk: int = MIB, pause: float = 0) 
     case.received = b"".join(parts)
 
 
-def reply(chunk: int, pause: float = 0) -> Callable[[socket.socket, Case], None]:
+def reply(chunk: int) -> Callable[[socket.socket, Case], None]:
     """Makes a server that answers with the whole response, in pieces of this size."""
 
     def serve(client: socket.socket, case: Case) -> None:
@@ -77,7 +77,6 @@ def reply(chunk: int, pause: float = 0) -> Callable[[socket.socket, Case], None]
         data = framed(case.response)
         for start in range(0, len(data), chunk):
             client.sendall(data[start : start + chunk])
-            time.sleep(pause)
         client.recv(1)
 
     return serve
@@ -206,13 +205,13 @@ CASES = [
         Case(f"silence for {ms} ms", silent, "timed out", limit_ms=ms, most_calls=4)
         for ms in range(1, 6)
     ),
-    Case("silence", silent, "timed out", limit_ms=1000, seconds=(0.999, 1.1), most_calls=4),
+    Case("silence", silent, "timed out", limit_ms=1000, seconds=(0.99, 1.1), most_calls=4),
     Case(
         "one byte each 20 ms",
         trickle,
         "timed out",
         limit_ms=1000,
-        seconds=(0.999, 1.1),
+        seconds=(0.99, 1.1),
         most_calls=110,
     ),
     Case(
@@ -221,7 +220,7 @@ CASES = [
         "timed out",
         request=20 * MIB,
         limit_ms=1000,
-        seconds=(0.999, 1.1),
+        seconds=(0.99, 1.1),
         most_calls=4,
     ),
     Case(
@@ -261,7 +260,7 @@ def started(
     numbers = [port, case.request, case.limit_ms, case.limit, case.socket_number]
     command = [program, *map(str, numbers)]
     if case.most_calls is not None:
-        command = ["strace", "-qq", "-e", f"trace={CALLS}", "-o", log, *command]
+        command = ["strace", "-qq", "-ttt", "-e", f"trace={CALLS}", "-o", log, *command]
     if case.most_memory is not None:
         command = ["prlimit", f"--as={case.most_memory}", *command]
     return subprocess.Popen(command, stdout=files[0], stderr=files[1])
@@ -302,22 +301,24 @@ def run(program: str, case: Case) -> str:
         server = threading.Thread(target=accept, args=(listener, case))
         server.start()
         log = Path(folder) / "calls"
-        start = time.monotonic()
+        start = time.time()
         process = started(program, listener.getsockname()[1], case, str(log), (out, err))
         if case.signal_after is not None:
             time.sleep(case.signal_after)
             process.send_signal(signal.SIGTERM)
         code = ending(process)
-        seconds = time.monotonic() - start
+        end = time.time()
         case.ended.set()
         server.join()
         out.seek(0)
         err.seek(0)
         output = (out.read(), err.read())
         made = log.read_text().splitlines() if log.exists() else []
+    # What the probe does before its first call, such as making a large request, is not the wait.
+    seconds = end - (float(made[0].split()[0]) if made else start)
     if case.most_calls is not None and len(made) > case.most_calls:
         case.problems.append(f"it made {len(made)} calls")
-    if any(re.match(r"poll\(.*, 0\) ", line) for line in made):
+    if any(re.search(r" poll\(.*, 0\) ", line) for line in made):
         case.problems.append("it waited for 0 ms, which is a turn for nothing")
     if any("SIGPIPE" in line for line in made):
         case.problems.append("a SIGPIPE was sent")

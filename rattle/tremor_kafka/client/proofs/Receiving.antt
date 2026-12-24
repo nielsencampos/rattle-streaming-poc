@@ -74,19 +74,23 @@ went_on line deadline count sure call (pos (suc n)) done part part_old rest buff
       omega only (ap length after_is, length-append done taken, ap length bytes,
         length-take (suc n) got, ap length front, length-take (length got) part, fits))
 
+-- Before the first turn, nothing came.
 pub line-receive-loop-done-init : needs.line-receive-loop-done-init-goal
 line-receive-loop-done-init known = rw known.new-done.ensures.value (start, begun, refl, omega)
 
+-- The calls of a look go on from the turns so far.
 pub line-receive-look-always : needs.line-receive-look-always-goal
 line-receive-look-always known = let (_, so_far, is_look, _) = known.loop-done.invariant in
     own_steps λ _ it. (_, _, looked so_far is_look it.1)
 
+-- The look ended it.
 pub line-receive-returns-in_err-look : needs.line-receive-returns-in_err-look-goal
 line-receive-returns-in_err-look known =
     let (_, so_far, is_look, _) = known.loop-done.invariant in
     let (_, looking, leads) = rw known.in_err-look.is at known.look.ensures.io in
     record { plain = tt; io = (_, _, looked so_far is_look looking, leads) }
 
+-- The call that asks for bytes comes after a wait that found something.
 pub line-receive-recvfrom_no_address-answer-always :
     needs.line-receive-recvfrom_no_address-answer-always-goal
 line-receive-recvfrom_no_address-answer-always known =
@@ -101,6 +105,7 @@ line-receive-recvfrom_no_address-answer-always known =
           known.ranges-loop-done.buffer-length
           known.index-part.ensures.value.0) new)
 
+-- The other side closed.
 pub line-receive-returns-then-answer-eq0 : needs.line-receive-returns-then-answer-eq0-goal
 line-receive-returns-then-answer-eq0 known =
     let (_, so_far, is_look, _) = known.loop-done.invariant in
@@ -118,6 +123,7 @@ line-receive-returns-then-answer-eq0 known =
           (sym same ∙ known.if-answer-eq0.is));
     }
 
+-- The call failed, and that ends it.
 pub line-receive-returns-in_err-after_error : needs.line-receive-returns-in_err-after_error-goal
 line-receive-returns-in_err-after_error known =
     let (_, so_far, is_look, _) = known.loop-done.invariant in
@@ -188,6 +194,7 @@ line-receive-loop-done-preserved known =
         rw (way.io-is, way.done-is) (_, looked so_far is_look looking, leads, few)
     ]
 
+-- The loop ends with as many bytes as were asked for.
 pub line-receive-returns : needs.line-receive-returns-goal
 line-receive-returns known =
     let (_, so_far, _, few) = known.loop-done.invariant in

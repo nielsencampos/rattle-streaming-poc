@@ -67,6 +67,7 @@ has_news at bytes = not (eqb (get_or bytes at 0) 0 && eqb (get_or bytes (at + 1)
 
 -- ---- What to do after each answer
 
+-- The next step of the code.
 pub data Next : Type 0 where
   -- Read the clock, or wait.
   look wait : Next
@@ -107,6 +108,7 @@ after_news events bytes =
 abbrev pub after_error : (sure : Bool) (errno : ℕ) → Next
 after_error sure errno = cond (eqb errno 4 || (sure && eqb errno 11)) look (ends (reason errno))
 
+-- The whole rule: what the last call of the turn leads to.
 abbrev pub next : Line → (events deadline : ℕ) → Moment → Next
 next _ _ _ start = look
 next line events deadline (clocked call) = elim call.result [

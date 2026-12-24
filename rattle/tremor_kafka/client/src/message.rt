@@ -3,6 +3,7 @@
 use crate::line::{Broken, Line, deadline_in, receive, send};
 
 ghost { use Rattle.client.specs.Message as message_rules };
+ghost { from Rattle.std.specs.System.Io use Own };
 
 /// Why there is no response.
 #[derive(Clone, Copy, PartialEq)]
@@ -35,11 +36,13 @@ fn size_in(header: &[u8], limit: u32) -> Result<usize, Unheard>
 ///   for.
 /// - After any error, the connection is of no more use: a part of a message may be left in it.
 ///   Until the connection has a type of its own, that is the care of whoever calls.
-/// - System calls: the clock once for the deadline, then those of `send` and of `receive`.
+/// - System calls: the clock once for the deadline, then those of `send` and of `receive`, in that
+///   order and never again from the start. This holds at any moment, also if it never ends.
 /// - Not checked here: which request the response answers.
 #[partial]
 #[never_panics]
 pub fn ask(line: Line, request: &[u8], limit_ms: u32, limit: u32) -> Result<Vec<u8>, Unheard>
+    always io { Own (message_rules.Asking line request.now limit_ms limit io.old) io.log }
     ensures io { message_rules.Asked line request.now limit_ms limit io.old io.new result }
 {
     let deadline = match deadline_in(limit_ms) {

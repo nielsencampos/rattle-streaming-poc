@@ -2,8 +2,8 @@
 
 from Prim.Native.Nat use ℕ, ◌-◌, ◌^◌
 from Rattle.client.specs.Line use
-    Asks, Moment, Next, clock, clocked, deadline_after, ends, entries, getting, look, millis, move,
-    moved, next, sending, start, time_in, wait, wait_for, waited
+    Asks, Moment, Next, clock, clocked, deadline_after, ends, entries, getting, look, move, moved,
+    next, sending, start, time_in, wait, wait_for, waited
 from Rattle.client.specs.Message use size_in
 from Rattle.client.types use line-Broken as Broken, line-Line as Line, message-Unheard as Unheard
 from Rattle.std.specs.System.Io use Exchange

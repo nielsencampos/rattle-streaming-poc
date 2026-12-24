@@ -1,7 +1,8 @@
 -- A request and its response, under one deadline, from decisions 20 and 21.
 
 from Prim.Native.Nat use suc, ℕ
-from Rattle.client.specs.Line use Got, Sent, clock, deadline_after, reason
+from Rattle.client.specs.Line use
+    Going, Got, Sent, clock, deadline_after, getting, reason, sending
 from Rattle.client.types use
     line-Broken as Broken, line-Line as Line, message-Unheard as Unheard
 from Rattle.core.specs.Numbers.Bits use of_big_endian
@@ -60,3 +61,27 @@ pub data Asked (line : Line) (request : List ℕ) (wait limit : ℕ) (before aft
       → size_in limit header ≡ Ok size
       → Got line (deadline_after wait first.call) size three after (Ok response)
       → Asked line request wait limit before after (Ok response)
+
+-- What `ask` may have done at any moment, also if it never ends: the same parts, in the same order,
+-- with the last one still going.
+pub data Asking (line : Line) (request : List ℕ) (wait limit : ℕ) (before now : List Exchange)
+    : Type 0 where
+  -- The clock was read, for the deadline.
+  reads_clock : (first : Appends clock before now) → Asking line request wait limit before now
+  -- The request is going out.
+  sends : (one : List Exchange) (first : Appends clock before one)
+      → Going line (deadline_after wait first.call) (sending request) one now
+      → Asking line request wait limit before now
+  -- The request is out, and the size is coming.
+  gets_size : (one two : List Exchange) (first : Appends clock before one)
+      → Sent line (deadline_after wait first.call) request one two (Ok request)
+      → Going line (deadline_after wait first.call) (getting 4) two now
+      → Asking line request wait limit before now
+  -- The size is good, and the rest is coming.
+  gets_rest : (one two three : List Exchange) (first : Appends clock before one) (header : List ℕ)
+      (size : ℕ)
+      → Sent line (deadline_after wait first.call) request one two (Ok request)
+      → Got line (deadline_after wait first.call) 4 two three (Ok header)
+      → size_in limit header ≡ Ok size
+      → Going line (deadline_after wait first.call) (getting size) three now
+      → Asking line request wait limit before now
