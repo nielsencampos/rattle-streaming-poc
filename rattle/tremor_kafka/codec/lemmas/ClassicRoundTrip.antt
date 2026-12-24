@@ -1,0 +1,130 @@
+-- Reading what was written gives the same value back, for the pieces of the versions that are not
+-- flexible. Every statement groups its bytes to the right, as the readers take them, since `++`
+-- groups to the left in AnTT.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.codec.specs.ApiVersions use short_string
+from Rattle.codec.specs.Classic use
+    array, array_bytes, array_count, boolean, boolean_bytes, int32, items_bytes, nullable_bytes,
+    nullable_string, repeat, string
+from Rattle.codec.specs.Compact use and_then
+from Rattle.codec.types use compact-Error as Error, compact-Field as Field
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.core.specs.Numbers.Int use Fits, unsigned as twos_complement
+from Rattle.wire.specs.Lemmas.RoundTrip use bytes_again, i32_again, u16_again, u32_again, u8_again
+from RattleGenerated.Prelude use None, Ok, Option, Result, Some, false, true
+from RattleIntegers.Integer use pos, ℤ
+from native.List use length, length-append
+from std.Bool use Bool
+from std.List use List, [], ◌++◌, ◌∷◌, append_assoc
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- A STRING that is not null.
+pub string_again : (total : ℕ) (field : Field) (text rest : List ℕ) → length text < 2 ^ 15
+    → string total field (big_endian 2 (length text) ++ (text ++ rest)) ≡ Ok (text, rest)
+string_again total field text rest short =
+    grind (u16_again (length text) (text ++ rest) (omega short), bytes_again text rest)
+
+-- A NULLABLE_STRING that is not null.
+pub some_again : (total : ℕ) (field : Field) (text rest : List ℕ) → length text < 2 ^ 15
+    → nullable_string total field (nullable_bytes (Some text) ++ rest) ≡ Ok (Some text, rest)
+some_again total field text rest short =
+    let grouped
+        : nullable_bytes (Some text) ++ rest ≡ big_endian 2 (length text) ++ (text ++ rest) =
+        append_assoc (big_endian 2 (length text)) text rest in
+    ap (nullable_string total field) grouped
+    ∙ grind (u16_again (length text) (text ++ rest) (omega short), bytes_again text rest)
+
+-- A NULLABLE_STRING that is null.
+pub none_again : (total : ℕ) (field : Field) (rest : List ℕ)
+    → nullable_string total field (nullable_bytes None ++ rest) ≡ Ok (None, rest)
+none_again total field rest = grind (u16_again 65535 rest omega)
+
+-- A BOOLEAN.
+pub boolean_again : (total : ℕ) (field : Field) (value : Bool) (rest : List ℕ)
+    → boolean total field (boolean_bytes value ++ rest) ≡ Ok (value, rest)
+boolean_again total field true rest = grind (u8_again 1 rest omega)
+boolean_again total field false rest = grind (u8_again 0 rest omega)
+
+-- An int32.
+pub int32_again : (total : ℕ) (field : Field) (value : ℤ) (rest : List ℕ) → Fits 32 value
+    → int32 total field (big_endian 4 (twos_complement 32 value) ++ rest) ≡ Ok (value, rest)
+int32_again total field value rest fits = grind (i32_again value rest fits)
+
+-- Each value of a list has a property.
+abbrev pub Each : {A : Type 0} → (A → Type 0) → List A → Type 0
+Each _ [] = Unit {0}
+Each good (value ∷ values) = good value × Each good values
+
+-- The items of an ARRAY, one after the other, if each item reads back.
+pub repeat_again : {A : Type 0} (item : List ℕ → Result (A × List ℕ) Error) (write : A → List ℕ)
+    (good : A → Type 0)
+    → ((value : A) (more : List ℕ) → good value → item (write value ++ more) ≡ Ok (value, more))
+    → (values : List A) (rest : List ℕ) → Each good values
+    → repeat item (length values) (items_bytes write values ++ rest) ≡ Ok (values, rest)
+repeat_again item write good back [] rest _ = refl
+repeat_again item write good back (value ∷ values) rest goods =
+    let grouped : items_bytes write (value ∷ values) ++ rest
+          ≡ write value ++ (items_bytes write values ++ rest) =
+        append_assoc (write value) (items_bytes write values) rest in
+    ap (repeat item (suc (length values))) grouped
+    ∙ ap (λ read. and_then read (λ found after_found.
+            and_then (repeat item (length values) after_found)
+              (λ others left. Ok (found ∷ others, left))))
+        (back value (items_bytes write values ++ rest) goods.0)
+    ∙ ap (λ read. and_then read (λ others left. Ok (value ∷ others, left)))
+        (repeat_again item write good back values rest goods.1)
+
+-- Items that each take at least one byte take at least as many bytes as there are items.
+pub items_length : {A : Type 0} (write : A → List ℕ) → ((value : A) → 1 ≤ length (write value))
+    → (values : List A) → length values ≤ length (items_bytes write values)
+items_length write some [] = omega
+items_length write some (value ∷ values) =
+    grind (length-append (write value) (items_bytes write values), some value,
+      items_length write some values)
+
+-- An ARRAY, if each item reads back and takes at least one byte, and there are fewer than 2^31.
+pub array_again : {A : Type 0} (total : ℕ) (field : Field)
+    (item : List ℕ → Result (A × List ℕ) Error) (write : A → List ℕ) (good : A → Type 0)
+    → ((value : A) (more : List ℕ) → good value → item (write value ++ more) ≡ Ok (value, more))
+    → ((value : A) → 1 ≤ length (write value))
+    → (values : List A) (rest : List ℕ) → Each good values → length values < 2 ^ 31
+    → array total field item (big_endian 4 (length values) ++ (items_bytes write values ++ rest))
+      ≡ Ok (values, rest)
+array_again total field item write good back some values rest goods few =
+    let items = items_bytes write values ++ rest in
+    let room : length values ≤ length items =
+        grind (length-append (items_bytes write values) rest, items_length write some values) in
+    grind (u32_again (length values) items (omega few), room,
+      repeat_again item write good back values rest goods)
+
+-- A STRING, as `short_string` writes it.
+pub short_again : (total : ℕ) (field : Field) (text rest : List ℕ) → length text < 2 ^ 15
+    → string total field (short_string text ++ rest) ≡ Ok (text, rest)
+short_again total field text rest short =
+    ap (string total field) (append_assoc (big_endian 2 (length text)) text rest)
+    ∙ string_again total field text rest short
+
+-- An ARRAY, as `array_bytes` writes it.
+pub array_back : {A : Type 0} (total : ℕ) (field : Field)
+    (item : List ℕ → Result (A × List ℕ) Error) (write : A → List ℕ) (good : A → Type 0)
+    → ((value : A) (more : List ℕ) → good value → item (write value ++ more) ≡ Ok (value, more))
+    → ((value : A) → 1 ≤ length (write value))
+    → (values : List A) (rest : List ℕ) → Each good values → length values < 2 ^ 31
+    → array total field item (array_bytes write values ++ rest) ≡ Ok (values, rest)
+array_back total field item write good back some values rest goods few =
+    ap (array total field item)
+      (append_assoc (big_endian 4 (length values)) (items_bytes write values) rest)
+    ∙ array_again total field item write good back some values rest goods few
+
+-- A NULLABLE_STRING, null or not.
+abbrev pub NullableFits : Option (List ℕ) → Type 0
+NullableFits None = Unit {0}
+NullableFits (Some text) = length text < 2 ^ 15
+
+-- Either way.
+pub nullable_again : (total : ℕ) (field : Field) (value : Option (List ℕ)) (rest : List ℕ)
+    → NullableFits value
+    → nullable_string total field (nullable_bytes value ++ rest) ≡ Ok (value, rest)
+nullable_again total field None rest _ = none_again total field rest
+nullable_again total field (Some text) rest short = some_again total field text rest short

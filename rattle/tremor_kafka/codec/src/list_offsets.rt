@@ -1,0 +1,163 @@
+//! ListOffsets v1: the earliest or the latest offset of a partition. The request has a header v1,
+//! and the response a header v0. Neither is flexible.
+
+use crate::classic::{read_array_count, read_i64_field, read_string};
+use crate::compact::{Error, Field, at, read_i16_field, read_i32_field};
+
+ghost { from Rattle.codec.specs use ◌leaving◌ };
+ghost { from Rattle.codec.specs.Classic use after_all, repeat };
+ghost { use Rattle.codec.specs.ListOffsets as offsets };
+ghost { from std.List use map };
+
+/// The answer for one partition.
+#[derive(Clone, Copy, PartialEq)]
+pub struct PartitionOffset {
+    /// The index of the partition.
+    pub index: i32,
+    /// 0 when it worked, or one of Kafka's error codes.
+    pub error_code: i16,
+    /// The timestamp of the offset. Kafka sends -1 here for the earliest and the latest offsets,
+    /// and with an error.
+    pub timestamp: i64,
+    /// The offset. Kafka sends -1 with an error. The latest offset is the one that the next message
+    /// will have, not the one of the last message.
+    pub offset: i64,
+}
+
+/// The answers for one topic.
+#[derive(Drop)]
+pub struct TopicOffsets {
+    /// The name of the topic.
+    pub name: Vec<u8>,
+    /// The answer for each partition.
+    pub partitions: Vec<PartitionOffset>,
+}
+
+/// The response to ListOffsets v1.
+#[derive(Drop)]
+pub struct ListOffsets {
+    /// The number of the request that this answers.
+    pub correlation_id: i32,
+    /// The answers for each topic.
+    pub topics: Vec<TopicOffsets>,
+}
+
+/// The bytes of a ListOffsets request v1 for one partition of one topic, with its size in front,
+/// ready for the socket.
+///
+/// - Takes: `correlation_id`, the number that the response will repeat; `client_id`, which goes in
+///   the header; `topic`, each at most 32,767 bytes; `partition`, its index; and `timestamp`: -2
+///   asks for the earliest offset, and -1 for the latest. That meaning comes from Kafka and is not
+///   proved.
+/// - Gives: the size of the message as an int32, then a request header v1 (API 2, version 1), the
+///   replica id -1, as a consumer, and an ARRAY of one topic with an ARRAY of one partition.
+/// - Errors: none.
+pub fn list_offsets_request(
+    correlation_id: i32,
+    client_id: &[u8],
+    topic: &[u8],
+    partition: i32,
+    timestamp: i64,
+) -> Vec<u8>
+    requires client { length client_id.now < 2 ^ 15 }
+    requires topic { length topic.now < 2 ^ 15 }
+    ensures {
+        result
+            ≡ specs.framed (
+                offsets.request correlation_id client_id.now topic.now partition timestamp
+            )
+    }
+{
+    let mut message = Vec::new();
+    wire::write_i16(&mut message, 2);
+    wire::write_i16(&mut message, 1);
+    wire::write_i32(&mut message, correlation_id);
+    crate::compact::write_short_string(&mut message, client_id);
+    wire::write_i32(&mut message, -1);
+    wire::write_u32(&mut message, 1);
+    crate::compact::write_short_string(&mut message, topic);
+    wire::write_u32(&mut message, 1);
+    wire::write_i32(&mut message, partition);
+    wire::write_i64(&mut message, timestamp);
+    let mut framed = Vec::new();
+    wire::write_u32(&mut framed, message.len() as u32);
+    wire::write_bytes(&mut framed, &message);
+    framed
+}
+
+/// A partition: its index, error code, timestamp and offset.
+fn read_partition(total: usize, input: &mut &[u8]) -> Result<PartitionOffset, Error>
+    ensures {
+        offsets.partition_read result leaving input.new.now ≡ offsets.partition total input.old.now
+    }
+{
+    let index = read_i32_field(total, input, Field::PartitionIndex)?;
+    let error_code = read_i16_field(total, input, Field::PartitionErrorCode)?;
+    let timestamp = read_i64_field(total, input, Field::Timestamp)?;
+    let offset = read_i64_field(total, input, Field::Offset)?;
+    Ok(PartitionOffset {
+        index,
+        error_code,
+        timestamp,
+        offset,
+    })
+}
+
+/// A topic: its name and its partitions, read by a loop.
+fn read_topic(total: usize, input: &mut &[u8]) -> Result<TopicOffsets, Error>
+    ensures { offsets.topic_read result leaving input.new.now ≡ offsets.topic total input.old.now }
+{
+    let name = read_string(total, input, Field::TopicName)?;
+    let count = read_array_count(total, input, Field::Partitions)?;
+    let from = *input;
+    let mut partitions = Vec::new();
+    let mut left = count;
+    'partitions: while left > 0 {
+        let partition = read_partition(total, input)?;
+        partitions.push(partition);
+        left -= 1;
+    }
+    Ok(TopicOffsets { name, partitions })
+}
+
+/// Reads a ListOffsets response v1, without its size in front.
+///
+/// - Takes: `message`, the bytes of the response after its size.
+/// - Gives: the correlation id of its header v0, and each topic with the answer for each of its
+///   partitions: the error code, the timestamp and the offset, in the order that the broker sent
+///   them.
+/// - Errors: `Wire` if a field is cut short; `Null` if a string or an array has a negative length;
+///   `TooMany` if a count is above the bytes left; `Trailing` if bytes follow the end. Each error
+///   has the field and its position.
+/// - What the values mean comes from Kafka and is not proved: the timestamp and the offset hold
+///   only with error code 0, and come as -1 with an error; the latest offset is the one that the
+///   next message will have, not the one of the last message.
+/// - Never panics, loops forever or reads out of bounds: that is proved. That the stack stays the
+///   same, however many items, is a test and the reading of the code, which loops and does not
+///   recurse.
+pub fn decode_list_offsets_response(message: &[u8]) -> Result<ListOffsets, Error>
+    ensures { offsets.seen result ≡ offsets.response message.now }
+{
+    let total = message.len();
+    let mut input = message;
+    let correlation_id = read_i32_field(total, &mut input, Field::CorrelationId)?;
+    let count = read_array_count(total, &mut input, Field::Topics)?;
+    let from = input;
+    let mut topics = Vec::new();
+    let mut left = count;
+    'topics: while left > 0 {
+        let topic = read_topic(total, &mut input)?;
+        topics.push(topic);
+        left -= 1;
+    }
+    if input.len() != 0 {
+        return Err(Error::Trailing {
+            at: at(total, input),
+            left: input.len(),
+        });
+    }
+    Ok(ListOffsets {
+        correlation_id,
+        topics,
+    })
+}

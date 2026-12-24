@@ -1,0 +1,233 @@
+//! Metadata v4: the brokers of the cluster, and the partitions of a topic with their leaders. The
+//! request has a header v1, and the response a header v0. Neither is flexible.
+
+use crate::classic::{read_array_count, read_boolean, read_nullable_string, read_string};
+use crate::compact::{Error, Field, at, read_i16_field, read_i32_field};
+
+ghost { from Rattle.codec.specs use ◌leaving◌ };
+ghost { from Rattle.codec.specs.Classic use after_all, array, int32, repeat };
+ghost { use Rattle.codec.specs.Metadata as metadata };
+ghost { from std.List use map };
+
+/// A broker of the cluster.
+#[derive(Drop)]
+pub struct Broker {
+    /// Its id.
+    pub node_id: i32,
+    /// The host where it listens.
+    pub host: Vec<u8>,
+    /// The port where it listens.
+    pub port: i32,
+    /// Its rack, if it has one.
+    pub rack: Option<Vec<u8>>,
+}
+
+/// A partition of a topic.
+#[derive(Drop)]
+pub struct Partition {
+    /// 0 when it worked, or one of Kafka's error codes.
+    pub error_code: i16,
+    /// Its index in the topic.
+    pub index: i32,
+    /// The id of its leader. Kafka sends -1 for a partition with no leader.
+    pub leader_id: i32,
+    /// The ids of the brokers that hold it.
+    pub replicas: Vec<i32>,
+    /// The ids of the brokers that are in sync with the leader.
+    pub in_sync: Vec<i32>,
+}
+
+/// A topic.
+#[derive(Drop)]
+pub struct Topic {
+    /// 0 when it worked, or one of Kafka's error codes, such as 3 for a topic that does not exist.
+    pub error_code: i16,
+    /// Its name.
+    pub name: Vec<u8>,
+    /// Whether it is one of Kafka's own.
+    pub internal: bool,
+    /// Its partitions.
+    pub partitions: Vec<Partition>,
+}
+
+/// The response to Metadata v4.
+#[derive(Drop)]
+pub struct Metadata {
+    /// The number of the request that this answers.
+    pub correlation_id: i32,
+    /// How long the broker held the response back for a quota, in milliseconds.
+    pub throttle_ms: i32,
+    /// The brokers of the cluster.
+    pub brokers: Vec<Broker>,
+    /// The id of the cluster, if it has one.
+    pub cluster_id: Option<Vec<u8>>,
+    /// The id of the controller.
+    pub controller_id: i32,
+    /// Each topic that was asked for.
+    pub topics: Vec<Topic>,
+}
+
+/// The bytes of a Metadata request v4 for one topic, with its size in front, ready for the socket.
+///
+/// - Takes: `correlation_id`, the number that the response will repeat; `client_id`, which goes in
+///   the header; and `topic`, the name of the topic. Each is at most 32,767 bytes.
+/// - Gives: the size of the message as an int32, then a request header v1 (API 3, version 4), the
+///   topic as an ARRAY of one STRING, and AllowAutoTopicCreation false, so that the broker never
+///   creates a topic that is missing.
+/// - Errors: none.
+pub fn metadata_request(correlation_id: i32, client_id: &[u8], topic: &[u8]) -> Vec<u8>
+    requires client { length client_id.now < 2 ^ 15 }
+    requires topic { length topic.now < 2 ^ 15 }
+    ensures { result ≡ specs.framed (metadata.request correlation_id client_id.now topic.now) }
+{
+    let mut message = Vec::new();
+    wire::write_i16(&mut message, 3);
+    wire::write_i16(&mut message, 4);
+    wire::write_i32(&mut message, correlation_id);
+    crate::compact::write_short_string(&mut message, client_id);
+    wire::write_u32(&mut message, 1);
+    crate::compact::write_short_string(&mut message, topic);
+    wire::write_u8(&mut message, 0);
+    let mut framed = Vec::new();
+    wire::write_u32(&mut framed, message.len() as u32);
+    wire::write_bytes(&mut framed, &message);
+    framed
+}
+
+/// A broker: its id, host, port and rack.
+fn read_broker(total: usize, input: &mut &[u8]) -> Result<Broker, Error>
+    ensures {
+        metadata.broker_read result leaving input.new.now ≡ metadata.broker total input.old.now
+    }
+{
+    let node_id = read_i32_field(total, input, Field::NodeId)?;
+    let host = read_string(total, input, Field::Host)?;
+    let port = read_i32_field(total, input, Field::Port)?;
+    let rack = read_nullable_string(total, input, Field::Rack)?;
+    Ok(Broker {
+        node_id,
+        host,
+        port,
+        rack,
+    })
+}
+
+/// An ARRAY of int32s that may not be null, read by a loop.
+fn read_int32s(total: usize, input: &mut &[u8], field: Field) -> Result<Vec<i32>, Error>
+    ensures { result leaving input.new.now ≡ array total field (int32 total field) input.old.now }
+{
+    let count = read_array_count(total, input, field)?;
+    let from = *input;
+    let mut ids = Vec::new();
+    let mut left = count;
+    'ids: while left > 0 {
+        let id = read_i32_field(total, input, field)?;
+        ids.push(id);
+        left -= 1;
+    }
+    Ok(ids)
+}
+
+/// A partition: its error code, index, leader, replicas and replicas in sync.
+fn read_partition(total: usize, input: &mut &[u8]) -> Result<Partition, Error>
+    ensures {
+        metadata.partition_read result leaving input.new.now
+            ≡ metadata.partition total input.old.now
+    }
+{
+    let error_code = read_i16_field(total, input, Field::PartitionErrorCode)?;
+    let index = read_i32_field(total, input, Field::PartitionIndex)?;
+    let leader_id = read_i32_field(total, input, Field::LeaderId)?;
+    let replicas = read_int32s(total, input, Field::ReplicaNodes)?;
+    let in_sync = read_int32s(total, input, Field::IsrNodes)?;
+    Ok(Partition {
+        error_code,
+        index,
+        leader_id,
+        replicas,
+        in_sync,
+    })
+}
+
+/// A topic: its error code, name, whether it is internal, and its partitions, read by a loop.
+fn read_topic(total: usize, input: &mut &[u8]) -> Result<Topic, Error>
+    ensures {
+        metadata.topic_read result leaving input.new.now ≡ metadata.topic total input.old.now
+    }
+{
+    let error_code = read_i16_field(total, input, Field::TopicErrorCode)?;
+    let name = read_string(total, input, Field::TopicName)?;
+    let internal = read_boolean(total, input, Field::IsInternal)?;
+    let count = read_array_count(total, input, Field::Partitions)?;
+    let from = *input;
+    let mut partitions = Vec::new();
+    let mut left = count;
+    'partitions: while left > 0 {
+        let partition = read_partition(total, input)?;
+        partitions.push(partition);
+        left -= 1;
+    }
+    Ok(Topic {
+        error_code,
+        name,
+        internal,
+        partitions,
+    })
+}
+
+/// Reads a Metadata response v4, without its size in front.
+///
+/// - Takes: `message`, the bytes of the response after its size.
+/// - Gives: the correlation id of its header v0, the throttle time, the brokers, the cluster id,
+///   the controller, and each topic with its partitions, in the order that the broker sent them.
+/// - Errors: `Wire` if a field is cut short; `Null` if a string or an array that may not be null
+///   has a negative length; `TooMany` if a count is above the bytes left; `Trailing` if bytes
+///   follow the end. Each error has the field and its position.
+/// - What the values mean comes from Kafka and is not proved: a leader of -1 is a partition with no
+///   leader, and an error code other than 0 means that the rest of that topic or partition says
+///   little, such as 3 for a topic that does not exist.
+/// - Never panics, loops forever or reads out of bounds: that is proved. That the stack stays the
+///   same, however many items, is a test and the reading of the code, which loops and does not
+///   recurse.
+pub fn decode_metadata_response(message: &[u8]) -> Result<Metadata, Error>
+    ensures { metadata.seen result ≡ metadata.response message.now }
+{
+    let total = message.len();
+    let mut input = message;
+    let correlation_id = read_i32_field(total, &mut input, Field::CorrelationId)?;
+    let throttle_ms = read_i32_field(total, &mut input, Field::ThrottleTimeMs)?;
+    let broker_count = read_array_count(total, &mut input, Field::Brokers)?;
+    let brokers_from = input;
+    let mut brokers = Vec::new();
+    let mut brokers_left = broker_count;
+    'brokers: while brokers_left > 0 {
+        let broker = read_broker(total, &mut input)?;
+        brokers.push(broker);
+        brokers_left -= 1;
+    }
+    let cluster_id = read_nullable_string(total, &mut input, Field::ClusterId)?;
+    let controller_id = read_i32_field(total, &mut input, Field::ControllerId)?;
+    let topic_count = read_array_count(total, &mut input, Field::Topics)?;
+    let topics_from = input;
+    let mut topics = Vec::new();
+    let mut topics_left = topic_count;
+    'topics: while topics_left > 0 {
+        let topic = read_topic(total, &mut input)?;
+        topics.push(topic);
+        topics_left -= 1;
+    }
+    if input.len() != 0 {
+        return Err(Error::Trailing {
+            at: at(total, input),
+            left: input.len(),
+        });
+    }
+    Ok(Metadata {
+        correlation_id,
+        throttle_ms,
+        brokers,
+        cluster_id,
+        controller_id,
+        topics,
+    })
+}

@@ -1,4 +1,4 @@
-"""The Kafka messages that the client sends and reads, as bytes: ApiVersions so far."""
+"""The Kafka messages that the client sends and reads, as bytes."""
 
 load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 

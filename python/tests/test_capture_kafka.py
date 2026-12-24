@@ -12,12 +12,15 @@ from pathlib import Path
 import pytest
 
 from capture_kafka import (
+    CAPTURES,
     OUT,
-    api_versions_v3,
     capture,
     compact_string,
+    list_offsets_v1,
     main,
+    metadata_v4,
     read_exactly,
+    string,
     unsigned_varint,
 )
 from conftest import Stack
@@ -43,10 +46,36 @@ def test_compact_string() -> None:
     assert compact_string("abc") == b"\x04abc"
 
 
-def test_the_kept_request_is_the_one_built() -> None:
-    """The request in `testdata/` is the one that the tool builds now."""
-    record = json.loads((OUT / "api_versions_v3.json").read_text(encoding="utf-8"))
-    assert bytes.fromhex(record["request"]) == api_versions_v3()
+def test_string() -> None:
+    """A STRING of the versions that are not flexible is its length as an int16, then its bytes."""
+    assert string("abc") == b"\x00\x03abc"
+
+
+def test_metadata_v4() -> None:
+    """Metadata v4: key 3, version 4, one topic, and AllowAutoTopicCreation false at the end."""
+    request = metadata_v4("t", 7)
+    assert request[:8] == bytes.fromhex("0003000400000007")
+    assert request.endswith(bytes.fromhex("0000000100017400"))
+
+
+def test_list_offsets_v1() -> None:
+    """ListOffsets v1: key 2, version 1, replica -1, and partition 0 with its timestamp last."""
+    request = list_offsets_v1(-2, 7)
+    assert request[:8] == bytes.fromhex("0002000100000007")
+    assert request.endswith(bytes.fromhex("0000000100000000fffffffffffffffe"))
+
+
+@pytest.mark.parametrize("name", sorted(CAPTURES))
+def test_the_kept_request_is_the_one_built(name: str) -> None:
+    """
+    Each request in `testdata/` is the one that the tool builds now.
+
+    Args:
+        name (str): The name of the capture.
+    """
+    record = json.loads((OUT / f"{name}.json").read_text(encoding="utf-8"))
+    assert bytes.fromhex(record["request"]) == CAPTURES[name][1]()
+    assert record["what"] == CAPTURES[name][0]
 
 
 def test_read_exactly_fails_when_kafka_closes() -> None:
@@ -75,7 +104,8 @@ def test_capture_against_kafka(
     stack: Stack, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """
-    A real Kafka 4.4.0 answers: correlation id 1, no error, and ApiVersions 0 to 5 among its APIs.
+    A real Kafka 4.4.0 answers each request with its correlation id, and ApiVersions with no error
+    and ApiVersions 0 to 5 among its APIs. The topic may not exist here: it answers all the same.
 
     Args:
         stack (Stack): The running containers.
@@ -83,13 +113,16 @@ def test_capture_against_kafka(
         capsys (pytest.CaptureFixture[str]): What the tool prints.
     """
     port = int(stack.environment["TREMOR_KAFKA_PORT"])
-    (path,) = capture(port, tmp_path)
-    response = bytes.fromhex(json.loads(path.read_text(encoding="utf-8"))["response"])
-    correlation, error = struct.unpack_from(">ih", response)
-    assert (correlation, error) == (1, 0)
-    assert bytes.fromhex("0012000000050000") in response
+    paths = capture(port, tmp_path)
+    assert [path.stem for path in paths] == list(CAPTURES)
+    responses = [
+        bytes.fromhex(json.loads(path.read_text(encoding="utf-8"))["response"]) for path in paths
+    ]
+    assert [struct.unpack_from(">i", response)[0] for response in responses] == [1, 2, 3, 4, 5]
+    assert struct.unpack_from(">h", responses[0], 4)[0] == 0
+    assert bytes.fromhex("0012000000050000") in responses[0]
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("capture_kafka.ROOT", tmp_path)
-        patch.setattr("capture_kafka.capture", lambda port: [path])
+        patch.setattr("capture_kafka.capture", lambda port: paths)
         assert main(["--port", str(port)]) == 0

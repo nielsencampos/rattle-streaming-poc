@@ -1,0 +1,134 @@
+-- ListOffsets v1, field by field as in Kafka 4.4.0's ListOffsetsRequest.json and
+-- ListOffsetsResponse.json. It is not flexible: the request has a header v1 and the response a
+-- header v0.
+
+from Prim.Native.Nat use ℕ
+from Rattle.codec.specs.ApiVersions use ended, got, short_string, short_string_read, then_got
+from Rattle.codec.specs.Classic use array, array_bytes, int32, repeat_got, string
+from Rattle.codec.specs.Compact use and_then, at, named
+from Rattle.codec.specs.Metadata use request_header_read, request_header_v1
+from Rattle.codec.types use compact-Error as Error, compact-Field as Field
+from Rattle.codec.types use
+    list_offsets-ListOffsets as ListOffsets, list_offsets-PartitionOffset as PartitionOffset,
+    list_offsets-TopicOffsets as TopicOffsets
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.core.specs.Numbers.Int use unsigned as twos_complement
+from Rattle.wire.specs.Wire use signed, unsigned
+from RattleGenerated.Prelude use Err, Ok, Option, Result, Some
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from native.List use length
+from std.List use List, ◌++◌, map
+
+-- ---- The request, which the client writes
+
+-- ListOffsets v1, API 2, for one partition of one topic: the replica id -1, as a consumer, then an
+-- ARRAY of one topic with an ARRAY of one partition and its timestamp: -2 asks for the earliest
+-- offset, -1 for the latest.
+abbrev pub request : (correlation : ℤ) → (client topic : List ℕ) → (partition timestamp : ℤ)
+    → List ℕ
+request correlation client topic partition timestamp =
+    request_header_v1 (pos 2) (pos 1) correlation client
+    ++ big_endian 4 (twos_complement 32 (negsuc 0)) ++ big_endian 4 1 ++ short_string topic
+    ++ big_endian 4 1 ++ big_endian 4 (twos_complement 32 partition)
+    ++ big_endian 8 (twos_complement 64 timestamp)
+
+-- ---- The response, which the client reads
+
+-- A partition: its index, error code, and the timestamp and the offset that answer the request.
+abbrev pub partition : (total : ℕ) → List ℕ → Result ((ℤ × ℤ × ℤ × ℤ) × List ℕ) Error
+partition total input =
+    and_then (int32 total Field.PartitionIndex input) λ index after_index.
+      and_then (named Field.PartitionErrorCode (at total after_index) (signed 2 after_index))
+        λ code after_code.
+        and_then (named Field.Timestamp (at total after_code) (signed 8 after_code))
+          λ timestamp after_timestamp.
+          and_then (named Field.Offset (at total after_timestamp) (signed 8 after_timestamp))
+            λ offset after_offset.
+            Ok ((index, code, timestamp, offset), after_offset)
+
+-- A topic: its name and its partitions.
+abbrev pub topic : (total : ℕ) → List ℕ → Result ((List ℕ × List (ℤ × ℤ × ℤ × ℤ)) × List ℕ) Error
+topic total input =
+    and_then (string total Field.TopicName input) λ name after_name.
+      and_then (array total Field.Partitions (partition total) after_name) λ partitions rest.
+        Ok ((name, partitions), rest)
+
+-- What a response v1 holds: the correlation id and the topics.
+abbrev pub Response : Type 0
+Response = ℤ × List (List ℕ × List (ℤ × ℤ × ℤ × ℤ))
+
+-- The response: header v0, then the body v1, which has no throttle time.
+abbrev pub response_fields : (total : ℕ) → List ℕ → Result (Response × List ℕ) Error
+response_fields total input =
+    and_then (int32 total Field.CorrelationId input) λ correlation after_header.
+      and_then (array total Field.Topics (topic total) after_header) λ topics rest.
+        Ok ((correlation, topics), rest)
+
+-- The whole response, without its size: the fields, and no byte after them.
+abbrev pub response : List ℕ → Result Response Error
+response message = ended (length message) (response_fields (length message) message)
+
+-- ---- How the code's values are seen
+
+-- A partition of the code.
+abbrev pub partition_seen : PartitionOffset → ℤ × ℤ × ℤ × ℤ
+partition_seen value = (value.index, value.error_code, value.timestamp, value.offset)
+
+-- What the reader of a partition returned.
+abbrev pub partition_read : Result PartitionOffset Error → Result (ℤ × ℤ × ℤ × ℤ) Error
+partition_read (Err e) = Err e
+partition_read (Ok value) = Ok (partition_seen value)
+
+-- A topic of the code.
+abbrev pub topic_seen : TopicOffsets → List ℕ × List (ℤ × ℤ × ℤ × ℤ)
+topic_seen value = (value.name, map partition_seen value.partitions)
+
+-- What the reader of a topic returned.
+abbrev pub topic_read : Result TopicOffsets Error → Result (List ℕ × List (ℤ × ℤ × ℤ × ℤ)) Error
+topic_read (Err e) = Err e
+topic_read (Ok value) = Ok (topic_seen value)
+
+-- What the decoder of the code returned, in the terms of `response`.
+abbrev pub seen : Result ListOffsets Error → Result Response Error
+seen (Err e) = Err e
+seen (Ok value) = Ok (value.correlation_id, map topic_seen value.topics)
+
+-- ---- The other direction, only for the round trips
+
+-- A partition, as the broker writes it.
+abbrev pub partition_bytes : ℤ × ℤ × ℤ × ℤ → List ℕ
+partition_bytes value =
+    big_endian 4 (twos_complement 32 value.0) ++ big_endian 2 (twos_complement 16 value.1)
+    ++ big_endian 8 (twos_complement 64 value.2) ++ big_endian 8 (twos_complement 64 value.3)
+
+-- A topic, as the broker writes it.
+abbrev pub topic_bytes : List ℕ × List (ℤ × ℤ × ℤ × ℤ) → List ℕ
+topic_bytes value = short_string value.0 ++ array_bytes partition_bytes value.1
+
+-- A response v1, with its header v0, as the broker writes it.
+abbrev pub response_bytes : Response → List ℕ
+response_bytes value = big_endian 4 (twos_complement 32 value.0) ++ array_bytes topic_bytes value.1
+
+-- A partition of the request, as the broker reads it.
+abbrev pub partition_request_read : List ℕ → Option ((ℤ × ℤ) × List ℕ)
+partition_request_read input =
+    then_got (got (signed 4 input)) λ index after_index.
+      then_got (got (signed 8 after_index)) λ timestamp rest. Some ((index, timestamp), rest)
+
+-- A topic of the request, as the broker reads it.
+abbrev pub topic_request_read : List ℕ → Option ((List ℕ × List (ℤ × ℤ)) × List ℕ)
+topic_request_read input =
+    then_got (short_string_read input) λ name after_name.
+      then_got (got (unsigned 4 after_name)) λ count after_count.
+        then_got (repeat_got partition_request_read count after_count) λ partitions rest.
+          Some ((name, partitions), rest)
+
+-- The request, as the broker reads it: its header, the replica id, and the topics.
+abbrev pub request_read : List ℕ
+    → Option (((ℤ × ℤ × ℤ × List ℕ) × ℤ × List (List ℕ × List (ℤ × ℤ))) × List ℕ)
+request_read input =
+    then_got (request_header_read input) λ header after_header.
+      then_got (got (signed 4 after_header)) λ replica after_replica.
+        then_got (got (unsigned 4 after_replica)) λ count after_count.
+          then_got (repeat_got topic_request_read count after_count) λ topics rest.
+            Some ((header, replica, topics), rest)

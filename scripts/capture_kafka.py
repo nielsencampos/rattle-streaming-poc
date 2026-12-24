@@ -26,6 +26,9 @@ ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 OUT: Final[Path] = ROOT / "testdata" / "kafka-4.4.0"
 CLIENT_ID: Final[str] = "tremor"
 API_VERSIONS: Final[int] = 18
+METADATA: Final[int] = 3
+LIST_OFFSETS: Final[int] = 2
+TOPIC: Final[str] = "earthquakes"
 
 
 def unsigned_varint(value: int) -> bytes:
@@ -90,8 +93,88 @@ def api_versions_v3() -> bytes:
     return request_header_v2(API_VERSIONS, 3, 1) + body
 
 
+def string(text: str) -> bytes:
+    """
+    Write a STRING of the versions that are not flexible: its length as an int16, then its bytes.
+
+    Args:
+        text (str): The text.
+
+    Returns:
+        bytes: Its bytes.
+    """
+    data = text.encode()
+    return struct.pack(">h", len(data)) + data
+
+
+def request_header_v1(api_key: int, api_version: int, correlation_id: int) -> bytes:
+    """
+    Write a request header v1, for the versions that are not flexible: the key, the version, the
+    correlation id and the client id as a NULLABLE_STRING, with no tagged fields.
+
+    Args:
+        api_key (int): Which API.
+        api_version (int): Which version of it.
+        correlation_id (int): The number that the response repeats.
+
+    Returns:
+        bytes: Its bytes.
+    """
+    return struct.pack(">hhi", api_key, api_version, correlation_id) + string(CLIENT_ID)
+
+
+def metadata_v4(topic: str, correlation_id: int) -> bytes:
+    """
+    Write a Metadata request v4 for one topic, which the broker must not create: an ARRAY of one
+    STRING, and AllowAutoTopicCreation as a BOOLEAN that is false.
+
+    Args:
+        topic (str): The name of the topic.
+        correlation_id (int): The number that the response repeats.
+
+    Returns:
+        bytes: The request, without the size in front.
+    """
+    body = struct.pack(">i", 1) + string(topic) + b"\x00"
+    return request_header_v1(METADATA, 4, correlation_id) + body
+
+
+def list_offsets_v1(timestamp: int, correlation_id: int) -> bytes:
+    """
+    Write a ListOffsets request v1 for partition 0 of the topic: the replica id -1, as a consumer,
+    then an ARRAY of one topic with an ARRAY of one partition and its timestamp: -2 for the
+    earliest offset, -1 for the latest.
+
+    Args:
+        timestamp (int): -2 or -1.
+        correlation_id (int): The number that the response repeats.
+
+    Returns:
+        bytes: The request, without the size in front.
+    """
+    partition = struct.pack(">iq", 0, timestamp)
+    body = struct.pack(">ii", -1, 1) + string(TOPIC) + struct.pack(">i", 1) + partition
+    return request_header_v1(LIST_OFFSETS, 1, correlation_id) + body
+
+
 CAPTURES: Final[dict[str, tuple[str, Callable[[], bytes]]]] = {
     "api_versions_v3": ("ApiVersions v3: what the broker supports.", api_versions_v3),
+    "metadata_v4": (
+        "Metadata v4: the brokers, and the topic earthquakes with its partition.",
+        lambda: metadata_v4(TOPIC, 2),
+    ),
+    "metadata_v4_missing": (
+        "Metadata v4: a topic that does not exist, which the broker must not create.",
+        lambda: metadata_v4("no-such-topic", 3),
+    ),
+    "list_offsets_v1_earliest": (
+        "ListOffsets v1: the earliest offset of partition 0 of earthquakes.",
+        lambda: list_offsets_v1(-2, 4),
+    ),
+    "list_offsets_v1_latest": (
+        "ListOffsets v1: the latest offset of partition 0 of earthquakes.",
+        lambda: list_offsets_v1(-1, 5),
+    ),
 }
 
 

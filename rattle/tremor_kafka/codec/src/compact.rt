@@ -22,6 +22,44 @@ pub enum Field {
     MaxVersion,
     /// The time that a quota held the response back.
     ThrottleTimeMs,
+    /// The brokers of a Metadata response.
+    Brokers,
+    /// The id of a broker.
+    NodeId,
+    /// The host of a broker.
+    Host,
+    /// The port of a broker.
+    Port,
+    /// The rack of a broker, which may be null.
+    Rack,
+    /// The id of the cluster, which may be null.
+    ClusterId,
+    /// The id of the controller.
+    ControllerId,
+    /// The topics of a response.
+    Topics,
+    /// The error code of a topic.
+    TopicErrorCode,
+    /// The name of a topic.
+    TopicName,
+    /// Whether a topic is internal.
+    IsInternal,
+    /// The partitions of a topic.
+    Partitions,
+    /// The error code of a partition.
+    PartitionErrorCode,
+    /// The index of a partition.
+    PartitionIndex,
+    /// The leader of a partition.
+    LeaderId,
+    /// The replicas of a partition.
+    ReplicaNodes,
+    /// The replicas of a partition that are in sync.
+    IsrNodes,
+    /// The timestamp of an offset.
+    Timestamp,
+    /// An offset.
+    Offset,
     /// How many tagged fields follow.
     TaggedFields,
     /// The tag of a tagged field.

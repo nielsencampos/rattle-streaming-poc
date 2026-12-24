@@ -1,0 +1,119 @@
+-- The pieces of the versions of Kafka's protocol that are not flexible, as Kafka 4.4.0's generated
+-- readers read them (MessageDataGenerator.java): a STRING has its length as an int16, an ARRAY its
+-- count as an int32, any negative length is null, and there are no tagged fields.
+
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.codec.specs.Compact use and_then, at, named, too_many
+from Rattle.codec.specs.ApiVersions use then_got
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.codec.types use compact-Error as Error, compact-Field as Field
+from Rattle.wire.specs.Wire use bytes, signed, unsigned
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, false, true
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond
+from std.List use List, [], ◌++◌, ◌∷◌
+
+-- A length as Kafka's readers take it: any negative value is null.
+abbrev pub length_of : ℤ → Option ℕ
+length_of (pos n) = Some n
+length_of (negsuc _) = None
+
+-- The bytes of a STRING, once its length is known: null is refused.
+abbrev pub string_body : (total : ℕ) → Field → (start : ℕ) → Option ℕ → List ℕ
+    → Result (List ℕ × List ℕ) Error
+string_body _ field start None _ = Err (Error.Null field start)
+string_body total field _ (Some size) input = named field (at total input) (bytes size input)
+
+-- A STRING that may not be null: its length as an int16, then its bytes.
+abbrev pub string : (total : ℕ) → Field → List ℕ → Result (List ℕ × List ℕ) Error
+string total field input =
+    and_then (named field (at total input) (signed 2 input)) λ size rest.
+      string_body total field (at total input) (length_of size) rest
+
+-- The bytes of a NULLABLE_STRING, once its length is known.
+abbrev pub nullable_body : (total : ℕ) → Field → Option ℕ → List ℕ
+    → Result (Option (List ℕ) × List ℕ) Error
+nullable_body _ _ None input = Ok (None, input)
+nullable_body total field (Some size) input =
+    and_then (named field (at total input) (bytes size input)) λ text rest. Ok (Some text, rest)
+
+-- A NULLABLE_STRING: a negative length is null.
+abbrev pub nullable_string : (total : ℕ) → Field → List ℕ → Result (Option (List ℕ) × List ℕ) Error
+nullable_string total field input =
+    and_then (named field (at total input) (signed 2 input)) λ size rest.
+      nullable_body total field (length_of size) rest
+
+-- The count of an ARRAY, once it is read: null is refused, and so is a count above the bytes left,
+-- as Kafka's generated readers do before they allocate.
+abbrev pub count_body : Field → (start : ℕ) → Option ℕ → List ℕ → Result (ℕ × List ℕ) Error
+count_body field start None _ = Err (Error.Null field start)
+count_body field start (Some count) input =
+    cond (too_many count (length input))
+      (Err (Error.TooMany field start count (length input)))
+      (Ok (count, input))
+
+-- The count of an ARRAY that may not be null, as an int32.
+abbrev pub array_count : (total : ℕ) → Field → List ℕ → Result (ℕ × List ℕ) Error
+array_count total field input =
+    and_then (named field (at total input) (signed 4 input)) λ size rest.
+      count_body field (at total input) (length_of size) rest
+
+-- `count` items, one after the other.
+abbrev pub repeat : {A : Type 0} → (List ℕ → Result (A × List ℕ) Error) → (count : ℕ) → List ℕ
+    → Result (List A × List ℕ) Error
+repeat _ zero input = Ok ([], input)
+repeat item (suc count) input =
+    and_then (item input) λ first after_first.
+      and_then (repeat item count after_first) λ others rest. Ok (first ∷ others, rest)
+
+-- An ARRAY that may not be null: its count, then its items.
+abbrev pub array : {A : Type 0} → (total : ℕ) → Field → (List ℕ → Result (A × List ℕ) Error)
+    → List ℕ → Result (List A × List ℕ) Error
+array total field item input =
+    and_then (array_count total field input) λ count rest. repeat item count rest
+
+-- An int32 item, with its field for the error.
+abbrev pub int32 : (total : ℕ) → Field → List ℕ → Result (ℤ × List ℕ) Error
+int32 total field input = named field (at total input) (signed 4 input)
+
+-- A BOOLEAN: one byte, and any byte but 0 is true, as Kafka's readers take it.
+abbrev pub boolean : (total : ℕ) → Field → List ℕ → Result (Bool × List ℕ) Error
+boolean total field input =
+    and_then (named field (at total input) (unsigned 1 input)) λ byte rest.
+      Ok (cond (eqb byte 0) false true, rest)
+
+-- `repeat`, after items that were read already. Only the proofs of the loops need it.
+abbrev pub after_all : {A : Type 0} → (done : List A) → Result (List A × List ℕ) Error
+    → Result (List A × List ℕ) Error
+after_all _ (Err e) = Err e
+after_all done (Ok found) = Ok (done ++ found.0, found.1)
+
+-- ---- The other direction, only for the round trips
+
+-- A BOOLEAN, as Kafka writes it: 1 or 0.
+abbrev pub boolean_bytes : Bool → List ℕ
+boolean_bytes value = cond value [ 1 ] [ 0 ]
+
+-- The items of an ARRAY, one after the other.
+abbrev pub items_bytes : {A : Type 0} → (A → List ℕ) → List A → List ℕ
+items_bytes _ [] = []
+items_bytes write (value ∷ values) = write value ++ items_bytes write values
+
+-- An ARRAY: its count as an int32, then its items.
+abbrev pub array_bytes : {A : Type 0} → (A → List ℕ) → List A → List ℕ
+array_bytes write values = big_endian 4 (length values) ++ items_bytes write values
+
+-- A NULLABLE_STRING: -1 for null, or a STRING.
+abbrev pub nullable_bytes : Option (List ℕ) → List ℕ
+nullable_bytes None = [ 255, 255 ]
+nullable_bytes (Some text) = big_endian 2 (length text) ++ text
+
+-- `count` items, read as the broker would: any failure is `None`.
+abbrev pub repeat_got : {A : Type 0} → (List ℕ → Option (A × List ℕ)) → (count : ℕ) → List ℕ
+    → Option (List A × List ℕ)
+repeat_got _ zero input = Some ([], input)
+repeat_got item (suc count) input =
+    then_got (item input) λ first after_first.
+      then_got (repeat_got item count after_first) λ others rest. Some (first ∷ others, rest)
