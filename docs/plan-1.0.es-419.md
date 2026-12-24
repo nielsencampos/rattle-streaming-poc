@@ -255,7 +255,12 @@ site/              Starlight, generado a partir de docs/
 La Fase 7 escribe `docs/poc-report.md`, con:
 
 - **Qué detectó cada capa:** las pruebas formales, los defectos plantados a propósito, los tests, la revisión entre dos sesiones y el responsable del proyecto, con los ejemplos de los diarios. Y también lo que una capa dejó pasar.
-- **Rattle, Go y Python, lado a lado:** tres consumers leen el mismo tópico y guardan en el mismo PostgreSQL, con los mismos lotes y transacciones. La carga se crea para esto, con cerca de un millón de mensajes, porque el feed es demasiado pequeño. Leer y decodificar se mide aparte del camino completo, donde PostgreSQL puede ser el límite. Los números entran como son, aunque Rattle pierda.
+- **Rattle, Go y Python, lado a lado:** tres consumers leen el mismo tópico y guardan en PostgreSQL, cada uno en el suyo, con los mismos lotes y transacciones. La carga se crea para esto, porque el feed es demasiado pequeño. Leer y decodificar se mide aparte del camino completo, donde PostgreSQL puede ser el límite. Los números entran como son, aunque Rattle pierda.
+  - **La carrera, en el mini PC:** dos consumers a la vez, cada uno en su contenedor con 2 CPU y como máximo 16 GiB de memoria, y cada uno con su PostgreSQL. El tópico se llena antes, con más mensajes de los que pueden leer en ese tiempo, y los dos arrancan juntos, durante 5 minutos.
+  - **Cada ronda tiene seis carreras,** así que cada pareja se enfrenta dos veces, con los lugares cambiados: Go y Python, Go y Rattle, Python y Rattle, Rattle y Go, Rattle y Python, Python y Go. Son tres rondas, unos 90 minutos de carrera, y cada una empieza en otra carrera, porque la máquina se calienta.
+  - **Igual para todos:** el SQL, los lotes, la validación, las tablas vacías al inicio, y CPU fijas, separadas de las de Kafka y PostgreSQL. Los contenedores usan la red de la máquina, porque el cliente en Rattle solo se conecta a 127.0.0.1.
+  - **Lo que se mide:** mensajes guardados por segundo, tiempo de CPU por millón de mensajes y el pico de memoria. Los dos comparten el disco, así que, si los números de un lenguaje cambian según el rival, el informe lo dice.
+  - **Dicho en el informe:** qué biblioteca usa cada uno. La de Kafka para Python está escrita en C por debajo.
 - **Un notebook de Jupyter:** las demoras entre las horas de llegada y una comparación con la API oficial del USGS: qué eventos faltan, cuáles sobran y cuáles tienen otra magnitud. El USGS revisa sus eventos, así que una diferencia no siempre es un error.
 - **Las conclusiones del responsable del proyecto,** con sus propias palabras y firmadas, escritas en portugués de Brasil. El asistente solo señala errores de tipeo y las traduce.
 

@@ -255,7 +255,12 @@ site/              Starlight, gerado a partir de docs/
 A Fase 7 escreve o `docs/poc-report.md`, com:
 
 - **O que cada camada pegou:** as provas, os defeitos plantados de propósito, os testes, a revisão entre duas sessões e o mantenedor, com os exemplos dos diários. E também o que uma camada deixou passar.
-- **Rattle, Go e Python, lado a lado:** três consumers leem o mesmo tópico e salvam no mesmo PostgreSQL, com os mesmos lotes e transações. A carga é criada para isso, com cerca de um milhão de mensagens, porque o feed é pequeno demais. Ler e decodificar é medido à parte do caminho inteiro, em que o PostgreSQL pode ser o limite. Os números entram como são, mesmo que o Rattle perca.
+- **Rattle, Go e Python, lado a lado:** três consumers leem o mesmo tópico e salvam no PostgreSQL, cada um no seu, com os mesmos lotes e transações. A carga é criada para isso, porque o feed é pequeno demais. Ler e decodificar é medido à parte do caminho inteiro, em que o PostgreSQL pode ser o limite. Os números entram como são, mesmo que o Rattle perca.
+  - **A corrida, no mini PC:** dois consumers de cada vez, cada um no seu contêiner com 2 CPUs e no máximo 16 GiB de memória, e cada um com o seu PostgreSQL. O tópico é preenchido antes, com mais mensagens do que eles conseguem ler no tempo, e os dois largam juntos, por 5 minutos.
+  - **Cada bateria tem seis corridas,** então cada dupla se enfrenta duas vezes, com os lugares trocados: Go e Python, Go e Rattle, Python e Rattle, Rattle e Go, Rattle e Python, Python e Go. São três baterias, uns 90 minutos de corrida, e cada uma começa em outra corrida, porque a máquina esquenta.
+  - **Igual para todos:** o SQL, os lotes, a validação, as tabelas vazias no começo, e CPUs fixas, separadas das do Kafka e do PostgreSQL. Os contêineres usam a rede da máquina, porque o cliente em Rattle só conecta em 127.0.0.1.
+  - **O que é medido:** mensagens salvas por segundo, tempo de CPU por milhão de mensagens e o pico de memória. Os dois dividem o disco, então, se os números de uma linguagem mudarem com o adversário, o relatório diz isso.
+  - **Dito no relatório:** qual biblioteca cada um usa. A de Kafka para Python é escrita em C por baixo.
 - **Um notebook Jupyter:** os atrasos entre as horas de chegada e uma conferência com a API oficial da USGS: quais eventos faltam, quais sobram e quais têm outra magnitude. A USGS revisa os seus eventos, então uma diferença nem sempre é um erro.
 - **As conclusões do mantenedor,** com as suas próprias palavras e assinadas, escritas em português do Brasil. O assistente só aponta erros de digitação e as traduz.
 

@@ -255,7 +255,12 @@ site/              Starlight, built from docs/
 Phase 7 writes `docs/poc-report.md`, with:
 
 - **What each layer caught:** the proofs, the bugs planted on purpose, the tests, the review between two sessions, and the maintainer, with the examples of the journals. Also what a layer let through.
-- **Rattle, Go and Python, side by side:** three consumers read the same topic and save to the same PostgreSQL, with the same batches and transactions. The load is made for this, about a million messages, since the feed is too small. Reading and decoding is measured apart from the whole path, where PostgreSQL may be the limit. The numbers go in as they are, even if Rattle loses.
+- **Rattle, Go and Python, side by side:** three consumers read the same topic and save to PostgreSQL, each to its own, with the same batches and transactions. The load is made for this, since the feed is too small. Reading and decoding is measured apart from the whole path, where PostgreSQL may be the limit. The numbers go in as they are, even if Rattle loses.
+  - **The race, on the mini PC:** two consumers at a time, each in its own container with 2 CPUs and at most 16 GiB of memory, and each with its own PostgreSQL. The topic is filled before, with more messages than they can read in the time, and both start together, for 5 minutes.
+  - **Each round has six races,** so each pair meets twice, with the places swapped: Go and Python, Go and Rattle, Python and Rattle, Rattle and Go, Rattle and Python, Python and Go. There are three rounds, about 90 minutes of races, and each round starts at another race, since the machine warms up.
+  - **The same for all:** the SQL, the batches, the validation, empty tables at the start, and fixed CPUs, apart from those of Kafka and PostgreSQL. The containers use the network of the machine, since the client in Rattle only connects to 127.0.0.1.
+  - **Measured:** messages saved per second, CPU time per million messages and the peak of memory. The two share the disk, so if the numbers of a language change with its opponent, the report says so.
+  - **Said in the report:** which library each one uses. The one for Kafka in Python is written in C underneath.
 - **A Jupyter notebook:** the delays between each time of arrival, and a check against the official API of the USGS: which events are missing, which are extra, and which have another magnitude. The USGS revises its events, so a difference is not always a mistake.
 - **The conclusions of the maintainer,** in their own words and signed, written in Brazilian Portuguese. The assistant only points out typos and translates them.
 
