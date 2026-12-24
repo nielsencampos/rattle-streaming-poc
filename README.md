@@ -41,7 +41,7 @@ Solid lines work today. Dotted ones are still to come: the consumer, with its ow
 |---|---|---|
 | 0 | Rattle built from source, and the first proof | ✅ Done, [journal](docs/journal/phase-0.md) |
 | 1 | Kafka, PostgreSQL and the producer | ✅ Done, [journal](docs/journal/phase-1.md) |
-| 2 | The messages of Kafka, in Rattle | ⏳ To do |
+| 2 | The messages of Kafka, in Rattle | ✅ Done, [journal](docs/journal/phase-2.md) |
 | 3 | The Kafka client, in Rattle | ⏳ To do |
 | 4 | The PostgreSQL client, in Rattle | ⏳ To do |
 | 5 | The earthquake consumer, in Rattle | ⏳ To do |
@@ -57,6 +57,16 @@ Solid lines work today. Dotted ones are still to come: the consumer, with its ow
 - Exit code 0 means that the greeting came back.
 
 A program broken on purpose, in three ways, was refused each time. A green CI does not mean that the proofs passed: [they run outside GitHub](docs/adr/0008-proofs-run-outside-github.md).
+
+## The Kafka codec, proved
+
+Phase 2 wrote in Rattle the bytes that the Kafka client of Phase 3 will send and read: ApiVersions v3, Metadata v4, ListOffsets v1 and Fetch v4, with record batches v2 and their CRC32C. For each message, the compiler proves that:
+
+- Decoding gives exactly what the spec gives, for any bytes: the value, or an error that says which field, at which byte. The specs follow the code of Kafka 4.4.0.
+- It never panics and never reads past the end. A count above the bytes that are left is refused.
+- Decoding what was encoded gives the same value back, and a batch with a wrong CRC32C is always refused.
+
+Each message is also tested with the bytes of a real Kafka 4.4.0, and with a million items. Review found two holes that the proofs did not: a decoder that could reserve 24 GiB for a huge count, which the tests did not catch either, and one that ran out of stack, which a test then showed. The [journal](docs/journal/phase-2.md) tells both.
 
 ## Run it
 
@@ -81,7 +91,7 @@ To start again from nothing, `docker compose --env-file .env -f docker/docker-co
 |---|---|
 | Why this project exists | [The bet](docs/why.md) |
 | What Kafka is, without knowing IT | [Kafka on a vinyl record](docs/kafka-on-vinyl.md) |
-| What happened, with times and mistakes | Journal of phases [0](docs/journal/phase-0.md) and [1](docs/journal/phase-1.md) |
+| What happened, with times and mistakes | Journal of phases [0](docs/journal/phase-0.md), [1](docs/journal/phase-1.md) and [2](docs/journal/phase-2.md) |
 | What comes next | [Plan](docs/plan-1.0.md) |
 | How the parts fit together | [Architecture](docs/architecture.md) |
 | What each table and column means | [Data model](docs/data-model.md) |

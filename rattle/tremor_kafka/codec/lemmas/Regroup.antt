@@ -1,0 +1,55 @@
+-- `++` groups to the left in AnTT: `a ++ b ++ c` is `(a ++ b) ++ c`. The readers take the bytes
+-- from the front, so every round trip groups them to the right first. `regroupN` does it for N
+-- pieces and what follows them.
+
+from Prim.Native.Nat use ℕ
+from std.List use List, ◌++◌, append_assoc
+from std.Path use ◌≡◌
+
+-- 2 pieces, then the rest.
+pub regroup2 : (a b rest : List ℕ)
+    → a ++ b ++ rest
+      ≡ a ++ (b ++ rest)
+regroup2 a b rest = simp (append_assoc)
+
+-- 3 pieces, then the rest.
+pub regroup3 : (a b c rest : List ℕ)
+    → a ++ b ++ c ++ rest
+      ≡ a ++ (b ++ (c ++ rest))
+regroup3 a b c rest = simp (append_assoc)
+
+-- 4 pieces, then the rest.
+pub regroup4 : (a b c d rest : List ℕ)
+    → a ++ b ++ c ++ d ++ rest
+      ≡ a ++ (b ++ (c ++ (d ++ rest)))
+regroup4 a b c d rest = simp (append_assoc)
+
+-- 5 pieces, then the rest.
+pub regroup5 : (a b c d e rest : List ℕ)
+    → a ++ b ++ c ++ d ++ e ++ rest
+      ≡ a ++ (b ++ (c ++ (d ++ (e ++ rest))))
+regroup5 a b c d e rest = simp (append_assoc)
+
+-- 6 pieces, then the rest.
+pub regroup6 : (a b c d e f rest : List ℕ)
+    → a ++ b ++ c ++ d ++ e ++ f ++ rest
+      ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ rest)))))
+regroup6 a b c d e f rest = simp (append_assoc)
+
+-- 7 pieces, then the rest.
+pub regroup7 : (a b c d e f g rest : List ℕ)
+    → a ++ b ++ c ++ d ++ e ++ f ++ g ++ rest
+      ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ (g ++ rest))))))
+regroup7 a b c d e f g rest = simp (append_assoc)
+
+-- 8 pieces, then the rest.
+pub regroup8 : (a b c d e f g h rest : List ℕ)
+    → a ++ b ++ c ++ d ++ e ++ f ++ g ++ h ++ rest
+      ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ (g ++ (h ++ rest)))))))
+regroup8 a b c d e f g h rest = simp (append_assoc)
+
+-- 12 pieces, then the rest.
+pub regroup12 : (a b c d e f g h i j k l rest : List ℕ)
+    → a ++ b ++ c ++ d ++ e ++ f ++ g ++ h ++ i ++ j ++ k ++ l ++ rest
+      ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ (g ++ (h ++ (i ++ (j ++ (k ++ (l ++ rest)))))))))))
+regroup12 a b c d e f g h i j k l rest = simp (append_assoc)

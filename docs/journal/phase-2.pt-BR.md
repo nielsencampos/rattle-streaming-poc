@@ -237,3 +237,59 @@ As linhas foram contadas de novo no fim de tudo, depois dos textos e da disposi�
 **Quebras de propósito**, uma de cada vez, com as provas ligadas. 12 mudanças, todas recusadas: versão 5, nível de isolamento 1 e `replica_id` 0 na requisição; os dois limites de bytes trocados; transações abortadas `null` lidas como vazias; sem `TooMany` nelas; tamanho −1 dos records não lido como `null`; as posições dos records contadas a partir do lado errado; o `high_watermark` trocado com o `last_stable_offset`; os dois campos de uma transação abortada trocados; um byte a mais aceito; uma partição a menos. E a das respostas reais, acima.
 
 **Testado**, 12 testes: as cinco requisições são, byte a byte, as que o broker respondeu; as cinco respostas reais; todo prefixo de cada uma delas é erro; records com tamanho −1 são `null`, e com mais bytes que os que restam são erro; um bit trocado num batch real dá `BadCrc` na sua posição na resposta; as contagens de transações abortadas, partições e tópicos no limite; um byte depois do fim; 250.000 tópicos de 4 partições cada, um milhão de partições em listas numa lista; e um milhão de transações abortadas. Os 61 testes do codec passam em 1,6 s.
+
+## Pull request 8: o fim da fase
+
+24/12/2026. Notas de laboratório, em ordem.
+
+**As provas podem rodar no CI?** Tudo o que o `scripts/check_rattle.sh` prova e testa rodou com 4 processos, `--jobs=4`, a partir de caches vazios: um `--output_base` novo e um `--disk_cache` novo, numa pasta temporária no disco, já que aqui o `/tmp` fica na memória. Os caches que existem ficaram como estavam. Um script somou, a cada quarto de segundo, a memória do servidor do Bazel, de todos os processos abaixo dele e do cliente.
+
+| | Na `main`, antes das correções | Depois das correções |
+|---|---|---|
+| Tempo total | 5 min 52 s | 5 min 56 s |
+| O build, que prova | 5 min 42 s, dos quais 5 min 35 s na cadeia mais longa | 5 min 46 s, dos quais 5 min 17 s na cadeia mais longa |
+| Os testes | 2 s | 2 s |
+| Pico de memória, todos os processos | 16,0 GiB (7 processos) | 15,1 GiB (7 processos) |
+| Disco | 15 GiB: 7,7 GiB de saída, 7,3 GiB de cache | 15 GiB: 7,7 GiB de saída, 7,3 GiB de cache |
+
+Quase todo o tempo é a biblioteca padrão do Rattle: só o teorema do `core` leva minutos, e as provas deste projeto levam segundos. Um `runner` padrão do GitHub para repositório público tem 4 CPUs, 16 GB de memória e 14 GB de disco. As duas rodadas diferem em quase 1 GiB no pico, conforme as ações que calham de rodar juntas. Os dois picos ficam em 16 GiB ou logo abaixo, sem sobra para o sistema, e o disco passa de 14 GB, então as provas, como estão, não cabem ali. Quem decide é o mantenedor; o CI não mudou.
+
+**A auditoria.** A `/ponytail-audit` do projeto inteiro achou 5 coisas, todas corrigidas aqui:
+
+1. Os READMEs e a página inicial diziam que a Fase 2 não tinha começado. Agora dizem o que está provado e o que só foi testado.
+2. A arquitetura punha os clientes de Kafka e PostgreSQL nas Fases 2 a 4. São as Fases 3 a 4.
+3. A captura, rodada como a docstring dizia, sobrescrevia o `api_versions_v3.json` com outros bytes, já que essa resposta muda a cada cluster novo. Agora ela recebe `--out`, e a docstring diz para copiar só os arquivos novos.
+4. Três funções auxiliares dos testes do codec se repetiam em quatro arquivos. Agora estão no `tests_common.rt`, com 25 linhas a menos no total. Um teste quebrado de propósito continuou falhando.
+5. Catorze lemas que reagrupam o `++` estavam espalhados em cinco arquivos, alguns com o mesmo nome para formas diferentes. Agora estão no `lemmas/Regroup.antt`, um para cada forma, onde `regroupN` sempre quer dizer N peças e o que vem depois delas. São 12 linhas a mais, com um comentário em cada: o ganho é ter um lugar só, não ter menos linhas.
+
+## A fase inteira
+
+Do merge anterior a cada pull request até o último commit dele. O tempo inclui a espera pela aprovação de cada especificação pelo mantenedor, e a Fase 2 parou durante a noite depois do pull request 4.
+
+| # | O quê | Início, UTC | Último commit | Tempo |
+|---|---|---|---|---|
+| 1 | Um comando para as provas | 23/12 23:21 | 23:38 | 17 min |
+| 2 | Os bytes na rede | 23/12 23:49 | 24/12 00:42 | 53 min |
+| 3 | CRC32C | 00:46 | 01:03 | 17 min |
+| 4 | Cabeçalhos e ApiVersions v3 | 01:11 | 02:10 | 58 min |
+| 5 | Metadata v4 e ListOffsets v1 | 12:48 | 13:45 | 58 min |
+| 6 | Record batch v2 | 13:55 | 14:37 | 42 min |
+| 7 | Fetch v4 | 14:50 | 15:14 | 24 min |
+| 8 | O fim da fase | 15:22 | | |
+
+No total, umas 4 h 30 min de trabalho, do pull request 1 ao 7.
+
+| | `wire` | `crc32c` | `codec` | Fase 2 |
+|---|---|---|---|---|
+| Programa | 459 | 69 | 1.878 | 2.406 |
+| Testes | 238 | 55 | 1.748 | 2.041 |
+| Especificação | 120 | 48 | 1.349 | 1.517 |
+| Prova | 159 | 197 | 2.453 | 2.809 |
+| Quebras de propósito, todas recusadas | 17 | 11 | 67 | 95 |
+
+**O que as provas não pegaram.** Dois furos, ambos no decodificador do ApiVersions, achados pela revisão e não por uma prova. Os testes também não pegaram o primeiro:
+
+- **24 GiB de memória.** Uma contagem de 2^32 menos 2 APIs, e um decodificador mudado de propósito para `Vec::with_capacity(count)`, que pede uns 24 GiB. A prova passou, já que o contrato não diz nada sobre memória, e o teste também, já que o Linux reserva sem reclamar memória que ainda não é usada. Agora toda contagem acima dos bytes que restam é recusada, e isso está provado. Que nada é reservado antes dessa conferência é só a leitura do código.
+- **A pilha.** Uma resposta válida com 60.000 APIs estourou a pilha, lida por recursão. O `THREAT_MODEL.md` do Rattle diz que um programa provado ainda pode ficar sem pilha. Toda contagem que vem da rede agora é lida por um laço com invariante, e a regra está no `CLAUDE.md`. Que a pilha fica do mesmo tamanho são testes com um milhão de itens, e a leitura do código.
+
+As provas dizem o que as especificações dizem. O que os valores do Kafka querem dizer, como um offset −1 com erro, vem do Kafka, e a documentação de cada função diz isso.

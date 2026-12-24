@@ -19,13 +19,9 @@ from RattleIntegers.Integer use negsuc, pos, ℤ
 from native.List use length
 from std.List use List, [], ◌++◌, ◌∷◌, append-nil, append_assoc
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Rattle.codec.specs.Lemmas.Regroup use regroup2, regroup4, regroup7
 
--- `++` groups to the left: the same bytes, grouped to the right.
-regroup2 : (a b rest : List ℕ) → a ++ b ++ rest ≡ a ++ (b ++ rest)
-regroup2 a b rest = simp (append_assoc)
 
-regroup4 : (a b c d rest : List ℕ) → a ++ b ++ c ++ d ++ rest ≡ a ++ (b ++ (c ++ (d ++ rest)))
-regroup4 a b c d rest = simp (append_assoc)
 
 -- ---- ListOffsets v1, the response
 
@@ -115,11 +111,6 @@ header_again key version correlation client rest fits_key fits_version fits_corr
         i32_again correlation after_correlation fits_correlation,
         short_read_again client rest short)
 
--- `++` groups to the left: the same bytes, grouped to the right.
-regroup7 : (a b c d e f g rest : List ℕ)
-    → a ++ b ++ c ++ d ++ e ++ f ++ g ++ rest
-      ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ (g ++ rest))))))
-regroup7 a b c d e f g rest = simp (append_assoc)
 
 -- The request of Metadata v4: the broker reads back the header, the one topic, and
 -- AllowAutoTopicCreation 0, which is false.

@@ -237,3 +237,59 @@ Las líneas se contaron de nuevo al final de todo, después de los textos y la d
 **Roturas a propósito**, una a la vez, con las pruebas activas. 12 cambios, todos rechazados: versión 5, nivel de aislamiento 1 y `replica_id` 0 en el pedido; los dos límites de bytes intercambiados; transacciones abortadas `null` leídas como vacías; sin `TooMany` en ellas; largo −1 de los `records` no leído como `null`; las posiciones de los `records` contadas desde el lado equivocado; el `high_watermark` intercambiado con el `last_stable_offset`; los dos campos de una transacción abortada intercambiados; un byte de más aceptado; una partición de menos. Y la de las respuestas reales, arriba.
 
 **Probado**, 12 pruebas: los cinco pedidos son, byte a byte, los que respondió el broker; las cinco respuestas reales; todo prefijo de cada una de ellas es error; `records` con largo −1 son `null`, y con más bytes que los que quedan son error; un bit cambiado en un batch real da `BadCrc` en su posición en la respuesta; las cuentas de transacciones abortadas, particiones y tópicos en el límite; un byte después del fin; 250.000 tópicos de 4 particiones cada uno, un millón de particiones en listas dentro de una lista; y un millón de transacciones abortadas. Las 61 pruebas del codec pasan en 1,6 s.
+
+## Pull request 8: el fin de la fase
+
+24/12/2026. Notas de laboratorio, en orden.
+
+**¿Pueden correr las pruebas en el CI?** Todo lo que `scripts/check_rattle.sh` prueba y testea corrió con 4 procesos, `--jobs=4`, desde cachés vacíos: un `--output_base` nuevo y un `--disk_cache` nuevo, en una carpeta temporal en el disco, ya que aquí `/tmp` vive en la memoria. Los cachés que existen quedaron como estaban. Un script sumó, cada cuarto de segundo, la memoria del servidor de Bazel, de todos los procesos debajo de él y del cliente.
+
+| | En `main`, antes de los arreglos | Después de los arreglos |
+|---|---|---|
+| Tiempo total | 5 min 52 s | 5 min 56 s |
+| El build, que prueba | 5 min 42 s, de los cuales 5 min 35 s en la cadena más larga | 5 min 46 s, de los cuales 5 min 17 s en la cadena más larga |
+| Los tests | 2 s | 2 s |
+| Pico de memoria, todos los procesos | 16,0 GiB (7 procesos) | 15,1 GiB (7 procesos) |
+| Disco | 15 GiB: 7,7 GiB de salida, 7,3 GiB de caché | 15 GiB: 7,7 GiB de salida, 7,3 GiB de caché |
+
+Casi todo el tiempo es la biblioteca estándar de Rattle: solo el teorema de `core` lleva minutos, y las pruebas de este proyecto llevan segundos. Un `runner` estándar de GitHub para un repositorio público tiene 4 CPU, 16 GB de memoria y 14 GB de disco. Las dos corridas difieren en casi 1 GiB en el pico, según las acciones que coinciden. Los dos picos quedan en 16 GiB o apenas debajo, sin margen para el sistema, y el disco supera los 14 GB, así que las pruebas, como están, no caben ahí. Decide el mantenedor; el CI no cambió.
+
+**La auditoría.** La `/ponytail-audit` de todo el proyecto encontró 5 cosas, todas arregladas aquí:
+
+1. Los README y la página de inicio decían que la Fase 2 no había empezado. Ahora dicen qué está probado y qué solo tiene tests.
+2. La arquitectura ponía los clientes de Kafka y PostgreSQL en las Fases 2 a 4. Son las Fases 3 a 4.
+3. La captura, corrida como decía su docstring, sobrescribía `api_versions_v3.json` con otros bytes, ya que esa respuesta cambia con cada clúster nuevo. Ahora recibe `--out`, y la docstring dice que se copien solo los archivos nuevos.
+4. Tres funciones auxiliares de los tests del codec se repetían en cuatro archivos. Ahora están en `tests_common.rt`, con 25 líneas menos en total. Un test roto a propósito siguió fallando.
+5. Catorce lemas que reagrupan `++` estaban repartidos en cinco archivos, algunos con el mismo nombre para formas distintas. Ahora están en `lemmas/Regroup.antt`, uno para cada forma, donde `regroupN` siempre quiere decir N piezas y lo que sigue. Son 12 líneas más, con un comentario en cada uno: lo que se gana es un solo lugar, no menos líneas.
+
+## La fase entera
+
+Desde el merge anterior a cada pull request hasta su último commit. El tiempo incluye la espera de la aprobación de cada especificación por el mantenedor, y la Fase 2 paró durante la noche después del pull request 4.
+
+| # | Qué | Inicio, UTC | Último commit | Tiempo |
+|---|---|---|---|---|
+| 1 | Un comando para las pruebas | 23/12 23:21 | 23:38 | 17 min |
+| 2 | Los bytes en la red | 23/12 23:49 | 24/12 00:42 | 53 min |
+| 3 | CRC32C | 00:46 | 01:03 | 17 min |
+| 4 | Encabezados y ApiVersions v3 | 01:11 | 02:10 | 58 min |
+| 5 | Metadata v4 y ListOffsets v1 | 12:48 | 13:45 | 58 min |
+| 6 | `Record batch` v2 | 13:55 | 14:37 | 42 min |
+| 7 | Fetch v4 | 14:50 | 15:14 | 24 min |
+| 8 | El fin de la fase | 15:22 | | |
+
+En total, unas 4 h 30 min de trabajo en los pull requests 1 a 7.
+
+| | `wire` | `crc32c` | `codec` | Fase 2 |
+|---|---|---|---|---|
+| Programa | 459 | 69 | 1.878 | 2.406 |
+| Tests | 238 | 55 | 1.748 | 2.041 |
+| Especificación | 120 | 48 | 1.349 | 1.517 |
+| Prueba | 159 | 197 | 2.453 | 2.809 |
+| Roturas a propósito, todas rechazadas | 17 | 11 | 67 | 95 |
+
+**Lo que las pruebas no atraparon.** Dos agujeros, ambos en el decodificador de ApiVersions, encontrados por la revisión y no por una prueba formal. Los tests tampoco atraparon el primero:
+
+- **24 GiB de memoria.** Una cuenta de 2^32 menos 2 API, y un decodificador cambiado a propósito a `Vec::with_capacity(count)`, que pide unos 24 GiB. La prueba pasó, ya que el contrato no dice nada sobre la memoria, y el test también, ya que Linux reserva sin quejarse memoria que todavía no se usa. Ahora toda cuenta mayor que los bytes que quedan se rechaza, y eso está probado. Que no se reserve nada antes de esa revisión es solo la lectura del código.
+- **La pila.** Una respuesta válida con 60.000 API agotó la pila, leída por recursión. El `THREAT_MODEL.md` de Rattle dice que un programa probado todavía puede quedarse sin pila. Toda cuenta que viene de la red ahora se lee con un bucle con invariante, y la regla está en `CLAUDE.md`. Que la pila quede del mismo tamaño son tests con un millón de elementos, y la lectura del código.
+
+Las pruebas dicen lo que dicen las especificaciones. Qué quieren decir los valores de Kafka, como un offset −1 con error, viene de Kafka, y la documentación de cada función lo dice.

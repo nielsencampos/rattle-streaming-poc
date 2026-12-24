@@ -2,6 +2,7 @@
 //! broker rarely sends, with bytes made here.
 
 use super::*;
+use crate::tests_common::error_in;
 use crate::captured::{API_VERSIONS_V3_REQUEST, API_VERSIONS_V3_RESPONSE};
 
 /// The versions that the response gives for one API, if it has it.
@@ -13,15 +14,6 @@ fn versions_of(response: &ApiVersions, key: i16) -> Option<(i16, i16)> {
         }
     }
     None
-}
-
-/// The error of a response, if it has one.
-#[partial]
-fn error_of(bytes: &[u8]) -> Option<Error> {
-    match decode_api_versions_response(bytes) {
-        Ok(_) => None,
-        Err(error) => Some(error),
-    }
 }
 
 /// The request is byte for byte the one that the broker answered, with its size in front.
@@ -69,7 +61,7 @@ fn every_cut() {
 fn unsupported_version() {
     let bytes = [0, 0, 0, 1, 0, 0x23, 0, 0, 0, 1, 0, 0x12, 0, 0, 0, 5];
     assert!(
-        error_of(&bytes)
+        error_in(decode_api_versions_response(&bytes))
             == Some(Error::UnsupportedVersion { api_key: 18, version: 3 })
     );
 }
@@ -104,12 +96,12 @@ fn unknown_tag() {
 fn tags_out_of_order() {
     let same = with_tags(&[2, 1, 0, 1, 0]);
     assert!(
-        error_of(same.as_slice())
+        error_in(decode_api_versions_response(same.as_slice()))
             == Some(Error::TagOutOfOrder { at: 21, previous: 1, tag: 1 })
     );
     let lower = with_tags(&[2, 2, 0, 0, 0]);
     assert!(
-        error_of(lower.as_slice())
+        error_in(decode_api_versions_response(lower.as_slice()))
             == Some(Error::TagOutOfOrder { at: 21, previous: 2, tag: 0 })
     );
 }
@@ -120,7 +112,7 @@ fn tags_out_of_order() {
 fn tag_too_long() {
     let bytes = with_tags(&[1, 3, 0x7F, 0]);
     assert!(
-        error_of(bytes.as_slice())
+        error_in(decode_api_versions_response(bytes.as_slice()))
             == Some(Error::Wire {
                 field: Field::TagData,
                 at: 21,
@@ -135,7 +127,7 @@ fn tag_too_long() {
 fn null_array() {
     let bytes = [0, 0, 0, 7, 0, 0, 0];
     assert!(
-        error_of(&bytes)
+        error_in(decode_api_versions_response(&bytes))
             == Some(Error::Null { field: Field::ApiKeys, at: 6 })
     );
 }
@@ -146,7 +138,7 @@ fn null_array() {
 fn huge_count() {
     let bytes = [0, 0, 0, 7, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F];
     assert!(
-        error_of(&bytes)
+        error_in(decode_api_versions_response(&bytes))
             == Some(Error::TooMany { field: Field::ApiKeys, at: 6, count: 4294967294, left: 0 })
     );
 }
@@ -157,7 +149,7 @@ fn huge_count() {
 fn count_of_apis_at_the_limit() {
     let as_many = [0, 0, 0, 7, 0, 0, 4, 0, 1, 2];
     assert!(
-        error_of(&as_many)
+        error_in(decode_api_versions_response(&as_many))
             == Some(Error::Wire {
                 field: Field::MinVersion,
                 at: 9,
@@ -166,7 +158,7 @@ fn count_of_apis_at_the_limit() {
     );
     let one_more = [0, 0, 0, 7, 0, 0, 5, 0, 1, 2];
     assert!(
-        error_of(&one_more)
+        error_in(decode_api_versions_response(&one_more))
             == Some(Error::TooMany { field: Field::ApiKeys, at: 6, count: 4, left: 3 })
     );
 }
@@ -177,7 +169,7 @@ fn count_of_apis_at_the_limit() {
 fn count_of_tags_at_the_limit() {
     let as_many = with_tags(&[2, 1, 0]);
     assert!(
-        error_of(as_many.as_slice())
+        error_in(decode_api_versions_response(as_many.as_slice()))
             == Some(Error::Wire {
                 field: Field::Tag,
                 at: 21,
@@ -186,7 +178,7 @@ fn count_of_tags_at_the_limit() {
     );
     let one_more = with_tags(&[3, 1, 0]);
     assert!(
-        error_of(one_more.as_slice())
+        error_in(decode_api_versions_response(one_more.as_slice()))
             == Some(Error::TooMany { field: Field::TaggedFields, at: 18, count: 3, left: 2 })
     );
 }
@@ -197,7 +189,7 @@ fn count_of_tags_at_the_limit() {
 fn trailing_byte() {
     let bytes = with_tags(&[0, 0xEE]);
     assert!(
-        error_of(bytes.as_slice())
+        error_in(decode_api_versions_response(bytes.as_slice()))
             == Some(Error::Trailing { at: 19, left: 1 })
     );
 }
@@ -237,5 +229,5 @@ fn a_million_tags() {
         tag += 1;
     }
     let bytes = with_tags(tags.as_slice());
-    assert!(error_of(bytes.as_slice()).is_none());
+    assert!(error_in(decode_api_versions_response(bytes.as_slice())).is_none());
 }

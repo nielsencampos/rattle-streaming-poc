@@ -17,9 +17,11 @@ the tool does not create, since the broker does not create topics by itself here
   sends each group as one batch. The first group has a null key, an empty key, a null value, an
   empty value and a header, so that the bytes of each case come from the broker.
 
-Then, in `python/`:
+Then, in `python/`, capture into a folder of your own, and copy into `testdata/kafka-4.4.0/` only
+the files that are new or that should change: the response of ApiVersions changes with each new
+cluster, so a new capture of it is not a reason to change the one that the tests use.
 
-    uv run python ../scripts/capture_kafka.py --port 9092
+    uv run python ../scripts/capture_kafka.py --port 9092 --out /tmp/capture
 """
 
 import argparse
@@ -303,7 +305,7 @@ def capture(port: int, out: Path = OUT) -> list[Path]:
 
 def main(arguments: list[str] | None = None) -> int:
     """
-    Capture every request against the Kafka on the port given.
+    Capture every request against the Kafka on the port given, into the folder given.
 
     Args:
         arguments (list[str] | None): The command line, without the program.
@@ -313,8 +315,10 @@ def main(arguments: list[str] | None = None) -> int:
     """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[1])
     parser.add_argument("--port", type=int, default=9092)
-    for path in capture(parser.parse_args(arguments).port):
-        print(path.relative_to(ROOT))
+    parser.add_argument("--out", type=Path, default=OUT, help="the folder of the JSON files")
+    options = parser.parse_args(arguments)
+    for path in capture(options.port, options.out):
+        print(path)
     return 0
 
 

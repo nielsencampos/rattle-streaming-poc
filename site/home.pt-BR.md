@@ -17,6 +17,7 @@ O que foi tentado, o que travou, como foi resolvido e quanto tempo levou.
 
 - [Fase 0](../docs/journal/phase-0.pt-BR.md): o Rattle compilado a partir do código em duas máquinas, em 3 h 42 min em um mini PC com um ventilador de mesa, e a primeira prova.
 - [Fase 1](../docs/journal/phase-1.pt-BR.md): o Kafka, o PostgreSQL e o producer que lê os terremotos.
+- [Fase 2](../docs/journal/phase-2.pt-BR.md): as mensagens do Kafka, provadas em Rattle e testadas com um broker real, e os dois furos que a revisão achou e as provas não pegaram.
 
 ## O que é
 
@@ -24,13 +25,14 @@ A USGS publica os terremotos do mundo todo. Um producer, em Python, lê esses da
 
 ## Em que ponto está
 
-As Fases 0 e 1 estão prontas. A Fase 2 é a próxima, e o [plano](../docs/plan-1.0.pt-BR.md) descreve todas.
+As Fases 0, 1 e 2 estão prontas. A Fase 3 é a próxima, e o [plano](../docs/plan-1.0.pt-BR.md) descreve todas.
 
 | Fase | O que traz | Situação |
 |---|---|---|
 | 0 | O Rattle compilado e o primeiro programa provado | Pronta |
 | 1 | O Kafka, o PostgreSQL, a mensagem e o producer | Pronta |
-| 2 a 4 | Clientes Kafka e PostgreSQL, em Rattle | Não começou |
+| 2 | As mensagens do Kafka, em Rattle | Pronta |
+| 3 a 4 | Clientes Kafka e PostgreSQL, em Rattle | Não começou |
 | 5 | Consumer de terremotos, em Rattle | Não começou |
 | 6 | Servidor MCP, para perguntar sobre os terremotos | Não começou |
 | 7 | Relatório e revisão final | Só este site |
@@ -42,7 +44,17 @@ As Fases 0 e 1 estão prontas. A Fase 2 é a próxima, e o [plano](../docs/plan-
 - Ele faz no máximo quatro chamadas de sistema, em ordem, e nada mais. Nunca entra em pânico.
 - Se o código de saída é 0, a resposta foi a mesma saudação.
 
-**Testado, mas não provado:** o producer, que é em Python. A primeira execução real dele publicou 1.812 terremotos no Kafka.
+**Provado:** as mensagens do Kafka que o cliente vai usar, em [`rattle/tremor_kafka`](../rattle/tremor_kafka): ApiVersions v3, Metadata v4, ListOffsets v1 e Fetch v4, com os `record batches` v2 e o CRC32C deles.
+
+- Decodificar dá exatamente o que a especificação dá, para quaisquer bytes, com um erro que diz qual campo, em qual byte. Nunca entra em pânico nem lê além do fim.
+- Uma contagem acima dos bytes que restam é recusada, e um batch com o CRC32C errado sempre é.
+- Decodificar o que foi codificado devolve o mesmo valor.
+
+**Testado, mas não provado:**
+
+- O producer, que é em Python. A primeira execução real dele publicou 1.812 terremotos no Kafka.
+- Que um decodificador mantém a mesma pilha e não reserva memória antes das suas conferências, com quantos itens forem. Testes com um milhão de itens mostram isso, e o código usa laços, sem recursão.
+- O que os valores do Kafka querem dizer, como um offset −1 com erro. As especificações dizem quais bytes vêm, não o que o Kafka quer dizer com eles.
 
 **Não provado:**
 

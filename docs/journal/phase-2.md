@@ -237,3 +237,59 @@ The lines were counted again at the very end, after the texts and the layout: `w
 **Broken on purpose**, each alone, with the proofs on. 12 changes, all refused: version 5, isolation level 1 and replica id 0 in the request; the two limits of bytes swapped; `null` aborted transactions read as empty; no `TooMany` on them; a length of -1 for the records not read as `null`; the positions of the records counted from the wrong end; the high watermark and the last stable offset swapped; the two fields of an aborted transaction swapped; a trailing byte accepted; one partition fewer. And the one on the real responses above.
 
 **Tested**, 12 tests: the five requests are byte for byte the ones that the broker answered; the five real responses; every prefix of each of them is an error; records with a length of -1 are `null`, and with more bytes than are left an error; one bit changed in a real batch gives `BadCrc` at its place in the response; the counts of aborted transactions, partitions and topics at the limit; a byte after the end; 250,000 topics of 4 partitions each, a million partitions in lists inside a list; and a million aborted transactions. All 61 tests of the codec pass in 1.6 s.
+
+## Pull request 8: the end of the phase
+
+2026-12-24. Lab notes, in order.
+
+**Can the proofs run in the CI?** Everything that `scripts/check_rattle.sh` proves and tests ran with 4 jobs, `--jobs=4`, from empty caches: a new `--output_base` and a new `--disk_cache`, in a temporary folder on the disk, since `/tmp` here lives in memory. The caches that exist were left as they were. A script summed, every quarter of a second, the memory of the Bazel server, of every process under it and of the client.
+
+| | On `main`, before the fixes | After the fixes |
+|---|---|---|
+| Total time | 5 min 52 s | 5 min 56 s |
+| The build, which proves | 5 min 42 s, of which 5 min 35 s on the longest chain | 5 min 46 s, of which 5 min 17 s on the longest chain |
+| The tests | 2 s | 2 s |
+| Peak of memory, all processes | 16.0 GiB (7 processes) | 15.1 GiB (7 processes) |
+| Disk | 15 GiB: 7.7 GiB of output, 7.3 GiB of cache | 15 GiB: 7.7 GiB of output, 7.3 GiB of cache |
+
+Almost all the time is the standard library of Rattle: the theorem of `core` alone takes minutes, and the proofs of this project take seconds. A standard runner of GitHub for a public repository has 4 CPUs, 16 GB of memory and 14 GB of disk. The two runs differ by almost 1 GiB at the peak, by which actions happen to run together. Both peaks are at or just under 16 GiB, with nothing left for the system, and the disk is above 14 GB, so the proofs, as they are, do not fit there. The maintainer decides; the CI did not change.
+
+**The audit.** `/ponytail-audit` of the whole project found 5 things, all fixed here:
+
+1. The READMEs and the home page said that Phase 2 had not started. They now say what is proved and what is only tested.
+2. The architecture placed the Kafka and PostgreSQL clients in Phases 2 to 4. It is 3 to 4.
+3. The capture, run as its docstring said, wrote over `api_versions_v3.json` with other bytes, since that response changes with each new cluster. It now takes `--out`, and the docstring says to copy only the new files.
+4. Three helpers of the tests of the codec were repeated in four files. They are now in `tests_common.rt`, 25 lines fewer in all. One test broken on purpose still failed.
+5. Fourteen lemmas that regroup `++` were spread over five files, some with the same name for different shapes. They are now in `lemmas/Regroup.antt`, one for each shape, where `regroupN` always means N pieces and what follows them. That is 12 lines more, with a comment for each: what it gains is one place, not fewer lines.
+
+## The whole phase
+
+From the merge before each pull request to its last commit. The time includes the wait for the maintainer to approve each spec, and Phase 2 stopped for the night after pull request 4.
+
+| # | What | Start, UTC | Last commit | Time |
+|---|---|---|---|---|
+| 1 | One command for the proofs | 23/12 23:21 | 23:38 | 17 min |
+| 2 | The bytes on the wire | 23/12 23:49 | 24/12 00:42 | 53 min |
+| 3 | CRC32C | 00:46 | 01:03 | 17 min |
+| 4 | Headers and ApiVersions v3 | 01:11 | 02:10 | 58 min |
+| 5 | Metadata v4 and ListOffsets v1 | 12:48 | 13:45 | 58 min |
+| 6 | Record batch v2 | 13:55 | 14:37 | 42 min |
+| 7 | Fetch v4 | 14:50 | 15:14 | 24 min |
+| 8 | The end of the phase | 15:22 | | |
+
+In all, about 4 h 30 min of work for pull requests 1 to 7.
+
+| | `wire` | `crc32c` | `codec` | Phase 2 |
+|---|---|---|---|---|
+| Program | 459 | 69 | 1,878 | 2,406 |
+| Tests | 238 | 55 | 1,748 | 2,041 |
+| Specification | 120 | 48 | 1,349 | 1,517 |
+| Proof | 159 | 197 | 2,453 | 2,809 |
+| Broken on purpose, all refused | 17 | 11 | 67 | 95 |
+
+**What the proofs did not catch.** Two holes, both in the decoder of ApiVersions, found by review and not by a proof. The tests did not catch the first one either:
+
+- **24 GiB of memory.** A count of 2^32 minus 2 APIs, and a decoder changed on purpose to `Vec::with_capacity(count)`, which asks for about 24 GiB. The proof passed, since the contract says nothing about memory, and so did the test, since Linux reserves memory that is not used yet without complaint. Now every count above the bytes left is refused, and that is proved. That nothing is reserved before that check is only the reading of the code.
+- **The stack.** A valid response with 60,000 APIs ran out of stack, read by recursion. Rattle's `THREAT_MODEL.md` says that a proved program may still run out of stack. Every count from the network is now read by a loop with an invariant, and the rule is in `CLAUDE.md`. That the stack stays the same is tests with a million items, and the reading of the code.
+
+The proofs say what the specs say. What the values of Kafka mean, such as an offset of -1 with an error, comes from Kafka, and the docs of each function say so.
