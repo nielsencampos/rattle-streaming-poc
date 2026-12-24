@@ -1,0 +1,377 @@
+"""What `check_kafka.py` needs around the client: brokers of its own, and eyes that are not ours.
+
+The brokers are the image of `docker/docker-compose.yml`, by digest, only on 127.0.0.1, with nothing
+of the project's data. What is in a log is said by `librdkafka`, a client in C, and, where its word
+is not enough, by `kafka-dump-log.sh`, which reads the files of the broker. A relay keeps the bytes
+that go between a client and its broker.
+"""
+
+import contextlib
+import os
+import re
+import socket
+import struct
+import subprocess
+import threading
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from confluent_kafka import Consumer, KafkaError, Message, Producer, TopicPartition
+from confluent_kafka.admin import (  # type: ignore[attr-defined]
+    AdminClient,
+    AlterConfigOpType,
+    ConfigEntry,
+    ConfigResource,
+)
+from confluent_kafka.cimpl import TIMESTAMP_NOT_AVAILABLE, KafkaException, NewTopic
+
+from capture_kafka import exchange, string
+
+COMPOSE = Path(__file__).resolve().parent.parent / "docker" / "docker-compose.yml"
+BIN, DATA = "/opt/kafka/bin", "/var/lib/kafka/data"
+START_LIMIT_S = 90.0
+READ_LIMIT_S = 30.0
+
+
+def image() -> str:
+    """Gives the image of Kafka that the project uses, with its tag and its digest."""
+    found = re.search(r"apache/kafka:\S+@sha256:[0-9a-f]{64}", COMPOSE.read_text())
+    assert found is not None
+    return found[0]
+
+
+def docker(*arguments: str) -> str:
+    """Runs Docker, and gives what it printed."""
+    done = subprocess.run(["docker", *arguments], capture_output=True, text=True)
+    if done.returncode:
+        raise RuntimeError(f"docker {arguments[0]}: {done.stderr or done.stdout}")
+    return done.stdout
+
+
+def free_ports(count: int) -> list[int]:
+    """Finds ports that nobody uses."""
+    with contextlib.ExitStack() as stack:
+        listeners = [stack.enter_context(socket.socket()) for _ in range(count)]
+        for listener in listeners:
+            listener.bind(("127.0.0.1", 0))
+        return [listener.getsockname()[1] for listener in listeners]
+
+
+def line_of(message: Message) -> str:
+    """Writes a record as the reader does, from what `librdkafka` says of it."""
+
+    def shown(data: bytes | str | None) -> str:
+        return (
+            "-" if data is None else f"x{(data.encode() if isinstance(data, str) else data).hex()}"
+        )
+
+    kind, time_ms = message.timestamp()
+    when = "-" if kind == TIMESTAMP_NOT_AVAILABLE else str(time_ms)
+    parts = [str(message.offset()), when, shown(message.key()), shown(message.value())]
+    parts += [f"{shown(key)}:{shown(value)}" for key, value in list(message.headers() or [])]
+    return " ".join(parts) + "\n"
+
+
+@dataclass
+class Truth:
+    """What is in a partition, as somebody else read it: where it starts and ends, and each line."""
+
+    low: int
+    high: int
+    lines: list[tuple[int, str]]
+
+    def kept(self, offset: int, start: int = 0) -> str:
+        """Gives the whole file of a reader that saved all from one offset to before another."""
+        lines = (line for at, line in self.lines if start <= at < offset)
+        return f"{offset}\n" + "".join(lines)
+
+
+@dataclass
+class Dump:
+    """What `kafka-dump-log.sh` says of the files: each batch, and the offset of each record."""
+
+    batches: list[dict[str, str]]
+    records: list[tuple[int, str]]
+
+
+@dataclass
+class Broker:
+    """One Kafka in a container."""
+
+    name: str
+    port: int
+    admin: AdminClient
+
+    @property
+    def address(self) -> dict[str, str | int]:
+        """Where it is, for `librdkafka`, which says nothing by itself: a broker is killed here."""
+        return {"bootstrap.servers": f"127.0.0.1:{self.port}", "log_level": 0}
+
+    def wait_ready(self) -> None:
+        """Waits until it answers."""
+        late = time.monotonic() + START_LIMIT_S
+        while True:
+            try:
+                self.admin.list_topics(timeout=2)
+                return
+            except KafkaException:
+                if time.monotonic() > late:
+                    raise
+                time.sleep(0.3)
+
+    def topics(self) -> set[str]:
+        """Gives the topics that there are. It asks for all, which creates none."""
+        return set(self.admin.list_topics(timeout=10).topics)
+
+    def topic(self, name: str, **config: str) -> str:
+        """Creates a topic that keeps all. Each case has a name of its own."""
+        kept = {"retention.ms": "-1"} | {
+            key.replace("_", "."): value for key, value in config.items()
+        }
+        self.admin.create_topics([NewTopic(name, 1, 1, config=kept)])[name].result(20)
+        return name
+
+    def set_config(self, topic: str, **config: str) -> None:
+        """Changes the configuration of a topic."""
+        entries = [
+            ConfigEntry(key.replace("_", "."), value, incremental_operation=AlterConfigOpType.SET)
+            for key, value in config.items()
+        ]
+        resource = ConfigResource(ConfigResource.Type.TOPIC, topic, incremental_configs=entries)
+        self.admin.incremental_alter_configs([resource])[resource].result(20)
+
+    def delete_before(self, topic: str, offset: int) -> None:
+        """Deletes the records before an offset, by DeleteRecords."""
+        place = TopicPartition(topic, 0, offset)
+        self.admin.delete_records([place])[place].result(20)
+
+    def producer(self, **config: str | int) -> Producer:
+        """Makes a producer."""
+        named = {key.replace("_", "."): value for key, value in config.items()}
+        return Producer({**self.address, "linger.ms": 0, **named})
+
+    def consumer(self, topic: str, **config: str | int) -> Consumer:
+        """Makes a consumer of `librdkafka`, at the start of a topic."""
+        named = {key.replace("_", "."): value for key, value in config.items()}
+        fixed = {"group.id": "independent", "enable.auto.commit": False}
+        shown = {"enable.partition.eof": True, "isolation.level": "read_uncommitted"}
+        consumer = Consumer({**self.address, **fixed, **shown, **named})
+        consumer.assign([TopicPartition(topic, 0, 0)])
+        return consumer
+
+    def truth(self, topic: str, **config: str | int) -> Truth:
+        """Reads a whole topic with `librdkafka`, also what was aborted."""
+        lines: list[tuple[int, str]] = []
+        consumer = self.consumer(topic, auto_offset_reset="earliest", **config)
+        try:
+            late = time.monotonic() + READ_LIMIT_S
+            while (message := consumer.poll(READ_LIMIT_S)) is not None:
+                error = message.error()
+                if error and error.code() == KafkaError._PARTITION_EOF:
+                    low, high = consumer.get_watermark_offsets(TopicPartition(topic, 0), 10)
+                    return Truth(low, high, lines)
+                if error or time.monotonic() > late:
+                    break
+                offset = message.offset()
+                assert offset is not None
+                lines.append((offset, line_of(message)))
+        finally:
+            consumer.close()
+        raise RuntimeError(f"{topic}: librdkafka did not get to the end")
+
+    def write(self, topic: str, batch: bytes) -> int:
+        """Sends the bytes of a batch as they are, by Produce version 3, and gives the error."""
+        head = struct.pack(">hhi", 0, 3, 1) + string("check") + struct.pack(">hhi", -1, -1, 9000)
+        where = struct.pack(">i", 1) + string(topic) + struct.pack(">iii", 1, 0, len(batch))
+        late, code = time.monotonic() + 10, 3
+        # A new topic takes a moment to have a leader: until then, errors 3 and 6.
+        while code in (3, 6) and time.monotonic() < late:
+            answer = exchange(self.port, head + where + batch)
+            (code,) = struct.unpack_from(">h", answer, 4 + 4 + 2 + len(topic) + 4 + 4)
+        return int(code)
+
+    def run(self, tool: str, *arguments: str) -> str:
+        """Runs a tool of Kafka inside the container."""
+        server = f"--bootstrap-server=localhost:{self.port}"
+        return docker("exec", self.name, f"{BIN}/{tool}", server, *arguments)
+
+    def quota(self, bytes_per_second: int) -> None:
+        """Limits how much each client may read."""
+        change = ["--alter", "--add-config", f"consumer_byte_rate={bytes_per_second}"]
+        self.run("kafka-configs.sh", *change, "--entity-type=clients", "--entity-default")
+
+    def dump(self, topic: str) -> Dump:
+        """Reads the files of a topic, with the tool that comes with Kafka."""
+        files = f"$(echo {DATA}/{topic}-0/*.log | tr ' ' ,)"
+        tool = f"{BIN}/kafka-dump-log.sh --print-data-log --files {files}"
+        for _ in range(3):
+            # The broker may delete a file between its name and its reading.
+            with contextlib.suppress(RuntimeError):
+                said = docker("exec", self.name, "sh", "-c", tool)
+                break
+        else:
+            raise RuntimeError(f"{topic}: its files could not be read")
+        batches = [
+            dict(re.findall(r"(\w+): (\S+)", line))
+            for line in said.splitlines()
+            if line.startswith("baseOffset")
+        ]
+        records = re.findall(r"^\| offset: (\d+) .*?(?:payload: (.*))?$", said, re.MULTILINE)
+        return Dump(batches, [(int(offset), payload) for offset, payload in records])
+
+    def down(self, how: str) -> None:
+        """Takes it down: `stop`, which lets it finish, or `kill`, which is `kill -9`."""
+        docker(*(["stop", "-t", "30"] if how == "stop" else ["kill"]), self.name)
+
+    def up(self) -> None:
+        """Starts it again, with the same files."""
+        docker("start", self.name)
+
+
+def settings(port: int, controller: int, host: bool) -> dict[str, str | int]:
+    """Gives the settings of a broker: as in the project, but it creates topics, and cleans soon."""
+    here = "127.0.0.1"
+    return {
+        "NODE_ID": 1,
+        "PROCESS_ROLES": "broker,controller",
+        "CONTROLLER_QUORUM_VOTERS": f"1@{here}:{controller}",
+        "CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+        # In a container with its own network, it has to listen on the address of the container.
+        "LISTENERS": f"PLAINTEXT://{here if host else ''}:{port},CONTROLLER://{here}:{controller}",
+        "ADVERTISED_LISTENERS": f"PLAINTEXT://{here}:{port}",
+        "LISTENER_SECURITY_PROTOCOL_MAP": "PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT",
+        "LOG_DIRS": DATA,
+        "AUTO_CREATE_TOPICS_ENABLE": "true",
+        "OFFSETS_TOPIC_REPLICATION_FACTOR": 1,
+        "TRANSACTION_STATE_LOG_REPLICATION_FACTOR": 1,
+        "TRANSACTION_STATE_LOG_MIN_ISR": 1,
+        "LOG_INITIAL_TASK_DELAY_MS": 500,
+        "LOG_CLEANER_BACKOFF_MS": 500,
+        "LOG_RETENTION_CHECK_INTERVAL_MS": 500,
+        "HEAP_OPTS": "-Xms256m -Xmx512m",
+    }
+
+
+@contextlib.contextmanager
+def broker(name: str, host: bool = False) -> Iterator[Broker]:
+    """Starts a broker, and takes it away at the end with its files.
+
+    With `host` it has no network of its own, so nothing of Docker is between it and a client.
+    """
+    port, controller = free_ports(2)
+    named = f"tremor-check-kafka-{os.getpid()}-{name}"
+    network = ["--network=host"] if host else ["-p", f"127.0.0.1:{port}:{port}"]
+    values = settings(port, controller, host).items()
+    env = [f"--env=KAFKA_{key}={value}" for key, value in values]
+    try:
+        docker("run", "-d", "--name", named, *network, *env, image())
+        admin = AdminClient({"bootstrap.servers": f"127.0.0.1:{port}", "log_level": 0})
+        started = Broker(named, port, admin)
+        started.wait_ready()
+        yield started
+    finally:
+        docker("rm", "-fv", named)
+
+
+# ---- The bytes between a client and its broker
+
+
+@dataclass
+class Talk:
+    """The bytes of one connection, each way."""
+
+    sent: bytearray = field(default_factory=bytearray)
+    came: bytearray = field(default_factory=bytearray)
+
+
+def framed(data: bytes) -> list[bytes]:
+    """Cuts the bytes of one side in messages. One that is not whole yet is left out."""
+    messages, at = [], 0
+    while at + 4 <= len(data):
+        (size,) = struct.unpack_from(">i", data, at)
+        if at + 4 + size > len(data):
+            break
+        messages.append(data[at + 4 : at + 4 + size])
+        at += 4 + size
+    return messages
+
+
+def cut_at_end(response: bytes) -> bool:
+    """Says if a response of Fetch version 4 ends in the middle of a batch."""
+    (topics,) = struct.unpack_from(">i", response, 8)
+    if not topics:
+        return False
+    (name,) = struct.unpack_from(">h", response, 12)
+    # After the name: how many partitions, which one, the error, the end of the log twice, and the
+    # aborted transactions, 16 bytes each.
+    at = 14 + name + 4 + 4 + 2 + 8 + 8
+    (aborted,) = struct.unpack_from(">i", response, at)
+    data = response[at + 4 + 16 * max(aborted, 0) + 4 :]
+    while len(data) >= 12:
+        (size,) = struct.unpack_from(">i", data, 8)
+        if 12 + size > len(data):
+            break
+        data = data[12 + size :]
+    return bool(data)
+
+
+@dataclass
+class Relay:
+    """Stands between a client and a broker, changes nothing, and keeps what goes by."""
+
+    port: int
+    talks: list[Talk] = field(default_factory=list)
+
+    def fetches(self) -> list[tuple[bytes, bytes | None]]:
+        """Gives each Fetch that the client sent, with its response, or none if none came whole."""
+        found: list[tuple[bytes, bytes | None]] = []
+        for talk in self.talks:
+            requests, answers = framed(bytes(talk.sent)), framed(bytes(talk.came))
+            answered = [*answers, *[None] * (len(requests) - len(answers))]
+            pairs = zip(requests, answered, strict=True)
+            found += [(asked, came) for asked, came in pairs if asked[:2] == b"\0\1"]
+        return found
+
+
+def pump(source: socket.socket, target: socket.socket, kept: bytearray) -> None:
+    """Moves bytes from one side to the other until one of them ends."""
+    with contextlib.suppress(OSError):
+        while data := source.recv(1 << 16):
+            kept += data
+            target.sendall(data)
+    for side in (source, target):
+        with contextlib.suppress(OSError):
+            side.shutdown(socket.SHUT_RDWR)
+
+
+@contextlib.contextmanager
+def relay(target: int) -> Iterator[Relay]:
+    """Gives a relay to a port of this machine."""
+    pumps: list[threading.Thread] = []
+    with contextlib.ExitStack() as stack:
+        listener = stack.enter_context(socket.create_server(("127.0.0.1", 0)))
+        made = Relay(listener.getsockname()[1])
+
+        def serve() -> None:
+            while True:
+                try:
+                    client, _ = listener.accept()
+                except OSError:
+                    return
+                stack.enter_context(client)
+                server = stack.enter_context(socket.create_connection(("127.0.0.1", target)))
+                talk = Talk()
+                made.talks.append(talk)
+                for ends in ((client, server, talk.sent), (server, client, talk.came)):
+                    pumps.append(threading.Thread(target=pump, args=ends))
+                    pumps[-1].start()
+
+        server = threading.Thread(target=serve)
+        server.start()
+        yield made
+        listener.shutdown(socket.SHUT_RDWR)
+        server.join()
+        for each in pumps:
+            each.join(5)
