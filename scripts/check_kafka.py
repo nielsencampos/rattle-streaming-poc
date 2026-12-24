@@ -258,7 +258,15 @@ def outage(case: Case, how: str, reading: bool) -> None:
     """The broker goes away and comes back, with a producer that never stops."""
     kafka, topic = case.kafka, f"{how}-{'reading' if reading else 'parked'}"
     kafka.topic(topic)
-    producer, over = kafka.producer(message_timeout_ms=120_000), threading.Event()
+    errors: list[str] = []
+    # A request that gets lost in the outage is sent again after 10 seconds, and not after the 60
+    # that `librdkafka` waits, which is as long as this case does.
+    producer = kafka.producer(
+        message_timeout_ms=120_000,
+        socket_timeout_ms=10_000,
+        error_cb=lambda error: errors.append(str(error)),
+    )
+    over = threading.Event()
     backlog = 300 if reading else 10
     # In batches of 5, since a big one would come whole, and there would be nothing left to read.
     first = kafka.producer(batch_num_messages=5)
@@ -288,7 +296,8 @@ def outage(case: Case, how: str, reading: bool) -> None:
     kafka.wait_ready()
     over.set()
     writer.join()
-    case.expect(producer.flush(60) == 0, "the producer did not finish")
+    left = producer.flush(60)
+    case.expect(left == 0, f"{topic}: the producer did not send {left}, after {errors[-3:]}")
     truth = kafka.truth(topic)
     case.expect(client.reach(truth.high), f"{topic}: it did not get to {truth.high}")
     time.sleep(0.2)

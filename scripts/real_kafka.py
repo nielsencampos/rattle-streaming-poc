@@ -14,7 +14,7 @@ import struct
 import subprocess
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -147,9 +147,13 @@ class Broker:
         place = TopicPartition(topic, 0, offset)
         self.admin.delete_records([place])[place].result(20)
 
-    def producer(self, **config: str | int) -> Producer:
+    def producer(self, **config: str | int | Callable[[KafkaError], None]) -> Producer:
         """Makes a producer."""
-        named = {key.replace("_", "."): value for key, value in config.items()}
+        # The callbacks are the only names with `_`.
+        named = {
+            key if callable(value) else key.replace("_", "."): value
+            for key, value in config.items()
+        }
         return Producer({**self.address, "linger.ms": 0, **named})
 
     def consumer(self, topic: str, **config: str | int) -> Consumer:
