@@ -2,7 +2,7 @@
 
 [English](phase-7.md) · [Português (Brasil)](phase-7.pt-BR.md) · **Español (Latinoamérica)**
 
-Qué se intentó, qué se trabó y cómo se resolvió. Esta fase todavía no está abierta: solo se adelantó el sitio, para que el diario se pueda leer mientras el trabajo avanza.
+Qué se intentó, qué se trabó y cómo se resolvió. Esta fase todavía no está abierta: solo se adelantó el sitio, para que el diario se pueda leer mientras el trabajo avanza. Aquí también se guardan algunas notas para el informe final, mientras están frescas.
 
 ## El sitio
 
@@ -20,3 +20,43 @@ Qué se intentó, qué se trabó y cómo se resolvió. Esta fase todavía no est
 - **Seis alertas de seguridad.** Todas venían de `domutils`, que un paquete todavía pide en una versión antigua. Forzar una `css-select` más nueva, que usa la corregida, las llevó a cero.
 
 **Qué es diferente de Dummy User Manager.** El menú tiene el diario cerca del principio, una página sin lugar propio va a "Más", y los avisos de GitHub se convierten en recuadros. El sitio se publica con cada merge, y no con cada versión.
+
+## Notas para el informe final
+
+24/12/2026, en medio de la Fase 3. Las escribe el asistente de IA que planifica y revisa, a partir de una conversación con el responsable del proyecto. Las conclusiones serán del propio responsable.
+
+**"¿El `vibe coding` resolvería este proyecto?"** El responsable preguntó si alguien que no conoce Kafka ni PostgreSQL podría simplemente pedirle a una IA que lo hiciera, y dónde estaba marcando una diferencia. La respuesta del asistente: probablemente saldría algo que corre, pero no este proyecto. Nadie probó el otro camino, así que esto es una opinión, y no un resultado.
+
+Qué cambió el responsable en medio del trabajo:
+
+| Qué se dijo | Qué cambió |
+|---|---|
+| No hacer todo en una sola sesión | Una sesión hace el trabajo y otra lo revisa |
+| Nadie debería tener que escribir `while true` | La forma completa de la biblioteca de Kafka |
+| Guardar por tiempo o por tamaño | Reemplazó la idea del asistente y mostró la trampa de `min_bytes` ([decisión 19](../adr/0019-checkpoints-that-kafka-waits-for.es-419.md)) |
+| Explicar qué recibe y qué devuelve cada función | El código en Rattle lo puede verificar alguien que no lee pruebas formales |
+| Quiero comparar cuándo llegaron los datos | Faltaba la hora de llegada en las tablas, y después no se podría recuperar |
+
+Qué no cambió: las decisiones técnicas pequeñas, como los códigos de error, `poll` y SIGPIPE. El responsable aprobó lo que el asistente recomendó, y el resultado sería casi el mismo sin esa aprobación.
+
+**"Hasta ahora, sí se puede confiar en la IA."** Ese es el veredicto del responsable, por el momento. El asistente agrega una condición: con verificación. Solo en la Fase 3, la IA escribió esto con la misma confianza que todo lo demás:
+
+- Una regla que detendría a un cliente sano el día en que alguien configurara una cuota.
+- Un primer contrato que dejaba desaparecer `records` en silencio.
+- Dos tests que pasaban sin probar nada.
+- Un diario que decía "pocas líneas" de una prueba formal con 52. La revisión lo leyó y lo dejó pasar.
+
+**Qué detectó cada capa, en el pull request 3 de la Fase 3:**
+
+| Capa | Qué detectó |
+|---|---|
+| La prueba formal | 46 defectos plantados a propósito: 37 por la sesión que escribió el código y 9 por la que lo revisó |
+| Hacer trampa en la especificación | Se aceptaba un cliente que envía para siempre y nunca vuelve |
+| Romper los tests a propósito | Dos tests que no valían nada |
+| El CI | Un script sin test propio |
+| Una máquina ocupada | Un test que medía otra cosa |
+| Linux dando respuestas equivocadas, con `strace` | Nada esta vez |
+
+La prueba formal dice que el código hace lo que está escrito. Alguien tuvo que notar lo que no estaba escrito.
+
+**Lo que falta,** y puede cambiar el veredicto: un Kafka real, el inicio de sesión de PostgreSQL y un consumer que corra durante días.
