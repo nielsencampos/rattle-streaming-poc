@@ -42,7 +42,7 @@ Las líneas continuas ya funcionan. Las punteadas están por llegar: el consumer
 | 0 | Rattle compilado desde el código, y la primera prueba formal | ✅ Lista, [diario](docs/journal/phase-0.es-419.md) |
 | 1 | Kafka, PostgreSQL y el producer | ✅ Lista, [diario](docs/journal/phase-1.es-419.md) |
 | 2 | Los mensajes de Kafka, en Rattle | ✅ Lista, [diario](docs/journal/phase-2.es-419.md) |
-| 3 | El cliente de Kafka, en Rattle | ⏳ Por hacer |
+| 3 | El cliente de Kafka, en Rattle | 🚧 En curso, [diario](docs/journal/phase-3.es-419.md) |
 | 4 | El cliente de PostgreSQL, en Rattle | ⏳ Por hacer |
 | 5 | El consumer de terremotos, en Rattle | ⏳ Por hacer |
 | 6 | El servidor MCP, para asistentes de IA | ⏳ Por hacer |
@@ -91,7 +91,7 @@ Para empezar de cero, `docker compose --env-file .env -f docker/docker-compose.y
 |---|---|
 | El motivo de este proyecto | [La apuesta](docs/why.es-419.md) |
 | Qué es Kafka, sin saber TI | [Kafka en un disco de vinilo](docs/kafka-on-vinyl.es-419.md) |
-| Qué pasó, con tiempos y errores | Diario de las fases [0](docs/journal/phase-0.es-419.md), [1](docs/journal/phase-1.es-419.md) y [2](docs/journal/phase-2.es-419.md) |
+| Qué pasó, con tiempos y errores | Diario de las fases [0](docs/journal/phase-0.es-419.md), [1](docs/journal/phase-1.es-419.md), [2](docs/journal/phase-2.es-419.md) y [3](docs/journal/phase-3.es-419.md) |
 | Qué viene después | [Plan](docs/plan-1.0.es-419.md) |
 | Cómo encajan las partes | [Arquitectura](docs/architecture.es-419.md) |
 | Qué significa cada tabla y columna | [Modelo de datos](docs/data-model.es-419.md) |

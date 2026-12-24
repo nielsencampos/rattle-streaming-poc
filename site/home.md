@@ -18,6 +18,7 @@ What was tried, what got stuck, how it was solved and how long it took.
 - [Phase 0](../docs/journal/phase-0.md): Rattle built from source on two machines, in 3 h 42 min on a mini PC with a desk fan, and the first proof.
 - [Phase 1](../docs/journal/phase-1.md): Kafka, PostgreSQL, and the producer that reads the earthquakes.
 - [Phase 2](../docs/journal/phase-2.md): the messages of Kafka, proved in Rattle and tested with a real broker, and the two blind spots of the proofs that review found.
+- [Phase 3](../docs/journal/phase-3.md): the Kafka client, in progress. It starts with what a real Kafka does when it stops and comes back.
 
 ## What it is
 
@@ -25,14 +26,15 @@ The USGS publishes the earthquakes of the whole world. A producer, in Python, re
 
 ## Where it is now
 
-Phases 0, 1 and 2 are done. Phase 3 is the next one, and the [plan](../docs/plan-1.0.md) describes them all.
+Phases 0, 1 and 2 are done. Phase 3, the Kafka client, is in progress, and the [plan](../docs/plan-1.0.md) describes them all.
 
 | Phase | What it brings | State |
 |---|---|---|
 | 0 | Rattle built, and the first program proved | Done |
 | 1 | Kafka, PostgreSQL, the message and the producer | Done |
 | 2 | The messages of Kafka, in Rattle | Done |
-| 3 to 4 | Kafka and PostgreSQL clients, in Rattle | Not started |
+| 3 | Kafka client, in Rattle | In progress |
+| 4 | PostgreSQL client, in Rattle | Not started |
 | 5 | Earthquake consumer, in Rattle | Not started |
 | 6 | MCP server, to ask about the earthquakes | Not started |
 | 7 | Report and final review | Only this site |

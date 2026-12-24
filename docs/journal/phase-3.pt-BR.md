@@ -1,0 +1,86 @@
+# Diário da Fase 3: o cliente Kafka
+
+[English](phase-3.md) · **Português (Brasil)** · [Español (Latinoamérica)](phase-3.es-419.md)
+
+O que foi tentado, o que travou, como se resolveu e quanto tempo levou. Um assistente de IA faz o trabalho, no mini PC do mantenedor, então os tempos são dessa máquina. Os experimentos desta página foram programas descartáveis, fora do projeto: o que importa deles está aqui.
+
+## Antes do primeiro pull request: o reconhecimento
+
+24/12/2026. Quatro perguntas, antes de qualquer código do cliente. Nada mudou no projeto.
+
+**1. Uma única espera consegue ver o socket e o SIGTERM juntos?** Sim. Um programa se inscreve com `std::signal::Signals`, conecta sem bloquear (`EINPROGRESS`, depois `poll`, depois `SO_ERROR`) e espera até 5 segundos pelos dois em um só `poll`. Um servidor em Python fez o outro lado:
+
+| O que aconteceu durante a espera | O que o programa viu | Tempo até sair |
+|---|---|---|
+| SIGTERM, 20 vezes | o sinal, sempre | no máximo 0,81 ms |
+| Bytes | bytes | 0,32 ms |
+| O servidor fechou | o fim da conexão | 0,46 ms |
+| Os dois juntos | o sinal, que ele olha primeiro | 0,53 ms |
+| Nada | nada | os 5 segundos |
+
+Está provado que o programa nunca entra em pânico. Os tempos só foram medidos. O tactic padrão deixou dois objetivos, que cada entrada do `poll` começa sem resposta, fechados com `next_entry` e `no_entries`. A leitura do código do `Signals` mostrou uma regra: ele falha se o programa já tentou criar uma thread.
+
+**2. Como uma biblioteca recebe uma função com contrato, e o que dá para provar de um loop que nunca termina?** Com um trait que tem um membro fantasma, um valor que só existe na prova. O loop tem um invariante, e a cada chamada a biblioteca tem de provar o que o método exige. O primeiro protótipo tinha um método que salva, uma fonte de records da qual nada se sabe e um loop sem fim. Foi provado com um lema curto. Cinco erros plantados, todos recusados.
+
+**3. Quais erros passam sozinhos?** O código do Kafka 4.4.0 tem a resposta em dois lugares, que não concordam: a classe de cada erro, em `Errors.java`, e o que o consumidor faz, em `FetchCollector.handleInitializeErrors`. Pela classe, o erro 2, uma mensagem corrompida, pode ser pedido de novo, e o consumidor para nele. A [decisão 21](../adr/0021-how-long-to-wait-and-when-to-stop.pt-BR.md) tem a lista.
+
+**4. E se o endereço anunciado não for 127.0.0.1?** Já não é: o nosso Compose anuncia `localhost`. [Decisão 22](../adr/0022-where-the-client-connects-and-starts.pt-BR.md).
+
+### O que um Kafka real fez
+
+O Kafka 4.4.0 do nosso Compose, em um projeto só dele, removido depois. Os limites do Fetch, com 15 records de 100 kB e 3 segundos de espera máxima:
+
+| Pedido | Tempo | O que veio |
+|---|---|---|
+| `min_bytes` 1 MiB, `partition_max_bytes` 1 MiB | 14 ms | 1.048.576 bytes de records |
+| `min_bytes` 1 MiB e 1 byte, `partition_max_bytes` 1 MiB | 3.007 ms | o mesmo |
+| `min_bytes` 1 MiB, `partition_max_bytes` 2 MiB | 4 ms | 1.501.080 bytes |
+| `min_bytes` 2 MiB, `max_bytes` 1 MiB, `partition_max_bytes` 4 MiB | 2 ms | 1.048.576 bytes |
+| 200 kB, com 100 kB chegando em 0,5 s e 150 kB em 1 s | 1.006 ms | os dois |
+| Um batch de 2,5 MB, com limites de 1.000 bytes | 4 ms | o batch inteiro |
+| Um offset muito acima do fim | 4 ms | erro 1 |
+
+A segunda linha é a armadilha de que o mantenedor desconfiava: os dados estavam lá, e o Kafka esperou o tempo todo. A quarta mostra que o Kafka baixa o `min_bytes` até o `max_bytes`, mas não até o limite da partição.
+
+Depois o Kafka saiu do ar enquanto cinco loops perguntavam, cada um a cada 20 ms: o Metadata, o primeiro e o último offset, e o Fetch de um offset descartado e do fim.
+
+| | `docker restart` | `docker kill`, depois `docker start` |
+|---|---|---|
+| Antes de fechar | erro 6 no Fetch e no ListOffsets, 5 no Metadata | nada |
+| Até responder de novo | 3,2 s | 12,5 s |
+| Nesse meio-tempo | conexões recusadas, e muitas aceitas e derrubadas | conexões recusadas; o filtro da saída escondeu as derrubadas |
+| Um offset bom respondido com erro 1 | nunca | nunca |
+
+**Uma rodada que não disse nada.** A primeira rodada com o `docker kill` observou por 12 segundos depois do início, e o Kafka ainda não tinha voltado. Ela rodou de novo com 28 segundos.
+
+Cada caso rodou uma vez, então "nunca" é o que se viu, não uma regra. A porta aceita e derruba conexões porque o Docker a abre antes do Kafka. Então uma conexão não é sinal de que o Kafka voltou, e a espera só volta ao começo depois de uma resposta boa.
+
+## Pull request 1: as decisões
+
+24/12/2026. O mantenedor aprovou o reconhecimento e as seis decisões, com cinco mudanças, e pediu a resposta só com batches de controle no protótipo.
+
+**O protótipo achou um buraco na própria especificação.** O primeiro contrato dizia que o que está salvo é exatamente onde os próximos records começam. Uma resposta só com batches de controle quebra isso, porque o offset avança e nada é salvo. Então "igual" virou "não depois". Foi provado na primeira rodada, e 5 de 6 erros plantados foram recusados. O sexto passou: depois de um `TryAgain`, o loop pulava para o próximo offset, e os records que faltavam sumiam em silêncio. "Não depois" aceita qualquer salto, não só por cima de batches de controle.
+
+A correção tem duas partes:
+
+- A fonte dos records diz quais offsets têm um record para a aplicação, e promete que cada resposta traz todos eles. Essa é a suposição sobre o Kafka, agora escrita.
+- O invariante do loop diz que não há nenhum desses records entre o que está salvo e o offset atual. A função que escolhe os records tem de dar exatamente os da faixa, e não só alguns deles.
+
+Este é o invariante do loop, com a definição que ele usa:
+
+```antt
+turns = λ now. (g.H-Handler.position now.handler.old ≡ now.saved) × (now.saved ≤ now.offset)
+  × Covers g.S-Source.is_record now.saved now.offset [];
+
+Covers is_record low high xs = (x : ℕ) → low ≤ x → x < high → is_record x ≡ true → Has x xs
+```
+
+Com dois lemas sobre a escolha dos records, tudo foi provado. O `bazel build` levou 4 min 10 s para o protótipo antes desta correção, quase tudo na biblioteca do Rattle, com o cache vazio, e 3,5 s para o corrigido.
+
+**Quebrado de propósito**, um de cada vez, todos os 9 recusados pela checagem rápida, `.dev`: o salto depois de um `TryAgain`; `saved_to` antes do começo; `saved_to` depois do próximo offset; o SIGTERM na espera dando o próximo offset como salvo; um batch de controle contado como salvo; uma resposta com um record tratada como controle; records antigos entregues; o primeiro record perdido; e uma função que diz que salvou menos que a posição dela.
+
+**Ao rodar:** a função pediu outra tentativa no offset 3, passou por um batch de controle em 5 e 6, e parou no 8. Imprimiu 0, 1, 2, 3, 4 e 7, uma vez cada. Com o sinal na espera, saiu no 3 sem nova tentativa. A fonte e o sinal foram inventados dentro do programa: aqui não houve rede nem SIGTERM de verdade.
+
+**O que isso muda daqui em diante.** Um contrato que só diz "dentro da faixa" também aceita perder records. As regras do pull request 2 têm de dizer quais records saem, e não só onde eles podem estar.
+
+**A revisão.** O `/ponytail-review` achou dois erros nas decisões, os dois corrigidos. A regra sobre o líder na decisão 22 pararia o cliente a cada restart do Kafka, porque nessa hora o Metadata dá o erro 5 e o líder -1: agora os códigos de erro vêm primeiro. E a decisão 17 não dizia o que acontece quando o SIGTERM chega durante a função e a resposta é `TryAgain`: o cliente sai.
