@@ -19,15 +19,20 @@ name = "?"
 """
 
 CLEAN_RATTLE = """//! Exits with 0. No axiom.
+fn first<'a>(text: &'a [u8]) -> &'a [u8] {
+    text
+}
 fn main() -> u8 {
     let text = b"sorry?";
+    let quote = b'\\'';
+    let letter = 'a';
     0
 }
 """
 
 CLEAN_BAZEL = '''"""Says why there is no proved = False here."""
 
-rattle_binary(name = "here")  # no axioms
+rattle_binary(name = "here", proved = True)  # no axioms
 '''
 
 
@@ -79,6 +84,12 @@ def test_comments_texts_and_names_pass(tmp_path: Path) -> None:
         ("a/BUILD.bazel", 'rattle_library(axioms = ["Prim.Axiom.lem"])\n', "axioms"),
         ("a/BUILD.bazel", 'rattle_library(unproved = ["m"])\n', "unproved"),
         ("a/BUILD.bazel", "rattle_library(proves_on_build = False)\n", "proves_on_build = False"),
+        ("a/BUILD.bazel", "rattle_library(proved = 0)\n", "proved = 0"),
+        ("a/BUILD.bazel", "rattle_library(proved = P)\n", "proved = P"),
+        ("a/BUILD.bazel", "rattle_library(proves_on_build = None)\n", "proves_on_build = None"),
+        ("a/BUILD.bazel", 'rattle_library(proved = "False")\n', "a/BUILD.bazel:1: proved ="),
+        ("a/x.rt", "const Q: u8 = b'\"';\nfn f() { admit }\n// \"\n", "a/x.rt:2: admit"),
+        ("a/x.rt", "const Q: char = '\"';\nfn f() { sorry }\n// \"\n", "a/x.rt:2: sorry"),
     ],
 )
 def test_forbidden_things_fail(

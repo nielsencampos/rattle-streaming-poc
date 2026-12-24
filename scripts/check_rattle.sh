@@ -34,6 +34,11 @@ duration() {
   printf '%d min %02d s' $(($1 / 60)) $(($1 % 60))
 }
 
+# Prints the targets that a Bazel query finds in rattle/, on one line, or stops if the query fails.
+query() {
+  (cd "$ROOT/rattle" && bazel query "$1" 2>> "$LOG") | tr '\n' ' ' || fail "bazel query failed: see $LOG."
+}
+
 # Runs Bazel in rattle/, adding its output to the log.
 run_bazel() {
   (cd "$ROOT/rattle" && bazel "$@") >> "$LOG" 2>&1
@@ -52,16 +57,23 @@ python3 -I "$ROOT/scripts/scan_rattle.py" || fail "a finished proof may not have
 
 mkdir -p "$ROOT/.cache"
 : > "$LOG"
+# The rules of Rattle tag NAME.dev, NAME.tests and NAME.tests.dev as manual. Any other manual target would
+# be skipped by //... and still look proved.
+manual="$(query 'attr(tags, "\bmanual\b", //...) except attr(name, "[.](dev|tests|tests[.]dev)$", //...)')" || exit 1
+[[ -z "$manual" ]] || fail "//... skips these manual targets, so they are not proved: $manual"
+crates="$(query 'kind("^_(binary|library) rule", //...) except attr(name, "[.](dev|tests)$", //...)')" || exit 1
+suites="$(query 'attr(name, "[.]tests$", //...) except attr(name, "[.]dev$", //...)')" || exit 1
+
 start="$(date +%s)"
-run_bazel build "$@" //... || fail "a proof failed: see $LOG."
-tests="$(cd "$ROOT/rattle" && bazel query 'tests(//...)' 2>> "$LOG" | tr '\n' ' ')" || fail "bazel query failed: see $LOG."
+# shellcheck disable=SC2086 # one word per target
+run_bazel build "$@" //... $suites || fail "a proof failed: see $LOG."
+tests="$(query 'tests(//...)')" || exit 1
 if [[ -n "$tests" ]]; then
   run_bazel test "$@" //... || fail "a test failed: see $LOG."
 fi
 seconds=$(($(date +%s) - start))
 ! grep -qi 'axiom' "$LOG" || fail "the build printed an axiom: see $LOG."
 
-targets="$(cd "$ROOT/rattle" && bazel query 'kind("^_(binary|library) rule", //...) except attr(name, "[.](dev|tests)$", //...)' 2>> "$LOG" | tr '\n' ' ')" || fail "bazel query failed: see $LOG."
 processes="$(grep -E '^INFO: [0-9]+ process' "$LOG" | tail -n 1 | sed 's/^INFO: //' || true)"
 
 cat << EOF
@@ -71,7 +83,7 @@ cat << EOF
 |---|---|
 | Result | **passed**: every proof checks, no hole, no axiom, nothing skipped |
 | Command | \`scripts/check_rattle.sh${*:+ $*}\` |
-| Targets | ${targets% } |
+| Targets | ${crates% }, with their tests: ${suites% } |
 | Tests | ${tests:-none} |
 | Time | $(duration "$seconds") |
 | Bazel | ${processes:-no process line} Bazel reuses the result of an action whose inputs did not change. |

@@ -16,10 +16,17 @@ ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 
 WORDS: Final = re.compile(r"\b(sorry|admit|axiom|axioms|postulate|unproved)\b")
 HOLE: Final = re.compile(r"(?:^|(?<=[\s(\[,=]))\?(?:[A-Za-z_][\w-]*)?(?=$|[\s)\],])|\{!")
-SKIPPED: Final = re.compile(r"\b(proved|proves_on_build)\s*=\s*False\b")
+# Anything but True, even a text, which the scan has turned into spaces.
+SKIPPED: Final = re.compile(r"\b(?:proved|proves_on_build)\s*=(?!\s*True\b)\s*\S*")
 
 ANTT_TEXT: Final = re.compile(r'\{-.*?-\}|--[^\n]*|"(?:\\.|[^"\\\n])*"', re.DOTALL)
-RATTLE_TEXT: Final = re.compile(r'/\*.*?\*/|//[^\n]*|b?"(?:\\.|[^"\\])*"', re.DOTALL)
+# A character, such as b'"' or '\'', closes right after one character or escape. A lifetime, such
+# as 'a, does not close, so it stays code.
+RATTLE_TEXT: Final = re.compile(
+    r'/\*.*?\*/|//[^\n]*|b?"(?:\\.|[^"\\])*"'
+    r"|b?'(?:\\(?:u\{[0-9A-Fa-f]+\}|x[0-9A-Fa-f]{2}|.)|[^'\\\n])'",
+    re.DOTALL,
+)
 BAZEL_TEXT: Final = re.compile(r'"""(?:.|\n)*?"""|#[^\n]*|"(?:\\.|[^"\\\n])*"')
 NAMES: Final = ("*.antt", "*.rt", "BUILD.bazel", "*.bzl", "MODULE.bazel", ".bazelrc")
 
