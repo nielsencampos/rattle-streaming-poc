@@ -17,5 +17,5 @@ Cuánto llevó escribir y probar cada módulo de `rattle/`. Cada pull request qu
 
 | Módulo | Fase | Programa | Especificación | Prueba | Build | Intentos |
 |---|---|---|---|---|---|---|
-| `here` | 0 | 44 | 51 | 63 | 3 s | unos 8 |
-| `wire` | 2 | 296, y 189 de pruebas | 101 | 140 | 4 s | unos 23, y 17 roturas a propósito |
+| `here` | 0 | 57 | 53 | 70 | 3 s | unos 8 |
+| `wire` | 2 | 459, y 238 de pruebas | 120 | 159 | 4 s | unos 23, y 17 roturas a propósito |

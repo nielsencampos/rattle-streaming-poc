@@ -89,3 +89,14 @@ The main session approved the code, and asked for texts before the merge: plain 
 - It said that each round trip of fixed size is one call of `grind`. The signed ones take two, one for each sign.
 - It gave the five tests that failed before the fix of the scan to the characters alone. Three were about `proved`, and two about characters.
 - Four comments were not quite true or were missing: the format of a varint stood above the wrong definition, the zigzag did not say which way, `varint_bytes` did not say that a value too large is cut short, and `zigzag_fits_64` had none.
+
+**The layout of `rattle/`.** The main session asked for 100 columns, as in the Python, laid out by Rattle's own formatters. Only the layout could change, never what the code says.
+
+- `rattle_format`, from Rattle's `tools/format`, builds from our module with nothing changed in `~/rattle`. It was already in Bazel's cache. It laid out the three `.rt` files in 3 ms and refused none. Its width is 100, but it breaks some calls earlier, as `rustfmt` does: the long test vectors became four lines each, and each `if` of one line opened.
+- `antt fmt` read only 4 of the 8 `.antt` files. It breaks lines by the fixities of operators, which it reads in every imported module. Our proofs import `RattleGenerated.Prelude` and `Rattle.CRATE.crate.needs`, and the spec of `wire` imports `Rattle.wire.types`, and the compiler makes those modules: no file has them. In the 4 that it read, it took out a blank line and sorted one list of imports.
+- When the work started there were 88 lines over 100 characters, not the 42 of the review: 46 more came from my own comments, which I had broken at 110. After the two formatters, 20 lines of code were broken by hand.
+- With spaces and comments taken out, every file is the same as before, apart from the order of the names in that one import list. Then the proofs and the tests passed again.
+- `scan_rattle.py` now fails on a line over 100 characters. It counts characters, not bytes, and a test has a line of 100 characters, most of them `ℕ`, which takes three bytes. `check_rattle.sh` also checks the layout, in under a second. A `.rt` and a `.antt` laid out wrong on purpose each failed it.
+- My mistake: I first broke the comments line by line, which left pieces such as "end too" alone on a line. I did them again by paragraph. Then a search for lines with an odd number of backticks found two code spans cut in half, and two ranges cut so that "- 1" looked like an item of a list.
+
+The lines were counted again at the very end, after the texts and the layout: `wire` has 459 lines of program and 238 of tests, 120 of spec and 159 of proof, and `here` has 57, 53 and 70. The comments and the shorter lines account for the growth.

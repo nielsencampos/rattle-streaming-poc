@@ -331,8 +331,8 @@ fn read_groups(input: &mut &[u8], most: u32) -> Result<u128, Error>
 ///   byte, the lowest first, and the top bit set on each byte but the last.
 /// - Gives: the value, from 0 to 2^32 - 1.
 /// - Errors: `Short { needed: 1, left: 0 }` if the bytes end before a byte without the top bit;
-///   `VarintTooLong` if each of the first 5 bytes has the top bit set; `VarintTooLarge { bits: 32
-///   }` if the value does not fit in 32 bits.
+///   `VarintTooLong` if each of the first 5 bytes has the top bit set;
+///   `VarintTooLarge { bits: 32 }` if the value does not fit in 32 bits.
 /// - `input`: moves past the bytes of the varint. After an error, nothing is promised about
 ///   `input`: drop it.
 pub fn read_unsigned_varint(input: &mut &[u8]) -> Result<u32, Error>
@@ -349,8 +349,8 @@ pub fn read_unsigned_varint(input: &mut &[u8]) -> Result<u32, Error>
 ///
 /// - Takes: `input`, the bytes still to be read, which start with an unsigned varint, as
 ///   `read_unsigned_varint` reads it.
-/// - Gives: that value in zigzag, where 0, 1, 2, 3, 4 … mean 0, -1, 1, -2, 2 …, from -2^31 to 2^31
-///   - 1.
+/// - Gives: that value in zigzag, where 0, 1, 2, 3, 4 … mean 0, -1, 1, -2, 2 …, from -2^31 to
+///   2^31 - 1.
 /// - Errors: the same as `read_unsigned_varint`.
 /// - `input`: moves past the bytes of the varint. After an error, nothing is promised about
 ///   `input`: drop it.
@@ -370,11 +370,11 @@ pub fn read_varint(input: &mut &[u8]) -> Result<i32, Error>
 ///
 /// - Takes: `input`, the bytes still to be read, which start with Kafka's varint: 7 bits in each
 ///   byte, the lowest first, and the top bit set on each byte but the last.
-/// - Gives: that value in zigzag, where 0, 1, 2, 3, 4 … mean 0, -1, 1, -2, 2 …, from -2^63 to 2^63
-///   - 1.
+/// - Gives: that value in zigzag, where 0, 1, 2, 3, 4 … mean 0, -1, 1, -2, 2 …, from -2^63 to
+///   2^63 - 1.
 /// - Errors: `Short { needed: 1, left: 0 }` if the bytes end before a byte without the top bit;
-///   `VarintTooLong` if each of the first 10 bytes has the top bit set; `VarintTooLarge { bits: 64
-///   }` if the value does not fit in 64 bits.
+///   `VarintTooLong` if each of the first 10 bytes has the top bit set;
+///   `VarintTooLarge { bits: 64 }` if the value does not fit in 64 bits.
 /// - `input`: moves past the bytes of the varint. After an error, nothing is promised about
 ///   `input`: drop it.
 pub fn read_varlong(input: &mut &[u8]) -> Result<i64, Error>

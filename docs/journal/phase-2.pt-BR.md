@@ -89,3 +89,14 @@ A sessão principal aprovou o código e pediu textos antes do merge: inglês sim
 - Dizia que cada ida e volta de tamanho fixo é uma chamada de `grind`. As com sinal levam duas, uma para cada sinal.
 - Atribuía só aos caracteres os cinco testes que falharam antes da correção da busca. Três eram sobre `proved`, e dois sobre caracteres.
 - Quatro comentários não eram bem verdade ou faltavam: o formato de um varint estava em cima da definição errada, o zigzag não dizia em que sentido, `varint_bytes` não dizia que um valor grande demais sai cortado, e `zigzag_fits_64` não tinha nenhum.
+
+**A disposição de `rattle/`.** A sessão principal pediu 100 colunas, como no Python, com os formatadores do próprio Rattle. Só a disposição podia mudar, nunca o que o código diz.
+
+- O `rattle_format`, do `tools/format` do Rattle, é construído a partir do nosso módulo, sem mudar nada em `~/rattle`. Ele já estava no cache do Bazel. Formatou os três arquivos `.rt` em 3 milissegundos e não recusou nenhum. A largura dele é 100, mas ele quebra algumas chamadas antes, como o `rustfmt`: os vetores longos dos testes viraram quatro linhas cada, e cada `if` de uma linha se abriu.
+- O `antt fmt` leu só 4 dos 8 arquivos `.antt`. Ele quebra as linhas pelas fixidades dos operadores, que lê em cada módulo importado. As nossas provas importam `RattleGenerated.Prelude` e `Rattle.CRATE.crate.needs`, e a especificação do `wire` importa `Rattle.wire.types`, e esses módulos o compilador cria: nenhum arquivo os tem. Nos 4 que leu, ele tirou uma linha em branco e ordenou uma lista de importações.
+- No começo havia 88 linhas acima de 100 caracteres, e não as 42 da revisão: 46 a mais vinham dos meus próprios comentários, que eu tinha quebrado em 110. Depois dos dois formatadores, 20 linhas de código foram quebradas à mão.
+- Sem espaços e comentários, cada arquivo é igual ao de antes, fora a ordem dos nomes naquela lista de importações. Depois, as provas e os testes passaram de novo.
+- O `scan_rattle.py` agora falha com uma linha acima de 100 caracteres. Ele conta caracteres, não bytes, e um teste tem uma linha de 100 caracteres, quase todos `ℕ`, que ocupa três bytes. O `check_rattle.sh` também confere a disposição, em menos de um segundo. Um `.rt` e um `.antt` dispostos errado de propósito fizeram o script falhar.
+- Erro meu: primeiro eu quebrei os comentários linha a linha, o que deixou pedaços como "end too" sozinhos numa linha. Refiz por parágrafo. Depois, uma busca por linhas com um número ímpar de crases achou dois trechos de código partidos ao meio, e dois intervalos partidos de um jeito que "- 1" parecia um item de lista.
+
+As linhas foram contadas de novo no fim de tudo, depois dos textos e da disposição: o `wire` tem 459 linhas de programa e 238 de testes, 120 de especificação e 159 de prova, e o `here` tem 57, 53 e 70. Os comentários e as linhas mais curtas explicam o aumento.

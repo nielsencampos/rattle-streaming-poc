@@ -9,7 +9,8 @@
 #   scripts/check_rattle.sh
 #   scripts/check_rattle.sh --jobs=4
 #
-# Needs rattle/local.bazelrc, as rattle/MODULE.bazel says, and Bazel.
+# Needs rattle/local.bazelrc, as rattle/MODULE.bazel says, Bazel, python3, and the antt that the build
+# of Rattle left in its folder.
 set -euo pipefail
 
 COMMIT=3237c1496bb7566637d2bacf51c67d8c984d4e56
@@ -42,7 +43,7 @@ query() {
 
 # Fails if a .rt file is not as rattle_format lays it out, or a .antt file not as antt fmt does. antt fmt
 # cannot read a file that imports a module that the compiler makes, such as RattleGenerated.Prelude, so
-# it prints how many it read.
+# it counts how many it read, for the summary.
 check_format() {
   local copy file laid
   (cd "$ROOT/rattle" && bazel build @rattle//tools/format/cli:rattle_format) >> "$LOG" 2>&1 ||
