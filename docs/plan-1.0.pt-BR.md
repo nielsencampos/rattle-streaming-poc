@@ -268,6 +268,7 @@ A Fase 7 escreve o `docs/poc-report.md`, com:
 - **O que isto não é:** é um laboratório, sem promessa de estabilidade nem de segurança, e não é para produção. Nenhum especialista em infraestrutura, DevOps ou segurança o revisou, então ninguém deve usá-lo em produção sem isso. As provas cobrem o que os contratos dizem, e não o projeto inteiro.
 - **Um notebook Jupyter:** os atrasos entre as horas de chegada e uma conferência com a API oficial da USGS: quais eventos faltam, quais sobram e quais têm outra magnitude. A USGS revisa os seus eventos, então uma diferença nem sempre é um erro.
 - **As conclusões do mantenedor,** com as suas próprias palavras e assinadas, escritas em português do Brasil. O assistente só aponta erros de digitação e as traduz.
+- **Um artigo em LaTeX, com o seu PDF:** o mesmo conteúdo na forma comum de um artigo científico: resumo, método, resultados, limitações, trabalhos relacionados e referências. Ele não passa por revisão por pares, e diz isso. Também diz como a IA foi usada. Uma ferramenta de versão fixa gera o PDF, e os números vêm dos mesmos arquivos do relatório. A homenagem e os agradecimentos ficam com as palavras do mantenedor, como as conclusões.
 
 ## O que as provas vão dizer e o que não vão
 

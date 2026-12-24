@@ -268,6 +268,7 @@ Phase 7 writes `docs/poc-report.md`, with:
 - **What this is not:** a laboratory, with no promise of stability or security, and not for production. No specialist in infrastructure, DevOps or security has reviewed it, so nobody should use it in production without that. The proofs cover what the contracts say, and not the whole project.
 - **A Jupyter notebook:** the delays between each time of arrival, and a check against the official API of the USGS: which events are missing, which are extra, and which have another magnitude. The USGS revises its events, so a difference is not always a mistake.
 - **The conclusions of the maintainer,** in their own words and signed, written in Brazilian Portuguese. The assistant only points out typos and translates them.
+- **An article in LaTeX, with its PDF:** the same content in the usual form of a paper: abstract, method, results, limits, related work and references. It is not reviewed by peers, and says so. It also says how AI was used. A pinned tool makes the PDF, and the numbers come from the same files as the report. The dedication and the thanks are the maintainer's own words, as the conclusions are.
 
 ## What the proofs will and will not say
 
