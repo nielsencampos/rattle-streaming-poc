@@ -62,3 +62,13 @@ The proof says that the code does what is written. Someone still had to notice w
 **Why Kafka and PostgreSQL.** The maintainer sees four common ways to move data in a system: streaming, a database, an API, and files or batches. This project tests two of them, and says nothing about the others. An API over HTTP would be a weak test of Rattle. A sentence for the report, which the maintainer asked to keep: "We chose the two cases where a silent mistake costs the most."
 
 **Still to come,** and able to change the verdict: a real Kafka, the login of PostgreSQL, and a consumer that runs for days.
+
+## The thanks, a draft
+
+The maintainer chose who to thank, and asked the assistant for the words. They can change until the report is out, and what it says about him is checked again before that.
+
+> To Sérgio Sacani, editor of Space Today, geophysicist, teacher and one of the great science communicators of Brazil.
+>
+> This project reads earthquakes: the Earth moves, somebody measures it, and the number crosses the world until it reaches a table. Those who taught me to look at this kind of data with curiosity were people like him, who talks about volcanoes on Mars, black holes and artificial intelligence as if we were chatting at the kitchen table.
+>
+> I have tried twice to take his graduate course in astronomy. It has not worked out yet, but the curiosity stayed, and a part of it is here.

@@ -62,3 +62,13 @@ A prova diz que o código faz o que está escrito. Alguém ainda teve que notar 
 **A escolha de Kafka e PostgreSQL.** O mantenedor vê quatro jeitos comuns de mover dados em um sistema: streaming, banco de dados, API, e arquivos ou lotes. Este projeto testa dois deles e não diz nada sobre os outros. Uma API por HTTP seria um teste fraco para o Rattle. Uma frase para o relatório, que o mantenedor pediu para guardar: "Escolhemos os dois cenários em que errar calado custa mais caro."
 
 **O que ainda vem,** e pode mudar o laudo: um Kafka real, o login do PostgreSQL e um consumer que roda por dias.
+
+## O agradecimento, um rascunho
+
+O mantenedor escolheu a quem agradecer e pediu as palavras ao assistente. Elas podem mudar até o relatório sair, e o que elas dizem sobre ele é conferido de novo antes disso.
+
+> Ao Sérgio Sacani, editor do Space Today, geofísico, professor e um dos grandes divulgadores científicos do Brasil.
+>
+> Este projeto lê terremotos: a Terra se mexe, alguém mede, e o número atravessa o mundo até chegar a uma tabela. Quem me ensinou a olhar para esse tipo de dado com curiosidade foi gente como ele, que fala de vulcões em Marte, de buracos negros e de inteligência artificial como quem conversa na mesa de casa.
+>
+> Já tentei fazer a pós-graduação em astronomia com ele duas vezes. Ainda não foi, mas a curiosidade ficou, e uma parte dela está aqui.
