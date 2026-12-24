@@ -72,3 +72,5 @@ The maintainer chose who to thank, and asked the assistant for the words. They c
 > This project reads earthquakes: the Earth moves, somebody measures it, and the number crosses the world until it reaches a table. Those who taught me to look at this kind of data with curiosity were people like him, who talks about volcanoes on Mars, black holes and artificial intelligence as if we were chatting at the kitchen table.
 >
 > I have tried twice to take his graduate course in astronomy. It has not worked out yet, but the curiosity stayed, and a part of it is here.
+>
+> And to the [U.S. Geological Survey](https://www.usgs.gov/) (USGS), the institution that made it possible for me to test Kafka. It measures the earthquakes of the whole world and leaves the numbers open to anyone, also to a laboratory like this one.
