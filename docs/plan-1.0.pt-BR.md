@@ -2,7 +2,7 @@
 
 [English](plan-1.0.md) · **Português (Brasil)** · [Español (Latinoamérica)](plan-1.0.es-419.md)
 
-Situação: **aprovado** pelo mantenedor em 23/12/2026. As Fases 0 e 1 estão prontas, na release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), e a Fase 2 também está pronta. A Fase 3 é a próxima.
+Situação: **aprovado** pelo mantenedor em 23/12/2026. As Fases 0 e 1 estão prontas, na release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), e a Fase 2 também está pronta. A Fase 3 está em andamento.
 Toda sessão de execução lê este arquivo antes de começar.
 
 ## Regras para todas as fases
@@ -25,9 +25,9 @@ Toda sessão de execução lê este arquivo antes de começar.
 - [ ] **3. Cliente Kafka** (Rattle). Camada de sockets, uma partição, offset manual, teste de integração. Conecta em `127.0.0.1`, por IPv4, porque o Docker não abre a porta em `::1`. Quem usa a biblioteca nunca escreve o loop: entrega o que fazer com um lote, e a biblioteca busca, espera, reconecta e para direito. As regras dele estão [abaixo](#regras-do-cliente-kafka).
 - [ ] **4a. Codec e sessão do PostgreSQL** (Rattle). Mensagens, protocolo estendido, estados da transação, erros.
 - [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, a troca de mensagens, teste de integração.
-- [ ] **5. Consumer de terremotos** (Rattle). Validador, que também recusa um texto com o caractere zero (U+0000), porque o PostgreSQL não o aceita, uma transação por lote, teste de queda, consultas SQL. Roda como serviço: sobe com um comando, fica no ar e, ao receber SIGTERM, termina o lote e sai.
+- [ ] **5. Consumer de terremotos** (Rattle). Validador, que também recusa um texto com o caractere zero (U+0000), porque o PostgreSQL não o aceita, uma transação por lote, teste de queda, consultas SQL e uma migration com as [horas de chegada](#horas-de-chegada). Roda como serviço: sobe com um comando, fica no ar e, ao receber SIGTERM, termina o lote e sai.
 - [ ] **6. Servidor MCP** (Python, só leitura).
-- [ ] **7. Entrega.** Relatório, READMEs, notas da versão, revisão final do catálogo de dados. O site foi adiantado, logo depois da Fase 0 ([diário](journal/phase-7.pt-BR.md)).
+- [ ] **7. Entrega.** [Relatório](#o-relatório-final), comparação com Go e Python, notebook, READMEs, notas da versão, revisão final do catálogo de dados. O site foi adiantado, logo depois da Fase 0 ([diário](journal/phase-7.pt-BR.md)).
 
 ## O que o reconhecimento encontrou
 
@@ -93,6 +93,7 @@ Toda sessão de execução lê este arquivo antes de começar.
 - **Parar e avisar, nunca pular em silêncio.** O cliente para com um erro se o offset salvo aponta para uma parte do log que o Kafka já descartou, se um lote está corrompido ou se só chega um lote cortado. Ele não salta para outro offset por conta própria nem repete o mesmo pedido para sempre.
 - **A rede é outra história.** Quando a conexão cai ou o broker está fora do ar, ele reconecta, esperando mais a cada vez, e continua do mesmo offset.
 - **Um limite para cada mensagem.** O tamanho que o broker declara é comparado com um máximo antes de qualquer memória ser reservada para ele.
+- **A hora de cada record.** O cliente a entrega com o record, porque o consumer a salva. A Fase 5 precisa dela.
 - **Uma parada limpa.** Ao receber SIGTERM, ele termina os records que já entregou, fecha a conexão e sai.
 
 ### Tools do MCP
@@ -214,6 +215,15 @@ COMMENT ON COLUMN consumer_offsets.next_offset IS
 - O offset avança com `UPDATE ... WHERE next_offset = <o que foi lido>`. Se nenhuma linha mudar, outro consumer chegou antes, e a transação é desfeita.
 - Migrations: Alembic 1.20.1 com SQL puro, como no Dummy User Manager.
 
+### Horas de chegada
+
+A Fase 5 acrescenta duas colunas à `earthquake_revisions`, em uma migration nova, antes de o consumer escrever a primeira linha:
+
+- `published_at timestamptz NOT NULL`: quando o producer mandou esta versão para o Kafka. É a hora que o record já traz.
+- `ingested_at timestamptz NOT NULL DEFAULT now()`: quando começou a transação que salvou esta versão. O PostgreSQL a preenche, então o consumer não tem como esquecer.
+
+Se a mesma versão vier de novo, a linha não muda: vale a primeira chegada. Com o `updated_at`, elas dizem de quem é o atraso: até o `published_at`, do feed e do producer; dali até o `ingested_at`, do Kafka e do consumer em Rattle.
+
 ### Catálogo de dados
 
 `docs/data-model.md`, nos três idiomas, no modelo do que existe no Dummy User Manager. A Fase 1 cria o catálogo com as migrations, toda fase que muda o schema o atualiza, e a Fase 7 o revisa.
@@ -238,6 +248,15 @@ docker/            arquivos do Compose
 docs/              adr/  journal/  arquitetura, métricas, relatório, este plano
 site/              Starlight, gerado a partir de docs/
 ```
+
+## O relatório final
+
+A Fase 7 escreve o `docs/poc-report.md`, com:
+
+- **O que cada camada pegou:** as provas, os defeitos plantados de propósito, os testes, a revisão entre duas sessões e o mantenedor, com os exemplos dos diários. E também o que uma camada deixou passar.
+- **Rattle, Go e Python, lado a lado:** três consumers leem o mesmo tópico e salvam no mesmo PostgreSQL, com os mesmos lotes e transações. A carga é criada para isso, com cerca de um milhão de mensagens, porque o feed é pequeno demais. Ler e decodificar é medido à parte do caminho inteiro, em que o PostgreSQL pode ser o limite. Os números entram como são, mesmo que o Rattle perca.
+- **Um notebook Jupyter:** os atrasos entre as horas de chegada e uma conferência com a API oficial da USGS: quais eventos faltam, quais sobram e quais têm outra magnitude. A USGS revisa os seus eventos, então uma diferença nem sempre é um erro.
+- **As conclusões do mantenedor,** com as suas próprias palavras e assinadas, escritas em português do Brasil. O assistente só aponta erros de digitação e as traduz.
 
 ## O que as provas vão dizer e o que não vão
 

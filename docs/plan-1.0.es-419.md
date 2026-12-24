@@ -2,7 +2,7 @@
 
 [English](plan-1.0.md) · [Português (Brasil)](plan-1.0.pt-BR.md) · **Español (Latinoamérica)**
 
-Estado: **aprobado** por el responsable del proyecto el 23/12/2026. Las Fases 0 y 1 están listas, en la release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), y la Fase 2 también está lista. La Fase 3 es la próxima.
+Estado: **aprobado** por el responsable del proyecto el 23/12/2026. Las Fases 0 y 1 están listas, en la release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), y la Fase 2 también está lista. La Fase 3 está en curso.
 Toda sesión de ejecución lee este archivo antes de empezar.
 
 ## Reglas para todas las fases
@@ -25,9 +25,9 @@ Toda sesión de ejecución lee este archivo antes de empezar.
 - [ ] **3. Cliente de Kafka** (Rattle). Capa de sockets, una partición, offset manual, prueba de integración. Se conecta a `127.0.0.1`, por IPv4, porque Docker no abre el puerto en `::1`. Quien usa la biblioteca nunca escribe el bucle: entrega qué hacer con un lote, y la biblioteca busca, espera, se reconecta y se detiene bien. Sus reglas están [abajo](#reglas-del-cliente-de-kafka).
 - [ ] **4a. Códec y sesión de PostgreSQL** (Rattle). Mensajes, protocolo extendido, estados de la transacción, errores.
 - [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, el intercambio de mensajes, prueba de integración.
-- [ ] **5. Consumer de terremotos** (Rattle). Validador, que también rechaza un texto con el carácter cero (U+0000), porque PostgreSQL no lo acepta, una transacción por lote, prueba de caída, consultas SQL. Corre como servicio: arranca con un comando, queda activo y, al recibir SIGTERM, termina el lote y sale.
+- [ ] **5. Consumer de terremotos** (Rattle). Validador, que también rechaza un texto con el carácter cero (U+0000), porque PostgreSQL no lo acepta, una transacción por lote, prueba de caída, consultas SQL y una migration con las [horas de llegada](#horas-de-llegada). Corre como servicio: arranca con un comando, queda activo y, al recibir SIGTERM, termina el lote y sale.
 - [ ] **6. Servidor MCP** (Python, solo lectura).
-- [ ] **7. Entrega.** Informe, los README, notas de la versión, revisión final del catálogo de datos. El sitio se adelantó, justo después de la Fase 0 ([diario](journal/phase-7.es-419.md)).
+- [ ] **7. Entrega.** [Informe](#el-informe-final), comparación con Go y Python, notebook, los README, notas de la versión, revisión final del catálogo de datos. El sitio se adelantó, justo después de la Fase 0 ([diario](journal/phase-7.es-419.md)).
 
 ## Lo que encontró el reconocimiento
 
@@ -93,6 +93,7 @@ Toda sesión de ejecución lee este archivo antes de empezar.
 - **Detenerse y avisar, nunca omitir en silencio.** El cliente se detiene con un error si el offset guardado apunta a una parte del log que Kafka ya descartó, si un lote está dañado o si solo llega un lote cortado. No salta a otro offset por su cuenta ni repite el mismo pedido para siempre.
 - **La red es otra historia.** Cuando la conexión se cae o el broker no responde, se reconecta, esperando más cada vez, y sigue desde el mismo offset.
 - **Un límite para cada mensaje.** El tamaño que declara el broker se compara con un máximo antes de reservar memoria para él.
+- **La hora de cada `record`.** El cliente la entrega junto con el `record`, porque el consumer la guarda. La Fase 5 la necesita.
 - **Una parada limpia.** Al recibir SIGTERM, termina los `records` que ya entregó, cierra la conexión y sale.
 
 ### Tools del MCP
@@ -214,6 +215,15 @@ COMMENT ON COLUMN consumer_offsets.next_offset IS
 - El offset avanza con `UPDATE ... WHERE next_offset = <el que se leyó>`. Si no cambia ninguna fila, otro consumer llegó antes, y la transacción se deshace.
 - Migrations: Alembic 1.20.1 con SQL puro, como en Dummy User Manager.
 
+### Horas de llegada
+
+La Fase 5 agrega dos columnas a `earthquake_revisions`, en una migration nueva, antes de la primera fila del consumer:
+
+- `published_at timestamptz NOT NULL`: cuándo el producer mandó esta versión a Kafka. Es la hora que el `record` ya trae.
+- `ingested_at timestamptz NOT NULL DEFAULT now()`: cuándo empezó la transacción que guardó esta versión. PostgreSQL la completa, así que el consumer no puede olvidarla.
+
+Si la misma versión llega otra vez, la fila no cambia: vale la primera llegada. Junto con `updated_at`, dicen de quién es la demora: hasta `published_at`, del feed y del producer; de ahí a `ingested_at`, de Kafka y del consumer en Rattle.
+
 ### Catálogo de datos
 
 `docs/data-model.md`, en los tres idiomas, según el modelo del que tiene Dummy User Manager. La Fase 1 lo crea junto con las migrations, cada fase que cambia el schema lo actualiza, y la Fase 7 lo revisa.
@@ -238,6 +248,15 @@ docker/            archivos de Compose
 docs/              adr/  journal/  arquitectura, métricas, informe, este plan
 site/              Starlight, generado a partir de docs/
 ```
+
+## El informe final
+
+La Fase 7 escribe `docs/poc-report.md`, con:
+
+- **Qué detectó cada capa:** las pruebas formales, los defectos plantados a propósito, los tests, la revisión entre dos sesiones y el responsable del proyecto, con los ejemplos de los diarios. Y también lo que una capa dejó pasar.
+- **Rattle, Go y Python, lado a lado:** tres consumers leen el mismo tópico y guardan en el mismo PostgreSQL, con los mismos lotes y transacciones. La carga se crea para esto, con cerca de un millón de mensajes, porque el feed es demasiado pequeño. Leer y decodificar se mide aparte del camino completo, donde PostgreSQL puede ser el límite. Los números entran como son, aunque Rattle pierda.
+- **Un notebook de Jupyter:** las demoras entre las horas de llegada y una comparación con la API oficial del USGS: qué eventos faltan, cuáles sobran y cuáles tienen otra magnitud. El USGS revisa sus eventos, así que una diferencia no siempre es un error.
+- **Las conclusiones del responsable del proyecto,** con sus propias palabras y firmadas, escritas en portugués de Brasil. El asistente solo señala errores de tipeo y las traduce.
 
 ## Lo que las pruebas formales dirán y lo que no
 

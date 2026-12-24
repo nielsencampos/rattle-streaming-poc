@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](plan-1.0.pt-BR.md) · [Español (Latinoamérica)](plan-1.0.es-419.md)
 
-Status: **approved** by the maintainer on 2026-12-23. Phases 0 and 1 are done, in the release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), and Phase 2 is done too. Phase 3 is next.
+Status: **approved** by the maintainer on 2026-12-23. Phases 0 and 1 are done, in the release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), and Phase 2 is done too. Phase 3 is in progress.
 Every execution session reads this file before it starts.
 
 ## Rules for every phase
@@ -25,9 +25,9 @@ Every execution session reads this file before it starts.
 - [ ] **3. Kafka client** (Rattle). Socket shell, one partition, manual offset, integration test. It connects to `127.0.0.1`, over IPv4, since Docker does not open the port on `::1`. Whoever uses the library never writes the loop: they hand over what to do with a batch, and the library fetches, waits, connects again and stops cleanly. Its rules are [below](#rules-of-the-kafka-client).
 - [ ] **4a. PostgreSQL codec and session** (Rattle). Messages, extended protocol, transaction states, errors.
 - [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, the exchange, integration test.
-- [ ] **5. Earthquake consumer** (Rattle). Validator, which also refuses a text with the character zero (U+0000), since PostgreSQL does not accept it, transaction per batch, crash test, SQL queries. It runs as a service: it starts with one command, stays up, and on SIGTERM finishes the batch and leaves.
+- [ ] **5. Earthquake consumer** (Rattle). Validator, which also refuses a text with the character zero (U+0000), since PostgreSQL does not accept it, transaction per batch, crash test, SQL queries, and a migration with the [times of arrival](#times-of-arrival). It runs as a service: it starts with one command, stays up, and on SIGTERM finishes the batch and leaves.
 - [ ] **6. MCP server** (Python, read-only).
-- [ ] **7. Delivery.** Report, READMEs, release notes, final review of the data catalog. The site came early, right after Phase 0 ([journal](journal/phase-7.md)).
+- [ ] **7. Delivery.** [Report](#the-final-report), comparison with Go and Python, notebook, READMEs, release notes, final review of the data catalog. The site came early, right after Phase 0 ([journal](journal/phase-7.md)).
 
 ## Findings of the recon
 
@@ -93,6 +93,7 @@ Every execution session reads this file before it starts.
 - **Stop and warn, never skip in silence.** The client stops with an error if the saved offset points to a part of the log that Kafka already discarded, if a batch is corrupt, or if only a cut batch arrives. It neither jumps to another offset by itself nor repeats the same request forever.
 - **The network is another story.** When the connection drops or the broker is away, it connects again, waiting longer each time, and goes on from the same offset.
 - **A limit on each message.** The size that the broker declares is checked against a maximum before any memory is reserved for it.
+- **The time of each record.** The client hands it over with the record, since the consumer saves it. Phase 5 needs it.
 - **A clean stop.** On SIGTERM, it finishes the records already handed over, closes the connection and leaves.
 
 ### MCP tools
@@ -214,6 +215,15 @@ COMMENT ON COLUMN consumer_offsets.next_offset IS
 - The offset moves with `UPDATE ... WHERE next_offset = <the one read>`. If no row changes, another consumer got there first, and the transaction rolls back.
 - Migrations: Alembic 1.20.1 with plain SQL, as in Dummy User Manager.
 
+### Times of arrival
+
+Phase 5 adds two columns to `earthquake_revisions`, in a new migration, before the consumer writes its first row:
+
+- `published_at timestamptz NOT NULL`: when the producer sent this version to Kafka. It is the time that the record carries.
+- `ingested_at timestamptz NOT NULL DEFAULT now()`: when the transaction that saved this version started. PostgreSQL fills it, so the consumer cannot forget it.
+
+If the same version comes again, the row does not change: the first arrival is the one that counts. With `updated_at`, they say whose delay it is: up to `published_at`, the feed and the producer; from there to `ingested_at`, Kafka and the consumer in Rattle.
+
 ### Data catalog
 
 `docs/data-model.md`, in the three languages, on the model of the one in Dummy User Manager. Phase 1 creates it with the migrations, any phase that changes the schema updates it, and Phase 7 reviews it.
@@ -238,6 +248,15 @@ docker/            compose files
 docs/              adr/  journal/  architecture, metrics, report, this plan
 site/              Starlight, built from docs/
 ```
+
+## The final report
+
+Phase 7 writes `docs/poc-report.md`, with:
+
+- **What each layer caught:** the proofs, the bugs planted on purpose, the tests, the review between two sessions, and the maintainer, with the examples of the journals. Also what a layer let through.
+- **Rattle, Go and Python, side by side:** three consumers read the same topic and save to the same PostgreSQL, with the same batches and transactions. The load is made for this, about a million messages, since the feed is too small. Reading and decoding is measured apart from the whole path, where PostgreSQL may be the limit. The numbers go in as they are, even if Rattle loses.
+- **A Jupyter notebook:** the delays between each time of arrival, and a check against the official API of the USGS: which events are missing, which are extra, and which have another magnitude. The USGS revises its events, so a difference is not always a mistake.
+- **The conclusions of the maintainer,** in their own words and signed, written in Brazilian Portuguese. The assistant only points out typos and translates them.
 
 ## What the proofs will and will not say
 
