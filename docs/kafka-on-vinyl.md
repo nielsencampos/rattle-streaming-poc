@@ -44,7 +44,7 @@ Whoever has a note does not have to choose between *earliest* and *latest*: they
 
 The music here comes from the earthquakes of the world. One needle records each one that the USGS, the geological survey of the United States, publishes. The other will listen and copy them into an organized archive, the database, with the note on the same page. Our record throws nothing away: there are few earthquakes, and all of them fit.
 
-Sometimes the USGS reviews an earthquake: the magnitude was 5.1, and it became 5.3. Since nobody can scrape the record, the corrected version is recorded further on, and the listener updates their copy.
+Sometimes the USGS reviews an earthquake: the magnitude was 5.1, and it became 5.3. Since nobody can scrape the record, the corrected version is recorded further on, and the listener will update their copy.
 
 And there is something new: the needle that listens is being built with a **mathematical proof** of parts of what it does. It is not "we tested it, and it looks fine". It is a guarantee, checked by a machine, that those parts follow the rules that were written.
 

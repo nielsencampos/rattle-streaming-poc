@@ -44,7 +44,7 @@ Quem tem bilhete não precisa escolher entre *earliest* e *latest*: continua de 
 
 A música aqui são os terremotos do mundo. Uma agulha grava cada um que a USGS, o serviço geológico dos Estados Unidos, publica. A outra vai ouvir e copiar para um arquivo organizado, o banco de dados, com o bilhete na mesma página. O nosso disco não descarta nada: os terremotos são poucos, e cabem todos.
 
-Às vezes a USGS revê um terremoto: a magnitude era 5,1 e virou 5,3. Como não dá para raspar o disco, a versão corrigida é gravada mais adiante, e quem ouve atualiza a sua cópia.
+Às vezes a USGS revê um terremoto: a magnitude era 5,1 e virou 5,3. Como não dá para raspar o disco, a versão corrigida é gravada mais adiante, e quem ouve vai atualizar a sua cópia.
 
 E tem uma novidade: a agulha que ouve está sendo construída com uma **prova matemática** de partes do que ela faz. Não é "testamos e parece bom". É uma garantia, conferida por uma máquina, de que essas partes seguem as regras escritas.
 

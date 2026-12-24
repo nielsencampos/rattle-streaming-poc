@@ -44,7 +44,7 @@ Quien tiene una nota no necesita elegir entre *earliest* y *latest*: sigue desde
 
 La música aquí son los terremotos del mundo. Una aguja graba cada uno que publica el USGS, el servicio geológico de los Estados Unidos. La otra va a escuchar y copiar en un archivo organizado, la base de datos, con la nota en la misma página. Nuestro disco no descarta nada: los terremotos son pocos, y caben todos.
 
-A veces el USGS revisa un terremoto: la magnitud era 5,1 y pasó a 5,3. Como no se puede raspar el disco, la versión corregida se graba más adelante, y quien escucha actualiza su copia.
+A veces el USGS revisa un terremoto: la magnitud era 5,1 y pasó a 5,3. Como no se puede raspar el disco, la versión corregida se graba más adelante, y quien escucha va a actualizar su copia.
 
 Y hay una novedad: la aguja que escucha se está construyendo con una **prueba matemática** de partes de lo que hace. No es "lo probamos y parece bien". Es una garantía, verificada por una máquina, de que esas partes siguen las reglas escritas.
 
