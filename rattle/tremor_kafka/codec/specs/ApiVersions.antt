@@ -127,11 +127,6 @@ abbrev pub ranged : Result ApiRange Error → Result (ℤ × ℤ × ℤ) Error
 ranged (Err e) = Err e
 ranged (Ok api) = Ok (range api)
 
--- What the reader of the APIs returned, as triples.
-abbrev pub listed : Result (List ApiRange) Error → Result (List (ℤ × ℤ × ℤ)) Error
-listed (Err e) = Err e
-listed (Ok apis) = Ok (map range apis)
-
 -- ---- The other direction, only for the round trips: what the broker writes, and what the broker
 -- reads. No code has these: they let the lemmas say that reading undoes writing.
 
