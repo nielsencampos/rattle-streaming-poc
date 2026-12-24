@@ -2,7 +2,7 @@
 
 [English](plan-1.0.md) · **Português (Brasil)** · [Español (Latinoamérica)](plan-1.0.es-419.md)
 
-Situação: **aprovado** pelo mantenedor em 23/12/2026. As Fases 0 e 1 estão prontas, na release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0). A Fase 2 é a próxima.
+Situação: **aprovado** pelo mantenedor em 23/12/2026. As Fases 0 e 1 estão prontas, na release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), e a Fase 2 também está pronta. A Fase 3 é a próxima.
 Toda sessão de execução lê este arquivo antes de começar.
 
 ## Regras para todas as fases
@@ -12,7 +12,7 @@ Toda sessão de execução lê este arquivo antes de começar.
 - Nada de `latest`: imagens por tag e digest, pacotes por versão exata, Rattle por commit.
 - Nenhum segredo no repositório, nenhum SQL montado com textos, nenhuma FFI, nenhum `proved = False`, nenhum axioma, nenhuma lacuna (`?`) em uma fase terminada.
 - Antes de cada pull request: ADRs, o diário da fase, as métricas das provas e `docs/architecture.md`, em inglês, português e espanhol.
-- Números dos ADRs: de 0001 a 0009 são da Fase 0, de 0010 a 0013 são da Fase 1, e a Fase 2 começa em 0014.
+- Números dos ADRs: de 0001 a 0009 são da Fase 0, de 0010 a 0013 são da Fase 1, de 0014 a 0016 são da Fase 2, e a Fase 3 começa em 0017.
 - Checagens: `bazel build` de todos os alvos em Rattle, ruff, mypy, pytest com cobertura, codespell, LanguageTool.
 - As checagens de texto vêm primeiro: codespell e LanguageTool são a primeira coisa que a Fase 1 monta, antes de qualquer outro código, e também conferem os docs que já existem.
 - Duas skills de revisão, `ponytail-review` e `ponytail-audit`, ficam em `.claude/skills/`, adaptadas do Dummy User Manager para esta stack. A `ponytail-review` roda em cada pull request antes de o mantenedor ler, e a `ponytail-audit` roda no fim de cada fase. Elas só apontam problemas. A Fase 1 traz as duas, e a Fase 2 acrescenta o que o Rattle precisa.
@@ -21,8 +21,8 @@ Toda sessão de execução lê este arquivo antes de começar.
 
 - [x] **0. Reconhecimento.** Rattle compilado em duas máquinas, três exemplos dele e o de TCP provados, o diário. Pronta em 23/12/2026 ([diário](journal/phase-0.pt-BR.md)).
 - [x] **1. Infra e producer.** Compose, migrations, producer, formato da mensagem em Python, catálogo de dados. Pronta em 23/12/2026 ([diário](journal/phase-1.pt-BR.md)).
-- [ ] **2. Codec do Kafka** (Rattle). Primitivos, cabeçalhos, as quatro APIs, record batch v2, CRC32C.
-- [ ] **3. Cliente Kafka** (Rattle). Camada de sockets, uma partição, offset manual, teste de integração. Conecta em `127.0.0.1`, por IPv4, porque o Docker não abre a porta em `::1`. Quem usa a biblioteca nunca escreve o loop: entrega o que fazer com um lote, e a biblioteca busca, espera, reconecta e para direito.
+- [x] **2. Codec do Kafka** (Rattle). Primitivos, cabeçalhos, as quatro APIs, record batch v2, CRC32C. Pronta em 24/12/2026 ([diário](journal/phase-2.pt-BR.md)).
+- [ ] **3. Cliente Kafka** (Rattle). Camada de sockets, uma partição, offset manual, teste de integração. Conecta em `127.0.0.1`, por IPv4, porque o Docker não abre a porta em `::1`. Quem usa a biblioteca nunca escreve o loop: entrega o que fazer com um lote, e a biblioteca busca, espera, reconecta e para direito. As regras dele estão [abaixo](#regras-do-cliente-kafka).
 - [ ] **4a. Codec e sessão do PostgreSQL** (Rattle). Mensagens, protocolo estendido, estados da transação, erros.
 - [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, a troca de mensagens, teste de integração.
 - [ ] **5. Consumer de terremotos** (Rattle). Validador, que também recusa um texto com o caractere zero (U+0000), porque o PostgreSQL não o aceita, uma transação por lote, teste de queda, consultas SQL. Roda como serviço: sobe com um comando, fica no ar e, ao receber SIGTERM, termina o lote e sai.
@@ -82,7 +82,17 @@ Toda sessão de execução lê este arquivo antes de começar.
 8. **Feed:** `all_day` a cada minuto e `all_week` a cada hora. O producer pula um par (`id`, `updated`) que já enviou.
 9. **IDs trocados:** a linha com o ID antigo é marcada com `superseded_by`, na mesma transação.
 10. **Limites:** latitude ±90, longitude ±180, profundidade de -10 a 1.000 km, magnitude de -3 a 10. Um evento sem magnitude é rejeitado, com o motivo.
-11. **CI:** Python, docs e site no GitHub. As provas em Rattle rodam onde o compilador foi compilado, e a saída entra no pull request. A Fase 2 traz um comando único, `scripts/check_rattle.sh`, que compila e prova tudo o que é em Rattle no mini PC e escreve o resumo para colar ali: o resultado, o tempo, o commit do Rattle e o SHA-256 do compilador.
+11. **CI:** Python, docs e site no GitHub. As provas em Rattle rodam onde o compilador foi compilado, e a saída entra no pull request. A Fase 2 traz um comando único, `scripts/check_rattle.sh`, que compila e prova tudo o que é em Rattle no mini PC e escreve o resumo para colar ali: o resultado, o tempo, o commit do Rattle e o SHA-256 do compilador. Uma medida no fim da Fase 2 manteve isso ([ADR 8](adr/0008-proofs-run-outside-github.pt-BR.md)).
+12. **Logs:** as bibliotecas não escrevem nenhum. Cada falha é um erro com o seu próprio caso e os seus valores, e o cliente avisa o que acontece, como uma conexão perdida. Só o consumer da Fase 5 escreve linhas de log. Nenhum log traz uma senha ou uma mensagem do SCRAM, e um log que falha não para o consumer nem perde um evento.
+
+### Regras do cliente Kafka
+
+- **Nenhum loop para quem usa.** A biblioteca cuida dele. Quem usa entrega uma função, que recebe os records e responde se os salvou. O cliente só segue em frente depois de um sim. Como isso fica em Rattle é um ADR da Fase 3.
+- **Só o que o cliente pediu.** O Kafka manda lotes inteiros, então o cliente pula os records antes do offset que pediu e esconde os lotes de controle. O próximo offset sai do lote, e não do seu último record ([ADR 16](adr/0016-the-codec-reads-all-the-client-chooses.pt-BR.md)).
+- **Parar e avisar, nunca pular em silêncio.** O cliente para com um erro se o offset salvo aponta para uma parte do log que o Kafka já descartou, se um lote está corrompido ou se só chega um lote cortado. Ele não salta para outro offset por conta própria nem repete o mesmo pedido para sempre.
+- **A rede é outra história.** Quando a conexão cai ou o broker está fora do ar, ele reconecta, esperando mais a cada vez, e continua do mesmo offset.
+- **Um limite para cada mensagem.** O tamanho que o broker declara é comparado com um máximo antes de qualquer memória ser reservada para ele.
+- **Uma parada limpa.** Ao receber SIGTERM, ele termina os records que já entregou, fecha a conexão e sai.
 
 ### Tools do MCP
 

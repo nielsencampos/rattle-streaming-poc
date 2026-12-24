@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](plan-1.0.pt-BR.md) · [Español (Latinoamérica)](plan-1.0.es-419.md)
 
-Status: **approved** by the maintainer on 2026-12-23. Phases 0 and 1 are done, in the release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0). Phase 2 is next.
+Status: **approved** by the maintainer on 2026-12-23. Phases 0 and 1 are done, in the release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), and Phase 2 is done too. Phase 3 is next.
 Every execution session reads this file before it starts.
 
 ## Rules for every phase
@@ -12,7 +12,7 @@ Every execution session reads this file before it starts.
 - No `latest`: images by tag and digest, packages by exact version, Rattle by commit.
 - No secret in the repository, no SQL built from strings, no FFI, no `proved = False`, no axioms, no hole (`?`) in a finished phase.
 - Before each pull request: ADRs, the phase's journal, proof metrics and `docs/architecture.md`, in en, pt-BR and es-419.
-- ADR numbers: 0001 to 0009 belong to Phase 0, 0010 to 0013 to Phase 1, and Phase 2 starts at 0014.
+- ADR numbers: 0001 to 0009 belong to Phase 0, 0010 to 0013 to Phase 1, 0014 to 0016 to Phase 2, and Phase 3 starts at 0017.
 - Checks: `bazel build` of all Rattle targets, ruff, mypy, pytest with coverage, codespell, LanguageTool.
 - The text checks come first: codespell and LanguageTool are the first thing that Phase 1 sets up, before any other code, and they also check the docs that already exist.
 - Two review skills, `ponytail-review` and `ponytail-audit`, live in `.claude/skills/`, adapted from Dummy User Manager to this stack. `ponytail-review` runs on each pull request before the maintainer reads it, and `ponytail-audit` runs at the end of each phase. They only report. Phase 1 brings them, and Phase 2 adds what Rattle needs.
@@ -21,8 +21,8 @@ Every execution session reads this file before it starts.
 
 - [x] **0. Recon.** Rattle built on two machines, three of its examples and the TCP example proved, the journal. Done on 2026-12-23 ([journal](journal/phase-0.md)).
 - [x] **1. Infra and producer.** Compose, migrations, producer, message format in Python, data catalog. Done on 2026-12-23 ([journal](journal/phase-1.md)).
-- [ ] **2. Kafka codec** (Rattle). Primitives, headers, the four APIs, record batch v2, CRC32C.
-- [ ] **3. Kafka client** (Rattle). Socket shell, one partition, manual offset, integration test. It connects to `127.0.0.1`, over IPv4, since Docker does not open the port on `::1`. Whoever uses the library never writes the loop: they hand over what to do with a batch, and the library fetches, waits, connects again and stops cleanly.
+- [x] **2. Kafka codec** (Rattle). Primitives, headers, the four APIs, record batch v2, CRC32C. Done on 2026-12-24 ([journal](journal/phase-2.md)).
+- [ ] **3. Kafka client** (Rattle). Socket shell, one partition, manual offset, integration test. It connects to `127.0.0.1`, over IPv4, since Docker does not open the port on `::1`. Whoever uses the library never writes the loop: they hand over what to do with a batch, and the library fetches, waits, connects again and stops cleanly. Its rules are [below](#rules-of-the-kafka-client).
 - [ ] **4a. PostgreSQL codec and session** (Rattle). Messages, extended protocol, transaction states, errors.
 - [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, the exchange, integration test.
 - [ ] **5. Earthquake consumer** (Rattle). Validator, which also refuses a text with the character zero (U+0000), since PostgreSQL does not accept it, transaction per batch, crash test, SQL queries. It runs as a service: it starts with one command, stays up, and on SIGTERM finishes the batch and leaves.
@@ -82,7 +82,17 @@ Every execution session reads this file before it starts.
 8. **Feed:** `all_day` each minute and `all_week` each hour. The producer skips an (`id`, `updated`) pair that it already sent.
 9. **Changed IDs:** the row under an old ID is marked with `superseded_by`, in the same transaction.
 10. **Limits:** latitude ±90, longitude ±180, depth -10 to 1,000 km, magnitude -3 to 10. An event with no magnitude is rejected, with the reason.
-11. **CI:** Python, docs and site on GitHub. The Rattle proofs run where the compiler was built, and their output goes into the pull request. Phase 2 brings one command, `scripts/check_rattle.sh`, that builds and proves everything in Rattle on the mini PC and writes the summary to paste there: the result, the time, the commit of Rattle and the SHA-256 of the compiler.
+11. **CI:** Python, docs and site on GitHub. The Rattle proofs run where the compiler was built, and their output goes into the pull request. Phase 2 brings one command, `scripts/check_rattle.sh`, that builds and proves everything in Rattle on the mini PC and writes the summary to paste there: the result, the time, the commit of Rattle and the SHA-256 of the compiler. A measurement at the end of Phase 2 kept this ([ADR 8](adr/0008-proofs-run-outside-github.md)).
+12. **Logs:** the libraries write none. Each failure is an error with its own case and its values, and the client reports what happens, such as a lost connection. Only the consumer of Phase 5 writes log lines. No log ever has a password or a SCRAM message, and a log that fails neither stops the consumer nor loses an event.
+
+### Rules of the Kafka client
+
+- **No loop for the user.** The library runs it. The user hands over a function, which receives the records and answers whether it saved them. The client only moves on after a yes. How this looks in Rattle is an ADR of Phase 3.
+- **Only what was asked for.** Kafka sends whole batches, so the client skips the records before the offset it asked for and hides the control batches. The next offset comes from the batch, not from its last record ([ADR 16](adr/0016-the-codec-reads-all-the-client-chooses.md)).
+- **Stop and warn, never skip in silence.** The client stops with an error if the saved offset points to a part of the log that Kafka already discarded, if a batch is corrupt, or if only a cut batch arrives. It neither jumps to another offset by itself nor repeats the same request forever.
+- **The network is another story.** When the connection drops or the broker is away, it connects again, waiting longer each time, and goes on from the same offset.
+- **A limit on each message.** The size that the broker declares is checked against a maximum before any memory is reserved for it.
+- **A clean stop.** On SIGTERM, it finishes the records already handed over, closes the connection and leaves.
 
 ### MCP tools
 
