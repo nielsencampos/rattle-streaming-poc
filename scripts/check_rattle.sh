@@ -45,10 +45,12 @@ query() {
 # cannot read a file that imports a module that the compiler makes, such as RattleGenerated.Prelude, so
 # it counts how many it read, for the summary.
 check_format() {
-  local copy file laid
+  local antt="$folder/build/cargo/release/antt" file laid
+  "$antt" --version > /dev/null 2>&1 || fail "no antt runs at $antt, so the .antt files cannot be checked."
   (cd "$ROOT/rattle" && bazel build @rattle//tools/format/cli:rattle_format) >> "$LOG" 2>&1 ||
     fail "rattle_format did not build: see $LOG."
   copy="$(mktemp -d)"
+  trap 'rm -rf "$copy"' EXIT
   while IFS= read -r file; do
     mkdir -p "$copy/$(dirname "$file")" && cp "$ROOT/rattle/$file" "$copy/$file"
   done < <(cd "$ROOT/rattle" && find . -name '*.rt' -not -path './bazel-*')
@@ -57,12 +59,11 @@ check_format() {
   while IFS= read -r file; do
     cmp -s "$ROOT/rattle/$file" "$copy/$file" || fail "$file is not as rattle_format lays it out."
   done < <(cd "$ROOT/rattle" && find . -name '*.rt' -not -path './bazel-*')
-  rm -rf "$copy"
   antt_read=0
   antt_all=0
   while IFS= read -r file; do
     antt_all=$((antt_all + 1))
-    if laid="$("$folder/build/cargo/release/antt" fmt --stdout "$file" 2> /dev/null)"; then
+    if laid="$("$antt" fmt --stdout "$file" 2> /dev/null)"; then
       antt_read=$((antt_read + 1))
       [[ "$laid" == "$(cat "$file")" ]] || fail "$file is not as antt fmt lays it out."
     fi
