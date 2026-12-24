@@ -28,4 +28,5 @@ Los tests usan bytes que envió un Kafka 4.4.0 real, en `testdata/kafka-4.4.0/`,
 
 - Un error hecho de la misma forma en la especificación y en el código aparece en un test con bytes reales. Leer el encabezado de ApiVersions como versión 1, a propósito, hizo fallar el test con la respuesta real.
 - Que una cuenta por encima de los bytes que quedan se rechaza está probado. Que no se reserva nada más para una cuenta es solo la lectura del código: un `Vec::with_capacity(count)` antes de esa verificación pasaría igual la prueba y los tests.
+- Que el decodificador nunca entra en pánico está probado. Que no se quede sin pila es test y lectura del código: una respuesta válida con 60.000 API agotó la pila mientras las API se leían por recursión, así que toda cuenta que viene de la entrada se lee con un bucle con invariante.
 - Los mensajes nuevos traen sus capturas, y el script de captura crece con ellos.

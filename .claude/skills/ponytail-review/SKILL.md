@@ -80,6 +80,10 @@ user asked for, so give it in full.
    - A change to `rattle/` without the output of `scripts/check_rattle.sh` in
      the pull request. The CI does not prove anything (ADR 8).
    - `docs/metrics.md` and the journal of the phase not updated.
+   - A recursion whose depth comes from the input, such as one call for
+     each item of an array: the proof does not see that the stack runs out.
+     A loop with an invariant does the same with a fixed stack (CLAUDE.md).
+     A recursion with a small fixed bound, as in a varint, is fine.
    - A public function whose `///` does not say, in plain English, what it
      takes, gives, fails with and does to `input` or `out`, or says more
      than its contract proves without saying so (CLAUDE.md).

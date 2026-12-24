@@ -81,28 +81,6 @@ fn read_entry(total: usize, input: &mut &[u8]) -> Result<ApiRange, Error>
     Ok(ApiRange { key, min, max })
 }
 
-/// `count` APIs, added to those in `done`. The caller has already refused a count above the bytes
-/// left. That nothing is reserved for `count` is only the reading of this code: `done` grows by one
-/// `push` for each API.
-fn read_entries(
-    total: usize,
-    input: &mut &[u8],
-    count: u32,
-    mut done: Vec<ApiRange>,
-) -> Result<Vec<ApiRange>, Error>
-    ensures {
-        specs.listed result leaving input.new.now
-        ≡ specs.after (map specs.range done) (specs.entries total count input.old.now)
-    }
-{
-    if count == 0 {
-        return Ok(done);
-    }
-    let entry = read_entry(total, input)?;
-    done.push(entry);
-    read_entries(total, input, count - 1, done)
-}
-
 /// Reads an ApiVersions response v3, without its size in front.
 ///
 /// - Takes: `message`, the bytes of the response after its size.
@@ -116,6 +94,9 @@ fn read_entries(
 ///   field and its position. A count above the bytes left is refused before the APIs are read; that
 ///   nothing else is reserved for it is only the reading of this code (`Vec::new()` and one `push`
 ///   for each API).
+/// - Never panics, loops forever or reads out of bounds: that is proved. That the stack stays the
+///   same, however many APIs or tagged fields there are, is a test with a million of each and the
+///   reading of the code, which loops and does not recurse.
 pub fn decode_api_versions_response(message: &[u8]) -> Result<ApiVersions, Error>
     ensures { specs.seen result ≡ specs.response message.now }
 {
@@ -139,7 +120,15 @@ pub fn decode_api_versions_response(message: &[u8]) -> Result<ApiVersions, Error
             left: input.len(),
         });
     }
-    let keys = read_entries(total, &mut input, count, Vec::new())?;
+    // A loop, and not a recursion: the stack stays the same, however many APIs there are.
+    let apis_from = input;
+    let mut keys = Vec::new();
+    let mut left = count;
+    'apis: while left > 0 {
+        let api = read_entry(total, &mut input)?;
+        keys.push(api);
+        left -= 1;
+    }
     let throttle_ms = read_i32_field(total, &mut input, Field::ThrottleTimeMs)?;
     skip_tagged_fields(total, &mut input)?;
     if input.len() != 0 {

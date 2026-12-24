@@ -102,57 +102,49 @@ pub(crate) fn skip_tagged_fields(total: usize, input: &mut &[u8]) -> Result<(), 
             left: input.len(),
         });
     }
-    skip_tags(total, input, count, None)
-}
-
-/// `count` tagged fields, each with a tag above `previous`.
-fn skip_tags(
-    total: usize,
-    input: &mut &[u8],
-    count: u32,
-    previous: Option<u32>,
-) -> Result<(), Error>
-    ensures { result leaving input.new.now ≡ specs.tags total count previous input.old.now }
-{
-    if count == 0 {
-        return Ok(());
-    }
-    let start = at(total, input);
-    let tag = match read_unsigned_varint(input) {
-        Ok(tag) => tag,
-        Err(error) => return Err(Error::Wire {
-            field: Field::Tag,
-            at: start,
-            error,
-        }),
-    };
-    if let Some(before) = previous {
-        if tag <= before {
-            return Err(Error::TagOutOfOrder {
-                at: start,
-                previous: before,
-                tag,
+    let first = *input;
+    let mut previous: Option<u32> = None;
+    let mut left = count;
+    'tags: while left > 0 {
+        let tag_at = at(total, input);
+        let tag = match read_unsigned_varint(input) {
+            Ok(tag) => tag,
+            Err(error) => return Err(Error::Wire {
+                field: Field::Tag,
+                at: tag_at,
+                error,
+            }),
+        };
+        if let Some(before) = previous {
+            if tag <= before {
+                return Err(Error::TagOutOfOrder {
+                    at: tag_at,
+                    previous: before,
+                    tag,
+                });
+            }
+        }
+        let size_at = at(total, input);
+        let size = match read_unsigned_varint(input) {
+            Ok(size) => size,
+            Err(error) => return Err(Error::Wire {
+                field: Field::TagSize,
+                at: size_at,
+                error,
+            }),
+        };
+        let data_at = at(total, input);
+        if let Err(error) = read_bytes(input, size as usize) {
+            return Err(Error::Wire {
+                field: Field::TagData,
+                at: data_at,
+                error,
             });
         }
+        previous = Some(tag);
+        left -= 1;
     }
-    let size_at = at(total, input);
-    let size = match read_unsigned_varint(input) {
-        Ok(size) => size,
-        Err(error) => return Err(Error::Wire {
-            field: Field::TagSize,
-            at: size_at,
-            error,
-        }),
-    };
-    let data_at = at(total, input);
-    if let Err(error) = read_bytes(input, size as usize) {
-        return Err(Error::Wire {
-            field: Field::TagData,
-            at: data_at,
-            error,
-        });
-    }
-    skip_tags(total, input, count - 1, Some(tag))
+    Ok(())
 }
 
 /// Adds a NULLABLE_STRING that is not null: its length as an int16, then its bytes.

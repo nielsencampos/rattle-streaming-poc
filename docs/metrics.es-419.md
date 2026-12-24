@@ -20,4 +20,4 @@ Cuánto llevó escribir y probar cada módulo de `rattle/`. Cada pull request qu
 | `here` | 0 | 57 | 53 | 70 | 3 s | unos 8 |
 | `wire` | 2 | 459, y 238 de pruebas | 120 | 159 | 4 s | unos 23, y 17 roturas a propósito |
 | `crc32c` | 2 | 69, y 55 de pruebas | 48 | 197 | 3 s | unos 20, y 11 roturas a propósito |
-| `codec` | 2 | 412, y 262 de pruebas | 297 | 316 | 9 s | unos 45, y 17 roturas a propósito |
+| `codec` | 2 | 393, y 300 de pruebas | 297 | 421 | 8 s | unos 60, y 21 roturas a propósito |

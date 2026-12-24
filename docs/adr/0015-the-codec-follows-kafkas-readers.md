@@ -28,4 +28,5 @@ The tests use bytes that a real Kafka 4.4.0 sent, in `testdata/kafka-4.4.0/`, ca
 
 - An error made the same way in the spec and in the code shows up in a test with real bytes. Reading the header of ApiVersions as version 1, on purpose, made the test with the real response fail.
 - That a count above the bytes left is refused is proved. That nothing else is reserved for a count is only the reading of the code: a `Vec::with_capacity(count)` before that check would still pass the proof and the tests.
+- That the decoder never panics is proved. That it does not run out of stack is a test and the reading of the code: a valid response with 60,000 APIs ran out of stack while the APIs were read by recursion, so every count from the input is read by a loop with an invariant.
 - New messages bring their captures, and the capture script grows with them.

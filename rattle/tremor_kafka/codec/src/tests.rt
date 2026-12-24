@@ -201,3 +201,41 @@ fn trailing_byte() {
             == Some(Error::Trailing { at: 19, left: 1 })
     );
 }
+
+/// A valid response with a million APIs. The loop over them uses the same stack for each, where a
+/// recursion ran out of stack at 60,000.
+#[test]
+#[partial]
+fn a_million_apis() {
+    let count: u32 = 1_000_000;
+    let mut bytes = Vec::new();
+    wire::write_bytes(&mut bytes, &[0, 0, 0, 7, 0, 0]);
+    wire::write_unsigned_varint(&mut bytes, count + 1);
+    let mut written = 0;
+    while written < count {
+        wire::write_bytes(&mut bytes, &[0, 1, 0, 4, 0, 18, 0]);
+        written += 1;
+    }
+    wire::write_bytes(&mut bytes, &[0, 0, 0, 0, 0]);
+    let Ok(response) = decode_api_versions_response(bytes.as_slice()) else {
+        panic!();
+    };
+    assert!(response.keys.len() == 1_000_000);
+}
+
+/// A valid response with a million tagged fields at the end, with tags from 0 to 999,999.
+#[test]
+#[partial]
+fn a_million_tags() {
+    let count: u32 = 1_000_000;
+    let mut tags = Vec::new();
+    wire::write_unsigned_varint(&mut tags, count);
+    let mut tag = 0;
+    while tag < count {
+        wire::write_unsigned_varint(&mut tags, tag);
+        wire::write_u8(&mut tags, 0);
+        tag += 1;
+    }
+    let bytes = with_tags(tags.as_slice());
+    assert!(error_of(bytes.as_slice()).is_none());
+}
