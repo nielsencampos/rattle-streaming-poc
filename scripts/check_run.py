@@ -104,7 +104,7 @@ class Log:
         entries = [(offset, f"value-{offset}".encode()) for offset in range(base, base + count)]
         self.batches.append((base, last, batch(base, last, entries, control)))
         if not control:
-            self.lines |= {offset: f"{offset} {value.decode()}\n" for offset, value in entries}
+            self.lines |= {at: f"{at} 0 - x{value.hex()}\n" for at, value in entries}
             self.whole = last + 1
         self.end = last + 1
 
@@ -666,7 +666,7 @@ def play(program: str, case: Case) -> tuple[Story, list[str], float]:
     with serving(fake, case.listens) as port, tempfile.TemporaryDirectory() as name:
         folder = Path(name)
         settings = [case.start, case.partition, case.max_wait_ms, case.plan, case.slow_ms]
-        plain = [program, str(port), str(folder / "kept"), *map(str, settings)]
+        plain = [program, str(port), str(folder / "kept"), *map(str, settings), "quakes"]
         start = time.monotonic()
         process = subprocess.Popen(
             command(plain, case, folder),
@@ -795,7 +795,7 @@ def killed_at_random(program: str, seed: int, until: float) -> tuple[str, list[s
             while offset < log.whole and not problems:
                 plan = "".join(chance.choices("sssstza", k=9))
                 process = subprocess.Popen(
-                    [program, str(port), str(file), "earliest", "0", "50", plan, "0"],
+                    [program, str(port), str(file), "earliest", "0", "50", plan, "0", "quakes"],
                     stderr=subprocess.DEVNULL,
                 )
                 # Most die young, in the middle of the records, and a few go far.
@@ -834,7 +834,7 @@ def small_fake(log: Log, story: Story) -> Fake:
 
 def small_reader(program: str, port: int, file: Path) -> list[str]:
     """Gives the command that reads the small log, with a try again in the middle."""
-    return [program, str(port), str(file), "earliest", "0", "50", "sts", "0"]
+    return [program, str(port), str(file), "earliest", "0", "50", "sts", "0", "quakes"]
 
 
 def finish(command: list[str], log: Log, file: Path) -> str:

@@ -1,0 +1,49 @@
+//! A record as a line of text, with all that Kafka keeps of it.
+
+use client::Handed;
+
+/// The digits of the bytes.
+const DIGITS: [u8; 16] = *b"0123456789abcdef";
+
+/// Adds bytes: `x` and two digits for each one, or `-` for null, which is not the same as empty.
+fn write_bytes(line: &mut Vec<u8>, bytes: Option<&[u8]>) {
+    let Some(bytes) = bytes else {
+        line.push(b'-');
+        return;
+    };
+    line.push(b'x');
+    for &byte in bytes {
+        line.push(DIGITS[(byte / 16) as usize]);
+        line.push(DIGITS[(byte % 16) as usize]);
+    }
+}
+
+/// Adds the bytes of something that may be null.
+fn write_field(line: &mut Vec<u8>, field: &Option<Vec<u8>>) {
+    match field {
+        Some(bytes) => write_bytes(line, Some(bytes.as_slice())),
+        None => write_bytes(line, None),
+    }
+}
+
+/// Adds the line of a record: the offset, the time in milliseconds or `-`, the key, the value, and
+/// then each header as its key, `:` and its value.
+#[unconfined]
+pub fn write_record(line: &mut Vec<u8>, record: &Handed) {
+    line.extend_from_slice(format!("{} ", record.offset).as_bytes());
+    match record.time_ms {
+        Some(time) => line.extend_from_slice(format!("{time}").as_bytes()),
+        None => line.push(b'-'),
+    }
+    line.push(b' ');
+    write_field(line, &record.key);
+    line.push(b' ');
+    write_field(line, &record.value);
+    for header in &record.headers {
+        line.push(b' ');
+        write_bytes(line, Some(header.key.as_slice()));
+        line.push(b':');
+        write_field(line, &header.value);
+    }
+    line.push(b'\n');
+}

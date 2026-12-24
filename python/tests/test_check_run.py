@@ -16,180 +16,8 @@ import pytest
 
 import check_run
 
-# Does what the reader does, with the same lines, for the cases that need no answer of `strace`.
-PROGRAM = f"""#!{sys.executable}
-import os, select, signal, socket, struct, sys, time
-port, path, start, partition, longest, plan, slow = sys.argv[1:]
-port, partition, longest = int(port), int(partition), int(longest)
-asleep, awake = os.pipe()
-os.set_blocking(awake, False)
-signal.set_wakeup_fd(awake)
-signal.signal(signal.SIGTERM, lambda *_: None)
-CLIENT = struct.pack(">h", 6) + b"tremor"
-QUAKES = struct.pack(">h", 6) + b"quakes"
-lines, calls = "", 0
-if os.path.exists(path):
-    start, lines = open(path).read().split("\\n", 1)
-saved = asked = None if start == "earliest" else int(start)
-wait, number, missing = 100, 0, None
-
-class Fault(Exception):
-    pass
-
-class Over(Exception):
-    pass
-
-def say(line):
-    print(line, file=sys.stderr, flush=True)
-
-def pause(ms):
-    if select.select([asleep], [], [], ms / 1000)[0]:
-        raise Over("signal in a wait")
-
-def receive(server, api, count):
-    data = b""
-    while len(data) < count:
-        if asleep in select.select([asleep, server], [], [], 15)[0]:
-            raise Fault(f"request {{api}} signal")
-        try:
-            part = server.recv(count - len(data))
-        except OSError as error:
-            raise Fault(f"request {{api}} lost {{error.errno}}")
-        if not part:
-            raise Fault(f"request {{api}} closed")
-        data += part
-    return data
-
-def request(server, sent, api, version, body):
-    message = struct.pack(">hhi", api, version, sent) + CLIENT + body
-    if select.select([asleep], [], [], 0)[0]:
-        raise Fault(f"request {{api}} signal")
-    try:
-        server.sendall(struct.pack(">i", len(message)) + message)
-    except OSError as error:
-        raise Fault(f"request {{api}} lost {{error.errno}}")
-    size = struct.unpack(">i", receive(server, api, 4))[0]
-    response = receive(server, api, size)
-    came = struct.unpack(">i", response[:4])[0]
-    if came != sent:
-        raise Fault(f"request {{api}} {{sent}} not {{came}}")
-    return response[4:]
-
-def offset(server, sent, when):
-    asks = struct.pack(">ii", -1, 1) + QUAKES + struct.pack(">iiq", 1, 0, when)
-    return struct.unpack(">q", request(server, sent, 2, 1, asks)[-8:])[0]
-
-def records(data, first):
-    found, lowest = [], 0
-    while data:
-        base, size = struct.unpack(">qi", data[:12])
-        if base < lowest:
-            raise Fault(f"batch {{base}} below {{lowest}}")
-        body, data = data[12:12 + size], data[12 + size:]
-        if b"\\xff" in body[-4:]:
-            raise Fault("request 1 unreadable")
-        control, last = struct.unpack(">hi", body[9:15])
-        lowest = first_after = base + last + 1
-        found += [
-            (at, f"{{at}} value-{{at}}\\n") for at in range(base, first_after)
-            if not control and at >= first and f"value-{{at}}".encode() + b"\\0" in body
-        ]
-    return found, lowest
-
-def save(found, first, after):
-    global saved, asked, lines, calls
-    again = 0, 500
-    while found:
-        say(f"save {{first}} {{after}}: {{len(found)}} records")
-        time.sleep(int(slow) / 1000)
-        letter = plan[calls % len(plan)]
-        calls += 1
-        half = len(found) // 2
-        count = dict(z=0, t=half, x=half).get(letter, len(found))
-        upto = after if count == len(found) else found[count][0] if count else first
-        lines += "".join(line for _, line in found[:count])
-        with open(path + ".new", "w") as file:
-            file.write(f"{{upto}}\\n" + lines)
-        os.rename(path + ".new", path)
-        progress, first, found, saved, asked = upto > first, upto, found[count:], upto, upto
-        if letter == "x":
-            raise Over("told 120")
-        if letter in "zta":
-            again = (1, 1000) if progress else (again[0] + 1, min(30000, again[1] * 2))
-            say(f"again {{again[0]}} in {{again[1]}}: saved {{upto}}")
-            pause(again[1])
-    asked = after
-
-def serve(server):
-    global asked, wait, number, missing
-    server.setblocking(False)
-    server.connect_ex(("127.0.0.1", port))
-    signalled, came, _ = select.select([asleep], [server], [], 9)
-    if signalled:
-        raise Fault("connect signal")
-    if error := server.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR):
-        raise Fault(f"connect lost {{error}}")
-    server.settimeout(9)
-    request(server, 1, 18, 3, b"")
-    request(server, 2, 3, 4, struct.pack(">i", 1) + QUAKES + b"\\0")
-    say("connected 9092")
-    sent = 3
-    if asked is None:
-        asked = offset(server, sent, -2)
-        sent += 1
-    while True:
-        part = struct.pack(">iiiib", -1, longest, 1, 65536, 0) + struct.pack(">i", 1) + QUAKES
-        body = request(server, sent, 1, 4, part + struct.pack(">iiqi", 1, 0, asked, 65536))
-        sent += 1
-        throttle, topics = struct.unpack(">ii", body[:8])
-        if not topics:
-            raise Fault(f"quota {{throttle}}")
-        code = struct.unpack(">h", body[24:26])[0]
-        if code == 1:
-            low, high = offset(server, sent, -2), offset(server, sent + 1, -1)
-            raise Over(f"out of range {{low}} to {{high}}, {{low - asked}} gone")
-        found, after = records(body[50:], asked)
-        wait, number = 100, 0
-        if after:
-            save(found, asked, after)
-            asked = after
-
-def forever():
-    global wait, number
-    while True:
-        server = socket.socket()
-        try:
-            serve(server)
-        except Fault as fault:
-            why = str(fault)
-        finally:
-            server.close()
-        if why.endswith("signal"):
-            raise Over(f"signal in {{why}}")
-        if "unreadable" in why or " not " in why or "below" in why:
-            raise Over(f"fault {{why}}")
-        now = min(30000, max(wait, int(why[6:]))) if why.startswith("quota") else wait
-        number += 1
-        say(f"retry {{number}} in {{now}}: {{why}}")
-        wait = min(5000, wait * 2)
-        pause(now)
-
-refused = (
-    f"refused partition {{partition}}" if partition < 0
-    else f"refused offset {{saved}}" if saved is not None and saved < 0
-    else f"refused max wait {{longest}}" if longest < 1 else ""
-)
-why = refused
-if not refused:
-    try:
-        forever()
-    except Over as over:
-        why = str(over)
-        say("stopping: " + ("told" if why.startswith("told") else why))
-none = lambda value: "none" if value is None else value
-say(f"end saved {{none(saved)}} asked {{none(asked)}}: {{why}}")
-os._exit(0)
-"""
+# Does what the reader does, for the cases that need no answer of `strace`.
+PROGRAM = f"#!{sys.executable}\n" + (Path(__file__).parent / "fake_reader.py").read_text()
 
 SOCKET = "socket(AF_INET, SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_IP) = 5"
 CLOSE = "close(5) = 0"
@@ -293,25 +121,30 @@ MEMORY = "SIGTERM in the wait of the function, with records in memory"
 @pytest.mark.parametrize(
     ("case", "right", "wrong", "problem"),
     [
-        (GROWS, "wait, number = 100, 0\n        if", "if", "it said 'retry 3 in 400"),
-        (GROWS, "    pause(now)", "    pause(0 * now)", "took 0."),
+        (
+            GROWS,
+            "self.wait, self.number, self.missing = 100, 0, None\n        if",
+            "if",
+            "retry 3 in 400",
+        ),
+        (GROWS, "        self.pause(wait)", "        self.pause(0 * wait)", "took 0."),
         (
             SAME,
-            'part + struct.pack(">iiqi", 1, 0, asked',
-            'part + struct.pack(">iiqi", 1, 0, asked - number',
+            'part + struct.pack(">iiqi", 1, 0, start',
+            'part + struct.pack(">iiqi", 1, 0, start - self.number',
             "in place of",
         ),
-        (SAME, 'say("connected', 'say("connected 1"); say("connected', "it said 'connected 1'"),
+        (SAME, 'say(f"connected', 'say("connected 1"); say(f"connected', "it said 'connected 1'"),
         (MEMORY, "os._exit(0)\n", "os._exit(3)\n", "exit code 3"),
-        (MEMORY, "    pause(again[1])", "    time.sleep(60)", "it did not end"),
+        (MEMORY, "    self.pause(again[1])", "    time.sleep(60)", "it did not end"),
         (
             "a negative partition",
-            "why = refused\n",
-            "why = refused; request(socket.create_connection"
+            "    why = refused(client.saved)\n",
+            "    why = refused(client.saved); request(socket.create_connection"
             '(("127.0.0.1", port)), 1, 1, 4, bytes(12) + struct.pack(">iq", 0, 9))\n',
             "asked from",
         ),
-        ("an offset that is gone", ", offset(server, sent + 1, -1)", ", 42", "it asked 1 times"),
+        ("an offset that is gone", ", offset(server, sent + 2, -1)", ", 42", "it asked 1 times"),
     ],
 )
 def test_a_wrong_client_is_refused(
@@ -350,15 +183,15 @@ def test_a_wrong_client_is_refused(
     [
         # The offset goes first, and the records come after it.
         (
-            '    with open(path + ".new", "w")',
-            "    before = open(path).read() if os.path.exists("
+            '        with open(path + ".new", "w")',
+            "        before = open(path).read() if os.path.exists("
             'path) else "0\\n"\n        open(path, "w").write(f"{upto}\\n" + before.split("\\n",'
             ' 1)[1]); time.sleep(0.2)\n        with open(path + ".new", "w")',
             "the file has",
         ),
         (
-            "found, after = records(body[50:], asked)",
-            "found, after = records(body[50:], asked); found = found[1:]",
+            "found, after = records(body[name + 26 :], start)",
+            "found, after = records(body[name + 26 :], start); found = found[1:]",
             "the file has",
         ),
     ],

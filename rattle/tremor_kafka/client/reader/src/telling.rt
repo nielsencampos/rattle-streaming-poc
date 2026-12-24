@@ -1,6 +1,7 @@
 //! The events and the end, as lines of text.
 
 use client::{Broken, Cause, End, Ended, Event, Fault, NotAsked, Place, Refused, Wrong};
+use codec::Error;
 
 /// Says why a connection broke.
 fn told_broken(why: Broken) -> String {
@@ -20,6 +21,10 @@ fn told(fault: Fault) -> String {
         Fault::Connect { why } => format!("connect {}", told_broken(why)),
         Fault::Request { api, why } => format!("request {api} {}", told_broken(why)),
         Fault::Correlation { api, asked, came } => format!("request {api} {asked} not {came}"),
+        Fault::Decoder {
+            api,
+            error: Error::Compressed { at: _, codec },
+        } => format!("request {api} compressed by {codec}"),
         Fault::Decoder { api, error: _ } => format!("request {api} unreadable"),
         Fault::Code { api, code } => format!("request {api} code {code}"),
         Fault::NotAsked {
@@ -31,6 +36,13 @@ fn told(fault: Fault) -> String {
         Fault::Records {
             wrong: Wrong::BatchOrder { base, lowest },
         } => format!("batch {base} below {lowest}"),
+        Fault::Records {
+            wrong: Wrong::RecordOrder {
+                offset,
+                lowest,
+                last,
+            },
+        } => format!("record {offset} not in {lowest} to {last}"),
         Fault::Records { wrong: _ } => format!("wrong records"),
         _ => format!("another fault"),
     }
