@@ -8,6 +8,7 @@ use crate::questions::FETCH;
 use crate::run::Settings;
 use codec::{decode_fetch_response, fetch_request};
 
+ghost { use Rattle.client.specs.Line as line_rules };
 ghost { use Rattle.client.specs.Connection as rules };
 ghost { use Rattle.client.specs.Loop as loops };
 ghost { from Rattle.std.specs.System.Io use Own };
@@ -47,12 +48,14 @@ fn read_fetch(settings: &Settings, id: i32, from: i64, response: &[u8]) -> Resul
 /// Asks for the records from an offset on. After any fault the connection is closed, once.
 #[partial]
 #[never_panics]
+#[unconfined]
 pub(crate) fn fetch_at(
     connection: Connection,
     settings: &Settings,
     from: i64,
 ) -> Result<(Found, Connection), Fault>
     requires { length settings.now.topic < 2 ^ 15 }
+    ensures made { line_rules.Worked (λ before after result. loops.FetchAsked settings.now from connection before after (loops.fetch_seen result)) result }
     always io { Own (loops.FetchAsking settings.now from connection io.old) io.log }
     ensures io {
         loops.FetchAsked settings.now from connection io.old io.new (loops.fetch_seen result)

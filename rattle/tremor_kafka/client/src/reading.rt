@@ -94,6 +94,7 @@ fn before(records: &[Handed], start: i64) -> usize
 /// nothing if it goes on.
 #[partial]
 #[never_panics]
+#[unconfined]
 fn hand_over<H: Handler>(
     handler: &mut H,
     settings: &Settings,
@@ -107,7 +108,6 @@ fn hand_over<H: Handler>(
     requires gave {
         loops.Gave settings.now from (map handed_seen chosen.records, chosen.next)
     }
-    always io { ⊤ }
     ensures { loops.Holds settings.now (H-Handler.position handler.new) at.new.saved at.new.asked }
     ensures known { result ≡ None → at.new.asked ≡ Some chosen.next }
     ensures pace { at.new.pace ≡ at.old.pace }
@@ -160,6 +160,7 @@ fn hand_over<H: Handler>(
 /// Reads on one connection until it fails or the client has to stop. It is closed after this.
 #[partial]
 #[never_panics]
+#[unconfined]
 fn read_on<H: Handler>(
     handler: &mut H,
     settings: &Settings,
@@ -172,7 +173,6 @@ fn read_on<H: Handler>(
     requires asked { at.old.asked ≡ Some from }
     requires { loops.Holds settings.now (H-Handler.position handler.old) at.old.saved at.old.asked }
     requires pace { at.old.pace.wait_ms ≤ 5000 }
-    always io { ⊤ }
     ensures { loops.Holds settings.now (H-Handler.position handler.new) at.new.saved at.new.asked }
     ensures pace { at.new.pace.wait_ms ≤ 5000 }
 {
@@ -214,6 +214,7 @@ fn read_on<H: Handler>(
 /// is known yet, and reads.
 #[partial]
 #[never_panics]
+#[unconfined]
 fn serve<H: Handler>(
     handler: &mut H,
     settings: &Settings,
@@ -223,7 +224,6 @@ fn serve<H: Handler>(
     requires settings { loops.settings_refused settings.now ≡ None }
     requires { loops.Holds settings.now (H-Handler.position handler.old) at.old.saved at.old.asked }
     requires pace { at.old.pace.wait_ms ≤ 5000 }
-    always io { ⊤ }
     ensures { loops.Holds settings.now (H-Handler.position handler.new) at.new.saved at.new.asked }
     ensures pace { at.new.pace.wait_ms ≤ 5000 }
 {
@@ -262,6 +262,7 @@ fn serve<H: Handler>(
 /// stops. This is the only way to a new connection.
 #[partial]
 #[never_panics]
+#[unconfined]
 fn try_again<H: Handler>(
     handler: &mut H,
     signals: u32,
@@ -269,7 +270,6 @@ fn try_again<H: Handler>(
     pace: &mut Pace,
 ) -> Option<Cause>
     requires { pace.old.wait_ms ≤ 5000 }
-    always io { ⊤ }
     ensures { H-Handler.position handler.new ≡ H-Handler.position handler.old }
     ensures pace { pace.new.wait_ms ≤ 5000 }
 {
@@ -315,9 +315,9 @@ fn try_again<H: Handler>(
 ///   `poll`, and any that `handler` makes.
 #[partial]
 #[never_panics]
+#[unconfined]
 pub fn run<H: Handler>(handler: &mut H, settings: &Settings, signals: u32) -> Ended<H::Reason>
     requires { H-Handler.position handler.old ≡ loops.saved_before settings.now.start }
-    always io { ⊤ }
     ensures { loops.EndsAt settings.now (H-Handler.position handler.new) result.saved result.asked }
     ensures refused {
         (why : types.rules-Refused) → loops.settings_refused settings.now ≡ Some why

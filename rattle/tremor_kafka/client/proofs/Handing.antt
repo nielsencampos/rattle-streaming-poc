@@ -9,6 +9,7 @@ from Prim.Native.Nat use zero, suc, ℕ, ◌<◌, ◌≤◌
 from Rattle.client.specs.Answer use Seen, answer, failed, quota, records
 from Rattle.client.specs.Choice use HandedView, Rising, chosen, handed_seen
 from Rattle.client.specs.Lemmas.Laws use in_order, moves_on
+from Rattle.client.specs.Loop use FetchAsked, fetch_seen
 from Rattle.client.specs.Loop use
     EndsAt, Follows, Found, Gave, Handing, Holds, InRange, Quiet, StartsAt, found_in, from_on, gave,
     here, out_of_range, over, read_fetch, saved_before, saved_to, settings_refused
@@ -319,7 +320,7 @@ reading-hand_over-before-first-requires _ known =
     (known.args.from, known.args.chosen.next,
       subst (λ all. Rising known.args.from known.args.chosen.next (map handed_seen all))
         (sym known.deref.ensures.value)
-        (gave_well known.args.settings.now _ _ _ known.requires.plain.gave).0)
+        (gave_well known.args.settings.now _ _ _ known.requires.gave).0)
 
 -- Nothing is left, so the client goes on from the next offset.
 pub reading-hand_over-returns-then-first-len : needs.reading-hand_over-returns-then-first-len-goal
@@ -329,16 +330,9 @@ reading-hand_over-returns-then-first-len _ known =
             (sym known.deref.ensures.value)
           ∙ nothing_left _ _ _ _ known.deref.ensures.value known.before-first.ensures.unnamed-2
             (known.if-first-len.is ∙ known.len.ensures.value) in
-    record {
-      plain = record {
-        value = rw (known.end-at, known.end-handler)
-          (asks_next _ _ _ _ _ _ _ _ holds.0 holds.1 known.requires.plain.gave holds.2
-            holds.3 empty);
-        known = λ _. rw known.end-at refl;
-        pace = rw known.end-at refl;
-      };
-      io = tt;
-    }
+    rw (known.end-at, known.end-handler)
+      (asks_next _ _ _ _ _ _ _ _ holds.0 holds.1 known.requires.gave holds.2
+        holds.3 empty)
 
 -- What is handed over.
 pub reading-hand_over-save-requires-clause-records :
@@ -349,13 +343,13 @@ reading-hand_over-save-requires-clause-records _ known =
     let next = known.args.chosen.next in
     let start = known.left.start in
     let all = map handed_seen known.args.chosen.records in
-    let well = gave_well settings known.args.from next all known.requires.plain.gave in
+    let well = gave_well settings known.args.from next all known.requires.gave in
     let handed : map handed_seen known.index.result.now ≡ from_on start all =
         ap (map handed_seen) (known.index.ensures.value ∙ ap (drop known.before-first.result)
           (known.deref-2.ensures.value ∙ sym known.deref.ensures.value))
         ∙ known.before-first.ensures.unnamed-2
         ∙ ap (λ it. from_on start (map handed_seen it)) known.deref.ensures.value in
-    ((known.args.from, all, known.requires.plain.gave, holds.2, handed),
+    ((known.args.from, all, known.requires.gave, holds.2, handed),
       some_left known.before-first.result known.deref-2.result.now _ handed_seen
         known.index.ensures.value
         (subst (λ it. known.before-first.result ≤ length it)
@@ -372,14 +366,7 @@ reading-hand_over-returns-in-Saved _ known =
     let fine : pos 0 ≤ℤ known.args.chosen.next =
         omega (holds.0.1 _ holds.1, holds.3) in
     let saved = rw known.in-Saved.is at known.save.ensures.saved in
-    record {
-      plain = record {
-        value = rw (known.end-at, known.end-handler) (at_saved _ _ _ saved fine);
-        known = λ _. rw known.end-at refl;
-        pace = rw known.end-at refl;
-      };
-      io = tt;
-    }
+    rw (known.end-at, known.end-handler) (at_saved _ _ _ saved fine)
 
 -- The function stops the client.
 pub reading-hand_over-returns-in-Stop : needs.reading-hand_over-returns-in-Stop-goal
@@ -388,14 +375,7 @@ reading-hand_over-returns-in-Stop _ known =
     let within = rw known.in-Stop.is at known.save.ensures.within in
     let fine : pos 0 ≤ℤ known.in-Stop.saved_to = omega (holds.0.1 _ holds.1, within.0) in
     let saved = rw known.in-Stop.is at known.save.ensures.saved in
-    record {
-      plain = record {
-        value = rw (known.end-at, known.end-handler) (at_saved _ _ _ saved fine);
-        known = λ never. absurd (cc never);
-        pace = rw known.end-at refl;
-      };
-      io = tt;
-    }
+    rw (known.end-at, known.end-handler) (at_saved _ _ _ saved fine)
 
 -- The wait after it asked to try again was cut short.
 pub reading-hand_over-returns-in-Some : needs.reading-hand_over-returns-in-Some-goal
@@ -405,14 +385,7 @@ reading-hand_over-returns-in-Some _ known =
     let fine : pos 0 ≤ℤ known.in-TryAgain.saved_to = omega (holds.0.1 _ holds.1, within.0) in
     let saved = known.report.ensures.value
           ∙ rw known.in-TryAgain.is at known.save.ensures.saved in
-    record {
-      plain = record {
-        value = rw (known.end-at, known.end-handler) (at_saved _ _ _ saved fine);
-        known = λ never. absurd (cc never);
-        pace = rw known.end-at refl;
-      };
-      io = tt;
-    }
+    rw (known.end-at, known.end-handler) (at_saved _ _ _ saved fine)
 
 -- After the wait, what is left starts where it says.
 pub reading-hand_over-left-preserved : needs.reading-hand_over-left-preserved-goal
@@ -424,44 +397,38 @@ reading-hand_over-left-preserved _ known =
           ∙ rw known.in-TryAgain.is at known.save.ensures.saved in
     (at_saved _ _ _ saved fine, refl, omega (holds.2, within.0), within.1, holds.4)
 
+-- The records came from Kafka, in a response to a Fetch from there.
+pub reading-read_on-hand_over-requires-clause-gave :
+    needs.reading-read_on-hand_over-requires-clause-gave-goal
+reading-read_on-hand_over-requires-clause-gave _ known =
+    let found = known.in-Ok.field-0 in
+    let (after, asked) = known.fetch_at.ensures.made found known.in-Ok.is [] in
+    (known.fetches.connection, found.1, [], after,
+      subst (λ code. FetchAsked known.args.settings.now known.fetches.from
+          known.fetches.connection [] after (fetch_seen (Ok (code, found.1))))
+        known.in-Gave.is asked)
+
 -- ---- `serve` and `run`
 
 -- The log starts where Kafka says.
-pub reading-serve-read_on-in-Ok-requires : needs.reading-serve-read_on-in-Ok-requires-goal
-reading-serve-read_on-in-Ok-requires _ known =
+pub reading-serve-read_on-in-Ok-requires-clause-unnamed-3 : needs.reading-serve-read_on-in-Ok-requires-clause-unnamed-3-goal
+reading-serve-read_on-in-Ok-requires-clause-unnamed-3 _ known =
     let position = known.report.ensures.value in
     let settings = known.args.settings.now in
     let came = subst (λ topic. OffsetAsked known.in-Ok.field-0.1 topic settings.partition earliest
-          settings.limit known.open-opened.io known.offset_at-start.io
+          settings.limit [] (known.offset_at-start.ensures.made _ known.in-Ok-start.is []).0
           (Ok known.in-Ok-start.field-0)) known.deref-2.ensures.value
-          (rw known.in-Ok-start.is at known.offset_at-start.ensures.io) in
+          (known.offset_at-start.ensures.made _ known.in-Ok-start.is []).1 in
     let old = subst (λ p. Holds settings p known.args.at.old.saved known.args.at.old.asked)
-          (sym position) known.requires.plain.unnamed-2 in
-    let holds = starts_there settings _ _ _ _ known.in-Ok-start.field-0 _ _ old known.in-None.is
-          came in
-    record {
-      plain = record {
-        topic = grind_qf only (known.requires.plain.settings);
-        asked = refl;
-        unnamed-3 = holds;
-        pace = known.requires.plain.pace;
-      };
-      io = tt;
-    }
+          (sym position) known.requires.unnamed-2 in
+    starts_there settings _ _ _ _ known.in-Ok-start.field-0 _ _ old known.in-None.is came
 
 -- The settings were refused.
 pub reading-run-returns-in-Some : needs.reading-run-returns-in-Some-goal
 reading-run-returns-in-Some _ known =
     let is = known.saved_before-first.ensures.value in
-    record {
-      plain = record {
-        value = rw (known.end-handler, is)
-          (starts_well _ known.args.settings.now.start _ known.requires.plain);
-        refused = λ why same.
-          grind only (same, known.check_settings.ensures.value, known.in-Some.is);
-      };
-      io = tt;
-    }
+    rw (known.end-handler, is)
+      (starts_well _ known.args.settings.now.start _ known.requires)
 
 -- Before the first connection.
 pub reading-run-tries-init : needs.reading-run-tries-init-goal
@@ -470,5 +437,5 @@ reading-run-tries-init _ known =
     let settings = known.args.settings.now in
     let fine : settings_refused settings ≡ None =
         sym known.check_settings.ensures.value ∙ known.in-None.is in
-    (rw is (starts_well settings settings.start _ known.requires.plain,
+    (rw is (starts_well settings settings.start _ known.requires,
       not_negative settings settings.start refl fine), omega)

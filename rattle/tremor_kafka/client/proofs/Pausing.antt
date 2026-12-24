@@ -26,8 +26,8 @@ ends_at : {before after : List Exchange} {result : Result ℕ Broken} {limit dea
 ends_at read is = let (it, _, _, same) = rw is at read in (it, same)
 
 -- Linux refused the clock.
-pub pace-pause-returns-in-Err : needs.pace-pause-returns-in-Err-goal
-pace-pause-returns-in-Err known =
+pub pace-pause-io-returns-in-Err : needs.pace-pause-io-returns-in-Err-goal
+pace-pause-io-returns-in-Err known =
     let (first, n, negative, why) = rw known.in-Err.is at known.deadline_in.ensures.io in
     record {
       plain = tt;
@@ -36,15 +36,15 @@ pace-pause-returns-in-Err known =
     }
 
 -- During the wait.
-pub pace-pause-wait_for_it-always : needs.pace-pause-wait_for_it-always-goal
-pace-pause-wait_for_it-always known =
+pub pace-pause-io-wait_for_it-always : needs.pace-pause-io-wait_for_it-always-goal
+pace-pause-io-wait_for_it-always known =
     let (first, same) = ends_at known.deadline_in.ensures.io known.in-Ok.is in
     own_steps λ now it. still_waits _ first it.0
       (subst (λ d. Waits (nobody known.args.signals) d known.deadline_in.io now it.0) same it.1)
 
 -- After it.
-pub pace-pause-returns : needs.pace-pause-returns-goal
-pace-pause-returns known =
+pub pace-pause-io-returns : needs.pace-pause-io-returns-goal
+pace-pause-io-returns known =
     let (first, same) = ends_at known.deadline_in.ensures.io known.in-Ok.is in
     record {
       plain = tt;

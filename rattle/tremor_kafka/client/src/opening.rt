@@ -8,6 +8,7 @@ use crate::questions::{
 use crate::rules::{Place, place};
 use codec::{api_versions_request, list_offsets_request, metadata_request};
 
+ghost { use Rattle.client.specs.Line as line_rules };
 ghost { use Rattle.client.specs.Connection as rules };
 ghost { use Rattle.client.specs.Questions as questions };
 ghost { from Rattle.std.specs.System.Io use Own };
@@ -28,10 +29,14 @@ pub const LATEST: i64 = -1;
 /// Keeps the connection if the answer is good, and closes it if not.
 #[partial]
 #[never_panics]
+#[unconfined]
 pub(crate) fn keep<A>(
     connection: Connection,
     read: Result<A, Fault>,
 ) -> Result<(A, Connection), Fault>
+    ensures good {
+        (found : _) → result ≡ Ok found → (read ≡ Ok found.0) × (found.1 ≡ connection)
+    }
     always io { Own (rules.Keeping connection read io.old) io.log }
     ensures io { rules.Kept connection read io.old io.new result }
 {
@@ -47,6 +52,7 @@ pub(crate) fn keep<A>(
 /// Asks which versions the broker takes, and goes on only if it takes those of this client.
 #[partial]
 #[never_panics]
+#[unconfined]
 fn check_versions(connection: Connection, limit: u32) -> Result<((), Connection), Fault>
     always io {
         Own
@@ -67,6 +73,7 @@ fn check_versions(connection: Connection, limit: u32) -> Result<((), Connection)
 /// Asks where the partition is, and goes on only if the only broker leads it.
 #[partial]
 #[never_panics]
+#[unconfined]
 fn find_place(
     connection: Connection,
     topic: &[u8],
@@ -103,6 +110,7 @@ fn find_place(
 /// - Not proved: that the offset is what Kafka has.
 #[partial]
 #[never_panics]
+#[unconfined]
 pub fn offset_at(
     connection: Connection,
     topic: &[u8],
@@ -111,6 +119,7 @@ pub fn offset_at(
     limit: u32,
 ) -> Result<(i64, Connection), Fault>
     requires { length topic.now < 2 ^ 15 }
+    ensures made { line_rules.Worked (questions.OffsetAsked connection topic.now partition timestamp limit) result }
     always io {
         Own
           (rules.Querying connection (pos 2)
@@ -142,6 +151,7 @@ pub fn offset_at(
 /// - Not proved: that it ends, since that needs a clock that moves.
 #[partial]
 #[never_panics]
+#[unconfined]
 pub fn open(
     port: u16,
     signals: u32,
@@ -171,6 +181,7 @@ pub fn open(
 /// - System calls: those of one or two requests, and that `close`.
 #[partial]
 #[never_panics]
+#[unconfined]
 pub fn locate(
     connection: Connection,
     topic: &[u8],

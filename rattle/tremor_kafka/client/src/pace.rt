@@ -119,8 +119,8 @@ fn after_fault(now: u64, pace: Pace, fault: Fault) -> Step
 /// the clock fails.
 #[partial]
 #[never_panics]
+#[unconfined]
 pub(crate) fn next_step(pace: Pace, fault: Fault) -> Step
-    always io { ⊤ }
     ensures { loops.Steps pace fault result }
 {
     let mut now = 0;
@@ -163,6 +163,7 @@ fn cut_short(why: Broken) -> Option<Cause>
 /// that is left. Gives nothing if the time passed, and why the client has to stop if not.
 #[partial]
 #[never_panics]
+#[unconfined]
 pub(crate) fn pause(signals: u32, wait_ms: u64) -> Option<Cause>
     requires { wait_ms < 2 ^ 32 }
     always io { Own (loops.Pausing signals wait_ms io.old) io.log }

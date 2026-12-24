@@ -206,6 +206,20 @@ abbrev pub Got : Line → (deadline count : ℕ) → (before after : List Exchan
 Got line deadline count before after =
     Ends line deadline (getting count) before after (λ bytes. length bytes ≡ count)
 
+-- The turns so far of `send`, and that the next one is to look again.
+abbrev pub SomeSent : Line → (deadline : ℕ) → (message left : List ℕ)
+    → (before now : List Exchange) → Type 0
+SomeSent line deadline message left before now =
+    (at : Moment) × (done : List ℕ) × Turns line deadline (sending message) before now at done
+    × (next line 4 deadline at ≡ look) × (done ++ left ≡ message)
+
+-- The same for `receive`.
+abbrev pub SomeGot : Line → (deadline count : ℕ) → (done : List ℕ)
+    → (before now : List Exchange) → Type 0
+SomeGot line deadline count done before now =
+    (at : Moment) × Turns line deadline (getting count) before now at done
+    × (next line 1 deadline at ≡ look)
+
 -- ---- How the results of the code are seen
 
 -- The clock is read once, and `of` its time is what comes out.
@@ -216,6 +230,17 @@ TimeRead of before after (Ok found) =
 TimeRead _ before after (Err why) =
     (it : Appends clock before after) × (n : ℕ) × (it.call.result ≡ negsuc n)
     × (why ≡ reason (suc n))
+
+-- For a caller that keeps no log of the calls: whatever came before, these calls may have come after
+-- it, each with what it gave. Only the function that makes them says this, from its own calls.
+abbrev pub Did : (Calls : (before after : List Exchange) → Type 0) → Type 0
+Did Calls = (before : List Exchange) → (after : List Exchange) × Calls before after
+
+-- The same, when the result is good.
+abbrev pub Worked : {A E : Type 0}
+    → (Calls : (before after : List Exchange) → Result A E → Type 0) → Result A E → Type 0
+Worked {A = A} Calls result =
+    (found : A) → result ≡ Ok found → Did (λ before after. Calls before after (Ok found))
 
 -- `send` gives nothing back when all of the message is out.
 abbrev pub all_of : (message : List ℕ) → Result ⊤ Broken → Result (List ℕ) Broken

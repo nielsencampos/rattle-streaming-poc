@@ -3,14 +3,15 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
-from Rattle.client.crate.given use connection-wait_for_it-given,
+from Rattle.client.crate.given use connection-wait_for_it-io-given,
     reading-before-given, reading-hand_over-given, reading-read_on-given, reading-run-given,
-    choice-choose-given, choice-take_batch-given, line-receive-given, line-send-given,
+    choice-choose-given, choice-take_batch-given, line-receive-given,
+    line-receive-io-given, line-send-given, line-send-io-given,
     questions-partition_of-given, questions-taken-given
 from Rattle.client.specs.Choice use
     batch_fault, handed_seen, next_of, record_fault, wanted, wanted_of
 from Rattle.client.specs.Connection use Waits
-from Rattle.client.specs.Line use Moment, Turns, getting, look, next, sending
+from Rattle.client.specs.Line use Did, Moment, SomeGot, SomeSent, look, next
 from Rattle.client.specs.Loop use Gave, Holds, from_on
 from Rattle.client.specs.Questions use partition_of, taken
 from Rattle.codec.specs.ApiVersions use range
@@ -66,32 +67,43 @@ questions-partition_of = record {
 }
 
 -- It is time to look again.
-abbrev pub connection-wait_for_it {𝓁} : connection-wait_for_it-given {𝓁, _}
-connection-wait_for_it = record {
+abbrev pub connection-wait_for_it-io {𝓁} : connection-wait_for_it-io-given {𝓁, _}
+connection-wait_for_it-io = record {
   turns = λ now.
     (at : Moment) × Waits now.line now.deadline now.io.old now.io.now at
     × (next now.line 4 now.deadline at ≡ look);
 }
 
--- It is time to look again, and what went out so far, with what is left, is the message.
+-- It is time to look again, and what went out so far, with what is left, is the message. This is
+-- also so for a caller that keeps no log.
 abbrev pub line-send {𝓁} : line-send-given {𝓁, _}
 line-send = record {
+  loop-left = λ now. Did (SomeSent now.line now.deadline now.message.now now.left.now);
+}
+
+-- The same with the log.
+abbrev pub line-send-io {𝓁} : line-send-io-given {𝓁, _}
+line-send-io = record {
   loop-left = λ now.
-    (at : Moment) × (done : List ℕ)
-    × Turns now.line now.deadline (sending now.message.now) now.io.old now.io.now at done
-    × (next now.line 4 now.deadline at ≡ look)
-    × (done ++ now.left.now ≡ now.message.now);
+    SomeSent now.line now.deadline now.message.now now.left.now now.io.old now.io.now
+    × Did (SomeSent now.line now.deadline now.message.now now.left.now);
 }
 
 -- It is time to look again, what came so far is what Linux gave, and it is not more than was asked
--- for.
+-- for. This is also so for a caller that keeps no log.
 abbrev pub line-receive {𝓁} : line-receive-given {𝓁, _}
 line-receive = record {
   loop-done = λ now.
-    (at : Moment)
-    × Turns now.line now.deadline (getting now.count) now.io.old now.io.now at now.done
-    × (next now.line 1 now.deadline at ≡ look)
-    × (length now.done ≤ now.count);
+    Did (SomeGot now.line now.deadline now.count now.done) × (length now.done ≤ now.count);
+}
+
+-- The same with the log.
+abbrev pub line-receive-io {𝓁} : line-receive-io-given {𝓁, _}
+line-receive-io = record {
+  loop-done = λ now.
+    (SomeGot now.line now.deadline now.count now.done now.io.old now.io.now
+      × (length now.done ≤ now.count))
+    × Did (SomeGot now.line now.deadline now.count now.done);
 }
 
 -- What was passed over is before the start.
