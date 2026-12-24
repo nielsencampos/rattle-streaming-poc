@@ -261,6 +261,7 @@ A Fase 7 escreve o `docs/poc-report.md`, com:
   - **Igual para todos:** o SQL, os lotes, a validação, as tabelas vazias no começo, e CPUs fixas, separadas das do Kafka e do PostgreSQL. Os contêineres usam a rede da máquina, porque o cliente em Rattle só conecta em 127.0.0.1.
   - **O que é medido:** mensagens salvas por segundo, tempo de CPU por milhão de mensagens, o pico de memória, e os bytes gravados no disco e o espaço que as tabelas ocupam. Os dois dividem o disco, então, se os números de uma linguagem mudarem com o adversário, o relatório diz isso.
   - **A comparação e os seus relatórios são em Python:** ele lê os dois PostgreSQL de cada corrida para as mensagens, e o Docker, durante a corrida, para memória, disco e CPU. Ele mede cada consumer separado do seu PostgreSQL e guarda os números brutos.
+  - **Um log nos três,** no mesmo formato: uma linha para cada lote salvo, com a hora, quantas mensagens e quanto demorou, e nada mais, para que o log não pese na corrida. O relatório compara a contagem dele com a do PostgreSQL.
   - **Dito no relatório:** qual biblioteca cada um usa. A de Kafka para Python é escrita em C por baixo.
 - **Um notebook Jupyter:** os atrasos entre as horas de chegada e uma conferência com a API oficial da USGS: quais eventos faltam, quais sobram e quais têm outra magnitude. A USGS revisa os seus eventos, então uma diferença nem sempre é um erro.
 - **As conclusões do mantenedor,** com as suas próprias palavras e assinadas, escritas em português do Brasil. O assistente só aponta erros de digitação e as traduz.
