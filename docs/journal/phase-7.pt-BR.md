@@ -59,4 +59,6 @@ O que não mudou: as escolhas técnicas pequenas, como códigos de erro, `poll` 
 
 A prova diz que o código faz o que está escrito. Alguém ainda teve que notar o que não estava escrito.
 
+**A escolha de Kafka e PostgreSQL.** O mantenedor vê quatro jeitos comuns de mover dados em um sistema: streaming, banco de dados, API, e arquivos ou lotes. Este projeto testa dois deles e não diz nada sobre os outros. Uma API por HTTP seria um teste fraco para o Rattle. Uma frase para o relatório, que o mantenedor pediu para guardar: "Escolhemos os dois cenários em que errar calado custa mais caro."
+
 **O que ainda vem,** e pode mudar o laudo: um Kafka real, o login do PostgreSQL e um consumer que roda por dias.

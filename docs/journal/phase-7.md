@@ -59,4 +59,6 @@ What they did not change: the small technical choices, such as error codes, `pol
 
 The proof says that the code does what is written. Someone still had to notice what was not written.
 
+**Why Kafka and PostgreSQL.** The maintainer sees four common ways to move data in a system: streaming, a database, an API, and files or batches. This project tests two of them, and says nothing about the others. An API over HTTP would be a weak test of Rattle. A sentence for the report, which the maintainer asked to keep: "We chose the two cases where a silent mistake costs the most."
+
 **Still to come,** and able to change the verdict: a real Kafka, the login of PostgreSQL, and a consumer that runs for days.

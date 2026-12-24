@@ -59,4 +59,6 @@ Qué no cambió: las decisiones técnicas pequeñas, como los códigos de error,
 
 La prueba formal dice que el código hace lo que está escrito. Alguien tuvo que notar lo que no estaba escrito.
 
+**Por qué Kafka y PostgreSQL.** El responsable ve cuatro formas comunes de mover datos en un sistema: streaming, base de datos, API, y archivos o lotes. Este proyecto prueba dos de ellas y no dice nada sobre las otras. Una API por HTTP sería una prueba débil para Rattle. Una frase para el informe, que el responsable pidió guardar: "Elegimos los dos casos en los que un error silencioso cuesta más caro."
+
 **Lo que falta,** y puede cambiar el veredicto: un Kafka real, el inicio de sesión de PostgreSQL y un consumer que corra durante días.
