@@ -1,0 +1,205 @@
+//! The rules run: on small responses, and on a million records and a hundred thousand batches,
+//! since the proof does not see the stack.
+
+use super::*;
+use codec::{Batch, Fetch, FetchPartition, FetchTopic, Record, RecordSet};
+
+/// A record with the deltas of its time and offset, and a value of one byte.
+#[partial]
+fn entry(time: i64, offset: i32, value: u8) -> Record {
+    let mut bytes = Vec::new();
+    bytes.push(value);
+    Record {
+        attributes: 0,
+        timestamp_delta: time,
+        offset_delta: offset,
+        key: None,
+        value: Some(bytes),
+        headers: Vec::new(),
+    }
+}
+
+/// A batch whose first time is 1,000 and whose highest is 2,000.
+#[partial]
+fn batch(base: i64, last: i32, control: bool, records: Vec<Record>) -> Batch {
+    Batch {
+        base_offset: base,
+        partition_leader_epoch: 0,
+        transactional: false,
+        control,
+        log_append_time: false,
+        last_offset_delta: last,
+        base_timestamp: 1000,
+        max_timestamp: 2000,
+        producer_id: -1,
+        producer_epoch: -1,
+        base_sequence: -1,
+        records,
+    }
+}
+
+/// `count` records in a row, each a millisecond after the one before it.
+#[partial]
+fn in_a_row(count: i32) -> Vec<Record> {
+    let mut records = Vec::new();
+    for index in 0..count {
+        records.push(entry(index as i64, index, 7));
+    }
+    records
+}
+
+/// The error that `choose` gave, if it gave one.
+#[partial]
+fn wrong_in(result: Result<Chosen, Wrong>) -> Option<Wrong> {
+    match result {
+        Ok(_) => None,
+        Err(wrong) => Some(wrong),
+    }
+}
+
+/// Whether `records` are `count` records from `offset` on, each a millisecond after the other.
+#[partial]
+fn rows(records: Vec<Handed>, offset: i64, time: i64, count: usize) -> bool {
+    let mut good = records.len() == count;
+    let mut next = offset;
+    let mut at = time;
+    for record in records {
+        good = good && record.offset == next && record.time_ms == Some(at);
+        next = next.wrapping_add(1);
+        at = at.wrapping_add(1);
+    }
+    good
+}
+
+/// From the middle of a batch: the control batch gives nothing, and the next offset is after it.
+#[test]
+#[partial]
+fn from_the_middle() {
+    let mut batches = Vec::new();
+    batches.push(batch(10, 2, false, in_a_row(3)));
+    batches.push(batch(13, 0, true, in_a_row(1)));
+    let Ok(chosen) = choose(11, RecordSet { batches, cut: 40 }) else {
+        panic!();
+    };
+    assert!(chosen.next == 14);
+    assert!(rows(chosen.records, 11, 1001, 2));
+}
+
+/// Nothing came: no record, and the same offset.
+#[test]
+#[partial]
+fn nothing_came() {
+    let empty = RecordSet {
+        batches: Vec::new(),
+        cut: 0,
+    };
+    let Ok(chosen) = choose(5, empty) else {
+        panic!();
+    };
+    assert!(chosen.next == 5 && chosen.records.len() == 0);
+}
+
+/// Every record of a batch with the delta 0, as a producer with a bug may write them.
+#[test]
+#[partial]
+fn repeated_offsets() {
+    let mut records = Vec::new();
+    records.push(entry(0, 0, 7));
+    records.push(entry(0, 0, 8));
+    let mut batches = Vec::new();
+    batches.push(batch(10, 1, false, records));
+    let wrong = wrong_in(choose(10, RecordSet { batches, cut: 0 }));
+    assert!(wrong == Some(Wrong::RecordOrder {
+        offset: 10,
+        lowest: 11,
+        last: 11,
+    }));
+}
+
+/// A million records in one batch, and the stack stays the same.
+#[test]
+#[partial]
+fn a_million_records() {
+    let mut batches = Vec::new();
+    batches.push(batch(0, 999_999, false, in_a_row(1_000_000)));
+    let Ok(chosen) = choose(0, RecordSet { batches, cut: 0 }) else {
+        panic!();
+    };
+    assert!(chosen.next == 1_000_000);
+    assert!(rows(chosen.records, 0, 1000, 1_000_000));
+}
+
+/// A hundred thousand batches, and the stack stays the same.
+#[test]
+#[partial]
+fn many_batches() {
+    let mut batches = Vec::new();
+    for index in 0..100_000 {
+        batches.push(batch(index as i64, 0, false, in_a_row(1)));
+    }
+    let Ok(chosen) = choose(0, RecordSet { batches, cut: 0 }) else {
+        panic!();
+    };
+    assert!(chosen.next == 100_000 && chosen.records.len() == 100_000);
+}
+
+/// A response with one partition of one topic, "ab", and an error code.
+#[partial]
+fn fetched(index: i32, error_code: i16) -> Fetch {
+    let mut partitions = Vec::new();
+    partitions.push(FetchPartition {
+        index,
+        error_code,
+        high_watermark: 0,
+        last_stable_offset: 0,
+        aborted_transactions: None,
+        records: None,
+    });
+    let mut topics = Vec::new();
+    topics.push(FetchTopic {
+        name: b"ab".to_vec(),
+        partitions,
+    });
+    Fetch {
+        correlation_id: 6,
+        throttle_ms: 0,
+        topics,
+    }
+}
+
+/// The partition that was asked for, another one, and a quota.
+#[test]
+#[partial]
+fn answers() {
+    assert!(match read_answer(6, b"ab", 0, fetched(0, 6)) {
+        Ok(Answer::Failed { code }) => code == 6,
+        _ => false,
+    });
+    assert!(match read_answer(6, b"ab", 0, fetched(0, 0)) {
+        Ok(Answer::Records { set }) => set.batches.len() == 0 && set.cut == 0,
+        _ => false,
+    });
+    assert!(match read_answer(6, b"ac", 0, fetched(0, 0)) {
+        Err(wrong) => wrong == NotAsked::Other,
+        _ => false,
+    });
+    let quota = Fetch {
+        correlation_id: 6,
+        throttle_ms: 700,
+        topics: Vec::new(),
+    };
+    assert!(match read_answer(6, b"ab", 0, quota) {
+        Ok(Answer::Quota { throttle_ms }) => throttle_ms == 700,
+        _ => false,
+    });
+}
+
+/// The small rules, once each.
+#[test]
+#[partial]
+fn small_rules() {
+    assert!(after_code(6) == After::TryAgain && after_code(1) == After::Stop);
+    assert!(longer(5000, 3200) == 5000 && quota_wait(100, 7000) == 7000);
+    assert!(refused(5000, 1_048_576, 4_194_304, 4_194_304, 104_858_624) == None);
+    assert!(place(5, 9, 2) == Place::Discarded { gone: 3 });
+}

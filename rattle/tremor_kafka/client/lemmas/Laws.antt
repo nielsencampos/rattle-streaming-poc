@@ -1,0 +1,254 @@
+-- What the rule of `Choice` means, for any response, with no code in between: the records come in
+-- order and inside the range, none that is wanted is missing, and the client moves on.
+
+from Prim.Native.Nat use ℕ
+from Rattle.client.specs.Choice use
+    HandedView, after, batch_fault, batch_wanted, chosen, entry_fault, fault, handed, inside_fault,
+    next_of, offset_of, one_fault, or_else, record_fault, unless, wanted, wanted_of
+from Rattle.client.types use choice-Wrong as Wrong
+from Rattle.codec.specs.Records use BatchView, RecordView
+from RattleGenerated.Prelude use None, Ok, Option, Some, false, inl, inr, true, ⊤, ◌<ℤ◌, ◌≤ℤ◌, ◌⊎◌
+from RattleIntegers.Integer use ltb_ℤ, pos, ℤ, ◌+ℤ◌
+from std.Bool use Bool, cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌≡◌
+
+-- An item is in a list.
+abbrev pub Has : {A : Type 0} → A → List A → Type 0
+Has _ [] = ⊥
+Has x (y ∷ rest) = (x ≡ y) ⊎ Has x rest
+
+-- Each offset is at least `low`, above the one before it, and below `high`.
+abbrev pub Rising : (low high : ℤ) → List HandedView → Type 0
+Rising _ _ [] = ⊤
+Rising low high (x ∷ rest) = (low ≤ℤ x.0) × (x.0 <ℤ high) × Rising (x.0 +ℤ pos 1) high rest
+
+-- ---- Two faults that are none
+
+-- If the first of two faults is none, both are.
+both_none : (a b : Option Wrong) → or_else a b ≡ None → (a ≡ None) × (b ≡ None)
+both_none None b none = (refl, none)
+both_none (Some wrong) b none = absurd (grind only (none))
+
+-- ---- One batch
+
+-- A lower start is also a start.
+lower : (low less high : ℤ) (xs : List HandedView) → less ≤ℤ low → Rising low high xs
+    → Rising less high xs
+lower low less high [] _ _ = tt
+lower low less high (x ∷ rest) below rises = (grind_qf only (below, rises.0), rises.1, rises.2)
+
+-- A record with no fault is in its place.
+in_place : (from low : ℤ) (batch : BatchView) (entry : RecordView)
+    → entry_fault from low batch entry ≡ None
+    → (low ≤ℤ offset_of batch entry) × (offset_of batch entry <ℤ after batch)
+in_place from low batch entry fine = (grind_qf only (fine), grind_qf only (fine))
+
+-- The records of a batch with no fault rise, from `low` to the end of the batch.
+records_rise : (from low : ℤ) (batch : BatchView) (entries : List RecordView)
+    → record_fault from low batch entries ≡ None
+    → Rising low (after batch) (wanted_of from batch entries)
+records_rise from low batch [] _ = tt
+records_rise from low batch (entry ∷ rest) fine =
+    let two = both_none (entry_fault from low batch entry) _ fine in
+    let here = in_place from low batch entry two.0 in
+    let next = offset_of batch entry +ℤ pos 1 in
+    let others = records_rise from next batch rest two.1 in
+    go (ltb_ℤ (offset_of batch entry) from) here others
+  where
+    go : (skip : Bool)
+      → (low ≤ℤ offset_of batch entry) × (offset_of batch entry <ℤ after batch)
+      → Rising (offset_of batch entry +ℤ pos 1) (after batch) (wanted_of from batch rest)
+      → Rising low (after batch)
+          (cond skip (wanted_of from batch rest) (handed batch entry ∷ wanted_of from batch rest))
+    go true here others =
+        lower (offset_of batch entry +ℤ pos 1) low (after batch) (wanted_of from batch rest)
+          (grind_qf only (here.0)) others
+    go false here others = (here.0, here.1, others)
+
+-- A batch with no fault: its records are in its range, and it ends after `low`.
+batch_rises : (from low : ℤ) (batch : BatchView) → one_fault from low batch ≡ None
+    → Rising low (after batch) (batch_wanted from batch) × (low ≤ℤ after batch)
+batch_rises from low batch fine =
+    let start : low ≤ℤ batch.0 = grind_qf only (fine) in
+    let end : pos 0 ≤ℤ batch.5 = grind_qf only (fine) in
+    let inside : inside_fault from batch ≡ None = grind_qf only (fine) in
+    (go batch.3 start inside, grind_qf only (start, end))
+  where
+    go : (control : Bool) → low ≤ℤ batch.0
+      → cond control None (record_fault from batch.0 batch batch.11) ≡ None
+      → Rising low (after batch) (cond control [] (wanted_of from batch batch.11))
+    go true _ _ = tt
+    go false start inside =
+        lower batch.0 low (after batch) (wanted_of from batch batch.11) start
+          (records_rise from batch.0 batch batch.11 inside)
+
+-- ---- The whole response
+
+-- A higher end is also an end.
+higher : (low high more : ℤ) (xs : List HandedView) → high ≤ℤ more → Rising low high xs
+    → Rising low more xs
+higher low high more [] _ _ = tt
+higher low high more (x ∷ rest) above rises =
+    (rises.0, grind_qf only (above, rises.1),
+     higher (x.0 +ℤ pos 1) high more rest above rises.2)
+
+-- Two lists that rise, one after the other, rise together.
+join : (low middle high : ℤ) (xs ys : List HandedView) → low ≤ℤ middle → middle ≤ℤ high
+    → Rising low middle xs → Rising middle high ys → Rising low high (xs ++ ys)
+join low middle high [] ys below _ _ rises = lower middle low high ys below rises
+join low middle high (x ∷ rest) ys below above first second =
+    (first.0, grind_qf only (first.1, above),
+     join (x.0 +ℤ pos 1) middle high rest ys (grind_qf only (first.1)) above first.2 second)
+
+-- The records of batches with no fault rise, and the next offset is not below `low`.
+batches_rise : (from low : ℤ) (batches : List BatchView) → batch_fault from low batches ≡ None
+    → Rising low (next_of low batches) (wanted from batches) × (low ≤ℤ next_of low batches)
+batches_rise from low [] _ = (tt, grind_qf)
+batches_rise from low (batch ∷ rest) fine =
+    let two = both_none (one_fault from low batch) _ fine in
+    let first = batch_rises from low batch two.0 in
+    let others = batches_rise from (after batch) rest two.1 in
+    (join low (after batch) (next_of (after batch) rest) (batch_wanted from batch)
+       (wanted from rest) first.1 others.1 first.0 others.0,
+     grind_qf only (first.1, others.1))
+
+-- Every record that comes out is at or after the offset asked for.
+abbrev AllFrom : ℤ → List HandedView → Type 0
+AllFrom _ [] = ⊤
+AllFrom from (x ∷ rest) = (from ≤ℤ x.0) × AllFrom from rest
+
+-- Two lists from an offset on make one from that offset on.
+both_from : (from : ℤ) (xs ys : List HandedView) → AllFrom from xs → AllFrom from ys
+    → AllFrom from (xs ++ ys)
+both_from from [] ys _ all = all
+both_from from (x ∷ rest) ys first second = (first.0, both_from from rest ys first.1 second)
+
+-- What a batch gives is from the offset asked for on.
+entries_from : (from : ℤ) (batch : BatchView) (entries : List RecordView)
+    → AllFrom from (wanted_of from batch entries)
+entries_from from batch [] = tt
+entries_from from batch (entry ∷ rest) =
+    go (ltb_ℤ (offset_of batch entry) from) refl (entries_from from batch rest)
+  where
+    go : (skip : Bool) → ltb_ℤ (offset_of batch entry) from ≡ skip
+      → AllFrom from (wanted_of from batch rest)
+      → AllFrom from
+          (cond skip (wanted_of from batch rest) (handed batch entry ∷ wanted_of from batch rest))
+    go true _ others = others
+    go false is others = (grind_qf only (is), others)
+
+-- So is what all the batches give.
+all_from : (from : ℤ) (batches : List BatchView) → AllFrom from (wanted from batches)
+all_from from [] = tt
+all_from from (batch ∷ rest) =
+    both_from from (batch_wanted from batch) (wanted from rest) (go batch.3) (all_from from rest)
+  where
+    go : (control : Bool) → AllFrom from (cond control [] (wanted_of from batch batch.11))
+    go true = tt
+    go false = entries_from from batch batch.11
+
+-- A list that rises, all of it from an offset on, may start at that offset.
+raise : (from low high : ℤ) (xs : List HandedView) → AllFrom from xs → Rising low high xs
+    → Rising from high xs
+raise from low high [] _ _ = tt
+raise from low high (x ∷ rest) all rises = (all.0, rises.1, rises.2)
+
+-- A response with no error: it had no fault, and this is what came out.
+accepted : (wrong : Option Wrong) (given : List HandedView × ℤ) (records : List HandedView)
+    (next : ℤ) → unless wrong given ≡ Ok (records, next)
+    → (wrong ≡ None) × (records ≡ given.0) × (next ≡ given.1)
+accepted None given records next is =
+    (refl, grind only (is), grind only (is))
+accepted (Some wrong) given records next is = absurd (grind only (is))
+
+-- With batches, each batch is fine and the next offset is after the one asked for.
+with_batches : (from : ℤ) (batch : BatchView) (rest : List BatchView) (cut : ℕ)
+    → fault from (batch ∷ rest) cut ≡ None
+    → (batch_fault from (pos 0) (batch ∷ rest) ≡ None) × (from <ℤ next_of from (batch ∷ rest))
+with_batches from batch rest cut fine =
+    let two = both_none (batch_fault from (pos 0) (batch ∷ rest)) _ fine in
+    (two.0, grind_qf only (two.1))
+
+-- The records come in order, with no offset twice, each at or after the offset asked for and
+-- before the next one.
+pub in_order : (from : ℤ) (found : List BatchView × ℕ) (records : List HandedView) (next : ℤ)
+    → chosen from found ≡ Ok (records, next) → Rising from next records
+in_order from ([], cut) records next is =
+    let came = accepted (fault from [] cut) _ records next is in
+    subst (λ xs. Rising from next xs) (sym came.1) tt
+in_order from (batch ∷ rest, cut) records next is =
+    let came = accepted (fault from (batch ∷ rest) cut) _ records next is in
+    let fine = with_batches from batch rest cut came.0 in
+    let rises = batches_rise from (pos 0) (batch ∷ rest) fine.0 in
+    subst (λ n. Rising from n records) (sym came.2)
+      (subst (λ xs. Rising from (next_of from (batch ∷ rest)) xs) (sym came.1)
+        (raise from (pos 0) _ (wanted from (batch ∷ rest)) (all_from from (batch ∷ rest)) rises.0))
+
+-- With any batch, the next offset is after the one asked for, so the client never asks for the
+-- same again.
+pub moves_on : (from : ℤ) (batch : BatchView) (rest : List BatchView) (cut : ℕ)
+    (records : List HandedView) (next : ℤ)
+    → chosen from (batch ∷ rest, cut) ≡ Ok (records, next) → from <ℤ next
+moves_on from batch rest cut records next is =
+    let came = accepted (fault from (batch ∷ rest) cut) _ records next is in
+    subst (λ n. from <ℤ n) (sym came.2) (with_batches from batch rest cut came.0).1
+
+-- ---- None is missing
+
+-- What is in the first list is in both together.
+in_left : {A : Type 0} (x : A) (xs ys : List A) → Has x xs → Has x (xs ++ ys)
+in_left x [] ys has = absurd has
+in_left x (y ∷ rest) ys (inl is) = inl is
+in_left x (y ∷ rest) ys (inr has) = inr (in_left x rest ys has)
+
+-- What is in the second list is in both together.
+in_right : {A : Type 0} (x : A) (xs ys : List A) → Has x ys → Has x (xs ++ ys)
+in_right x [] ys has = has
+in_right x (y ∷ rest) ys has = inr (in_right x rest ys has)
+
+-- A record of a batch, at or after the offset asked for, is in what the batch gives.
+entry_there : (from : ℤ) (batch : BatchView) (entries : List RecordView) (entry : RecordView)
+    → Has entry entries → from ≤ℤ offset_of batch entry
+    → Has (handed batch entry) (wanted_of from batch entries)
+entry_there from batch [] entry has _ = absurd has
+entry_there from batch (first ∷ rest) entry has reached =
+    go (ltb_ℤ (offset_of batch first) from) refl
+      (λ later. entry_there from batch rest entry later reached) has
+  where
+    go : (skip : Bool) → ltb_ℤ (offset_of batch first) from ≡ skip
+      → (Has entry rest → Has (handed batch entry) (wanted_of from batch rest))
+      → (entry ≡ first) ⊎ Has entry rest
+      → Has (handed batch entry)
+          (cond skip (wanted_of from batch rest) (handed batch first ∷ wanted_of from batch rest))
+    go true is _ (inl same) =
+        absurd (grind_qf only (is, reached, ap (λ e. offset_of batch e) same))
+    go true _ there (inr later) = there later
+    go false _ _ (inl same) = inl (ap (handed batch) same)
+    go false _ there (inr later) = inr (there later)
+
+-- And it is in what the response gives, if its batch is not a control batch.
+batch_there : (from : ℤ) (batches : List BatchView) (batch : BatchView) (entry : RecordView)
+    → Has batch batches → batch.3 ≡ false → Has entry batch.11 → from ≤ℤ offset_of batch entry
+    → Has (handed batch entry) (wanted from batches)
+batch_there from [] batch entry has _ _ _ = absurd has
+batch_there from (first ∷ rest) batch entry (inl same) plain there reached =
+    in_left (handed batch entry) (batch_wanted from first) (wanted from rest)
+      (subst (λ b. Has (handed batch entry) (batch_wanted from b)) same
+        (subst (λ control. Has (handed batch entry)
+              (cond control [] (wanted_of from batch batch.11)))
+          (sym plain) (entry_there from batch batch.11 entry there reached)))
+batch_there from (first ∷ rest) batch entry (inr later) plain there reached =
+    in_right (handed batch entry) (batch_wanted from first) (wanted from rest)
+      (batch_there from rest batch entry later plain there reached)
+
+-- Every record that came in a batch that is not a control batch, at or after the offset asked
+-- for, comes out, with its offset, its time, its key, its value and its headers.
+pub none_missing : (from : ℤ) (found : List BatchView × ℕ) (records : List HandedView) (next : ℤ)
+    → chosen from found ≡ Ok (records, next)
+    → (batch : BatchView) (entry : RecordView) → Has batch found.0 → batch.3 ≡ false
+    → Has entry batch.11 → from ≤ℤ offset_of batch entry → Has (handed batch entry) records
+none_missing from found records next is batch entry has plain there reached =
+    subst (λ xs. Has (handed batch entry) xs)
+      (sym (accepted (fault from found.0 found.1) _ records next is).1)
+      (batch_there from found.0 batch entry has plain there reached)

@@ -28,3 +28,4 @@ Um ADR (registro de decisão de arquitetura) é uma nota curta sobre uma decisã
 | 20 | [Um limite para cada resposta, acima de qualquer batch válido](0020-a-limit-on-each-response.pt-BR.md) |
 | 21 | [Quanto esperar, o que tentar de novo e quando parar](0021-how-long-to-wait-and-when-to-stop.pt-BR.md) |
 | 22 | [Onde o cliente conecta, e por onde começa](0022-where-the-client-connects-and-starts.pt-BR.md) |
+| 23 | [O que o cliente confere nos records, e o que ele entrega](0023-what-the-client-checks-and-hands-over.pt-BR.md) |

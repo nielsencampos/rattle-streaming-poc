@@ -1,0 +1,59 @@
+-- Small facts about one record, which the answers about the loop of `take_batch` need.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Turns ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from Rattle.client.specs.Choice use
+    HandedView, entry_fault, handed, known_time, offset_of, picked, record_fault, wanted_of
+from Rattle.client.types use choice-Wrong as Wrong
+from Rattle.codec.specs.Records use BatchView, RecordView
+from RattleGenerated.Prelude use Err, None, Ok, Option, Some
+from RattleIntegers.Integer use ltb_ℤ, negsuc, pos, ℤ, ◌+ℤ◌
+from std.Bool use cond
+from std.List use List, [], ◌++◌, ◌∷◌, append_assoc
+from std.Path use refl, ◌≡◌
+
+-- Any time but -1 is a known one.
+pub known_other : (time : ℤ) → (time ≡ negsuc zero → ⊥) → known_time time ≡ Some time
+known_other (negsuc zero) other = absurd (other refl)
+known_other (negsuc (suc n)) _ = refl
+known_other (pos n) _ = refl
+
+-- If a record was picked, it has no fault, and what came out is what the rule says.
+pub no_fault : (from lowest : ℤ) (batch : BatchView) (entry : RecordView)
+    (found : Option HandedView) → picked from lowest batch entry ≡ Ok found
+    → (entry_fault from lowest batch entry ≡ None)
+      × (found ≡ cond (ltb_ℤ (offset_of batch entry) from) None (Some (handed batch entry)))
+no_fault from lowest batch entry found = go (entry_fault from lowest batch entry)
+  where
+    go : (fault : Option Wrong)
+      → elim fault [
+          Some wrong ↦ Err wrong
+        | None ↦ Ok (cond (ltb_ℤ (offset_of batch entry) from) None (Some (handed batch entry)))
+        ] ≡ Ok found
+      → (fault ≡ None)
+        × (found ≡ cond (ltb_ℤ (offset_of batch entry) from) None (Some (handed batch entry)))
+    go None same = (refl, grind only (same))
+    go (Some wrong) same = absurd (grind only (same))
+
+-- After a record with no fault, the fault of the rest is that of all of them.
+pub faults_go_on : (from lowest : ℤ) (batch : BatchView) (entry : RecordView)
+    (rest : List RecordView) → entry_fault from lowest batch entry ≡ None
+    → record_fault from lowest batch (entry ∷ rest)
+      ≡ record_fault from (offset_of batch entry +ℤ pos 1) batch rest
+faults_go_on from lowest batch entry rest fine = rw fine refl
+
+-- A picked record goes to the end of what was handed over.
+pub took : (from : ℤ) (batch : BatchView) (entry : RecordView) (rest : List RecordView)
+    (done : List HandedView) (value : HandedView)
+    → Some value ≡ cond (ltb_ℤ (offset_of batch entry) from) None (Some (handed batch entry))
+    → (done ++ [ value ]) ++ wanted_of from batch rest ≡ done ++ wanted_of from batch (entry ∷ rest)
+took from batch entry rest done value is = grind only (is, append_assoc)
+
+-- A record that is not wanted leaves what is handed over as it was.
+pub skipped : (from : ℤ) (batch : BatchView) (entry : RecordView) (rest : List RecordView)
+    (done : List HandedView)
+    → None ≡ cond (ltb_ℤ (offset_of batch entry) from) None (Some (handed batch entry))
+    → done ++ wanted_of from batch rest ≡ done ++ wanted_of from batch (entry ∷ rest)
+skipped from batch entry rest done is = grind only (is)

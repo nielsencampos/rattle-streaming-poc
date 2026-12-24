@@ -1,0 +1,40 @@
+-- The invariants of the loops of `client`.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.client.crate.given use choice-choose-given, choice-take_batch-given
+from Rattle.client.specs.Choice use
+    batch_fault, handed_seen, next_of, record_fault, wanted, wanted_of
+from Rattle.codec.specs.Records use batch_seen, record_seen
+from std.List use map, ◌++◌
+from RattleGenerated.Prelude use ◌≡◌
+from RattleIntegers.Integer use pos
+
+-- The loop over the records of a batch: the fault of those that are left, from here, is the fault
+-- of all of them; and those handed over so far, then the wanted ones that are left, are what was
+-- there before the batch, then all the wanted ones of the batch.
+abbrev pub choice-take_batch {𝓁} : choice-take_batch-given {𝓁, _}
+choice-take_batch = record {
+  records = λ now.
+    (record_fault now.from now.lowest_record (batch_seen now.args.batch)
+        (map record_seen now.records-iterator)
+      ≡ record_fault now.from now.args.batch.base_offset (batch_seen now.args.batch)
+        (map record_seen now.args.batch.records))
+    × (map handed_seen now.out.old
+        ++ wanted_of now.from (batch_seen now.args.batch) (map record_seen now.records-iterator)
+      ≡ map handed_seen now.args.out.old
+        ++ wanted_of now.from (batch_seen now.args.batch)
+          (map record_seen now.args.batch.records));
+}
+
+-- The loop over the batches: the same, for the batches that are left, and the next offset.
+abbrev pub choice-choose {𝓁} : choice-choose-given {𝓁, _}
+choice-choose = record {
+  batches = λ now.
+    (batch_fault now.from now.next (map batch_seen now.batches-iterator)
+      ≡ batch_fault now.from (pos 0) (map batch_seen now.args.set.batches))
+    × (map handed_seen now.records ++ wanted now.from (map batch_seen now.batches-iterator)
+      ≡ wanted now.from (map batch_seen now.args.set.batches))
+    × (next_of now.next (map batch_seen now.batches-iterator)
+      ≡ next_of now.from (map batch_seen now.args.set.batches));
+}

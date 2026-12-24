@@ -1,0 +1,179 @@
+-- Which records of a response reach the application, with which time, and where to go on from. The
+-- sums are of whole numbers with no limit, so nothing here wraps around: `fault` refuses what does
+-- not fit in 64 bits.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌^◌
+from Rattle.client.types use
+    choice-Chosen as Chosen, choice-Handed as Handed, choice-Wrong as Wrong
+from Rattle.codec.specs.Records use BatchView, RecordView, batch_seen, header_seen
+from Rattle.codec.types use records-RecordSet as RecordSet
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleIntegers.Integer use leb_ℤ, ltb_ℤ, negsuc, pos, ℤ, ◌+ℤ◌
+from std.Bool use Bool, cond, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌, map
+
+-- ---- One record
+
+-- What the application gets of a record: its offset, its time, its key, its value and its headers.
+abbrev pub HandedView : Type 0
+HandedView = ℤ × Option ℤ × Option (List ℕ) × Option (List ℕ) × List (List ℕ × Option (List ℕ))
+
+-- The offset of a record: the base offset of its batch plus its own delta.
+abbrev pub offset_of : BatchView → RecordView → ℤ
+offset_of batch entry = batch.0 +ℤ entry.2
+
+-- The time of a record, in milliseconds: with the time of the log, the highest of its batch;
+-- without it, the first of its batch plus its own delta.
+abbrev pub time_of : BatchView → RecordView → ℤ
+time_of batch entry = cond batch.4 batch.7 (batch.6 +ℤ entry.1)
+
+-- Kafka writes -1 for "no time". Any other number comes out as it is, also a negative one.
+abbrev pub known_time : ℤ → Option ℤ
+known_time (negsuc zero) = None
+known_time (negsuc (suc n)) = Some (negsuc (suc n))
+known_time (pos n) = Some (pos n)
+
+-- What the application gets of a record.
+abbrev pub handed : BatchView → RecordView → HandedView
+handed batch entry =
+    (offset_of batch entry, known_time (time_of batch entry), entry.3, entry.4, entry.5)
+
+-- ---- Which records, when nothing is wrong
+
+-- Of one batch: every record from the offset asked for on, in order.
+abbrev pub wanted_of : (from : ℤ) → BatchView → List RecordView → List HandedView
+wanted_of _ _ [] = []
+wanted_of from batch (entry ∷ rest) =
+    cond (ltb_ℤ (offset_of batch entry) from)
+      (wanted_of from batch rest)
+      (handed batch entry ∷ wanted_of from batch rest)
+
+-- Of a batch, control or not: a control batch gives none.
+abbrev pub batch_wanted : (from : ℤ) → BatchView → List HandedView
+batch_wanted from batch = cond batch.3 [] (wanted_of from batch batch.11)
+
+-- Of the response: those of every batch, in order.
+abbrev pub wanted : (from : ℤ) → List BatchView → List HandedView
+wanted _ [] = []
+wanted from (batch ∷ rest) = batch_wanted from batch ++ wanted from rest
+
+-- The offset after a batch, which comes from the batch and not from its last record.
+abbrev pub after : BatchView → ℤ
+after batch = batch.0 +ℤ batch.5 +ℤ pos 1
+
+-- The next offset to ask for: the one after the last batch, control or not, or the same if none.
+abbrev pub next_of : (from : ℤ) → List BatchView → ℤ
+next_of from [] = from
+next_of _ (batch ∷ rest) = next_of (after batch) rest
+
+-- ---- What is wrong, if anything: the first fault, in the order of the response
+
+-- Whether a number does not fit in an i64.
+abbrev pub too_big : ℤ → Bool
+too_big n = ltb_ℤ (pos (2 ^ 63 - 1)) n || ltb_ℤ n (negsuc (2 ^ 63 - 1))
+
+-- The first of two faults.
+abbrev pub or_else : Option Wrong → Option Wrong → Option Wrong
+or_else None second = second
+or_else (Some first) _ = Some first
+
+-- The time of a record that is wanted has to fit. That of a record before the offset asked for is
+-- not looked at, since nobody gets it.
+abbrev pub time_fault : (from : ℤ) → BatchView → RecordView → Option Wrong
+time_fault from batch entry =
+    cond (leb_ℤ from (offset_of batch entry) && too_big (time_of batch entry))
+      (Some (Wrong.Time (offset_of batch entry) batch.6 entry.1))
+      None
+
+-- One record, also one before the offset asked for: its offset fits, is at least `lowest`, the one
+-- after the record before it, and is at most the last one of its batch.
+abbrev pub entry_fault : (from lowest : ℤ) → BatchView → RecordView → Option Wrong
+entry_fault from lowest batch entry =
+    cond (too_big (offset_of batch entry))
+      (Some (Wrong.RecordOffset batch.0 entry.2))
+      (cond (ltb_ℤ (offset_of batch entry) lowest
+            || ltb_ℤ (batch.0 +ℤ batch.5) (offset_of batch entry))
+        (Some (Wrong.RecordOrder (offset_of batch entry) lowest (batch.0 +ℤ batch.5)))
+        (time_fault from batch entry))
+
+-- The records of a batch, in order.
+abbrev pub record_fault : (from lowest : ℤ) → BatchView → List RecordView → Option Wrong
+record_fault _ _ _ [] = None
+record_fault from lowest batch (entry ∷ rest) =
+    or_else (entry_fault from lowest batch entry)
+      (record_fault from (offset_of batch entry +ℤ pos 1) batch rest)
+
+-- What is inside a batch. A control batch is not looked at, since none of it is handed over.
+abbrev pub inside_fault : (from : ℤ) → BatchView → Option Wrong
+inside_fault from batch = cond batch.3 None (record_fault from batch.0 batch batch.11)
+
+-- One batch, control or not: it starts at `lowest`, the offset after the one before it, or later;
+-- it does not end before its start; and the offset after it fits.
+abbrev pub one_fault : (from lowest : ℤ) → BatchView → Option Wrong
+one_fault from lowest batch =
+    cond (ltb_ℤ batch.0 lowest)
+      (Some (Wrong.BatchOrder batch.0 lowest))
+      (cond (ltb_ℤ batch.5 (pos 0))
+        (Some (Wrong.BatchEnd batch.0 batch.5))
+        (cond (too_big (after batch))
+          (Some (Wrong.NextOffset batch.0 batch.5))
+          (inside_fault from batch)))
+
+-- The batches, in order.
+abbrev pub batch_fault : (from lowest : ℤ) → List BatchView → Option Wrong
+batch_fault _ _ [] = None
+batch_fault from lowest (batch ∷ rest) =
+    or_else (one_fault from lowest batch) (batch_fault from (after batch) rest)
+
+-- The whole response. No batch and no byte cut is no fault: there is nothing new. With only a cut
+-- batch, the client would ask for the same forever. With batches, the last one has to end after the
+-- offset asked for, for the same reason.
+abbrev pub fault : (from : ℤ) → List BatchView → (cut : ℕ) → Option Wrong
+fault _ [] zero = None
+fault from [] (suc cut) = Some (Wrong.OnlyCut from (suc cut))
+fault from (batch ∷ rest) _ =
+    or_else (batch_fault from (pos 0) (batch ∷ rest))
+      (cond (leb_ℤ (next_of from (batch ∷ rest)) from)
+        (Some (Wrong.Behind (next_of from (batch ∷ rest)) from))
+        None)
+
+-- ---- The rule
+
+-- The error if there is a fault, and what was found if there is none.
+abbrev pub unless : Option Wrong → List HandedView × ℤ → Result (List HandedView × ℤ) Wrong
+unless None found = Ok found
+unless (Some wrong) _ = Err wrong
+
+-- What `choose` gives: the first fault and no record at all, or every wanted record and the next
+-- offset.
+abbrev pub chosen : (from : ℤ) → List BatchView × ℕ → Result (List HandedView × ℤ) Wrong
+chosen from found = unless (fault from found.0 found.1) (wanted from found.0, next_of from found.0)
+
+-- ---- How the code's values are seen
+
+-- A record of the code.
+abbrev pub handed_seen : Handed → HandedView
+handed_seen value =
+    (value.offset, value.time_ms, value.key, value.value, map header_seen value.headers)
+
+-- The records that came, in the terms of the codec.
+abbrev pub set_seen : RecordSet → List BatchView × ℕ
+set_seen value = (map batch_seen value.batches, value.cut)
+
+-- What `choose` returned.
+abbrev pub seen : Result Chosen Wrong → Result (List HandedView × ℤ) Wrong
+seen (Err wrong) = Err wrong
+seen (Ok value) = Ok (map handed_seen value.records, value.next)
+
+-- What `pick` returned: a record, or none if it is before the offset asked for.
+abbrev pub pick_seen : Result (Option Handed) Wrong → Result (Option HandedView) Wrong
+pick_seen (Err wrong) = Err wrong
+pick_seen (Ok None) = Ok None
+pick_seen (Ok (Some value)) = Ok (Some (handed_seen value))
+
+-- What `pick` has to give for one record.
+abbrev pub picked : (from lowest : ℤ) → BatchView → RecordView → Result (Option HandedView) Wrong
+picked from lowest batch entry = elim (entry_fault from lowest batch entry) [
+    Some wrong ↦ Err wrong
+  | None ↦ Ok (cond (ltb_ℤ (offset_of batch entry) from) None (Some (handed batch entry)))
+  ]

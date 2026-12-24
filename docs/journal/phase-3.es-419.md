@@ -88,3 +88,36 @@ Con dos lemas sobre la elección de los `records`, todo se probó. `bazel build`
 **Una regla que estaba equivocada.** El mantenedor aprobó el pull request y pidió una regla más en la decisión 21: una respuesta que llega entera, pero equivocada, detiene al cliente. Uno de los casos era una partición que se pidió y falta. Antes de escribirla, cada caso se buscó en el código de Kafka 4.4.0, en busca de un motivo para intentar de nuevo. Para los otros no se encontró ninguno. Pero el consumidor no falla cuando falta una partición: `FetchSessionHandler` tiene un camino para una respuesta sin ningún tópico, con el comentario de que eso no es un error. En el broker, `KafkaApis` manda exactamente eso, a propósito, a un cliente que se pasó de una cuota.
 
 Así que la primera regla detendría a un cliente sano el día en que alguien configurara una cuota. Nuestro Compose no tiene ninguna, así que ningún test con él lo mostraría. La regla ahora tiene esa única excepción. Todo esto sale de leer el código: el pull request 6 lo prueba con una cuota de verdad, y tiene que mostrar la espera, que ningún `record` se pierde ni se repite, y que el cliente avanza aunque la cuota siempre se exceda.
+
+## Pull request 2: las reglas, sin IO
+
+24/12/2026. El módulo `client` empieza, solo con sus reglas: qué `records` de una respuesta llegan a la aplicación, qué dice una respuesta de Fetch, los códigos de error, las esperas y la configuración. La [decisión 23](../adr/0023-what-the-client-checks-and-hands-over.es-419.md) tiene lo nuevo.
+
+**La especificación vino primero.** El mantenedor la aprobó antes de que existiera ninguna función. Tenía las definiciones y pequeños ejemplos, que el verificador calcula. Uno parte de los bytes de un Kafka real, pidiendo desde el offset 2, y da los `records` 2 a 7. Sus horas se leyeron a mano en los bytes. Con una de ellas equivocada en 1 ms, el build la rechazó.
+
+**Lo que cambió la aprobación.** Los `offsets` que no caben en 64 bits tienen ahora errores propios, para un record y para el próximo offset. Los errores ahora dicen `offsets`, y no diferencias. Y dos casos tienen un ejemplo: un record repetido antes del offset pedido, y un defecto dentro de un batch de control.
+
+**Un motivo concreto para detenerse en un record repetido.** La sesión del mantenedor encontró que el broker no verifica el `offset_delta` de un batch sin compresión. Se verificó otra vez en `LogValidator`: el loop cuenta los `records` y nunca lee sus diferencias. Ningún Kafka real lo mostró todavía: el pull request 6 lo intenta.
+
+**Las pruebas formales fueron cortas.** Los invariantes de los dos loops dicen que el defecto de lo que falta es el defecto de todo, y que lo ya entregado más lo que falta es todo. Con eso, el tactic por omisión hizo casi todo: 5 respuestas a mano. La que trata de una vuelta del loop sobre los `records` tiene 52 líneas, y las otras tienen de 6 a 18. Los códigos de error, las esperas y la configuración no necesitaron ninguna. Usar `record` como nombre de variable costó dos intentos, porque es una palabra del lenguaje.
+
+Tres hechos sobre la propia regla están probados aparte, sin código: los `records` salen en orden y dentro del rango, no falta ninguno de los pedidos, y el próximo offset avanza si vino algún batch.
+
+**Roto a propósito**, 35 errores, cada uno solo en una copia del módulo, juzgados por `bazel build`, todos rechazados. Los primeros 33 llevaron 1 min 13 s con 8 procesos, junto con una copia sin romper, que pasó. Pero 7 de los rechazos decían poco: el error había cambiado el nombre de un hecho que la prueba cita, y un nombre que falta se rechaza sea cual sea el código. Esos se pusieron de nuevo, manteniendo la forma del código o adaptando la prueba al nombre nuevo, y se rechazaron por el motivo correcto. Los 35 son:
+
+- **`records`:** uno repetido aceptado, o saltado en silencio como hace Kafka; uno fuera de su batch aceptado; el primero o el último perdido; uno solo entregado; los anteriores al offset entregados; encabezados perdidos; clave y valor intercambiados.
+- **Hora:** la primera del batch en lugar de la mayor; la diferencia ignorada; los dos tipos intercambiados; una negativa tratada como ninguna; -1 entregado; una suma que da la vuelta; una que no cabe reemplazada por el número mayor.
+- **Batches:** uno de control entregado, o que no mueve el offset; el próximo offset sacado del último record, o uno menos; aceptar batches fuera de orden; uno que termina antes de su comienzo aceptado; ningún avance aceptado; solo un batch cortado aceptado.
+- **Respuesta:** una partición que falta tratada como cuota, y al revés; el `correlation_id`, el tópico o la partición sin verificar; dos tópicos aceptados, o dos particiones; el código de error -1 ignorado.
+- **Reglas pequeñas:** un mensaje corrupto pedido de nuevo; una espera de cuota sin límite; un límite de respuesta sin margen.
+
+**Tests:** 7, que corren. Uno tiene un millón de `records` en un batch y otro cien mil batches, porque la prueba formal no ve la pila.
+
+**La revisión.** El pull request se abrió sin `/ponytail-review`, que las reglas piden antes. La sesión del mantenedor lo revisó, no encontró errores en las reglas, y pidió esa revisión. Esta no encontró nada malo en el código ni en las reglas, y encontró cuatro errores en el texto, todos corregidos:
+
+- Este diario decía que las 5 respuestas a mano tenían pocas líneas cada una. Una tiene 52.
+- También decía que la aprobación agregó el ejemplo de una respuesta en la que no vino nada. Ese ya existía.
+- 30 definiciones y pruebas no tenían un comentario propio, que las reglas del proyecto piden.
+- 21 nombres importados no se usaban.
+
+Ninguna función, contrato o regla cambió. La sesión del mantenedor también encontró un comentario cortado en medio de una frase, ahora corregido.
