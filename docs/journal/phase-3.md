@@ -1,0 +1,90 @@
+# Journal of Phase 3: the Kafka client
+
+**English** · [Português (Brasil)](phase-3.pt-BR.md) · [Español (Latinoamérica)](phase-3.es-419.md)
+
+What was tried, what got stuck, how it was solved and how long it took. An AI assistant does the work, on the maintainer's mini PC, so the times are of that machine. The experiments of this page were throwaway programs outside the project: what matters of them is here.
+
+## Before the first pull request: the recon
+
+2026-12-24. Four questions, before any code of the client. Nothing in the project changed.
+
+**1. Can one wait see the socket and SIGTERM together?** Yes. A program subscribes with `std::signal::Signals`, connects without blocking (`EINPROGRESS`, then `poll`, then `SO_ERROR`), and waits up to 5 seconds in one `poll` for both. A server in Python did the other side:
+
+| What happened during the wait | What the program saw | Time to exit |
+|---|---|---|
+| SIGTERM, 20 times | the signal, every time | at most 0.81 ms |
+| Bytes | bytes | 0.32 ms |
+| The server closed | the end of the stream | 0.46 ms |
+| Both at once | the signal, which it checks first | 0.53 ms |
+| Nothing | nothing | the 5 seconds |
+
+It is proved that the program never panics. The times are only measured. The default tactic left two goals, that each entry of `poll` starts with no answer, closed with `next_entry` and `no_entries`. Reading the source of `Signals` showed a rule: it fails once the program has tried to start a thread.
+
+**2. How does a library take a function with a contract, and what can be proved of a loop that never ends?** With a trait that has a ghost member, a value that exists only in the proof. The loop has an invariant, and at each call the library has to prove what the method requires. The first prototype had a method that saves, a source of records of which nothing is known, and an endless loop. It was proved with one short lemma. Five bugs, all refused.
+
+**3. Which errors pass by themselves?** The code of Kafka 4.4.0 has the answer in two places that differ: the class of each error in `Errors.java`, and what the consumer does, in `FetchCollector.handleInitializeErrors`. Error 2, a corrupt message, is "retriable" by class, and the consumer stops at it. [Decision 21](../adr/0021-how-long-to-wait-and-when-to-stop.md) has the list.
+
+**4. And if the announced address is not 127.0.0.1?** It already is not: our Compose announces `localhost`. [Decision 22](../adr/0022-where-the-client-connects-and-starts.md).
+
+### What a real Kafka did
+
+Kafka 4.4.0 of our Compose, under a project of its own, removed after. The limits of Fetch, with 15 records of 100 kB, and 3 seconds as the most to wait:
+
+| Request | Time | What came |
+|---|---|---|
+| `min_bytes` 1 MiB, `partition_max_bytes` 1 MiB | 14 ms | 1,048,576 bytes of records |
+| `min_bytes` 1 MiB and 1 byte, `partition_max_bytes` 1 MiB | 3,007 ms | the same |
+| `min_bytes` 1 MiB, `partition_max_bytes` 2 MiB | 4 ms | 1,501,080 bytes |
+| `min_bytes` 2 MiB, `max_bytes` 1 MiB, `partition_max_bytes` 4 MiB | 2 ms | 1,048,576 bytes |
+| 200 kB, with 100 kB arriving at 0.5 s and 150 kB at 1 s | 1,006 ms | both |
+| One batch of 2.5 MB, with limits of 1,000 bytes | 4 ms | the whole batch |
+| An offset far above the end | 4 ms | error 1 |
+
+The second line is the trap that the maintainer had suspected: the data was there, and Kafka waited the whole time. The fourth shows that Kafka lowers `min_bytes` to `max_bytes`, but not to the limit of the partition.
+
+Then Kafka went away while five loops asked it, each 20 ms: Metadata, the first and the last offset, and Fetch from a discarded offset and from the end.
+
+| | `docker restart` | `docker kill`, then `docker start` |
+|---|---|---|
+| Before it closed | error 6 in Fetch and ListOffsets, 5 in Metadata | nothing |
+| Until it answered again | 3.2 s | 12.5 s |
+| In between | refused connections, and many accepted and dropped | refused connections; the filter of the output hid the dropped ones |
+| A good offset answered with error 1 | never | never |
+
+**A run that said nothing.** The first run of the kill watched for 12 seconds after the start, and Kafka was not back yet. It ran again with 28 seconds.
+
+Each case ran once, so "never" is what was seen, not a rule. That the port accepts and drops connections comes from Docker, which holds the port before Kafka does. So a connection is not a sign that Kafka is back, and the wait starts over only after a good answer.
+
+## Pull request 1: the decisions
+
+2026-12-24. The maintainer approved the recon and the six decisions with five changes, and asked for the response with only control batches in the prototype.
+
+**The prototype found a hole in its own spec.** The first contract said that what is saved is exactly where the next records start. A response with only control batches breaks that, since the offset moves and nothing is saved. So "equal" became "not after". It was proved at the first run, and 5 of 6 bugs were refused. The sixth passed: after a `TryAgain`, the loop jumped to the next offset, and the records that were left disappeared in silence. "Not after" allows any jump, not only over control batches.
+
+The fix has two parts:
+
+- The source of the records says which offsets have a record for the application, and promises that each response brings all of them. That is the assumption about Kafka, now written down.
+- The invariant of the loop says that there is no such record between what is saved and the current offset. The function that chooses the records has to give exactly the ones in the range, and not just some of them.
+
+These are the invariant of the loop, and the definition that it uses:
+
+```antt
+turns = λ now. (g.H-Handler.position now.handler.old ≡ now.saved) × (now.saved ≤ now.offset)
+  × Covers g.S-Source.is_record now.saved now.offset [];
+
+Covers is_record low high xs = (x : ℕ) → low ≤ x → x < high → is_record x ≡ true → Has x xs
+```
+
+With two lemmas about the choice of the records, everything was proved. `bazel build` took 4 min 10 s for the prototype before this fix, almost all of it the library of Rattle from an empty cache, and 3.5 s for the fixed one.
+
+**Broken on purpose**, each alone, all 9 refused by the quick check, `.dev`: the jump after a `TryAgain`; `saved_to` before the start; `saved_to` after the next offset; SIGTERM in the wait giving the next offset as saved; a control batch counted as saved; a response with one record taken as control; old records handed over; the first record lost; and a function that claims to have saved less than its position.
+
+**Run:** the function asked for another try at offset 3, passed over a control batch at 5 and 6, and stopped at 8. It printed 0, 1, 2, 3, 4 and 7, once each. With the signal in the wait, it left at 3 with no new try. The source and the signal were made up inside the program: no network and no real SIGTERM here.
+
+**What this means for the next pull requests.** A contract that only says "in range" also accepts losing records. The rules of pull request 2 have to say which records come out, and not only where they may be.
+
+**The review.** `/ponytail-review` found two mistakes in the decisions, both fixed. The rule about the leader in decision 22 would have stopped the client at each restart of Kafka, since Metadata then gives error 5 and the leader -1: the error codes now come first. And decision 17 did not say what happens when SIGTERM comes during the function and the answer is `TryAgain`: the client leaves.
+
+**A rule that was wrong.** The maintainer approved the pull request and asked for one more rule in decision 21: a response that arrives whole, but wrong, stops the client. One of the cases was a partition that was asked for and is missing. Before writing it, each case was looked up in the code of Kafka 4.4.0, in search of a reason to try again. None was found for the others. But the consumer does not fail when a partition is missing: `FetchSessionHandler` has a branch for a response with no topic, with the comment that it is not an error. In the broker, `KafkaApis` sends exactly that, on purpose, to a client that went over a quota.
+
+So the first rule would have stopped a healthy client on the day that someone set a quota. Our Compose has none, so no test with it would have shown this. The rule now has that one exception. All of it is from reading the code: pull request 6 tests it with a real quota, and has to show the wait, that no record is lost or repeated, and that the client moves on even when the quota is always exceeded.

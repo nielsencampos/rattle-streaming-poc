@@ -16,7 +16,7 @@ all = [
     "producer", "Producer", "confluent-kafka", "confluent", "kafka", "librdkafka",
     "string", "String", "strings", "array", "Array", "arrays", "decoder", "encoder", "localhost", "log", "Avro", "Protobuf",
     "batch", "batches", "record", "magic",
-    "varint", "varints", "Varints", "varlong", "varlongs", "zigzag", "Zigzag", "little", "tactic", "struct", "slice",
+    "closure", "trait", "IO", "KiB", "kB", "checkpoints", "Checkpoints", "varint", "varints", "Varints", "varlong", "varlongs", "zigzag", "Zigzag", "little", "tactic", "struct", "slice",
     "xor", "RFC", "GF",
     # PostgreSQL: SQL, the messages of its protocol, its client library and its authentication.
     "SELECT", "COPY", "COMMIT", "Parse", "Bind", "Execute", "Sync", "ErrorResponse",
@@ -65,6 +65,8 @@ pt-BR = [
     # Versions of Kafka and of the protocol of PostgreSQL, not decimal numbers.
     { text = "3.0", rule = "DECIMAL_COMMA" },
     { text = "4.0", rule = "DECIMAL_COMMA" },
+    # Milliseconds, and not a plural of "m".
+    { text = "ms", rule = "PLURAL_IN_UNITS_OF_MEASURE" },
     # "o build" is masculine in the jargon.
     { text = "o build", rule = "ERRO_DE_CONCORDNCIA_DO_GÉNERO_MASCULINO_O" },
     { text = "O build", rule = "ERRO_DE_CONCORDNCIA_DO_GÉNERO_MASCULINO_O" },

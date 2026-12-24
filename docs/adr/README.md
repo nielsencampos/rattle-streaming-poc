@@ -22,3 +22,9 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 14 | [A reader that says why, and varints that refuse extra bits](0014-a-reader-that-says-why.md) |
 | 15 | [The codec follows Kafka's own readers, and is tested with a real broker's bytes](0015-the-codec-follows-kafkas-readers.md) |
 | 16 | [The codec reads every batch, and the client chooses what to hand over](0016-the-codec-reads-all-the-client-chooses.md) |
+| 17 | [The function says how far it saved](0017-the-function-says-how-far-it-saved.md) |
+| 18 | [The client reports what happens, and writes no log](0018-the-client-reports-what-happens.md) |
+| 19 | [Checkpoints that Kafka itself waits for](0019-checkpoints-that-kafka-waits-for.md) |
+| 20 | [A limit on each response, above any valid batch](0020-a-limit-on-each-response.md) |
+| 21 | [How long to wait, what to try again and when to stop](0021-how-long-to-wait-and-when-to-stop.md) |
+| 22 | [Where the client connects, and where it starts](0022-where-the-client-connects-and-starts.md) |

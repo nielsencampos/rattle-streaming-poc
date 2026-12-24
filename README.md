@@ -42,7 +42,7 @@ Solid lines work today. Dotted ones are still to come: the consumer, with its ow
 | 0 | Rattle built from source, and the first proof | ✅ Done, [journal](docs/journal/phase-0.md) |
 | 1 | Kafka, PostgreSQL and the producer | ✅ Done, [journal](docs/journal/phase-1.md) |
 | 2 | The messages of Kafka, in Rattle | ✅ Done, [journal](docs/journal/phase-2.md) |
-| 3 | The Kafka client, in Rattle | ⏳ To do |
+| 3 | The Kafka client, in Rattle | 🚧 In progress, [journal](docs/journal/phase-3.md) |
 | 4 | The PostgreSQL client, in Rattle | ⏳ To do |
 | 5 | The earthquake consumer, in Rattle | ⏳ To do |
 | 6 | The MCP server, for AI assistants | ⏳ To do |
@@ -91,7 +91,7 @@ To start again from nothing, `docker compose --env-file .env -f docker/docker-co
 |---|---|
 | Why this project exists | [The bet](docs/why.md) |
 | What Kafka is, without knowing IT | [Kafka on a vinyl record](docs/kafka-on-vinyl.md) |
-| What happened, with times and mistakes | Journal of phases [0](docs/journal/phase-0.md), [1](docs/journal/phase-1.md) and [2](docs/journal/phase-2.md) |
+| What happened, with times and mistakes | Journal of phases [0](docs/journal/phase-0.md), [1](docs/journal/phase-1.md), [2](docs/journal/phase-2.md) and [3](docs/journal/phase-3.md) |
 | What comes next | [Plan](docs/plan-1.0.md) |
 | How the parts fit together | [Architecture](docs/architecture.md) |
 | What each table and column means | [Data model](docs/data-model.md) |

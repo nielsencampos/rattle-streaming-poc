@@ -22,3 +22,9 @@ Um ADR (registro de decisão de arquitetura) é uma nota curta sobre uma decisã
 | 14 | [Um leitor que diz por quê, e varints que recusam bits a mais](0014-a-reader-that-says-why.pt-BR.md) |
 | 15 | [O codec segue os leitores do próprio Kafka, e é testado com bytes de um broker real](0015-the-codec-follows-kafkas-readers.pt-BR.md) |
 | 16 | [O codec lê todos os batches, e o cliente escolhe o que entregar](0016-the-codec-reads-all-the-client-chooses.pt-BR.md) |
+| 17 | [A função diz até onde salvou](0017-the-function-says-how-far-it-saved.pt-BR.md) |
+| 18 | [O cliente avisa o que acontece, e não escreve log](0018-the-client-reports-what-happens.pt-BR.md) |
+| 19 | [Checkpoints que o próprio Kafka espera](0019-checkpoints-that-kafka-waits-for.pt-BR.md) |
+| 20 | [Um limite para cada resposta, acima de qualquer batch válido](0020-a-limit-on-each-response.pt-BR.md) |
+| 21 | [Quanto esperar, o que tentar de novo e quando parar](0021-how-long-to-wait-and-when-to-stop.pt-BR.md) |
+| 22 | [Onde o cliente conecta, e por onde começa](0022-where-the-client-connects-and-starts.pt-BR.md) |

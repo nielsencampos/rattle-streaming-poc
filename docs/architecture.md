@@ -115,7 +115,8 @@ The [data model](data-model.md) describes each table, column and permission.
 | Kafka, PostgreSQL and the tables | Docker and SQL | 1 | Ready |
 | Producer | Python | 1 | Ready |
 | Site | Astro and Starlight | 7, started early | Ready |
-| Kafka and PostgreSQL clients | Rattle | 3 to 4 | Planned |
+| Kafka client | Rattle | 3 | In progress |
+| PostgreSQL client | Rattle | 4 | Planned |
 | Consumer | Rattle | 5 | Planned |
 | MCP server | Python | 6 | Planned |
 

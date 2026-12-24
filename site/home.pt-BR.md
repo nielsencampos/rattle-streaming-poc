@@ -18,6 +18,7 @@ O que foi tentado, o que travou, como foi resolvido e quanto tempo levou.
 - [Fase 0](../docs/journal/phase-0.pt-BR.md): o Rattle compilado a partir do código em duas máquinas, em 3 h 42 min em um mini PC com um ventilador de mesa, e a primeira prova.
 - [Fase 1](../docs/journal/phase-1.pt-BR.md): o Kafka, o PostgreSQL e o producer que lê os terremotos.
 - [Fase 2](../docs/journal/phase-2.pt-BR.md): as mensagens do Kafka, provadas em Rattle e testadas com um broker real, e os dois pontos cegos das provas que a revisão achou.
+- [Fase 3](../docs/journal/phase-3.pt-BR.md): o cliente Kafka, em andamento. Começa pelo que um Kafka real faz quando para e volta.
 
 ## O que é
 
@@ -25,14 +26,15 @@ A USGS publica os terremotos do mundo todo. Um producer, em Python, lê esses da
 
 ## Em que ponto está
 
-As Fases 0, 1 e 2 estão prontas. A Fase 3 é a próxima, e o [plano](../docs/plan-1.0.pt-BR.md) descreve todas.
+As Fases 0, 1 e 2 estão prontas. A Fase 3, o cliente Kafka, está em andamento, e o [plano](../docs/plan-1.0.pt-BR.md) descreve todas.
 
 | Fase | O que traz | Situação |
 |---|---|---|
 | 0 | O Rattle compilado e o primeiro programa provado | Pronta |
 | 1 | O Kafka, o PostgreSQL, a mensagem e o producer | Pronta |
 | 2 | As mensagens do Kafka, em Rattle | Pronta |
-| 3 a 4 | Clientes Kafka e PostgreSQL, em Rattle | Não começou |
+| 3 | Cliente Kafka, em Rattle | Em andamento |
+| 4 | Cliente PostgreSQL, em Rattle | Não começou |
 | 5 | Consumer de terremotos, em Rattle | Não começou |
 | 6 | Servidor MCP, para perguntar sobre os terremotos | Não começou |
 | 7 | Relatório e revisão final | Só este site |
