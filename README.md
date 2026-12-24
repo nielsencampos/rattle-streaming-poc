@@ -80,6 +80,7 @@ To start again from nothing, `docker compose --env-file .env -f docker/docker-co
 | To know | Read |
 |---|---|
 | Why this project exists | [The bet](docs/why.md) |
+| What Kafka is, without knowing IT | [Kafka on a vinyl record](docs/kafka-on-vinyl.md) |
 | What happened, with times and mistakes | Journal of phases [0](docs/journal/phase-0.md) and [1](docs/journal/phase-1.md) |
 | What comes next | [Plan](docs/plan-1.0.md) |
 | How the parts fit together | [Architecture](docs/architecture.md) |

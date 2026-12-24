@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](architecture.pt-BR.md) · [Español (Latinoamérica)](architecture.es-419.md)
 
-How the parts fit together. This page grows with each pull request, and says what exists and what is still a plan.
+How the parts fit together. This page grows with each pull request, and says what exists and what is still a plan. If Kafka is new to you, start with the [vinyl record](kafka-on-vinyl.md).
 
 ## Context
 

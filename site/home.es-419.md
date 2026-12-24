@@ -6,6 +6,7 @@ Un laboratorio para averiguarlo, todavía en construcción: un flujo real de ter
 
 - [Leer el diario](../docs/journal/phase-0.es-419.md)
 - [Por qué este proyecto](../docs/why.es-419.md)
+- [Kafka en un disco de vinilo](../docs/kafka-on-vinyl.es-419.md), para quien nunca trabajó en TI
 
 > [!WARNING]
 > Este es un proyecto de estudio. Rattle es una versión preliminar de investigación: no tiene mantenimiento, no pasó por una auditoría de seguridad y no está hecho para producción. Este proyecto tampoco.

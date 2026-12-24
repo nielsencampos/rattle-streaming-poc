@@ -2,7 +2,7 @@
 
 [English](architecture.md) · [Português (Brasil)](architecture.pt-BR.md) · **Español (Latinoamérica)**
 
-Cómo encajan las partes. Esta página crece con cada pull request y dice qué existe y qué es todavía un plan.
+Cómo encajan las partes. Esta página crece con cada pull request y dice qué existe y qué es todavía un plan. Si Kafka es nuevo para ti, empieza por el [disco de vinilo](kafka-on-vinyl.es-419.md).
 
 ## Contexto
 
