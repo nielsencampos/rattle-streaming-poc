@@ -1,0 +1,509 @@
+//! Record batch v2: the records of a partition in a Fetch response. Each position in an error is
+//! counted from the start of the whole message: the reader of a batch takes as `total` the position
+//! where its batch ends.
+
+use crate::compact::{Error, Field, at, read_i16_field, read_i32_field};
+use crate::classic::{copy, read_i64_field};
+use crc32c::crc32c;
+use wire::{read_bytes, read_i8, read_u8, read_u16, read_u32, read_varint, read_varlong};
+
+ghost { from Rattle.codec.specs use ◌leaving◌ };
+ghost { from Rattle.codec.specs.Classic use after_all, repeat };
+ghost { use Rattle.codec.specs.Records as records };
+ghost { use Rattle.wire.specs as wire_specs };
+ghost { from std.List use map };
+
+/// A header of a record.
+#[derive(Drop)]
+pub struct Header {
+    /// Its key, which is never null.
+    pub key: Vec<u8>,
+    /// Its value, which may be null. Null is not the same as empty.
+    pub value: Option<Vec<u8>>,
+}
+
+/// A record of a batch.
+#[derive(Drop)]
+pub struct Record {
+    /// Its attributes, which Kafka does not use yet.
+    pub attributes: i8,
+    /// Its timestamp, from the first timestamp of its batch. Kafka, not a proof, says that with
+    /// the time of the log the timestamp of every record is the highest one of the batch, and
+    /// otherwise the first one plus this delta. The sum may not fit in 64 bits: whoever adds
+    /// checks.
+    pub timestamp_delta: i64,
+    /// Its offset, from the base offset of its batch. The sum may not fit in 64 bits: whoever adds
+    /// checks.
+    pub offset_delta: i32,
+    /// Its key, which may be null. Null is not the same as empty.
+    pub key: Option<Vec<u8>>,
+    /// Its value, which may be null. Null is not the same as empty.
+    pub value: Option<Vec<u8>>,
+    /// Its headers, in order.
+    pub headers: Vec<Header>,
+}
+
+/// A record batch v2, not compressed, whose CRC32C was checked.
+#[derive(Drop)]
+pub struct Batch {
+    /// The offset of its first record, or of where its first record was.
+    pub base_offset: i64,
+    /// The epoch of the leader that wrote it.
+    pub partition_leader_epoch: i32,
+    /// Whether it belongs to a transaction.
+    pub transactional: bool,
+    /// Whether it is a control batch, which marks the end of a transaction. Kafka, not a proof,
+    /// says that it never reaches the application: the client of Phase 3 hides it, and still moves
+    /// past it.
+    pub control: bool,
+    /// Whether its timestamps are the time of the log, which the broker set.
+    pub log_append_time: bool,
+    /// The offset of its last record, from its base offset. Kafka, not a proof, says that the next
+    /// offset to fetch is the base offset plus this delta plus 1, from the batch and not from its
+    /// last record, even with no record or in a control batch. That sum may not fit in 64 bits:
+    /// whoever adds checks.
+    pub last_offset_delta: i32,
+    /// The timestamp of its first record.
+    pub base_timestamp: i64,
+    /// Its highest timestamp.
+    pub max_timestamp: i64,
+    /// The id of its producer, or -1.
+    pub producer_id: i64,
+    /// The epoch of its producer, or -1.
+    pub producer_epoch: i16,
+    /// The sequence number of its first record, or -1.
+    pub base_sequence: i32,
+    /// Its records, which may be none after compaction.
+    pub records: Vec<Record>,
+}
+
+/// The records of a partition: the whole batches, and the bytes of a cut one after them.
+#[derive(Drop)]
+pub struct RecordSet {
+    /// The whole batches, in order.
+    pub batches: Vec<Batch>,
+    /// How many bytes follow the last whole batch: the start of a batch that the broker cut at its
+    /// limit of bytes, or 0.
+    pub cut: usize,
+}
+
+/// An int8 field, with its name and position for the error.
+fn read_i8_field(total: usize, input: &mut &[u8], field: Field) -> Result<i8, Error>
+    ensures {
+        result leaving input.new.now
+        ≡ specs.named field (specs.at total input.old.now) (wire_specs.signed 1 input.old.now)
+    }
+{
+    let start = at(total, input);
+    match read_i8(input) {
+        Ok(value) => Ok(value),
+        Err(error) => Err(Error::Wire {
+            field,
+            at: start,
+            error,
+        }),
+    }
+}
+
+/// A varint field, with its name and position for the error.
+fn read_varint_field(total: usize, input: &mut &[u8], field: Field) -> Result<i32, Error>
+    ensures {
+        result leaving input.new.now
+        ≡ specs.named field (specs.at total input.old.now) (wire_specs.varint input.old.now)
+    }
+{
+    let start = at(total, input);
+    match read_varint(input) {
+        Ok(value) => Ok(value),
+        Err(error) => Err(Error::Wire {
+            field,
+            at: start,
+            error,
+        }),
+    }
+}
+
+/// A count as a varint: a negative one is refused, and so is one above the bytes left.
+fn read_varint_count(total: usize, input: &mut &[u8], field: Field) -> Result<u32, Error>
+    ensures { result leaving input.new.now ≡ records.varint_count total field input.old.now }
+{
+    let start = at(total, input);
+    let count = read_varint_field(total, input, field)?;
+    if count < 0 {
+        return Err(Error::Negative {
+            field,
+            at: start,
+            count,
+        });
+    }
+    let count = count as u32;
+    if count as usize > input.len() {
+        return Err(Error::TooMany {
+            field,
+            at: start,
+            count,
+            left: input.len(),
+        });
+    }
+    Ok(count)
+}
+
+/// Bytes with a varint length: a negative length is null.
+fn read_var_bytes(total: usize, input: &mut &[u8], field: Field) -> Result<Option<Vec<u8>>, Error>
+    ensures { result leaving input.new.now ≡ records.var_bytes total field input.old.now }
+{
+    let size = read_varint_field(total, input, field)?;
+    if size < 0 {
+        return Ok(None);
+    }
+    let data_at = at(total, input);
+    match read_bytes(input, size as usize) {
+        Ok(data) => Ok(Some(copy(data))),
+        Err(error) => Err(Error::Wire {
+            field,
+            at: data_at,
+            error,
+        }),
+    }
+}
+
+/// A header: its key, which may not be null, and its value, which may.
+fn read_header(total: usize, input: &mut &[u8]) -> Result<Header, Error>
+    ensures {
+        records.header_read result leaving input.new.now ≡ records.header total input.old.now
+    }
+{
+    let start = at(total, input);
+    let size = read_varint_field(total, input, Field::HeaderKey)?;
+    if size < 0 {
+        return Err(Error::Null {
+            field: Field::HeaderKey,
+            at: start,
+        });
+    }
+    let key_at = at(total, input);
+    let key = match read_bytes(input, size as usize) {
+        Ok(key) => copy(key),
+        Err(error) => return Err(Error::Wire {
+            field: Field::HeaderKey,
+            at: key_at,
+            error,
+        }),
+    };
+    let value = read_var_bytes(total, input, Field::HeaderValue)?;
+    Ok(Header { key, value })
+}
+
+/// The fields of a record after its size, with its headers read by a loop.
+fn read_record_fields(total: usize, input: &mut &[u8]) -> Result<Record, Error>
+    ensures {
+        records.record_read result leaving input.new.now
+            ≡ records.record_fields total input.old.now
+    }
+{
+    let attributes = read_i8_field(total, input, Field::RecordAttributes)?;
+    let start = at(total, input);
+    let timestamp_delta = match read_varlong(input) {
+        Ok(value) => value,
+        Err(error) => return Err(Error::Wire {
+            field: Field::TimestampDelta,
+            at: start,
+            error,
+        }),
+    };
+    let offset_delta = read_varint_field(total, input, Field::OffsetDelta)?;
+    let key = read_var_bytes(total, input, Field::Key)?;
+    let value = read_var_bytes(total, input, Field::Value)?;
+    let count = read_varint_count(total, input, Field::HeaderCount)?;
+    let from = *input;
+    let mut headers = Vec::new();
+    let mut left = count;
+    'headers: while left > 0 {
+        let header = read_header(total, input)?;
+        headers.push(header);
+        left -= 1;
+    }
+    Ok(Record {
+        attributes,
+        timestamp_delta,
+        offset_delta,
+        key,
+        value,
+        headers,
+    })
+}
+
+/// A record: its size, then its fields, which must take exactly that size.
+fn read_record(total: usize, input: &mut &[u8]) -> Result<Record, Error>
+    ensures {
+        records.record_read result leaving input.new.now ≡ records.a_record total input.old.now
+    }
+{
+    let start = at(total, input);
+    let size = read_varint_field(total, input, Field::RecordSize)?;
+    if size < 0 || size as usize > input.len() {
+        return Err(Error::RecordSize {
+            at: start,
+            size,
+            left: input.len(),
+        });
+    }
+    let before = input.len();
+    let record = read_record_fields(total, input)?;
+    let read = if before >= input.len() {
+        before - input.len()
+    } else {
+        0
+    };
+    if read != size as usize {
+        return Err(Error::RecordLength {
+            at: start,
+            size,
+            read,
+        });
+    }
+    Ok(record)
+}
+
+/// The records of a batch, read by a loop, and nothing after them.
+fn read_batch_records(total: usize, input: &mut &[u8]) -> Result<Vec<Record>, Error>
+    ensures {
+        records.records_read result leaving input.new.now
+            ≡ records.batch_records total input.old.now
+    }
+{
+    let start = at(total, input);
+    let count = read_i32_field(total, input, Field::RecordCount)?;
+    if count < 0 {
+        return Err(Error::Negative {
+            field: Field::RecordCount,
+            at: start,
+            count,
+        });
+    }
+    let count = count as u32;
+    if count as usize > input.len() {
+        return Err(Error::TooMany {
+            field: Field::RecordCount,
+            at: start,
+            count,
+            left: input.len(),
+        });
+    }
+    let from = *input;
+    let mut found = Vec::new();
+    let mut left = count;
+    'records: while left > 0 {
+        let record = read_record(total, input)?;
+        found.push(record);
+        left -= 1;
+    }
+    if input.len() != 0 {
+        return Err(Error::BatchLeftover {
+            at: at(total, input),
+            left: input.len(),
+        });
+    }
+    Ok(found)
+}
+
+/// A batch, the bytes of exactly one. The magic is read before the CRC, and the CRC is checked
+/// before anything after it is read.
+fn read_batch(total: usize, input: &mut &[u8]) -> Result<Batch, Error>
+    ensures { records.batch_read result leaving input.new.now ≡ records.batch total input.old.now }
+{
+    let base_offset = read_i64_field(total, input, Field::BaseOffset)?;
+    read_i32_field(total, input, Field::BatchLength)?;
+    let partition_leader_epoch = read_i32_field(total, input, Field::PartitionLeaderEpoch)?;
+    let magic_at = at(total, input);
+    let magic = match read_u8(input) {
+        Ok(magic) => magic,
+        Err(error) => return Err(Error::Wire {
+            field: Field::Magic,
+            at: magic_at,
+            error,
+        }),
+    };
+    if magic != 2 {
+        return Err(Error::UnsupportedMagic {
+            at: magic_at,
+            magic,
+        });
+    }
+    let crc_at = at(total, input);
+    let stored = match read_u32(input) {
+        Ok(stored) => stored,
+        Err(error) => return Err(Error::Wire {
+            field: Field::Crc,
+            at: crc_at,
+            error,
+        }),
+    };
+    let computed = crc32c(input);
+    if stored != computed {
+        return Err(Error::BadCrc {
+            at: crc_at,
+            stored,
+            computed,
+        });
+    }
+    let flags_at = at(total, input);
+    let flags = match read_u16(input) {
+        Ok(flags) => flags,
+        Err(error) => return Err(Error::Wire {
+            field: Field::Attributes,
+            at: flags_at,
+            error,
+        }),
+    };
+    if flags % 8 != 0 {
+        return Err(Error::Compressed {
+            at: flags_at,
+            codec: flags % 8,
+        });
+    }
+    let last_offset_delta = read_i32_field(total, input, Field::LastOffsetDelta)?;
+    let base_timestamp = read_i64_field(total, input, Field::BaseTimestamp)?;
+    let max_timestamp = read_i64_field(total, input, Field::MaxTimestamp)?;
+    let producer_id = read_i64_field(total, input, Field::ProducerId)?;
+    let producer_epoch = read_i16_field(total, input, Field::ProducerEpoch)?;
+    let base_sequence = read_i32_field(total, input, Field::BaseSequence)?;
+    let records = read_batch_records(total, input)?;
+    Ok(Batch {
+        base_offset,
+        partition_leader_epoch,
+        transactional: (flags / 16) % 2 == 1,
+        control: (flags / 32) % 2 == 1,
+        log_append_time: (flags / 8) % 2 == 1,
+        last_offset_delta,
+        base_timestamp,
+        max_timestamp,
+        producer_id,
+        producer_epoch,
+        base_sequence,
+        records,
+    })
+}
+
+/// What the bytes that follow hold, without reading them: the size of a whole batch, or 0 when
+/// what is left is shorter than one, which is a batch that the broker cut.
+fn ahead(total: usize, input: &[u8]) -> Result<usize, Error>
+    ensures { result leaving input.now ≡ records.ahead total input.now }
+{
+    if input.len() < 12 {
+        return Ok(0);
+    }
+    let start = at(total, input);
+    let mut rest = input;
+    if let Err(error) = read_bytes(&mut rest, 8) {
+        return Err(Error::Wire {
+            field: Field::BaseOffset,
+            at: start,
+            error,
+        });
+    }
+    let declared = read_i32_field(total, &mut rest, Field::BatchLength)?;
+    if declared < 49 {
+        return Err(Error::BatchTooShort {
+            at: start,
+            length: declared,
+        });
+    }
+    let size = 12 + declared as usize;
+    if input.len() >= size {
+        return Ok(size);
+    }
+    if input.len() < 17 {
+        return Ok(0);
+    }
+    let mut after = input;
+    if let Err(error) = read_bytes(&mut after, 16) {
+        return Err(Error::Wire {
+            field: Field::Magic,
+            at: start,
+            error,
+        });
+    }
+    let magic_at = at(total, after);
+    let magic = match read_u8(&mut after) {
+        Ok(magic) => magic,
+        Err(error) => return Err(Error::Wire {
+            field: Field::Magic,
+            at: magic_at,
+            error,
+        }),
+    };
+    if magic != 2 {
+        return Err(Error::UnsupportedMagic {
+            at: magic_at,
+            magic,
+        });
+    }
+    Ok(0)
+}
+
+/// The batches of a record set, read by a loop while a whole one follows, and what is left.
+pub(crate) fn read_record_set(total: usize, input: &mut &[u8]) -> Result<RecordSet, Error>
+    ensures {
+        records.seen result ≡ records.cut_of (records.batches total (length input.old.now)
+            input.old.now)
+    }
+{
+    let from = *input;
+    let mut batches = Vec::new();
+    let mut size = ahead(total, input)?;
+    'batches: while size > 0 {
+        let start = at(total, input);
+        let mut one = match read_bytes(input, size) {
+            Ok(one) => one,
+            Err(error) => return Err(Error::Wire {
+                field: Field::BatchLength,
+                at: start,
+                error,
+            }),
+        };
+        let batch = read_batch(at(total, input), &mut one)?;
+        batches.push(batch);
+        size = ahead(total, input)?;
+    }
+    Ok(RecordSet {
+        batches,
+        cut: input.len(),
+    })
+}
+
+/// Reads the records of a partition, as a Fetch response v4 holds them: record batches v2, one
+/// after the other.
+///
+/// - Takes: `bytes`, the bytes of the records, without their length in front.
+/// - Gives: each whole batch, in order, with its records, keys, values and headers; and `cut`, the
+///   bytes that follow the last whole batch, which are the start of a batch that the broker cut at
+///   its limit of bytes. A cut batch is not an error.
+/// - Errors, with the field and the position, counted from the start of `bytes`: `BatchTooShort`
+///   if a batch declares a length below 49, even a cut one; `UnsupportedMagic` if the magic is not
+///   2, in a cut batch too once it is there; `BadCrc` if the CRC32C does not match, checked before
+///   anything after it is read; `Compressed` if the batch is compressed; `Negative` and `TooMany`
+///   for a count of records or of headers below 0 or above the bytes left; `RecordSize` and
+///   `RecordLength` if a record does not take its declared size; `BatchLeftover` if bytes follow
+///   the records of a batch; `Null` for a header key with a negative length; and `Wire` if a field
+///   is cut short or a varint is too long.
+/// - One bad batch is an error for the whole set: no record comes out, not even those of the good
+///   batches before it.
+/// - Every whole batch comes out, control batches too, and every record, those below the offset
+///   asked for too: the client of Phase 3 hides them (ADR 16).
+/// - What Kafka says and is not proved here, for the client of Phase 3: a `cut` above 0 with no
+///   whole batch must not lead to the same request again, forever: it is an error, and a corrupt
+///   length looks the same, since its batch seems cut. The next offset to fetch is the base offset
+///   plus the last offset delta plus 1, of the last batch and not of its last record, even with no
+///   record or in a control batch. That sum, and the base offset plus the offset delta of a record,
+///   may not fit in 64 bits: whoever adds checks. With `log_append_time`, the time of every record
+///   is the highest timestamp of its batch; without it, the first timestamp plus its delta.
+/// - Never panics, loops forever or reads out of bounds: that is proved. That the stack stays the
+///   same, however many items, is a test and the reading of the code, which loops and does not
+///   recurse.
+pub fn decode_records(bytes: &[u8]) -> Result<RecordSet, Error>
+    ensures { records.seen result ≡ records.record_set (length bytes.now) bytes.now }
+{
+    let mut input = bytes;
+    read_record_set(bytes.len(), &mut input)
+}

@@ -6,6 +6,7 @@ rattle_library(
     name = "codec",
     visibility = ["//visibility:public"],
     deps = [
+        "//tremor_kafka/crc32c",
         "//wire",
         "@rattle//library/std",
     ],

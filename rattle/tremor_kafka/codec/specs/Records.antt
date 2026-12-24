@@ -1,0 +1,322 @@
+-- Record batch v2, as Kafka 4.4.0 reads it: the batches one after the other
+-- (ByteBufferLogInputStream.java), a batch (DefaultRecordBatch.java) and a record
+-- (DefaultRecord.java). Each position is counted from the start of the whole message: a reader of a
+-- batch takes as `total` the position where its batch ends.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌
+from Rattle.codec.specs.Classic use items_bytes, length_of, repeat
+from Rattle.codec.specs.Compact use and_then, at, named, too_many
+from Rattle.codec.types use compact-Error as Error, compact-Field as Field
+from Rattle.codec.types use
+    records-Batch as Batch, records-Header as Header, records-Record as Record,
+    records-RecordSet as RecordSet
+from Rattle.crc32c.specs.Crc32c use crc32c
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.core.specs.Numbers.Int use unsigned as twos_complement
+from Rattle.wire.specs.Wire use bytes, signed, unsigned, varint, varint_bytes, varlong, zigzag
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from native.Bool use eqb, ltb
+from native.List use length
+from std.Bool use Bool, cond
+from std.List use List, [], ◌++◌, ◌∷◌, map
+
+-- ---- Counts and lengths
+
+-- A count, once it is read: a negative one is refused, and so is one above the bytes left.
+abbrev pub count_of : Field → (start : ℕ) → ℤ → List ℕ → Result (ℕ × List ℕ) Error
+count_of field start (negsuc n) _ = Err (Error.Negative field start (negsuc n))
+count_of field start (pos n) input =
+    cond (too_many n (length input))
+      (Err (Error.TooMany field start n (length input)))
+      (Ok (n, input))
+
+-- A count as a varint, as for the headers of a record.
+abbrev pub varint_count : (total : ℕ) → Field → List ℕ → Result (ℕ × List ℕ) Error
+varint_count total field input =
+    and_then (named field (at total input) (varint input)) λ count rest.
+      count_of field (at total input) count rest
+
+-- The bytes, once their length is known: a negative length is null.
+abbrev pub var_body : (total : ℕ) → Field → Option ℕ → List ℕ
+    → Result (Option (List ℕ) × List ℕ) Error
+var_body _ _ None input = Ok (None, input)
+var_body total field (Some size) input =
+    and_then (named field (at total input) (bytes size input)) λ found rest. Ok (Some found, rest)
+
+-- Bytes with a varint length, which may be null: a key, a value, the value of a header. Kafka's
+-- Utils.readBytes gives null for any negative length.
+abbrev pub var_bytes : (total : ℕ) → Field → List ℕ → Result (Option (List ℕ) × List ℕ) Error
+var_bytes total field input =
+    and_then (named field (at total input) (varint input)) λ size rest.
+      var_body total field (length_of size) rest
+
+-- ---- A record
+
+-- The key of a header, once its length is known: a negative length is refused.
+abbrev pub key_body : (total : ℕ) → (start : ℕ) → Option ℕ → List ℕ
+    → Result (List ℕ × List ℕ) Error
+key_body _ start None _ = Err (Error.Null Field.HeaderKey start)
+key_body total _ (Some size) input = named Field.HeaderKey (at total input) (bytes size input)
+
+-- A header: its key, which may not be null, and its value, which may.
+abbrev pub header : (total : ℕ) → List ℕ → Result ((List ℕ × Option (List ℕ)) × List ℕ) Error
+header total input =
+    and_then (named Field.HeaderKey (at total input) (varint input)) λ size after_size.
+      and_then (key_body total (at total input) (length_of size) after_size) λ key after_key.
+        and_then (var_bytes total Field.HeaderValue after_key) λ value after_value.
+          Ok ((key, value), after_value)
+
+-- What a record holds: its attributes, the deltas of its timestamp and offset, its key, its value
+-- and its headers.
+abbrev pub RecordView : Type 0
+RecordView =
+    ℤ × ℤ × ℤ × Option (List ℕ) × Option (List ℕ) × List (List ℕ × Option (List ℕ))
+
+-- The fields of a record, after its size.
+abbrev pub record_fields : (total : ℕ) → List ℕ → Result (RecordView × List ℕ) Error
+record_fields total input =
+    and_then (named Field.RecordAttributes (at total input) (signed 1 input)) λ attributes a1.
+      and_then (named Field.TimestampDelta (at total a1) (varlong a1)) λ timestamp a2.
+        and_then (named Field.OffsetDelta (at total a2) (varint a2)) λ offset a3.
+          and_then (var_bytes total Field.Key a3) λ key a4.
+            and_then (var_bytes total Field.Value a4) λ value a5.
+              and_then (varint_count total Field.HeaderCount a5) λ count a6.
+                and_then (repeat (header total) count a6) λ headers a7.
+                  Ok ((attributes, timestamp, offset, key, value, headers), a7)
+
+-- The fields must take exactly the size, as Kafka's DefaultRecord.readFrom checks.
+abbrev pub exactly : (start size : ℕ) → (before : List ℕ) → Result (RecordView × List ℕ) Error
+    → Result (RecordView × List ℕ) Error
+exactly _ _ _ (Err e) = Err e
+exactly start size before (Ok found) =
+    cond (eqb (length before - length found.1) size)
+      (Ok found)
+      (Err (Error.RecordLength start (pos size) (length before - length found.1)))
+
+-- A record, once its size is read: a negative size or one above the bytes left is refused.
+abbrev pub sized : (total start : ℕ) → ℤ → List ℕ → Result (RecordView × List ℕ) Error
+sized _ start (negsuc n) input = Err (Error.RecordSize start (negsuc n) (length input))
+sized total start (pos size) input =
+    cond (ltb (length input) size)
+      (Err (Error.RecordSize start (pos size) (length input)))
+      (exactly start size input (record_fields total input))
+
+-- A record: its size as a varint, then its fields.
+abbrev pub a_record : (total : ℕ) → List ℕ → Result (RecordView × List ℕ) Error
+a_record total input =
+    and_then (named Field.RecordSize (at total input) (varint input)) λ size rest.
+      sized total (at total input) size rest
+
+-- ---- A batch
+
+-- What a batch holds: its base offset, the epoch of its leader, whether it is transactional, a
+-- control batch, and with the time of the log, the delta of its last offset, its first and
+-- highest timestamps, the id and epoch of its producer, its first sequence, and its records.
+abbrev pub BatchView : Type 0
+BatchView = ℤ × ℤ × Bool × Bool × Bool × ℤ × ℤ × ℤ × ℤ × ℤ × ℤ × List RecordView
+
+-- Whether the bit `mask` of the attributes is set: 16 is transactional, 32 control, 8 the time of
+-- the log, as in DefaultRecordBatch.java.
+abbrev pub bit : (mask attributes : ℕ) → Bool
+bit mask attributes = eqb ((attributes / mask) % 2) 1
+
+-- The records of a batch, and nothing after them, as Kafka's RecordIterator checks.
+abbrev pub batch_records : (total : ℕ) → List ℕ
+    → Result (List RecordView × List ℕ) Error
+batch_records total input =
+    and_then (named Field.RecordCount (at total input) (signed 4 input)) λ count after_count.
+      and_then (count_of Field.RecordCount (at total input) count after_count) λ n after_n.
+        and_then (repeat (a_record total) n after_n) λ records rest.
+          cond (eqb (length rest) 0)
+            (Ok (records, rest))
+            (Err (Error.BatchLeftover (at total rest) (length rest)))
+
+-- A batch, the bytes of exactly one: base offset, length, epoch, magic, CRC, attributes, and the
+-- rest. The magic is read before the CRC, and the CRC is checked before anything after it.
+abbrev pub batch : (total : ℕ) → List ℕ → Result (BatchView × List ℕ) Error
+batch total input =
+    and_then (named Field.BaseOffset (at total input) (signed 8 input)) λ base a1.
+      and_then (named Field.BatchLength (at total a1) (signed 4 a1)) λ _ a2.
+        and_then (named Field.PartitionLeaderEpoch (at total a2) (signed 4 a2)) λ epoch a3.
+          and_then (named Field.Magic (at total a3) (unsigned 1 a3)) λ magic a4.
+            cond (eqb magic 2)
+              (and_then (named Field.Crc (at total a4) (unsigned 4 a4)) λ stored a5.
+                cond (eqb stored (crc32c a5))
+                  (and_then (named Field.Attributes (at total a5) (unsigned 2 a5)) λ flags a6.
+                    cond (eqb (flags % 8) 0)
+                      (and_then (named Field.LastOffsetDelta (at total a6) (signed 4 a6))
+                        λ last a7.
+                        and_then (named Field.BaseTimestamp (at total a7) (signed 8 a7))
+                          λ first_time a8.
+                          and_then (named Field.MaxTimestamp (at total a8) (signed 8 a8))
+                            λ max_time a9.
+                            and_then (named Field.ProducerId (at total a9) (signed 8 a9))
+                              λ producer a10.
+                              and_then (named Field.ProducerEpoch (at total a10) (signed 2 a10))
+                                λ producer_epoch a11.
+                                and_then (named Field.BaseSequence (at total a11) (signed 4 a11))
+                                  λ sequence a12.
+                                  and_then (batch_records total a12) λ records rest.
+                                    Ok ((base, epoch, bit 16 flags, bit 32 flags, bit 8 flags,
+                                         last, first_time, max_time, producer, producer_epoch,
+                                         sequence, records), rest))
+                      (Err (Error.Compressed (at total a5) (flags % 8))))
+                  (Err (Error.BadCrc (at total a4) stored (crc32c a5))))
+              (Err (Error.UnsupportedMagic (at total a3) magic))
+
+-- ---- The batches, one after the other
+
+-- A cut batch: its magic, once it is there, must be 2.
+abbrev pub cut : (total : ℕ) → List ℕ → Result (ℕ × List ℕ) Error
+cut total input =
+    cond (ltb (length input) 17)
+      (Ok (0, input))
+      (and_then (named Field.Magic (at total input) (bytes 16 input)) λ _ after.
+        and_then (named Field.Magic (at total after) (unsigned 1 after)) λ magic _.
+          cond (eqb magic 2)
+            (Ok (0, input))
+            (Err (Error.UnsupportedMagic (at total after) magic)))
+
+-- After the length is read: refused, a whole batch, or a cut one.
+abbrev pub whole : (total : ℕ) → List ℕ → ℤ → Result (ℕ × List ℕ) Error
+whole total input (negsuc n) = Err (Error.BatchTooShort (at total input) (negsuc n))
+whole total input (pos declared) =
+    cond (ltb declared 49)
+      (Err (Error.BatchTooShort (at total input) (pos declared)))
+      (cond (ltb (length input) (12 + declared))
+        (cut total input)
+        (Ok (12 + declared, input)))
+
+-- What the bytes that follow hold, without reading them: the size of a whole batch, or 0 when what
+-- is left is shorter than a batch. That is no error: the broker cuts the last batch at its limit
+-- of bytes. ByteBufferLogInputStream.java refuses a declared length below 14 even then, and a
+-- magic that is not 0, 1 or 2 once it is there. Here a length below 49 is refused, since the
+-- smallest batch v2 has 61 bytes, and a magic that is not 2.
+abbrev pub ahead : (total : ℕ) → List ℕ → Result (ℕ × List ℕ) Error
+ahead total input =
+    cond (ltb (length input) 12)
+      (Ok (0, input))
+      (and_then (named Field.BaseOffset (at total input) (bytes 8 input)) λ _ after_base.
+        and_then (named Field.BatchLength (at total after_base) (signed 4 after_base))
+          λ declared _.
+          whole total input declared)
+
+-- The batches, while a whole one follows; `fuel` bounds how many, and the length of the bytes is
+-- always enough, since each batch takes at least 61 bytes.
+abbrev pub batches : (total fuel : ℕ) → List ℕ → Result (List BatchView × List ℕ) Error
+batches _ zero input = Ok ([], input)
+batches total (suc fuel) input =
+    and_then (ahead total input) λ size _.
+      cond (eqb size 0)
+        (Ok ([], input))
+        (and_then (named Field.BatchLength (at total input) (bytes size input)) λ one rest.
+          and_then (batch (at total rest) one) λ first _.
+            and_then (batches total fuel rest) λ others left.
+              Ok (first ∷ others, left))
+
+-- The bytes that were left, as their count.
+abbrev pub cut_of : Result (List BatchView × List ℕ) Error → Result (List BatchView × ℕ) Error
+cut_of (Err e) = Err e
+cut_of (Ok found) = Ok (found.0, length found.1)
+
+-- The records of a partition, as the bytes of a Fetch response hold them: the batches, and how
+-- many bytes of a cut batch follow them.
+abbrev pub record_set : (total : ℕ) → List ℕ → Result (List BatchView × ℕ) Error
+record_set total input = cut_of (batches total (length input) input)
+
+-- ---- The other direction, only for the round trips: what a producer writes, not compressed
+
+-- A varint of 32 bits, in zigzag.
+abbrev pub varint_w : ℤ → List ℕ
+varint_w value = varint_bytes 5 (zigzag value)
+
+-- A varlong, in zigzag.
+abbrev pub varlong_w : ℤ → List ℕ
+varlong_w value = varint_bytes 10 (zigzag value)
+
+-- Bytes with a varint length, -1 for null.
+abbrev pub var_bytes_w : Option (List ℕ) → List ℕ
+var_bytes_w None = varint_w (negsuc 0)
+var_bytes_w (Some found) = varint_w (pos (length found)) ++ found
+
+-- A header.
+abbrev pub header_w : List ℕ × Option (List ℕ) → List ℕ
+header_w value = varint_w (pos (length value.0)) ++ value.0 ++ var_bytes_w value.1
+
+-- The fields of a record, after its size.
+abbrev pub fields_w : RecordView → List ℕ
+fields_w value =
+    big_endian 1 (twos_complement 8 value.0) ++ varlong_w value.1 ++ varint_w value.2
+    ++ var_bytes_w value.3 ++ var_bytes_w value.4 ++ varint_w (pos (length value.5))
+    ++ items_bytes header_w value.5
+
+-- A record: its size, then its fields.
+abbrev pub record_w : RecordView → List ℕ
+record_w value = varint_w (pos (length (fields_w value))) ++ fields_w value
+
+-- The attributes of a batch that is not compressed.
+abbrev pub flags_w : (transactional control log_time : Bool) → ℕ
+flags_w transactional control log_time =
+    cond transactional 16 0 + cond control 32 0 + cond log_time 8 0
+
+-- What the CRC of a batch covers: from its attributes to its end.
+abbrev pub covered_w : BatchView → List ℕ
+covered_w value =
+    big_endian 2 (flags_w value.2 value.3 value.4) ++ big_endian 4 (twos_complement 32 value.5)
+    ++ big_endian 8 (twos_complement 64 value.6) ++ big_endian 8 (twos_complement 64 value.7)
+    ++ big_endian 8 (twos_complement 64 value.8) ++ big_endian 2 (twos_complement 16 value.9)
+    ++ big_endian 4 (twos_complement 32 value.10) ++ big_endian 4 (length value.11)
+    ++ items_bytes record_w value.11
+
+-- A batch: its base offset, its length, the epoch, the magic 2, the CRC32C of the rest, and the
+-- rest.
+abbrev pub batch_w : BatchView → List ℕ
+batch_w value =
+    big_endian 8 (twos_complement 64 value.0) ++ big_endian 4 (9 + length (covered_w value))
+    ++ big_endian 4 (twos_complement 32 value.1) ++ [ 2 ]
+    ++ big_endian 4 (crc32c (covered_w value)) ++ covered_w value
+
+-- ---- How the code's values are seen
+
+-- A header of the code.
+abbrev pub header_seen : Header → List ℕ × Option (List ℕ)
+header_seen value = (value.key, value.value)
+
+-- What the reader of a header returned.
+abbrev pub header_read : Result Header Error → Result (List ℕ × Option (List ℕ)) Error
+header_read (Err e) = Err e
+header_read (Ok value) = Ok (header_seen value)
+
+-- A record of the code.
+abbrev pub record_seen : Record → RecordView
+record_seen value =
+    (value.attributes, value.timestamp_delta, value.offset_delta, value.key, value.value,
+     map header_seen value.headers)
+
+-- What the reader of a record returned.
+abbrev pub record_read : Result Record Error → Result RecordView Error
+record_read (Err e) = Err e
+record_read (Ok value) = Ok (record_seen value)
+
+-- What the reader of the records of a batch returned.
+abbrev pub records_read : Result (List Record) Error → Result (List RecordView) Error
+records_read (Err e) = Err e
+records_read (Ok value) = Ok (map record_seen value)
+
+-- A batch of the code.
+abbrev pub batch_seen : Batch → BatchView
+batch_seen value =
+    (value.base_offset, value.partition_leader_epoch, value.transactional, value.control,
+     value.log_append_time, value.last_offset_delta, value.base_timestamp, value.max_timestamp,
+     value.producer_id, value.producer_epoch, value.base_sequence, map record_seen value.records)
+
+-- What the reader of a batch returned.
+abbrev pub batch_read : Result Batch Error → Result BatchView Error
+batch_read (Err e) = Err e
+batch_read (Ok value) = Ok (batch_seen value)
+
+-- What the decoder returned, in the terms of `record_set`.
+abbrev pub seen : Result RecordSet Error → Result (List BatchView × ℕ) Error
+seen (Err e) = Err e
+seen (Ok value) = Ok (map batch_seen value.batches, value.cut)

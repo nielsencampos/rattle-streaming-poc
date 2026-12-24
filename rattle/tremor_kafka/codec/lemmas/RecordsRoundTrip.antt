@@ -1,0 +1,336 @@
+-- The client reads back the record batches v2 that a producer writes, not compressed, if each
+-- number fits its field, each length fits a varint and each byte is below 256. Every statement
+-- groups its bytes to the right, as the readers take them.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.codec.specs.Classic use items_bytes, length_of, repeat
+from Rattle.codec.specs.Compact use and_then, at, named
+from Rattle.codec.specs.Lemmas.ClassicRoundTrip use Each, items_length, repeat_again
+from Rattle.codec.specs.Records use
+    BatchView, a_record, ahead, batch, batch_records, batch_w, batches, bit, covered_w, fields_w,
+    flags_w, header, header_w, record_fields, record_set, record_w, var_bytes, var_bytes_w,
+    varint_count, varint_w, varlong_w
+from Rattle.codec.types use compact-Error as Error, compact-Field as Field
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.core.specs.Numbers.Int use Fits, unsigned as twos_complement
+from Rattle.crc32c.specs.Crc32c use crc32c, feed, feed_all, generator, step, steps
+from Rattle.wire.specs.Wire use bytes
+from Rattle.wire.specs.Lemmas.RoundTrip use
+    bytes_again, i16_again, i32_again, i64_again, i8_again, u16_again, u32_again, u8_again,
+    varint_again, varlong_again
+from RattleGenerated.Prelude use None, Ok, Option, Some, false, true
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from native.Bits use bit_xor-lt-two-pow
+from native.List use length, length-append
+from std.Bool use Bool
+from std.List use List, [], ◌++◌, ◌∷◌, append-nil, append_assoc
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- The CRC32C of bytes fits in 32 bits
+
+-- One step of the division keeps the register in 32 bits.
+step_fits : (register : ℕ) → register < 2 ^ 32 → step register < 2 ^ 32
+step_fits register small =
+    grind (bit_xor-lt-two-pow 32 (register / 2) generator (omega small) omega)
+
+-- So do several.
+steps_fits : (count register : ℕ) → register < 2 ^ 32 → steps count register < 2 ^ 32
+steps_fits zero register small = small
+steps_fits (suc count) register small =
+    steps_fits count (step register) (step_fits register small)
+
+-- So does a byte.
+feed_fits : (register byte : ℕ) → register < 2 ^ 32 → byte < 256 → feed register byte < 2 ^ 32
+feed_fits register byte small little =
+    steps_fits 8 (bit_xor register byte)
+      (bit_xor-lt-two-pow 32 register byte small (omega little))
+
+-- So do all the bytes.
+feed_all_fits : (register : ℕ) (bytes : List ℕ) → register < 2 ^ 32
+    → Each (λ byte. byte < 256) bytes → feed_all register bytes < 2 ^ 32
+feed_all_fits register [] small _ = small
+feed_all_fits register (byte ∷ rest) small little =
+    feed_all_fits (feed register byte) rest (feed_fits register byte small little.0) little.1
+
+-- The CRC32C of bytes fits in 32 bits.
+pub crc32c_fits : (bytes : List ℕ) → Each (λ byte. byte < 256) bytes → crc32c bytes < 2 ^ 32
+crc32c_fits bytes little =
+    bit_xor-lt-two-pow 32 (feed_all 0xFFFF_FFFF bytes) 0xFFFF_FFFF
+      (feed_all_fits 0xFFFF_FFFF bytes omega little) omega
+
+-- ---- The attributes
+
+-- The attributes of a batch that is not compressed read back as its flags.
+pub flags_again : (transactional control log_time : Bool)
+    → (flags_w transactional control log_time % 8 ≡ 0)
+      × (bit 16 (flags_w transactional control log_time) ≡ transactional)
+      × (bit 32 (flags_w transactional control log_time) ≡ control)
+      × (bit 8 (flags_w transactional control log_time) ≡ log_time)
+      × (flags_w transactional control log_time < 2 ^ 16)
+flags_again false false false = (refl, refl, refl, refl, omega)
+flags_again false false true = (refl, refl, refl, refl, omega)
+flags_again false true false = (refl, refl, refl, refl, omega)
+flags_again false true true = (refl, refl, refl, refl, omega)
+flags_again true false false = (refl, refl, refl, refl, omega)
+flags_again true false true = (refl, refl, refl, refl, omega)
+flags_again true true false = (refl, refl, refl, refl, omega)
+flags_again true true true = (refl, refl, refl, refl, omega)
+
+-- ---- The pieces of a record
+
+-- A count as a varint, if it fits and the bytes after it are as many at least.
+pub varint_count_again : (total : ℕ) (field : Field) (count : ℕ) (rest : List ℕ)
+    → count < 2 ^ 31 → count ≤ length rest
+    → varint_count total field (varint_w (pos count) ++ rest) ≡ Ok (count, rest)
+varint_count_again total field count rest fits room =
+    grind (varint_again (pos count) rest omega)
+
+-- Bytes that may be null, as a varint length: they fit if their length fits a varint.
+abbrev pub VarFits : Option (List ℕ) → Type 0
+VarFits None = Unit {0}
+VarFits (Some found) = length found < 2 ^ 31
+
+-- Bytes that may be null.
+pub var_bytes_again : (total : ℕ) (field : Field) (value : Option (List ℕ)) (rest : List ℕ)
+    → VarFits value → var_bytes total field (var_bytes_w value ++ rest) ≡ Ok (value, rest)
+var_bytes_again total field None rest _ = grind (varint_again (negsuc 0) rest omega)
+var_bytes_again total field (Some found) rest fits =
+    ap (var_bytes total field) (append_assoc (varint_w (pos (length found))) found rest)
+    ∙ grind (varint_again (pos (length found)) (found ++ rest) omega, bytes_again found rest)
+
+-- `++` groups to the left: the same bytes, grouped to the right.
+regroup3 : (a b c rest : List ℕ) → a ++ b ++ c ++ rest ≡ a ++ (b ++ (c ++ rest))
+regroup3 a b c rest = simp (append_assoc)
+
+regroup7 : (a b c d e f g rest : List ℕ)
+    → a ++ b ++ c ++ d ++ e ++ f ++ g ++ rest
+      ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ (g ++ rest))))))
+regroup7 a b c d e f g rest = simp (append_assoc)
+
+-- A varint takes at least one byte.
+varint_some : (value : ℤ) → 1 ≤ length (varint_w value)
+varint_some value = grind
+
+-- A header whose key fits a varint, as its value does.
+abbrev pub HeaderFits : List ℕ × Option (List ℕ) → Type 0
+HeaderFits value = length value.0 < 2 ^ 31 × VarFits value.1
+
+-- A header.
+pub header_again : (total : ℕ) (value : List ℕ × Option (List ℕ)) (rest : List ℕ)
+    → HeaderFits value → header total (header_w value ++ rest) ≡ Ok (value, rest)
+header_again total (key, value) rest fits =
+    let after_key = var_bytes_w value ++ rest in
+    ap (header total) (regroup3 (varint_w (pos (length key))) key (var_bytes_w value) rest)
+    ∙ grind (
+        varint_again (pos (length key)) (key ++ after_key) omega,
+        bytes_again key after_key,
+        var_bytes_again total Field.HeaderValue value rest fits.1)
+
+-- A header takes at least one byte.
+header_some : (value : List ℕ × Option (List ℕ)) → 1 ≤ length (header_w value)
+header_some value = grind
+
+-- A record whose numbers fit their fields, and whose lengths and count fit a varint.
+abbrev pub FieldsFit : ℤ × ℤ × ℤ × Option (List ℕ) × Option (List ℕ)
+    × List (List ℕ × Option (List ℕ)) → Type 0
+FieldsFit value =
+    Fits 8 value.0 × Fits 64 value.1 × Fits 32 value.2 × VarFits value.3 × VarFits value.4
+    × Each HeaderFits value.5 × length value.5 < 2 ^ 31
+
+-- The fields of a record.
+pub fields_again : (total : ℕ)
+    (value : ℤ × ℤ × ℤ × Option (List ℕ) × Option (List ℕ) × List (List ℕ × Option (List ℕ)))
+    (rest : List ℕ)
+    → FieldsFit value → record_fields total (fields_w value ++ rest) ≡ Ok (value, rest)
+fields_again total (attributes, timestamp, offset, key, value, headers) rest fits =
+    let after_count = items_bytes header_w headers ++ rest in
+    let after_value = varint_w (pos (length headers)) ++ after_count in
+    let after_key = var_bytes_w value ++ after_value in
+    let after_offset = var_bytes_w key ++ after_key in
+    let after_timestamp = varint_w offset ++ after_offset in
+    let after_attributes = varlong_w timestamp ++ after_timestamp in
+    let room : length headers ≤ length after_count =
+        grind (items_length header_w header_some headers,
+          length-append (items_bytes header_w headers) rest) in
+    ap (record_fields total)
+      (regroup7 (big_endian 1 (twos_complement 8 attributes)) (varlong_w timestamp)
+         (varint_w offset) (var_bytes_w key) (var_bytes_w value)
+         (varint_w (pos (length headers))) (items_bytes header_w headers) rest)
+    ∙ grind (
+        i8_again attributes after_attributes fits.0,
+        varlong_again timestamp after_timestamp fits.1,
+        varint_again offset after_offset fits.2,
+        var_bytes_again total Field.Key key after_key fits.3,
+        var_bytes_again total Field.Value value after_value fits.4,
+        varint_count_again total Field.HeaderCount (length headers) after_count fits.6 room,
+        repeat_again (header total) header_w HeaderFits (header_again total) headers rest fits.5)
+
+-- A record whose fields fit, and whose size fits a varint.
+abbrev pub RecordFits : ℤ × ℤ × ℤ × Option (List ℕ) × Option (List ℕ)
+    × List (List ℕ × Option (List ℕ)) → Type 0
+RecordFits value = FieldsFit value × length (fields_w value) < 2 ^ 31
+
+-- A record: its size, and fields that take exactly that size.
+pub record_again : (total : ℕ)
+    (value : ℤ × ℤ × ℤ × Option (List ℕ) × Option (List ℕ) × List (List ℕ × Option (List ℕ)))
+    (rest : List ℕ)
+    → RecordFits value → a_record total (record_w value ++ rest) ≡ Ok (value, rest)
+record_again total value rest fits =
+    let size = length (fields_w value) in
+    let body = fields_w value ++ rest in
+    ap (a_record total) (append_assoc (varint_w (pos size)) (fields_w value) rest)
+    ∙ grind (
+        varint_again (pos size) body omega,
+        fields_again total value rest fits.0,
+        length-append (fields_w value) rest)
+
+-- A record takes at least one byte.
+record_some : (value : ℤ × ℤ × ℤ × Option (List ℕ) × Option (List ℕ)
+    × List (List ℕ × Option (List ℕ))) → 1 ≤ length (record_w value)
+record_some value = grind
+
+-- The records of a batch, and nothing after them.
+pub batch_records_again : (total : ℕ)
+    (values : List (ℤ × ℤ × ℤ × Option (List ℕ) × Option (List ℕ)
+      × List (List ℕ × Option (List ℕ))))
+    → Each RecordFits values → length values < 2 ^ 31
+    → batch_records total (big_endian 4 (length values) ++ items_bytes record_w values)
+      ≡ Ok (values, [])
+batch_records_again total values fits few =
+    let items = items_bytes record_w values in
+    let room = items_length record_w record_some values in
+    let read = repeat_again (a_record total) record_w RecordFits (record_again total) values []
+          fits in
+    grind (
+        i32_again (pos (length values)) items omega, room, append-nil items,
+        ap (repeat (a_record total) (length values)) (sym (append-nil items)) ∙ read)
+
+-- A batch whose numbers fit their fields, whose records fit, whose length fits an int32, and
+-- whose bytes are bytes, below 256.
+abbrev pub BatchFits : BatchView → Type 0
+BatchFits value =
+    Fits 64 value.0 × Fits 32 value.1 × Fits 32 value.5 × Fits 64 value.6 × Fits 64 value.7
+    × Fits 64 value.8 × Fits 16 value.9 × Fits 32 value.10 × Each RecordFits value.11
+    × length value.11 < 2 ^ 31 × 9 + length (covered_w value) < 2 ^ 31
+    × Each (λ byte. byte < 256) (covered_w value)
+
+regroup8 : (a b c d e f g h : List ℕ)
+    → a ++ b ++ c ++ d ++ e ++ f ++ g ++ h ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ (g ++ h))))))
+regroup8 a b c d e f g h = simp (append_assoc)
+
+regroup6 : (a b c d e f : List ℕ)
+    → a ++ b ++ c ++ d ++ e ++ f ≡ a ++ (b ++ (c ++ (d ++ (e ++ f))))
+regroup6 a b c d e f = simp (append_assoc)
+
+-- A batch: the client reads back what the producer wrote, and the CRC32C matches.
+pub batch_again : (total : ℕ) (value : BatchView) → BatchFits value
+    → batch total (batch_w value) ≡ Ok (value, [])
+batch_again total
+    (base, epoch, transactional, control, log_time, last, first_time, max_time, producer,
+     producer_epoch, sequence, records) fits =
+    let value : BatchView =
+        (base, epoch, transactional, control, log_time, last, first_time, max_time, producer,
+         producer_epoch, sequence, records) in
+    let flags = flags_w transactional control log_time in
+    let tail = big_endian 4 (length records) ++ items_bytes record_w records in
+    let p1 = big_endian 2 flags in
+    let p2 = big_endian 4 (twos_complement 32 last) in
+    let p3 = big_endian 8 (twos_complement 64 first_time) in
+    let p4 = big_endian 8 (twos_complement 64 max_time) in
+    let p5 = big_endian 8 (twos_complement 64 producer) in
+    let p6 = big_endian 2 (twos_complement 16 producer_epoch) in
+    let p7 = big_endian 4 (twos_complement 32 sequence) in
+    let covered = covered_w value in
+    let grouped : covered ≡ p1 ++ (p2 ++ (p3 ++ (p4 ++ (p5 ++ (p6 ++ (p7 ++ tail)))))) =
+        regroup8 p1 p2 p3 p4 p5 p6 p7 tail
+          ∙ refl in
+    let crc = crc32c covered in
+    let q1 = big_endian 8 (twos_complement 64 base) in
+    let q2 = big_endian 4 (9 + length covered) in
+    let q3 = big_endian 4 (twos_complement 32 epoch) in
+    let q5 = big_endian 4 crc in
+    let whole : batch_w value ≡ q1 ++ (q2 ++ (q3 ++ ([ 2 ] ++ (q5 ++ covered)))) =
+        regroup6 q1 q2 q3 [ 2 ] q5 covered in
+    let marks = flags_again transactional control log_time in
+    ap (batch total) whole
+    ∙ grind (
+        i64_again base (q2 ++ (q3 ++ ([ 2 ] ++ (q5 ++ covered)))) fits.0,
+        i32_again (pos (9 + length covered)) (q3 ++ ([ 2 ] ++ (q5 ++ covered))) omega,
+        i32_again epoch ([ 2 ] ++ (q5 ++ covered)) fits.1,
+        u8_again 2 (q5 ++ covered) omega,
+        u32_again crc covered (crc32c_fits covered fits.11),
+        grouped,
+        u16_again flags (p2 ++ (p3 ++ (p4 ++ (p5 ++ (p6 ++ (p7 ++ tail)))))) marks.4,
+        marks.0, marks.1, marks.2, marks.3,
+        i32_again last (p3 ++ (p4 ++ (p5 ++ (p6 ++ (p7 ++ tail))))) fits.2,
+        i64_again first_time (p4 ++ (p5 ++ (p6 ++ (p7 ++ tail)))) fits.3,
+        i64_again max_time (p5 ++ (p6 ++ (p7 ++ tail))) fits.4,
+        i64_again producer (p6 ++ (p7 ++ tail)) fits.5,
+        i16_again producer_epoch (p7 ++ tail) fits.6,
+        i32_again sequence tail fits.7,
+        batch_records_again total records fits.8 fits.9)
+
+-- What the CRC covers takes 40 bytes before the records, at least.
+covered_long : (value : BatchView) → 40 ≤ length (covered_w value)
+covered_long value = grind
+
+-- A batch takes 21 bytes, then what the CRC covers.
+batch_long : (value : BatchView) → length (batch_w value) ≡ 21 + length (covered_w value)
+batch_long value = grind
+
+-- What follows a whole batch, looked at: the size of that batch.
+pub ahead_again : (total : ℕ) (value : BatchView) (more : List ℕ) → BatchFits value
+    → ahead total (batch_w value ++ more) ≡ Ok (length (batch_w value), batch_w value ++ more)
+ahead_again total value more fits =
+    let covered = covered_w value in
+    let rest = big_endian 4 (twos_complement 32 value.1) ++ [ 2 ] ++ big_endian 4 (crc32c covered)
+          ++ covered ++ more in
+    let front = big_endian 8 (twos_complement 64 value.0) in
+    let grouped : batch_w value ++ more ≡ front ++ (big_endian 4 (9 + length covered) ++ rest) =
+        simp (append_assoc) in
+    grind (
+        grouped, covered_long value, batch_long value,
+        length-append (batch_w value) more,
+        bytes_again front (big_endian 4 (9 + length covered) ++ rest),
+        i32_again (pos (9 + length covered)) rest omega)
+
+-- One turn of the batches: a whole batch that reads back, then those after it.
+batch_step : (total fuel size : ℕ) (here one rest left : List ℕ) (first : BatchView)
+    → 1 ≤ size → ahead total here ≡ Ok (size, here)
+    → named Field.BatchLength (at total here) (bytes size here) ≡ Ok (one, rest)
+    → batch (at total rest) one ≡ Ok (first, left)
+    → batches total (suc fuel) here
+      ≡ and_then (batches total fuel rest) λ others after. Ok (first ∷ others, after)
+batch_step total fuel size here one rest left first some look cut read =
+    grind only (some, look, cut, read)
+
+-- The batches, one after the other, with nothing after them: with enough fuel, the client reads
+-- them all back.
+pub batches_again : (total : ℕ) (values : List BatchView) (fuel : ℕ)
+    → length (items_bytes batch_w values) ≤ fuel → Each BatchFits values
+    → batches total fuel (items_bytes batch_w values) ≡ Ok (values, [])
+batches_again total [] zero _ _ = refl
+batches_again total [] (suc fuel) _ _ = refl
+batches_again total (value ∷ values) zero small fits =
+    absurd
+      (grind (small, batch_long value, length-append (batch_w value) (items_bytes batch_w values)))
+batches_again total (value ∷ values) (suc fuel) small fits =
+    let more = items_bytes batch_w values in
+    let one = batch_w value in
+    let size = length one in
+    let some : 1 ≤ size = grind (batch_long value) in
+    let fewer : length more ≤ fuel = grind (small, batch_long value, length-append one more) in
+    let look = ahead_again total value more fits.0 in
+    let cut : named Field.BatchLength (at total (one ++ more)) (bytes size (one ++ more))
+          ≡ Ok (one, more) = ap (named Field.BatchLength (at total (one ++ more)))
+            (bytes_again one more) in
+    batch_step total fuel size (one ++ more) one more [] value some look cut
+      (batch_again (at total more) value fits.0)
+    ∙ ap (λ found. and_then found λ others after. Ok (value ∷ others, after))
+        (batches_again total values fuel fewer fits.1)
+
+-- The records of a partition, as the producer wrote them: every batch, and no cut.
+pub record_set_again : (total : ℕ) (values : List BatchView) → Each BatchFits values
+    → record_set total (items_bytes batch_w values) ≡ Ok (values, 0)
+record_set_again total values fits =
+    grind (batches_again total values (length (items_bytes batch_w values)) omega fits)

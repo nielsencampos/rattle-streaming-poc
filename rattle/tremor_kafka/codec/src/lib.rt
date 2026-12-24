@@ -11,10 +11,13 @@ mod captured;
 mod compact;
 mod list_offsets;
 mod metadata;
+mod records;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_classic;
+#[cfg(test)]
+mod tests_records;
 
 pub use api_versions::{ApiRange, ApiVersions, api_versions_request, decode_api_versions_response};
 pub use compact::{Error, Field};
@@ -24,3 +27,4 @@ pub use list_offsets::{
 pub use metadata::{
     Broker, Metadata, Partition, Topic, decode_metadata_response, metadata_request,
 };
+pub use records::{Batch, Header, Record, RecordSet, decode_records};

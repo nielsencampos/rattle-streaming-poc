@@ -8,7 +8,16 @@ field by field, from the official schemas of Kafka 4.4.0
 `testdata/kafka-4.4.0/`, one JSON file each.
 
 Start the Kafka of `docker/docker-compose.yml` first (a project of its own, such as
-`-p tremor-capture`, keeps the data of the development stack apart), then, in `python/`:
+`-p tremor-capture`, keeps the data of the development stack apart). The requests expect this, which
+the tool does not create, since the broker does not create topics by itself here:
+
+- the topic `earthquakes`, with 1 partition and exactly 3 messages, for Metadata and ListOffsets;
+- the topic `batches`, with 1 partition and exactly 2 batches, for Fetch: first 5 records sent
+  together, then 3 more sent together. Kafka's console producer, with `linger.ms` long enough,
+  sends each group as one batch. The first group has a null key, an empty key, a null value, an
+  empty value and a header, so that the bytes of each case come from the broker.
+
+Then, in `python/`:
 
     uv run python ../scripts/capture_kafka.py --port 9092
 """
@@ -28,7 +37,11 @@ CLIENT_ID: Final[str] = "tremor"
 API_VERSIONS: Final[int] = 18
 METADATA: Final[int] = 3
 LIST_OFFSETS: Final[int] = 2
+FETCH: Final[int] = 1
 TOPIC: Final[str] = "earthquakes"
+BATCHES: Final[str] = "batches"
+WHOLE: Final[int] = 1 << 20
+CUT: Final[int] = 184
 
 
 def unsigned_varint(value: int) -> bytes:
@@ -157,6 +170,28 @@ def list_offsets_v1(timestamp: int, correlation_id: int) -> bytes:
     return request_header_v1(LIST_OFFSETS, 1, correlation_id) + body
 
 
+def fetch_v4(topic: str, offset: int, partition_max_bytes: int, correlation_id: int) -> bytes:
+    """
+    Write a Fetch request v4 for partition 0 of a topic: the replica id -1, as a
+    consumer, a wait of at most 100 ms for at least 1 byte, at most 1 MiB in all, the isolation
+    level 0, READ_UNCOMMITTED, then an ARRAY of one topic with an ARRAY of one partition, with the
+    offset to start from and the most bytes for it.
+
+    Args:
+        topic (str): The name of the topic.
+        offset (int): The offset to fetch from.
+        partition_max_bytes (int): The most bytes of records for the partition.
+        correlation_id (int): The number that the response repeats.
+
+    Returns:
+        bytes: The request, without the size in front.
+    """
+    head = struct.pack(">iiiib", -1, 100, 1, WHOLE, 0)
+    partition = struct.pack(">iqi", 0, offset, partition_max_bytes)
+    body = head + struct.pack(">i", 1) + string(topic) + struct.pack(">i", 1) + partition
+    return request_header_v1(FETCH, 4, correlation_id) + body
+
+
 CAPTURES: Final[dict[str, tuple[str, Callable[[], bytes]]]] = {
     "api_versions_v3": ("ApiVersions v3: what the broker supports.", api_versions_v3),
     "metadata_v4": (
@@ -174,6 +209,26 @@ CAPTURES: Final[dict[str, tuple[str, Callable[[], bytes]]]] = {
     "list_offsets_v1_latest": (
         "ListOffsets v1: the latest offset of partition 0 of earthquakes.",
         lambda: list_offsets_v1(-1, 5),
+    ),
+    "fetch_v4_records": (
+        "Fetch v4 from offset 0 of batches: both batches, 8 records.",
+        lambda: fetch_v4(BATCHES, 0, WHOLE, 6),
+    ),
+    "fetch_v4_middle": (
+        "Fetch v4 from offset 2 of batches: the first batch comes whole, with offsets 0 and 1.",
+        lambda: fetch_v4(BATCHES, 2, WHOLE, 7),
+    ),
+    "fetch_v4_empty": (
+        "Fetch v4 from offset 8 of batches, the end of the log: no record.",
+        lambda: fetch_v4(BATCHES, 8, WHOLE, 8),
+    ),
+    "fetch_v4_cut": (
+        "Fetch v4 from offset 0 of batches with at most 184 bytes: the second batch comes cut.",
+        lambda: fetch_v4(BATCHES, 0, CUT, 9),
+    ),
+    "fetch_v4_missing": (
+        "Fetch v4 from a topic that does not exist: error code 3, and no record.",
+        lambda: fetch_v4("no-such-topic", 0, WHOLE, 10),
     ),
 }
 

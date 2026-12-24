@@ -1,0 +1,73 @@
+-- A batch with a wrong CRC32C is always refused: whenever the reader of a batch accepts some bytes,
+-- the 4 bytes after the magic, read as a number, are the CRC32C of every byte after them. The set
+-- of batches reads each whole batch with that reader, so it refuses the same bytes.
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.codec.specs.Compact use and_then, named
+from Rattle.codec.specs.Records use BatchView, batch
+from Rattle.codec.types use compact-Error as Error, compact-Field as Field
+from Rattle.crc32c.specs.Crc32c use crc32c
+from Rattle.wire.specs.Wire use signed, unsigned
+from Rattle.wire.types use Error as WireError
+from RattleGenerated.Prelude use Err, Ok, Result, false, true
+from native.Bool use eqb
+from native.List use drop, drop-drop
+from std.Bool use Bool, cond
+from std.List use List
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- A value, then what follows it, that gave a value: the first gave one too.
+and_then_ok : {A B : Type 0} (first : Result (A × List ℕ) Error)
+    (next : A → List ℕ → Result (B × List ℕ) Error) (found : B × List ℕ)
+    → and_then first next ≡ Ok found
+    → (value : A) × (rest : List ℕ) × (first ≡ Ok (value, rest)) × (next value rest ≡ Ok found)
+and_then_ok (Err e) next found gave = absurd (grind only (gave))
+and_then_ok (Ok one) next found gave = (one.0, one.1, refl, gave)
+
+-- A field that gave a value: `wire` gave it.
+named_ok : {A : Type 0} (field : Field) (place : ℕ) (read : Result (A × List ℕ) WireError)
+    (found : A × List ℕ) → named field place read ≡ Ok found → read ≡ Ok found
+named_ok field place (Err e) found gave = absurd (grind only (gave))
+named_ok field place (Ok one) found gave = grind only (gave)
+
+-- A choice that gave a value, with an error on its other side: the test held.
+cond_ok : {A : Type 0} (test : Bool) (chosen : Result A Error) (e : Error) (found : A)
+    → cond test chosen (Err e) ≡ Ok found → (test ≡ true) × (chosen ≡ Ok found)
+cond_ok true chosen e found gave = (refl, gave)
+cond_ok false chosen e found gave = absurd (grind only (gave))
+
+-- A number that `wire` read leaves the bytes after it.
+signed_rest : (count : ℕ) (input rest : List ℕ) (value : _)
+    → signed count input ≡ Ok (value, rest) → rest ≡ drop count input
+signed_rest count input rest value read = grind (read)
+
+unsigned_rest : (count : ℕ) (input rest : List ℕ) (value : ℕ)
+    → unsigned count input ≡ Ok (value, rest) → rest ≡ drop count input
+unsigned_rest count input rest value read = grind (read)
+
+-- Whatever bytes the reader of a batch accepts, their CRC field holds the CRC32C of the bytes
+-- after it.
+pub crc_checked : (total : ℕ) (input : List ℕ) (found : BatchView × List ℕ)
+    → batch total input ≡ Ok found
+    → (stored : ℕ) × (unsigned 4 (drop 17 input) ≡ Ok (stored, drop 21 input))
+      × (stored ≡ crc32c (drop 21 input))
+crc_checked total input found gave =
+    let s1 = and_then_ok _ _ found gave in
+    let s2 = and_then_ok _ _ found s1.3 in
+    let s3 = and_then_ok _ _ found s2.3 in
+    let s4 = and_then_ok _ _ found s3.3 in
+    let m = cond_ok (eqb s4.0 2) _ _ found s4.3 in
+    let s5 = and_then_ok _ _ found m.1 in
+    let c = cond_ok (eqb s5.0 (crc32c s5.1)) _ _ found s5.3 in
+    let r1 = signed_rest 8 input s1.1 s1.0 (named_ok _ _ _ _ s1.2) in
+    let r2 = signed_rest 4 s1.1 s2.1 s2.0 (named_ok _ _ _ _ s2.2) in
+    let r3 = signed_rest 4 s2.1 s3.1 s3.0 (named_ok _ _ _ _ s3.2) in
+    let r4 = unsigned_rest 1 s3.1 s4.1 s4.0 (named_ok _ _ _ _ s4.2) in
+    let read5 = named_ok _ _ _ _ s5.2 in
+    let r5 = unsigned_rest 4 s4.1 s5.1 s5.0 read5 in
+    let at17 : s4.1 ≡ drop 17 input =
+        grind (r1, r2, r3, r4, drop-drop) in
+    let at21 : s5.1 ≡ drop 21 input = grind (r5, at17, drop-drop) in
+    (s5.0,
+     ap (λ here. unsigned 4 here) (sym at17) ∙ read5 ∙ ap (λ after. Ok (s5.0, after)) at21,
+     grind (c.0, at21))

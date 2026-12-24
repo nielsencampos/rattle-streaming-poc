@@ -5,6 +5,11 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use suc, ℕ, ◌-◌, ◌≤◌
 from Rattle.codec.crate.needs use
+    records-read_batch_records-records-preserved-goal,
+    records-read_record_set-batches-preserved-goal, records-read_record_set-returns-goal,
+    records-read_record_set-returns-in_err-batch-goal,
+    records-read_record_set-returns-in_err-size-2-goal,
+    records-read_record_fields-headers-preserved-goal,
     list_offsets-decode_list_offsets_response-topics-preserved-goal,
     list_offsets-read_topic-partitions-preserved-goal,
     metadata-decode_metadata_response-brokers-preserved-goal,
@@ -13,14 +18,17 @@ from Rattle.codec.crate.needs use
     api_versions-decode_api_versions_response-apis-preserved-goal,
     compact-skip_tagged_fields-returns-in-Err-4-goal
 from Rattle.codec.crate.proofs.Entries use after_one
-from Rattle.codec.crate.proofs.Loops use tagged_start, tags_data_err, turn, wire_gave
+from Rattle.codec.crate.proofs.Batches use
+    batches_ahead_err, batches_batch_err, batches_stop, batches_turn, bytes_rest, one_more
+from Rattle.codec.crate.proofs.Loops use after_all_one, tagged_start, tags_data_err, turn, wire_gave
 from Rattle.codec.specs.Classic use after_all, repeat
 use Rattle.codec.specs.ListOffsets as offsets
+use Rattle.codec.specs.Records as records
 from Rattle.codec.specs.Metadata use
     broker, broker_read, broker_seen, partition, partition_read, partition_seen, topic, topic_read,
     topic_seen
 from Rattle.codec.specs.ApiVersions use after, entries, entry, range, ranged
-from Rattle.codec.specs.Compact use and_then, at, rising, tagged, tags, ◌leaving◌
+from Rattle.codec.specs.Compact use and_then, at, named, rising, tagged, tags, ◌leaving◌
 from Rattle.codec.types use compact-Error as Error, compact-Field as Field
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.wire.specs.Wire use bytes
@@ -32,6 +40,7 @@ from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
 pub mod Entries
 pub mod Loops
+pub mod Batches
 
 -- What the default tactic knows.
 pub ruleset default_tactic = (auto, append-nil, append_assoc)
@@ -211,3 +220,176 @@ list_offsets-decode_list_offsets_response-topics-preserved known =
     ∙ turn offsets.topic_seen item done value fewer here next read
     ∙ ap (λ n. after_all (map offsets.topic_seen done) (repeat item n here)) count
     ∙ known.topics.invariant
+
+-- A turn of the loop over the headers of a record.
+pub records-read_record_fields-headers-preserved {𝓁} :
+    records-read_record_fields-headers-preserved-goal {𝓁}
+records-read_record_fields-headers-preserved known =
+    let item = records.header known.args.total in
+    let here = known.headers.input.now in
+    let next = known.borrow-read_header.new.now in
+    let value = known.in_ok-header.field-0 in
+    let done = known.headers.headers in
+    let fewer = known.left.result in
+    let read : Ok (records.header_seen value, next) ≡ item here =
+        sym (ap (λ result. records.header_read result leaving next) known.in_ok-header.is)
+        ∙ known.read_header-header.ensures.value in
+    let count : suc fewer ≡ known.headers.left =
+        omega (known.headers-test.is, known.left.is) in
+    ap (λ items. after_all (map records.header_seen items) (repeat item fewer next))
+      known.push.ensures.value
+    ∙ turn records.header_seen item done value fewer here next read
+    ∙ ap (λ n. after_all (map records.header_seen done) (repeat item n here)) count
+    ∙ known.headers.invariant
+
+-- A turn of the loop over the records of a batch.
+pub records-read_batch_records-records-preserved {𝓁} :
+    records-read_batch_records-records-preserved-goal {𝓁}
+records-read_batch_records-records-preserved known =
+    let item = records.a_record known.args.total in
+    let here = known.records.input.now in
+    let next = known.borrow-read_record.new.now in
+    let value = known.in_ok-record.field-0 in
+    let done = known.records.found in
+    let fewer = known.left.result in
+    let read : Ok (records.record_seen value, next) ≡ item here =
+        sym (ap (λ result. records.record_read result leaving next) known.in_ok-record.is)
+        ∙ known.read_record-record.ensures.value in
+    let count : suc fewer ≡ known.records.left =
+        omega (known.records-test.is, known.left.is) in
+    ap (λ items. after_all (map records.record_seen items) (repeat item fewer next))
+      known.push.ensures.value
+    ∙ turn records.record_seen item done value fewer here next read
+    ∙ ap (λ n. after_all (map records.record_seen done) (repeat item n here)) count
+    ∙ known.records.invariant
+
+-- A turn of the loop over the batches: the batch read moves to the end of those read, and the
+-- fuel goes down by one, which is still as large as the bytes left.
+pub records-read_record_set-batches-preserved {𝓁} :
+    records-read_record_set-batches-preserved-goal {𝓁}
+records-read_record_set-batches-preserved known =
+    let total = known.args.total in
+    let here = known.batches.input.now in
+    let rest = known.borrow-read_bytes.new.now in
+    let one = known.in-Ok.field-0.now in
+    let left = known.borrow-read_batch.new.now in
+    let size = known.batches.size in
+    let value = known.in_ok-batch.field-0 in
+    let done = known.batches.batches in
+    let old = known.batches.invariant in
+    let cut : bytes size here ≡ Ok (one, rest) =
+        subst (λ read. elim read [
+            | Err problem ↦ bytes size here ≡ Err problem
+            | Ok part ↦ bytes size here ≡ Ok (part.now, rest)
+          ])
+          known.in-Ok.is known.read_bytes.ensures.value in
+    let named_cut = ap (named Field.BatchLength (at total here)) cut in
+    let read : records.batch (at total rest) one ≡ Ok (records.batch_seen value, left) =
+        sym (sym (ap (λ result. records.batch_read result leaving left) known.in_ok-batch.is)
+          ∙ known.read_batch-batch.ensures.value
+          ∙ ap (λ place. records.batch place one) known.at.ensures.value) in
+    let some : 1 ≤ size = omega (known.batches-test.is) in
+    let counted = bytes_rest size here one rest cut in
+    let more = one_more old.1.0 (omega (old.1.1, counted, some)) in
+    let turned = batches_turn total more.0 size here one rest left (records.batch_seen value) some
+          old.0 named_cut read in
+    let next = records.batches total more.0 rest in
+    (sym (known.ahead-size-2.ensures.value)
+       ∙ ap (λ result. result leaving rest) known.in_ok-size-2.is,
+     (more.0, omega (old.1.1, more.1, counted, some),
+       ap (λ items. after_all (map records.batch_seen items) next) known.push.ensures.value
+       ∙ ap (λ items. after_all items next) (map-append records.batch_seen done [ value ])
+       ∙ after_all_one (map records.batch_seen done) (records.batch_seen value) next
+       ∙ sym (ap (after_all (map records.batch_seen done)) turned)
+       ∙ ap (λ fuel. after_all (map records.batch_seen done) (records.batches total fuel here))
+           (sym more.1)
+       ∙ old.1.2))
+
+-- A whole batch that does not read well: the whole set is that error.
+pub records-read_record_set-returns-in_err-batch {𝓁} :
+    records-read_record_set-returns-in_err-batch-goal {𝓁}
+records-read_record_set-returns-in_err-batch known =
+    let total = known.args.total in
+    let here = known.batches.input.now in
+    let rest = known.borrow-read_bytes.new.now in
+    let one = known.in-Ok.field-0.now in
+    let left = known.borrow-read_batch.new.now in
+    let size = known.batches.size in
+    let e = known.in_err-batch.field-0 in
+    let old = known.batches.invariant in
+    let cut : bytes size here ≡ Ok (one, rest) =
+        subst (λ read. elim read [
+            | Err problem ↦ bytes size here ≡ Err problem
+            | Ok part ↦ bytes size here ≡ Ok (part.now, rest)
+          ])
+          known.in-Ok.is known.read_bytes.ensures.value in
+    let named_cut = ap (named Field.BatchLength (at total here)) cut in
+    let read : records.batch (at total rest) one ≡ Err e =
+        sym (sym (ap (λ result. records.batch_read result leaving left) known.in_err-batch.is)
+          ∙ known.read_batch-batch.ensures.value
+          ∙ ap (λ place. records.batch place one) known.at.ensures.value) in
+    let some : 1 ≤ size = omega (known.batches-test.is) in
+    let counted = bytes_rest size here one rest cut in
+    let more = one_more old.1.0 (omega (old.1.1, counted, some)) in
+    let failed = batches_batch_err total more.0 size here one rest e some old.0 named_cut read in
+    ap records.cut_of
+      (sym (ap (after_all (map records.batch_seen known.batches.batches))
+          (ap (λ fuel. records.batches total fuel here) more.1 ∙ failed))
+       ∙ old.1.2)
+
+-- What follows a batch cannot be looked at: the whole set is that error.
+pub records-read_record_set-returns-in_err-size-2 {𝓁} :
+    records-read_record_set-returns-in_err-size-2-goal {𝓁}
+records-read_record_set-returns-in_err-size-2 known =
+    let total = known.args.total in
+    let here = known.batches.input.now in
+    let rest = known.borrow-read_bytes.new.now in
+    let one = known.in-Ok.field-0.now in
+    let left = known.borrow-read_batch.new.now in
+    let size = known.batches.size in
+    let value = known.in_ok-batch.field-0 in
+    let e = known.in_err-size-2.field-0 in
+    let old = known.batches.invariant in
+    let cut : bytes size here ≡ Ok (one, rest) =
+        subst (λ read. elim read [
+            | Err problem ↦ bytes size here ≡ Err problem
+            | Ok part ↦ bytes size here ≡ Ok (part.now, rest)
+          ])
+          known.in-Ok.is known.read_bytes.ensures.value in
+    let named_cut = ap (named Field.BatchLength (at total here)) cut in
+    let read : records.batch (at total rest) one ≡ Ok (records.batch_seen value, left) =
+        sym (sym (ap (λ result. records.batch_read result leaving left) known.in_ok-batch.is)
+          ∙ known.read_batch-batch.ensures.value
+          ∙ ap (λ place. records.batch place one) known.at.ensures.value) in
+    let look : records.ahead total rest ≡ Err e =
+        sym (known.ahead-size-2.ensures.value)
+        ∙ ap (λ result. result leaving rest) known.in_err-size-2.is in
+    let some : 1 ≤ size = omega (known.batches-test.is) in
+    let counted = bytes_rest size here one rest cut in
+    let more = one_more old.1.0 (omega (old.1.1, counted, some)) in
+    let turned = batches_turn total more.0 size here one rest left (records.batch_seen value) some
+          old.0 named_cut read in
+    let failed = batches_ahead_err total more.0 rest e (omega (old.1.1, more.1, counted, some))
+          look in
+    ap records.cut_of
+      (sym (ap (after_all (map records.batch_seen known.batches.batches))
+          (ap (λ fuel. records.batches total fuel here) more.1 ∙ turned
+           ∙ ap (λ found. and_then found λ others after.
+                 Ok (records.batch_seen value ∷ others, after)) failed))
+       ∙ old.1.2)
+
+-- No whole batch follows: the batches read, and the bytes that are left, which are the cut.
+pub records-read_record_set-returns {𝓁} : records-read_record_set-returns-goal {𝓁}
+records-read_record_set-returns known =
+    let total = known.args.total in
+    let here = known.batches.input.now in
+    let old = known.batches.invariant in
+    let stop : known.batches.size ≡ 0 = omega (known.batches-test.is) in
+    let look : records.ahead total here ≡ Ok (0, here) =
+        old.0 ∙ ap (λ size. Ok (size, here)) stop in
+    let done = map records.batch_seen known.batches.batches in
+    ap (λ cut. Ok (done, cut)) known.len.ensures.value
+    ∙ ap (λ items. Ok (items, length here)) (sym (append-nil done))
+    ∙ ap records.cut_of
+        (sym (ap (after_all done) (batches_stop total old.1.0 here look))
+         ∙ old.1.2)

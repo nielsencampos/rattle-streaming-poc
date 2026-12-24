@@ -9,7 +9,7 @@ ghost { use Rattle.codec.specs.Classic as classic };
 ghost { use Rattle.wire.specs as wire_specs };
 
 /// A copy of the bytes, in a `Vec` of their own.
-fn copy(bytes: &[u8]) -> Vec<u8>
+pub(crate) fn copy(bytes: &[u8]) -> Vec<u8>
     ensures { result ≡ bytes.now }
 {
     let mut out = Vec::new();

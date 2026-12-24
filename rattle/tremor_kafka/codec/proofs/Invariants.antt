@@ -5,7 +5,13 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from Rattle.codec.crate.given use
     api_versions-decode_api_versions_response-given, compact-skip_tagged_fields-given,
     list_offsets-decode_list_offsets_response-given, list_offsets-read_topic-given,
-    metadata-decode_metadata_response-given, metadata-read_int32s-given, metadata-read_topic-given
+    metadata-decode_metadata_response-given, metadata-read_int32s-given, metadata-read_topic-given,
+    records-read_batch_records-given, records-read_record_fields-given,
+    records-read_record_set-given
+use Rattle.codec.specs.Records as records
+from Prim.Native.Nat use ℕ, ◌≤◌
+from native.List use length
+from RattleGenerated.Prelude use Ok
 use Rattle.codec.specs.ListOffsets as offsets
 from Rattle.codec.specs.Classic use after_all, int32, repeat
 from Rattle.codec.specs.Metadata use
@@ -85,4 +91,38 @@ list_offsets-decode_list_offsets_response = record {
       (repeat (offsets.topic now.total) now.left now.input.now)
     ≡ repeat (offsets.topic now.total) now.count now.from.now;
   topics-measure = λ now. now.left;
+}
+
+-- The loop over the headers of a record.
+abbrev pub records-read_record_fields {𝓁} : records-read_record_fields-given {𝓁, _}
+records-read_record_fields = record {
+  headers = λ now.
+    after_all (map records.header_seen now.headers)
+      (repeat (records.header now.total) now.left now.input.old.now)
+    ≡ repeat (records.header now.total) now.count now.from.now;
+  headers-measure = λ now. now.left;
+}
+
+-- The loop over the records of a batch.
+abbrev pub records-read_batch_records {𝓁} : records-read_batch_records-given {𝓁, _}
+records-read_batch_records = record {
+  records = λ now.
+    after_all (map records.record_seen now.found)
+      (repeat (records.a_record now.total) now.left now.input.old.now)
+    ≡ repeat (records.a_record now.total) now.count now.from.now;
+  records-measure = λ now. now.left;
+}
+
+-- The loop over the batches: what follows was looked at, and with some fuel at least as large as
+-- the bytes left, the batches read so far, then those from here, give what reading all of them
+-- from the start did. Each turn reads at least 61 bytes.
+abbrev pub records-read_record_set {𝓁} : records-read_record_set-given {𝓁, _}
+records-read_record_set = record {
+  batches = λ now.
+    (records.ahead now.total now.input.old.now ≡ Ok (now.size, now.input.old.now))
+    × ((fuel : ℕ) × (length now.input.old.now ≤ fuel)
+      × (after_all (map records.batch_seen now.batches)
+          (records.batches now.total fuel now.input.old.now)
+        ≡ records.batches now.total (length now.from.now) now.from.now));
+  batches-measure = λ now. length now.input;
 }

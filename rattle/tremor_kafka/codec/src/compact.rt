@@ -60,6 +60,50 @@ pub enum Field {
     Timestamp,
     /// An offset.
     Offset,
+    /// The first offset of a record batch.
+    BaseOffset,
+    /// The length of a record batch, after its base offset and this length.
+    BatchLength,
+    /// The epoch of the leader that wrote a record batch.
+    PartitionLeaderEpoch,
+    /// The magic byte of a record batch, its format: 2.
+    Magic,
+    /// The CRC32C of a record batch.
+    Crc,
+    /// The attributes of a record batch: compression, timestamp type and flags.
+    Attributes,
+    /// The offset of the last record of a batch, from its base offset.
+    LastOffsetDelta,
+    /// The first timestamp of a record batch.
+    BaseTimestamp,
+    /// The highest timestamp of a record batch.
+    MaxTimestamp,
+    /// The id of the producer of a record batch.
+    ProducerId,
+    /// The epoch of the producer of a record batch.
+    ProducerEpoch,
+    /// The first sequence number of a record batch.
+    BaseSequence,
+    /// How many records a batch holds.
+    RecordCount,
+    /// The size of a record, after this size.
+    RecordSize,
+    /// The attributes of a record, which Kafka does not use yet.
+    RecordAttributes,
+    /// The timestamp of a record, from the first timestamp of its batch.
+    TimestampDelta,
+    /// The offset of a record, from the base offset of its batch.
+    OffsetDelta,
+    /// The key of a record, which may be null.
+    Key,
+    /// The value of a record, which may be null.
+    Value,
+    /// How many headers a record has.
+    HeaderCount,
+    /// The key of a header.
+    HeaderKey,
+    /// The value of a header, which may be null.
+    HeaderValue,
     /// How many tagged fields follow.
     TaggedFields,
     /// The tag of a tagged field.
@@ -97,6 +141,27 @@ pub enum Error {
     },
     /// The broker does not take this version of this API: error code 35, UNSUPPORTED_VERSION.
     UnsupportedVersion { api_key: i16, version: i16 },
+    /// A record batch whose declared `length` is below 49: the smallest batch v2 has 61 bytes, of
+    /// which 12 come before the length counts. `at` is where the batch starts.
+    BatchTooShort { at: usize, length: i32 },
+    /// A record batch whose `magic` is not 2, the only format that this client reads.
+    UnsupportedMagic { at: usize, magic: u8 },
+    /// A record batch whose CRC32C, `stored`, is not the one of its bytes, `computed`.
+    BadCrc {
+        at: usize,
+        stored: u32,
+        computed: u32,
+    },
+    /// A compressed record batch: `codec` is its compression, from 1 to 7. This client reads none.
+    Compressed { at: usize, codec: u16 },
+    /// A negative `count` of the items of `field`.
+    Negative { field: Field, at: usize, count: i32 },
+    /// A record whose `size` is negative, or above the `left` bytes after it.
+    RecordSize { at: usize, size: i32, left: usize },
+    /// A record whose fields took `read` bytes, where its `size` said otherwise.
+    RecordLength { at: usize, size: i32, read: usize },
+    /// The records of a batch end `left` bytes before the batch does, at `at`.
+    BatchLeftover { at: usize, left: usize },
 }
 
 /// Where the bytes that are left start, counted from the start of the message.
