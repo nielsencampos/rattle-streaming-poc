@@ -137,6 +137,8 @@ shuts_once (Fault.NoPartition _) shut = closed shut
 shuts_once (Fault.Brokers _) shut = closed shut
 shuts_once (Fault.Leader _ _) shut = closed shut
 shuts_once (Fault.Offset _) shut = closed shut
+shuts_once (Fault.Quota _) shut = closed shut
+shuts_once (Fault.Records _) shut = closed shut
 
 -- Linux never gave a socket, so there was nothing to close.
 abbrev pub NoSocket : Fault → (before after : List Exchange) → Type 0

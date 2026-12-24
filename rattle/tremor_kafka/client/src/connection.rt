@@ -1,6 +1,7 @@
 //! A connection to the broker: it opens without waiting forever, and closes exactly once.
 
 use crate::answer::NotAsked;
+use crate::choice::Wrong;
 use crate::line::{Broken, Line, POLLOUT, Ready, deadline_in, look, number, reason};
 use crate::message::{self, Unheard};
 use codec::Error;
@@ -73,6 +74,10 @@ pub enum Fault {
     Leader { leader: i32, broker: i32 },
     /// The broker gave a negative offset with no error. The client stops.
     Offset { offset: i64 },
+    /// The client went over a quota, and Kafka asks for this wait. The client tries again.
+    Quota { throttle_ms: i32 },
+    /// The records of a response to Fetch are wrong, with the offset. The client stops.
+    Records { wrong: Wrong },
 }
 
 /// 127.0.0.1 and the port, as Linux takes them.

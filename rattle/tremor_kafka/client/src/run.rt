@@ -1,0 +1,168 @@
+//! What a program gives to the client, and what it gets: the settings, the function that saves the
+//! records, the events, and how it ended (ADRs 17, 18, 21 and 26).
+
+use crate::choice::Handed;
+use crate::connection::Fault;
+use crate::line::Broken;
+use crate::questions::Announced;
+use crate::rules::{Place, Refused};
+
+ghost { use Rattle.client.specs.Loop as loops };
+ghost { from Rattle.client.specs.Choice use handed_seen };
+ghost { from std.List use map };
+
+/// Where to start. There is no default: a wrong one either loses records or repeats them.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Start {
+    /// Where the log starts now. It is for when nothing is saved yet.
+    Earliest,
+    /// The next offset to read: everything before it is saved.
+    At { offset: i64 },
+}
+
+/// What to read, and how much to ask for at a time. `check_settings` says which are refused.
+#[derive(Drop)]
+pub struct Settings {
+    /// The port of the broker, on 127.0.0.1.
+    pub port: u16,
+    /// The topic.
+    pub topic: Vec<u8>,
+    /// The partition.
+    pub partition: i32,
+    /// Where to start.
+    pub start: Start,
+    /// The longest that Kafka may gather records before it answers, in milliseconds.
+    pub max_wait_ms: i32,
+    /// How many bytes Kafka gathers before it answers earlier.
+    pub min_bytes: i32,
+    /// The most bytes for the partition in one response, but for a first batch that is larger.
+    pub partition_max_bytes: i32,
+    /// The most bytes in one response, with the same exception.
+    pub max_bytes: i32,
+    /// The largest response that the client takes.
+    pub limit: u32,
+}
+
+/// What the function that saves the records answers.
+#[derive(Drop)]
+pub enum Verdict<R> {
+    /// All of them are saved.
+    Saved,
+    /// Everything before `saved_to` is saved. Wait, and hand over what is left again.
+    TryAgain { saved_to: i64 },
+    /// Everything before `saved_to` is saved. Stop, for this reason.
+    Stop { saved_to: i64, reason: R },
+}
+
+/// Why the client stopped, when it was not the function that said so.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Cause {
+    /// SIGTERM, or another signal of the program's `Signals`. `during` says which step it cut: the
+    /// connect or a request, or none if it came in a wait between two tries.
+    Signal { during: Option<Fault> },
+    /// An error that a new try would not solve, with its step.
+    Fault { fault: Fault },
+    /// Kafka said for `for_ms` milliseconds, 60,000 or more, that the topic or the partition does
+    /// not exist. `fault` is the last answer.
+    Missing { fault: Fault, for_ms: u64 },
+    /// The offset is out of the log. With the start and the end of the log and where the offset is,
+    /// if Kafka said them.
+    OutOfRange { numbers: Option<(i64, i64, Place)> },
+    /// The clock or the wait between two tries failed, which is a defect of ours.
+    Wait { why: Broken },
+}
+
+/// What happened, for the program to report. No event has the content of a record.
+#[derive(Drop)]
+pub enum Event {
+    /// It connected, and the broker can serve the partition. With the address that the broker
+    /// announces, which the client does not use.
+    Connected { announced: Announced },
+    /// There is no connection any more, or there never was. `fault` says at which step and why. The
+    /// client waits `wait_ms` and tries for the `number`th time since the last good answer.
+    Retry {
+        fault: Fault,
+        number: u64,
+        wait_ms: u64,
+    },
+    /// The function asked to try again. The connection stays open. The client waits `wait_ms` and
+    /// hands over what is left, for the `number`th time with nothing new saved.
+    AskedAgain {
+        saved_to: i64,
+        number: u64,
+        wait_ms: u64,
+    },
+    /// The client stops, and any connection is already closed. It is always the last event. With no
+    /// cause, it was the function that said so.
+    Stopping { cause: Option<Cause> },
+}
+
+/// Why `run` came back.
+#[derive(Drop)]
+pub enum End<R> {
+    /// The settings were refused. Nothing was done: no connection and no event.
+    Refused { why: Refused },
+    /// The function said so.
+    Told { reason: R },
+    /// Anything else.
+    Own { cause: Cause },
+}
+
+/// How `run` ended.
+#[derive(Drop)]
+pub struct Ended<R> {
+    /// The next offset to read: everything before it is saved. None if nothing was ever saved.
+    pub saved: Option<i64>,
+    /// The offset of the last request, or of the next one. It may be after `saved`, over batches
+    /// with nothing for the program. None if the client did not get to know where the log starts.
+    pub asked: Option<i64>,
+    /// Why.
+    pub end: End<R>,
+}
+
+/// The waits, since the last good answer.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Pace {
+    /// The usual wait before the next try, in milliseconds.
+    pub wait_ms: u64,
+    /// How many tries there were.
+    pub number: u64,
+    /// When Kafka said that the topic or the partition does not exist, for the first time in a row.
+    pub missing_since: Option<u64>,
+}
+
+/// What a program does with the records and with the events.
+pub trait Handler {
+    /// Why the function may stop the client.
+    type Reason;
+    /// Only in the proof: everything before this offset is saved. None if nothing is saved yet.
+    ghost position: { Self → Option ℤ };
+
+    /// Saves records.
+    ///
+    /// - Takes: `settings`, those of `run`; `records`, never empty, in order, each with an offset
+    ///   from `start` on and before `next`; `start`, where they start; and `next`, the offset to
+    ///   read after them. They are all the records that Kafka gave for that range, and there was
+    ///   none between what is saved and `start`.
+    /// - Gives: how far it saved. `saved_to` is the next offset to read, from `start` to `next`.
+    /// - It may take as long as it needs. A signal meanwhile waits for the answer, and then
+    ///   there is no other call.
+    fn save(
+        &mut self,
+        settings: &Settings,
+        records: &[Handed],
+        start: i64,
+        next: i64,
+    ) -> Verdict<Self::Reason>
+        requires follows { loops.Follows settings.now (position self.old) start }
+        requires records {
+            loops.Handing settings.now start next (map handed_seen records.now)
+        }
+        ensures within { loops.InRange start next result }
+        ensures saved { position self.new ≡ Some (loops.saved_to next result) };
+
+    /// Takes note of an event, such as in a log. It changes nothing of what is saved.
+    fn report(&mut self, event: Event)
+        requires { loops.Fits (position self.old) event }
+        ensures { position self.new ≡ position self.old };
+}

@@ -7,8 +7,8 @@ from Rattle.client.types use
     choice-Chosen as Chosen, choice-Handed as Handed, choice-Wrong as Wrong
 from Rattle.codec.specs.Records use BatchView, RecordView, batch_seen, header_seen
 from Rattle.codec.types use records-RecordSet as RecordSet
-from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
-from RattleIntegers.Integer use leb_ℤ, ltb_ℤ, negsuc, pos, ℤ, ◌+ℤ◌
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ⊤
+from RattleIntegers.Integer use leb_ℤ, ltb_ℤ, negsuc, pos, ℤ, ◌+ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
 from std.Bool use Bool, cond, ◌&&◌, ◌||◌
 from std.List use List, [], ◌++◌, ◌∷◌, map
 
@@ -148,6 +148,13 @@ unless (Some wrong) _ = Err wrong
 -- offset.
 abbrev pub chosen : (from : ℤ) → List BatchView × ℕ → Result (List HandedView × ℤ) Wrong
 chosen from found = unless (fault from found.0 found.1) (wanted from found.0, next_of from found.0)
+
+-- ---- The order
+
+-- Each offset is at least `low`, above the one before it, and below `high`.
+abbrev pub Rising : (low high : ℤ) → List HandedView → Type 0
+Rising _ _ [] = ⊤
+Rising low high (x ∷ rest) = (low ≤ℤ x.0) × (x.0 <ℤ high) × Rising (x.0 +ℤ pos 1) high rest
 
 -- ---- How the code's values are seen
 
