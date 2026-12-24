@@ -128,7 +128,7 @@ Nenhuma função, contrato ou regra mudou. A sessão do mantenedor também achou
 
 **A especificação veio primeiro**, e a aprovação mudou quatro pontos dela: a espera arredondada para cima, as respostas que o `poll` dá sem ninguém pedir, uma espera longa demais para o `poll`, e a lista dos erros. Uma quinta mudança, um tipo para a conexão que se fecha sozinha quando há erro, vai para o pull request 4, com o `connect`.
 
-**As provas levaram 15 minutos**, do commit da especificação até o primeiro build que passou. O contrato segue as chamadas: cada uma só pode vir onde a especificação diz. O invariante do envio tem uma linha que importa: o que já saiu, seguido do que falta, é a mensagem. O tactic padrão fez as funções puras, e 30 objetivos sobre as chamadas precisaram de uma resposta à mão. Três fatos sobre as regras estão provados sem código:
+**As provas levaram 15 minutos**, do commit da especificação até o primeiro build que passou. O contrato segue as chamadas: cada uma só pode vir onde a especificação diz. O invariante do envio tem uma linha que importa: o que já saiu, seguido do que falta, é a mensagem. O tactic padrão fez as funções puras, e 33 objetivos sobre as chamadas precisaram de uma resposta à mão. Três fatos sobre as regras estão provados sem código:
 
 - A qualquer momento, também depois de um erro, o que o Linux levou é o começo da mensagem: nada repetido, nada pulado.
 - Uma espera tem pelo menos 1 ms, fica abaixo de 2 ^ 31 e nunca passa do limite.
@@ -140,12 +140,12 @@ Nenhuma função, contrato ou regra mudou. A sessão do mantenedor também achou
 |---|---|---|---|
 | Envios e leituras parciais | cada byte uma vez, em ordem, e tantos quantos foram pedidos | respostas de um byte por vez, em pedaços ímpares e de 5 MiB; um pedido de 20 MiB lido devagar | que ele levou ou escreveu os bytes que diz |
 | SIGPIPE | todo envio tem `MSG_NOSIGNAL`, e o erro 32 é uma conexão perdida | o `strace` não vê nenhum SIGPIPE | que essa opção impede o sinal |
-| Um só limite de tempo | calculado uma vez, nunca renovado, e nada é enviado nem pedido depois dele | um byte a cada 20 ms, um servidor que nunca lê e um que nunca responde: todos acabam em 1 s | que o `poll` acorda na hora |
+| Um só limite de tempo | calculado uma vez, nunca renovado, e nenhuma espera começa depois dele | um byte a cada 20 ms, um servidor que nunca lê e um que nunca responde: todos acabam em 1 s | que o `poll` acorda na hora |
 | O relógio | é sempre o `CLOCK_MONOTONIC` | nada: a hora desta máquina não foi mudada | que ele nunca volta |
 | O tamanho | só de 4 até o limite segue em frente, e nada é pedido depois de um recusado | -1, 0, 3, 4, o limite, um a mais, o menor int32; conexão fechada depois de 0, 2 e 4 bytes e no meio | nada |
 | SIGTERM | com um sinal na resposta do `poll`, nenhum outro byte se move | sai em menos de 5 ms, em um envio, em uma leitura e com bytes chegando sem parar; o sinal continua lá depois | que o `poll` mostra o sinal |
 
-Outras duas coisas são só testadas. A memória cresce com o que chega, e não com o tamanho que o servidor anuncia: com 2 GiB anunciados e 512 MiB permitidos, o programa vive. E o programa termina: uma prova disso precisa de um relógio que anda. Além disso, o contrato do `ask` fala do fim dele. Enquanto ele roda, vale o que `send` e `receive` prometem, cada um por si.
+Outras duas coisas são só testadas. A memória cresce com o que chega, e não com o tamanho que o servidor anuncia: com 2 GiB anunciados e 512 MiB permitidos, o programa vive. E o programa termina: uma prova disso precisa de um relógio que anda.
 
 **Voltas à toa.** A sessão do mantenedor tinha visto 1.033 voltas no último milissegundo de uma espera arredondada para baixo. Com o arredondamento para cima, um servidor em silêncio custa três chamadas a `poll`, `sendto` e `recvfrom` no total, com limites de 1 ms a 1 s. As chamadas ao relógio não entram no kernel, então o `strace` não as conta.
 
@@ -165,4 +165,13 @@ Outras duas coisas são só testadas. A memória cresce com o que chega, e não 
 
 Os outros dois, memória reservada pelo tamanho anunciado e um envio que bloqueia, foram pegos na hora.
 
+**A revisão.** O `/ponytail-review` rodou antes do pull request, e achou quatro coisas, todas corrigidas:
+
+- O contrato do `ask` só falava do fim dele. Um corpo que mandava o pedido para sempre, sem nunca voltar, era aceito. Agora o contrato também vale a cada chamada, o que o loop sem fim do pull request 5 também vai precisar. O mesmo corpo é recusado. A especificação só ficou mais forte.
+- Este diário dizia que nada se move depois do limite de tempo. O limite é conferido antes de cada espera, então uma última chamada pode vir logo depois dele.
+- 39 provas não tinham um comentário próprio, o mesmo erro do pull request 2.
+- Uma opção do teste e alguns nomes importados não eram usados.
+
 **O que travou.** A primeira versão do teste ficou parada: um servidor que nunca lê não vê o cliente sair. Ela foi interrompida depois de 3 min 33 s. Agora os 34 casos levam menos de 3 segundos, quatro por vez. E a primeira medida de memória media o Python, e não o cliente, porque um processo começa com o pico daquele que o criou.
+
+Na última rodada das verificações, um caso falhou: um servidor que nunca lê acabou depois de 1,1 s. Com a máquina ocupada, falhou 10 vezes em 10, e com ela livre, nenhuma em 8. O cliente estava certo: da primeira chamada até o fim, levou 1,0 s em todas. O teste contava também o tempo que o programa leva para montar um pedido de 20 MiB, antes de o limite começar. Agora conta a partir da primeira chamada.

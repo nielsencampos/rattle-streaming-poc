@@ -128,7 +128,7 @@ No function, contract or rule changed. The maintainer's session also found a com
 
 **The spec came first**, and the approval changed it in four places: the wait rounded up, the answers that `poll` gives without being asked, a wait too long for `poll`, and the list of the errors. A fifth change, a type for the connection that closes itself on an error, goes to pull request 4, with `connect`.
 
-**The proofs took 15 minutes**, from the commit of the spec to a build that passed. The contract follows the calls: each one may only come where the spec says so. The invariant of `send` has one line that matters: what went out, then what is left, is the message. The default tactic did the pure functions, and 30 goals about the calls needed an answer by hand. Three facts about the rules are proved with no code:
+**The proofs took 15 minutes**, from the commit of the spec to a build that passed. The contract follows the calls: each one may only come where the spec says so. The invariant of `send` has one line that matters: what went out, then what is left, is the message. The default tactic did the pure functions, and 33 goals about the calls needed an answer by hand. Three facts about the rules are proved with no code:
 
 - At any moment, also after an error, what Linux took is the start of the message: nothing repeated, nothing left out.
 - A wait is at least 1 ms, below 2 ^ 31, and never past the limit.
@@ -140,12 +140,12 @@ No function, contract or rule changed. The maintainer's session also found a com
 |---|---|---|---|
 | Partial sends and receives | every byte once, in order, and as many as asked | a response byte by byte, in odd pieces and of 5 MiB; a request of 20 MiB read slowly | that it took or wrote the bytes it says |
 | SIGPIPE | every send has `MSG_NOSIGNAL`, and error 32 is a lost connection | `strace` sees no SIGPIPE | that the flag stops the signal |
-| One time limit | made once, never renewed, and nothing sent or asked for after it | a byte each 20 ms, a server that never reads and one that never answers: all end at 1 s | that `poll` wakes on time |
+| One time limit | made once, never renewed, and no wait starts after it | a byte each 20 ms, a server that never reads and one that never answers: all end at 1 s | that `poll` wakes on time |
 | The clock | it is always `CLOCK_MONOTONIC` | nothing: the time of this machine was not changed | that it never goes back |
 | The size | only 4 to the limit goes on, and nothing is asked for after a refused one | -1, 0, 3, 4, the limit, one more, the least int32; closed after 0, 2 and 4 bytes and in the middle | nothing |
 | SIGTERM | with a signal in the answer of `poll`, no other byte moves | out in under 5 ms, while it sends, while it receives and while bytes keep coming; the signal is still pending | that `poll` shows the signal |
 
-Two more things are only tested. The memory grows with what arrives, and not with the size that the server declares: with 2 GiB declared and 512 MiB allowed, the program lives. And the program ends: a proof of that needs a clock that moves. Also, the contract of `ask` speaks of its end. While it runs, what holds is what `send` and `receive` promise, each on its own.
+Two more things are only tested. The memory grows with what arrives, and not with the size that the server declares: with 2 GiB declared and 512 MiB allowed, the program lives. And the program ends: a proof of that needs a clock that moves.
 
 **Turns made for nothing.** The maintainer's session had seen 1,033 turns in the last millisecond of a wait that was rounded down. With the rounding up, a silent server costs three calls to `poll`, `sendto` and `recvfrom` in all, for limits from 1 ms to 1 s. The calls to the clock don't enter the kernel, so `strace` does not count them.
 
@@ -165,4 +165,13 @@ Two more things are only tested. The memory grows with what arrives, and not wit
 
 The other two, memory taken by the declared size and a `sendto` that blocks, were caught at once.
 
+**The review.** `/ponytail-review` ran before the pull request, and found four things, all fixed:
+
+- The contract of `ask` spoke only of its end. A body that sent the request forever, and never returned, passed the build. Now the contract also holds at each call, which the endless loop of pull request 5 needs too. The same body is refused. The spec only became stronger.
+- This journal said that nothing moves after the time limit. The limit is checked before each wait, so one last call may come just after it.
+- 39 proofs had no comment of their own, the same mistake as in pull request 2.
+- An option of the test and some imports were not used.
+
 **What got stuck.** The first version of the test hung: a server that never reads does not see the client leave. It was stopped after 3 min 33 s. All 34 cases now take under 3 seconds, four at a time. And the first check of the memory measured Python, and not the client, since a process starts with the peak of the one that made it.
+
+In the last run of the checks, one case failed: a server that never reads ended at more than 1.1 s. It failed 10 times in 10 with the machine busy, and 0 times in 8 with nothing else running. The client was right: from its first call to its end it took 1.0 s each time. The test also counted the time that the program takes to make a request of 20 MiB, before the limit starts. Now it counts from the first call.
