@@ -1,0 +1,25 @@
+//! What a response to Fetch says about the one partition that was asked for.
+
+use codec::RecordSet;
+
+/// What the broker answered.
+#[derive(Drop)]
+pub enum Answer {
+    /// The client went over a quota: wait, and ask again.
+    Quota { throttle_ms: i32 },
+    /// An error code of Kafka, which is not 0.
+    Failed { code: i16 },
+    /// The records, as they came.
+    Records { set: RecordSet },
+}
+
+/// A response that is not the answer to the request. The client stops at it.
+#[derive(Clone, Copy, PartialEq)]
+pub enum NotAsked {
+    /// It answers another request.
+    Correlation { asked: i32, came: i32 },
+    /// The partition that was asked for is missing.
+    Missing,
+    /// It has a topic or a partition that was not asked for, or one twice.
+    Other,
+}

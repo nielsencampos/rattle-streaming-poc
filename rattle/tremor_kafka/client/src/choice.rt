@@ -1,0 +1,44 @@
+//! Which records of a response reach the application, with which time, and where to go on from.
+
+use codec::Header;
+
+/// A record, as the application gets it.
+#[derive(Drop)]
+pub struct Handed {
+    /// Its offset in the partition.
+    pub offset: i64,
+    /// Its time, in milliseconds since 1970, or none if Kafka has none for it.
+    pub time_ms: Option<i64>,
+    /// Its key, which may be null.
+    pub key: Option<Vec<u8>>,
+    /// Its value, which may be null.
+    pub value: Option<Vec<u8>>,
+    /// Its headers, in order.
+    pub headers: Vec<Header>,
+}
+
+/// The records of a response for the application, and where the next request starts.
+#[derive(Drop)]
+pub struct Chosen {
+    /// The records, in order.
+    pub records: Vec<Handed>,
+    /// The next offset to ask for.
+    pub next: i64,
+}
+
+/// A response that arrived whole, but wrong. The client stops at it.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Wrong {
+    /// A batch starts before the end of the one before it, or below 0.
+    BatchOrder { base: i64, lowest: i64 },
+    /// The end of a batch is before its start, or the offset after it does not fit in 64 bits.
+    BatchEnd { base: i64, last_delta: i32 },
+    /// A record is not after the one before it, or is outside its batch.
+    RecordOrder { base: i64, delta: i32, lowest: i64, last_delta: i32 },
+    /// The time of a record does not fit in 64 bits.
+    Time { offset: i64, first: i64, delta: i64 },
+    /// Every batch ends before the offset asked for, so the client would never move on.
+    Behind { next: i64, from: i64 },
+    /// Only the start of a batch came, and no whole one.
+    OnlyCut { from: i64, cut: usize },
+}

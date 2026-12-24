@@ -1,0 +1,7 @@
+-- The proofs of `client`. None yet: the specs wait for the maintainer.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = (auto)

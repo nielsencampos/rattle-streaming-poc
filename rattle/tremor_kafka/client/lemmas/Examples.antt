@@ -1,0 +1,172 @@
+-- The rules on small examples, computed by the checker.
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌^◌
+from Rattle.client.specs.Answer use answer, failed, quota, records
+from Rattle.client.specs.Choice use HandedView, chosen
+from Rattle.client.specs.Rules use after_code, longer, place, quota_wait, refused
+from Rattle.client.types use choice-Wrong as Wrong
+from Rattle.client.types use answer-NotAsked as NotAsked
+from Rattle.client.types use rules-After as After, rules-Place as Place, rules-Refused as Refused
+from Rattle.codec.specs.Fetch use response
+from Rattle.codec.specs.Lemmas.CapturedBytes use fetch_v4_middle_response
+from Rattle.codec.specs.Records use BatchView, RecordView
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, false, true
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from std.Bool use Bool
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- A record: the deltas of its time and offset, with a value of one byte.
+abbrev one : (time offset : ℤ) → ℕ → RecordView
+one time offset value = (pos 0, time, offset, None, Some [ value ], [])
+
+-- A batch: control, time of the log, base, last delta, first and highest times, records.
+abbrev group : (control log : Bool) → (base last first highest : ℤ) → List RecordView → BatchView
+group control log base last first highest entries =
+    (base, pos 0, false, control, log, last, first, highest, negsuc 0, negsuc 0, negsuc 0, entries)
+
+abbrev three : BatchView
+three = group false false (pos 10) (pos 2) (pos 1000) (pos 1005)
+    [ one (pos 0) (pos 0) 7, one (pos 3) (pos 1) 8, one (pos 5) (pos 2) 9 ]
+
+-- From the middle of a batch: the two records from 11 on, each with its own time.
+pub middle : chosen (pos 11) ([ three ], 0)
+    ≡ Ok ([ (pos 11, Some (pos 1003), None, Some [ 8 ], []),
+            (pos 12, Some (pos 1005), None, Some [ 9 ], []) ], pos 13)
+middle = refl
+
+-- The time of the log: the highest of the batch, for every record.
+pub log_time : chosen (pos 10)
+    ([ group false true (pos 10) (pos 1) (pos 1000) (pos 2000)
+         [ one (pos 0) (pos 0) 7, one (pos 3) (pos 1) 8 ] ], 0)
+    ≡ Ok ([ (pos 10, Some (pos 2000), None, Some [ 7 ], []),
+            (pos 11, Some (pos 2000), None, Some [ 8 ], []) ], pos 12)
+log_time = refl
+
+-- -1 is no time.
+pub no_time : chosen (pos 0)
+    ([ group false false (pos 0) (pos 0) (negsuc 0) (negsuc 0) [ one (pos 0) (pos 0) 7 ] ], 0)
+    ≡ Ok ([ (pos 0, None, None, Some [ 7 ], []) ], pos 1)
+no_time = refl
+
+-- A control batch and one emptied by compaction: no record, and the next offset moves past both.
+pub nothing_to_hand : chosen (pos 5)
+    ([ group true false (pos 5) (pos 0) (pos 1) (pos 1) [ one (pos 0) (pos 0) 0 ],
+       group false false (pos 8) (pos 3) (pos 1) (pos 1) [] ], 40)
+    ≡ Ok ([], pos 12)
+nothing_to_hand = refl
+
+-- Nothing arrived: the same offset again.
+pub nothing : chosen (pos 5) ([], 0) ≡ Ok ([], pos 5)
+nothing = refl
+
+-- A time above an i64 is a fault, and no record comes out, not even the good one before it.
+pub time_too_big : chosen (pos 0)
+    ([ group false false (pos 0) (pos 1) (pos (2 ^ 63 - 1)) (pos 0)
+         [ one (pos 0) (pos 0) 7, one (pos 1) (pos 1) 8 ] ], 0)
+    ≡ Err (Wrong.Time (pos 1) (pos (2 ^ 63 - 1)) (pos 1))
+time_too_big = refl
+
+-- The same time in a record below the offset asked for is not looked at.
+pub skipped_time : chosen (pos 1)
+    ([ group false false (pos 0) (pos 1) (pos (2 ^ 63 - 1)) (pos 0)
+         [ one (pos 1) (pos 0) 7, one (pos 0) (pos 1) 8 ] ], 0)
+    ≡ Ok ([ (pos 1, Some (pos (2 ^ 63 - 1)), None, Some [ 8 ], []) ], pos 2)
+skipped_time = refl
+
+pub only_cut : chosen (pos 5) ([], 40) ≡ Err (Wrong.OnlyCut (pos 5) 40)
+only_cut = refl
+
+pub behind : chosen (pos 20) ([ three ], 0) ≡ Err (Wrong.Behind (pos 13) (pos 20))
+behind = refl
+
+pub repeated_batch : chosen (pos 10) ([ three, three ], 0)
+    ≡ Err (Wrong.BatchOrder (pos 10) (pos 13))
+repeated_batch = refl
+
+pub repeated_record : chosen (pos 10)
+    ([ group false false (pos 10) (pos 1) (pos 1) (pos 1)
+         [ one (pos 0) (pos 0) 7, one (pos 0) (pos 0) 7 ] ], 0)
+    ≡ Err (Wrong.RecordOrder (pos 10) (pos 0) (pos 1) (pos 1))
+repeated_record = refl
+
+pub end_too_big : chosen (pos 0)
+    ([ group false false (pos (2 ^ 63 - 1)) (pos 0) (pos 1) (pos 1) [] ], 0)
+    ≡ Err (Wrong.BatchEnd (pos (2 ^ 63 - 1)) (pos 0))
+end_too_big = refl
+
+-- ---- The small rules
+
+pub codes : (after_code (pos 0) ≡ After.GoOn) × (after_code (pos 3) ≡ After.TryForAMinute)
+    × (after_code (negsuc 0) ≡ After.TryAgain) × (after_code (pos 6) ≡ After.TryAgain)
+    × (after_code (pos 1) ≡ After.Stop) × (after_code (pos 2) ≡ After.Stop)
+    × (after_code (pos 999) ≡ After.Stop)
+codes = (refl, refl, refl, refl, refl, refl, refl)
+
+pub waits : (longer 5000 100 ≡ 200) × (longer 5000 3200 ≡ 5000) × (longer 5000 5000 ≡ 5000)
+    × (quota_wait 100 7000 ≡ 7000) × (quota_wait 5000 200 ≡ 5000)
+    × (quota_wait 100 2000000000 ≡ 30000)
+waits = (refl, refl, refl, refl, refl, refl)
+
+-- The defaults are accepted, and one byte more than the partition gives is not.
+pub settings
+    : (refused (pos 5000) (pos 1048576) (pos 4194304) (pos 4194304) 104858624 ≡ None)
+    × (refused (pos 5000) (pos 1048577) (pos 1048576) (pos 4194304) 104858624
+        ≡ Some (Refused.AbovePartition (pos 1048577) (pos 1048576)))
+settings = (refl, refl)
+
+pub places : (place (pos 5) (pos 9) (pos 2) ≡ Place.Discarded 3)
+    × (place (pos 5) (pos 9) (pos 10) ≡ Place.AboveTheEnd)
+    × (place (pos 5) (pos 9) (pos 9) ≡ Place.Between)
+places = (refl, refl, refl)
+
+-- ---- A response to Fetch
+
+abbrev batches : List ℕ
+batches = [ 98, 97, 116, 99, 104, 101, 115 ]
+
+pub answers
+    : (answer (pos 6) batches (pos 0) (pos 6, pos 700, []) ≡ Ok (quota (pos 700)))
+    × (answer (pos 6) batches (pos 0) (pos 6, pos 0, []) ≡ Err NotAsked.Missing)
+    × (answer (pos 6) batches (pos 0) (pos 5, pos 700, [])
+        ≡ Err (NotAsked.Correlation (pos 6) (pos 5)))
+    × (answer (pos 6) batches (pos 0)
+        (pos 6, pos 0, [ (batches, [ (pos 0, pos 1, negsuc 0, negsuc 0, None, None) ]) ])
+        ≡ Ok (failed (pos 1)))
+    × (answer (pos 6) batches (pos 0)
+        (pos 6, pos 700, [ (batches, [ (pos 1, pos 0, pos 0, pos 0, None, None) ]) ])
+        ≡ Err NotAsked.Other)
+answers = (refl, refl, refl, refl, refl)
+
+-- ---- The bytes of a real Kafka 4.4.0, from offset 2 on
+
+-- From the bytes to the records: each rule after the one before it.
+abbrev from_bytes : (from : ℤ) → List ℕ → Option (Result (List HandedView × ℤ) Wrong)
+from_bytes from message = elim (response message) [
+    Err _ ↦ None
+  | Ok found ↦ elim (answer (pos 7) batches (pos 0) found) [
+      Ok (records set) ↦ Some (chosen from set)
+    | Ok (quota _) ↦ None
+    | Ok (failed _) ↦ None
+    | Err _ ↦ None
+    ]
+  ]
+
+-- Offsets 0 and 1 came too, and are left out. The times and the rest were read from the bytes by
+-- hand, and not by these specs.
+pub captured : from_bytes (pos 2) fetch_v4_middle_response
+    ≡ Some (Ok (
+        [ (pos 2, Some (pos 1798120698393), Some [ 107 ], None,
+             [ ([ 110 ], Some [ 51 ]) ]),
+          (pos 3, Some (pos 1798120698393), Some [ 107, 50 ], Some [],
+             [ ([ 110 ], Some [ 52 ]) ]),
+          (pos 4, Some (pos 1798120698394), Some [ 107, 51 ], Some [ 101 ],
+             [ ([ 104 ], None), ([ 101 ], Some []) ]),
+          (pos 5, Some (pos 1798120699858), Some [ 120 ], Some [ 54 ],
+             [ ([ 110 ], Some [ 54 ]) ]),
+          (pos 6, Some (pos 1798120699865), Some [ 120 ], Some [ 55 ],
+             [ ([ 110 ], Some [ 55 ]) ]),
+          (pos 7, Some (pos 1798120699865), Some [ 120 ], Some [ 56 ],
+             [ ([ 110 ], Some [ 56 ]) ]) ],
+        pos 8))
+captured = refl

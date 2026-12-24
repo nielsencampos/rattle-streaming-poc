@@ -1,0 +1,55 @@
+-- The small rules of the client, from decisions 19 to 21.
+
+from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌-◌
+from Rattle.client.types use rules-After as After, rules-Place as Place, rules-Refused as Refused
+from Rattle.client.types use choice-Wrong as Wrong
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, max, min
+from RattleIntegers.Integer use eqb_ℤ, ltb_ℤ, negsuc, pos, ℤ, ◌+ℤ◌, ◌-ℤ◌
+from std.Bool use Bool, cond, false, ◌||◌
+from std.List use List, [], ◌∷◌
+
+-- Whether a code is in a list.
+abbrev pub among : ℤ → List ℤ → Bool
+among _ [] = false
+among code (first ∷ rest) = eqb_ℤ code first || among code rest
+
+-- What to do after an error code. Every code that is not here stops the client.
+abbrev pub after_code : ℤ → After
+after_code code =
+    cond (eqb_ℤ code (pos 0)) After.GoOn
+      (cond (eqb_ℤ code (pos 3)) After.TryForAMinute
+        (cond (among code [ negsuc 0, pos 5, pos 6, pos 9, pos 56, pos 74, pos 75, pos 78 ])
+          After.TryAgain
+          After.Stop))
+
+-- The wait after one of `wait` milliseconds: twice as long, up to `most`.
+abbrev pub longer : (most wait : ℕ) → ℕ
+longer most wait = min most (wait * 2)
+
+-- The wait after a quota: the longer of the usual one and what Kafka asks, up to 30 seconds.
+abbrev pub quota_wait : (usual throttle : ℕ) → ℕ
+quota_wait usual throttle = min 30000 (max usual throttle)
+
+-- Why the settings are refused, if they are.
+abbrev pub refused : (max_wait min_bytes partition_max max_bytes : ℤ) → (limit : ℕ)
+    → Option Refused
+refused max_wait min_bytes partition_max max_bytes limit =
+    cond (ltb_ℤ max_wait (pos 1)) (Some (Refused.MaxWait max_wait))
+      (cond (ltb_ℤ min_bytes (pos 1)) (Some (Refused.MinBytes min_bytes))
+        (cond (ltb_ℤ partition_max min_bytes)
+          (Some (Refused.AbovePartition min_bytes partition_max))
+          (cond (ltb_ℤ max_bytes min_bytes) (Some (Refused.AboveResponse min_bytes max_bytes))
+            (cond (ltb_ℤ (pos limit) (partition_max +ℤ pos 1024))
+              (Some (Refused.Limit limit partition_max))
+              None))))
+
+-- A number of offsets, which is 0 for a negative one.
+abbrev pub count : ℤ → ℕ
+count (pos n) = n
+count (negsuc _) = 0
+
+-- Where an offset is, from the start and the end of the log.
+abbrev pub place : (start end offset : ℤ) → Place
+place start end offset =
+    cond (ltb_ℤ offset start) (Place.Discarded (count (start -ℤ offset)))
+      (cond (ltb_ℤ end offset) Place.AboveTheEnd Place.Between)

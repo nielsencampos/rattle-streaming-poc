@@ -1,0 +1,13 @@
+//! The Kafka client: reads one partition and hands its records over. So far only its rules, which
+//! do no IO.
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod answer;
+mod choice;
+mod rules;
+
+pub use answer::{Answer, NotAsked};
+pub use choice::{Chosen, Handed, Wrong};
+pub use rules::{After, Place, Refused};

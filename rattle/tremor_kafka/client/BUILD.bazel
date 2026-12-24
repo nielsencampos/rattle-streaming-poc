@@ -1,0 +1,12 @@
+"""The Kafka client: reads one partition and hands its records over."""
+
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "client",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//tremor_kafka/codec",
+        "@rattle//library/std",
+    ],
+)

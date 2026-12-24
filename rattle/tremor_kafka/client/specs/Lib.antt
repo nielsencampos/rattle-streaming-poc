@@ -1,0 +1,8 @@
+-- What `client` claims: `Answer` says what a response to Fetch is, `Choice` which records reach the
+-- application, with which time, and `Rules` has the error codes, the waits, the settings and the
+-- place of a discarded offset.
+
+pub mod Answer
+pub mod Choice
+pub mod Lemmas
+pub mod Rules

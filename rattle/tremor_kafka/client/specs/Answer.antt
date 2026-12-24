@@ -1,0 +1,57 @@
+-- What a response to Fetch says about the one partition that was asked for, from decision 21.
+
+from Prim.Native.Nat use ℕ
+from Rattle.client.types use answer-Answer as Answer, answer-NotAsked as NotAsked
+from Rattle.codec.specs.Fetch use PartitionView, Response, records_seen
+from Rattle.codec.specs.Records use BatchView
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, eqb, false, true
+from RattleIntegers.Integer use eqb_ℤ, ltb_ℤ, pos, ℤ
+from std.Bool use Bool, cond, ◌&&◌
+from std.List use List, [], ◌∷◌
+
+-- What the client sees: a quota and its time, an error code, or the records and the bytes cut.
+pub data Seen : Type 0 where
+  quota : ℤ → Seen
+  failed : ℤ → Seen
+  records : List BatchView × ℕ → Seen
+
+-- Whether two names have the same bytes.
+abbrev pub same : List ℕ → List ℕ → Bool
+same [] [] = true
+same [] (_ ∷ _) = false
+same (_ ∷ _) [] = false
+same (a ∷ left) (b ∷ right) = eqb a b && same left right
+
+-- Records that are null count as none, as in Kafka's FetchResponse.recordsOrFail.
+abbrev pub or_none : Option (List BatchView × ℕ) → List BatchView × ℕ
+or_none None = ([], 0)
+or_none (Some found) = found
+
+-- The partition: its error code, or its records if the code is 0.
+abbrev pub of_partition : PartitionView → Seen
+of_partition found = cond (eqb_ℤ found.1 (pos 0)) (records (or_none found.5)) (failed found.1)
+
+-- The partitions of the topic: exactly the one that was asked for.
+abbrev pub of_partitions : (partition : ℤ) → List PartitionView → Result Seen NotAsked
+of_partitions _ [] = Err NotAsked.Missing
+of_partitions _ (_ ∷ _ ∷ _) = Err NotAsked.Other
+of_partitions partition (found ∷ []) =
+    cond (eqb_ℤ found.0 partition) (Ok (of_partition found)) (Err NotAsked.Other)
+
+-- The topics: exactly the one that was asked for. None at all is a quota if there is a time to
+-- wait, as Kafka's FetchContext.getThrottledResponse sends it.
+abbrev pub of_topics : (topic : List ℕ) (partition throttle : ℤ)
+    → List (List ℕ × List PartitionView) → Result Seen NotAsked
+of_topics _ _ throttle [] =
+    cond (ltb_ℤ (pos 0) throttle) (Ok (quota throttle)) (Err NotAsked.Missing)
+of_topics _ _ _ (_ ∷ _ ∷ _) = Err NotAsked.Other
+of_topics topic partition _ (found ∷ []) =
+    cond (same found.0 topic) (of_partitions partition found.1) (Err NotAsked.Other)
+
+-- The response: the number of the request first, then the topics.
+abbrev pub answer : (correlation : ℤ) (topic : List ℕ) (partition : ℤ) → Response
+    → Result Seen NotAsked
+answer correlation topic partition found =
+    cond (eqb_ℤ found.0 correlation)
+      (of_topics topic partition found.1 found.2)
+      (Err (NotAsked.Correlation correlation found.0))

@@ -1,0 +1,40 @@
+//! The small rules of the client: error codes, waits, settings, and a discarded offset.
+
+/// What to do after an error code of Kafka.
+#[derive(Clone, Copy, PartialEq)]
+pub enum After {
+    /// There was no error.
+    GoOn,
+    /// Try again, forever.
+    TryAgain,
+    /// Try again for up to 60 seconds, then stop.
+    TryForAMinute,
+    /// Stop.
+    Stop,
+}
+
+/// Where an offset is in the log, after Kafka said that it is out of it.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Place {
+    /// Below the start: this many offsets were discarded.
+    Discarded { gone: u64 },
+    /// Above the end.
+    AboveTheEnd,
+    /// Between them: the log changed in the meantime.
+    Between,
+}
+
+/// Why the settings were refused.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Refused {
+    /// The longest wait is below 1 ms, so an empty topic would be asked without a pause.
+    MaxWait { max_wait_ms: i32 },
+    /// The least bytes are below 1, so an empty topic would be asked without a pause.
+    MinBytes { min_bytes: i32 },
+    /// The least bytes are above the most for the partition, so they would never be there.
+    AbovePartition { min_bytes: i32, partition_max_bytes: i32 },
+    /// The least bytes are above the most for the response.
+    AboveResponse { min_bytes: i32, max_bytes: i32 },
+    /// The limit of a response is less than 1 KiB above the most bytes for the partition.
+    Limit { limit: u32, partition_max_bytes: i32 },
+}
