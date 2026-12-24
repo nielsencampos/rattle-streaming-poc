@@ -1,0 +1,104 @@
+-- What the rules of `Line` lead to, whatever Linux answers.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌^◌, ◌≤◌
+from Rattle.client.specs.Line use
+    Moment, Turns, after_error, after_news, answered, begun, clocked, ends, events_of, getting, has_flag,
+    has_news, look, looks, move, moved, moves, next, reason, sending, time_in, wait, wait_for, waited,
+    waits
+from Rattle.client.types use line-Line as Line
+from Rattle.std.specs.System.Io use Exchange, count_of
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from native.Bool use eqb, leb
+from native.List use drop, drop_left, get_or, length, take, take-append-drop
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], append_assoc, ◌++◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- A send
+
+-- At any moment, also after an error, the bytes that Linux took are the start of the message: none
+-- was repeated, and none was left out.
+pub always_the_start : {line : Line} {deadline : ℕ} {message : List ℕ} {before now : List Exchange}
+    {at : Moment} {done : List ℕ}
+    → Turns line deadline (sending message) before now at done
+    → done ++ drop (length done) message ≡ message
+always_the_start begun = refl
+always_the_start (looks now after at done so_far _ _) = always_the_start so_far
+always_the_start (waits now after seen done so_far _ _) = always_the_start so_far
+always_the_start {message = message} (moves now after seen sure done asked so_far _ asks new) =
+    let left = drop (length done) message in
+    let some = take (count_of new.call) left in
+    let sent : get_or new.call.request.sent 0 [] ≡ left =
+        ap (λ r. get_or r.sent 0 []) (new.is_call.0 ∙ asks) in
+    let whole : (done ++ some) ++ drop (count_of new.call) left ≡ message =
+        append_assoc done some _ ∙ ap (done ++◌) (take-append-drop (count_of new.call) left)
+        ∙ always_the_start so_far in
+    let rest : drop (length (done ++ some)) message ≡ drop (count_of new.call) left =
+        ap (drop (length (done ++ some))) (sym whole) ∙ drop_left (done ++ some) _ in
+    rw sent (ap ((done ++ some) ++◌) rest ∙ whole)
+
+-- ---- The wait
+
+-- Only the clock, with time left, leads to a wait.
+has_time : (line : Line) (events deadline : ℕ) (seen : Exchange) (result : ℤ) (late : Bool)
+    → seen.result ≡ result → leb deadline (time_in seen) ≡ late
+    → next line events deadline (clocked seen) ≡ wait → suc (time_in seen) ≤ deadline
+has_time _ _ _ _ (pos _) false _ late _ = grind only (late)
+has_time line events deadline seen (pos _) true is late so =
+    absurd (cc only (rw (is, late) at so))
+has_time line events deadline seen (negsuc _) _ is _ so = absurd (cc only (rw is at so))
+
+-- A wait is never 0, never a time that `poll` would take as forever, and never past the deadline.
+pub wait_is_fair : (line : Line) (events deadline : ℕ) (seen : Exchange)
+    → next line events deadline (clocked seen) ≡ wait
+    → (1 ≤ wait_for deadline seen) × (suc (wait_for deadline seen) ≤ 2 ^ 31)
+    × (time_in seen + wait_for deadline seen ≤ deadline)
+wait_is_fair line events deadline seen so =
+    let left = has_time line events deadline seen _ _ refl refl so in
+    (omega only (left), omega only (left), omega only (left))
+
+-- ---- No turn for nothing
+
+-- News from `poll` never lead straight to another wait: they move bytes, or end it.
+news_go_on : (events : ℕ) (bytes : List ℕ) (signal wrong : Bool)
+    → has_flag 1 14 bytes ≡ signal
+    → has_news 14 bytes || has_flag 32 6 bytes || not (has_news 6 bytes) ≡ wrong
+    → after_news events bytes ≡ look → ⊥
+news_go_on events bytes true wrong is _ so = absurd (cc only (rw is at so))
+news_go_on events bytes false true is and so = absurd (cc only (rw (is, and) at so))
+news_go_on events bytes false false is and so = absurd (cc only (rw (is, and) at so))
+
+-- After an error, another turn comes only from EINTR, or from EAGAIN if the socket was ready.
+error_goes_on : (sure : Bool) (errno : ℕ) (retry : Bool)
+    → eqb errno 4 || (sure && eqb errno 11) ≡ retry
+    → after_error sure errno ≡ look → (errno ≡ 4) ⊎ ((sure ≡ true) × (errno ≡ 11))
+error_goes_on sure errno false is so = absurd (cc only (rw is at so))
+error_goes_on true errno true is _ = grind only (is)
+error_goes_on false errno true is _ = grind only (is)
+
+-- After a wait, the clock is read again only if the time of the wait passed, or a signal cut it.
+pub looks_after_time : (line : Line) (events deadline : ℕ) (seen : Exchange) (result : ℤ)
+    → seen.result ≡ result → next line events deadline (waited seen) ≡ look
+    → (result ≡ pos 0) ⊎ (result ≡ negsuc 3)
+looks_after_time _ _ _ _ (pos zero) _ _ = inl refl
+looks_after_time line events deadline seen (pos (suc n)) is so =
+    absurd (news_go_on events (answered line events seen) _ _ refl refl (rw is at so))
+looks_after_time line events deadline seen (negsuc n) is so =
+    elim (error_goes_on false (suc n) _ refl (rw is at so)) [
+      inl four ↦ inr (ap negsuc (omega only (four)))
+    | inr never ↦ absurd (cc only (never.0))
+    ]
+
+-- After a move that was not sure, only bytes that moved, or an interruption, lead to another turn:
+-- an error that `poll` told and that the call does not tell again never makes the turns spin.
+pub unsure_moves_end : (line : Line) (events deadline : ℕ) (seen : Exchange) (result : ℤ)
+    → seen.result ≡ result → next line events deadline (moved false seen) ≡ look
+    → ((n : ℕ) × (result ≡ pos (suc n))) ⊎ (result ≡ negsuc 3)
+unsure_moves_end line events deadline seen (pos zero) is so = absurd (cc only (rw is at so))
+unsure_moves_end _ _ _ _ (pos (suc n)) _ _ = inl (n, refl)
+unsure_moves_end line events deadline seen (negsuc n) is so =
+    elim (error_goes_on false (suc n) _ refl (rw is at so)) [
+      inl four ↦ inr (ap negsuc (omega only (four)))
+    | inr never ↦ absurd (cc only (never.0))
+    ]

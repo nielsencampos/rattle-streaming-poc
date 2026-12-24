@@ -1,7 +1,7 @@
 -- A request and its response, under one deadline, from decisions 20 and 21.
 
 from Prim.Native.Nat use suc, ℕ
-from Rattle.client.specs.Line use Got, Sent, clock, deadline_after
+from Rattle.client.specs.Line use Got, Sent, clock, deadline_after, reason
 from Rattle.client.types use
     line-Broken as Broken, line-Line as Line, message-Unheard as Unheard
 from Rattle.core.specs.Numbers.Bits use of_big_endian
@@ -32,8 +32,7 @@ size_in limit header = checked limit (signed 32 (of_big_endian header))
 pub data Asked (line : Line) (request : List ℕ) (wait limit : ℕ) (before after : List Exchange)
     : Result (List ℕ) Unheard → Type 0 where
   no_clock : (n : ℕ) → (first : Appends clock before after) → first.call.result ≡ negsuc n
-      → Asked line request wait limit before after
-          (Err (Unheard.Broken (Broken.Failed (suc n))))
+      → Asked line request wait limit before after (Err (Unheard.Broken (reason (suc n))))
   not_sent : (middle : List Exchange) (first : Appends clock before middle) (why : Broken)
       → Sent line (deadline_after wait first.call) request middle after (Err why)
       → Asked line request wait limit before after (Err (Unheard.Broken why))

@@ -1,0 +1,141 @@
+-- What each call adds to the turns of `Line`, which the answers about `look`, `send` and `receive`
+-- need.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Talk ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
+from Rattle.client.specs.Line use
+    Asks, Looked, Looking, Moment, Next, Task, Turns, after_error, after_news, answered, clock, clocked,
+    ends, entries, events_of, getting, has_clock, has_waited, look, looks, move, moved, moved_by, moves, next,
+    reason, time_in, sending, told, wait, wait_for,
+    waited, waits
+from Rattle.client.types use line-Broken as Broken, line-Line as Line, line-Ready as Ready
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends, request
+from RattleDenotation.Platform use SystemRequest
+from RattleGenerated.Prelude use Err, Ok, ◌<ℤ◌, ◌≤ℤ◌
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from native.Bool use leb
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+mod _ (line : Line) (events deadline : ℕ) where
+  -- ---- After the clock
+
+  pub clock_failed : (call : Exchange) (n : ℕ) → call.result ≡ negsuc n
+      → next line events deadline (clocked call) ≡ ends (reason (suc n))
+  clock_failed call n is = rw is refl
+
+  pub too_late : (call : Exchange) (n : ℕ) → call.result ≡ pos n → deadline ≤ time_in call
+      → next line events deadline (clocked call) ≡ ends Broken.TimedOut
+  too_late call n is late = let past : leb deadline (time_in call) ≡ true = grind only (late) in
+      rw (is, past) refl
+
+  pub in_time : (call : Exchange) (n : ℕ) → call.result ≡ pos n → suc (time_in call) ≤ deadline
+      → next line events deadline (clocked call) ≡ wait
+  in_time call n is early = let left : leb deadline (time_in call) ≡ false = grind only (early) in
+      rw (is, left) refl
+
+  -- ---- After the wait
+
+  pub nothing_yet : (call : Exchange) → call.result ≡ pos zero
+      → next line events deadline (waited call) ≡ look
+  nothing_yet call is = rw is refl
+
+  pub some_news : (call : Exchange) (result : ℤ) (bytes : List ℕ) → call.result ≡ result
+      → pos 0 ≤ℤ result → ¬ (result ≡ pos 0) → bytes ≡ answered line events call
+      → next line events deadline (waited call) ≡ after_news events bytes
+  some_news call (pos zero) bytes _ _ some _ = absurd (some refl)
+  some_news call (pos (suc n)) bytes is _ _ same = rw is (ap (after_news events) (sym same))
+  some_news call (negsuc n) bytes _ above _ _ = absurd (omega only (above))
+
+  pub wait_failed : (call : Exchange) (result : ℤ) (errno : ℕ) → call.result ≡ result
+      → result <ℤ pos 0 → ((n : ℕ) → result ≡ negsuc n → errno ≡ suc n)
+      → next line events deadline (waited call) ≡ after_error false errno
+  wait_failed call (pos n) errno _ below _ = absurd (omega only (below))
+  wait_failed call (negsuc n) errno is _ number =
+      rw is (ap (after_error false) (sym (number n refl)))
+
+  -- ---- After a move
+
+  pub nothing_moved : (sure : Bool) (call : Exchange) → call.result ≡ pos zero
+      → next line events deadline (moved sure call) ≡ ends Broken.Closed
+  nothing_moved sure call is = rw is refl
+
+  pub some_moved : (sure : Bool) (call : Exchange) (n : ℕ) → call.result ≡ pos (suc n)
+      → next line events deadline (moved sure call) ≡ look
+  some_moved sure call n is = rw is refl
+
+  pub move_failed : (sure : Bool) (call : Exchange) (result : ℤ) (errno : ℕ)
+      → call.result ≡ result → result <ℤ pos 0
+      → ((n : ℕ) → result ≡ negsuc n → errno ≡ suc n)
+      → next line events deadline (moved sure call) ≡ after_error sure errno
+  move_failed sure call (pos n) errno _ below _ = absurd (omega only (below))
+  move_failed sure call (negsuc n) errno is _ number =
+      rw is (ap (after_error sure) (sym (number n refl)))
+
+  -- ---- The two calls of a look
+
+  -- The wait that the code made is the one that the rule asks for.
+  pub then_waited : (before middle after : List Exchange) (time : ℕ) (bytes : List ℕ)
+      (first : Appends clock before middle)
+      → next line events deadline (clocked first.call) ≡ wait
+      → time ≡ wait_for deadline first.call → bytes ≡ entries line events
+      → (second : Appends (request "poll" [ 2, time ] [ bytes ]) middle after)
+      → Looking line events deadline before after (waited second.call)
+  then_waited before middle after time bytes first is_wait time_is bytes_is second =
+      has_waited middle first is_wait (record {
+        call = second.call;
+        is_call = (second.is_call.0 ∙ ap (λ t. request "poll" [ 2, t ] [ bytes ]) time_is
+            ∙ ap (λ b. request "poll" [ 2, wait_for deadline first.call ] [ b ]) bytes_is,
+          second.is_call.1);
+        is_next = second.is_next;
+      })
+
+  -- Only a wait leads to a move.
+  after_clock : (call : Exchange) (result : ℤ) (late : Bool) (sure : Bool) → call.result ≡ result
+      → leb deadline (time_in call) ≡ late → next line events deadline (clocked call) ≡ move sure → ⊥
+  after_clock call (pos n) true sure is late same = absurd (cc only (rw (is, late) at same))
+  after_clock call (pos n) false sure is late same = absurd (cc only (rw (is, late) at same))
+  after_clock call (negsuc n) _ sure is _ same = absurd (cc only (rw is at same))
+
+  pub was_a_wait : {before now : List Exchange} {at : Moment} (sure : Bool)
+      → Looking line events deadline before now at → next line events deadline at ≡ move sure
+      → (seen : Exchange) × (at ≡ waited seen)
+  was_a_wait sure (has_clock first) same = absurd (after_clock first.call _ _ sure refl refl same)
+  was_a_wait sure (has_waited middle first is_wait second) _ = (second.call, refl)
+
+-- ---- The turns
+
+mod _ {line : Line} {deadline : ℕ} {task : Task} {before now : List Exchange} {at : Moment}
+    {done : List ℕ} (so_far : Turns line deadline task before now at done)
+    (is_look : next line (events_of task) deadline at ≡ look) where
+  -- A look goes on from where the turns were.
+  pub looked : {after : List Exchange} {then : Moment}
+      → Looking line (events_of task) deadline now after then
+      → Turns line deadline task before after then done
+  looked {after} (has_clock first) = looks now after at done so_far is_look first
+  looked {after} (has_waited middle first is_wait second) =
+      waits middle after first.call done (looks now middle at done so_far is_look first) is_wait
+        second
+
+  -- So does a move after it.
+  pub then_moved : {middle after : List Exchange} (sure : Bool) (asked : SystemRequest)
+      → Looked line (events_of task) deadline now middle (Ok (Ready.Move sure))
+      → Asks line task done asked → (new : Appends asked middle after)
+      → Turns line deadline task before after (moved sure new.call) (done ++ moved_by task new.call)
+  then_moved {middle} {after} sure asked (then, looking, is_move) asks new =
+      let (seen, is_wait) = was_a_wait line (events_of task) deadline sure looking is_move in
+      moves middle after seen sure done asked
+        (subst (λ m. Turns line deadline task before middle m done) is_wait (looked looking))
+        (subst (λ m. next line (events_of task) deadline m ≡ move sure) is_wait is_move)
+        asks new
+
+-- A call that failed moves no byte.
+pub moved_none : (task : Task) (call : Exchange) (result : ℤ) → call.result ≡ result
+    → result <ℤ pos 0 → moved_by task call ≡ []
+moved_none _ call (pos n) _ below = absurd (omega only (below))
+moved_none (sending _) call (negsuc n) is _ = rw is refl
+moved_none (getting _) call (negsuc n) is _ = rw is refl

@@ -1,12 +1,61 @@
 //! A whole message: a request, and then its response, whose first 4 bytes are its size.
 
-use crate::Broken;
+use crate::line::{Broken, Line, deadline_in, receive, send};
+
+ghost { use Rattle.client.specs.Message as message_rules };
 
 /// Why there is no response.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Unheard {
-    /// The connection broke. But for a signal, the client connects again.
+    /// The connection broke, and `why` says what the client does next.
     Broken { why: Broken },
     /// The declared size is below 4 or above `limit`. The client stops.
     Size { size: i32, limit: u32 },
+}
+
+/// The size in the first 4 bytes of a response, if it is from 4 to `limit`.
+fn size_in(header: &[u8], limit: u32) -> Result<usize, Unheard>
+    requires { length header.now ≡ 4 }
+    ensures { result ≡ message_rules.size_in limit header.now }
+{
+    let size = i32::from_be_bytes([header[0], header[1], header[2], header[3]]);
+    if size < 4 || size as i64 > limit as i64 {
+        return Err(Unheard::Size { size, limit });
+    }
+    Ok(size as usize)
+}
+
+/// Sends a request and receives its response.
+///
+/// - Takes: `line`, the socket and the signals; `request`, with its size in front; `limit_ms`, how
+///   long the request and its whole response may take; and `limit`, the largest response.
+/// - Gives: the response, without its 4 bytes of size, and with as many bytes as that size says.
+/// - Errors: `Broken` if the connection broke, at any point, also in the middle of the size; and
+///   `Size` if the size is negative, below 4 or above `limit`, and then nothing after it is asked
+///   for.
+/// - After any error, the connection is of no more use: a part of a message may be left in it. Until
+///   the connection has a type of its own, that is the care of whoever calls.
+/// - System calls: the clock once for the deadline, then those of `send` and of `receive`.
+/// - Not checked here: which request the response answers.
+#[partial]
+#[never_panics]
+pub fn ask(line: Line, request: &[u8], limit_ms: u32, limit: u32) -> Result<Vec<u8>, Unheard>
+    ensures io { message_rules.Asked line request.now limit_ms limit io.old io.new result }
+{
+    let deadline = match deadline_in(limit_ms) {
+        Ok(deadline) => deadline,
+        Err(why) => return Err(Unheard::Broken { why }),
+    };
+    if let Err(why) = send(line, deadline, request) {
+        return Err(Unheard::Broken { why });
+    }
+    let header = match receive(line, deadline, 4) {
+        Ok(header) => header,
+        Err(why) => return Err(Unheard::Broken { why }),
+    };
+    let size = size_in(&header, limit)?;
+    match receive(line, deadline, size) {
+        Ok(response) => Ok(response),
+        Err(why) => Err(Unheard::Broken { why }),
+    }
 }

@@ -2,7 +2,8 @@
 
 from Prim.Native.Nat use ℕ, ◌-◌, ◌^◌
 from Rattle.client.specs.Line use
-    Asks, Moment, Next, clock, clocked, deadline_after, ends, entries, look, millis, move, moved,
+    Asks, Moment, Next, clock, clocked, deadline_after, ends, entries,
+    getting, look, millis, move, moved,
     next, sending, start, time_in, wait,
     wait_for, waited
 from Rattle.client.specs.Message use size_in
@@ -12,6 +13,7 @@ from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use request
 from RattleGenerated.Prelude use Err, Ok
 from RattleIntegers.Integer use negsuc, pos, ℤ
+from std.Bool use Bool, false, true
 from std.List use List, [], ◌∷◌
 from std.Path use refl, ◌≡◌
 
@@ -54,33 +56,52 @@ pub clock_first : (then start ≡ look) × (then (clocked at_100_006) ≡ wait)
     × (next line 1 100006 (clocked at_100_006) ≡ ends Broken.TimedOut)
 clock_first = (refl, refl, refl)
 
--- Bytes, or the end of the stream (0x10), lead to a read, which tells them apart. With a signal, no
--- byte moves. With nothing, or an interruption, the clock is read again.
-pub after_a_wait : (then (waited (poll 1 0 (pos 1))) ≡ move)
-    × (then (waited (poll 16 0 (pos 1))) ≡ move)
+-- Bytes (0x1) lead to a read, and so does what Linux 7.0 gave after the other side reset the
+-- connection (0x19). With an error alone (0x8, 0x10) the bytes are tried, and the move is not sure.
+-- With a signal, no byte moves. A descriptor that is not valid (0x20) stops, and so does an answer
+-- with nothing in it. After 5 ms with nothing, or an interruption, the clock is read again.
+pub after_a_wait : (then (waited (poll 1 0 (pos 1))) ≡ move true)
+    × (then (waited (poll 0x19 0 (pos 1))) ≡ move true)
+    × (then (waited (poll 8 0 (pos 1))) ≡ move false)
+    × (then (waited (poll 0x10 0 (pos 1))) ≡ move false)
     × (then (waited (poll 1 1 (pos 2))) ≡ ends Broken.Signal)
     × (then (waited (poll 0 1 (pos 1))) ≡ ends Broken.Signal)
+    × (then (waited (poll 0x20 0 (pos 1))) ≡ ends Broken.Descriptor)
+    × (then (waited (poll 1 0x20 (pos 2))) ≡ ends Broken.Descriptor)
+    × (then (waited (poll 0 0 (pos 1))) ≡ ends Broken.Descriptor)
     × (then (waited (poll 0 0 (pos 0))) ≡ look)
     × (then (waited (poll 0 0 (negsuc 3))) ≡ look)
-    × (then (waited (poll 0 0 (negsuc 11))) ≡ ends (Broken.Failed 12))
-after_a_wait = (refl, refl, refl, refl, refl, refl, refl)
+    × (then (waited (poll 0 0 (negsuc 11))) ≡ ends (Broken.Lost 12))
+    × (then (waited (poll 0 0 (negsuc 21))) ≡ ends (Broken.Defect 22))
+after_a_wait = (refl, refl, refl, refl, refl, refl, refl, refl, refl, refl, refl, refl, refl)
 
 -- A send or a receive, with this result.
-abbrev gives : ℤ → Moment
-gives result = moved (record { request = clock; received = []; result = result })
+abbrev gives : (sure : Bool) → ℤ → Moment
+gives sure result = moved sure (record { request = clock; received = []; result = result })
 
--- Some bytes: another turn, and the clock again. None: the other side closed. Not ready (11):
--- another turn. EPIPE (32), where a SIGPIPE would be, and ECONNRESET (104): a lost connection.
-pub after_a_move : (then (gives (pos 1)) ≡ look) × (then (gives (pos 0)) ≡ ends Broken.Closed)
-    × (then (gives (negsuc 10)) ≡ look)
-    × (then (gives (negsuc 31)) ≡ ends (Broken.Failed 32))
-    × (then (gives (negsuc 103)) ≡ ends (Broken.Failed 104))
-after_a_move = (refl, refl, refl, refl, refl)
+-- Some bytes, or an interruption (4): another turn. None: the other side closed. Not ready (11):
+-- another turn, but only if the wait had said that it was. EPIPE (32), where a SIGPIPE would be, and
+-- ECONNRESET (104) are a lost connection. EBADF (9) is a defect of ours.
+pub after_a_move : (then (gives true (pos 1)) ≡ look)
+    × (then (gives true (pos 0)) ≡ ends Broken.Closed)
+    × (then (gives false (negsuc 3)) ≡ look)
+    × (then (gives true (negsuc 10)) ≡ look)
+    × (then (gives false (negsuc 10)) ≡ ends (Broken.Lost 11))
+    × (then (gives true (negsuc 31)) ≡ ends (Broken.Lost 32))
+    × (then (gives true (negsuc 103)) ≡ ends (Broken.Lost 104))
+    × (then (gives true (negsuc 8)) ≡ ends (Broken.Defect 9))
+after_a_move = (refl, refl, refl, refl, refl, refl, refl, refl)
 
 -- After Linux took 2 of 5 bytes, only the other 3 may be sent.
 pub rest_only : Asks line (sending [ 1, 2, 3, 4, 5 ]) [ 1, 2 ]
     (request "sendto" [ 3, 3, 0x4040, 0, 0 ] [ [ 3, 4, 5 ] ])
 rest_only = refl
+
+-- With 100,000 bytes missing, a call asks for 65,536, and with 5 missing, for those 5.
+pub room : Asks line (getting 100000) []
+      (request "recvfrom_no_address" [ 3, 65536, 0x40, 0 ] [])
+    × Asks line (getting 7) [ 1, 2 ] (request "recvfrom_no_address" [ 3, 5, 0x40, 0 ] [])
+room = (refl, refl)
 
 -- With the default limit, -1, 0 and 3 are refused, 4 is the least, and the limit is the most.
 pub sizes : (size_in 104858624 [ 255, 255, 255, 255 ] ≡ Err (Unheard.Size (negsuc 0) 104858624))

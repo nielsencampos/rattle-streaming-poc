@@ -15,5 +15,5 @@ mod tests;
 pub use answer::{Answer, NotAsked, read_answer};
 pub use choice::{Chosen, Handed, Wrong, choose};
 pub use line::{Broken, Line};
-pub use message::Unheard;
+pub use message::{Unheard, ask};
 pub use rules::{After, Place, Refused, after_code, longer, place, quota_wait, refused};

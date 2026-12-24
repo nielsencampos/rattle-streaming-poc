@@ -1,0 +1,83 @@
+-- The answers about `ask`: what each part did, under the one deadline.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Asking {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.client.crate.needs {𝓁} as needs
+from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌^◌
+from Rattle.client.specs.Line use TimeRead, clock, deadline_after, time_in
+from Rattle.client.specs.Message use
+    no_clock, no_rest, no_size, not_sent, size_in, whole, wrong_size
+from Rattle.client.types use line-Broken as Broken
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends
+from RattleGenerated.Prelude use Ok, Result
+from std.Logic use inl, inr
+from std.List use List
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+-- The deadline was made by one call to the clock.
+made : {before after : List Exchange} {result : Result ℕ Broken} {limit deadline : ℕ}
+    → TimeRead (λ time. min (2 ^ 64 - 1) (time + limit)) before after result
+    → result ≡ Ok deadline
+    → (it : Appends clock before after) × (deadline ≡ deadline_after limit it.call)
+made read is = let (it, _, _, same) = rw is at read in (it, same)
+
+pub message-ask-returns-in-Err : needs.message-ask-returns-in-Err-goal
+message-ask-returns-in-Err known =
+    let (it, n, is, why) = rw known.in-Err.is at known.deadline_in.ensures.io in
+    record { plain = tt; io = rw why (no_clock n it is) }
+
+pub message-ask-returns-in-Err-2 : needs.message-ask-returns-in-Err-2-goal
+message-ask-returns-in-Err-2 known =
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    let broken = known.in-Err-send.field-0 in
+    record {
+      plain = tt;
+      io = not_sent _ it broken
+        (rw (same, known.in-Err-send.is) at known.send.ensures.io);
+    }
+
+pub message-ask-returns-in-Err-3 : needs.message-ask-returns-in-Err-3-goal
+message-ask-returns-in-Err-3 known =
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    record {
+      plain = tt;
+      io = no_size _ _ it known.in-Err-receive.field-0
+        (rw (same, known.in-Ok-send.is) at known.send.ensures.io)
+        (rw (same, known.in-Err-receive.is) at known.receive.ensures.io);
+    }
+
+pub message-ask-returns-in_err-size : needs.message-ask-returns-in_err-size-goal
+message-ask-returns-in_err-size known =
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    record {
+      plain = tt;
+      io = wrong_size _ _ it known.in-Ok-receive.field-0 _
+        (rw (same, known.in-Ok-send.is) at known.send.ensures.io)
+        (rw (same, known.in-Ok-receive.is) at known.receive.ensures.io)
+        (ap (size_in known.args.limit) (sym known.deref.ensures.value)
+          ∙ sym known.size_in-size.ensures.value ∙ known.in_err-size.is);
+    }
+
+pub message-ask-returns : needs.message-ask-returns-goal
+message-ask-returns known =
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    let sent = rw (same, known.in-Ok-send.is) at known.send.ensures.io in
+    let header = rw (same, known.in-Ok-receive.is) at known.receive.ensures.io in
+    let size_is = ap (size_in known.args.limit) (sym known.deref.ensures.value)
+          ∙ sym known.size_in-size.ensures.value ∙ known.in_ok-size.is in
+    elim known.match-receive-2.branch [
+      inl way ↦
+        record {
+          plain = tt;
+          io = rw way.value-is (whole _ _ _ it _ _ _ sent header size_is
+            (rw (same, way.in-Ok-receive-2.is) at known.receive-2.ensures.io));
+        }
+    | inr way ↦
+        record {
+          plain = tt;
+          io = rw way.value-is (no_rest _ _ _ it _ _ _ sent header size_is
+            (rw (same, way.in-Err-receive-2.is) at known.receive-2.ensures.io));
+        }
+    ]
