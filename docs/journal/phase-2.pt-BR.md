@@ -102,3 +102,30 @@ A sessão principal aprovou o código e pediu textos antes do merge: inglês sim
 A revisão disso tudo achou duas coisas no meu próprio script. Sem o `antt` que o Rattle compilou, a conferência da disposição lia 0 de 8 arquivos e passava: mostrado ao rodar a função dela com uma pasta que não existe. Agora ela para com uma mensagem clara. E quando a disposição estava errada, o script parava antes de apagar a sua cópia dos arquivos, que ficava em `/tmp`: a do teste anterior ainda estava lá. Agora a cópia some sempre que o script termina.
 
 As linhas foram contadas de novo no fim de tudo, depois dos textos e da disposição: o `wire` tem 459 linhas de programa e 238 de testes, 120 de especificação e 159 de prova, e o `here` tem 57, 53 e 70. Os comentários e as linhas mais curtas explicam o aumento.
+
+## Pull request 3: CRC32C
+
+23/12/2026. Notas de laboratório, em ordem.
+
+**A definição primeiro, conferida antes de qualquer código.** O RFC 3720, na seção 12.1, define o CRC32C como uma divisão de polinômios sobre GF(2) por 0x1_1EDC_6F41, e o apêndice B.4 tem 5 exemplos. O texto diz que o bit 7 de cada byte vem primeiro. Um programa curto em Python leu a definição dos dois jeitos: com o bit 7 primeiro, nenhum dos 5 exemplos sai, e com o bit 0 primeiro saem os 5, e E3069283 para "123456789". Então a especificação segue os exemplos, como o Kafka, e o comentário dela diz isso. A especificação é essa divisão, um coeficiente por vez, como um registrador de 32 bits.
+
+- O `lemmas/Vectors.antt` faz o verificador calcular os 6 exemplos só a partir da definição, sem nenhum código. A primeira execução recusou o `bit_xor` de `native.Bits`, onde ele é privado: ele vem de `Prim.Native.Nat`. Dois exemplos precisaram de `unfolding replicate`.
+- Quebrado de propósito: com o gerador do CRC32 comum, `0xEDB88320`, os 6 exemplos falharam. Com E3069284 como esperado, o build recusou.
+- O mantenedor aprovou a especificação. A sessão principal a tinha comparado com uma divisão de polinômios independente e com a biblioteca do Google, em 5.000 mensagens aleatórias. Daí em diante, só o primeiro comentário dela mudou, para citar a seção 12.1 e o apêndice B.4. Sem os comentários, o texto dela é igual ao aprovado.
+
+**A tabela, e a prova que a liga à definição.**
+
+| # | O quê | Resultado |
+|---|---|---|
+| 1 | O código: uma tabela de 256 números, e um laço de um byte por vez | O tactic padrão provou o laço e o resultado, com o invariante. Sobrou um objetivo: que a tabela faz o que 8 passos da divisão fazem |
+| 2 | O plano, com buracos: um passo é linear para o xor, e 8 passos sobre um múltiplo de 256 só dividem por 256 | Os buracos mostraram do que cada parte precisava |
+| 3 | Os quatro lemas | Todos passaram na primeira execução: o `grind` provou a linearidade de um passo, com as leis do xor |
+| 4 a 8 | Dar nome à tabela numa prova | Ela é `TABLE-value`, em `Rattle.crc32c.crate.contracts`. Outros quatro módulos foram tentados antes. O arquivo precisa do cabeçalho do alvo, e o nome leva um nível |
+| 9 | As 256 entradas contra a definição | `table_is`, por `refl`: o verificador calcula as 256 entradas |
+| 10 a 14 | Ler uma entrada, e a resposta ao último objetivo | Um erro: o nível de `table_is` precisava ser escrito. Depois, provado em 2,6 s |
+
+**Quebrado de propósito**, cada mudança sozinha, todas recusadas: uma entrada errada (a primeira que não é zero, e a última), duas entradas trocadas, um deslocamento de 7, um índice módulo 255, um registrador que começa em 0, sem o complemento no fim, e um laço que pula os bytes zero.
+
+**Testado no código compilado**, 5 testes: os 5 exemplos do RFC 3720, "123456789", nenhum byte, que dá 0, e o exemplo do `Crc32CTest` do próprio Kafka 4.4.0, "Some String", que dá 608512271. Um valor errado, de propósito, fez o teste falhar.
+
+**Kafka.** O Kafka 4.4.0 calcula o CRC32C com o `java.util.zip.CRC32C` do Java, sobre os bytes de um batch do campo `attributes` até o fim. O pull request 6 precisa disso.

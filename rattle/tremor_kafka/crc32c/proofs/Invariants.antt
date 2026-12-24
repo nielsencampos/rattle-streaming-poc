@@ -1,0 +1,15 @@
+-- The invariant of the loop of `crc32c`: the register, fed what is left, gives what the whole input
+-- gives from the start.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.crc32c.crate.given use crc32c-given
+from Rattle.crc32c.specs.Crc32c use feed_all
+from RattleGenerated.Prelude use ◌≡◌
+
+-- The loop over the bytes.
+abbrev pub crc32c {𝓁} : crc32c-given {𝓁, _}
+crc32c = record {
+  loop-byte = λ now. feed_all now.register now.byte-iterator ≡ feed_all 0xFFFF_FFFF now.bytes.now;
+}

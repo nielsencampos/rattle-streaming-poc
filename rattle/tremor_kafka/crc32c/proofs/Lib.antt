@@ -1,0 +1,28 @@
+-- The proofs of `crc32c`. The default tactic answers every goal but one: that the table gives the
+-- same as 8 steps of the division, which `Table` proves.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Table
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from Prim.Native.Nat use bit_xor, ℕ, ◌%◌, ◌/◌, ◌^◌
+from Rattle.crc32c.crate.needs use feed-returns-goal
+from Rattle.crc32c.crate.proofs.Table use entries, entry_at, feed_by_table, table_is
+from Rattle.crc32c.specs.Crc32c use steps
+from native.List use get_elem?
+from RattleGenerated.Prelude use Some
+from std.Path use subst, ◌≡◌
+
+-- The entry that `feed` reads is 8 steps on its index, so it gives what `specs.feed` gives.
+pub feed-returns {𝓁} : feed-returns-goal {𝓁}
+feed-returns known =
+    let index = bit_xor known.args.register known.args.byte % 256 in
+    let read : get_elem? (entries 256) index ≡ Some known.element-value.value =
+        subst (λ table. get_elem? table index ≡ Some known.element-value.value) (table_is {𝓁})
+          known.element-value.is in
+    let value : known.element-value.value ≡ steps 8 index =
+        cc (read, entry_at 256 index omega) in
+    grind (value, feed_by_table known.args.register known.args.byte known.ranges.byte)

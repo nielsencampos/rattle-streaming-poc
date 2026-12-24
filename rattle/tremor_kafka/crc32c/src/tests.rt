@@ -1,0 +1,55 @@
+//! The public examples, run on the compiled code: the 5 of RFC 3720, appendix B.4, and "123456789".
+//! `lemmas/Vectors.antt` checks the same examples against the definition, and the proof says that
+//! the code gives what the definition gives. These say that the program that runs agrees too.
+
+use super::*;
+
+/// "123456789", the check value of the catalogue of CRCs.
+#[test]
+#[partial]
+fn check_value() {
+    assert!(crc32c(b"123456789") == 0xE306_9283);
+}
+
+/// The CRC of no bytes is 0.
+#[test]
+#[partial]
+fn empty() {
+    assert!(crc32c(&[]) == 0);
+}
+
+/// RFC 3720, appendix B.4: 32 bytes of zeros, of ones, rising and falling.
+#[test]
+#[partial]
+fn rfc_3720_blocks() {
+    assert!(crc32c(&[0x00; 32]) == 0x8A91_36AA);
+    assert!(crc32c(&[0xFF; 32]) == 0x62A8_AB43);
+    let mut rising = [0; 32];
+    let mut falling = [0; 32];
+    for i in 0..32 {
+        rising[i] = i as u8;
+        falling[i] = 31 - i as u8;
+    }
+    assert!(crc32c(&rising) == 0x46DD_794E);
+    assert!(crc32c(&falling) == 0x113F_DB5C);
+}
+
+/// RFC 3720, appendix B.4: the 48 bytes of an iSCSI command, SCSI Read (10).
+#[test]
+#[partial]
+fn rfc_3720_read_command() {
+    let command = [
+        0x01, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x14, 0x00, 0x00,
+        0x00, 0x18, 0x28, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00,
+    ];
+    assert!(crc32c(&command) == 0xD996_3A56);
+}
+
+/// The example of Kafka 4.4.0's own `Crc32CTest`: "Some String" gives 608512271.
+#[test]
+#[partial]
+fn kafka_example() {
+    assert!(crc32c(b"Some String") == 608512271);
+}

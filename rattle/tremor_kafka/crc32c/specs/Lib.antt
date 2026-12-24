@@ -1,0 +1,6 @@
+-- What `crc32c` claims: `Crc32c` defines the checksum, and `Lemmas` checks the definition against
+-- the public examples.
+
+pub mod Crc32c
+pub mod Lemmas
+pub from Crc32c use crc32c, feed, feed_all, generator, step, steps

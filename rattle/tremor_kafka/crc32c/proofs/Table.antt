@@ -1,0 +1,106 @@
+-- Why the table gives the same as the division. A step is linear for xor, so 8 steps on a register
+-- split into 8 steps on its low byte, which the table holds, and 8 steps on the rest, which only
+-- shift it 8 places.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Table ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.crc32c.specs.Crc32c use feed, generator, step, steps
+from Rattle.crc32c.crate.contracts use TABLE-value
+from std.List use List, [], ◌++◌, ◌∷◌
+from native.List use get_elem?, length, length-append
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_end, at_front
+from RattleGenerated.Prelude use Some
+from native.Bits use
+    bit_xor-div-two-pow, bit_xor-mod-two-pow, bit_xor-zero, bit_xor_assoc, bit_xor_comm,
+    bit_xor_left_comm, bit_xor_self, mul-two-pow-bit_xor, zero-bit_xor
+from native.Nat use pow-suc
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- One step of an xor is the xor of the steps.
+pub step_linear : (a b : ℕ) → step (bit_xor a b) ≡ bit_xor (step a) (step b)
+step_linear a b =
+    let half : bit_xor a b / 2 ≡ bit_xor (a / 2) (b / 2) = bit_xor-div-two-pow 1 a b in
+    let low : bit_xor a b % 2 ≡ bit_xor (a % 2) (b % 2) = bit_xor-mod-two-pow 1 a b in
+    grind (
+      half, low, bit_xor_assoc, bit_xor_comm, bit_xor_left_comm, bit_xor_self, bit_xor-zero,
+      zero-bit_xor)
+
+-- So are `count` steps.
+pub steps_linear : (count a b : ℕ)
+    → steps count (bit_xor a b) ≡ bit_xor (steps count a) (steps count b)
+steps_linear zero a b = refl
+steps_linear (suc count) a b =
+    ap (steps count) (step_linear a b) ∙ steps_linear count (step a) (step b)
+
+-- A step on an even number only halves it.
+pub step_even : (half : ℕ) → step (half * 2) ≡ half
+step_even half = grind
+
+-- `count` steps on a number whose low `count` bits are zero only shift it.
+pub steps_shift : (count high : ℕ) → steps count (high * 2 ^ count) ≡ high
+steps_shift zero high = omega
+steps_shift (suc count) high =
+    let power : 2 ^ suc count ≡ 2 ^ count * 2 = pow-suc 2 count in
+    let double : high * 2 ^ suc count ≡ high * 2 ^ count * 2 = grind (power) in
+    let shifted : step (high * 2 ^ suc count) ≡ high * 2 ^ count =
+        ap step double ∙ step_even (high * 2 ^ count) in
+    ap (steps count) shifted ∙ steps_shift count high
+
+-- One byte, as the table does it: the steps of the low byte of `register xor byte`, xor the rest of
+-- the register, shifted 8 places.
+pub feed_by_table : (register byte : ℕ) → byte < 256
+    → feed register byte ≡ bit_xor (steps 8 (bit_xor register byte % 256)) (register / 2 ^ 8)
+feed_by_table register byte small =
+    let x = bit_xor register byte in
+    let parts : x ≡ bit_xor (x / 256 * 2 ^ 8) (x % 256) =
+        let whole : x ≡ x / 256 * 2 ^ 8 + x % 256 = omega in
+        whole ∙ sym (mul-two-pow-bit_xor 8 (x / 256) (x % 256) omega) in
+    let top : x / 256 ≡ register / 2 ^ 8 =
+        let none_of_byte : byte / 2 ^ 8 ≡ 0 = omega in
+        bit_xor-div-two-pow 8 register byte
+        ∙ ap (bit_xor (register / 2 ^ 8)) none_of_byte
+        ∙ bit_xor-zero (register / 2 ^ 8) in
+    ap (steps 8) parts
+    ∙ steps_linear 8 (x / 256 * 2 ^ 8) (x % 256)
+    ∙ ap (λ high. bit_xor high (steps 8 (x % 256))) (steps_shift 8 (x / 256))
+    ∙ bit_xor_comm (x / 256) (steps 8 (x % 256))
+    ∙ ap (bit_xor (steps 8 (x % 256))) top
+
+-- What the table must hold: entry i is 8 steps on i.
+pub entries : ℕ → List ℕ
+entries zero = []
+entries (suc count) = entries count ++ [ steps 8 count ]
+
+-- The table of `src/lib.rt` is that list, all 256 entries, computed by the checker.
+pub table_is {𝓁} : TABLE-value {𝓁} ≡ entries 256
+unfolding entries
+table_is = refl
+
+-- The list has as many entries as it was asked for.
+pub length_entries : (count : ℕ) → length (entries count) ≡ count
+unfolding entries
+length_entries zero = refl
+length_entries (suc count) =
+    grind (length-append (entries count) [ steps 8 count ], length_entries count)
+
+-- Entry `index` of the list is 8 steps on `index`.
+pub entry_at : (count index : ℕ) → index < count
+    → get_elem? (entries count) index ≡ Some (steps 8 index)
+unfolding entries
+entry_at zero index outside = absurd omega
+entry_at (suc count) index inside =
+    let cases : (index < count) ⊎ (index ≡ count) = omega in
+    elim cases [
+      | inl before ↦
+          at_front (entries count) [ steps 8 count ] index (omega (length_entries count, before))
+          ∙ entry_at count index before
+      | inr last ↦
+          let whole = entries count ++ [ steps 8 count ] in
+          let at_count : get_elem? whole count ≡ Some (steps 8 count) =
+              subst (λ place. get_elem? whole place ≡ Some (steps 8 count)) (length_entries count)
+                (at_end (entries count) (steps 8 count)) in
+          subst (λ place. get_elem? whole place ≡ Some (steps 8 place)) (sym last) at_count
+    ]

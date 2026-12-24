@@ -107,6 +107,7 @@ El [modelo de datos](data-model.es-419.md) describe cada tabla, columna y permis
 | Verificaciones de los textos y de los docs | Python | 1 | Lista |
 | Las pruebas en un comando, y la búsqueda de huecos y axiomas | Bash y Python | 2 | Lista |
 | Bytes en la red: enteros, varints, un lector que nunca pasa del final | Rattle | 2 | Probada |
+| CRC32C de un record batch, con una tabla | Rattle | 2 | Probada |
 | Kafka, PostgreSQL y las tablas | Docker y SQL | 1 | Lista |
 | Producer | Python | 1 | Lista |
 | Sitio | Astro y Starlight | 7, adelantada | Lista |
