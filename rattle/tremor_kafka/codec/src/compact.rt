@@ -1,0 +1,240 @@
+//! The pieces of the flexible versions of Kafka's protocol: compact lengths and tagged fields.
+
+use wire::{read_bytes, read_unsigned_varint};
+
+ghost { from Rattle.codec.specs use ◌leaving◌ };
+ghost { use Rattle.wire.specs as wire_specs };
+
+/// Which field a reader was reading when it stopped, for the log.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Field {
+    /// The correlation id of a response header v0.
+    CorrelationId,
+    /// The error code of ApiVersions.
+    ErrorCode,
+    /// The count of the array of APIs of ApiVersions.
+    ApiKeys,
+    /// The number of an API.
+    ApiKey,
+    /// The lowest version of an API.
+    MinVersion,
+    /// The highest version of an API.
+    MaxVersion,
+    /// The time that a quota held the response back.
+    ThrottleTimeMs,
+    /// How many tagged fields follow.
+    TaggedFields,
+    /// The tag of a tagged field.
+    Tag,
+    /// The size of the data of a tagged field.
+    TagSize,
+    /// The data of a tagged field.
+    TagData,
+}
+
+/// Why a message could not be read. `at` is where the field starts, counted from the start of the
+/// message, after its size.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Error {
+    /// Reading `field`, `wire` stopped, for the reason in `error`.
+    Wire {
+        field: Field,
+        at: usize,
+        error: wire::Error,
+    },
+    /// A compact length of 0, which is null, where `field` may not be null.
+    Null { field: Field, at: usize },
+    /// A tagged field whose `tag` is not above the tag before it, `previous`.
+    TagOutOfOrder { at: usize, previous: u32, tag: u32 },
+    /// `left` bytes follow the end of the message, at `at`.
+    Trailing { at: usize, left: usize },
+    /// A count of `count` items in `field`, with only `left` bytes after it: each item takes at
+    /// least one byte, so they cannot be there. Kafka's readers refuse it too, before they
+    /// allocate.
+    TooMany {
+        field: Field,
+        at: usize,
+        count: u32,
+        left: usize,
+    },
+    /// The broker does not take this version of this API: error code 35, UNSUPPORTED_VERSION.
+    UnsupportedVersion { api_key: i16, version: i16 },
+}
+
+/// Where the bytes that are left start, counted from the start of the message.
+pub(crate) fn at(total: usize, input: &[u8]) -> usize
+    ensures { result ≡ specs.at total input.now }
+{
+    if input.len() <= total {
+        total - input.len()
+    } else {
+        0
+    }
+}
+
+/// The tagged fields at the end of a part of a flexible message. Their data is skipped.
+///
+/// - Takes: `total`, the length of the whole message, and `input`, what is left of it.
+/// - Gives: nothing, once the tagged fields are read.
+/// - Errors: `Wire` if a count, a tag, a size or the data is cut short or too large, with the field
+///   and its position; `TooMany` if the count is above the bytes left; `TagOutOfOrder` if a tag is
+///   not above the one before. Kafka's TaggedFields checks that, but the reader that Kafka
+///   generates for ApiVersionsResponse does not, so this is stricter than the Java client there. An
+///   unknown tag is not an error.
+/// - `input`: moves past the tagged fields. After an error, nothing is promised about `input`.
+pub(crate) fn skip_tagged_fields(total: usize, input: &mut &[u8]) -> Result<(), Error>
+    ensures { result leaving input.new.now ≡ specs.tagged total input.old.now }
+{
+    let start = at(total, input);
+    let count = match read_unsigned_varint(input) {
+        Ok(count) => count,
+        Err(error) => return Err(Error::Wire {
+            field: Field::TaggedFields,
+            at: start,
+            error,
+        }),
+    };
+    if count as usize > input.len() {
+        return Err(Error::TooMany {
+            field: Field::TaggedFields,
+            at: start,
+            count,
+            left: input.len(),
+        });
+    }
+    skip_tags(total, input, count, None)
+}
+
+/// `count` tagged fields, each with a tag above `previous`.
+fn skip_tags(
+    total: usize,
+    input: &mut &[u8],
+    count: u32,
+    previous: Option<u32>,
+) -> Result<(), Error>
+    ensures { result leaving input.new.now ≡ specs.tags total count previous input.old.now }
+{
+    if count == 0 {
+        return Ok(());
+    }
+    let start = at(total, input);
+    let tag = match read_unsigned_varint(input) {
+        Ok(tag) => tag,
+        Err(error) => return Err(Error::Wire {
+            field: Field::Tag,
+            at: start,
+            error,
+        }),
+    };
+    if let Some(before) = previous {
+        if tag <= before {
+            return Err(Error::TagOutOfOrder {
+                at: start,
+                previous: before,
+                tag,
+            });
+        }
+    }
+    let size_at = at(total, input);
+    let size = match read_unsigned_varint(input) {
+        Ok(size) => size,
+        Err(error) => return Err(Error::Wire {
+            field: Field::TagSize,
+            at: size_at,
+            error,
+        }),
+    };
+    let data_at = at(total, input);
+    if let Err(error) = read_bytes(input, size as usize) {
+        return Err(Error::Wire {
+            field: Field::TagData,
+            at: data_at,
+            error,
+        });
+    }
+    skip_tags(total, input, count - 1, Some(tag))
+}
+
+/// Adds a NULLABLE_STRING that is not null: its length as an int16, then its bytes.
+pub(crate) fn write_short_string(out: &mut Vec<u8>, text: &[u8])
+    requires { length text.now < 2 ^ 15 }
+    ensures { out.new ≡ out.old ++ specs.short_string text.now }
+{
+    wire::write_u16(out, text.len() as u16);
+    wire::write_bytes(out, text);
+}
+
+/// Adds a COMPACT_STRING: its length plus one as an unsigned varint, then its bytes.
+pub(crate) fn write_compact_string(out: &mut Vec<u8>, text: &[u8])
+    requires { length text.now < 2 ^ 32 - 1 }
+    ensures { out.new ≡ out.old ++ specs.compact_string text.now }
+{
+    wire::write_unsigned_varint(out, (text.len() + 1) as u32);
+    wire::write_bytes(out, text);
+}
+
+/// Adds an empty section of tagged fields: a count of 0.
+pub(crate) fn write_no_tags(out: &mut Vec<u8>)
+    ensures { out.new ≡ out.old ++ specs.no_tags }
+{
+    wire::write_u8(out, 0);
+}
+
+/// A compact length that may not be null: the length plus one, as an unsigned varint.
+pub(crate) fn read_compact_length(
+    total: usize,
+    input: &mut &[u8],
+    field: Field,
+) -> Result<u32, Error>
+    ensures { result leaving input.new.now ≡ specs.compact_length total field input.old.now }
+{
+    let start = at(total, input);
+    let stored = match read_unsigned_varint(input) {
+        Ok(stored) => stored,
+        Err(error) => return Err(Error::Wire {
+            field,
+            at: start,
+            error,
+        }),
+    };
+    if stored == 0 {
+        return Err(Error::Null { field, at: start });
+    }
+    Ok(stored - 1)
+}
+
+/// An int16 field, with its name and position for the error.
+pub(crate) fn read_i16_field(total: usize, input: &mut &[u8], field: Field) -> Result<i16, Error>
+    ensures {
+        result leaving input.new.now
+        ≡ specs.named field (specs.at total input.old.now) (wire_specs.signed 2 input.old.now)
+    }
+{
+    let start = at(total, input);
+    match wire::read_i16(input) {
+        Ok(value) => Ok(value),
+        Err(error) => Err(Error::Wire {
+            field,
+            at: start,
+            error,
+        }),
+    }
+}
+
+/// An int32 field, with its name and position for the error.
+pub(crate) fn read_i32_field(total: usize, input: &mut &[u8], field: Field) -> Result<i32, Error>
+    ensures {
+        result leaving input.new.now
+        ≡ specs.named field (specs.at total input.old.now) (wire_specs.signed 4 input.old.now)
+    }
+{
+    let start = at(total, input);
+    match wire::read_i32(input) {
+        Ok(value) => Ok(value),
+        Err(error) => Err(Error::Wire {
+            field,
+            at: start,
+            error,
+        }),
+    }
+}

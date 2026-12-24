@@ -1,0 +1,203 @@
+//! ApiVersions v3 against a real Kafka 4.4.0, with the bytes of `captured.rt`, and the cases that a
+//! broker rarely sends, with bytes made here.
+
+use super::*;
+use crate::captured::{API_VERSIONS_V3_REQUEST, API_VERSIONS_V3_RESPONSE};
+
+/// The versions that the response gives for one API, if it has it.
+#[partial]
+fn versions_of(response: &ApiVersions, key: i16) -> Option<(i16, i16)> {
+    for api in response.keys.as_slice() {
+        if api.key == key {
+            return Some((api.min, api.max));
+        }
+    }
+    None
+}
+
+/// The error of a response, if it has one.
+#[partial]
+fn error_of(bytes: &[u8]) -> Option<Error> {
+    match decode_api_versions_response(bytes) {
+        Ok(_) => None,
+        Err(error) => Some(error),
+    }
+}
+
+/// The request is byte for byte the one that the broker answered, with its size in front.
+#[test]
+#[partial]
+fn request_as_captured() {
+    let framed = api_versions_request(1, b"tremor", b"tremor-kafka", b"0.1.0");
+    assert!(framed.len() == 4 + API_VERSIONS_V3_REQUEST.len());
+    assert!(framed.as_slice()[0..4] == [0, 0, 0, 37]);
+    assert!(framed.as_slice()[4..] == API_VERSIONS_V3_REQUEST);
+}
+
+/// The real response: header v0, 77 APIs, and the tagged fields 0, 1 and 2, which this client does
+/// not know and skips. If the header were read as v1, the byte after the correlation id would be
+/// taken as a count of tagged fields, and every field after it would be wrong.
+#[test]
+#[partial]
+fn real_response() {
+    let Ok(response) = decode_api_versions_response(&API_VERSIONS_V3_RESPONSE) else {
+        panic!();
+    };
+    assert!(response.correlation_id == 1);
+    assert!(response.error_code == 0);
+    assert!(response.keys.len() == 77);
+    assert!(response.throttle_ms == 0);
+    assert!(versions_of(&response, 0) == Some((0, 13)));
+    assert!(versions_of(&response, 1) == Some((4, 18)));
+    assert!(versions_of(&response, 2) == Some((1, 11)));
+    assert!(versions_of(&response, 3) == Some((0, 13)));
+    assert!(versions_of(&response, 18) == Some((0, 5)));
+}
+
+/// Every prefix of the real response is an error: it never panics, and never reads past the end.
+#[test]
+#[partial]
+fn every_cut() {
+    for end in 0..API_VERSIONS_V3_RESPONSE.len() {
+        assert!(decode_api_versions_response(&API_VERSIONS_V3_RESPONSE[..end]).is_err());
+    }
+}
+
+/// A broker that does not take version 3 answers with error code 35 and a body of version 0.
+#[test]
+#[partial]
+fn unsupported_version() {
+    let bytes = [0, 0, 0, 1, 0, 0x23, 0, 0, 0, 1, 0, 0x12, 0, 0, 0, 5];
+    assert!(
+        error_of(&bytes)
+            == Some(Error::UnsupportedVersion { api_key: 18, version: 3 })
+    );
+}
+
+/// A response with one API, Fetch from 4 to 18, made here, with these tagged fields at the end.
+#[partial]
+fn with_tags(tags: &[u8]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    wire::write_bytes(
+        &mut bytes,
+        &[0, 0, 0, 7, 0, 0, 2, 0, 1, 0, 4, 0, 18, 0, 0, 0, 0, 0],
+    );
+    wire::write_bytes(&mut bytes, tags);
+    bytes
+}
+
+/// The response made here reads as it should, with an unknown tag 9 of 2 bytes.
+#[test]
+#[partial]
+fn unknown_tag() {
+    let bytes = with_tags(&[1, 9, 2, 0xAB, 0xCD]);
+    let Ok(response) = decode_api_versions_response(bytes.as_slice()) else {
+        panic!();
+    };
+    assert!(response.correlation_id == 7);
+    assert!(versions_of(&response, 1) == Some((4, 18)));
+}
+
+/// Tags must rise: the same tag twice, or a lower one, is refused with both tags.
+#[test]
+#[partial]
+fn tags_out_of_order() {
+    let same = with_tags(&[2, 1, 0, 1, 0]);
+    assert!(
+        error_of(same.as_slice())
+            == Some(Error::TagOutOfOrder { at: 21, previous: 1, tag: 1 })
+    );
+    let lower = with_tags(&[2, 2, 0, 0, 0]);
+    assert!(
+        error_of(lower.as_slice())
+            == Some(Error::TagOutOfOrder { at: 21, previous: 2, tag: 0 })
+    );
+}
+
+/// The data of a tag longer than what is left is refused, and reserves nothing.
+#[test]
+#[partial]
+fn tag_too_long() {
+    let bytes = with_tags(&[1, 3, 0x7F, 0]);
+    assert!(
+        error_of(bytes.as_slice())
+            == Some(Error::Wire {
+                field: Field::TagData,
+                at: 21,
+                error: wire::Error::Short { needed: 127, left: 1 },
+            })
+    );
+}
+
+/// The array of APIs may not be null.
+#[test]
+#[partial]
+fn null_array() {
+    let bytes = [0, 0, 0, 7, 0, 0, 0];
+    assert!(
+        error_of(&bytes)
+            == Some(Error::Null { field: Field::ApiKeys, at: 6 })
+    );
+}
+
+/// A count of 2^32 - 2 APIs, with no byte after it, is refused before any API is read.
+#[test]
+#[partial]
+fn huge_count() {
+    let bytes = [0, 0, 0, 7, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F];
+    assert!(
+        error_of(&bytes)
+            == Some(Error::TooMany { field: Field::ApiKeys, at: 6, count: 4294967294, left: 0 })
+    );
+}
+
+/// The limit of the count of APIs: as many as the bytes left is read, one more is refused.
+#[test]
+#[partial]
+fn count_of_apis_at_the_limit() {
+    let as_many = [0, 0, 0, 7, 0, 0, 4, 0, 1, 2];
+    assert!(
+        error_of(&as_many)
+            == Some(Error::Wire {
+                field: Field::MinVersion,
+                at: 9,
+                error: wire::Error::Short { needed: 2, left: 1 },
+            })
+    );
+    let one_more = [0, 0, 0, 7, 0, 0, 5, 0, 1, 2];
+    assert!(
+        error_of(&one_more)
+            == Some(Error::TooMany { field: Field::ApiKeys, at: 6, count: 4, left: 3 })
+    );
+}
+
+/// The limit of the count of tagged fields: as many as the bytes left is read, one more is refused.
+#[test]
+#[partial]
+fn count_of_tags_at_the_limit() {
+    let as_many = with_tags(&[2, 1, 0]);
+    assert!(
+        error_of(as_many.as_slice())
+            == Some(Error::Wire {
+                field: Field::Tag,
+                at: 21,
+                error: wire::Error::Short { needed: 1, left: 0 },
+            })
+    );
+    let one_more = with_tags(&[3, 1, 0]);
+    assert!(
+        error_of(one_more.as_slice())
+            == Some(Error::TooMany { field: Field::TaggedFields, at: 18, count: 3, left: 2 })
+    );
+}
+
+/// A byte after the end is refused, with where it is.
+#[test]
+#[partial]
+fn trailing_byte() {
+    let bytes = with_tags(&[0, 0xEE]);
+    assert!(
+        error_of(bytes.as_slice())
+            == Some(Error::Trailing { at: 19, left: 1 })
+    );
+}

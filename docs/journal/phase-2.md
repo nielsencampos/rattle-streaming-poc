@@ -129,3 +129,30 @@ The lines were counted again at the very end, after the texts and the layout: `w
 **Tested on the compiled code**, 5 tests: the 5 examples of RFC 3720, "123456789", no bytes, which give 0, and the example of Kafka 4.4.0's own `Crc32CTest`, "Some String", which gives 608512271. One wrong value, on purpose, failed the test.
 
 **Kafka.** Kafka 4.4.0 computes the CRC32C with Java's `java.util.zip.CRC32C`, over the bytes of a batch from its `attributes` field to the end. Pull request 6 needs that.
+
+## Pull request 4: headers and ApiVersions v3
+
+2026-12-23. Lab notes, in order.
+
+**The sources first.** The site of Kafka now builds its pages with JavaScript, so every rule came from the repository at tag 4.4.0: the JSON schemas of the messages, `Type.java` for compact strings and arrays, `TaggedFields.java` and the generator of the readers, `MessageDataGenerator.java`, for tagged fields, and `ApiVersionsResponse.parse` for a broker that does not take version 3.
+
+**Real bytes.** `scripts/capture_kafka.py` builds the request by hand from the schemas and sends it to the Kafka of our Compose, under a project of its own, which is brought down after. Compose asks for the passwords of PostgreSQL even to start Kafka alone, so values that are thrown away went in the environment of that one command. The response has 734 bytes: 77 APIs, Fetch 4 to 18, Metadata 0 to 13, ListOffsets 1 to 11 and ApiVersions 0 to 5, as in the plan, and tagged fields 0, 1 and 2, which this client does not know.
+
+**The spec, shown before the proof.** The maintainer approved it with two changes, both checked in the sources: error code 35 stops the reader with `UnsupportedVersion`, and the comment on rising tags says that the reader that Kafka generates for this message does not check them.
+
+**The proofs.**
+
+| # | What | Result |
+|---|---|---|
+| 1 to 3 | Compact lengths and tagged fields, with the tags in rising order | The default tactic proved them alone. Three bugs planted: all refused |
+| 4 to 6 | The request | Two laws of lists in the default tactic, then proved alone |
+| 7 to 9 | The response | Every reader needed "length of the input at most the total". Computing the position as the total minus the length, or 0, as the spec's subtraction does, took that away. Then one goal was left: the recursion that collects the APIs |
+| 10 to 13 | That goal | A lemma, `after_one`, and an answer of eight steps |
+| 14 to 25 | The round trip of the response | `grind` failed six times. The cause: `++` groups to the left in AnTT, `a ++ b ++ c` is `(a ++ b) ++ c`. With pieces that compute, such as `big_endian`, it does not matter. With pieces that do not, such as the bytes of a count, it did. Every statement grouped to the right, and a lemma that regroups, fixed it. About 45 minutes |
+| 26 | The round trip of the request | Grouped to the right from the start: it passed at the first run |
+
+**The hole of 24 GiB.** The maintainer asked that a huge count of APIs reserve no memory, and that a test show it. The decoder used `Vec::new()` and one `push` for each API, and a test with a count of 2^32 minus 2 passed. Then the code was changed on purpose to `Vec::with_capacity(count)`, which asks for about 24 GiB. The proof passed, since the contract says nothing about memory. The test passed too, since Linux reserves memory that is not used yet without complaint, so the test only showed that the reader stops fast. Kafka's generated readers refuse a count above the bytes that are left, before they allocate, and the maintainer chose that rule: `TooMany`, for the count of APIs and of tagged fields, after the check for null. Now it is proved that a count above the bytes left is refused. That nothing else is reserved is only the reading of the code: a `Vec::with_capacity(count)` before that check would still pass the proof. The same rule holds for the next messages of the phase.
+
+**Broken on purpose**, each alone. With the proofs on, 17 changes, all refused: 3 in the compact pieces; version 2 in the request, the client id as compact, no tags after the header, a wrong size; error 35 not checked, trailing bytes accepted, the tags of an API not skipped, the lowest and highest versions swapped, the wrong field in an error, a null array read as empty; and four in `TooMany`, with the check gone or with a count equal to the bytes left refused. With the proofs off, the header read as version 1: the test with the real response failed, with 6 others.
+
+**Tested**, 12 tests: the request is byte for byte the one that the broker answered; the real response; every one of its 734 prefixes is an error; the bytes of error 35 that the main session gave; an unknown tag; tags repeated or lower; the data of a tag too long; a null array; a huge count; both sides of the limit, for APIs and for tags; and a byte after the end.

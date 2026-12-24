@@ -129,3 +129,30 @@ Las líneas se contaron de nuevo al final de todo, después de los textos y la d
 **Probado en el código compilado**, 5 tests: los 5 ejemplos del RFC 3720, "123456789", ningún byte, que da 0, y el ejemplo del `Crc32CTest` del propio Kafka 4.4.0, "Some String", que da 608512271. Un valor equivocado, a propósito, hizo fallar el test.
 
 **Kafka.** Kafka 4.4.0 calcula el CRC32C con el `java.util.zip.CRC32C` de Java, sobre los bytes de un batch desde su campo `attributes` hasta el final. El pull request 6 lo necesita.
+
+## Pull request 4: encabezados y ApiVersions v3
+
+23/12/2026. Notas de laboratorio, en orden.
+
+**Las fuentes primero.** El sitio de Kafka ahora arma sus páginas con JavaScript, así que cada regla vino del repositorio, en la tag 4.4.0: los esquemas JSON de los mensajes, `Type.java` para los textos y arrays compactos, `TaggedFields.java` y el generador de los lectores, `MessageDataGenerator.java`, para los tagged fields, y `ApiVersionsResponse.parse` para un broker que no acepta la versión 3.
+
+**Bytes reales.** `scripts/capture_kafka.py` arma el pedido a mano a partir de los esquemas y lo envía al Kafka de nuestro Compose, en un proyecto aparte, que se baja después. Compose pide las contraseñas de PostgreSQL incluso para levantar solo Kafka, así que valores descartables fueron en el ambiente de ese único comando. La respuesta tiene 734 bytes: 77 API, Fetch de 4 a 18, Metadata de 0 a 13, ListOffsets de 1 a 11 y ApiVersions de 0 a 5, como en el plan, y los tagged fields 0, 1 y 2, que este cliente no conoce.
+
+**La especificación, mostrada antes de la prueba.** El mantenedor la aprobó con dos cambios, ambos verificados en las fuentes: el código de error 35 detiene al lector con `UnsupportedVersion`, y el comentario sobre las tags en orden dice que el lector que Kafka genera para este mensaje no las verifica.
+
+**Las pruebas.**
+
+| # | Qué | Resultado |
+|---|---|---|
+| 1 a 3 | Tamaños compactos y tagged fields, con las tags en orden creciente | El tactic por defecto los probó solo. Tres defectos plantados: todos rechazados |
+| 4 a 6 | El pedido | Dos leyes de listas en el tactic por defecto, después probado solo |
+| 7 a 9 | La respuesta | Cada lector necesitaba "tamaño de la entrada como mucho el total". Calcular la posición como el total menos el tamaño, o 0, como hace la resta de la especificación, quitó eso. Después quedó un objetivo: la recursión que junta las API |
+| 10 a 13 | Ese objetivo | Un lema, `after_one`, y una respuesta de ocho pasos |
+| 14 a 25 | La ida y vuelta de la respuesta | `grind` falló seis veces. La causa: en AnTT, `++` agrupa a la izquierda, `a ++ b ++ c` es `(a ++ b) ++ c`. Con piezas que se calculan, como `big_endian`, no importa. Con piezas que no se calculan, como los bytes de una cuenta, importó. Todos los enunciados agrupados a la derecha, y un lema que reagrupa, lo resolvieron. Unos 45 minutos |
+| 26 | La ida y vuelta del pedido | Agrupada a la derecha desde el principio: pasó en la primera ejecución |
+
+**El agujero de los 24 GiB.** El mantenedor pidió que una cuenta enorme de API no reservara memoria, y que un test lo mostrara. El decodificador usaba `Vec::new()` y un `push` por cada API, y un test con una cuenta de 2^32 - 2 pasó. Entonces el código se cambió a propósito a `Vec::with_capacity(count)`, que pide unos 24 GiB. La prueba pasó, ya que el contrato no dice nada sobre memoria. El test pasó también, ya que Linux reserva sin quejarse memoria que todavía no se usa, así que el test solo mostraba que el lector se detiene rápido. Los lectores generados de Kafka rechazan una cuenta por encima de los bytes que quedan, antes de reservar memoria, y el mantenedor eligió esa regla: `TooMany`, para la cuenta de API y de tagged fields, después de la verificación del `null`. Ahora está probado que una cuenta por encima de los bytes que quedan se rechaza. Que no se reserva nada más es solo la lectura del código: un `Vec::with_capacity(count)` antes de esa verificación pasaría igual la prueba. La misma regla vale para los próximos mensajes de la fase.
+
+**Roto a propósito**, cada cambio solo. Con las pruebas encendidas, 17 cambios, todos rechazados: 3 en las piezas compactas; versión 2 en el pedido, el `client_id` como compacto, sin tags después del encabezado, un tamaño equivocado; el error 35 sin verificar, bytes sobrantes aceptados, las tags de una API sin saltar, la versión más baja intercambiada con la más alta, el campo equivocado en un error, un array `null` leído como vacío; y cuatro en `TooMany`, sin la verificación o rechazando una cuenta igual a los bytes que quedan. Con las pruebas apagadas, el encabezado leído como versión 1: el test con la respuesta real falló, con otros 6.
+
+**Probado**, 12 tests: el pedido es, byte a byte, el que respondió el broker; la respuesta real; cada uno de sus 734 prefijos es un error; los bytes del error 35 que dio la sesión principal; una tag desconocida; tags repetidas o menores; los datos de una tag demasiado largos; un array `null`; una cuenta enorme; los dos lados del límite, para las API y para las tags; y un byte después del final.

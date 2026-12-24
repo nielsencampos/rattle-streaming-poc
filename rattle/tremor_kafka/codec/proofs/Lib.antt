@@ -1,0 +1,46 @@
+-- The proofs of `codec`. The default tactic knows Rattle's `auto` and two laws of lists.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, ℕ, ◌-◌
+from Rattle.codec.crate.needs use api_versions-read_entries-returns-goal
+from Rattle.codec.crate.proofs.Entries use after_one
+from Rattle.codec.specs.ApiVersions use after, entries, entry, range, ranged
+from Rattle.codec.specs.Compact use and_then, ◌leaving◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from RattleGenerated.Prelude use Ok
+from std.List use [], ◌++◌, ◌∷◌, map, map-append
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+pub mod Entries
+
+-- What the default tactic knows.
+pub ruleset default_tactic = (auto, append-nil, append_assoc)
+
+-- After one API, the rest of the APIs are read after it: `after_one` joins the two.
+pub api_versions-read_entries-returns {𝓁} : api_versions-read_entries-returns-goal {𝓁}
+api_versions-read_entries-returns known =
+    let total = known.args.total in
+    let old = known.args.input.old.now in
+    let api = known.in_ok-entry.field-0 in
+    let mid = known.borrow-read_entry.new.now in
+    let fewer = known.args.count - 1 in
+    let rest = entries total fewer mid in
+    let first : Ok (range api, mid) ≡ entry total old =
+        sym (ap (λ read. ranged read leaving mid) known.in_ok-entry.is)
+        ∙ known.read_entry-entry.ensures.value in
+    let opened : entries total (suc fewer) old
+          ≡ and_then rest (λ others left. Ok (range api ∷ others, left)) =
+        ap (λ read. and_then read (λ found after_found.
+              and_then (entries total fewer after_found)
+                (λ others left. Ok (found ∷ others, left))))
+          (sym first) in
+    let count : suc fewer ≡ known.args.count = omega (known.if-count-eq0.is) in
+    known.read_entries.ensures.value
+    ∙ ap (λ apis. after (map range apis) rest) known.push.ensures.value
+    ∙ ap (λ apis. after apis rest) (map-append range known.args.done [ api ])
+    ∙ after_one (map range known.args.done) (range api) rest
+    ∙ sym (ap (after (map range known.args.done)) opened)
+    ∙ ap (λ n. after (map range known.args.done) (entries total n old)) count

@@ -1,0 +1,198 @@
+-- ApiVersions v3, field by field as in Kafka 4.4.0's ApiVersionsRequest.json,
+-- ApiVersionsResponse.json, RequestHeader.json and ResponseHeader.json.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌^◌
+from Rattle.codec.specs.Compact use and_then, at, compact_length, named, tagged, too_many
+from Rattle.codec.types use compact-Error as Error, compact-Field as Field
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.core.specs.Numbers.Int use unsigned as twos_complement
+from Rattle.wire.specs.Wire use bytes, signed, unsigned, unsigned_varint, varint_bytes
+from Rattle.wire.types use Error as WireError
+from native.Bool use eqb
+from Prim.Native.Nat use ◌-◌
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleIntegers.Integer use eqb_ℤ, pos, ℤ
+from native.List use length
+from std.List use List, [], ◌++◌, ◌∷◌, map
+from std.Bool use cond
+from Rattle.codec.types use
+    api_versions-ApiRange as ApiRange, api_versions-ApiVersions as ApiVersions
+
+-- ---- The request, which the client writes
+
+-- A NULLABLE_STRING that is not null: its length as an int16, then its bytes.
+abbrev pub short_string : List ℕ → List ℕ
+short_string text = big_endian 2 (length text) ++ text
+
+-- A COMPACT_STRING: its length plus one as an unsigned varint, then its bytes.
+abbrev pub compact_string : List ℕ → List ℕ
+compact_string text = varint_bytes 5 (length text + 1) ++ text
+
+-- No tagged field: a count of 0.
+abbrev pub no_tags : List ℕ
+no_tags = [ 0 ]
+
+-- Request header v2: the API, its version, the correlation id, the client id as a NULLABLE_STRING
+-- (its field is not flexible), and no tagged field.
+abbrev pub request_header : (key version correlation : ℤ) → (client : List ℕ) → List ℕ
+request_header key version correlation client =
+    big_endian 2 (twos_complement 16 key) ++ big_endian 2 (twos_complement 16 version)
+    ++ big_endian 4 (twos_complement 32 correlation) ++ short_string client ++ no_tags
+
+-- ApiVersions v3, API 18, with its header: the name and the version of the client's software as
+-- COMPACT_STRINGs, and no tagged field.
+abbrev pub request : (correlation : ℤ) → (client name version : List ℕ) → List ℕ
+request correlation client name version =
+    request_header (pos 18) (pos 3) correlation client ++ compact_string name
+    ++ compact_string version
+    ++ no_tags
+
+-- What goes on the socket: the size of the message as an int32, then the message.
+abbrev pub framed : List ℕ → List ℕ
+framed message = big_endian 4 (length message) ++ message
+
+-- ---- The response, which the client reads
+
+-- One API: its key, its lowest and highest versions, as int16s, and its tagged fields.
+abbrev pub entry : (total : ℕ) → List ℕ → Result ((ℤ × ℤ × ℤ) × List ℕ) Error
+entry total input =
+    and_then (named Field.ApiKey (at total input) (signed 2 input)) λ key after_key.
+      and_then (named Field.MinVersion (at total after_key) (signed 2 after_key)) λ low after_low.
+        and_then (named Field.MaxVersion (at total after_low)
+            (signed 2 after_low)) λ high after_high.
+          and_then (tagged total after_high) λ _ after_tags.
+            Ok ((key, low, high), after_tags)
+
+-- `count` APIs, one after the other.
+abbrev pub entries : (total count : ℕ) → List ℕ → Result (List (ℤ × ℤ × ℤ) × List ℕ) Error
+entries _ zero input = Ok ([], input)
+entries total (suc count) input =
+    and_then (entry total input) λ first after_first.
+      and_then (entries total count after_first) λ others after_others.
+        Ok (first ∷ others, after_others)
+
+-- UNSUPPORTED_VERSION: a broker that does not take version 3 says so, with a body in the format of
+-- version 0 (ApiVersionsResponse.parse). That body is not read.
+abbrev pub unsupported_version : ℤ
+unsupported_version = pos 35
+
+-- The response: header v0, which is the correlation id alone, with no tagged field, then the body
+-- v3: the error code, the APIs as a COMPACT_ARRAY, the throttle time, and the tagged fields, which
+-- are all skipped. Nothing may follow. With error code 35, it stops there.
+abbrev pub response_fields : (total : ℕ) → List ℕ
+    → Result ((ℤ × ℤ × List (ℤ × ℤ × ℤ) × ℤ) × List ℕ) Error
+response_fields total input =
+    and_then (named Field.CorrelationId (at total input)
+        (signed 4 input)) λ correlation after_header.
+      and_then (named Field.ErrorCode (at total after_header)
+          (signed 2 after_header)) λ code after_code.
+        cond (eqb_ℤ code unsupported_version) (Err (Error.UnsupportedVersion (pos 18) (pos 3))) (
+        and_then (compact_length total Field.ApiKeys after_code) λ count after_count.
+          cond (too_many count (length after_count))
+            (Err (Error.TooMany Field.ApiKeys (at total after_code) count (length after_count))) (
+          and_then (entries total count after_count) λ keys after_keys.
+            and_then (named Field.ThrottleTimeMs (at total after_keys)
+                (signed 4 after_keys)) λ throttle after_throttle.
+              and_then (tagged total after_throttle) λ _ after_tags.
+                Ok ((correlation, code, keys, throttle), after_tags)))
+
+-- The whole response, without its size: the fields, and no byte after them.
+abbrev pub ended : {A : Type 0} → (total : ℕ) → Result (A × List ℕ) Error → Result A Error
+ended _ (Err e) = Err e
+ended total (Ok (value, [])) = Ok value
+ended total (Ok (_, left)) = Err (Error.Trailing (at total left) (length left))
+
+abbrev pub response : List ℕ → Result (ℤ × ℤ × List (ℤ × ℤ × ℤ) × ℤ) Error
+response message = ended (length message) (response_fields (length message) message)
+
+-- ---- How the code's values are seen
+
+-- An API of the code, as a triple.
+abbrev pub range : ApiRange → ℤ × ℤ × ℤ
+range api = (api.key, api.min, api.max)
+
+-- What the decoder of the code returned, in the terms of `response`.
+abbrev pub seen : Result ApiVersions Error → Result (ℤ × ℤ × List (ℤ × ℤ × ℤ) × ℤ) Error
+seen (Err e) = Err e
+seen (Ok r) = Ok (r.correlation_id, r.error_code, map range r.keys, r.throttle_ms)
+
+-- `entries`, after APIs that were read already. Only the proof of the decoder needs it.
+abbrev pub after : (done : List (ℤ × ℤ × ℤ)) → Result (List (ℤ × ℤ × ℤ) × List ℕ) Error
+    → Result (List (ℤ × ℤ × ℤ) × List ℕ) Error
+after _ (Err e) = Err e
+after done (Ok found) = Ok (done ++ found.0, found.1)
+
+-- What the reader of one API returned, as a triple.
+abbrev pub ranged : Result ApiRange Error → Result (ℤ × ℤ × ℤ) Error
+ranged (Err e) = Err e
+ranged (Ok api) = Ok (range api)
+
+-- What the reader of the APIs returned, as triples.
+abbrev pub listed : Result (List ApiRange) Error → Result (List (ℤ × ℤ × ℤ)) Error
+listed (Err e) = Err e
+listed (Ok apis) = Ok (map range apis)
+
+-- ---- The other direction, only for the round trips: what the broker writes, and what the broker
+-- reads. No code has these: they let the lemmas say that reading undoes writing.
+
+-- One API, as the broker writes it.
+abbrev pub entry_bytes : ℤ × ℤ × ℤ → List ℕ
+entry_bytes api =
+    big_endian 2 (twos_complement 16 api.0) ++ big_endian 2 (twos_complement 16 api.1)
+    ++ big_endian 2 (twos_complement 16 api.2) ++ no_tags
+
+-- All the APIs, one after the other.
+abbrev pub entries_bytes : List (ℤ × ℤ × ℤ) → List ℕ
+entries_bytes [] = []
+entries_bytes (api ∷ apis) = entry_bytes api ++ entries_bytes apis
+
+-- A response, as the broker writes it: header v0 and body v3, with no tagged field.
+abbrev pub response_bytes : ℤ × ℤ × List (ℤ × ℤ × ℤ) × ℤ → List ℕ
+response_bytes value =
+    big_endian 4 (twos_complement 32 value.0) ++ big_endian 2 (twos_complement 16 value.1)
+    ++ varint_bytes 5 (length value.2 + 1) ++ entries_bytes value.2
+    ++ big_endian 4 (twos_complement 32 value.3) ++ no_tags
+
+-- The request, as the broker reads it. Any failure is `None`: only the round trip needs this.
+abbrev pub got : {A : Type 0} → Result (A × List ℕ) WireError → Option (A × List ℕ)
+got (Err _) = None
+got (Ok found) = Some found
+
+-- A value, then what the rest does with it.
+abbrev pub then_got : {A B : Type 0} → Option (A × List ℕ) → (A → List ℕ → Option (B × List ℕ))
+    → Option (B × List ℕ)
+then_got None _ = None
+then_got (Some found) next = next found.0 found.1
+
+-- A NULLABLE_STRING that is not null.
+abbrev pub short_string_read : List ℕ → Option (List ℕ × List ℕ)
+short_string_read input = then_got (got (unsigned 2 input)) λ size rest. got (bytes size rest)
+
+-- A COMPACT_STRING.
+abbrev pub compact_string_read : List ℕ → Option (List ℕ × List ℕ)
+compact_string_read input =
+    then_got (got (unsigned_varint input)) λ stored rest.
+      cond (eqb stored 0) None (got (bytes (stored - 1) rest))
+
+-- An empty section of tagged fields.
+abbrev pub no_tags_read : List ℕ → Option (Unit {0} × List ℕ)
+no_tags_read input =
+    then_got (got (unsigned 1 input)) λ count rest. cond (eqb count 0) (Some (tt, rest)) None
+
+-- The request with its header: the key, the version, the correlation id, the client id, the name
+-- and the version of the software.
+abbrev pub request_read : List ℕ → Option ((ℤ × ℤ × ℤ × List ℕ × List ℕ × List ℕ) × List ℕ)
+request_read input =
+    then_got (got (signed 2 input)) λ key after_key.
+      then_got (got (signed 2 after_key)) λ api_version after_version.
+        then_got (got (signed 4 after_version)) λ correlation after_correlation.
+          then_got (short_string_read after_correlation) λ client after_client.
+            then_got (no_tags_read after_client) λ _ after_header.
+              then_got (compact_string_read after_header) λ name after_name.
+                then_got (compact_string_read after_name) λ software after_software.
+                  then_got (no_tags_read after_software) λ _ after_tags.
+                    Some ((key, api_version, correlation, client, name, software), after_tags)
+
+-- A message with its size in front.
+abbrev pub framed_read : List ℕ → Option (List ℕ × List ℕ)
+framed_read input = then_got (got (unsigned 4 input)) λ size rest. got (bytes size rest)

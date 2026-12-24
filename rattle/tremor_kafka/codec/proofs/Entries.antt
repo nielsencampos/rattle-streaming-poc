@@ -1,0 +1,22 @@
+-- Why reading the APIs one at a time, after those already read, gives what `entries` gives.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Entries ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from Rattle.codec.specs.ApiVersions use after
+from Rattle.codec.specs.Compact use and_then
+from Rattle.codec.types use compact-Error as Error
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleIntegers.Integer use ℤ
+from std.List use List, [], ◌++◌, ◌∷◌, append_assoc
+from std.Path use ap, refl, ◌≡◌
+
+-- One more API read: it can go at the end of those already read, or at the front of the rest.
+pub after_one : (done : List (ℤ × ℤ × ℤ)) (first : ℤ × ℤ × ℤ)
+    (rest : Result (List (ℤ × ℤ × ℤ) × List ℕ) Error)
+    → after (done ++ [ first ]) rest
+      ≡ after done (and_then rest λ others left. Ok (first ∷ others, left))
+after_one done first (Err e) = refl
+after_one done first (Ok found) =
+    ap (λ apis. Ok (apis, found.1)) (append_assoc done [ first ] found.0)

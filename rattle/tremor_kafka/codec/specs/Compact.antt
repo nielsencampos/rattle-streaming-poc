@@ -1,0 +1,83 @@
+-- The pieces of the flexible versions of Kafka's protocol: compact lengths and tagged fields, as in
+-- Kafka 4.4.0's Type.java and TaggedFields.java. Each reader knows how long the whole message is,
+-- so that an error can say where it happened.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌
+from Rattle.codec.types use compact-Error as Error, compact-Field as Field
+from Rattle.wire.specs.Wire use bytes, unsigned_varint
+from Rattle.wire.types use Error as WireError
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, false, true
+from native.Bool use eqb, ltb
+from native.List use length
+from std.Bool use Bool, cond
+from std.List use List
+
+-- Where the bytes that are left start, counted from the start of the message.
+abbrev pub at : (total : ℕ) → List ℕ → ℕ
+at total input = total - length input
+
+-- What a reader in `src/` means: what it returned, and what it left in its input. An error says
+-- nothing about what was left.
+infix 60 ◌leaving◌
+abbrev pub ◌leaving◌ : {A : Type 0} → Result A Error → List ℕ → Result (A × List ℕ) Error
+Err e leaving _ = Err e
+Ok x leaving rest = Ok (x, rest)
+
+-- A value, then what the rest of the message does with it.
+abbrev pub and_then : {A B : Type 0}
+    → Result (A × List ℕ) Error
+    → (A → List ℕ → Result (B × List ℕ) Error)
+    → Result (B × List ℕ) Error
+and_then (Err e) _ = Err e
+and_then (Ok found) next = next found.0 found.1
+
+-- A field that `wire` reads, with the name of the field and where it starts, for the log.
+abbrev pub named :
+    {A : Type 0} → Field → (at : ℕ) → Result (A × List ℕ) WireError → Result (A × List ℕ) Error
+named _ _ (Ok found) = Ok found
+named field at (Err e) = Err (Error.Wire field at e)
+
+-- A compact length, which is the length plus one. 0 is null, which this field may not be.
+abbrev pub compact_length : (total : ℕ) → Field → List ℕ → Result (ℕ × List ℕ) Error
+compact_length total field input =
+    and_then (named field (at total input) (unsigned_varint input)) λ stored rest.
+      cond (eqb stored 0) (Err (Error.Null field (at total input))) (Ok (stored - 1, rest))
+
+-- Whether a tag may follow the one before: tags rise. Kafka 4.4.0's TaggedFields.java checks this,
+-- but the reader that its MessageDataGenerator.java writes for ApiVersionsResponse does not, so
+-- here the rule is stricter than the Java client's.
+abbrev pub rising : Option ℕ → ℕ → Bool
+rising None _ = true
+rising (Some previous) tag = ltb previous tag
+
+-- The tag before, for the error. The first tag never errs, so its 0 is never shown.
+abbrev pub before : Option ℕ → ℕ
+before None = 0
+before (Some previous) = previous
+
+-- `count` tagged fields, each with a tag above the one before. Their data is skipped, since this
+-- client uses none of them: an unknown one is never an error.
+abbrev pub tags : (total count : ℕ) → Option ℕ → List ℕ → Result (Unit {0} × List ℕ) Error
+tags _ zero _ input = Ok (tt, input)
+tags total (suc count) previous input =
+    and_then (named Field.Tag (at total input) (unsigned_varint input)) λ tag after_tag.
+      cond (rising previous tag)
+        (and_then (named Field.TagSize (at total after_tag) (unsigned_varint after_tag))
+          λ size after_size.
+            and_then (named Field.TagData (at total after_size) (bytes size after_size))
+              λ _ after_data. tags total count (Some tag) after_data)
+        (Err (Error.TagOutOfOrder (at total input) (before previous) tag))
+
+-- A count of items that each take at least one byte may not be above the bytes that are left. Kafka
+-- 4.4.0's generated readers check this before they allocate (MessageDataGenerator.java), for arrays
+-- and for tagged fields, and so does this: a count from the network cannot ask for memory.
+abbrev pub too_many : (count left : ℕ) → Bool
+too_many count left = ltb left count
+
+-- The tagged fields at the end of a part of a flexible message: how many, then each one.
+abbrev pub tagged : (total : ℕ) → List ℕ → Result (Unit {0} × List ℕ) Error
+tagged total input =
+    and_then (named Field.TaggedFields (at total input) (unsigned_varint input)) λ count rest.
+      cond (too_many count (length rest))
+        (Err (Error.TooMany Field.TaggedFields (at total input) count (length rest)))
+        (tags total count None rest)

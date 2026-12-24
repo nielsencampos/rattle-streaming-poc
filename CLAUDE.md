@@ -35,6 +35,8 @@ uv run pytest --cov                                              # tests, needs 
 uv run codespell --toml pyproject.toml ..                        # spelling of everything in English
 uv run python ../scripts/check_docs.py                           # links and equal structure
 uv run python ../scripts/scan_rattle.py                          # no hole, axiom or skipped proof in rattle/
+uv run python ../scripts/capture_kafka.py --port 9092            # bytes of a real Kafka, to testdata/kafka-4.4.0/
+uv run python ../scripts/rattle_testdata.py                      # copy them to the tests of rattle/, after a capture
 uv run --env-file ../.env alembic upgrade head                   # the tables, on the local PostgreSQL
 uv run --env-file ../.env produce --once                         # read the feeds and publish, once
 uv run --env-file ../.env show-messages --last 5                 # what is in the topic

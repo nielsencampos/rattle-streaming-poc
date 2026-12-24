@@ -1,0 +1,13 @@
+-- The measures of the recursive functions of `codec`.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.codec.crate.given use api_versions-read_entries-size-type, compact-skip_tags-size-type
+
+-- Each call reads one tagged field fewer.
+abbrev pub compact-skip_tags-size {𝓁} : compact-skip_tags-size-type {𝓁}
+compact-skip_tags-size _ _ count _ = count
+
+-- Each call reads one API fewer.
+abbrev pub api_versions-read_entries-size {𝓁} : api_versions-read_entries-size-type {𝓁}
+api_versions-read_entries-size _ _ count _ = count
