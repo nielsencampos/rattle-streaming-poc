@@ -121,3 +121,59 @@ Três fatos sobre a própria regra estão provados à parte, sem código: os rec
 - 21 nomes importados não eram usados.
 
 Nenhuma função, contrato ou regra mudou. A sessão do mantenedor também achou um comentário quebrado no meio de uma frase, agora corrigido.
+
+## Pull request 3: uma mensagem inteira, na ida e na volta
+
+24/12/2026. O cliente manda um pedido e recebe a resposta, ou diz por que não. A [decisão 24](../adr/0024-how-the-bytes-of-a-message-move.pt-BR.md) tem as regras: as voltas, o limite de tempo, o que quer dizer cada resposta do `poll`, e quais erros do Linux são uma conexão perdida.
+
+**A especificação veio primeiro**, e a aprovação mudou quatro pontos dela: a espera arredondada para cima, as respostas que o `poll` dá sem ninguém pedir, uma espera longa demais para o `poll`, e a lista dos erros. Uma quinta mudança, um tipo para a conexão que se fecha sozinha quando há erro, vai para o pull request 4, com o `connect`.
+
+**As provas levaram 15 minutos**, do commit da especificação até o primeiro build que passou. O contrato segue as chamadas: cada uma só pode vir onde a especificação diz. O invariante do envio tem uma linha que importa: o que já saiu, seguido do que falta, é a mensagem. O tactic padrão fez as funções puras, e 33 objetivos sobre as chamadas precisaram de uma resposta à mão. Três fatos sobre as regras estão provados sem código:
+
+- A qualquer momento, também depois de um erro, o que o Linux levou é o começo da mensagem: nada repetido, nada pulado.
+- Uma espera tem pelo menos 1 ms, fica abaixo de 2 ^ 31 e nunca passa do limite.
+- Depois de uma resposta do `poll` que traz algo, o próximo passo nunca é outra espera.
+
+**Cada pergunta, e o que a responde.** Os testes são os 34 casos de `scripts/check_client.py`, um servidor falso na mesma máquina:
+
+| Pergunta | Provado | Só testado | Suposição sobre o Linux |
+|---|---|---|---|
+| Envios e leituras parciais | cada byte uma vez, em ordem, e tantos quantos foram pedidos | respostas de um byte por vez, em pedaços ímpares e de 5 MiB; um pedido de 20 MiB lido devagar | que ele levou ou escreveu os bytes que diz |
+| SIGPIPE | todo envio tem `MSG_NOSIGNAL`, e o erro 32 é uma conexão perdida | o `strace` não vê nenhum SIGPIPE | que essa opção impede o sinal |
+| Um só limite de tempo | calculado uma vez, nunca renovado, e nenhuma espera começa depois dele | um byte a cada 20 ms, um servidor que nunca lê e um que nunca responde: todos acabam em 1 s | que o `poll` acorda na hora |
+| O relógio | é sempre o `CLOCK_MONOTONIC` | nada: a hora desta máquina não foi mudada | que ele nunca volta |
+| O tamanho | só de 4 até o limite segue em frente, e nada é pedido depois de um recusado | -1, 0, 3, 4, o limite, um a mais, o menor int32; conexão fechada depois de 0, 2 e 4 bytes e no meio | nada |
+| SIGTERM | com um sinal na resposta do `poll`, nenhum outro byte se move | sai em menos de 5 ms, em um envio, em uma leitura e com bytes chegando sem parar; o sinal continua lá depois | que o `poll` mostra o sinal |
+
+Outras duas coisas são só testadas. A memória cresce com o que chega, e não com o tamanho que o servidor anuncia: com 2 GiB anunciados e 512 MiB permitidos, o programa vive. E o programa termina: uma prova disso precisa de um relógio que anda.
+
+**Voltas à toa.** A sessão do mantenedor tinha visto 1.033 voltas no último milissegundo de uma espera arredondada para baixo. Com o arredondamento para cima, um servidor em silêncio custa três chamadas a `poll`, `sendto` e `recvfrom` no total, com limites de 1 ms a 1 s. As chamadas ao relógio não entram no kernel, então o `strace` não as conta.
+
+**Quebrado de propósito**, 36 erros, cada um sozinho em uma cópia do módulo, julgados pelo `bazel build`, todos recusados. Uma cópia sem quebra passou. Cinco das recusas vinham só de um nome que tinha mudado, então esses erros foram plantados de novo mantendo a forma do código, e recusados pelo motivo certo. Os 36 são:
+
+- **Chamadas:** sem `MSG_NOSIGNAL`; sem `MSG_DONTWAIT`, no envio ou na leitura; o relógio que se pode acertar; uma chamada a mais ao relógio.
+- **Tempo:** a espera arredondada para baixo; uma espera acima de 2 ^ 31; o próprio limite não tratado como o fim; o limite renovado depois do tamanho; um limite mais tarde para o tamanho; uma leitura sem limite; segundos que dão a volta.
+- **`poll`:** bytes que escondem um sinal; um sinal ignorado; `POLLNVAL` ignorado; uma resposta vazia que segue em frente; `POLLERR` sozinho esperando de novo; todo movimento tratado como certo.
+- **Erros:** `EAGAIN` que sempre espera de novo, ou nunca; `EINTR` que encerra; `EBADF` como conexão perdida; `EPIPE` como defeito.
+- **Bytes:** os mesmos enviados de novo; um envio parcial, ou uma leitura parcial, tratado como inteiro; mais bytes pedidos do que faltam; o último byte de cada parte perdido; o fim da conexão tratado como o fim da resposta; um byte a menos que o anunciado.
+- **Tamanho:** de 0 a 3 aceito; um negativo lido como um número grande; o próprio limite recusado; um byte acima dele aceito; o limite ignorado; os quatro bytes lidos ao contrário.
+
+**Quebrando também os testes.** Quatro erros foram plantados na especificação e no código ao mesmo tempo, ou onde a prova não diz nada, para que só o teste pudesse vê-los. Isso mostrou que dois dos testes não valiam nada:
+
+- **SIGPIPE.** Sem o `MSG_NOSIGNAL`, todos os casos ainda passavam. Os primeiros davam o erro 104, que vem sem sinal. Com um caso para o erro 32, passaram outra vez: todo programa em Rattle começa ignorando o SIGPIPE, como em Rust. Então essa opção é uma segunda tranca. Agora o teste falha se o `strace` vir o sinal.
+- **O arredondamento.** Com a espera arredondada para baixo, um silêncio de 1 s passava, porque o Linux termina tarde uma espera longa, e isso esconde o último milissegundo. Agora o teste tem limites de 1 a 5 ms, e falha com qualquer espera de 0. Em 6 rodadas, pegou o erro em todas.
+
+Os outros dois, memória reservada pelo tamanho anunciado e um envio que bloqueia, foram pegos na hora.
+
+**A revisão.** O `/ponytail-review` rodou antes do pull request, e achou quatro coisas, todas corrigidas:
+
+- O contrato do `ask` só falava do fim dele. Um corpo que mandava o pedido para sempre, sem nunca voltar, era aceito. Agora o contrato também vale a cada chamada, o que o loop sem fim do pull request 5 também vai precisar. O mesmo corpo é recusado. A especificação só ficou mais forte.
+- Este diário dizia que nada se move depois do limite de tempo. O limite é conferido antes de cada espera, então uma última chamada pode vir logo depois dele.
+- 39 provas não tinham um comentário próprio, o mesmo erro do pull request 2.
+- Uma opção do teste e alguns nomes importados não eram usados.
+
+**O que travou.** A primeira versão do teste ficou parada: um servidor que nunca lê não vê o cliente sair. Ela foi interrompida depois de 3 min 33 s. Agora os 34 casos levam menos de 3 segundos, quatro por vez. E a primeira medida de memória media o Python, e não o cliente, porque um processo começa com o pico daquele que o criou.
+
+Na última rodada das verificações, um caso falhou: um servidor que nunca lê acabou depois de 1,1 s. Com a máquina ocupada, falhou 10 vezes em 10, e com ela livre, nenhuma em 8. O cliente estava certo: da primeira chamada até o fim, levou 1,0 s em todas. O teste contava também o tempo que o programa leva para montar um pedido de 20 MiB, antes de o limite começar. Agora conta a partir da primeira chamada.
+
+O CI recusou o primeiro envio: o `check_client.py` não tinha teste próprio, e a cobertura caiu para 84%. Os testes em Python não tinham rodado nesta máquina antes do envio. Agora um cliente pequeno em Python toma o lugar do provado. O certo passa nos 34 casos, e nove errados são recusados, cada um pelo seu motivo.

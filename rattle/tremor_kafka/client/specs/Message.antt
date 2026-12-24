@@ -1,0 +1,87 @@
+-- A request and its response, under one deadline, from decisions 20 and 21.
+
+from Prim.Native.Nat use suc, ℕ
+from Rattle.client.specs.Line use
+    Going, Got, Sent, clock, deadline_after, getting, reason, sending
+from Rattle.client.types use
+    line-Broken as Broken, line-Line as Line, message-Unheard as Unheard
+from Rattle.core.specs.Numbers.Bits use of_big_endian
+from Rattle.core.specs.Numbers.Int use signed
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from native.Bool use leb
+from std.Bool use cond, ◌&&◌
+from std.List use List
+from std.Path use ◌≡◌
+
+-- The declared size: at least the 4 bytes of the `correlation_id`, which every response has, and at
+-- most `limit`.
+abbrev pub checked : (limit : ℕ) → ℤ → Result ℕ Unheard
+checked limit (pos size) =
+    cond (leb 4 size && leb size limit) (Ok size) (Err (Unheard.Size (pos size) limit))
+checked limit (negsuc n) = Err (Unheard.Size (negsuc n) limit)
+
+-- The size in the first 4 bytes, the most significant first, as an int32.
+abbrev pub size_in : (limit : ℕ) → List ℕ → Result ℕ Unheard
+size_in limit header = checked limit (signed 32 (of_big_endian header))
+
+-- What `ask` did and gave. The clock is read once for the deadline, and the same one serves the
+-- request, the size and the rest. Nothing is received before the request is out, and nothing after
+-- a size that is refused.
+pub data Asked (line : Line) (request : List ℕ) (wait limit : ℕ) (before after : List Exchange)
+    : Result (List ℕ) Unheard → Type 0 where
+  no_clock : (n : ℕ) → (first : Appends clock before after) → first.call.result ≡ negsuc n
+      → Asked line request wait limit before after (Err (Unheard.Broken (reason (suc n))))
+  not_sent : (middle : List Exchange) (first : Appends clock before middle) (why : Broken)
+      → Sent line (deadline_after wait first.call) request middle after (Err why)
+      → Asked line request wait limit before after (Err (Unheard.Broken why))
+  no_size : (one two : List Exchange) (first : Appends clock before one) (why : Broken)
+      → Sent line (deadline_after wait first.call) request one two (Ok request)
+      → Got line (deadline_after wait first.call) 4 two after (Err why)
+      → Asked line request wait limit before after (Err (Unheard.Broken why))
+  wrong_size : (one two : List Exchange) (first : Appends clock before one) (header : List ℕ)
+      (wrong : Unheard)
+      → Sent line (deadline_after wait first.call) request one two (Ok request)
+      → Got line (deadline_after wait first.call) 4 two after (Ok header)
+      → size_in limit header ≡ Err wrong
+      → Asked line request wait limit before after (Err wrong)
+  no_rest : (one two three : List Exchange) (first : Appends clock before one) (header : List ℕ)
+      (size : ℕ) (why : Broken)
+      → Sent line (deadline_after wait first.call) request one two (Ok request)
+      → Got line (deadline_after wait first.call) 4 two three (Ok header)
+      → size_in limit header ≡ Ok size
+      → Got line (deadline_after wait first.call) size three after (Err why)
+      → Asked line request wait limit before after (Err (Unheard.Broken why))
+  whole : (one two three : List Exchange) (first : Appends clock before one) (header : List ℕ)
+      (size : ℕ) (response : List ℕ)
+      → Sent line (deadline_after wait first.call) request one two (Ok request)
+      → Got line (deadline_after wait first.call) 4 two three (Ok header)
+      → size_in limit header ≡ Ok size
+      → Got line (deadline_after wait first.call) size three after (Ok response)
+      → Asked line request wait limit before after (Ok response)
+
+-- What `ask` may have done at any moment, also if it never ends: the same parts, in the same order,
+-- with the last one still going.
+pub data Asking (line : Line) (request : List ℕ) (wait limit : ℕ) (before now : List Exchange)
+    : Type 0 where
+  -- The clock was read, for the deadline.
+  reads_clock : (first : Appends clock before now) → Asking line request wait limit before now
+  -- The request is going out.
+  sends : (one : List Exchange) (first : Appends clock before one)
+      → Going line (deadline_after wait first.call) (sending request) one now
+      → Asking line request wait limit before now
+  -- The request is out, and the size is coming.
+  gets_size : (one two : List Exchange) (first : Appends clock before one)
+      → Sent line (deadline_after wait first.call) request one two (Ok request)
+      → Going line (deadline_after wait first.call) (getting 4) two now
+      → Asking line request wait limit before now
+  -- The size is good, and the rest is coming.
+  gets_rest : (one two three : List Exchange) (first : Appends clock before one) (header : List ℕ)
+      (size : ℕ)
+      → Sent line (deadline_after wait first.call) request one two (Ok request)
+      → Got line (deadline_after wait first.call) 4 two three (Ok header)
+      → size_in limit header ≡ Ok size
+      → Going line (deadline_after wait first.call) (getting size) three now
+      → Asking line request wait limit before now

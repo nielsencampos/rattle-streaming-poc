@@ -1,0 +1,147 @@
+-- The answers about `look`: one turn's clock and wait.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Look {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.client.crate.needs {𝓁} as needs
+from Prim.Native.Nat use min, suc, ℕ, ◌-◌, ◌^◌, ◌≤◌
+from Rattle.client.crate.proofs.Talk use
+    clock_failed, in_time, nothing_yet, some_news, then_waited, too_late, wait_failed
+from Rattle.client.specs.Line use
+    Looking, TimeRead, clock, clocked, ends, entries, has_clock, time_in, waited
+from Rattle.client.types use line-Broken as Broken, line-Line as Line
+from Rattle.std.specs.Lemmas.Io use filled_with
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends, request
+from RattleGenerated.Prelude use Ok, Result
+from RattleIntegers.Integer use pos
+from RattleSpecs.SystemCalls use next_entry, no_entries
+from RattleStatements.Proofs.OwnCalls use own_steps
+from native.List use drop, get_or, length
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+-- The clock gave this time.
+abbrev Told : (before after : List Exchange) (now : ℕ) → Type 0
+Told before after now =
+    (it : Appends clock before after) × (n : ℕ) × (it.call.result ≡ pos n)
+    × (now ≡ time_in it.call)
+
+-- The time that `read_clock` gave is the one of its call.
+told_time : {before after : List Exchange} {result : Result ℕ Broken} {now : ℕ}
+    → TimeRead (λ time. time) before after result → result ≡ Ok now → Told before after now
+told_time read is = rw is at read
+
+-- With time left, one call of `poll` for that time is what may follow.
+then_poll : (line : Line) (events deadline : ℕ) {before middle after : List Exchange} {now time : ℕ}
+    {bytes : List ℕ}
+    → Told before middle now → suc now ≤ deadline
+    → time ≡ min (2 ^ 31 - 1) (deadline - now) → bytes ≡ entries line events
+    → (new : Appends (request "poll" [ 2, time ] [ bytes ]) middle after)
+    → Looking line events deadline before after (waited new.call)
+then_poll line events deadline {before} {middle} {after} {now} {time} {bytes}
+    (it, n, is, same) early time_is bytes_is new =
+    then_waited line events deadline before middle after time bytes it
+      (in_time line events deadline it.call n is (subst (λ t. suc t ≤ deadline) same early))
+      (time_is ∙ ap (λ t. min (2 ^ 31 - 1) (deadline - t)) same) bytes_is new
+
+-- The first call is the clock.
+pub line-look-read_clock-now-always : needs.line-look-read_clock-now-always-goal
+line-look-read_clock-now-always _ = own_steps λ _ it. (_, has_clock it)
+
+-- Linux refused the clock.
+pub line-look-returns-in_err-now : needs.line-look-returns-in_err-now-goal
+line-look-returns-in_err-now known =
+    let (it, n, is, why) = rw known.in_err-now.is at known.read_clock-now.ensures.io in
+    record {
+      plain = tt;
+      io = (clocked it.call, has_clock it,
+        clock_failed known.args.line known.args.events known.args.deadline it.call n is
+          ∙ ap ends (sym why));
+    }
+
+-- The limit passed.
+pub line-look-returns-then-now-deadline : needs.line-look-returns-then-now-deadline-goal
+line-look-returns-then-now-deadline known =
+    let (it, n, is, same) = told_time known.read_clock-now.ensures.io known.in_ok-now.is in
+    record {
+      plain = tt;
+      io = (clocked it.call, has_clock it,
+        too_late known.args.line known.args.events known.args.deadline it.call n is
+          (subst (λ t. known.args.deadline ≤ t) same known.if-now-deadline.is));
+    }
+
+-- The entries are in the form that `poll` takes, with no answer yet.
+pub line-look-poll-found-requires : needs.line-look-poll-found-requires-goal
+line-look-poll-found-requires known = record {
+  plain = record {
+    buffer_1_not_empty = omega;
+    buffer_1 = known.entries-both.range-length;
+    buffer_1_form = rw known.entries-both.ensures.value (next_entry (next_entry no_entries));
+  };
+  io = tt;
+}
+
+-- The second call is the wait.
+pub line-look-poll-found-always : needs.line-look-poll-found-always-goal
+line-look-poll-found-always known = own_steps λ _ new.
+    (_, then_poll _ _ _ (told_time known.read_clock-now.ensures.io known.in_ok-now.is)
+      known.if-now-deadline.is known.time_left.ensures.value known.entries-both.ensures.value new)
+
+-- The wait failed, and that ends it.
+pub line-look-returns-in_err-after_error : needs.line-look-returns-in_err-after_error-goal
+line-look-returns-in_err-after_error known =
+    let (new, (same, _)) = known.poll-found.ensures.io in
+    record {
+      plain = tt;
+      io = (_, then_poll _ _ _ (told_time known.read_clock-now.ensures.io known.in_ok-now.is)
+          known.if-now-deadline.is known.time_left.ensures.value known.entries-both.ensures.value
+          new,
+        wait_failed known.args.line known.args.events known.args.deadline new.call _ _
+          (sym same) known.if-found-lt0.is known.number.ensures.value
+          ∙ rw known.in_err-after_error.is at known.after_error.ensures.value);
+    }
+
+-- The wait was interrupted.
+pub line-look-returns-then-found-lt0 : needs.line-look-returns-then-found-lt0-goal
+line-look-returns-then-found-lt0 known =
+    let (new, (same, _)) = known.poll-found.ensures.io in
+    record {
+      plain = tt;
+      io = (_, then_poll _ _ _ (told_time known.read_clock-now.ensures.io known.in_ok-now.is)
+          known.if-now-deadline.is known.time_left.ensures.value known.entries-both.ensures.value
+          new,
+        wait_failed known.args.line known.args.events known.args.deadline new.call _ _
+          (sym same) known.if-found-lt0.is known.number.ensures.value
+          ∙ rw known.in_ok-after_error.is at known.after_error.ensures.value);
+    }
+
+-- Nothing came in that time.
+pub line-look-returns-then-found-eq0 : needs.line-look-returns-then-found-eq0-goal
+line-look-returns-then-found-eq0 known =
+    let (new, (same, _)) = known.poll-found.ensures.io in
+    record {
+      plain = tt;
+      io = (_, then_poll _ _ _ (told_time known.read_clock-now.ensures.io known.in_ok-now.is)
+          known.if-now-deadline.is known.time_left.ensures.value known.entries-both.ensures.value
+          new,
+        nothing_yet known.args.line known.args.events known.args.deadline new.call
+          (sym same ∙ known.if-found-eq0.is));
+    }
+
+-- The wait found something.
+pub line-look-returns : needs.line-look-returns-goal
+line-look-returns known =
+    let (new, (same, gave)) = known.poll-found.ensures.io in
+    let got = get_or new.call.received 0 [] in
+    let bytes = filled_with gave.0.1 gave.1.0
+          ∙ ap (λ b. got ++ drop (length got) b) known.entries-both.ensures.value in
+    record {
+      plain = tt;
+      io = (_, then_poll _ _ _ (told_time known.read_clock-now.ensures.io known.in_ok-now.is)
+          known.if-now-deadline.is known.time_left.ensures.value known.entries-both.ensures.value
+          new,
+        some_news known.args.line known.args.events known.args.deadline new.call _ _
+          (sym same) known.if-found-lt0.is known.if-found-eq0.is bytes
+          ∙ known.after_news.ensures.value);
+    }

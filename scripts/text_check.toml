@@ -8,7 +8,7 @@ all = [
     # The project and the language links at the top of each doc.
     "rattle-streaming-poc", "rattle", "poc", "English", "Português", "Brasil", "Español", "Latinoamérica",
     # Rattle and what is around it.
-    "Rattle", "crate", "Gambiarra", "gambiarras", "Rust", "Sockets", "sockets", "parser", "AnTT", "Bazel", "Bazelisk", "Anthropic", "PBC", "MIR", "MiB", "stage", "Stage", "stages", "swap",
+    "Rattle", "crate", "Gambiarra", "gambiarras", "Rust", "Sockets", "sockets", "SIGPIPE", "parser", "AnTT", "Bazel", "Bazelisk", "Anthropic", "PBC", "MIR", "MiB", "stage", "Stage", "stages", "swap",
     "socket", "FFI", "Ryzen", "zlib", "GiB", "heap",
     # Kafka: its API names and the words of its protocol.
     "ApiVersions", "Metadata", "ListOffsets", "Fetch", "fetch", "broker", "controller", "consumer", "Consumer", "consumers", "CRC32C",

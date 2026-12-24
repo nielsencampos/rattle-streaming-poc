@@ -1,0 +1,294 @@
+//! The connection: every byte of a message goes out or comes in, until a time limit or SIGTERM.
+//!
+//! Each turn reads the clock, waits with `poll` for the socket and for a signal at once, and then
+//! moves bytes with a call that never waits. A turn never renews the time limit.
+
+use std::os::linux;
+
+ghost { use Rattle.client.specs.Line as line_rules };
+ghost { from Rattle.std.specs.System.Io use Own };
+ghost { from Rattle.std.specs.System.Linux use Appends };
+ghost { from RattleIntegers.Integer use negsuc };
+ghost { from Prim.Native.Nat use suc };
+
+/// CLOCK_MONOTONIC: setting the time of the computer does not move it.
+const CLOCK_MONOTONIC: u32 = 1;
+/// There are bytes to read, or a signal.
+const POLLIN: u8 = 1;
+/// There is room to send.
+const POLLOUT: u8 = 4;
+/// The descriptor is not valid.
+const POLLNVAL: u8 = 32;
+/// MSG_DONTWAIT: the call never waits.
+const DONT_WAIT: u32 = 0x40;
+/// MSG_DONTWAIT and MSG_NOSIGNAL: a closed connection is an error, and not a SIGPIPE.
+const QUIET: u32 = 0x4040;
+/// The most bytes that a call asks for: what one packet of the loopback carries. With 4 KiB, 100
+/// MiB took 5 times as long, and with 1 MiB, the same.
+const ROOM: usize = 0x1_0000;
+
+/// The two descriptors that each wait looks at.
+#[derive(Clone, Copy)]
+pub struct Line {
+    /// The connected socket.
+    pub socket: u32,
+    /// The descriptor of the program's `Signals`, which is ready while one of them is pending.
+    pub signals: u32,
+}
+
+/// Why a message did not go out, or did not come in, whole. The connection is of no more use.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Broken {
+    /// A signal came, such as SIGTERM: the client leaves. The signal is still there to be read.
+    Signal,
+    /// The time limit of the whole request passed. The client connects again.
+    TimedOut,
+    /// The other side closed the connection. The client connects again.
+    Closed,
+    /// Linux gave an error of a lost connection, or of a lack of memory. The client connects again.
+    Lost { errno: u32 },
+    /// Linux gave another error, which is a defect of ours. The client stops.
+    Defect { errno: u32 },
+    /// `poll` said that a descriptor is not valid, or gave an answer that means nothing. It is a
+    /// defect too, and the client stops.
+    Descriptor,
+}
+
+/// What a wait led to, when it did not end the message.
+#[derive(Clone, Copy)]
+pub enum Ready {
+    /// Nothing yet: look again.
+    Again,
+    /// Try to move bytes. It is `sure` if the socket has what the wait was for.
+    Move { sure: bool },
+}
+
+/// What the clock wrote, in whole milliseconds.
+fn millis(bytes: [u8; 16]) -> u64
+    ensures { result ≡ line_rules.millis bytes }
+{
+    let [a, b, c, d, e, f, g, h, i, j, k, l, _, _, _, _] = bytes;
+    let seconds = u64::from_le_bytes([a, b, c, d, e, f, g, h]);
+    let part = (u32::from_le_bytes([i, j, k, l]) / 1_000_000) as u64;
+    if seconds > (u64::MAX - part) / 1000 {
+        return u64::MAX;
+    }
+    seconds * 1000 + part
+}
+
+/// The number of an error, from the negative answer of a call.
+fn number(answer: isize) -> u32
+    requires { (n : ℕ) × (answer ≡ negsuc n) × (n < 4095) }
+    ensures { (n : ℕ) → answer ≡ negsuc n → result ≡ suc n }
+{
+    (0 - answer) as u32
+}
+
+/// Whether an error is of a lost connection, or a defect of ours.
+fn reason(errno: u32) -> Broken
+    ensures { result ≡ line_rules.reason errno }
+{
+    match errno {
+        11 | 12 | 32 | 100 | 101 | 102 | 103 | 104 | 105 | 110 | 111 | 112 | 113 => {
+            Broken::Lost { errno }
+        }
+        _ => Broken::Defect { errno },
+    }
+}
+
+/// Goes on after an interruption, or if a sure move found the socket not ready. Any other error
+/// ends the message.
+fn after_error(sure: bool, errno: u32) -> Result<(), Broken>
+    ensures {
+        line_rules.after_error sure errno
+            ≡ elim result [ Ok _ ↦ line_rules.look | Err why ↦ line_rules.ends why ]
+    }
+{
+    if errno == 4 || (sure && errno == 11) {
+        return Ok(());
+    }
+    Err(reason(errno))
+}
+
+/// What an answer of `poll` with something in it leads to.
+fn after_news(events: u8, both: [u8; 16]) -> Result<Ready, Broken>
+    ensures { line_rules.after_news events both ≡ line_rules.told result }
+{
+    if both[14] & POLLIN != 0 {
+        return Err(Broken::Signal);
+    }
+    let signals_wrong = both[14] != 0 || both[15] != 0;
+    let nothing = both[6] == 0 && both[7] == 0;
+    if signals_wrong || both[6] & POLLNVAL != 0 || nothing {
+        return Err(Broken::Descriptor);
+    }
+    Ok(Ready::Move {
+        sure: both[6] & events != 0,
+    })
+}
+
+/// What `poll` gets: the socket, for `events`, and the signals, to be read.
+fn entries(line: Line, events: u8) -> [u8; 16]
+    ensures { result ≡ line_rules.entries line events }
+{
+    let [a, b, c, d] = line.socket.to_le_bytes();
+    let [e, f, g, h] = line.signals.to_le_bytes();
+    [a, b, c, d, events, 0, 0, 0, e, f, g, h, POLLIN, 0, 0, 0]
+}
+
+/// How long to wait, in milliseconds: until the deadline, or as long as `poll` can.
+fn time_left(now: u64, deadline: u64) -> u32
+    requires { now < deadline }
+    ensures { result ≡ min (2 ^ 31 - 1) (deadline - now) }
+{
+    let left = deadline - now;
+    if left > 0x7fff_ffff {
+        0x7fff_ffff
+    } else {
+        left as u32
+    }
+}
+
+/// How many bytes to ask for: all that are missing, or as many as one call may bring.
+fn room_for(missing: usize) -> usize
+    ensures { result ≡ min 0x1_0000 missing }
+{
+    if missing < ROOM { missing } else { ROOM }
+}
+
+/// Reads the clock once, in whole milliseconds.
+#[partial]
+#[never_panics]
+fn read_clock() -> Result<u64, Broken>
+    always io { Own (Appends line_rules.clock io.old) io.log }
+    ensures io { line_rules.TimeRead (λ time. time) io.old io.new result }
+{
+    let mut bytes = [0; 16];
+    let answer = linux::clock_gettime(CLOCK_MONOTONIC, &mut bytes);
+    if answer < 0 {
+        return Err(reason(number(answer)));
+    }
+    Ok(millis(bytes))
+}
+
+/// The moment that is `limit_ms` milliseconds from now, on the clock that `send` and `receive` use.
+///
+/// - Takes: `limit_ms`, how long the whole request may take.
+/// - Gives: the moment, in milliseconds. It is made once for a request and its response.
+/// - Errors: `Lost` or `Defect` with the number of the error, if Linux refuses the clock.
+/// - System calls: the clock, once. That it never goes back is what Linux says, and is not proved.
+#[partial]
+#[never_panics]
+pub fn deadline_in(limit_ms: u32) -> Result<u64, Broken>
+    always io { Own (Appends line_rules.clock io.old) io.log }
+    ensures io {
+        line_rules.TimeRead (λ time. min (2 ^ 64 - 1) (time + limit_ms)) io.old io.new result
+    }
+{
+    let now = read_clock()?;
+    if now > u64::MAX - limit_ms as u64 {
+        return Ok(u64::MAX);
+    }
+    Ok(now + limit_ms as u64)
+}
+
+/// The first two calls of a turn: the clock, and then one wait, for the time that is left.
+#[partial]
+#[never_panics]
+fn look(line: Line, events: u8, deadline: u64) -> Result<Ready, Broken>
+    always io {
+        Own (λ now. (at : _) × line_rules.Looking line events deadline io.old now at) io.log
+    }
+    ensures io { line_rules.Looked line events deadline io.old io.new result }
+{
+    let now = read_clock()?;
+    if now >= deadline {
+        return Err(Broken::TimedOut);
+    }
+    let mut both = entries(line, events);
+    let found = linux::poll(&mut both, 2, time_left(now, deadline));
+    if found < 0 {
+        after_error(false, number(found))?;
+        return Ok(Ready::Again);
+    }
+    if found == 0 {
+        return Ok(Ready::Again);
+    }
+    after_news(events, both)
+}
+
+/// Sends all of `message`, or says why not.
+///
+/// - Takes: `line`, the socket and the signals; `deadline`, from `deadline_in`; and `message`.
+/// - Gives: nothing. Linux took every byte of the message, once and in order. That is not to say
+///   that the other side has them: only its response shows that.
+/// - Errors: `Signal` if a signal came; `TimedOut` if the deadline passed; `Closed` if Linux took
+///   no byte; `Lost`, `Defect` and `Descriptor` as they say. Linux may have taken the start of the
+///   message, so the connection is of no more use.
+/// - System calls: only the clock, `poll` and `sendto`, in that order in each turn. No turn renews
+///   the deadline, a signal ends it before any other byte goes, and no SIGPIPE is asked for.
+/// - Not proved: that it ends, since that needs a clock that moves.
+#[partial]
+#[never_panics]
+pub fn send(line: Line, deadline: u64, message: &[u8]) -> Result<(), Broken>
+    always io {
+        Own (line_rules.Going line deadline (line_rules.sending message.now) io.old) io.log
+    }
+    ensures io {
+        line_rules.Sent line deadline message.now io.old io.new
+            (line_rules.all_of message.now result)
+    }
+{
+    let mut left = message;
+    while left.len() > 0 {
+        if let Ready::Move { sure } = look(line, POLLOUT, deadline)? {
+            let answer = linux::sendto(line.socket, left, QUIET, None, 0);
+            if answer == 0 {
+                return Err(Broken::Closed);
+            }
+            if answer < 0 {
+                after_error(sure, number(answer))?;
+            } else {
+                left = left.split_at(answer as usize).1;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Receives exactly `count` bytes, or says why not.
+///
+/// - Takes: `line`, the socket and the signals; `deadline`, from `deadline_in`; and `count`.
+/// - Gives: the bytes, in the order in which Linux gave them. It never asks for a byte after them,
+///   nor for more than 65,536 in one call.
+/// - Errors: `Signal` if a signal came; `TimedOut` if the deadline passed; `Closed` if the other
+///   side closed before the last byte; `Lost`, `Defect` and `Descriptor` as they say. The bytes
+///   that came are dropped, so the connection is of no more use.
+/// - System calls: only the clock, `poll` and `recvfrom`, in that order in each turn. No turn
+///   renews the deadline, and a signal ends it before any other byte comes.
+/// - Not proved: that it ends, since that needs a clock that moves; and that the memory grows with
+///   the bytes that came, and not with `count`.
+#[partial]
+#[never_panics]
+pub fn receive(line: Line, deadline: u64, count: usize) -> Result<Vec<u8>, Broken>
+    always io { Own (line_rules.Going line deadline (line_rules.getting count) io.old) io.log }
+    ensures io { line_rules.Got line deadline count io.old io.new result }
+{
+    let mut done = Vec::new();
+    let mut buffer = [0; ROOM];
+    while done.len() < count {
+        if let Ready::Move { sure } = look(line, POLLIN, deadline)? {
+            let part = &mut buffer[..room_for(count - done.len())];
+            let answer = linux::recvfrom_no_address(line.socket, part, DONT_WAIT, 0);
+            if answer == 0 {
+                return Err(Broken::Closed);
+            }
+            if answer < 0 {
+                after_error(sure, number(answer))?;
+            } else {
+                done.extend_from_slice(&buffer[..answer as usize]);
+            }
+        }
+    }
+    Ok(done)
+}

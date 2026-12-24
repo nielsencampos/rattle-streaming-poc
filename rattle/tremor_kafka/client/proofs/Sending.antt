@@ -1,0 +1,157 @@
+-- The answers about `send`.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Sending {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.client.crate.needs {𝓁} as needs
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
+from Rattle.client.crate.proofs.Talk use
+    looked, move_failed, moved_none, nothing_moved, some_moved, then_moved
+from Rattle.client.specs.Line use Asks, begun, look, moved, moved_by, next, sending, start
+from Rattle.client.types use line-Line as Line
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use request
+from RattleGenerated.Prelude use ◌≤ℤ◌
+from RattleIntegers.Integer use negsuc, pos, positive_part, ℤ
+from RattleStatements.Proofs.OwnCalls use own_steps
+from native.List use drop, drop_left, length, take, take-append-drop
+from std.Bool use Bool
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- What the code sends is all that is left.
+asks_left : (line : Line) {message left : List ℕ} (done : List ℕ) → done ++ left ≡ message
+    → Asks line (sending message) done
+      (request "sendto" [ line.socket, length left, 0x4040, 0, 0 ] [ left ])
+asks_left line {message} {left} done whole =
+    let same : left ≡ drop (length done) message =
+        sym (drop_left done left) ∙ ap (drop (length done)) whole in
+    ap (λ l. request "sendto" [ line.socket, length l, 0x4040, 0, 0 ] [ l ]) same
+
+-- After Linux took some bytes, the rest still completes the message.
+rest_completes : {message left : List ℕ} (done : List ℕ) (count : ℕ) → done ++ left ≡ message
+    → (done ++ take count left) ++ drop count left ≡ message
+rest_completes {left = left} done count whole =
+    append_assoc done _ _ ∙ ap (done ++◌) (take-append-drop count left) ∙ whole
+
+-- So a call that took some bytes leads to another turn, and leaves the rest to send.
+went_on : (line : Line) (deadline : ℕ) (sure : Bool) (call : Exchange) (result : ℤ)
+    {message left arguments : List ℕ} (done : List ℕ)
+    → call.request ≡ request "sendto" arguments [ left ] → call.result ≡ result
+    → pos 0 ≤ℤ result → ¬ (result ≡ pos 0) → done ++ left ≡ message
+    → (next line 4 deadline (moved sure call) ≡ look)
+    × ((done ++ moved_by (sending message) call) ++ drop (positive_part result) left ≡ message)
+went_on _ _ _ _ (pos zero) _ _ _ _ some _ = absurd (some refl)
+went_on line deadline sure call (pos (suc n)) done asked is _ _ whole =
+    (some_moved line 4 deadline sure call n is, rw (is, asked) (rest_completes done (suc n) whole))
+went_on _ _ _ _ (negsuc n) _ _ _ above _ _ = absurd (omega only (above))
+
+-- A list with no length is empty.
+none_left : (l : List ℕ) → length l ≤ 0 → l ≡ []
+none_left [] _ = refl
+none_left (_ ∷ _) few = absurd (omega only (few))
+
+-- Before the first turn, nothing went out.
+pub line-send-loop-left-init : needs.line-send-loop-left-init-goal
+line-send-loop-left-init _ = (start, [], begun, refl, refl)
+
+-- The calls of a look go on from the turns so far.
+pub line-send-look-always : needs.line-send-look-always-goal
+line-send-look-always known = let (_, _, so_far, is_look, _) = known.loop-left.invariant in
+    own_steps λ _ it. (_, _, looked so_far is_look it.1)
+
+-- The look ended it.
+pub line-send-returns-in_err-look : needs.line-send-returns-in_err-look-goal
+line-send-returns-in_err-look known =
+    let (_, _, so_far, is_look, _) = known.loop-left.invariant in
+    let (_, looking, leads) = rw known.in_err-look.is at known.look.ensures.io in
+    record { plain = tt; io = (_, _, looked so_far is_look looking, leads) }
+
+-- The call that sends comes after a wait that found something.
+pub line-send-sendto-answer-always : needs.line-send-sendto-answer-always-goal
+line-send-sendto-answer-always known =
+    let (_, done, so_far, is_look, whole) = known.loop-left.invariant in
+    own_steps λ _ new.
+      (_, _, then_moved so_far is_look known.in-Move.sure _
+        (rw (known.in_ok-look.is, known.in-Move.is) at known.look.ensures.io)
+        (asks_left known.args.line done whole) new)
+
+-- Linux took no byte.
+pub line-send-returns-then-answer-eq0 : needs.line-send-returns-then-answer-eq0-goal
+line-send-returns-then-answer-eq0 known =
+    let (_, done, so_far, is_look, whole) = known.loop-left.invariant in
+    let (new, (same, _)) = known.sendto-answer.ensures.io in
+    record {
+      plain = tt;
+      io = (_, _, then_moved so_far is_look known.in-Move.sure _
+          (rw (known.in_ok-look.is, known.in-Move.is) at known.look.ensures.io)
+          (asks_left known.args.line done whole) new,
+        nothing_moved known.args.line 4 known.args.deadline known.in-Move.sure new.call
+          (sym same ∙ known.if-answer-eq0.is));
+    }
+
+-- The call failed, and that ends it.
+pub line-send-returns-in_err-after_error : needs.line-send-returns-in_err-after_error-goal
+line-send-returns-in_err-after_error known =
+    let (_, done, so_far, is_look, whole) = known.loop-left.invariant in
+    let (new, (same, _)) = known.sendto-answer.ensures.io in
+    record {
+      plain = tt;
+      io = (_, _, then_moved so_far is_look known.in-Move.sure _
+          (rw (known.in_ok-look.is, known.in-Move.is) at known.look.ensures.io)
+          (asks_left known.args.line done whole) new,
+        move_failed known.args.line 4 known.args.deadline known.in-Move.sure new.call _ _ (sym same)
+          known.if-answer-lt0.is known.number.ensures.value
+          ∙ rw known.in_err-after_error.is at known.after_error.ensures.value);
+    }
+
+-- A turn that moved bytes: look again, and what is left completes the message.
+pub line-send-loop-left-preserved : needs.line-send-loop-left-preserved-goal
+line-send-loop-left-preserved known =
+    let (at, done, so_far, is_look, whole) = known.loop-left.invariant in
+    elim known.after-try-look.branch [
+      inl way ↦
+        let (new, (same, _)) = way.sendto-answer.ensures.io in
+        let sure = way.in-Move.sure in
+        let turns = then_moved so_far is_look sure _
+              (rw (known.in_ok-look.is, way.in-Move.is) at known.look.ensures.io)
+              (asks_left known.args.line done whole) new in
+        let rest_is :
+              (next known.args.line 4 known.args.deadline (moved sure new.call) ≡ look)
+              × ((done ++ moved_by (sending known.args.message.now) new.call)
+                  ++ known.after-try-look.left.now ≡ known.args.message.now) =
+            elim way.if-answer-lt0.branch [
+            inl failed ↦
+              (move_failed known.args.line 4 known.args.deadline sure new.call _ _ (sym same)
+                  failed.if-answer-lt0.is failed.number.ensures.value
+                ∙ rw failed.in_ok-after_error.is at failed.after_error.ensures.value,
+                rw (moved_none (sending known.args.message.now) new.call _ (sym same)
+                    failed.if-answer-lt0.is, append-nil, way.left-is, failed.left-is) whole)
+          | inr went ↦
+              let (is_next, rest) = went_on known.args.line known.args.deadline sure new.call _
+                    done new.is_call.0 (sym same) went.if-answer-lt0.is way.if-answer-eq0.is
+                    whole in
+              (is_next,
+                ap (λ l. (done ++ moved_by (sending known.args.message.now) new.call) ++ l.now)
+                  (way.left-is ∙ went.left-is)
+                ∙ ap ((done ++ moved_by (sending known.args.message.now) new.call) ++◌)
+                  went.split_at-left.ensures.rest
+                ∙ rest)
+          ] in
+        rw way.io-is (_, _, turns, rest_is.0, rest_is.1)
+    | inr way ↦
+        let (_, looking, leads) =
+              rw (known.in_ok-look.is, way.in-Again.is) at known.look.ensures.io in
+        rw (way.io-is, way.left-is) (_, _, looked so_far is_look looking, leads, whole)
+    ]
+
+-- The loop ends when nothing is left, so what is done is the message.
+pub line-send-returns : needs.line-send-returns-goal
+line-send-returns known =
+    let (at, done, so_far, _, whole) = known.loop-left.invariant in
+    let empty : known.loop-left.left.now ≡ [] = none_left _
+          (omega only (known.len.ensures.value, known.loop-left-test.is)) in
+    let all : done ≡ known.args.message.now =
+        sym (append-nil done) ∙ ap (done ++◌) (sym empty) ∙ whole in
+    record { plain = tt; io = (_, rw all at so_far, refl) }
