@@ -66,6 +66,8 @@ bazel build //tremor_kafka/client/probe                 # one request of the Kaf
 python3 ../scripts/check_client.py bazel-bin/tremor_kafka/client/probe/probe    # against a fake server; needs strace
 bazel build //tremor_kafka/client/opener                # what opens a connection and asks, for the next line
 python3 ../scripts/check_connect.py bazel-bin/tremor_kafka/client/opener/opener    # fake broker; needs strace and gdb
+bazel build //tremor_kafka/client/reader                # a program that reads into a file, for the next line
+python3 ../scripts/check_run.py bazel-bin/tremor_kafka/client/reader/reader    # the loop, killed at any point; needs strace and gdb
 ../scripts/check_rattle.sh                              # proves everything, prints the summary for the PR
 bazel run @rattle//tools/format/cli:rattle_format -- "$PWD"/wire/src/*.rt    # lay out .rt files in place
 RATTLE/build/cargo/release/antt fmt wire/specs/Lib.antt  # lay out a .antt; RATTLE is local.bazelrc's folder
