@@ -1,0 +1,146 @@
+//! ApiVersions v3: which versions of each API the broker supports. The request has a header v2, and
+//! the response a header v0, although its body is flexible (ADR 2).
+
+use crate::compact::{Error, Field};
+
+/// The versions of one API that the broker supports, both included.
+#[derive(Clone, Copy, PartialEq)]
+pub struct ApiRange {
+    /// The number of the API, such as 1 for Fetch.
+    pub key: i16,
+    /// The lowest version.
+    pub min: i16,
+    /// The highest version.
+    pub max: i16,
+}
+
+/// The response to ApiVersions v3.
+#[derive(Drop)]
+pub struct ApiVersions {
+    /// The number of the request that this answers.
+    pub correlation_id: i32,
+    /// 0 when it worked, or one of Kafka's error codes.
+    pub error_code: i16,
+    /// Each API that the broker supports, in the order that it sent them.
+    pub keys: Vec<ApiRange>,
+    /// How long the broker held the response back for a quota, in milliseconds.
+    pub throttle_ms: i32,
+}
+
+ghost { from Rattle.codec.specs use ◌leaving◌ };
+ghost { from std.List use map };
+
+/// The bytes of an ApiVersions request v3, with its size in front, ready for the socket.
+///
+/// - Takes: `correlation_id`, the number that the response will repeat; `client_id`, which goes in
+///   the header; and the name and version of the client's software. Each is at most 32,767 bytes.
+/// - Gives: the size of the message as an int32, then a request header v2 (API 18, version 3) and
+///   the body v3, field by field as in Kafka 4.4.0's JSON files.
+/// - Errors: none. The broker refuses a name or version outside
+///   `[a-zA-Z0-9](?:[a-zA-Z0-9\-.]*[a-zA-Z0-9])?` (ApiVersionsRequest.isValid). Nothing here checks
+///   it.
+pub fn api_versions_request(
+    correlation_id: i32,
+    client_id: &[u8],
+    software_name: &[u8],
+    software_version: &[u8],
+) -> Vec<u8>
+    requires client { length client_id.now < 2 ^ 15 }
+    requires name { length software_name.now < 2 ^ 15 }
+    requires version { length software_version.now < 2 ^ 15 }
+    ensures {
+        result ≡ specs.framed
+          (specs.request correlation_id client_id.now software_name.now software_version.now)
+    }
+{
+    let mut message = Vec::new();
+    wire::write_i16(&mut message, 18);
+    wire::write_i16(&mut message, 3);
+    wire::write_i32(&mut message, correlation_id);
+    crate::compact::write_short_string(&mut message, client_id);
+    crate::compact::write_no_tags(&mut message);
+    crate::compact::write_compact_string(&mut message, software_name);
+    crate::compact::write_compact_string(&mut message, software_version);
+    crate::compact::write_no_tags(&mut message);
+    let mut framed = Vec::new();
+    wire::write_u32(&mut framed, message.len() as u32);
+    wire::write_bytes(&mut framed, &message);
+    framed
+}
+
+use crate::compact::{at, read_compact_length, read_i16_field, read_i32_field, skip_tagged_fields};
+
+/// One API: its key, its lowest and highest versions, and its tagged fields.
+fn read_entry(total: usize, input: &mut &[u8]) -> Result<ApiRange, Error>
+    ensures { specs.ranged result leaving input.new.now ≡ specs.entry total input.old.now }
+{
+    let key = read_i16_field(total, input, Field::ApiKey)?;
+    let min = read_i16_field(total, input, Field::MinVersion)?;
+    let max = read_i16_field(total, input, Field::MaxVersion)?;
+    skip_tagged_fields(total, input)?;
+    Ok(ApiRange { key, min, max })
+}
+
+/// Reads an ApiVersions response v3, without its size in front.
+///
+/// - Takes: `message`, the bytes of the response after its size.
+/// - Gives: the correlation id of its header v0, the error code, each API with its lowest and
+///   highest versions, in the order that the broker sent them, and the throttle time. The tagged
+///   fields are skipped.
+/// - Errors: `UnsupportedVersion { api_key: 18, version: 3 }` if the error code is 35, without
+///   reading the rest; `Wire` if a field is cut short or too large; `Null` if the array of APIs is
+///   null; `TooMany` if a count of APIs or of tagged fields is above the bytes left;
+///   `TagOutOfOrder` if tags do not rise; `Trailing` if bytes follow the end. Each error has the
+///   field and its position. A count above the bytes left is refused before the APIs are read; that
+///   nothing else is reserved for it is only the reading of this code (`Vec::new()` and one `push`
+///   for each API).
+/// - Never panics, loops forever or reads out of bounds: that is proved. That the stack stays the
+///   same, however many APIs or tagged fields there are, is a test with a million of each and the
+///   reading of the code, which loops and does not recurse.
+pub fn decode_api_versions_response(message: &[u8]) -> Result<ApiVersions, Error>
+    ensures { specs.seen result ≡ specs.response message.now }
+{
+    let total = message.len();
+    let mut input = message;
+    let correlation_id = read_i32_field(total, &mut input, Field::CorrelationId)?;
+    let error_code = read_i16_field(total, &mut input, Field::ErrorCode)?;
+    if error_code == 35 {
+        return Err(Error::UnsupportedVersion {
+            api_key: 18,
+            version: 3,
+        });
+    }
+    let count_at = at(total, input);
+    let count = read_compact_length(total, &mut input, Field::ApiKeys)?;
+    if count as usize > input.len() {
+        return Err(Error::TooMany {
+            field: Field::ApiKeys,
+            at: count_at,
+            count,
+            left: input.len(),
+        });
+    }
+    // A loop, and not a recursion: the stack stays the same, however many APIs there are.
+    let apis_from = input;
+    let mut keys = Vec::new();
+    let mut left = count;
+    'apis: while left > 0 {
+        let api = read_entry(total, &mut input)?;
+        keys.push(api);
+        left -= 1;
+    }
+    let throttle_ms = read_i32_field(total, &mut input, Field::ThrottleTimeMs)?;
+    skip_tagged_fields(total, &mut input)?;
+    if input.len() != 0 {
+        return Err(Error::Trailing {
+            at: at(total, input),
+            left: input.len(),
+        });
+    }
+    Ok(ApiVersions {
+        correlation_id,
+        error_code,
+        keys,
+        throttle_ms,
+    })
+}

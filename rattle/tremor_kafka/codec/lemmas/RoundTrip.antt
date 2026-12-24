@@ -1,0 +1,235 @@
+-- Reading what was written gives the same value back: the response, as the client reads it, and the
+-- request, as the broker would read it.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.codec.specs.ApiVersions use
+    compact_string, compact_string_read, framed, framed_read, got, no_tags_read, request,
+    request_read, short_string, short_string_read, then_got,
+    ended, entries, entries_bytes, entry, entry_bytes, no_tags, response, response_bytes,
+    response_fields,
+    unsupported_version
+from Rattle.codec.specs.Compact use and_then, at, compact_length, named, tagged, too_many
+from Rattle.codec.types use compact-Error as Error, compact-Field as Field
+from RattleGenerated.Prelude use Err, None, Result, Some
+from std.Bool use cond
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.core.specs.Numbers.Int use Fits, unsigned as twos_complement
+from Rattle.wire.specs.Lemmas.RoundTrip use
+    bytes_again, i16_again, i32_again, u16_again, u32_again, u8_again, unsigned_varint_again
+from Rattle.wire.specs.Wire use bytes, signed, unsigned_varint, varint_bytes
+from native.List use length, length-append
+from native.Bool use eqb
+from std.Logic use ◌≢◌
+from RattleGenerated.Prelude use Ok, false
+from RattleIntegers.Integer use eqb_ℤ, negsuc, pos, ℤ
+from std.List use List, [], ◌++◌, ◌∷◌, append_assoc
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- An empty section of tagged fields reads as nothing, whatever follows.
+pub no_tags_again : (total : ℕ) (rest : List ℕ) → tagged total (no_tags ++ rest) ≡ Ok (tt, rest)
+no_tags_again total rest = grind
+
+-- One API.
+pub entry_again : (total : ℕ) (api : ℤ × ℤ × ℤ) (rest : List ℕ)
+    → Fits 16 api.0 → Fits 16 api.1 → Fits 16 api.2
+    → entry total (entry_bytes api ++ rest) ≡ Ok (api, rest)
+entry_again total api rest key low high =
+    let tail = no_tags ++ rest in
+    let third = big_endian 2 (twos_complement 16 api.2) ++ tail in
+    let second = big_endian 2 (twos_complement 16 api.1) ++ third in
+    grind (
+      i16_again api.0 second key, i16_again api.1 third low, i16_again api.2 tail high,
+      no_tags_again total rest)
+
+-- Every API fits in the int16s of the format.
+abbrev pub AllFit : List (ℤ × ℤ × ℤ) → Type 0
+AllFit [] = Unit {0}
+AllFit (api ∷ apis) = Fits 16 api.0 × Fits 16 api.1 × Fits 16 api.2 × AllFit apis
+
+-- All the APIs, one after the other.
+pub entries_again : (total : ℕ) (apis : List (ℤ × ℤ × ℤ)) (rest : List ℕ) → AllFit apis
+    → entries total (length apis) (entries_bytes apis ++ rest) ≡ Ok (apis, rest)
+entries_again total [] rest _ = refl
+entries_again total (api ∷ apis) rest fits =
+    grind (
+      append_assoc (entry_bytes api) (entries_bytes apis) rest,
+      entry_again total api (entries_bytes apis ++ rest) fits.0 fits.1 fits.2,
+      entries_again total apis rest fits.3)
+
+-- Each API takes 7 bytes.
+pub entries_length : (apis : List (ℤ × ℤ × ℤ)) → length (entries_bytes apis) ≡ 7 * length apis
+entries_length [] = refl
+entries_length (api ∷ apis) =
+    grind (length-append (entry_bytes api) (entries_bytes apis), entries_length apis)
+
+-- An error code that is not 35, as the test of the spec sees it.
+pub not_unsupported : (code : ℤ) → code ≢ unsupported_version
+    → eqb_ℤ code unsupported_version ≡ false
+not_unsupported (pos n) other = grind
+not_unsupported (negsuc n) other = grind
+
+-- A compact length, from bytes that read as the length plus one.
+compact_again : (total length_ : ℕ) (field : Field) (input rest : List ℕ)
+    → unsigned_varint input ≡ Ok (length_ + 1, rest)
+    → compact_length total field input ≡ Ok (length_, rest)
+compact_again total length_ field input rest counted =
+    let start = at total input in
+    ap (λ read. and_then (named field start read) λ stored left.
+          cond (eqb stored 0) (Err (Error.Null field start)) (Ok (stored - 1, left)))
+      counted
+    ∙ (let stored : eqb (length_ + 1) 0 ≡ false = grind in
+       let back : length_ + 1 - 1 ≡ length_ = omega in
+       let same : Ok (length_ + 1 - 1, rest) ≡ Ok (length_, rest) =
+           ap (λ n. Ok (n, rest)) back in
+       rw stored same)
+
+-- The part of `response_fields` after the error code, as it stands there: a name for it, so that
+-- the proof can go in two steps.
+abbrev middle : (total : ℕ) (correlation code : ℤ) → List ℕ
+    → Result ((ℤ × ℤ × List (ℤ × ℤ × ℤ) × ℤ) × List ℕ) Error
+middle total correlation code after_code =
+    and_then (compact_length total Field.ApiKeys after_code) λ count after_count.
+      cond (too_many count (length after_count))
+        (Err (Error.TooMany Field.ApiKeys (at total after_code) count (length after_count))) (
+      and_then (entries total count after_count) λ keys after_keys.
+        and_then (named Field.ThrottleTimeMs (at total after_keys)
+            (signed 4 after_keys)) λ throttle after_throttle.
+          and_then (tagged total after_throttle) λ _ after_tags.
+            Ok ((correlation, code, keys, throttle), after_tags))
+
+-- `++` groups to the left. These say the same bytes, grouped to the right, as the readers take
+-- them.
+regroup : (a b c d e f : List ℕ)
+    → a ++ b ++ c ++ d ++ e ++ f ≡ a ++ (b ++ (c ++ (d ++ (e ++ f))))
+regroup a b c d e f = simp (append_assoc)
+
+-- From the count on.
+middle_again : (total : ℕ) (correlation code : ℤ) (apis : List (ℤ × ℤ × ℤ)) (throttle : ℤ)
+    (count_bytes : List ℕ)
+    → AllFit apis → Fits 32 throttle
+    → unsigned_varint
+        (count_bytes
+          ++ (entries_bytes apis ++ (big_endian 4 (twos_complement 32 throttle) ++ no_tags)))
+      ≡ Ok (length apis + 1,
+          entries_bytes apis ++ (big_endian 4 (twos_complement 32 throttle) ++ no_tags))
+    → middle total correlation code
+        (count_bytes
+          ++ (entries_bytes apis ++ (big_endian 4 (twos_complement 32 throttle) ++ no_tags)))
+      ≡ Ok ((correlation, code, apis, throttle), [])
+middle_again total correlation code apis throttle count_bytes fits_apis fits_throttle counted =
+    let after_apis = big_endian 4 (twos_complement 32 throttle) ++ no_tags in
+    let after_count = entries_bytes apis ++ after_apis in
+    let room : too_many (length apis) (length after_count) ≡ false =
+        grind (length-append (entries_bytes apis) after_apis, entries_length apis) in
+    grind (
+      room,
+      compact_again total (length apis) Field.ApiKeys (count_bytes ++ after_count) after_count
+        counted,
+      entries_again total apis after_apis fits_apis, i32_again throttle no_tags fits_throttle,
+      no_tags_again total [])
+
+-- The whole response: the client reads back what the broker wrote, if each number fits its field,
+-- there are fewer than 2^32 - 1 APIs, and the error code is not 35.
+pub response_again : (correlation code : ℤ) (apis : List (ℤ × ℤ × ℤ)) (throttle : ℤ)
+    → Fits 32 correlation → Fits 16 code → AllFit apis → Fits 32 throttle
+    → length apis + 1 < 2 ^ 32 → code ≢ unsupported_version
+    → response (response_bytes (correlation, code, apis, throttle))
+      ≡ Ok (correlation, code, apis, throttle)
+response_again correlation code apis throttle fits_correlation fits_code fits_apis fits_throttle few
+    supported =
+    let message = response_bytes (correlation, code, apis, throttle) in
+    let total = length message in
+    let count_bytes = varint_bytes 5 (length apis + 1) in
+    let after_apis = big_endian 4 (twos_complement 32 throttle) ++ no_tags in
+    let after_count = entries_bytes apis ++ after_apis in
+    let after_code = count_bytes ++ after_count in
+    let after_header = big_endian 2 (twos_complement 16 code) ++ after_code in
+    let grouped : message ≡ big_endian 4 (twos_complement 32 correlation) ++ after_header =
+        regroup (big_endian 4 (twos_complement 32 correlation))
+          (big_endian 2 (twos_complement 16 code))
+          count_bytes (entries_bytes apis) (big_endian 4 (twos_complement 32 throttle)) no_tags in
+    let rest = middle_again total correlation code apis throttle count_bytes fits_apis fits_throttle
+          (unsigned_varint_again (length apis + 1) after_count few) in
+    let fields : response_fields total
+            (big_endian 4 (twos_complement 32 correlation) ++ after_header)
+          ≡ Ok ((correlation, code, apis, throttle), []) =
+        grind (
+          i32_again correlation after_header fits_correlation, i16_again code after_code fits_code,
+          not_unsupported code supported, rest) in
+    ap (λ bytes. ended total (response_fields total bytes)) grouped ∙ ap (ended total) fields
+
+-- ---- The request, as the broker would read it
+
+-- The size in front of a message.
+pub framed_again : (message rest : List ℕ) → length message < 2 ^ 32
+    → framed_read (framed message ++ rest) ≡ Some (message, rest)
+framed_again message rest small =
+    let grouped : framed message ++ rest ≡ big_endian 4 (length message) ++ (message ++ rest) =
+        append_assoc (big_endian 4 (length message)) message rest in
+    ap framed_read grouped
+    ∙ grind (u32_again (length message) (message ++ rest) small, bytes_again message rest)
+
+-- A NULLABLE_STRING that is not null.
+pub short_again : (text rest : List ℕ) → length text < 2 ^ 15
+    → short_string_read (short_string text ++ rest) ≡ Some (text, rest)
+short_again text rest small =
+    let grouped : short_string text ++ rest ≡ big_endian 2 (length text) ++ (text ++ rest) =
+        append_assoc (big_endian 2 (length text)) text rest in
+    ap short_string_read grouped
+    ∙ grind (u16_again (length text) (text ++ rest) (omega small), bytes_again text rest)
+
+-- A COMPACT_STRING.
+pub compact_read_again : (text rest : List ℕ) → length text + 1 < 2 ^ 32
+    → compact_string_read (compact_string text ++ rest) ≡ Some (text, rest)
+compact_read_again text rest small =
+    let counted = varint_bytes 5 (length text + 1) in
+    let grouped : compact_string text ++ rest ≡ counted ++ (text ++ rest) =
+        append_assoc counted text rest in
+    let stored : eqb (length text + 1) 0 ≡ false = grind in
+    let back : length text + 1 - 1 ≡ length text = omega in
+    ap compact_string_read grouped
+    ∙ ap (λ read. then_got (got read) λ size left.
+            cond (eqb size 0) None (got (bytes (size - 1) left)))
+        (unsigned_varint_again (length text + 1) (text ++ rest) small)
+    ∙ rw (stored, back, bytes_again text rest) refl
+
+-- An empty section of tagged fields.
+pub no_tags_read_again : (rest : List ℕ) → no_tags_read (no_tags ++ rest) ≡ Some (tt, rest)
+no_tags_read_again rest = grind (u8_again 0 rest omega)
+
+-- `++` groups to the left: the same bytes, grouped to the right.
+regroup_request : (a b c d e f g h rest : List ℕ)
+    → a ++ b ++ c ++ d ++ e ++ f ++ g ++ h ++ rest
+      ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ (g ++ (h ++ rest)))))))
+regroup_request a b c d e f g h rest = simp (append_assoc)
+
+-- The whole request: the broker reads back what the client wrote.
+pub request_again : (correlation : ℤ) (client name software rest : List ℕ)
+    → Fits 32 correlation → length client < 2 ^ 15 → length name + 1 < 2 ^ 32
+    → length software + 1 < 2 ^ 32
+    → request_read (request correlation client name software ++ rest)
+      ≡ Some ((pos 18, pos 3, correlation, client, name, software), rest)
+request_again correlation client name software rest fits_correlation short_client short_name
+    short_software =
+    let after_software = no_tags ++ rest in
+    let after_name = compact_string software ++ after_software in
+    let after_header = compact_string name ++ after_name in
+    let after_client = no_tags ++ after_header in
+    let after_correlation = short_string client ++ after_client in
+    let after_version = big_endian 4 (twos_complement 32 correlation) ++ after_correlation in
+    let after_key = big_endian 2 (twos_complement 16 (pos 3)) ++ after_version in
+    let grouped : request correlation client name software ++ rest
+          ≡ big_endian 2 (twos_complement 16 (pos 18)) ++ after_key =
+        regroup_request (big_endian 2 (twos_complement 16 (pos 18)))
+          (big_endian 2 (twos_complement 16 (pos 3)))
+          (big_endian 4 (twos_complement 32 correlation)) (short_string client) no_tags
+          (compact_string name) (compact_string software) no_tags rest in
+    let key_fits : Fits 16 (pos 18) = grind in
+    let version_fits : Fits 16 (pos 3) = grind in
+    ap request_read grouped
+    ∙ grind (
+        i16_again (pos 18) after_key key_fits, i16_again (pos 3) after_version version_fits,
+        i32_again correlation after_correlation fits_correlation,
+        short_again client after_client short_client, no_tags_read_again after_header,
+        compact_read_again name after_name short_name,
+        compact_read_again software after_software short_software, no_tags_read_again rest)

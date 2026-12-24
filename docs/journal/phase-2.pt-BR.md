@@ -129,3 +129,34 @@ As linhas foram contadas de novo no fim de tudo, depois dos textos e da disposi�
 **Testado no código compilado**, 5 testes: os 5 exemplos do RFC 3720, "123456789", nenhum byte, que dá 0, e o exemplo do `Crc32CTest` do próprio Kafka 4.4.0, "Some String", que dá 608512271. Um valor errado, de propósito, fez o teste falhar.
 
 **Kafka.** O Kafka 4.4.0 calcula o CRC32C com o `java.util.zip.CRC32C` do Java, sobre os bytes de um batch do campo `attributes` até o fim. O pull request 6 precisa disso.
+
+## Pull request 4: cabeçalhos e ApiVersions v3
+
+23/12/2026. Notas de laboratório, em ordem.
+
+**O código-fonte primeiro.** O site do Kafka agora monta as páginas com JavaScript, então cada regra veio do repositório, na tag 4.4.0: os esquemas JSON das mensagens, o `Type.java` para os textos e arrays compactos, o `TaggedFields.java` e o gerador dos leitores, `MessageDataGenerator.java`, para os tagged fields, e o `ApiVersionsResponse.parse` para um broker que não aceita a versão 3.
+
+**Bytes reais.** O `scripts/capture_kafka.py` monta a requisição à mão a partir dos esquemas e a envia ao Kafka do nosso Compose, num projeto separado, derrubado depois. O Compose pede as senhas do PostgreSQL até para subir só o Kafka, então valores descartáveis foram no ambiente daquele único comando. A resposta tem 734 bytes: 77 APIs, Fetch de 4 a 18, Metadata de 0 a 13, ListOffsets de 1 a 11 e ApiVersions de 0 a 5, como no plano, e os tagged fields 0, 1 e 2, que este cliente não conhece.
+
+**A especificação, mostrada antes da prova.** O mantenedor a aprovou com duas mudanças, ambas conferidas no código-fonte: o código de erro 35 para o leitor com `UnsupportedVersion`, e o comentário sobre as tags em ordem diz que o leitor que o Kafka gera para esta mensagem não as confere.
+
+**As provas.**
+
+| # | O quê | Resultado |
+|---|---|---|
+| 1 a 3 | Tamanhos compactos e tagged fields, com as tags em ordem crescente | O tactic padrão os provou sozinho. Três defeitos plantados: todos recusados |
+| 4 a 6 | A requisição | Duas leis de listas no tactic padrão, depois provada sozinha |
+| 7 a 9 | A resposta | Cada leitor precisava de "tamanho da entrada no máximo o total". Calcular a posição como o total menos o tamanho, ou 0, como faz a subtração da especificação, tirou isso. Depois sobrou um objetivo: a recursão que junta as APIs |
+| 10 a 13 | Esse objetivo | Um lema, `after_one`, e uma resposta de oito passos |
+| 14 a 25 | A ida e volta da resposta | O `grind` falhou seis vezes. A causa: no AnTT, o `++` agrupa à esquerda, `a ++ b ++ c` é `(a ++ b) ++ c`. Com peças que se calculam, como o `big_endian`, isso não importa. Com peças que não se calculam, como os bytes de uma contagem, importou. Todos os enunciados agrupados à direita, e um lema que reagrupa, resolveram. Uns 45 minutos |
+| 26 | A ida e volta da requisição | Agrupada à direita desde o começo: passou na primeira execução |
+
+**O furo dos 24 GiB.** O mantenedor pediu que uma contagem enorme de APIs não reservasse memória, e que um teste mostrasse isso. O decodificador usava `Vec::new()` e um `push` para cada API, e um teste com uma contagem de 2^32 - 2 passou. Então o código foi mudado de propósito para `Vec::with_capacity(count)`, que pede uns 24 GiB. A prova passou, já que o contrato não diz nada sobre memória. O teste passou também, já que o Linux reserva sem reclamar memória que ainda não é usada, então o teste só mostrava que o leitor para rápido. Os leitores gerados do Kafka recusam uma contagem acima dos bytes que restam, antes de reservar memória, e o mantenedor escolheu essa regra: `TooMany`, para a contagem de APIs e de tagged fields, depois da conferência do `null`. Agora está provado que uma contagem acima dos bytes que restam é recusada. Que nada mais é reservado é só a leitura do código: um `Vec::with_capacity(count)` antes dessa conferência ainda passaria na prova. A mesma regra vale para as próximas mensagens da fase.
+
+**Quebrado de propósito**, cada mudança sozinha. Com as provas ligadas, 17 mudanças, todas recusadas: 3 nas peças compactas; versão 2 na requisição, o `client_id` como compacto, sem tags depois do cabeçalho, um tamanho errado; o erro 35 não conferido, bytes sobrando aceitos, as tags de uma API não puladas, a versão mais baixa trocada com a mais alta, o campo errado num erro, um array `null` lido como vazio; e quatro no `TooMany`, sem a conferência ou recusando uma contagem igual aos bytes que restam. Com as provas desligadas, o cabeçalho lido como versão 1: o teste com a resposta real falhou, com outros 6.
+
+**Testado**, 12 testes: a requisição é, byte a byte, a que o broker respondeu; a resposta real; cada um dos seus 734 prefixos é um erro; os bytes do erro 35 que a sessão principal deu; uma tag desconhecida; tags repetidas ou menores; os dados de uma tag longos demais; um array `null`; uma contagem enorme; os dois lados do limite, para as APIs e para as tags; e um byte depois do fim.
+
+**O furo da pilha.** A sessão principal achou um segundo furo do mesmo tipo. As APIs e os tagged fields eram lidos por recursão, uma chamada para cada, e cada chamada gasta pilha. Uma resposta válida com 60.000 APIs, de 7 bytes cada, esgotou a pilha no teste, "ran out of room"; com 40.000, passou. A prova não viu isso, e não podia: o `THREAT_MODEL.md` do Rattle diz que um programa provado ainda pode ficar sem pilha. As tags passaram com 3 milhões, mas só porque o compilador trocou a última chamada por um salto, o que nada promete. Então as duas agora são laços com invariante: o que foi lido, mais o que falta a partir daqui, dá o que ler tudo desde o começo dava. A especificação não mudou. O tactic provou quase tudo sozinho. Respondidos à mão: a volta do laço das APIs, com o `after_one` de novo, e o erro nos dados de uma tag, por meio de três lemas pequenos, já que o `grind` parou no próprio limite com todos os fatos do laço ao alcance. Os testes com um milhão de APIs e com um milhão de tagged fields passam em 0,2 s. Rodados sobre o código recursivo antigo, o milhão de APIs falhou com "ran out of room", e o milhão de tags passou. Quatro defeitos plantados nos laços, todos recusados. Agora está provado que o decodificador nunca entra em pânico. Que ele não fica sem pilha são os testes e a leitura do código. A regra está no `CLAUDE.md` e na skill de revisão: nenhuma recursão cuja profundidade venha da entrada. A recursão de um varint, de no máximo 10 chamadas, fica.
+
+**Para a Fase 5.** O `tools/stack-depth` do Rattle confere, sem rodar nada, que a pilha de um programa tem limite, seja qual for a entrada. Ele precisa de um programa provado e construído com `baseline = True`, e de uma lista de cada ciclo de recursão com o seu limite. O consumer da Fase 5 é um programa assim, então pode usá-lo. Ele não foi usado aqui: o codec é uma biblioteca, e a ferramenta lê um programa inteiro.

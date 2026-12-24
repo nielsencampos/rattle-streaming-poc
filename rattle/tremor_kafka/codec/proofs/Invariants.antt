@@ -1,0 +1,29 @@
+-- The invariants and the measures of the loops of `codec`.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.codec.crate.given use
+    api_versions-decode_api_versions_response-given, compact-skip_tagged_fields-given
+from Rattle.codec.specs.ApiVersions use after, entries, range
+from std.List use map
+from Rattle.codec.specs.Compact use tags
+from RattleGenerated.Prelude use None, ◌≡◌
+
+-- The loop over the tagged fields: reading the tags that are left, after `previous`, gives what
+-- reading all of them from the first did. Each turn reads one fewer.
+abbrev pub compact-skip_tagged_fields {𝓁} : compact-skip_tagged_fields-given {𝓁, _}
+compact-skip_tagged_fields = record {
+  tags = λ now. tags now.total now.left now.previous now.input.old.now
+    ≡ tags now.total now.count None now.first.now;
+  tags-measure = λ now. now.left;
+}
+
+-- The loop over the APIs: those read so far, then the APIs that are left, from here, give what
+-- reading all of them from the first did. Each turn reads one fewer.
+abbrev pub api_versions-decode_api_versions_response {𝓁} :
+    api_versions-decode_api_versions_response-given {𝓁, _}
+api_versions-decode_api_versions_response = record {
+  apis = λ now. after (map range now.keys) (entries now.total now.left now.input.now)
+    ≡ entries now.total now.count now.apis_from.now;
+  apis-measure = λ now. now.left;
+}

@@ -20,3 +20,4 @@ Un ADR (registro de decisión de arquitectura) es una nota corta sobre una decis
 | 12 | [Un mensaje binario propio](0012-a-binary-message-of-our-own.es-419.md) |
 | 13 | [Dos feeds: el del día y el de la semana](0013-two-feeds-the-day-and-the-week.es-419.md) |
 | 14 | [Un lector que dice por qué, y varints que rechazan bits de más](0014-a-reader-that-says-why.es-419.md) |
+| 15 | [El codec sigue a los lectores del propio Kafka, y se prueba con bytes de un broker real](0015-the-codec-follows-kafkas-readers.es-419.md) |

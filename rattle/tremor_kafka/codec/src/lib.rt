@@ -1,0 +1,15 @@
+//! The Kafka messages that the client sends and reads, as bytes. Nothing here does IO: bytes in,
+//! bytes out (ADR 1). Each decoder is total, and an error says which field, at which byte.
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod api_versions;
+#[cfg(test)]
+mod captured;
+mod compact;
+#[cfg(test)]
+mod tests;
+
+pub use api_versions::{ApiRange, ApiVersions, api_versions_request, decode_api_versions_response};
+pub use compact::{Error, Field};

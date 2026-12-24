@@ -1,0 +1,100 @@
+-- The proofs of `codec`. The default tactic knows Rattle's `auto` and two laws of lists.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, ℕ, ◌-◌, ◌≤◌
+from Rattle.codec.crate.needs use
+    api_versions-decode_api_versions_response-apis-preserved-goal,
+    compact-skip_tagged_fields-returns-in-Err-4-goal
+from Rattle.codec.crate.proofs.Entries use after_one
+from Rattle.codec.crate.proofs.Loops use tagged_start, tags_data_err, wire_gave
+from Rattle.codec.specs.ApiVersions use after, entries, entry, range, ranged
+from Rattle.codec.specs.Compact use and_then, at, rising, tagged, tags, ◌leaving◌
+from Rattle.codec.types use compact-Error as Error, compact-Field as Field
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.wire.specs.Wire use bytes
+from RattleGenerated.Prelude use Err, Ok, true
+from native.List use length
+from std.List use [], ◌++◌, ◌∷◌, append-nil, append_assoc, map, map-append
+from std.Logic use inl, inr
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+pub mod Entries
+pub mod Loops
+
+-- What the default tactic knows.
+pub ruleset default_tactic = (auto, append-nil, append_assoc)
+
+-- The data of a tagged field ends too early: by the invariant of the loop, that is what reading all
+-- the tags from the first gives, and that is what `tagged` gives.
+pub compact-skip_tagged_fields-returns-in-Err-4 {𝓁} :
+    compact-skip_tagged_fields-returns-in-Err-4-goal {𝓁}
+compact-skip_tagged_fields-returns-in-Err-4 known =
+    let total = known.args.total in
+    let first = known.borrow-read_unsigned_varint.new.now in
+    let count = known.in-Ok.field-0 in
+    let here = known.tags.input.now in
+    let after_tag = known.borrow-read_unsigned_varint-2.new.now in
+    let after_size = known.borrow-read_unsigned_varint-3.new.now in
+    let tag = known.in-Ok-read_unsigned_varint.field-0 in
+    let size = known.in-Ok-read_unsigned_varint-2.field-0 in
+    let e = known.in-Err-read_bytes.field-0 in
+    let start = wire_gave _ first _ count known.read_unsigned_varint.ensures.value known.in-Ok.is in
+    let room : count ≤ length first =
+        omega (known.if-count-len.is, known.len.ensures.value) in
+    let read_tag = wire_gave _ after_tag _ tag known.read_unsigned_varint-2.ensures.value
+          known.in-Ok-read_unsigned_varint.is in
+    let read_size = wire_gave _ after_size _ size known.read_unsigned_varint-3.ensures.value
+          known.in-Ok-read_unsigned_varint-2.is in
+    let failed : bytes size after_size ≡ Err e =
+        subst (λ read. elim read [
+            | Err problem ↦ bytes size after_size ≡ Err problem
+            | Ok part ↦ bytes size after_size ≡ Ok (part.now, known.borrow-read_bytes.new.now)
+          ])
+          known.in-Err-read_bytes.is known.read_bytes.ensures.value in
+    let may : rising known.tags.previous tag ≡ true =
+        elim known.after-match-previous.branch [
+          | inl way ↦ grind only (way.in-Some.is, way.if-tag-before.is)
+          | inr way ↦ grind only (way.in-None.is)
+        ] in
+    let fewer = known.tags.left - 1 in
+    let turn : suc fewer ≡ known.tags.left = omega (known.tags-test.is) in
+    let looped : tags total known.tags.left known.tags.previous here
+          ≡ Err (Error.Wire Field.TagData (at total after_size) e) =
+        subst (λ n. tags total n known.tags.previous here
+                ≡ Err (Error.Wire Field.TagData (at total after_size) e))
+          turn
+          (tags_data_err total fewer known.tags.previous here after_tag after_size tag size e
+             read_tag may read_size failed) in
+    ap (λ place. Err (Error.Wire Field.TagData place e)) known.at-data_at.ensures.value
+    ∙ sym looped ∙ known.tags.invariant
+    ∙ sym (tagged_start total count known.args.input.old.now first start room)
+
+-- One more API read: it moves from the front of what is left to the end of what was read, so the
+-- invariant of the loop over the APIs holds again.
+pub api_versions-decode_api_versions_response-apis-preserved {𝓁} :
+    api_versions-decode_api_versions_response-apis-preserved-goal {𝓁}
+api_versions-decode_api_versions_response-apis-preserved known =
+    let total = known.len-total.result in
+    let here = known.apis.input.now in
+    let api = known.in_ok-api.field-0 in
+    let next = known.borrow-read_entry.new.now in
+    let fewer = known.left.result in
+    let rest = entries total fewer next in
+    let read : Ok (range api, next) ≡ entry total here =
+        sym (ap (λ result. ranged result leaving next) known.in_ok-api.is)
+        ∙ known.read_entry-api.ensures.value in
+    let opened : entries total (suc fewer) here
+          ≡ and_then rest (λ others left. Ok (range api ∷ others, left)) =
+        ap (λ result. and_then result (λ found after_found.
+              and_then (entries total fewer after_found)
+                (λ others left. Ok (found ∷ others, left))))
+          (sym read) in
+    let turn : suc fewer ≡ known.apis.left = omega (known.apis-test.is, known.left.is) in
+    ap (λ apis. after (map range apis) rest) known.push.ensures.value
+    ∙ ap (λ apis. after apis rest) (map-append range known.apis.keys [ api ])
+    ∙ after_one (map range known.apis.keys) (range api) rest
+    ∙ sym (ap (after (map range known.apis.keys)) opened)
+    ∙ ap (λ n. after (map range known.apis.keys) (entries total n here)) turn
+    ∙ known.apis.invariant

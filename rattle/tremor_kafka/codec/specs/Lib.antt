@@ -1,0 +1,13 @@
+-- What `codec` claims: `Compact` defines the pieces of the flexible messages, and `ApiVersions` the
+-- request and the response of ApiVersions v3.
+
+pub mod ApiVersions
+pub mod Compact
+pub mod Lemmas
+pub from ApiVersions use
+    after, compact_string, compact_string_read, entries, entries_bytes, entry, entry_bytes, framed,
+    framed_read, got, no_tags, no_tags_read, range, ranged, request, request_header, request_read,
+    response, response_bytes, response_fields, seen, short_string, short_string_read, then_got,
+    unsupported_version
+pub from Compact use
+    and_then, at, before, compact_length, named, rising, tagged, tags, too_many, ◌leaving◌

@@ -7,6 +7,7 @@ Rules for AI assistants, and people, who work on this project. Read [docs/plan-1
 - Nothing goes straight to `main`. One branch and one small pull request per change. Only the maintainer approves merges and tags.
 - Code, commits, pull requests and docs in English. Every doc, except this one, also in pt-BR and es-419, in the same commit.
 - A docstring in every file, class and function. Short functions.
+- In `rattle/`, no recursion whose depth comes from the input: write a loop with an invariant. A recursion with a small fixed bound, such as the one of a varint, may stay. The proofs say that the code never panics, but a program may still run out of stack (Rattle's THREAT_MODEL.md): that is only tests and the reading of the code.
 - In `rattle/`, at most 100 characters a line, as in the Python. `.rt` files as `rattle_format` lays them out, and `.antt` files as `antt fmt` does, where it can read them; break the rest by hand. Layout never changes what the code says.
 - In Rattle, the `///` of each public function says, in plain English and without the contract's symbols, what it takes, what it gives, when it fails and with which error, and what happens to `input` or `out`, also after an error, so that someone who does not read AnTT can check it. It says nothing that the contract does not prove, unless it says so. An internal, obvious function has one sentence.
 - Never `latest`: images by tag and digest, packages by exact version, actions by commit SHA, runners by version.
@@ -35,6 +36,8 @@ uv run pytest --cov                                              # tests, needs 
 uv run codespell --toml pyproject.toml ..                        # spelling of everything in English
 uv run python ../scripts/check_docs.py                           # links and equal structure
 uv run python ../scripts/scan_rattle.py                          # no hole, axiom or skipped proof in rattle/
+uv run python ../scripts/capture_kafka.py --port 9092            # bytes of a real Kafka, to testdata/kafka-4.4.0/
+uv run python ../scripts/rattle_testdata.py                      # copy them to the tests of rattle/, after a capture
 uv run --env-file ../.env alembic upgrade head                   # the tables, on the local PostgreSQL
 uv run --env-file ../.env produce --once                         # read the feeds and publish, once
 uv run --env-file ../.env show-messages --last 5                 # what is in the topic

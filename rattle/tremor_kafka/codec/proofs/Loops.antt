@@ -1,0 +1,35 @@
+-- Small facts that the answers about the loops of `codec` need, each with few hypotheses, so that
+-- `grind` stays inside its limits.
+
+from Prim.Native.Nat use suc, ℕ, ◌≤◌
+from Rattle.codec.specs.Compact use at, rising, tagged, tags
+from Rattle.codec.types use compact-Error as Error, compact-Field as Field
+from Rattle.wire.specs.Wire use bytes, unsigned_varint, ◌leaving◌
+from Rattle.wire.types use Error as WireError
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, true
+from native.List use length
+from std.List use List
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+-- What a reader of `wire` gave, from its contract and its result.
+pub wire_gave : {A : Type 0} (result : Result A WireError) (rest : List ℕ)
+    (spec : Result (A × List ℕ) WireError) (value : A)
+    → result leaving rest ≡ spec → result ≡ Ok value → spec ≡ Ok (value, rest)
+wire_gave result rest spec value call is = sym call ∙ ap (λ read. read leaving rest) is
+
+-- The data of a tagged field that ends too early, after a tag that may follow the one before.
+pub tags_data_err : (total left : ℕ) (previous : Option ℕ) (input after_tag after_size : List ℕ)
+    (tag size : ℕ) (e : WireError)
+    → unsigned_varint input ≡ Ok (tag, after_tag) → rising previous tag ≡ true
+    → unsigned_varint after_tag ≡ Ok (size, after_size) → bytes size after_size ≡ Err e
+    → tags total (suc left) previous input
+      ≡ Err (Error.Wire Field.TagData (at total after_size) e)
+tags_data_err total left previous input after_tag after_size tag size e read_tag may read_size
+    failed =
+    grind only (read_tag, may, read_size, failed)
+
+-- The start of the tagged fields: a count that is not above the bytes left.
+pub tagged_start : (total count : ℕ) (input first : List ℕ)
+    → unsigned_varint input ≡ Ok (count, first) → count ≤ length first
+    → tagged total input ≡ tags total count None first
+tagged_start total count input first read room = grind only (read, room)
