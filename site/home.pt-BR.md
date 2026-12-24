@@ -6,6 +6,7 @@ Um laboratório para descobrir, ainda em construção: um fluxo real de terremot
 
 - [Ler o diário](../docs/journal/phase-0.pt-BR.md)
 - [Por que este projeto](../docs/why.pt-BR.md)
+- [Kafka em um disco de vinil](../docs/kafka-on-vinyl.pt-BR.md), para quem nunca trabalhou com TI
 
 > [!WARNING]
 > Este é um projeto de estudo. O Rattle é uma prévia de pesquisa: não tem manutenção, não passou por auditoria de segurança e não foi feito para produção. Este projeto também não.

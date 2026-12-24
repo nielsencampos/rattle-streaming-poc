@@ -6,6 +6,7 @@ A laboratory to find out, still being built: a real stream of earthquakes, and p
 
 - [Read the journal](../docs/journal/phase-0.md)
 - [Why this project](../docs/why.md)
+- [Kafka on a vinyl record](../docs/kafka-on-vinyl.md), for people who never worked in IT
 
 > [!WARNING]
 > This is a study project. Rattle is a research preview: it is not maintained, not security audited and not meant for production. Neither is this.

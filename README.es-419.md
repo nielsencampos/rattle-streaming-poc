@@ -80,6 +80,7 @@ Para empezar de cero, `docker compose --env-file .env -f docker/docker-compose.y
 | Para saber | Lee |
 |---|---|
 | El motivo de este proyecto | [La apuesta](docs/why.es-419.md) |
+| Qué es Kafka, sin saber TI | [Kafka en un disco de vinilo](docs/kafka-on-vinyl.es-419.md) |
 | Qué pasó, con tiempos y errores | Diario de las fases [0](docs/journal/phase-0.es-419.md) y [1](docs/journal/phase-1.es-419.md) |
 | Qué viene después | [Plan](docs/plan-1.0.es-419.md) |
 | Cómo encajan las partes | [Arquitectura](docs/architecture.es-419.md) |
