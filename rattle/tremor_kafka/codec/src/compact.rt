@@ -104,6 +104,16 @@ pub enum Field {
     HeaderKey,
     /// The value of a header, which may be null.
     HeaderValue,
+    /// The offset after the last message of a partition that is committed.
+    HighWatermark,
+    /// The offset after the last message of a partition whose transaction is decided.
+    LastStableOffset,
+    /// The aborted transactions of a partition, which may be null.
+    AbortedTransactions,
+    /// The first offset of an aborted transaction.
+    FirstOffset,
+    /// The records of a partition, which may be null.
+    Records,
     /// How many tagged fields follow.
     TaggedFields,
     /// The tag of a tagged field.

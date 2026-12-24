@@ -1,0 +1,267 @@
+-- Fetch v4, field by field as in Kafka 4.4.0's FetchRequest.json and FetchResponse.json. It is not
+-- flexible: the request has a header v1 and the response a header v0. The records of each
+-- partition are record batches v2, as `Records` reads them.
+
+from Prim.Native.Nat use ℕ
+from Rattle.codec.specs.ApiVersions use ended, got, short_string, short_string_read, then_got
+from Rattle.codec.specs.Classic use
+    array, array_bytes, int32, items_bytes, length_of, nullable_count, repeat, repeat_got, string
+from Rattle.codec.specs.Compact use and_then, at, named
+from Rattle.codec.specs.Metadata use request_header_read, request_header_v1
+from Rattle.codec.specs.Records use BatchView, batch_seen, batch_w, record_set
+from Rattle.codec.types use compact-Error as Error, compact-Field as Field
+from Rattle.codec.types use
+    fetch-AbortedTransaction as AbortedTransaction, fetch-Fetch as Fetch,
+    fetch-FetchPartition as FetchPartition, fetch-FetchTopic as FetchTopic,
+    records-RecordSet as RecordSet
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.core.specs.Numbers.Int use unsigned as twos_complement
+from Rattle.wire.specs.Wire use bytes, signed, unsigned
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from native.List use length
+from std.List use List, [], ◌++◌, ◌∷◌, map
+
+-- ---- The request, which the client writes
+
+-- Fetch v4, API 1, for one partition of one topic: the replica id -1, as a consumer, the most time
+-- to wait, the fewest and the most bytes, the isolation level 0, READ_UNCOMMITTED, then an ARRAY of
+-- one topic with an ARRAY of one partition, its offset and its most bytes.
+abbrev pub request : (correlation : ℤ) → (client topic : List ℕ)
+    → (partition offset wait fewest most partition_most : ℤ) → List ℕ
+request correlation client topic partition offset wait fewest most partition_most =
+    request_header_v1 (pos 1) (pos 4) correlation client
+    ++ big_endian 4 (twos_complement 32 (negsuc 0)) ++ big_endian 4 (twos_complement 32 wait)
+    ++ big_endian 4 (twos_complement 32 fewest) ++ big_endian 4 (twos_complement 32 most)
+    ++ [ 0 ] ++ big_endian 4 1 ++ short_string topic ++ big_endian 4 1
+    ++ big_endian 4 (twos_complement 32 partition) ++ big_endian 8 (twos_complement 64 offset)
+    ++ big_endian 4 (twos_complement 32 partition_most)
+
+-- ---- The response, which the client reads
+
+-- An aborted transaction: the producer and the first offset of its transaction.
+abbrev pub aborted : (total : ℕ) → List ℕ → Result ((ℤ × ℤ) × List ℕ) Error
+aborted total input =
+    and_then (named Field.ProducerId (at total input) (signed 8 input)) λ producer after_producer.
+      and_then (named Field.FirstOffset (at total after_producer) (signed 8 after_producer))
+        λ first after_first.
+        Ok ((producer, first), after_first)
+
+-- After the count: null, or the transactions.
+abbrev pub aborted_body : (total : ℕ) → Option ℕ → List ℕ
+    → Result (Option (List (ℤ × ℤ)) × List ℕ) Error
+aborted_body _ None input = Ok (None, input)
+aborted_body total (Some count) input =
+    and_then (repeat (aborted total) count input) λ found rest. Ok (Some found, rest)
+
+-- The aborted transactions, an ARRAY that may be null.
+abbrev pub aborted_list : (total : ℕ) → List ℕ
+    → Result (Option (List (ℤ × ℤ)) × List ℕ) Error
+aborted_list total input =
+    and_then (nullable_count total Field.AbortedTransactions input) λ count rest.
+      aborted_body total count rest
+
+-- What the records read as, after their bytes.
+abbrev pub set_found : Result (List BatchView × ℕ) Error → List ℕ
+    → Result (Option (List BatchView × ℕ) × List ℕ) Error
+set_found (Err e) _ = Err e
+set_found (Ok set) rest = Ok (Some set, rest)
+
+-- The records, once their length is known: a negative one is null. Their bytes are read as record
+-- batches v2, with positions counted from the start of the message: their `total` is where they
+-- end.
+abbrev pub records_body : (total : ℕ) → Option ℕ → List ℕ
+    → Result (Option (List BatchView × ℕ) × List ℕ) Error
+records_body _ None input = Ok (None, input)
+records_body total (Some size) input =
+    and_then (named Field.Records (at total input) (bytes size input)) λ part rest.
+      set_found (record_set (at total rest) part) rest
+
+-- The records of a partition: NULLABLE_BYTES, an int32 length, then record batches v2.
+abbrev pub records : (total : ℕ) → List ℕ
+    → Result (Option (List BatchView × ℕ) × List ℕ) Error
+records total input =
+    and_then (named Field.Records (at total input) (signed 4 input)) λ size rest.
+      records_body total (length_of size) rest
+
+-- What a partition holds: its index, error code, high watermark, last stable offset, aborted
+-- transactions, and records.
+abbrev pub PartitionView : Type 0
+PartitionView =
+    ℤ × ℤ × ℤ × ℤ × Option (List (ℤ × ℤ)) × Option (List BatchView × ℕ)
+
+-- A partition.
+abbrev pub partition : (total : ℕ) → List ℕ → Result (PartitionView × List ℕ) Error
+partition total input =
+    and_then (int32 total Field.PartitionIndex input) λ index a1.
+      and_then (named Field.PartitionErrorCode (at total a1) (signed 2 a1)) λ code a2.
+        and_then (named Field.HighWatermark (at total a2) (signed 8 a2)) λ high a3.
+          and_then (named Field.LastStableOffset (at total a3) (signed 8 a3)) λ stable a4.
+            and_then (aborted_list total a4) λ transactions a5.
+              and_then (records total a5) λ found a6.
+                Ok ((index, code, high, stable, transactions, found), a6)
+
+-- A topic: its name and its partitions.
+abbrev pub topic : (total : ℕ) → List ℕ → Result ((List ℕ × List PartitionView) × List ℕ) Error
+topic total input =
+    and_then (string total Field.TopicName input) λ name after_name.
+      and_then (array total Field.Partitions (partition total) after_name) λ found rest.
+        Ok ((name, found), rest)
+
+-- What a response v4 holds: the correlation id, the throttle time and the topics.
+abbrev pub Response : Type 0
+Response = ℤ × ℤ × List (List ℕ × List PartitionView)
+
+-- The response: header v0, then the body v4, field by field.
+abbrev pub response_fields : (total : ℕ) → List ℕ → Result (Response × List ℕ) Error
+response_fields total input =
+    and_then (int32 total Field.CorrelationId input) λ correlation after_header.
+      and_then (int32 total Field.ThrottleTimeMs after_header) λ throttle after_throttle.
+        and_then (array total Field.Topics (topic total) after_throttle) λ found rest.
+          Ok ((correlation, throttle, found), rest)
+
+-- The whole response, without its size: the fields, and no byte after them.
+abbrev pub response : List ℕ → Result Response Error
+response message = ended (length message) (response_fields (length message) message)
+
+-- ---- How the code's values are seen
+
+-- An aborted transaction of the code.
+abbrev pub aborted_seen : AbortedTransaction → ℤ × ℤ
+aborted_seen value = (value.producer_id, value.first_offset)
+
+-- What the reader of an aborted transaction returned.
+abbrev pub aborted_read : Result AbortedTransaction Error → Result (ℤ × ℤ) Error
+aborted_read (Err e) = Err e
+aborted_read (Ok value) = Ok (aborted_seen value)
+
+-- The aborted transactions of the code, which may be null.
+abbrev pub aborted_list_seen : Option (List AbortedTransaction) → Option (List (ℤ × ℤ))
+aborted_list_seen None = None
+aborted_list_seen (Some found) = Some (map aborted_seen found)
+
+-- What the reader of the aborted transactions returned.
+abbrev pub aborted_list_read : Result (Option (List AbortedTransaction)) Error
+    → Result (Option (List (ℤ × ℤ))) Error
+aborted_list_read (Err e) = Err e
+aborted_list_read (Ok value) = Ok (aborted_list_seen value)
+
+-- The records of the code, which may be null.
+abbrev pub records_seen : Option RecordSet → Option (List BatchView × ℕ)
+records_seen None = None
+records_seen (Some set) = Some (map batch_seen set.batches, set.cut)
+
+-- What the reader of the records returned.
+abbrev pub records_read : Result (Option RecordSet) Error
+    → Result (Option (List BatchView × ℕ)) Error
+records_read (Err e) = Err e
+records_read (Ok value) = Ok (records_seen value)
+
+-- A partition of the code.
+abbrev pub partition_seen : FetchPartition → PartitionView
+partition_seen value =
+    (value.index, value.error_code, value.high_watermark, value.last_stable_offset,
+     aborted_list_seen value.aborted_transactions, records_seen value.records)
+
+-- What the reader of a partition returned.
+abbrev pub partition_read : Result FetchPartition Error → Result PartitionView Error
+partition_read (Err e) = Err e
+partition_read (Ok value) = Ok (partition_seen value)
+
+-- A topic of the code.
+abbrev pub topic_seen : FetchTopic → List ℕ × List PartitionView
+topic_seen value = (value.name, map partition_seen value.partitions)
+
+-- What the reader of a topic returned.
+abbrev pub topic_read : Result FetchTopic Error → Result (List ℕ × List PartitionView) Error
+topic_read (Err e) = Err e
+topic_read (Ok value) = Ok (topic_seen value)
+
+-- What the decoder of the code returned, in the terms of `response`.
+abbrev pub seen : Result Fetch Error → Result Response Error
+seen (Err e) = Err e
+seen (Ok value) = Ok (value.correlation_id, value.throttle_ms, map topic_seen value.topics)
+
+-- ---- The other direction, only for the round trips: what the broker writes
+
+-- An aborted transaction.
+abbrev pub aborted_w : ℤ × ℤ → List ℕ
+aborted_w value =
+    big_endian 8 (twos_complement 64 value.0) ++ big_endian 8 (twos_complement 64 value.1)
+
+-- The aborted transactions, -1 for null.
+abbrev pub aborted_list_w : Option (List (ℤ × ℤ)) → List ℕ
+aborted_list_w None = big_endian 4 (twos_complement 32 (negsuc 0))
+aborted_list_w (Some found) = array_bytes aborted_w found
+
+-- The records, -1 for null, or whole batches with nothing cut.
+abbrev pub records_w : Option (List BatchView) → List ℕ
+records_w None = big_endian 4 (twos_complement 32 (negsuc 0))
+records_w (Some found) =
+    big_endian 4 (length (items_bytes batch_w found)) ++ items_bytes batch_w found
+
+-- What the broker writes for a partition: its records as whole batches.
+abbrev pub Written : Type 0
+Written = ℤ × ℤ × ℤ × ℤ × Option (List (ℤ × ℤ)) × Option (List BatchView)
+
+-- Whole batches, as the client reads them back: nothing cut.
+abbrev pub whole_set : Option (List BatchView) → Option (List BatchView × ℕ)
+whole_set None = None
+whole_set (Some found) = Some (found, 0)
+
+-- A written partition, as the client reads it back.
+abbrev pub written : Written → PartitionView
+written value = (value.0, value.1, value.2, value.3, value.4, whole_set value.5)
+
+-- A partition.
+abbrev pub partition_w : Written → List ℕ
+partition_w value =
+    big_endian 4 (twos_complement 32 value.0) ++ big_endian 2 (twos_complement 16 value.1)
+    ++ big_endian 8 (twos_complement 64 value.2) ++ big_endian 8 (twos_complement 64 value.3)
+    ++ aborted_list_w value.4 ++ records_w value.5
+
+-- A topic.
+abbrev pub topic_w : List ℕ × List Written → List ℕ
+topic_w value = short_string value.0 ++ array_bytes partition_w value.1
+
+-- A written topic, as the client reads it back.
+abbrev pub written_topic : List ℕ × List Written → List ℕ × List PartitionView
+written_topic value = (value.0, map written value.1)
+
+-- A response v4, with its header v0.
+abbrev pub response_w : ℤ × ℤ × List (List ℕ × List Written) → List ℕ
+response_w value =
+    big_endian 4 (twos_complement 32 value.0) ++ big_endian 4 (twos_complement 32 value.1)
+    ++ array_bytes topic_w value.2
+
+-- ---- The request, as the broker reads it. Any failure is `None`: only the round trip needs this.
+
+-- A partition of the request: its index, offset and most bytes.
+abbrev pub partition_request_read : List ℕ → Option ((ℤ × ℤ × ℤ) × List ℕ)
+partition_request_read input =
+    then_got (got (signed 4 input)) λ index a1.
+      then_got (got (signed 8 a1)) λ offset a2.
+        then_got (got (signed 4 a2)) λ most rest. Some ((index, offset, most), rest)
+
+-- A topic of the request.
+abbrev pub topic_request_read : List ℕ → Option ((List ℕ × List (ℤ × ℤ × ℤ)) × List ℕ)
+topic_request_read input =
+    then_got (short_string_read input) λ name after_name.
+      then_got (got (unsigned 4 after_name)) λ count after_count.
+        then_got (repeat_got partition_request_read count after_count) λ partitions rest.
+          Some ((name, partitions), rest)
+
+-- The request: its header, the replica id, the limits, the isolation level, and the topics.
+abbrev pub request_read : List ℕ
+    → Option (((ℤ × ℤ × ℤ × List ℕ) × ℤ × ℤ × ℤ × ℤ × ℕ × List (List ℕ × List (ℤ × ℤ × ℤ)))
+      × List ℕ)
+request_read input =
+    then_got (request_header_read input) λ header a1.
+      then_got (got (signed 4 a1)) λ replica a2.
+        then_got (got (signed 4 a2)) λ wait a3.
+          then_got (got (signed 4 a3)) λ fewest a4.
+            then_got (got (signed 4 a4)) λ most a5.
+              then_got (got (unsigned 1 a5)) λ isolation a6.
+                then_got (got (unsigned 4 a6)) λ count a7.
+                  then_got (repeat_got topic_request_read count a7) λ topics rest.
+                    Some ((header, replica, wait, fewest, most, isolation, topics), rest)

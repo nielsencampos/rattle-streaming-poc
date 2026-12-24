@@ -111,6 +111,7 @@ O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permiss�
 | Cabeçalhos de requisição e de resposta, e ApiVersions v3 | Rattle | 2 | Provada, e testada com um broker real |
 | Metadata v4 e ListOffsets v1 | Rattle | 2 | Provada, e testada com um broker real |
 | Record batch v2, com o seu CRC32C | Rattle | 2 | Provada, e testada com um broker real |
+| Fetch v4 | Rattle | 2 | Provada, e testada com um broker real |
 | Kafka, PostgreSQL e as tabelas | Docker e SQL | 1 | Pronta |
 | Producer | Python | 1 | Pronta |
 | Site | Astro e Starlight | 7, adiantada | Pronta |

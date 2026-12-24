@@ -1,0 +1,273 @@
+//! Fetch v4: the records of a partition from an offset. The request has a header v1, and the
+//! response a header v0. Neither is flexible. The records are record batches v2, read by
+//! `records.rt`, with positions counted from the start of the response.
+
+use crate::classic::{read_array_count, read_i64_field, read_nullable_array_count, read_string};
+use crate::compact::{Error, Field, at, read_i16_field, read_i32_field};
+use crate::records::{RecordSet, read_record_set};
+use wire::read_bytes;
+
+ghost { from Rattle.codec.specs use ◌leaving◌ };
+ghost { from Rattle.codec.specs.Classic use after_all, repeat };
+ghost { use Rattle.codec.specs.Fetch as fetch };
+ghost { from std.List use map };
+
+/// A transaction that was aborted, which a consumer that reads only what is committed skips. This
+/// client reads with the isolation level 0. The captured responses, not a proof, show the list as
+/// null when it worked and empty for a topic that does not exist.
+#[derive(Clone, Copy, PartialEq)]
+pub struct AbortedTransaction {
+    /// The producer of the transaction.
+    pub producer_id: i64,
+    /// The first offset of the transaction.
+    pub first_offset: i64,
+}
+
+/// What the broker answered for one partition.
+#[derive(Drop)]
+pub struct FetchPartition {
+    /// The index of the partition.
+    pub index: i32,
+    /// 0 when it worked, or one of Kafka's error codes, such as 3 for a topic or a partition that
+    /// does not exist. Kafka, not a proof, says that with an error the rest says little.
+    pub error_code: i16,
+    /// The offset after the last message that is committed, or -1 with an error.
+    pub high_watermark: i64,
+    /// The offset after the last message whose transaction is decided, or -1.
+    pub last_stable_offset: i64,
+    /// The aborted transactions, which may be null. Null is not the same as empty: the captured
+    /// responses have null when it worked, and empty for a topic that does not exist.
+    pub aborted_transactions: Option<Vec<AbortedTransaction>>,
+    /// The records, which may be null: the whole batches, and the bytes of a cut one.
+    pub records: Option<RecordSet>,
+}
+
+/// What the broker answered for one topic.
+#[derive(Drop)]
+pub struct FetchTopic {
+    /// The name of the topic.
+    pub name: Vec<u8>,
+    /// What it answered for each partition.
+    pub partitions: Vec<FetchPartition>,
+}
+
+/// The response to Fetch v4.
+#[derive(Drop)]
+pub struct Fetch {
+    /// The number of the request that this answers.
+    pub correlation_id: i32,
+    /// How long the broker held the response back for a quota, in milliseconds.
+    pub throttle_ms: i32,
+    /// What it answered for each topic.
+    pub topics: Vec<FetchTopic>,
+}
+
+/// The bytes of a Fetch request v4 for one partition of one topic, with its size in front, ready
+/// for the socket.
+///
+/// - Takes: `correlation_id`, the number that the response will repeat; `client_id`, which goes in
+///   the header; `topic`, each at most 32,767 bytes; `partition`, its index; `offset`, where to
+///   start; `max_wait_ms`, the most time the broker may wait for `min_bytes`; `max_bytes`, the most
+///   bytes in all; and `partition_max_bytes`, the most bytes for the partition. What these limits
+///   do comes from Kafka and is not proved: the broker may send a first batch larger than them,
+///   and cuts the last one at them.
+/// - Gives: the size of the message as an int32, then a request header v1 (API 1, version 4), the
+///   replica id -1, as a consumer, the limits, the isolation level 0, READ_UNCOMMITTED, and an
+///   ARRAY of one topic with an ARRAY of one partition.
+/// - Errors: none.
+pub fn fetch_request(
+    correlation_id: i32,
+    client_id: &[u8],
+    topic: &[u8],
+    partition: i32,
+    offset: i64,
+    max_wait_ms: i32,
+    min_bytes: i32,
+    max_bytes: i32,
+    partition_max_bytes: i32,
+) -> Vec<u8>
+    requires client { length client_id.now < 2 ^ 15 }
+    requires topic { length topic.now < 2 ^ 15 }
+    ensures {
+        result
+            ≡ specs.framed (
+                fetch.request correlation_id client_id.now topic.now partition offset max_wait_ms
+                    min_bytes max_bytes partition_max_bytes
+            )
+    }
+{
+    let mut message = Vec::new();
+    wire::write_i16(&mut message, 1);
+    wire::write_i16(&mut message, 4);
+    wire::write_i32(&mut message, correlation_id);
+    crate::compact::write_short_string(&mut message, client_id);
+    wire::write_i32(&mut message, -1);
+    wire::write_i32(&mut message, max_wait_ms);
+    wire::write_i32(&mut message, min_bytes);
+    wire::write_i32(&mut message, max_bytes);
+    wire::write_u8(&mut message, 0);
+    wire::write_u32(&mut message, 1);
+    crate::compact::write_short_string(&mut message, topic);
+    wire::write_u32(&mut message, 1);
+    wire::write_i32(&mut message, partition);
+    wire::write_i64(&mut message, offset);
+    wire::write_i32(&mut message, partition_max_bytes);
+    let mut framed = Vec::new();
+    wire::write_u32(&mut framed, message.len() as u32);
+    wire::write_bytes(&mut framed, &message);
+    framed
+}
+
+/// An aborted transaction: its producer and its first offset.
+fn read_aborted(total: usize, input: &mut &[u8]) -> Result<AbortedTransaction, Error>
+    ensures {
+        fetch.aborted_read result leaving input.new.now ≡ fetch.aborted total input.old.now
+    }
+{
+    let producer_id = read_i64_field(total, input, Field::ProducerId)?;
+    let first_offset = read_i64_field(total, input, Field::FirstOffset)?;
+    Ok(AbortedTransaction {
+        producer_id,
+        first_offset,
+    })
+}
+
+/// The aborted transactions, which may be null, read by a loop.
+fn read_aborted_list(
+    total: usize,
+    input: &mut &[u8],
+) -> Result<Option<Vec<AbortedTransaction>>, Error>
+    ensures {
+        fetch.aborted_list_read result leaving input.new.now
+            ≡ fetch.aborted_list total input.old.now
+    }
+{
+    let count = match read_nullable_array_count(total, input, Field::AbortedTransactions)? {
+        None => return Ok(None),
+        Some(count) => count,
+    };
+    let from = *input;
+    let mut found = Vec::new();
+    let mut left = count;
+    'aborted: while left > 0 {
+        let transaction = read_aborted(total, input)?;
+        found.push(transaction);
+        left -= 1;
+    }
+    Ok(Some(found))
+}
+
+/// The records of a partition: their length, which may be null, then record batches v2.
+fn read_records(total: usize, input: &mut &[u8]) -> Result<Option<RecordSet>, Error>
+    ensures {
+        fetch.records_read result leaving input.new.now ≡ fetch.records total input.old.now
+    }
+{
+    let size = read_i32_field(total, input, Field::Records)?;
+    if size < 0 {
+        return Ok(None);
+    }
+    let data_at = at(total, input);
+    let mut part = match read_bytes(input, size as usize) {
+        Ok(part) => part,
+        Err(error) => return Err(Error::Wire {
+            field: Field::Records,
+            at: data_at,
+            error,
+        }),
+    };
+    let set = read_record_set(at(total, input), &mut part)?;
+    Ok(Some(set))
+}
+
+/// A partition: its index, error code, offsets, aborted transactions and records.
+fn read_partition(total: usize, input: &mut &[u8]) -> Result<FetchPartition, Error>
+    ensures {
+        fetch.partition_read result leaving input.new.now ≡ fetch.partition total input.old.now
+    }
+{
+    let index = read_i32_field(total, input, Field::PartitionIndex)?;
+    let error_code = read_i16_field(total, input, Field::PartitionErrorCode)?;
+    let high_watermark = read_i64_field(total, input, Field::HighWatermark)?;
+    let last_stable_offset = read_i64_field(total, input, Field::LastStableOffset)?;
+    let aborted_transactions = read_aborted_list(total, input)?;
+    let records = read_records(total, input)?;
+    Ok(FetchPartition {
+        index,
+        error_code,
+        high_watermark,
+        last_stable_offset,
+        aborted_transactions,
+        records,
+    })
+}
+
+/// A topic: its name and its partitions, read by a loop.
+fn read_topic(total: usize, input: &mut &[u8]) -> Result<FetchTopic, Error>
+    ensures { fetch.topic_read result leaving input.new.now ≡ fetch.topic total input.old.now }
+{
+    let name = read_string(total, input, Field::TopicName)?;
+    let count = read_array_count(total, input, Field::Partitions)?;
+    let from = *input;
+    let mut partitions = Vec::new();
+    let mut left = count;
+    'partitions: while left > 0 {
+        let partition = read_partition(total, input)?;
+        partitions.push(partition);
+        left -= 1;
+    }
+    Ok(FetchTopic { name, partitions })
+}
+
+/// Reads a Fetch response v4, without its size in front.
+///
+/// - Takes: `message`, the bytes of the response after its size.
+/// - Gives: the correlation id of its header v0, the throttle time, and each topic with each of its
+///   partitions: the error code, the high watermark, the last stable offset, the aborted
+///   transactions, null or not, and the records, null or not, as `decode_records` reads them: the
+///   whole batches and the bytes of a cut one. Every batch and every record comes out, control
+///   batches and records below the offset asked for too: the client of Phase 3 hides them
+///   (ADR 16).
+/// - Errors, with the field and the position, counted from the start of `message`: `Wire` if a
+///   field is cut short; `Null` if a string or an array that may not be null has a negative
+///   length; `TooMany` if a count is above the bytes left; `Trailing` if bytes follow the end; and
+///   every error of `decode_records` for the records of any partition.
+/// - One bad batch in any partition is an error for the whole response: nothing comes out, not
+///   even the good batches before it.
+/// - What Kafka says and is not proved here, for the client of Phase 3: a `cut` above 0 with no
+///   whole batch must not lead to the same request again, forever: it is an error, and a corrupt
+///   length looks the same. The next offset to fetch is the base offset plus the last offset delta
+///   plus 1, of the last batch, even with no record or in a control batch; that sum may not fit in
+///   64 bits. With `log_append_time`, the time of every record is the highest timestamp of its
+///   batch. With an error code other than 0, the rest of a partition says little.
+/// - Never panics, loops forever or reads out of bounds: that is proved. That the stack stays the
+///   same, however many items, is a test and the reading of the code, which loops and does not
+///   recurse.
+pub fn decode_fetch_response(message: &[u8]) -> Result<Fetch, Error>
+    ensures { fetch.seen result ≡ fetch.response message.now }
+{
+    let total = message.len();
+    let mut input = message;
+    let correlation_id = read_i32_field(total, &mut input, Field::CorrelationId)?;
+    let throttle_ms = read_i32_field(total, &mut input, Field::ThrottleTimeMs)?;
+    let count = read_array_count(total, &mut input, Field::Topics)?;
+    let from = input;
+    let mut topics = Vec::new();
+    let mut left = count;
+    'topics: while left > 0 {
+        let topic = read_topic(total, &mut input)?;
+        topics.push(topic);
+        left -= 1;
+    }
+    if input.len() != 0 {
+        return Err(Error::Trailing {
+            at: at(total, input),
+            left: input.len(),
+        });
+    }
+    Ok(Fetch {
+        correlation_id,
+        throttle_ms,
+        topics,
+    })
+}

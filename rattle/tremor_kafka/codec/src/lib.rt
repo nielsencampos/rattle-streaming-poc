@@ -9,6 +9,7 @@ mod classic;
 #[cfg(test)]
 mod captured;
 mod compact;
+mod fetch;
 mod list_offsets;
 mod metadata;
 mod records;
@@ -17,10 +18,15 @@ mod tests;
 #[cfg(test)]
 mod tests_classic;
 #[cfg(test)]
+mod tests_fetch;
+#[cfg(test)]
 mod tests_records;
 
 pub use api_versions::{ApiRange, ApiVersions, api_versions_request, decode_api_versions_response};
 pub use compact::{Error, Field};
+pub use fetch::{
+    AbortedTransaction, Fetch, FetchPartition, FetchTopic, decode_fetch_response, fetch_request,
+};
 pub use list_offsets::{
     ListOffsets, PartitionOffset, TopicOffsets, decode_list_offsets_response, list_offsets_request,
 };

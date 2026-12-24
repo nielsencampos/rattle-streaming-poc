@@ -216,3 +216,24 @@ Las líneas se contaron de nuevo al final de todo, después de los textos y la d
 **Roturas a propósito**, una a la vez, con las pruebas activas. 16 cambios, todos rechazados: sin revisar el CRC; el CRC sobre los bytes equivocados; magic 1 aceptado; la compresión leída de 2 bits; el bit de control leído del bit 16; `key` negativa leída como vacía; `key` de `header = null` aceptada; el rechazo de un largo de record igual a los bytes que quedan; el largo del record sin revisar; bytes después de los `records` aceptados; sin `TooMany` en los `headers`; corte con largo 48; el magic de un batch cortado sin revisar; un batch entero justo al final leído como cortado; cuenta negativa de `records` leída como 0; el delta del `timestamp` leído como varint. Y las 2 sobre los `records` reales, arriba.
 
 **Probado**, 16 pruebas: los dos batches reales, con cada caso de `null` y vacío; los `records` antes del offset pedido; ningún record; un batch cortado; un bit cambiado a la vez en cada una de las 113 posiciones bajo el CRC de un batch real, 904 cambios, todos `BadCrc`; un batch bueno y después uno malo, que da error y ningún record; el batch más chico; otro magic, entero y cortado; los `attributes`; las cuentas de `records` y `headers` en el límite; el largo de un record; bytes después de los `records`; un millón de `records` en un batch, un millón de `headers` en un record y un millón de batches sin `records`. Todas pasan en 1,4 s.
+
+## Pull request 7: Fetch v4
+
+24/12/2026. Notas de laboratorio, en orden. La especificación se aprobó con el pull request 6, y nada en ella cambió, así que no se mostró de nuevo.
+
+**Las piezas.** El pedido: encabezado v1, `replica_id` −1, el tiempo máximo de espera, el mínimo y el máximo de bytes, el nivel de aislamiento 0, y una partición de un tópico con su offset y su máximo de bytes. La respuesta: encabezado v0, el `throttle_ms`, y para cada partición el código de error, el `high_watermark`, el `last_stable_offset`, las transacciones abortadas, un `ARRAY` que puede ser `null`, y los `records`, NULLABLE_BYTES que lee `records.rt`. Un lector nuevo en `classic.rt`: la cuenta de un `ARRAY` que puede ser `null`, también con `TooMany`. Los `records` se leen con posiciones contadas desde el inicio de la respuesta: su lector recibe como `total` la posición donde terminan.
+
+**Las pruebas.**
+
+| # | Qué | Resultado |
+|---|---|---|
+| 1 a 2 | La especificación | Faltaba un `import`, y una definición venía después de su uso |
+| 3 | El código | La táctica probó sola el pedido, los lectores, los `records` y la partición |
+| 4 | Los tres bucles: transacciones abortadas, particiones, tópicos | Respondidos con `turn`, como antes: todos a la primera |
+| 5 a 6 | Las idas y vueltas de la respuesta | Dos lemas generales, para arrays cuyos elementos vuelven como una vista de lo que se escribió, ya que los batches enteros vuelven con corte 0. Un arreglo: una resta donde correspondía `at` |
+| 7 | La ida y vuelta del pedido | A la primera, con un `grind` sobre doce piezas |
+| 8 | Las especificaciones sobre las 5 respuestas reales | El verificador las lee enteras, con `records` y CRC. Una lista vacía de transacciones abortadas cambiada por `null` se rechazó |
+
+**Roturas a propósito**, una a la vez, con las pruebas activas. 12 cambios, todos rechazados: versión 5, nivel de aislamiento 1 y `replica_id` 0 en el pedido; los dos límites de bytes intercambiados; transacciones abortadas `null` leídas como vacías; sin `TooMany` en ellas; largo −1 de los `records` no leído como `null`; las posiciones de los `records` contadas desde el lado equivocado; el `high_watermark` intercambiado con el `last_stable_offset`; los dos campos de una transacción abortada intercambiados; un byte de más aceptado; una partición de menos. Y la de las respuestas reales, arriba.
+
+**Probado**, 12 pruebas: los cinco pedidos son, byte a byte, los que respondió el broker; las cinco respuestas reales; todo prefijo de cada una de ellas es error; `records` con largo −1 son `null`, y con más bytes que los que quedan son error; un bit cambiado en un batch real da `BadCrc` en su posición en la respuesta; las cuentas de transacciones abortadas, particiones y tópicos en el límite; un byte después del fin; 250.000 tópicos de 4 particiones cada uno, un millón de particiones en listas dentro de una lista; y un millón de transacciones abortadas. Las 61 pruebas del codec pasan en 1,6 s.

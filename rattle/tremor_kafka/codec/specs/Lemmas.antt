@@ -5,6 +5,7 @@ pub mod CapturedBytes
 pub mod ClassicRoundTrip
 pub mod MetadataRoundTrip
 pub mod MoreRoundTrips
+pub mod FetchRoundTrip
 pub mod RecordsCrc
 pub mod RecordsRoundTrip
 pub mod RoundTrip
