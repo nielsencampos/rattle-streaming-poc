@@ -20,18 +20,10 @@ from native.List use length
 from std.Bool use Bool
 from std.List use List, [], ◌++◌, append-nil, append_assoc
 from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from Rattle.codec.specs.Lemmas.Regroup use regroup4, regroup5, regroup6
 
--- `++` groups to the left: the same bytes, grouped to the right.
-regroup4 : (a b c d rest : List ℕ) → a ++ b ++ c ++ d ++ rest ≡ a ++ (b ++ (c ++ (d ++ rest)))
-regroup4 a b c d rest = simp (append_assoc)
 
-regroup5 : (a b c d e rest : List ℕ)
-    → a ++ b ++ c ++ d ++ e ++ rest ≡ a ++ (b ++ (c ++ (d ++ (e ++ rest))))
-regroup5 a b c d e rest = simp (append_assoc)
 
-regroup6 : (a b c d e f rest : List ℕ)
-    → a ++ b ++ c ++ d ++ e ++ f ++ rest ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ rest)))))
-regroup6 a b c d e f rest = simp (append_assoc)
 
 -- An int32 takes 4 bytes.
 int_some : (value : ℤ) → 1 ≤ length (int_bytes value)

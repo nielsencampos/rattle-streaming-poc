@@ -25,6 +25,7 @@ from native.List use length, length-append
 from std.Bool use Bool
 from std.List use List, [], ◌++◌, ◌∷◌, append-nil, append_assoc
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Rattle.codec.specs.Lemmas.Regroup use regroup3, regroup5, regroup7
 
 -- ---- The CRC32C of bytes fits in 32 bits
 
@@ -98,14 +99,7 @@ var_bytes_again total field (Some found) rest fits =
     ap (var_bytes total field) (append_assoc (varint_w (pos (length found))) found rest)
     ∙ grind (varint_again (pos (length found)) (found ++ rest) omega, bytes_again found rest)
 
--- `++` groups to the left: the same bytes, grouped to the right.
-regroup3 : (a b c rest : List ℕ) → a ++ b ++ c ++ rest ≡ a ++ (b ++ (c ++ rest))
-regroup3 a b c rest = simp (append_assoc)
 
-regroup7 : (a b c d e f g rest : List ℕ)
-    → a ++ b ++ c ++ d ++ e ++ f ++ g ++ rest
-      ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ (g ++ rest))))))
-regroup7 a b c d e f g rest = simp (append_assoc)
 
 -- A varint takes at least one byte.
 varint_some : (value : ℤ) → 1 ≤ length (varint_w value)
@@ -214,13 +208,7 @@ BatchFits value =
     × length value.11 < 2 ^ 31 × 9 + length (covered_w value) < 2 ^ 31
     × Each (λ byte. byte < 256) (covered_w value)
 
-regroup8 : (a b c d e f g h : List ℕ)
-    → a ++ b ++ c ++ d ++ e ++ f ++ g ++ h ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ (g ++ h))))))
-regroup8 a b c d e f g h = simp (append_assoc)
 
-regroup6 : (a b c d e f : List ℕ)
-    → a ++ b ++ c ++ d ++ e ++ f ≡ a ++ (b ++ (c ++ (d ++ (e ++ f))))
-regroup6 a b c d e f = simp (append_assoc)
 
 -- A batch: the client reads back what the producer wrote, and the CRC32C matches.
 pub batch_again : (total : ℕ) (value : BatchView) → BatchFits value
@@ -242,7 +230,7 @@ batch_again total
     let p7 = big_endian 4 (twos_complement 32 sequence) in
     let covered = covered_w value in
     let grouped : covered ≡ p1 ++ (p2 ++ (p3 ++ (p4 ++ (p5 ++ (p6 ++ (p7 ++ tail)))))) =
-        regroup8 p1 p2 p3 p4 p5 p6 p7 tail
+        regroup7 p1 p2 p3 p4 p5 p6 p7 tail
           ∙ refl in
     let crc = crc32c covered in
     let q1 = big_endian 8 (twos_complement 64 base) in
@@ -250,7 +238,7 @@ batch_again total
     let q3 = big_endian 4 (twos_complement 32 epoch) in
     let q5 = big_endian 4 crc in
     let whole : batch_w value ≡ q1 ++ (q2 ++ (q3 ++ ([ 2 ] ++ (q5 ++ covered)))) =
-        regroup6 q1 q2 q3 [ 2 ] q5 covered in
+        regroup5 q1 q2 q3 [ 2 ] q5 covered in
     let marks = flags_again transactional control log_time in
     ap (batch total) whole
     ∙ grind (

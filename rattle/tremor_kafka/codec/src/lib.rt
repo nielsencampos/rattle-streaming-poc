@@ -18,6 +18,8 @@ mod tests;
 #[cfg(test)]
 mod tests_classic;
 #[cfg(test)]
+mod tests_common;
+#[cfg(test)]
 mod tests_fetch;
 #[cfg(test)]
 mod tests_records;

@@ -25,6 +25,7 @@ from RattleIntegers.Integer use negsuc, pos, ℤ
 from native.List use length, length-append
 from std.List use List, [], ◌++◌, ◌∷◌, append-nil, append_assoc, map
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Rattle.codec.specs.Lemmas.Regroup use regroup6, regroup12
 
 -- ---- Arrays whose items read back as a view of what was written
 
@@ -128,9 +129,6 @@ PartitionFits value =
     Fits 32 value.0 × Fits 16 value.1 × Fits 64 value.2 × Fits 64 value.3
     × AbortedListFits value.4 × RecordsFit value.5
 
-regroup5 : (a b c d e f rest : List ℕ)
-    → a ++ b ++ c ++ d ++ e ++ f ++ rest ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ rest)))))
-regroup5 a b c d e f rest = simp (append_assoc)
 
 -- A partition.
 pub partition_again : (total : ℕ) (value : fetch.Written) (rest : List ℕ) → PartitionFits value
@@ -142,7 +140,7 @@ partition_again total (index, code, high, stable, transactions, found) rest fits
     let a2 = big_endian 8 (twos_complement 64 high) ++ a3 in
     let a1 = big_endian 2 (twos_complement 16 code) ++ a2 in
     ap (fetch.partition total)
-      (regroup5 (big_endian 4 (twos_complement 32 index)) (big_endian 2 (twos_complement 16 code))
+      (regroup6 (big_endian 4 (twos_complement 32 index)) (big_endian 2 (twos_complement 16 code))
          (big_endian 8 (twos_complement 64 high)) (big_endian 8 (twos_complement 64 stable))
          (fetch.aborted_list_w transactions) (fetch.records_w found) rest)
     ∙ grind (
@@ -201,10 +199,6 @@ response_again correlation throttle topics fits_correlation fits_throttle fit_to
 
 -- ---- The request, as the broker would read it
 
-regroup12 : (a b c d e f g h i j k l rest : List ℕ)
-    → a ++ b ++ c ++ d ++ e ++ f ++ g ++ h ++ i ++ j ++ k ++ l ++ rest
-      ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ (g ++ (h ++ (i ++ (j ++ (k ++ (l ++ rest)))))))))))
-regroup12 a b c d e f g h i j k l rest = simp (append_assoc)
 
 -- The request of Fetch v4: the broker reads back the header, the replica id -1, the limits, the
 -- isolation level 0, and the one partition of the one topic with its offset and most bytes.

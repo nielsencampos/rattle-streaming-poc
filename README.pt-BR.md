@@ -41,7 +41,7 @@ As linhas cheias já funcionam. As pontilhadas ainda vão chegar: o consumer, co
 |---|---|---|
 | 0 | Rattle compilado a partir do código, e a primeira prova | ✅ Pronta, [diário](docs/journal/phase-0.pt-BR.md) |
 | 1 | Kafka, PostgreSQL e o producer | ✅ Pronta, [diário](docs/journal/phase-1.pt-BR.md) |
-| 2 | As mensagens do Kafka, em Rattle | ⏳ A fazer |
+| 2 | As mensagens do Kafka, em Rattle | ✅ Pronta, [diário](docs/journal/phase-2.pt-BR.md) |
 | 3 | O cliente Kafka, em Rattle | ⏳ A fazer |
 | 4 | O cliente PostgreSQL, em Rattle | ⏳ A fazer |
 | 5 | O consumer de terremotos, em Rattle | ⏳ A fazer |
@@ -57,6 +57,16 @@ O [`rattle/here`](rattle/here/src/main.rt) abre uma conexão TCP, diz `I'm here,
 - O código de saída 0 quer dizer que a saudação voltou.
 
 Quebrado de propósito, de três jeitos, o programa nunca passou. CI verde não quer dizer que as provas passaram: [elas rodam fora do GitHub](docs/adr/0008-proofs-run-outside-github.pt-BR.md).
+
+## O codec do Kafka, provado
+
+A Fase 2 escreveu em Rattle os bytes que o cliente Kafka da Fase 3 vai mandar e ler: ApiVersions v3, Metadata v4, ListOffsets v1 e Fetch v4, com os `record batches` v2 e o CRC32C deles. Para cada mensagem, o compilador prova que:
+
+- Decodificar dá exatamente o que a especificação dá, para quaisquer bytes: o valor, ou um erro que diz qual campo, em qual byte. As especificações seguem o código do Kafka 4.4.0.
+- Nunca entra em pânico nem lê além do fim. Uma contagem acima dos bytes que restam é recusada.
+- Decodificar o que foi codificado devolve o mesmo valor, e um batch com o CRC32C errado é sempre recusado.
+
+Cada mensagem também é testada com os bytes de um Kafka 4.4.0 real, e com um milhão de itens. A revisão achou duas coisas que as provas não veem. A primeira é a memória: o decodificador real não reservava nada para uma contagem enorme, mas, quando foi mudado de propósito para pedir uns 24 GiB, a prova não percebeu, e os testes também não. A segunda é a pilha: um decodificador que lia por recursão a estourava, o que depois um teste mostrou. O [diário](docs/journal/phase-2.pt-BR.md) conta os dois.
 
 ## Como rodar
 
@@ -81,7 +91,7 @@ Para recomeçar do zero, `docker compose --env-file .env -f docker/docker-compos
 |---|---|
 | O motivo deste projeto | [A aposta](docs/why.pt-BR.md) |
 | O que é o Kafka, sem saber TI | [Kafka em um disco de vinil](docs/kafka-on-vinyl.pt-BR.md) |
-| O que aconteceu, com tempos e erros | Diário das fases [0](docs/journal/phase-0.pt-BR.md) e [1](docs/journal/phase-1.pt-BR.md) |
+| O que aconteceu, com tempos e erros | Diário das fases [0](docs/journal/phase-0.pt-BR.md), [1](docs/journal/phase-1.pt-BR.md) e [2](docs/journal/phase-2.pt-BR.md) |
 | O que vem depois | [Plano](docs/plan-1.0.pt-BR.md) |
 | Como as partes se encaixam | [Arquitetura](docs/architecture.pt-BR.md) |
 | O que significa cada tabela e coluna | [Modelo de dados](docs/data-model.pt-BR.md) |

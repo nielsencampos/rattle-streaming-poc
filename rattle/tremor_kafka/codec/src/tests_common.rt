@@ -1,0 +1,25 @@
+//! What the tests of the codec share.
+
+use super::*;
+
+/// The item at `index`, if there is one.
+#[partial]
+pub(crate) fn nth<T>(items: &[T], index: usize) -> Option<&T> {
+    let (_, rest) = items.split_at_checked(index)?;
+    rest.first()
+}
+
+/// The error that a decoder gave, if it gave one.
+#[partial]
+pub(crate) fn error_in<T: Drop>(result: Result<T, Error>) -> Option<Error> {
+    match result {
+        Ok(_) => None,
+        Err(error) => Some(error),
+    }
+}
+
+/// The request is byte for byte the one that the broker answered, after its size.
+#[partial]
+pub(crate) fn framed_as(framed: Vec<u8>, captured: &[u8]) -> bool {
+    framed.len() == 4 + captured.len() && framed.as_slice()[4..] == *captured
+}

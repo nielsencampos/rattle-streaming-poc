@@ -20,4 +20,5 @@ Quanto cada módulo de `rattle/` levou para ser escrito e provado. Cada pull req
 | `here` | 0 | 57 | 53 | 70 | 3 s | umas 8 |
 | `wire` | 2 | 459, e 238 de testes | 120 | 159 | 4 s | umas 23, e 17 quebras de propósito |
 | `crc32c` | 2 | 69, e 55 de testes | 48 | 197 | 3 s | umas 20, e 11 quebras de propósito |
-| `codec` | 2 | 1.876, e 1.775 de testes | 1.348 | 2.442 | 16 s | umas 160, e 67 quebras de propósito |
+| `codec` | 2 | 1.878, e 1.748 de testes | 1.349 | 2.453 | 17 s | umas 160, e 67 quebras de propósito |
+| Fase 2, no total | 2 | 2.406, e 2.041 de testes | 1.517 | 2.809 | 5 min 56 s com caches vazios, com 4 processos | umas 200, e 95 quebras de propósito |

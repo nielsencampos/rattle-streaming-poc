@@ -151,13 +151,13 @@ As linhas foram contadas de novo no fim de tudo, depois dos textos e da disposi�
 | 14 a 25 | A ida e volta da resposta | O `grind` falhou seis vezes. A causa: no AnTT, o `++` agrupa à esquerda, `a ++ b ++ c` é `(a ++ b) ++ c`. Com peças que se calculam, como o `big_endian`, isso não importa. Com peças que não se calculam, como os bytes de uma contagem, importou. Todos os enunciados agrupados à direita, e um lema que reagrupa, resolveram. Uns 45 minutos |
 | 26 | A ida e volta da requisição | Agrupada à direita desde o começo: passou na primeira execução |
 
-**O furo dos 24 GiB.** O mantenedor pediu que uma contagem enorme de APIs não reservasse memória, e que um teste mostrasse isso. O decodificador usava `Vec::new()` e um `push` para cada API, e um teste com uma contagem de 2^32 - 2 passou. Então o código foi mudado de propósito para `Vec::with_capacity(count)`, que pede uns 24 GiB. A prova passou, já que o contrato não diz nada sobre memória. O teste passou também, já que o Linux reserva sem reclamar memória que ainda não é usada, então o teste só mostrava que o leitor para rápido. Os leitores gerados do Kafka recusam uma contagem acima dos bytes que restam, antes de reservar memória, e o mantenedor escolheu essa regra: `TooMany`, para a contagem de APIs e de tagged fields, depois da conferência do `null`. Agora está provado que uma contagem acima dos bytes que restam é recusada. Que nada mais é reservado é só a leitura do código: um `Vec::with_capacity(count)` antes dessa conferência ainda passaria na prova. A mesma regra vale para as próximas mensagens da fase.
+**O ponto cego dos 24 GiB.** O mantenedor pediu que uma contagem enorme de APIs não reservasse memória, e que um teste mostrasse isso. O decodificador usava `Vec::new()` e um `push` para cada API, e um teste com uma contagem de 2^32 - 2 passou. Então o código foi mudado de propósito para `Vec::with_capacity(count)`, que pede uns 24 GiB. A prova passou, já que o contrato não diz nada sobre memória. O teste passou também, já que o Linux reserva sem reclamar memória que ainda não é usada, então o teste só mostrava que o leitor para rápido. Os leitores gerados do Kafka recusam uma contagem acima dos bytes que restam, antes de reservar memória, e o mantenedor escolheu essa regra: `TooMany`, para a contagem de APIs e de tagged fields, depois da conferência do `null`. Agora está provado que uma contagem acima dos bytes que restam é recusada. Que nada mais é reservado é só a leitura do código: um `Vec::with_capacity(count)` antes dessa conferência ainda passaria na prova. A mesma regra vale para as próximas mensagens da fase.
 
 **Quebrado de propósito**, cada mudança sozinha. Com as provas ligadas, 17 mudanças, todas recusadas: 3 nas peças compactas; versão 2 na requisição, o `client_id` como compacto, sem tags depois do cabeçalho, um tamanho errado; o erro 35 não conferido, bytes sobrando aceitos, as tags de uma API não puladas, a versão mais baixa trocada com a mais alta, o campo errado num erro, um array `null` lido como vazio; e quatro no `TooMany`, sem a conferência ou recusando uma contagem igual aos bytes que restam. Com as provas desligadas, o cabeçalho lido como versão 1: o teste com a resposta real falhou, com outros 6.
 
 **Testado**, 12 testes: a requisição é, byte a byte, a que o broker respondeu; a resposta real; cada um dos seus 734 prefixos é um erro; os bytes do erro 35 que a sessão principal deu; uma tag desconhecida; tags repetidas ou menores; os dados de uma tag longos demais; um array `null`; uma contagem enorme; os dois lados do limite, para as APIs e para as tags; e um byte depois do fim.
 
-**O furo da pilha.** A sessão principal achou um segundo furo do mesmo tipo. As APIs e os tagged fields eram lidos por recursão, uma chamada para cada, e cada chamada gasta pilha. Uma resposta válida com 60.000 APIs, de 7 bytes cada, esgotou a pilha no teste, "ran out of room"; com 40.000, passou. A prova não viu isso, e não podia: o `THREAT_MODEL.md` do Rattle diz que um programa provado ainda pode ficar sem pilha. As tags passaram com 3 milhões, mas só porque o compilador trocou a última chamada por um salto, o que nada promete. Então as duas agora são laços com invariante: o que foi lido, mais o que falta a partir daqui, dá o que ler tudo desde o começo dava. A especificação não mudou. O tactic provou quase tudo sozinho. Respondidos à mão: a volta do laço das APIs, com o `after_one` de novo, e o erro nos dados de uma tag, por meio de três lemas pequenos, já que o `grind` parou no próprio limite com todos os fatos do laço ao alcance. Os testes com um milhão de APIs e com um milhão de tagged fields passam em 0,2 s. Rodados sobre o código recursivo antigo, o milhão de APIs falhou com "ran out of room", e o milhão de tags passou. Quatro defeitos plantados nos laços, todos recusados. Agora está provado que o decodificador nunca entra em pânico. Que ele não fica sem pilha são os testes e a leitura do código. A regra está no `CLAUDE.md` e na skill de revisão: nenhuma recursão cuja profundidade venha da entrada. A recursão de um varint, de no máximo 10 chamadas, fica.
+**O furo da pilha.** A sessão principal achou um segundo ponto cego, e este era um furo de verdade no decodificador. As APIs e os tagged fields eram lidos por recursão, uma chamada para cada, e cada chamada gasta pilha. Uma resposta válida com 60.000 APIs, de 7 bytes cada, esgotou a pilha no teste, "ran out of room"; com 40.000, passou. A prova não viu isso, e não podia: o `THREAT_MODEL.md` do Rattle diz que um programa provado ainda pode ficar sem pilha. As tags passaram com 3 milhões, mas só porque o compilador trocou a última chamada por um salto, o que nada promete. Então as duas agora são laços com invariante: o que foi lido, mais o que falta a partir daqui, dá o que ler tudo desde o começo dava. A especificação não mudou. O tactic provou quase tudo sozinho. Respondidos à mão: a volta do laço das APIs, com o `after_one` de novo, e o erro nos dados de uma tag, por meio de três lemas pequenos, já que o `grind` parou no próprio limite com todos os fatos do laço ao alcance. Os testes com um milhão de APIs e com um milhão de tagged fields passam em 0,2 s. Rodados sobre o código recursivo antigo, o milhão de APIs falhou com "ran out of room", e o milhão de tags passou. Quatro defeitos plantados nos laços, todos recusados. Agora está provado que o decodificador nunca entra em pânico. Que ele não fica sem pilha são os testes e a leitura do código. A regra está no `CLAUDE.md` e na skill de revisão: nenhuma recursão cuja profundidade venha da entrada. A recursão de um varint, de no máximo 10 chamadas, fica.
 
 **Para a Fase 5.** O `tools/stack-depth` do Rattle confere, sem rodar nada, que a pilha de um programa tem limite, seja qual for a entrada. Ele precisa de um programa provado e construído com `baseline = True`, e de uma lista de cada ciclo de recursão com o seu limite. O consumer da Fase 5 é um programa assim, então pode usá-lo. Ele não foi usado aqui: o codec é uma biblioteca, e a ferramenta lê um programa inteiro.
 
@@ -237,3 +237,59 @@ As linhas foram contadas de novo no fim de tudo, depois dos textos e da disposi�
 **Quebras de propósito**, uma de cada vez, com as provas ligadas. 12 mudanças, todas recusadas: versão 5, nível de isolamento 1 e `replica_id` 0 na requisição; os dois limites de bytes trocados; transações abortadas `null` lidas como vazias; sem `TooMany` nelas; tamanho −1 dos records não lido como `null`; as posições dos records contadas a partir do lado errado; o `high_watermark` trocado com o `last_stable_offset`; os dois campos de uma transação abortada trocados; um byte a mais aceito; uma partição a menos. E a das respostas reais, acima.
 
 **Testado**, 12 testes: as cinco requisições são, byte a byte, as que o broker respondeu; as cinco respostas reais; todo prefixo de cada uma delas é erro; records com tamanho −1 são `null`, e com mais bytes que os que restam são erro; um bit trocado num batch real dá `BadCrc` na sua posição na resposta; as contagens de transações abortadas, partições e tópicos no limite; um byte depois do fim; 250.000 tópicos de 4 partições cada, um milhão de partições em listas numa lista; e um milhão de transações abortadas. Os 61 testes do codec passam em 1,6 s.
+
+## Pull request 8: o fim da fase
+
+24/12/2026. Notas de laboratório, em ordem.
+
+**As provas podem rodar no CI?** Tudo o que o `scripts/check_rattle.sh` prova e testa rodou com 4 processos, `--jobs=4`, a partir de caches vazios: um `--output_base` novo e um `--disk_cache` novo, numa pasta temporária no disco, já que aqui o `/tmp` fica na memória. Os caches que existem ficaram como estavam. Um script somou, a cada quarto de segundo, a memória do servidor do Bazel, de todos os processos abaixo dele e do cliente.
+
+| | Na `main`, antes das correções | Depois das correções |
+|---|---|---|
+| Tempo total | 5 min 52 s | 5 min 56 s |
+| O build, que prova | 5 min 42 s, dos quais 5 min 35 s na cadeia mais longa | 5 min 46 s, dos quais 5 min 17 s na cadeia mais longa |
+| Os testes | 2 s | 2 s |
+| Pico de memória, todos os processos | 16,0 GiB (7 processos) | 15,1 GiB (7 processos) |
+| Disco | 15 GiB: 7,7 GiB de saída, 7,3 GiB de cache | 15 GiB: 7,7 GiB de saída, 7,3 GiB de cache |
+
+Quase todo o tempo é a biblioteca padrão do Rattle: só o teorema do `core` leva minutos, e as provas deste projeto levam segundos. Um `runner` padrão do GitHub para repositório público tem 4 CPUs, 16 GB de memória e 14 GB de disco. As duas rodadas diferem em quase 1 GiB no pico, conforme as ações que calham de rodar juntas. Os dois picos ficam em 16 GiB ou logo abaixo, sem sobra para o sistema, e o disco passa de 14 GB, então as provas, como estão, não cabem ali. O mantenedor manteve o [ADR 8](../adr/0008-proofs-run-outside-github.pt-BR.md): as provas ficam fora do GitHub, e o CI não mudou. Um `runner` próprio, no mini PC, caberia, mas o repositório é público, e um pull request de fora poderia rodar o seu código nessa máquina.
+
+**A auditoria.** A `/ponytail-audit` do projeto inteiro achou 5 coisas, todas corrigidas aqui:
+
+1. Os READMEs e a página inicial diziam que a Fase 2 não tinha começado. Agora dizem o que está provado e o que só foi testado.
+2. A arquitetura punha os clientes de Kafka e PostgreSQL nas Fases 2 a 4. São as Fases 3 a 4.
+3. A captura, rodada como a docstring dizia, sobrescrevia o `api_versions_v3.json` com outros bytes, já que essa resposta muda a cada cluster novo. Agora ela recebe `--out`, e a docstring diz para copiar só os arquivos novos.
+4. Três funções auxiliares dos testes do codec se repetiam em quatro arquivos. Agora estão no `tests_common.rt`, com 25 linhas a menos no total. Um teste quebrado de propósito continuou falhando.
+5. Catorze lemas que reagrupam o `++` estavam espalhados em cinco arquivos, alguns com o mesmo nome para formas diferentes. Agora estão no `lemmas/Regroup.antt`, um para cada forma, onde `regroupN` sempre quer dizer N peças e o que vem depois delas. São 12 linhas a mais, com um comentário em cada: o ganho é ter um lugar só, não ter menos linhas.
+
+## A fase inteira
+
+Do merge anterior a cada pull request até o último commit dele. O tempo inclui a espera pela aprovação de cada especificação pelo mantenedor, e a Fase 2 parou durante a noite depois do pull request 4.
+
+| # | O quê | Início, UTC | Último commit | Tempo |
+|---|---|---|---|---|
+| 1 | Um comando para as provas | 23/12 23:21 | 23:38 | 17 min |
+| 2 | Os bytes na rede | 23/12 23:49 | 24/12 00:42 | 53 min |
+| 3 | CRC32C | 00:46 | 01:03 | 17 min |
+| 4 | Cabeçalhos e ApiVersions v3 | 01:11 | 02:10 | 58 min |
+| 5 | Metadata v4 e ListOffsets v1 | 12:48 | 13:45 | 58 min |
+| 6 | Record batch v2 | 13:55 | 14:37 | 42 min |
+| 7 | Fetch v4 | 14:50 | 15:14 | 24 min |
+| 8 | O fim da fase | 15:22 | | |
+
+No total, umas 4 h 30 min de trabalho, do pull request 1 ao 7.
+
+| | `wire` | `crc32c` | `codec` | Fase 2 |
+|---|---|---|---|---|
+| Programa | 459 | 69 | 1.878 | 2.406 |
+| Testes | 238 | 55 | 1.748 | 2.041 |
+| Especificação | 120 | 48 | 1.349 | 1.517 |
+| Prova | 159 | 197 | 2.453 | 2.809 |
+| Quebras de propósito, todas recusadas | 17 | 11 | 67 | 95 |
+
+**O que as provas não pegaram.** Dois pontos cegos, ambos achados pela revisão enquanto o decodificador do ApiVersions era escrito, e nenhum por uma prova. Só o segundo estava no decodificador real:
+
+- **24 GiB de memória.** O decodificador real usava `Vec::new()` e não reservava nada. Então, uma contagem de 2^32 menos 2 APIs, e o decodificador mudado de propósito para `Vec::with_capacity(count)`, que pede uns 24 GiB. A prova passou, já que o contrato não diz nada sobre memória, e o teste também, já que o Linux reserva sem reclamar memória que ainda não é usada. Agora toda contagem acima dos bytes que restam é recusada, e isso está provado. Que nada é reservado antes dessa conferência é só a leitura do código.
+- **A pilha.** Uma resposta válida com 60.000 APIs estourou a pilha, lida por recursão. O `THREAT_MODEL.md` do Rattle diz que um programa provado ainda pode ficar sem pilha. Toda contagem que vem da rede agora é lida por um laço com invariante, e a regra está no `CLAUDE.md`. Que a pilha fica do mesmo tamanho são testes com um milhão de itens, e a leitura do código.
+
+As provas dizem o que as especificações dizem. O que os valores do Kafka querem dizer, como um offset −1 com erro, vem do Kafka, e a documentação de cada função diz isso.

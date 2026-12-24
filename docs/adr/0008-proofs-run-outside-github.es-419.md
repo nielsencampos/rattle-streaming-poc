@@ -24,3 +24,9 @@ Las pruebas corren donde se compiló el compilador. El pull request trae el coma
 - Quien revisa debe confiar en la salida pegada o correrla de nuevo.
 - Cualquier persona puede repetirlo desde el commit fijado, con memoria y tiempo suficientes.
 - Si aparece un binario oficial, esta decisión se debe volver a tomar.
+
+## Medido de nuevo, el 24/12/2026
+
+Al final de la Fase 2, todo lo que `scripts/check_rattle.sh` prueba y testea corrió desde cachés vacíos, con 4 procesos, como lo correría un CI. Llevó unos 6 minutos, con un pico de 16 GiB de memoria, sumando todos los procesos, y 15 GiB de disco. Un `runner` estándar de GitHub para un repositorio público tiene 16 GB de memoria y 14 GB de disco, así que las pruebas no caben ahí. El [diario de la Fase 2](../journal/phase-2.es-419.md) tiene los números.
+
+El mantenedor mantuvo esta decisión. Un `runner` propio, en la mini PC que tiene el compilador, cabría, pero el repositorio es público: un pull request de afuera podría correr su código en esa máquina.

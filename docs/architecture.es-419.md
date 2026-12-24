@@ -115,7 +115,7 @@ El [modelo de datos](data-model.es-419.md) describe cada tabla, columna y permis
 | Kafka, PostgreSQL y las tablas | Docker y SQL | 1 | Lista |
 | Producer | Python | 1 | Lista |
 | Sitio | Astro y Starlight | 7, adelantada | Lista |
-| Clientes de Kafka y PostgreSQL | Rattle | 2 a 4 | Planeada |
+| Clientes de Kafka y PostgreSQL | Rattle | 3 a 4 | Planeada |
 | Consumer | Rattle | 5 | Planeada |
 | Servidor MCP | Python | 6 | Planeada |
 

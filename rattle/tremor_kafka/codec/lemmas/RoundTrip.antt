@@ -24,6 +24,7 @@ from RattleGenerated.Prelude use Ok, false
 from RattleIntegers.Integer use eqb_ℤ, negsuc, pos, ℤ
 from std.List use List, [], ◌++◌, ◌∷◌, append_assoc
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Rattle.codec.specs.Lemmas.Regroup use regroup5, regroup8
 
 -- An empty section of tagged fields reads as nothing, whatever follows.
 pub no_tags_again : (total : ℕ) (rest : List ℕ) → tagged total (no_tags ++ rest) ≡ Ok (tt, rest)
@@ -97,11 +98,6 @@ middle total correlation code after_code =
           and_then (tagged total after_throttle) λ _ after_tags.
             Ok ((correlation, code, keys, throttle), after_tags))
 
--- `++` groups to the left. These say the same bytes, grouped to the right, as the readers take
--- them.
-regroup : (a b c d e f : List ℕ)
-    → a ++ b ++ c ++ d ++ e ++ f ≡ a ++ (b ++ (c ++ (d ++ (e ++ f))))
-regroup a b c d e f = simp (append_assoc)
 
 -- From the count on.
 middle_again : (total : ℕ) (correlation code : ℤ) (apis : List (ℤ × ℤ × ℤ)) (throttle : ℤ)
@@ -145,7 +141,7 @@ response_again correlation code apis throttle fits_correlation fits_code fits_ap
     let after_code = count_bytes ++ after_count in
     let after_header = big_endian 2 (twos_complement 16 code) ++ after_code in
     let grouped : message ≡ big_endian 4 (twos_complement 32 correlation) ++ after_header =
-        regroup (big_endian 4 (twos_complement 32 correlation))
+        regroup5 (big_endian 4 (twos_complement 32 correlation))
           (big_endian 2 (twos_complement 16 code))
           count_bytes (entries_bytes apis) (big_endian 4 (twos_complement 32 throttle)) no_tags in
     let rest = middle_again total correlation code apis throttle count_bytes fits_apis fits_throttle
@@ -197,11 +193,6 @@ compact_read_again text rest small =
 pub no_tags_read_again : (rest : List ℕ) → no_tags_read (no_tags ++ rest) ≡ Some (tt, rest)
 no_tags_read_again rest = grind (u8_again 0 rest omega)
 
--- `++` groups to the left: the same bytes, grouped to the right.
-regroup_request : (a b c d e f g h rest : List ℕ)
-    → a ++ b ++ c ++ d ++ e ++ f ++ g ++ h ++ rest
-      ≡ a ++ (b ++ (c ++ (d ++ (e ++ (f ++ (g ++ (h ++ rest)))))))
-regroup_request a b c d e f g h rest = simp (append_assoc)
 
 -- The whole request: the broker reads back what the client wrote.
 pub request_again : (correlation : ℤ) (client name software rest : List ℕ)
@@ -220,7 +211,7 @@ request_again correlation client name software rest fits_correlation short_clien
     let after_key = big_endian 2 (twos_complement 16 (pos 3)) ++ after_version in
     let grouped : request correlation client name software ++ rest
           ≡ big_endian 2 (twos_complement 16 (pos 18)) ++ after_key =
-        regroup_request (big_endian 2 (twos_complement 16 (pos 18)))
+        regroup8 (big_endian 2 (twos_complement 16 (pos 18)))
           (big_endian 2 (twos_complement 16 (pos 3)))
           (big_endian 4 (twos_complement 32 correlation)) (short_string client) no_tags
           (compact_string name) (compact_string software) no_tags rest in

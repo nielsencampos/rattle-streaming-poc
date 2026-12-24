@@ -132,6 +132,22 @@ def test_capture_against_kafka(
     assert bytes.fromhex("0012000000050000") in responses[0]
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr("capture_kafka.ROOT", tmp_path)
-        patch.setattr("capture_kafka.capture", lambda port: paths)
-        assert main(["--port", str(port)]) == 0
+        asked: list[Path] = []
+
+        def fake(port: int, out: Path) -> list[Path]:
+            """
+            Remember where the capture was asked to go, and give the files already written.
+
+            Args:
+                port (int): The port of Kafka.
+                out (Path): The folder of the JSON files.
+
+            Returns:
+                list[Path]: The files of the capture above.
+            """
+            asked.append(out)
+            return paths
+
+        patch.setattr("capture_kafka.capture", fake)
+        assert main(["--port", str(port), "--out", str(tmp_path)]) == 0
+        assert asked == [tmp_path]

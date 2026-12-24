@@ -3,6 +3,7 @@
 //! the records, and a million items in lists and in lists of lists.
 
 use super::*;
+use crate::tests_common::{error_in, framed_as, nth};
 use crate::captured::{
     FETCH_V4_CUT_REQUEST, FETCH_V4_CUT_RESPONSE, FETCH_V4_EMPTY_REQUEST, FETCH_V4_EMPTY_RESPONSE,
     FETCH_V4_MIDDLE_REQUEST, FETCH_V4_MIDDLE_RESPONSE, FETCH_V4_MISSING_REQUEST,
@@ -11,28 +12,6 @@ use crate::captured::{
 
 /// The most bytes that the captures asked for, in all and for the partition: 1 MiB.
 const WHOLE: i32 = 1 << 20;
-
-/// The item at `index`, if there is one.
-#[partial]
-fn nth<T>(items: &[T], index: usize) -> Option<&T> {
-    let (_, rest) = items.split_at_checked(index)?;
-    rest.first()
-}
-
-/// The error of a Fetch response, if it has one.
-#[partial]
-fn error_of(bytes: &[u8]) -> Option<Error> {
-    match decode_fetch_response(bytes) {
-        Ok(_) => None,
-        Err(error) => Some(error),
-    }
-}
-
-/// The request is byte for byte the one that the broker answered, after its size.
-#[partial]
-fn framed_as(framed: Vec<u8>, captured: &[u8]) -> bool {
-    framed.len() == 4 + captured.len() && framed.as_slice()[4..] == *captured
-}
 
 /// The bytes, with `value` written over them from `index` on.
 #[partial]
@@ -183,7 +162,7 @@ fn the_length_of_the_records() {
         at: 55,
         error: short,
     };
-    assert!(error_of(long.as_slice()) == Some(refused));
+    assert!(error_in(decode_fetch_response(long.as_slice())) == Some(refused));
 }
 
 /// An error inside the records is the error of the whole response, at its place in the message:
@@ -193,7 +172,7 @@ fn the_length_of_the_records() {
 fn an_error_inside_the_records() {
     let changed = FETCH_V4_RECORDS_RESPONSE[55 + 40] ^ 1;
     let bytes = with_bytes(&FETCH_V4_RECORDS_RESPONSE, 55 + 40, &[changed]);
-    let refused = match error_of(bytes.as_slice()) {
+    let refused = match error_in(decode_fetch_response(bytes.as_slice())) {
         Some(Error::BadCrc { at, .. }) => at == 55 + 17,
         _ => false,
     };
@@ -211,7 +190,7 @@ fn count_of_aborted_at_the_limit() {
         at: 51,
         error: short,
     };
-    assert!(error_of(as_many.as_slice()) == Some(read));
+    assert!(error_in(decode_fetch_response(as_many.as_slice())) == Some(read));
     let one_more = with_bytes(&FETCH_V4_EMPTY_RESPONSE, 47, &[0, 0, 0, 5]);
     let too_many = Error::TooMany {
         field: Field::AbortedTransactions,
@@ -219,7 +198,7 @@ fn count_of_aborted_at_the_limit() {
         count: 5,
         left: 4,
     };
-    assert!(error_of(one_more.as_slice()) == Some(too_many));
+    assert!(error_in(decode_fetch_response(one_more.as_slice())) == Some(too_many));
 }
 
 /// The counts of partitions and of topics: as many as the bytes left, and one more.
@@ -233,7 +212,7 @@ fn counts_of_partitions_and_topics_at_the_limit() {
         at: 55,
         error: short,
     };
-    assert!(error_of(partitions.as_slice()) == Some(read));
+    assert!(error_in(decode_fetch_response(partitions.as_slice())) == Some(read));
     let more_partitions = with_bytes(&FETCH_V4_EMPTY_RESPONSE, 21, &[0, 0, 0, 31]);
     let too_many = Error::TooMany {
         field: Field::Partitions,
@@ -241,7 +220,7 @@ fn counts_of_partitions_and_topics_at_the_limit() {
         count: 31,
         left: 30,
     };
-    assert!(error_of(more_partitions.as_slice()) == Some(too_many));
+    assert!(error_in(decode_fetch_response(more_partitions.as_slice())) == Some(too_many));
     let topics = with_bytes(&FETCH_V4_EMPTY_RESPONSE, 8, &[0, 0, 0, 43]);
     let name = wire::Error::Short { needed: 2, left: 0 };
     let read_name = Error::Wire {
@@ -249,7 +228,7 @@ fn counts_of_partitions_and_topics_at_the_limit() {
         at: 55,
         error: name,
     };
-    assert!(error_of(topics.as_slice()) == Some(read_name));
+    assert!(error_in(decode_fetch_response(topics.as_slice())) == Some(read_name));
     let more_topics = with_bytes(&FETCH_V4_EMPTY_RESPONSE, 8, &[0, 0, 0, 44]);
     let too_many_topics = Error::TooMany {
         field: Field::Topics,
@@ -257,7 +236,7 @@ fn counts_of_partitions_and_topics_at_the_limit() {
         count: 44,
         left: 43,
     };
-    assert!(error_of(more_topics.as_slice()) == Some(too_many_topics));
+    assert!(error_in(decode_fetch_response(more_topics.as_slice())) == Some(too_many_topics));
 }
 
 /// A byte after the end of a real response.
@@ -266,7 +245,8 @@ fn counts_of_partitions_and_topics_at_the_limit() {
 fn a_byte_after_the_end() {
     let mut longer = FETCH_V4_EMPTY_RESPONSE.to_vec();
     wire::write_u8(&mut longer, 0);
-    assert!(error_of(longer.as_slice()) == Some(Error::Trailing { at: 55, left: 1 }));
+    let found = error_in(decode_fetch_response(longer.as_slice()));
+    assert!(found == Some(Error::Trailing { at: 55, left: 1 }));
 }
 
 /// The start of a response with `topics` topics.
