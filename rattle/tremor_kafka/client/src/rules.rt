@@ -1,5 +1,7 @@
 //! The small rules of the client: error codes, waits, settings, and a discarded offset.
 
+ghost { use Rattle.client.specs.Rules as rules };
+
 /// What to do after an error code of Kafka.
 #[derive(Clone, Copy, PartialEq)]
 pub enum After {
@@ -32,9 +34,130 @@ pub enum Refused {
     /// The least bytes are below 1, so an empty topic would be asked without a pause.
     MinBytes { min_bytes: i32 },
     /// The least bytes are above the most for the partition, so they would never be there.
-    AbovePartition { min_bytes: i32, partition_max_bytes: i32 },
+    AbovePartition {
+        min_bytes: i32,
+        partition_max_bytes: i32,
+    },
     /// The least bytes are above the most for the response.
     AboveResponse { min_bytes: i32, max_bytes: i32 },
     /// The limit of a response is less than 1 KiB above the most bytes for the partition.
-    Limit { limit: u32, partition_max_bytes: i32 },
+    Limit {
+        limit: u32,
+        partition_max_bytes: i32,
+    },
+}
+
+/// What to do after an error code of Kafka (ADR 21).
+///
+/// - Takes: `code`, the error code of a partition.
+/// - Gives: `GoOn` for 0; `TryForAMinute` for 3, a topic or a partition that does not exist;
+///   `TryAgain` for -1, 5, 6, 9, 56, 74, 75 and 78, which pass by themselves; and `Stop` for any
+///   other, also one that this client does not know. That these codes pass comes from Kafka, and is
+///   not proved.
+/// - Errors: none.
+pub fn after_code(code: i16) -> After
+    ensures { result ≡ rules.after_code code }
+{
+    match code {
+        0 => After::GoOn,
+        3 => After::TryForAMinute,
+        -1 | 5 | 6 | 9 | 56 | 74 | 75 | 78 => After::TryAgain,
+        _ => After::Stop,
+    }
+}
+
+/// The wait after one of `wait` milliseconds.
+///
+/// - Takes: `most`, the longest wait, and `wait`, the last one.
+/// - Gives: twice `wait`, or `most` if that is less.
+/// - Errors: none.
+pub fn longer(most: u64, wait: u64) -> u64
+    ensures { result ≡ rules.longer most wait }
+{
+    if wait > most / 2 { most } else { wait * 2 }
+}
+
+/// The wait after a quota.
+///
+/// - Takes: `usual`, the wait that any other new try would have, and `throttle_ms`, what Kafka
+///   asked for, both in milliseconds.
+/// - Gives: the longer of the two, but at most 30,000. A negative `throttle_ms` counts as 0.
+/// - Errors: none.
+pub fn quota_wait(usual: u64, throttle_ms: i32) -> u64
+    ensures { result ≡ rules.quota_wait usual (rules.count throttle_ms) }
+{
+    let asked = if throttle_ms > 0 {
+        throttle_ms as u64
+    } else {
+        0
+    };
+    let wait = if usual > asked { usual } else { asked };
+    if wait > 30_000 { 30_000 } else { wait }
+}
+
+/// Whether the settings of a client contradict each other (ADRs 19 and 20).
+///
+/// - Takes: the longest wait and the bytes that a Fetch request asks for, and `limit`, the most
+///   bytes that a response may have.
+/// - Gives: the first of these that is wrong, or none: `MaxWait` if `max_wait_ms` is below 1;
+///   `MinBytes` if `min_bytes` is below 1; `AbovePartition` if `min_bytes` is above
+///   `partition_max_bytes`; `AboveResponse` if it is above `max_bytes`; and `Limit` if `limit` is
+///   less than 1,024 bytes above `partition_max_bytes`.
+/// - Errors: none.
+pub fn refused(
+    max_wait_ms: i32,
+    min_bytes: i32,
+    partition_max_bytes: i32,
+    max_bytes: i32,
+    limit: u32,
+) -> Option<Refused>
+    ensures { result ≡ rules.refused max_wait_ms min_bytes partition_max_bytes max_bytes limit }
+{
+    if max_wait_ms < 1 {
+        return Some(Refused::MaxWait { max_wait_ms });
+    }
+    if min_bytes < 1 {
+        return Some(Refused::MinBytes { min_bytes });
+    }
+    if min_bytes > partition_max_bytes {
+        return Some(Refused::AbovePartition {
+            min_bytes,
+            partition_max_bytes,
+        });
+    }
+    if min_bytes > max_bytes {
+        return Some(Refused::AboveResponse {
+            min_bytes,
+            max_bytes,
+        });
+    }
+    if (limit as i64) < partition_max_bytes as i64 + 1024 {
+        return Some(Refused::Limit {
+            limit,
+            partition_max_bytes,
+        });
+    }
+    None
+}
+
+/// Where an offset is, after Kafka said that it is out of the log.
+///
+/// - Takes: `start` and `end`, where the log starts and ends, as ListOffsets gave them, and
+///   `offset`, which may not be negative.
+/// - Gives: `Discarded` if `offset` is below `start`, with the difference, which counts offsets and
+///   not records; `AboveTheEnd` if it is above `end`; and `Between` otherwise.
+/// - Errors: none.
+pub fn place(start: i64, end: i64, offset: i64) -> Place
+    requires offset { pos 0 ≤ℤ offset }
+    ensures { result ≡ rules.place start end offset }
+{
+    if offset < start {
+        Place::Discarded {
+            gone: (start - offset) as u64,
+        }
+    } else if offset > end {
+        Place::AboveTheEnd
+    } else {
+        Place::Between
+    }
 }

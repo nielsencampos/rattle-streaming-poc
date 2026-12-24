@@ -2,11 +2,13 @@
 
 from Prim.Native.Nat use ℕ
 from Rattle.client.types use answer-Answer as Answer, answer-NotAsked as NotAsked
-from Rattle.codec.specs.Fetch use PartitionView, Response, records_seen
+from Rattle.codec.specs.Fetch use PartitionView, Response
+from Rattle.client.specs.Choice use set_seen
 from Rattle.codec.specs.Records use BatchView
-from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, eqb, false, true
+from Rattle.core.specs.Traits.Cmp use list_eq
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, eqb
 from RattleIntegers.Integer use eqb_ℤ, ltb_ℤ, pos, ℤ
-from std.Bool use Bool, cond, ◌&&◌
+from std.Bool use cond
 from std.List use List, [], ◌∷◌
 
 -- What the client sees: a quota and its time, an error code, or the records and the bytes cut.
@@ -14,13 +16,6 @@ pub data Seen : Type 0 where
   quota : ℤ → Seen
   failed : ℤ → Seen
   records : List BatchView × ℕ → Seen
-
--- Whether two names have the same bytes.
-abbrev pub same : List ℕ → List ℕ → Bool
-same [] [] = true
-same [] (_ ∷ _) = false
-same (_ ∷ _) [] = false
-same (a ∷ left) (b ∷ right) = eqb a b && same left right
 
 -- Records that are null count as none, as in Kafka's FetchResponse.recordsOrFail.
 abbrev pub or_none : Option (List BatchView × ℕ) → List BatchView × ℕ
@@ -46,7 +41,7 @@ of_topics _ _ throttle [] =
     cond (ltb_ℤ (pos 0) throttle) (Ok (quota throttle)) (Err NotAsked.Missing)
 of_topics _ _ _ (_ ∷ _ ∷ _) = Err NotAsked.Other
 of_topics topic partition _ (found ∷ []) =
-    cond (same found.0 topic) (of_partitions partition found.1) (Err NotAsked.Other)
+    cond (list_eq eqb found.0 topic) (of_partitions partition found.1) (Err NotAsked.Other)
 
 -- The response: the number of the request first, then the topics.
 abbrev pub answer : (correlation : ℤ) (topic : List ℕ) (partition : ℤ) → Response
@@ -55,3 +50,16 @@ answer correlation topic partition found =
     cond (eqb_ℤ found.0 correlation)
       (of_topics topic partition found.1 found.2)
       (Err (NotAsked.Correlation correlation found.0))
+
+-- ---- How the code's values are seen
+
+-- An answer of the code.
+abbrev pub answer_seen : Answer → Seen
+answer_seen (Answer.Quota throttle) = quota throttle
+answer_seen (Answer.Failed code) = failed code
+answer_seen (Answer.Records set) = records (set_seen set)
+
+-- What `read_answer` returned.
+abbrev pub seen : Result Answer NotAsked → Result Seen NotAsked
+seen (Err wrong) = Err wrong
+seen (Ok value) = Ok (answer_seen value)

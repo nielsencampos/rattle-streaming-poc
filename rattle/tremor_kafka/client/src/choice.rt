@@ -1,6 +1,10 @@
 //! Which records of a response reach the application, with which time, and where to go on from.
 
-use codec::Header;
+use codec::{Batch, Header, Record, RecordSet};
+
+ghost { use Rattle.client.specs.Choice as choice };
+ghost { from Rattle.codec.specs.Records use batch_seen, record_seen };
+ghost { from std.List use map };
 
 /// A record, as the application gets it.
 #[derive(Drop)]
@@ -26,19 +30,178 @@ pub struct Chosen {
     pub next: i64,
 }
 
-/// A response that arrived whole, but wrong. The client stops at it.
+/// A response that arrived whole, but wrong. The client stops at it, and each case says at which
+/// offset.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Wrong {
-    /// A batch starts before the end of the one before it, or below 0.
+    /// The batch at `base` starts below `lowest`, the offset after the batch before it, or 0.
     BatchOrder { base: i64, lowest: i64 },
-    /// The end of a batch is before its start, or the offset after it does not fit in 64 bits.
+    /// The batch at `base` ends before its start: the delta of its last offset is negative.
     BatchEnd { base: i64, last_delta: i32 },
-    /// A record is not after the one before it, or is outside its batch.
-    RecordOrder { base: i64, delta: i32, lowest: i64, last_delta: i32 },
-    /// The time of a record does not fit in 64 bits.
+    /// The offset after the batch at `base` does not fit in 64 bits.
+    NextOffset { base: i64, last_delta: i32 },
+    /// The offset of a record, `base` plus `delta`, does not fit in 64 bits.
+    RecordOffset { base: i64, delta: i32 },
+    /// The record at `offset` is below `lowest`, the offset after the record before it, or above
+    /// `last`, the last one of its batch.
+    RecordOrder { offset: i64, lowest: i64, last: i64 },
+    /// The time of the record at `offset`, `first` plus `delta`, does not fit in 64 bits.
     Time { offset: i64, first: i64, delta: i64 },
-    /// Every batch ends before the offset asked for, so the client would never move on.
+    /// Every batch ends before `from`, the offset asked for: the next offset would be `next`, and
+    /// the client would never move on.
     Behind { next: i64, from: i64 },
-    /// Only the start of a batch came, and no whole one.
+    /// Only the start of a batch came, `cut` bytes, for the offset `from`.
     OnlyCut { from: i64, cut: usize },
+}
+
+/// The sum, or none if it does not fit in 64 bits.
+fn sum(a: i64, b: i64) -> Option<i64>
+    ensures fits { (n : ℤ) → result ≡ Some n → (n ≡ a +ℤ b) × (choice.too_big (a +ℤ b) ≡ false) }
+    ensures none { result ≡ None → choice.too_big (a +ℤ b) ≡ true }
+{
+    if b >= 0 {
+        if a > i64::MAX - b { None } else { Some(a + b) }
+    } else {
+        if a < i64::MIN - b { None } else { Some(a + b) }
+    }
+}
+
+/// One record of a batch that is not a control batch: what the application gets of it, or none if
+/// it is before `from`. `lowest` is the offset after the record before it.
+fn pick(from: i64, lowest: i64, batch: &Batch, entry: Record) -> Result<Option<Handed>, Wrong>
+    requires end { choice.too_big (batch.now.base_offset +ℤ batch.now.last_offset_delta) ≡ false }
+    ensures {
+        choice.pick_seen result
+            ≡ choice.picked from lowest (batch_seen batch.now) (record_seen entry)
+    }
+{
+    let base = batch.base_offset;
+    let Some(offset) = sum(base, entry.offset_delta as i64) else {
+        return Err(Wrong::RecordOffset {
+            base,
+            delta: entry.offset_delta,
+        });
+    };
+    let last = base + batch.last_offset_delta as i64;
+    if offset < lowest || offset > last {
+        return Err(Wrong::RecordOrder {
+            offset,
+            lowest,
+            last,
+        });
+    }
+    if offset < from {
+        return Ok(None);
+    }
+    let time = if batch.log_append_time {
+        batch.max_timestamp
+    } else {
+        let first = batch.base_timestamp;
+        let delta = entry.timestamp_delta;
+        match sum(first, delta) {
+            Some(time) => time,
+            None => return Err(Wrong::Time {
+                offset,
+                first,
+                delta,
+            }),
+        }
+    };
+    let time_ms = if time == -1 { None } else { Some(time) };
+    Ok(Some(Handed {
+        offset,
+        time_ms,
+        key: entry.key,
+        value: entry.value,
+        headers: entry.headers,
+    }))
+}
+
+/// One batch: its records that are wanted go to the end of `out`. Gives the offset after it.
+/// `lowest` is the offset after the batch before it.
+fn take_batch(from: i64, lowest: i64, batch: Batch, out: &mut Vec<Handed>) -> Result<i64, Wrong>
+    ensures good {
+        (next : ℤ) → result ≡ Ok next
+        → (choice.one_fault from lowest (batch_seen batch) ≡ None)
+            × (next ≡ choice.after (batch_seen batch))
+            × (map choice.handed_seen out.new
+                ≡ map choice.handed_seen out.old ++ choice.batch_wanted from (batch_seen batch))
+    }
+    ensures bad {
+        (wrong : types.choice-Wrong) → result ≡ Err wrong
+        → choice.one_fault from lowest (batch_seen batch) ≡ Some wrong
+    }
+{
+    let mut batch = batch;
+    let base = batch.base_offset;
+    let last_delta = batch.last_offset_delta;
+    if base < lowest {
+        return Err(Wrong::BatchOrder { base, lowest });
+    }
+    if last_delta < 0 {
+        return Err(Wrong::BatchEnd { base, last_delta });
+    }
+    let Some(next) = sum(base, last_delta as i64 + 1) else {
+        return Err(Wrong::NextOffset { base, last_delta });
+    };
+    if batch.control {
+        return Ok(next);
+    }
+    let records = core::mem::take(&mut batch.records);
+    let mut lowest_record = base;
+    'records: for entry in records {
+        let offset_delta = entry.offset_delta as i64;
+        if let Some(handed) = pick(from, lowest_record, &batch, entry)? {
+            out.push(handed);
+        }
+        lowest_record = base + offset_delta + 1;
+    }
+    Ok(next)
+}
+
+/// Chooses which records of a response reach the application, and where the next request starts.
+///
+/// - Takes: `from`, the offset that was asked for, and `set`, the records that came.
+/// - Gives: every record from `from` on, in order, but for those of control batches, each with its
+///   offset, its time, its key, its value and its headers; and the next offset, which is the one
+///   after the last batch, control batch or not, with records or not. With no batch and no byte
+///   cut, there is no record, and the next offset is `from`.
+/// - The time is in milliseconds. With the time of the log it is the highest of the batch, and
+///   without it the first of the batch plus the delta of the record. It is none if that is -1,
+///   which Kafka writes for "no time". Any other number comes out as it is, a negative one too.
+/// - Errors, the first in the order of the response, each with its offset: `BatchOrder` if a batch
+///   starts before the end of the one before it, or below 0; `BatchEnd` if it ends before its
+///   start; `NextOffset` if the offset after it does not fit in 64 bits; `RecordOffset` if the
+///   offset of a record does not fit; `RecordOrder` if a record is repeated, out of order or
+///   outside its batch; `Time` if the time of a record does not fit; `OnlyCut` if only the start of
+///   a batch came; and, after all these, `Behind` if every batch ends before `from`.
+/// - A record before `from` is checked too, but for its time. What is inside a control batch is not
+///   looked at, and its start and its end are.
+/// - One error is an error for the whole response: no record comes out, not even the good ones
+///   before it. The offset does not move, so they are not lost.
+/// - What Kafka says and is not proved here: that these are the records of the partition, and that
+///   none is missing between two of them.
+/// - Never panics, loops forever or reads out of bounds: that is proved.
+pub fn choose(from: i64, set: RecordSet) -> Result<Chosen, Wrong>
+    ensures { choice.seen result ≡ choice.chosen from (choice.set_seen set) }
+{
+    let RecordSet { batches, cut } = set;
+    let mut records = Vec::new();
+    if batches.len() == 0 {
+        if cut > 0 {
+            return Err(Wrong::OnlyCut { from, cut });
+        }
+        return Ok(Chosen {
+            records,
+            next: from,
+        });
+    }
+    let mut next = 0;
+    'batches: for batch in batches {
+        next = take_batch(from, next, batch, &mut records)?;
+    }
+    if next <= from {
+        return Err(Wrong::Behind { next, from });
+    }
+    Ok(Chosen { records, next })
 }

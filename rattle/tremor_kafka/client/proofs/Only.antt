@@ -1,0 +1,22 @@
+-- What `pop` says about a list of at most one item, which `read_answer` needs.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Only ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌≤◌
+from RattleGenerated.Prelude use None, Some
+from native.List use get_elem?, length
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- The last item is the only one.
+pub only : {A : Type 0} (items : List A) (value : A) → length items ≤ 1
+    → Some value ≡ get_elem? items (length items - 1) → items ≡ [ value ]
+only [] value _ is = absurd (grind only (is))
+only (first ∷ []) value _ is = grind only (is)
+only (_ ∷ _ ∷ _) value small _ = absurd (omega small)
+
+-- With no item to pop, there is none.
+pub nobody : {A : Type 0} (items : List A) → length items ≡ 0 → items ≡ []
+nobody [] _ = refl
+nobody (_ ∷ _) none = absurd (omega none)

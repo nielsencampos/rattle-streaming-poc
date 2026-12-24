@@ -1,6 +1,10 @@
 //! What a response to Fetch says about the one partition that was asked for.
 
-use codec::RecordSet;
+use codec::{Fetch, FetchPartition, RecordSet};
+
+ghost { use Rattle.client.specs.Answer as answers };
+ghost { from Rattle.codec.specs.Fetch use partition_seen, topic_seen };
+ghost { from std.List use map };
 
 /// What the broker answered.
 #[derive(Drop)]
@@ -22,4 +26,80 @@ pub enum NotAsked {
     Missing,
     /// It has a topic or a partition that was not asked for, or one twice.
     Other,
+}
+
+/// The partition: its error code, or its records if the code is 0. Null records are none.
+fn read_partition(found: FetchPartition) -> Answer
+    ensures { answers.answer_seen result ≡ answers.of_partition (partition_seen found) }
+{
+    if found.error_code != 0 {
+        return Answer::Failed {
+            code: found.error_code,
+        };
+    }
+    match found.records {
+        Some(set) => Answer::Records { set },
+        None => Answer::Records {
+            set: RecordSet {
+                batches: Vec::new(),
+                cut: 0,
+            },
+        },
+    }
+}
+
+/// Reads what a response to Fetch says about the one partition that was asked for (ADR 21).
+///
+/// - Takes: `correlation_id`, the number of the request; `topic` and `partition`, what it asked
+///   for; and `fetch`, the response.
+/// - Gives: `Quota` if the response has no topic and a throttle time above 0, which is how Kafka
+///   answers a client over its quota; `Failed` with the error code of the partition, if it is not
+///   0; and `Records` otherwise, with none if they are null.
+/// - Errors: `Correlation` if the number is not the one of the request, whatever else came;
+///   `Missing` if there is no topic and no throttle time, or if the topic has no partition; and
+///   `Other` if there is another topic or partition, or more than one.
+/// - Never panics, loops forever or reads out of bounds: that is proved.
+pub fn read_answer(
+    correlation_id: i32,
+    topic: &[u8],
+    partition: i32,
+    fetch: Fetch,
+) -> Result<Answer, NotAsked>
+    ensures {
+        answers.seen result
+            ≡ answers.answer correlation_id topic.now partition
+                (fetch.correlation_id, fetch.throttle_ms, map topic_seen fetch.topics)
+    }
+{
+    if fetch.correlation_id != correlation_id {
+        return Err(NotAsked::Correlation {
+            asked: correlation_id,
+            came: fetch.correlation_id,
+        });
+    }
+    let throttle_ms = fetch.throttle_ms;
+    let mut topics = fetch.topics;
+    if topics.len() > 1 {
+        return Err(NotAsked::Other);
+    }
+    let Some(found) = topics.pop() else {
+        if throttle_ms > 0 {
+            return Ok(Answer::Quota { throttle_ms });
+        }
+        return Err(NotAsked::Missing);
+    };
+    if found.name.as_slice() != topic {
+        return Err(NotAsked::Other);
+    }
+    let mut partitions = found.partitions;
+    if partitions.len() > 1 {
+        return Err(NotAsked::Other);
+    }
+    let Some(only) = partitions.pop() else {
+        return Err(NotAsked::Missing);
+    };
+    if only.index != partition {
+        return Err(NotAsked::Other);
+    }
+    Ok(read_partition(only))
 }

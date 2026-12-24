@@ -88,3 +88,27 @@ With two lemmas about the choice of the records, everything was proved. `bazel b
 **A rule that was wrong.** The maintainer approved the pull request and asked for one more rule in decision 21: a response that arrives whole, but wrong, stops the client. One of the cases was a partition that was asked for and is missing. Before writing it, each case was looked up in the code of Kafka 4.4.0, in search of a reason to try again. None was found for the others. But the consumer does not fail when a partition is missing: `FetchSessionHandler` has a branch for a response with no topic, with the comment that it is not an error. In the broker, `KafkaApis` sends exactly that, on purpose, to a client that went over a quota.
 
 So the first rule would have stopped a healthy client on the day that someone set a quota. Our Compose has none, so no test with it would have shown this. The rule now has that one exception. All of it is from reading the code: pull request 6 tests it with a real quota, and has to show the wait, that no record is lost or repeated, and that the client moves on even when the quota is always exceeded.
+
+## Pull request 2: the rules, with no IO
+
+2026-12-24. The module `client` starts, with only its rules: which records of a response reach the application, what a response to Fetch says, the error codes, the waits and the settings. [Decision 23](../adr/0023-what-the-client-checks-and-hands-over.md) has what is new.
+
+**The spec came first.** The maintainer approved it before any function existed. It had definitions and small examples, which the checker computes. One starts from the bytes of a real Kafka, asked from offset 2, and gives the records 2 to 7. Their times were read from the bytes by hand. With one of them wrong by 1 ms, the build refused it.
+
+**What the approval changed.** The offsets that do not fit in 64 bits got their own errors, for a record and for the next offset. The errors now say offsets, and not deltas. And three cases got an example: nothing came, a fault before the offset asked for, and a fault inside a control batch.
+
+**A plain reason to stop at a repeated record.** The maintainer's session found that the broker does not check the `offset_delta` of a batch that is not compressed. It was checked again in `LogValidator`: the loop counts the records and never reads their deltas. No real Kafka has shown it yet: pull request 6 tries.
+
+**The proofs were short.** The invariants of the two loops say that the fault of what is left is the fault of everything, and that what was handed over plus what is left is everything. With that, the default tactic did almost all: 5 answers by hand, of a few lines each. The error codes, the waits and the settings needed none. Writing `record` as the name of a variable cost two tries, since it is a word of the language.
+
+Three facts about the rule itself are proved apart, with no code: the records come in order and inside the range, none that is wanted is missing, and the next offset moves on if any batch came.
+
+**Broken on purpose**, 35 bugs, each alone in a copy of the module, judged by `bazel build`, all refused. The first 33 took 1 min 13 s with 8 jobs, with a copy that was not broken, which passed. But 7 of the refusals said little: the bug had changed the name of a fact that the proof mentions, and a missing name is refused whatever the code does. These were planted again and refused for the right reason. Either the shape of the code was kept, or the proof was adapted to the new name. The 35 are:
+
+- **Records:** a repeated one accepted, or skipped in silence as Kafka does; one outside its batch accepted; the first one lost; the last one lost; only the first handed over; those before the offset handed over; headers lost; key and value swapped.
+- **Time:** the first of the batch in place of the highest; the delta ignored; the two kinds swapped; a negative one taken as none; -1 handed over; a sum that wraps around; one that does not fit replaced by the largest number.
+- **Batches:** a control batch handed over, or one that does not move the offset; the next offset taken from the last record, or one less; batches out of order accepted; one that ends before its start accepted; no progress accepted; only a cut batch accepted.
+- **Response:** a missing partition taken as a quota, and the reverse; the correlation id, the topic or the partition not checked; two topics or two partitions accepted; error code -1 ignored.
+- **Small rules:** a corrupt message tried again; a quota wait with no limit; a limit of a response with no room.
+
+**Tests:** 7, which run. One has a million records in a batch and another a hundred thousand batches, since the proof does not see the stack.

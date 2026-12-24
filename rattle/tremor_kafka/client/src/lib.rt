@@ -7,7 +7,9 @@
 mod answer;
 mod choice;
 mod rules;
+#[cfg(test)]
+mod tests;
 
-pub use answer::{Answer, NotAsked};
-pub use choice::{Chosen, Handed, Wrong};
-pub use rules::{After, Place, Refused};
+pub use answer::{Answer, NotAsked, read_answer};
+pub use choice::{Chosen, Handed, Wrong, choose};
+pub use rules::{After, Place, Refused, after_code, longer, place, quota_wait, refused};

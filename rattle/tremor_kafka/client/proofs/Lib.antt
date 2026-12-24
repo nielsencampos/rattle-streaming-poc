@@ -1,7 +1,126 @@
--- The proofs of `client`. None yet: the specs wait for the maintainer.
+-- The proofs of `client`. The default tactic knows Rattle's `auto` and two laws of lists.
 
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
-from Rattle.core.specs.Lemmas.Auto use auto
 
-pub ruleset default_tactic = (auto)
+pub mod Only
+pub mod Turns
+
+from Rattle.client.crate.needs use
+    answer-read_answer-returns-else-pop-2-goal, answer-read_answer-returns-goal,
+    answer-read_answer-returns-then-not-eq-goal, choice-pick-returns-goal,
+    choice-take_batch-records-preserved-goal
+from Rattle.client.crate.proofs.Only use nobody, only
+from Rattle.client.crate.proofs.Turns use faults_go_on, known_other, no_fault, skipped, took
+from Rattle.client.specs.Choice use handed_seen, picked, record_fault, wanted_of
+from Rattle.codec.specs.Records use batch_seen, record_seen
+from Rattle.core.specs.Lemmas.Auto use auto
+from RattleGenerated.Prelude use None, Ok, Some
+from RattleIntegers.Integer use pos, ◌+ℤ◌
+from std.List use append-nil, append_assoc, map, map-append, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc)
+
+-- A picked record: with a time of -1 or not.
+pub choice-pick-returns {𝓁} : choice-pick-returns-goal {𝓁}
+choice-pick-returns known =
+    let offset = known.sum-offset.ensures.fits known.in-Some.field-0 known.in-Some.is in
+    elim known.if-time-eq.branch [
+      inl none ↦ elim known.if-log_append_time.branch [
+          inl log ↦ grind_qf (offset)
+        | inr own ↦
+            grind_qf (offset, own.sum.ensures.fits own.in-Some-sum.field-0 own.in-Some-sum.is)
+        ]
+    | inr some ↦
+        let time = known_other known.if-log_append_time.time some.if-time-eq.is in
+        elim known.if-log_append_time.branch [
+          inl log ↦ grind_qf (offset, time)
+        | inr own ↦
+            grind_qf (offset, time,
+              own.sum.ensures.fits own.in-Some-sum.field-0 own.in-Some-sum.is)
+        ]
+    ]
+
+-- A turn of the loop over the records of a batch: the record goes from the front of what is left
+-- to the end of what was handed over, or is left out.
+pub choice-take_batch-records-preserved {𝓁} : choice-take_batch-records-preserved-goal {𝓁}
+choice-take_batch-records-preserved known =
+    let from = known.args.from in
+    let batch = batch_seen known.args.batch in
+    let entry = known.in-Some-next.field-0 in
+    let rest = known.borrow-next.new in
+    let lowest = known.records.lowest_record in
+    let split : known.records.records-iterator ≡ entry ∷ rest =
+        grind_qf only (known.next.ensures.value, known.in-Some-next.is) in
+    let faults : record_fault from lowest batch (record_seen entry ∷ map record_seen rest)
+          ≡ record_fault from known.args.batch.base_offset batch
+              (map record_seen known.args.batch.records) =
+        ap (λ items. record_fault from lowest batch (map record_seen items)) (sym split)
+        ∙ known.records.invariant.0 in
+    let handed : map handed_seen known.records.out
+            ++ wanted_of from batch (record_seen entry ∷ map record_seen rest)
+          ≡ map handed_seen known.args.out.old
+            ++ wanted_of from batch (map record_seen known.args.batch.records) =
+        ap (λ items. map handed_seen known.records.out
+              ++ wanted_of from batch (map record_seen items)) (sym split)
+        ∙ known.records.invariant.1 in
+    let next : known.lowest_record.result ≡ batch.0 +ℤ (record_seen entry).2 +ℤ pos 1 =
+        grind_qf only (known.lowest_record.is, known.offset_delta.is) in
+    elim known.after-try-pick.branch [
+      inl way ↦
+        let was : picked from lowest batch (record_seen entry)
+              ≡ Ok (Some (handed_seen way.in-Some-pick.field-0)) =
+            grind_qf only (known.pick.ensures.value, known.in_ok-pick.is, way.in-Some-pick.is) in
+        let fine = no_fault from lowest batch (record_seen entry) _ was in
+        (ap (λ n. record_fault from n batch (map record_seen rest)) next
+           ∙ sym (faults_go_on from lowest batch (record_seen entry) (map record_seen rest) fine.0)
+           ∙ faults,
+         ap (λ items. map handed_seen items ++ wanted_of from batch (map record_seen rest))
+             (way.out-is ∙ way.push.ensures.value)
+           ∙ ap (λ items. items ++ wanted_of from batch (map record_seen rest))
+             (map-append handed_seen known.records.out [ way.in-Some-pick.field-0 ])
+           ∙ took from batch (record_seen entry) (map record_seen rest)
+             (map handed_seen known.records.out) _ fine.1
+           ∙ handed)
+    | inr way ↦
+        let was : picked from lowest batch (record_seen entry) ≡ Ok None =
+            grind_qf only (known.pick.ensures.value, known.in_ok-pick.is, way.in-None-pick.is) in
+        let fine = no_fault from lowest batch (record_seen entry) _ was in
+        (ap (λ n. record_fault from n batch (map record_seen rest)) next
+           ∙ sym (faults_go_on from lowest batch (record_seen entry) (map record_seen rest) fine.0)
+           ∙ faults,
+         ap (λ items. map handed_seen items ++ wanted_of from batch (map record_seen rest))
+             way.out-is
+           ∙ skipped from batch (record_seen entry) (map record_seen rest)
+             (map handed_seen known.records.out) fine.1
+           ∙ handed)
+    ]
+
+-- The answer to Fetch: `pop` gave the only topic, and then its only partition.
+pub answer-read_answer-returns-then-not-eq {𝓁} : answer-read_answer-returns-then-not-eq-goal {𝓁}
+answer-read_answer-returns-then-not-eq known =
+    let topics = only known.args.fetch.topics known.in-Some.field-0
+          (grind_qf only (known.len.ensures.value, known.if-len-gt1.is))
+          (sym known.in-Some.is ∙ known.pop-found.ensures.last) in
+    grind_qf (topics)
+
+pub answer-read_answer-returns-else-pop-2 {𝓁} : answer-read_answer-returns-else-pop-2-goal {𝓁}
+answer-read_answer-returns-else-pop-2 known =
+    let topics = only known.args.fetch.topics known.in-Some.field-0
+          (grind_qf only (known.len.ensures.value, known.if-len-gt1.is))
+          (sym known.in-Some.is ∙ known.pop-found.ensures.last) in
+    let partitions = nobody known.in-Some.field-0.partitions
+          (known.pop-only.ensures.some known.in-None-pop.is) in
+    grind_qf (topics, partitions)
+
+pub answer-read_answer-returns {𝓁} : answer-read_answer-returns-goal {𝓁}
+answer-read_answer-returns known =
+    let topics = only known.args.fetch.topics known.in-Some.field-0
+          (grind_qf only (known.len.ensures.value, known.if-len-gt1.is))
+          (sym known.in-Some.is ∙ known.pop-found.ensures.last) in
+    let partitions = only known.in-Some.field-0.partitions known.in-Some-pop.field-0
+          (grind_qf only (known.len-2.ensures.value, known.if-len-gt1-2.is))
+          (sym known.in-Some-pop.is ∙ known.pop-only.ensures.last) in
+    grind_qf (topics, partitions)
