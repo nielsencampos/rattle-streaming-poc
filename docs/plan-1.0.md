@@ -264,6 +264,8 @@ Phase 7 writes `docs/poc-report.md`, with:
   - **A log in all three,** in the same format: one line for each batch saved, with the time, how many messages and how long it took, and nothing else, so that the log does not weigh on the race. The report compares its count with the one of PostgreSQL.
   - **Anyone can run it again:** the three images are published in the GitHub registry, with a fixed tag, and the report has their digests. The one of Rattle has the compiled program, so nobody has to build the compiler. The repository has the `Dockerfile` of each one, what fills the topic and one command that runs the races. The images are for x86-64, and another machine gives other numbers.
   - **Said in the report:** which library each one uses. The one for Kafka in Python is written in C underneath.
+- **The language, seen from this project:** what helped in Rattle, what got in the way and what it still lacks, each with an example of the journals: learning it, writing the proofs, the time to compile, the errors of the compiler, the libraries that do not exist yet and the speed.
+- **What this is not:** a laboratory, with no promise of stability or security, and not for production. The proofs cover what the contracts say, and not the whole project.
 - **A Jupyter notebook:** the delays between each time of arrival, and a check against the official API of the USGS: which events are missing, which are extra, and which have another magnitude. The USGS revises its events, so a difference is not always a mistake.
 - **The conclusions of the maintainer,** in their own words and signed, written in Brazilian Portuguese. The assistant only points out typos and translates them.
 

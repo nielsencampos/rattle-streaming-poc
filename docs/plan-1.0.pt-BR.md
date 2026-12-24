@@ -264,6 +264,8 @@ A Fase 7 escreve o `docs/poc-report.md`, com:
   - **Um log nos três,** no mesmo formato: uma linha para cada lote salvo, com a hora, quantas mensagens e quanto demorou, e nada mais, para que o log não pese na corrida. O relatório compara a contagem dele com a do PostgreSQL.
   - **Qualquer pessoa pode repetir:** as três imagens são publicadas no registro do GitHub, com uma tag fixa, e o relatório traz os digests delas. A do Rattle leva o programa já compilado, então ninguém precisa compilar o compilador. O repositório tem o `Dockerfile` de cada uma, o que preenche o tópico e um comando que roda as corridas. As imagens são para x86-64, e outra máquina dá outros números.
   - **Dito no relatório:** qual biblioteca cada um usa. A de Kafka para Python é escrita em C por baixo.
+- **A linguagem, vista deste projeto:** o que ajudou no Rattle, o que atrapalhou e o que ainda falta nele, cada ponto com um exemplo dos diários: aprender a linguagem, escrever as provas, o tempo de compilação, os erros do compilador, as bibliotecas que ainda não existem e a velocidade.
+- **O que isto não é:** é um laboratório, sem promessa de estabilidade nem de segurança, e não é para produção. As provas cobrem o que os contratos dizem, e não o projeto inteiro.
 - **Um notebook Jupyter:** os atrasos entre as horas de chegada e uma conferência com a API oficial da USGS: quais eventos faltam, quais sobram e quais têm outra magnitude. A USGS revisa os seus eventos, então uma diferença nem sempre é um erro.
 - **As conclusões do mantenedor,** com as suas próprias palavras e assinadas, escritas em português do Brasil. O assistente só aponta erros de digitação e as traduz.
 
