@@ -17,6 +17,7 @@ all = [
     "string", "String", "strings", "array", "Array", "arrays", "decoder", "encoder", "localhost", "log", "Avro", "Protobuf",
     "batch", "batches", "record", "magic",
     "varint", "varints", "Varints", "varlong", "varlongs", "zigzag", "Zigzag", "little", "tactic", "struct", "slice",
+    "xor", "RFC", "GF",
     # PostgreSQL: SQL, the messages of its protocol, its client library and its authentication.
     "SELECT", "COPY", "COMMIT", "Parse", "Bind", "Execute", "Sync", "ErrorResponse",
     "NoticeResponse", "ParameterStatus", "libpq", "psql", "UTC", "upsert", "update", "schema", "Schema",

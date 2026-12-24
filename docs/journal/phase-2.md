@@ -102,3 +102,30 @@ The main session approved the code, and asked for texts before the merge: plain 
 The review of all this found two things in my own script. Without the `antt` of Rattle's build, the check of the layout read 0 of 8 files and passed: shown by running its function with a folder that does not exist. Now it stops with a clear message. And when the layout was wrong, the script stopped before it removed its copy of the files, which stayed in `/tmp`: the one from the earlier test was still there. Now the copy goes away whenever the script ends.
 
 The lines were counted again at the very end, after the texts and the layout: `wire` has 459 lines of program and 238 of tests, 120 of spec and 159 of proof, and `here` has 57, 53 and 70. The comments and the shorter lines account for the growth.
+
+## Pull request 3: CRC32C
+
+2026-12-23. Lab notes, in order.
+
+**The definition first, checked before any code.** RFC 3720, section 12.1, defines CRC32C as a division of polynomials over GF(2) by 0x1_1EDC_6F41, and appendix B.4 has 5 examples. The text says that bit 7 of each byte comes first. A short program in Python read the definition both ways: bit 7 first gives none of the 5 examples, and bit 0 first gives all 5, and E3069283 for "123456789". So the spec follows the examples, as Kafka does, and its comment says so. The spec is that division, one coefficient at a time, as a register of 32 bits.
+
+- `lemmas/Vectors.antt` has the checker compute the 6 examples from the definition alone, with no code. The first run refused `bit_xor` from `native.Bits`, where it is private: it comes from `Prim.Native.Nat`. Two examples needed `unfolding replicate`.
+- Broken on purpose: with the generator of the plain CRC32, `0xEDB88320`, all 6 examples failed. With E3069284 expected, the build refused.
+- The maintainer approved the spec. The main session had compared it with an independent division of polynomials and with Google's library, on 5,000 random messages. From then on only its first comment changed, to cite section 12.1 and appendix B.4. With the comments taken out, its text is the same as the approved one.
+
+**The table and the proof that ties it to the definition.**
+
+| # | What | Result |
+|---|---|---|
+| 1 | The code: a table of 256 numbers, and a loop of one byte at a time | The default tactic proved the loop and the result, with its invariant. One goal was left: that the table does what 8 steps of the division do |
+| 2 | The plan, with holes: a step is linear for xor, and 8 steps on a multiple of 256 only divide by 256 | The holes showed what each piece needed |
+| 3 | The four lemmas | All passed at the first run: `grind` proved the linearity of a step, with the laws of xor |
+| 4 to 8 | Naming the table in a proof | It is `TABLE-value`, in `Rattle.crc32c.crate.contracts`. Four other modules were tried first. The file needs the header of the target, and the name takes a level |
+| 9 | All 256 entries against the definition | `table_is`, by `refl`: the checker computes the 256 entries |
+| 10 to 14 | Reading an entry, and the answer to the last goal | One error: the level of `table_is` had to be written. Then proved in 2.6 s |
+
+**Broken on purpose**, each one alone, all refused: one wrong entry (the first nonzero one, and the last one), two entries swapped, a shift by 7, an index modulo 255, a register that starts at 0, no complement at the end, and a loop that skips the zero bytes.
+
+**Tested on the compiled code**, 5 tests: the 5 examples of RFC 3720, "123456789", no bytes, which give 0, and the example of Kafka 4.4.0's own `Crc32CTest`, "Some String", which gives 608512271. One wrong value, on purpose, failed the test.
+
+**Kafka.** Kafka 4.4.0 computes the CRC32C with Java's `java.util.zip.CRC32C`, over the bytes of a batch from its `attributes` field to the end. Pull request 6 needs that.

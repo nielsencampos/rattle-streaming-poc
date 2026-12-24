@@ -102,3 +102,30 @@ La sesión principal aprobó el código y pidió textos antes del merge: inglés
 La revisión de todo esto encontró dos cosas en mi propio script. Sin el `antt` del build de Rattle, la verificación de la disposición leía 0 de 8 archivos y pasaba: se mostró al correr su función con una carpeta que no existe. Ahora se detiene con un mensaje claro. Y cuando la disposición estaba mal, el script se detenía antes de borrar su copia de los archivos, que quedaba en `/tmp`: la de la prueba anterior todavía estaba ahí. Ahora la copia desaparece siempre que el script termina.
 
 Las líneas se contaron de nuevo al final de todo, después de los textos y la disposición: `wire` tiene 459 líneas de programa y 238 de tests, 120 de especificación y 159 de prueba, y `here` tiene 57, 53 y 70. Los comentarios y las líneas más cortas explican el aumento.
+
+## Pull request 3: CRC32C
+
+23/12/2026. Notas de laboratorio, en orden.
+
+**La definición primero, verificada antes de cualquier código.** El RFC 3720, en la sección 12.1, define el CRC32C como una división de polinomios sobre GF(2) por 0x1_1EDC_6F41, y el apéndice B.4 tiene 5 ejemplos. El texto dice que el bit 7 de cada byte va primero. Un programa corto en Python leyó la definición de las dos formas: con el bit 7 primero no sale ninguno de los 5 ejemplos, y con el bit 0 primero salen los 5, y E3069283 para "123456789". Así que la especificación sigue los ejemplos, como Kafka, y su comentario lo dice. La especificación es esa división, un coeficiente por vez, como un registro de 32 bits.
+
+- `lemmas/Vectors.antt` hace que el verificador calcule los 6 ejemplos solo a partir de la definición, sin ningún código. La primera ejecución rechazó el `bit_xor` de `native.Bits`, donde es privado: viene de `Prim.Native.Nat`. Dos ejemplos necesitaron `unfolding replicate`.
+- Roto a propósito: con el generador del CRC32 común, `0xEDB88320`, los 6 ejemplos fallaron. Con E3069284 como esperado, el build rechazó.
+- El mantenedor aprobó la especificación. La sesión principal la había comparado con una división de polinomios independiente y con la biblioteca de Google, en 5.000 mensajes aleatorios. Desde entonces, solo cambió su primer comentario, para citar la sección 12.1 y el apéndice B.4. Sin los comentarios, su texto es igual al aprobado.
+
+**La tabla, y la prueba que la une a la definición.**
+
+| # | Qué | Resultado |
+|---|---|---|
+| 1 | El código: una tabla de 256 números, y un bucle de un byte por vez | El tactic por defecto probó el bucle y el resultado, con su invariante. Quedó un objetivo: que la tabla hace lo que hacen 8 pasos de la división |
+| 2 | El plan, con huecos: un paso es lineal para el xor, y 8 pasos sobre un múltiplo de 256 solo dividen por 256 | Los huecos mostraron lo que necesitaba cada parte |
+| 3 | Los cuatro lemas | Todos pasaron en la primera ejecución: `grind` probó la linealidad de un paso, con las leyes del xor |
+| 4 a 8 | Darle nombre a la tabla en una prueba | Es `TABLE-value`, en `Rattle.crc32c.crate.contracts`. Antes se probaron otros cuatro módulos. El archivo necesita el encabezado del objetivo, y el nombre lleva un nivel |
+| 9 | Las 256 entradas contra la definición | `table_is`, por `refl`: el verificador calcula las 256 entradas |
+| 10 a 14 | Leer una entrada, y la respuesta al último objetivo | Un error: había que escribir el nivel de `table_is`. Después, probado en 2,6 s |
+
+**Roto a propósito**, cada cambio solo, todos rechazados: una entrada equivocada (la primera que no es cero, y la última), dos entradas intercambiadas, un corrimiento de 7, un índice módulo 255, un registro que empieza en 0, sin el complemento al final, y un bucle que salta los bytes cero.
+
+**Probado en el código compilado**, 5 tests: los 5 ejemplos del RFC 3720, "123456789", ningún byte, que da 0, y el ejemplo del `Crc32CTest` del propio Kafka 4.4.0, "Some String", que da 608512271. Un valor equivocado, a propósito, hizo fallar el test.
+
+**Kafka.** Kafka 4.4.0 calcula el CRC32C con el `java.util.zip.CRC32C` de Java, sobre los bytes de un batch desde su campo `attributes` hasta el final. El pull request 6 lo necesita.

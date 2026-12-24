@@ -1,0 +1,39 @@
+-- What CRC32C is: the checksum of Castagnoli, which RFC 3720 defines for iSCSI and Kafka uses for a
+-- record batch. RFC 3720, section 12.1, defines it as a division of polynomials over GF(2), where
+-- adding and subtracting are both xor. This is that division, one coefficient at a time, as a
+-- register of 32 bits. Each byte enters with its bit 0 first, and bit 0 of the register holds the
+-- coefficient of x^31. Section 12.1 says that bit 7 of each byte comes first, but the examples of
+-- appendix B.4 match only bit 0 first, and so does the CRC of Kafka.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌/◌
+from native.Bool use eqb
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+
+-- The generator 0x1_1EDC_6F41 without its x^32, with its bits in the order of the register.
+abbrev pub generator : ℕ
+generator = 0x82F6_3B78
+
+-- One step of the division: the coefficient in bit 0 leaves the register. When it is 1, the
+-- generator is subtracted from what is left.
+abbrev pub step : ℕ → ℕ
+step register = cond (eqb (register % 2) 1) (bit_xor (register / 2) generator) (register / 2)
+
+-- `count` steps.
+abbrev pub steps : ℕ → ℕ → ℕ
+steps zero register = register
+steps (suc count) register = steps count (step register)
+
+-- One byte: its 8 bits are added to the low end of the register, and 8 steps follow.
+abbrev pub feed : ℕ → ℕ → ℕ
+feed register byte = steps 8 (bit_xor register byte)
+
+-- All the bytes, in order.
+abbrev pub feed_all : ℕ → List ℕ → ℕ
+feed_all register [] = register
+feed_all register (byte ∷ rest) = feed_all (feed register byte) rest
+
+-- The register starts with 32 ones, which is RFC 3720's "the most significant 32 bits are
+-- complemented", and the remainder is complemented at the end.
+abbrev pub crc32c : List ℕ → ℕ
+crc32c bytes = bit_xor (feed_all 0xFFFF_FFFF bytes) 0xFFFF_FFFF
