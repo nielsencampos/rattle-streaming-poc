@@ -62,6 +62,8 @@ In `rattle/`, on the machine that has the compiler ([`MODULE.bazel`](rattle/MODU
 bazel run //here:here.dev                               # what is left to prove, in seconds, with no verdict
 bazel build //here                                      # the verdict: only this one counts
 python3 ../scripts/check_here.py bazel-bin/here/here    # the proved program against a real network
+bazel build //tremor_kafka/client/probe                 # one request of the Kafka client, for the next line
+python3 ../scripts/check_client.py bazel-bin/tremor_kafka/client/probe/probe    # against a fake server; needs strace
 ../scripts/check_rattle.sh                              # proves everything, prints the summary for the PR
 bazel run @rattle//tools/format/cli:rattle_format -- "$PWD"/wire/src/*.rt    # lay out .rt files in place
 RATTLE/build/cargo/release/antt fmt wire/specs/Lib.antt  # lay out a .antt; RATTLE is local.bazelrc's folder

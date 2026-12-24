@@ -121,3 +121,48 @@ Three facts about the rule itself are proved apart, with no code: the records co
 - 21 imports were not used.
 
 No function, contract or rule changed. The maintainer's session also found a comment broken in the middle of a sentence, now fixed.
+
+## Pull request 3: a whole message, out and in
+
+2026-12-24. The client sends a request and receives its response, or says why not. [Decision 24](../adr/0024-how-the-bytes-of-a-message-move.md) has the rules: the turns, the time limit, what each answer of `poll` means, and which errors of Linux are a lost connection.
+
+**The spec came first**, and the approval changed it in four places: the wait rounded up, the answers that `poll` gives without being asked, a wait too long for `poll`, and the list of the errors. A fifth change, a type for the connection that closes itself on an error, goes to pull request 4, with `connect`.
+
+**The proofs took 15 minutes**, from the commit of the spec to a build that passed. The contract follows the calls: each one may only come where the spec says so. The invariant of `send` has one line that matters: what went out, then what is left, is the message. The default tactic did the pure functions, and 30 goals about the calls needed an answer by hand. Three facts about the rules are proved with no code:
+
+- At any moment, also after an error, what Linux took is the start of the message: nothing repeated, nothing left out.
+- A wait is at least 1 ms, below 2 ^ 31, and never past the limit.
+- After an answer of `poll` with something in it, the next step is never another wait.
+
+**What answers each question.** The tests are the 34 cases of `scripts/check_client.py`, a fake server on the same machine:
+
+| Question | Proved | Only tested | Assumed of Linux |
+|---|---|---|---|
+| Partial sends and receives | every byte once, in order, and as many as asked | a response byte by byte, in odd pieces and of 5 MiB; a request of 20 MiB read slowly | that it took or wrote the bytes it says |
+| SIGPIPE | every send has `MSG_NOSIGNAL`, and error 32 is a lost connection | `strace` sees no SIGPIPE | that the flag stops the signal |
+| One time limit | made once, never renewed, and nothing sent or asked for after it | a byte each 20 ms, a server that never reads and one that never answers: all end at 1 s | that `poll` wakes on time |
+| The clock | it is always `CLOCK_MONOTONIC` | nothing: the time of this machine was not changed | that it never goes back |
+| The size | only 4 to the limit goes on, and nothing is asked for after a refused one | -1, 0, 3, 4, the limit, one more, the least int32; closed after 0, 2 and 4 bytes and in the middle | nothing |
+| SIGTERM | with a signal in the answer of `poll`, no other byte moves | out in under 5 ms, while it sends, while it receives and while bytes keep coming; the signal is still pending | that `poll` shows the signal |
+
+Two more things are only tested. The memory grows with what arrives, and not with the size that the server declares: with 2 GiB declared and 512 MiB allowed, the program lives. And the program ends: a proof of that needs a clock that moves. Also, the contract of `ask` speaks of its end. While it runs, what holds is what `send` and `receive` promise, each on its own.
+
+**Turns made for nothing.** The maintainer's session had seen 1,033 turns in the last millisecond of a wait that was rounded down. With the rounding up, a silent server costs three calls to `poll`, `sendto` and `recvfrom` in all, for limits from 1 ms to 1 s. The calls to the clock don't enter the kernel, so `strace` does not count them.
+
+**Broken on purpose**, 36 bugs, each alone in a copy of the module, judged by `bazel build`, all refused. A copy that was not broken passed. Five of the refusals came only from a name that had changed, so those bugs were planted again with the shape of the code kept, and refused for the right reason. The 36 are:
+
+- **Calls:** no `MSG_NOSIGNAL`; no `MSG_DONTWAIT`, in `send` or in `receive`; the clock that can be set; one more call to the clock.
+- **Time:** the wait rounded down; a wait above 2 ^ 31; the limit itself not taken as the end; the limit renewed after the size; a later limit for the size; `receive` with no limit; seconds that wrap around.
+- **`poll`:** bytes that hide a signal; a signal ignored; `POLLNVAL` ignored; an empty answer that moves on; `POLLERR` alone waiting again; every move taken as sure.
+- **Errors:** `EAGAIN` that always waits again, or never; `EINTR` that ends it; `EBADF` as a lost connection; `EPIPE` as a defect.
+- **Bytes:** the same ones sent again; a part that was sent, or that came, taken as the whole; more asked for than is missing; the last byte of each part lost; the end of the stream taken as the end of the response; one byte less than declared.
+- **Size:** 0 to 3 accepted; a negative one read as a big one; the limit itself refused; one byte over it accepted; the limit ignored; the four bytes read backwards.
+
+**Breaking the tests too.** Four bugs were planted in the spec and in the code together, or where the proof says nothing, so that only the test could see them. That showed that two of the tests were worth nothing:
+
+- **SIGPIPE.** Without `MSG_NOSIGNAL`, all the cases still passed. The first ones gave error 104, which comes with no signal. With a case for error 32, they passed again: every program in Rattle starts by ignoring SIGPIPE, as in Rust. So the flag is a second lock. The test now fails if `strace` sees the signal at all.
+- **The rounding.** With the wait rounded down, a silence of 1 s passed, since Linux ends a long wait late, and that hides the last millisecond. The test now has limits of 1 to 5 ms, and fails at any wait of 0. In 6 runs, it caught the bug every time.
+
+The other two, memory taken by the declared size and a `sendto` that blocks, were caught at once.
+
+**What got stuck.** The first version of the test hung: a server that never reads does not see the client leave. It was stopped after 3 min 33 s. All 34 cases now take under 3 seconds, four at a time. And the first check of the memory measured Python, and not the client, since a process starts with the peak of the one that made it.

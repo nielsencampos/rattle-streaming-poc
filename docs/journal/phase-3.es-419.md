@@ -121,3 +121,48 @@ Tres hechos sobre la propia regla están probados aparte, sin código: los `reco
 - 21 nombres importados no se usaban.
 
 Ninguna función, contrato o regla cambió. La sesión del mantenedor también encontró un comentario cortado en medio de una frase, ahora corregido.
+
+## Pull request 3: un mensaje entero, de ida y de vuelta
+
+24/12/2026. El cliente manda un pedido y recibe la respuesta, o dice por qué no. La [decisión 24](../adr/0024-how-the-bytes-of-a-message-move.es-419.md) tiene las reglas: las vueltas, el límite de tiempo, qué quiere decir cada respuesta de `poll`, y qué errores de Linux son una conexión perdida.
+
+**La especificación vino primero**, y la aprobación cambió cuatro puntos: la espera redondeada hacia arriba, las respuestas que `poll` da sin que nadie las pida, una espera demasiado larga para `poll`, y la lista de los errores. Un quinto cambio, un tipo para la conexión que se cierra sola cuando hay un error, va al pull request 4, con `connect`.
+
+**Las pruebas formales tardaron 15 minutos**, desde el commit de la especificación hasta un build que pasó. El contrato sigue las llamadas: cada una solo puede venir donde la especificación lo dice. El invariante del envío tiene una línea que importa: lo que ya salió, seguido de lo que falta, es el mensaje. El tactic por omisión hizo las funciones puras, y 30 objetivos sobre las llamadas necesitaron una respuesta a mano. Tres hechos sobre las reglas están probados sin código:
+
+- En cualquier momento, también después de un error, lo que Linux llevó es el comienzo del mensaje: nada repetido, nada salteado.
+- Una espera tiene al menos 1 ms, queda por debajo de 2 ^ 31 y nunca pasa del límite.
+- Después de una respuesta de `poll` que trae algo, el paso siguiente nunca es otra espera.
+
+**Cada pregunta, y qué la responde.** Los tests son los 34 casos de `scripts/check_client.py`, un servidor falso en la misma máquina:
+
+| Pregunta | Con prueba formal | Solo con tests | Suposición sobre Linux |
+|---|---|---|---|
+| Envíos y lecturas parciales | cada byte una vez, en orden, y tantos como se pidieron | una respuesta byte a byte, en pedazos impares y de 5 MiB; un pedido de 20 MiB leído despacio | que llevó o escribió los bytes que dice |
+| SIGPIPE | todo envío tiene `MSG_NOSIGNAL`, y el error 32 es una conexión perdida | `strace` no ve ningún SIGPIPE | que esa opción impide la señal |
+| Un solo límite de tiempo | calculado una vez, nunca renovado, y nada se envía ni se pide después de él | un byte cada 20 ms, un servidor que nunca lee y uno que nunca responde: todos terminan en 1 s | que `poll` despierta a tiempo |
+| El reloj | siempre es `CLOCK_MONOTONIC` | nada: la hora de esta máquina no se cambió | que nunca vuelve atrás |
+| El tamaño | solo de 4 hasta el límite sigue adelante, y nada se pide después de uno rechazado | -1, 0, 3, 4, el límite, uno más, el menor número de 32 bits; conexión cerrada después de 0, 2 y 4 bytes y en el medio | nada |
+| SIGTERM | con una señal en la respuesta de `poll`, ningún otro byte se mueve | sale en menos de 5 ms, en un envío, en una lectura y con bytes que llegan sin parar; la señal sigue ahí después | que `poll` muestra la señal |
+
+Otras dos cosas solo tienen tests. La memoria crece con lo que llega, y no con el tamaño que el servidor anuncia: con 2 GiB anunciados y 512 MiB permitidos, el programa vive. Y el programa termina: una prueba formal de eso necesita un reloj que avanza. Además, el contrato de `ask` habla de su final. Mientras corre, vale lo que `send` y `receive` prometen, cada uno por su lado.
+
+**Vueltas en vano.** La sesión del mantenedor había visto 1.033 vueltas en el último milisegundo de una espera redondeada hacia abajo. Con el redondeo hacia arriba, un servidor en silencio cuesta tres llamadas a `poll`, `sendto` y `recvfrom` en total, con límites de 1 ms a 1 s. Las llamadas al reloj no entran en el kernel, así que `strace` no las cuenta.
+
+**Roto a propósito**, 36 errores, cada uno solo en una copia del módulo, juzgados por `bazel build`, todos rechazados. Una copia sin romper pasó. Cinco de los rechazos venían solo de un nombre que había cambiado, así que esos errores se plantaron de nuevo con la misma forma del código, y se rechazaron por el motivo correcto. Los 36 son:
+
+- **Llamadas:** sin `MSG_NOSIGNAL`; sin `MSG_DONTWAIT`, en el envío o en la lectura; el reloj que se puede ajustar; una llamada de más al reloj.
+- **Tiempo:** la espera redondeada hacia abajo; una espera por encima de 2 ^ 31; el propio límite no tomado como el final; el límite renovado después del tamaño; un límite más tarde para el tamaño; una lectura sin límite; segundos que dan la vuelta.
+- **`poll`:** bytes que esconden una señal; una señal ignorada; `POLLNVAL` ignorado; una respuesta vacía que sigue adelante; `POLLERR` solo que espera de nuevo; todo movimiento tomado como seguro.
+- **Errores:** `EAGAIN` que siempre espera de nuevo, o nunca; `EINTR` que lo termina; `EBADF` como conexión perdida; `EPIPE` como defecto.
+- **Bytes:** los mismos enviados de nuevo; un envío parcial, o una lectura parcial, tomado como entero; más bytes pedidos de los que faltan; el último byte de cada parte perdido; el final de la conexión tomado como el final de la respuesta; un byte menos que lo anunciado.
+- **Tamaño:** los de 0 a 3 aceptados; uno negativo leído como un número grande; el propio límite rechazado; un byte por encima de él aceptado; el límite ignorado; los cuatro bytes leídos al revés.
+
+**Rompiendo también los tests.** Cuatro errores se plantaron en la especificación y en el código a la vez, o donde la prueba formal no dice nada, para que solo el test pudiera verlos. Eso mostró que dos de los tests no valían nada:
+
+- **SIGPIPE.** Sin `MSG_NOSIGNAL`, todos los casos seguían pasando. Los primeros daban el error 104, que viene sin señal. Con un caso para el error 32, pasaron otra vez: todo programa en Rattle empieza ignorando SIGPIPE, como en Rust. Así que esa opción es una segunda traba. Ahora el test falla si `strace` ve la señal.
+- **El redondeo.** Con la espera redondeada hacia abajo, un silencio de 1 s pasaba, porque Linux termina tarde una espera larga, y eso esconde el último milisegundo. Ahora el test tiene límites de 1 a 5 ms, y falla con cualquier espera de 0. En 6 corridas, encontró el error todas las veces.
+
+Los otros dos, memoria reservada por el tamaño anunciado y un envío que se bloquea, se encontraron enseguida.
+
+**Lo que se trabó.** La primera versión del test se quedó parada: un servidor que nunca lee no ve salir al cliente. Se interrumpió después de 3 min 33 s. Ahora los 34 casos tardan menos de 3 segundos, cuatro a la vez. Y la primera medida de memoria medía Python, y no el cliente, porque un proceso empieza con el pico del que lo creó.
