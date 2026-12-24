@@ -7,16 +7,13 @@ use Rattle.client.crate.needs {𝓁} as needs
 from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌^◌
 from Rattle.client.crate.proofs.Answers use
     an_error, another, at_once, first_four, goes_on, itself, no_connect, no_error, no_error_given,
-    no_name, no_zero
+    no_zero
 from Rattle.client.specs.Connection use
-    Answered, Reaches, Settles, Status, Waited, Waits, address,
-    after_connect, after_error_asked, after_name_asked, after_wait, asks_error, asks_how, asks_name,
-    asks_who, begins, begun, closing, connects, failed, filled, going,
-    line_of, looks, nothing, opening, opens, reaching, ready, resetting, settles, times, tries,
-    waits, waits_for_it, worked
+    Answered, Reaches, Settles, Status, Waited, Waits, address, after_connect, after_wait,
+    asks_error, asks_how, asks_who, begun, closing, connects, failed, filled, going, looks,
+    reaching, ready, resetting, settles, times, tries, waits, waits_for_it, worked
 from Rattle.client.specs.Line use
-    Looking, Moment, TimeRead, clock, deadline_after, has_clock, has_waited, look, move, next,
-    reason
+    Looking, Moment, TimeRead, clock, deadline_after, has_clock, has_waited, look, next, reason
 from Rattle.client.types use
     connection-Fault as Fault, line-Broken as Broken, line-Line as Line
 from Rattle.core.specs.Numbers.Bits use of_little_endian
@@ -24,13 +21,13 @@ from Rattle.core.specs.Traits.Cmp use list_eq
 from Rattle.std.specs.Lemmas.Io use filled_with
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends, request
-from RattleGenerated.Prelude use Err, Ok, Result, false, true, ⊤, ◌⊎◌
-from RattleIntegers.Integer use negsuc, pos
+from RattleGenerated.Prelude use Err, Ok, Result, false, true, ⊤
+from RattleIntegers.Integer use pos
 from RattleStatements.Proofs.OwnCalls use own_steps
 from native.Bool use eqb
-from native.List use drop, get_or, length, replicate, take
+from native.List use take
 from std.Bool use Bool, ◌||◌
-from std.List use List, [], ◌++◌, ◌∷◌
+from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 

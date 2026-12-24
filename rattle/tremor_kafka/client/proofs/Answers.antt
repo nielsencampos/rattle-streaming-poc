@@ -8,7 +8,6 @@ from Prim.Native.Nat use suc, zero, ℕ
 from Rattle.client.specs.Connection use
     after_connect, after_error_asked, after_name_asked, address, failed, filled, going, ready,
     refused, worked
-from Rattle.client.specs.Line use reason
 from Rattle.client.types use connection-Fault as Fault
 from Rattle.core.specs.Numbers.Bits use of_little_endian
 from Rattle.core.specs.Traits.Cmp use list_eq
@@ -16,10 +15,10 @@ from Rattle.std.specs.System.Io use Exchange
 from RattleGenerated.Prelude use Some, false, true, ◌<ℤ◌, ◌≤ℤ◌
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from native.Bool use eqb
-from native.List use drop, get_elem?, get_or, replicate, take
-from std.List use List, [], ◌++◌, ◌∷◌
+from native.List use get_elem?, take
+from std.List use List, [], ◌∷◌
 from std.Bool use ◌||◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌≡◌
 
 -- The number that the code makes of a negative answer.
 abbrev pub Number : (result : ℤ) (errno : ℕ) → Type 0

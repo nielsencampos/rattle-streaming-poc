@@ -1,0 +1,6 @@
+{
+  "what": "ApiVersions v99, which the broker does not have: error code 35, and a body of version 0.",
+  "kafka": "apache/kafka:4.4.0",
+  "request": "001200630000000b00067472656d6f72000d7472656d6f722d6b61666b6106302e312e3000",
+  "response": "0000000b002300000001001200000005"
+}

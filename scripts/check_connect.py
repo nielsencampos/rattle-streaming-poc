@@ -355,7 +355,8 @@ def ended(process: subprocess.Popen[bytes], case: Case) -> tuple[int, str]:
     try:
         said = process.communicate(timeout=HUNG_AFTER_S)[1]
     except subprocess.TimeoutExpired:
-        process.kill()
+        # Also the program below `strace` or `gdb`, which would keep the pipe open.
+        os.killpg(process.pid, signal.SIGKILL)
         said = process.communicate()[1]
     return process.returncode, said.decode(errors="replace").strip()
 
@@ -370,6 +371,7 @@ def run(program: str, case: Case) -> str:
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
+            start_new_session=True,
         )
         code, said = ended(process, case)
         seconds = time.monotonic() - start

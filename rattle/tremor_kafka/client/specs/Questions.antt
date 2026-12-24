@@ -27,9 +27,11 @@ from std.Path use ◌≡◌
 abbrev pub client : List ℕ
 client = [ 116, 114, 101, 109, 111, 114 ]
 
+-- The name of its software.
 abbrev pub software : List ℕ
 software = [ 116, 114, 101, 109, 111, 114, 45, 107, 97, 102, 107, 97 ]
 
+-- The version of its software.
 abbrev pub software_version : List ℕ
 software_version = [ 48, 46, 49, 46, 48 ]
 
@@ -77,10 +79,12 @@ not_taken response = elim (refused.refusal response) [
   | Ok found ↦ Fault.Versions (pos 18) (pos 3) (taken (pos 18) found)
   ]
 
+-- The fault for a response that the decoder refused: error 35, or bytes that can't be read.
 abbrev pub versions_fault : (response : List ℕ) → Error → Fault
 versions_fault response (Error.UnsupportedVersion _ _) = not_taken response
 versions_fault _ wrong = Fault.Decoder (pos 18) wrong
 
+-- The whole response: the bytes, then the error code, then the four versions.
 abbrev pub read_versions : List ℕ → Result ⊤ Fault
 read_versions response = elim (versions.response response) [
     Err wrong ↦ Err (versions_fault response wrong)
@@ -128,6 +132,7 @@ place_in topic partition found = elim found.5 [
   | _ ∷ _ ∷ _ ↦ Err (Fault.NotAsked (pos 3) NotAsked.Other)
   ]
 
+-- The whole response: the bytes, and then what is in them.
 abbrev pub read_place : (topic : List ℕ) (partition : ℤ) → List ℕ → Result (List ℕ × ℤ) Fault
 read_place topic partition response = elim (metadata.response response) [
     Err wrong ↦ Err (Fault.Decoder (pos 3) wrong)
@@ -151,6 +156,7 @@ opened (Ok (value, connection)) = Ok ((value.host, value.port), connection)
 abbrev pub earliest : ℤ
 earliest = negsuc 1
 
+-- The end of the log.
 abbrev pub latest : ℤ
 latest = negsuc 0
 
@@ -165,6 +171,7 @@ offset_among partition [ only ] =
       (Err (Fault.NotAsked (pos 2) NotAsked.Other))
 offset_among _ (_ ∷ _ ∷ _) = Err (Fault.NotAsked (pos 2) NotAsked.Other)
 
+-- The one topic that was asked for, and then its partition.
 abbrev pub offset_in : (topic : List ℕ) (partition : ℤ) → offsets.Response → Result ℤ Fault
 offset_in topic partition found = elim found.1 [
     [] ↦ Err (Fault.NotAsked (pos 2) NotAsked.Missing)
@@ -174,6 +181,7 @@ offset_in topic partition found = elim found.1 [
   | _ ∷ _ ∷ _ ↦ Err (Fault.NotAsked (pos 2) NotAsked.Other)
   ]
 
+-- The whole response: the bytes, and then what is in them.
 abbrev pub read_offset : (topic : List ℕ) (partition : ℤ) → List ℕ → Result ℤ Fault
 read_offset topic partition response = elim (offsets.response response) [
     Err wrong ↦ Err (Fault.Decoder (pos 2) wrong)
@@ -182,12 +190,15 @@ read_offset topic partition response = elim (offsets.response response) [
 
 -- ---- The three requests, each with the number that the connection gives it
 
+-- ApiVersions, with how the client presents itself.
 abbrev pub asks_versions : Connection → List ℕ
 asks_versions it = framed (versions.request it.next_id client software software_version)
 
+-- Metadata, for one topic.
 abbrev pub asks_place : (topic : List ℕ) → Connection → List ℕ
 asks_place topic it = framed (metadata.request it.next_id client topic)
 
+-- ListOffsets, for one end of one partition.
 abbrev pub asks_offset : (topic : List ℕ) (partition timestamp : ℤ) → Connection → List ℕ
 asks_offset topic partition timestamp it =
     framed (offsets.request it.next_id client topic partition timestamp)

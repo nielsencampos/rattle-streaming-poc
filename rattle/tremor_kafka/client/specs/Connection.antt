@@ -35,6 +35,7 @@ address port = [ 2, 0 ] ++ big_endian 2 port ++ [ 127, 0, 0, 1, 0, 0, 0, 0, 0, 0
 abbrev pub opens : SystemRequest
 opens = request "socket" [ 2, 0x8_0801, 0 ] []
 
+-- One try of a socket to reach the port.
 abbrev pub connects : (socket port : ℕ) → SystemRequest
 connects socket port = request "connect" [ socket, 1, 16 ] [ address port ]
 
@@ -46,6 +47,7 @@ asks_error socket = request "getsockopt_error" [ socket, 1, 4, 1 ] [ [ 128, 0, 0
 abbrev pub asks_name : (socket : ℕ) → SystemRequest
 asks_name socket = request "getsockname" [ socket, 1 ] [ [ 128, 0, 0, 0 ] ]
 
+-- The end of a socket.
 abbrev pub closes : (socket : ℕ) → SystemRequest
 closes socket = request "close" [ socket ] []
 

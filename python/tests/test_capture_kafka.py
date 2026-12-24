@@ -114,7 +114,8 @@ def test_capture_against_kafka(
 ) -> None:
     """
     A real Kafka 4.4.0 answers each request with its correlation id, and ApiVersions with no error
-    and ApiVersions 0 to 5 among its APIs. The topic may not exist here: it answers all the same.
+    and ApiVersions 0 to 5 among its APIs. Asked for a version of ApiVersions that it does not have,
+    it says 35. The topic may not exist here: it answers all the same.
 
     Args:
         stack (Stack): The running containers.
@@ -127,9 +128,10 @@ def test_capture_against_kafka(
     responses = [
         bytes.fromhex(json.loads(path.read_text(encoding="utf-8"))["response"]) for path in paths
     ]
-    assert [struct.unpack_from(">i", response)[0] for response in responses] == list(range(1, 11))
+    assert [struct.unpack_from(">i", response)[0] for response in responses] == list(range(1, 12))
     assert struct.unpack_from(">h", responses[0], 4)[0] == 0
     assert bytes.fromhex("0012000000050000") in responses[0]
+    assert responses[-1][4:] == bytes.fromhex("002300000001001200000005")
 
     with pytest.MonkeyPatch.context() as patch:
         asked: list[Path] = []

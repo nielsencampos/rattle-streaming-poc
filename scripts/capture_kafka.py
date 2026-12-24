@@ -108,6 +108,18 @@ def api_versions_v3() -> bytes:
     return request_header_v2(API_VERSIONS, 3, 1) + body
 
 
+def api_versions_unknown() -> bytes:
+    """
+    Write an ApiVersions request of version 99, which no broker has: the body is the one of version
+    3, and only the version and the correlation id are others.
+
+    Returns:
+        bytes: The request, without the size in front.
+    """
+    header = request_header_v2(API_VERSIONS, 3, 1)
+    return request_header_v2(API_VERSIONS, 99, 11) + api_versions_v3()[len(header) :]
+
+
 def string(text: str) -> bytes:
     """
     Write a STRING of the versions that are not flexible: its length as an int16, then its bytes.
@@ -231,6 +243,10 @@ CAPTURES: Final[dict[str, tuple[str, Callable[[], bytes]]]] = {
     "fetch_v4_missing": (
         "Fetch v4 from a topic that does not exist: error code 3, and no record.",
         lambda: fetch_v4("no-such-topic", 0, WHOLE, 10),
+    ),
+    "api_versions_unknown": (
+        "ApiVersions v99, which the broker does not have: error code 35, and a body of version 0.",
+        api_versions_unknown,
     ),
 }
 

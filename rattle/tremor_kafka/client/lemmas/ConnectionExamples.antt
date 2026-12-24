@@ -3,8 +3,8 @@
 
 from Prim.Native.Nat use ℕ
 from Rattle.client.specs.Connection use
-    Carries, Status, address, after_connect, after_error_asked, after_name_asked, asks_error,
-    asks_name, connects, failed, going, heard, moved_on, opens, ready, refused, resets
+    Carries, address, after_connect, after_error_asked, after_name_asked, asks_error, asks_name,
+    connects, failed, going, heard, moved_on, opens, ready, refused, resets
 from Rattle.client.specs.Questions use
     all_taken, asks_offset, asks_place, asks_versions, earliest, needed, offset_in, place_in,
     read_offset, read_place, read_versions
@@ -13,7 +13,7 @@ from Rattle.client.types use
     line-Broken as Broken, message-Unheard as Unheard
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use may_pass, may_start
-from RattleGenerated.Prelude use Err, None, Ok, Some, ⊤
+from RattleGenerated.Prelude use Err, None, Ok, Some
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from std.Bool use false, true
 from std.List use List, [], ◌∷◌
@@ -50,6 +50,7 @@ abbrev error_asked : ℕ → Exchange
 error_asked errno =
     record { request = asks_error 3; received = [ [ errno, 0, 0, 0 ] ]; result = pos 0 }
 
+-- SO_ERROR 0 goes on, and 111 is a refused connection.
 pub after_so_error : (after_error_asked (error_asked 0) ≡ going)
     × (after_error_asked (error_asked 111) ≡ refused 111)
 after_so_error = (refl, refl)
@@ -70,6 +71,7 @@ itself = (refl, refl)
 
 -- ---- The numbers of the requests
 
+-- A connection whose next request has this number.
 abbrev at_number : ℤ → Connection
 at_number id = record { line = record { socket = 3; signals = 4 }; next_id = id }
 
@@ -82,6 +84,7 @@ numbers = (refl, refl)
 abbrev quakes : List ℕ
 quakes = [ 113, 117, 97, 107, 101, 115 ]
 
+-- The request of ApiVersions is what `ask` requires of its caller.
 pub carried : Carries (pos 18) (pos 1) (asks_versions (at_number (pos 1)))
     × Carries (pos 3) (pos 2) (asks_place quakes (at_number (pos 2)))
     × Carries (pos 2) (pos 3) (asks_offset quakes (pos 0) earliest (at_number (pos 3)))
@@ -109,6 +112,7 @@ kafka_4_4 =
     [ (pos 1, pos 4, pos 18), (pos 2, pos 1, pos 11), (pos 3, pos 0, pos 13),
       (pos 18, pos 0, pos 5) ]
 
+-- What Kafka 4.4.0 takes is enough.
 pub all_there : all_taken needed kafka_4_4 ≡ Ok tt
 all_there = refl
 
@@ -153,6 +157,7 @@ real_place = [
     1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1
   ]
 
+-- The real response to Metadata leads to the host and the port.
 pub placed : (read_place earthquakes (pos 0) real_place
       ≡ Ok ([ 108, 111, 99, 97, 108, 104, 111, 115, 116 ], pos 19092))
     × (read_place earthquakes (pos 1) real_place ≡ Err (Fault.NoPartition 1))
@@ -170,6 +175,7 @@ stopping = [
     0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0
   ]
 
+-- A broker that is stopping gives its error code, and not the rule of the leader.
 pub code_before_leader : read_place earthquakes (pos 0) stopping ≡ Err (Fault.Code (pos 3) (pos 5))
 code_before_leader = refl
 
