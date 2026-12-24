@@ -10,8 +10,8 @@ from Rattle.client.crate.proofs.Answers use
     no_zero
 from Rattle.client.specs.Connection use
     Answered, Reaches, Settles, Status, Waited, Waits, address, after_connect, after_wait,
-    asks_error, asks_how, asks_who, begun, closing, connects, failed, filled, going, looks,
-    reaching, ready, resetting, settles, times, tries, waits, waits_for_it, worked
+    asks_error, asks_how, asks_who, begun, closing, connects, failed, going, looks, reaching,
+    resetting, settles, times, tries, waits, waits_for_it, worked
 from Rattle.client.specs.Line use
     Looking, Moment, TimeRead, clock, deadline_after, has_clock, has_waited, look, next, reason
 from Rattle.client.types use
@@ -21,8 +21,7 @@ from Rattle.core.specs.Traits.Cmp use list_eq
 from Rattle.std.specs.Lemmas.Io use filled_with
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends, request
-from RattleGenerated.Prelude use Err, Ok, Result, false, true, ⊤
-from RattleIntegers.Integer use pos
+from RattleGenerated.Prelude use Ok, Result, false, true, ⊤
 from RattleStatements.Proofs.OwnCalls use own_steps
 from native.Bool use eqb
 from native.List use take
@@ -51,7 +50,8 @@ same_call {socket} same new at leads = subst
       × (after_connect it.call ≡ at)) same (new, leads)
 
 -- It connected at once.
-pub connection-start-io-returns-then-answer-ge0 : needs.connection-start-io-returns-then-answer-ge0-goal
+pub connection-start-io-returns-then-answer-ge0 :
+    needs.connection-start-io-returns-then-answer-ge0-goal
 connection-start-io-returns-then-answer-ge0 known =
     let (new, (same, _)) = known.connect-answer.ensures.io in
     record {
@@ -61,7 +61,8 @@ connection-start-io-returns-then-answer-ge0 known =
     }
 
 -- It goes on by itself.
-pub connection-start-io-returns-then-errno-eq4 : needs.connection-start-io-returns-then-errno-eq4-goal
+pub connection-start-io-returns-then-errno-eq4 :
+    needs.connection-start-io-returns-then-errno-eq4-goal
 connection-start-io-returns-then-errno-eq4 known =
     let (new, (same, _)) = known.connect-answer.ensures.io in
     let errno = known.number-errno.result in
@@ -292,7 +293,8 @@ connection-reach-io-ask_error-always known =
       known.in-Ok-wait_for_it.is last))
 
 -- SO_ERROR has an error.
-pub connection-reach-io-returns-in_err-ask_error : needs.connection-reach-io-returns-in_err-ask_error-goal
+pub connection-reach-io-returns-in_err-ask_error :
+    needs.connection-reach-io-returns-in_err-ask_error-goal
 connection-reach-io-returns-in_err-ask_error known =
     let (last, leads) = rw known.in_err-ask_error.is at known.ask_error.ensures.io in
     record {

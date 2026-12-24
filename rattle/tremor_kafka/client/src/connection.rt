@@ -318,7 +318,9 @@ pub(crate) fn ask(
     limit: u32,
 ) -> Result<(Vec<u8>, Connection), Fault>
     requires { rules.Carries api connection.next_id request.now }
-    ensures made { line_rules.Worked (rules.Talked connection api request.now limit_ms limit) result }
+    ensures made {
+        line_rules.Worked (rules.Talked connection api request.now limit_ms limit) result
+    }
     always io { Own (rules.Talking connection api request.now limit_ms limit io.old) io.log }
     ensures io { rules.Talked connection api request.now limit_ms limit io.old io.new result }
 {

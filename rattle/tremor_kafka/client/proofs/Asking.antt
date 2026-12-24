@@ -10,7 +10,8 @@ from Rattle.client.specs.Connection use Talked, heard, moved_on
 from Rattle.client.specs.Line use
     Did, Going, Got, Sent, TimeRead, clock, deadline_after, getting, sending
 from Rattle.client.specs.Message use
-    Asked, checked, gets_rest, gets_size, no_clock, no_rest, no_size, not_sent, sends, size_in, whole, wrong_size
+    Asked, checked, gets_rest, gets_size, no_clock, no_rest, no_size, not_sent, sends, size_in,
+    whole, wrong_size
 from Rattle.client.types use
     connection-Connection as Connection, line-Broken as Broken, line-Line as Line,
     message-Unheard as Unheard
@@ -98,7 +99,10 @@ message-ask-io-receive-2-always known =
 pub message-ask-io-returns-in-Err : needs.message-ask-io-returns-in-Err-goal
 message-ask-io-returns-in-Err known =
     let (it, n, is, why) = rw known.in-Err.is at known.deadline_in.ensures.io in
-    record { plain = record { made = λ _ never. absurd (cc never); }; io = rw why (no_clock n it is) }
+    record {
+      plain = record { made = λ _ never. absurd (cc never); };
+      io = rw why (no_clock n it is);
+    }
 
 -- The request did not go out.
 pub message-ask-io-returns-in-Err-2 : needs.message-ask-io-returns-in-Err-2-goal
@@ -152,7 +156,8 @@ message-ask-io-returns known =
           (known.deadline_in.ensures.plain.made _ known.in-Ok.is)
           (known.send.ensures.plain.made _ known.in-Ok-send.is)
           (known.receive.ensures.plain.made _ known.in-Ok-receive.is) size_is
-          (known.receive-2.ensures.plain.made _ (way.in-Ok-receive-2.is ∙ ap Ok (cc (way.value-is, is)))); };
+          (known.receive-2.ensures.plain.made _
+            (way.in-Ok-receive-2.is ∙ ap Ok (cc (way.value-is, is)))); };
           io = rw way.value-is (whole _ _ _ it _ _ _ sent header size_is
             (rw (same, way.in-Ok-receive-2.is) at known.receive-2.ensures.io));
         }
@@ -197,7 +202,8 @@ did_talk : (it : Connection) (api : ℤ) (asked : List ℕ) (limit_ms limit : �
     → ((came : List ℕ) → got ≡ Ok came
       → Did (λ before after. Asked it.line asked limit_ms limit before after (Ok came)))
     → heard api it.next_id got ≡ Ok response → next_one ≡ moved_on it
-    → Did (λ before after. Talked it api asked limit_ms limit before after (Ok (response, next_one)))
+    → Did (λ before after.
+        Talked it api asked limit_ms limit before after (Ok (response, next_one)))
 did_talk it api asked limit_ms limit (Ok came) response next_one made_it fine same before =
     let (after, once) = made_it came refl before in (after, (Ok came, once, fine, same))
 did_talk _ _ _ _ _ (Err (Unheard.Broken _)) _ _ _ never _ _ = absurd (cc never)
@@ -240,8 +246,10 @@ connection-ask-io-returns known =
           ] in
     record {
       plain = record {
-        made = λ found is. did_talk args.connection args.api args.request.now args.limit_ms args.limit
-      known.ask.result found.0 found.1 known.ask.ensures.plain.made (fine found is).0 (fine found is).1;
+        made = λ found is.
+          did_talk args.connection args.api args.request.now args.limit_ms args.limit
+            known.ask.result found.0 found.1 known.ask.ensures.plain.made (fine found is).0
+            (fine found is).1;
       };
       io = elim known.match-heard.branch [
           inl way ↦

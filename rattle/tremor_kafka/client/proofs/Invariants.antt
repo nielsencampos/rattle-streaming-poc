@@ -2,7 +2,7 @@
 
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 from Rattle.client.crate.given use connection-wait_for_it-io-given,
     reading-before-given, reading-hand_over-given, reading-read_on-given, reading-run-given,
     choice-choose-given, choice-take_batch-given, line-receive-given,
@@ -12,7 +12,7 @@ from Rattle.client.specs.Choice use
     batch_fault, handed_seen, next_of, record_fault, wanted, wanted_of
 from Rattle.client.specs.Connection use Waits
 from Rattle.client.specs.Line use Did, Moment, SomeGot, SomeSent, look, next
-from Rattle.client.specs.Loop use Gave, Holds, from_on
+from Rattle.client.specs.Loop use Holds, from_on
 from Rattle.client.specs.Questions use partition_of, taken
 from Rattle.codec.specs.ApiVersions use range
 from Rattle.codec.specs.Metadata use partition_seen

@@ -9,10 +9,9 @@ from Prim.Native.Nat use zero, suc, ℕ, ◌<◌, ◌≤◌
 from Rattle.client.specs.Answer use Seen, answer, failed, quota, records
 from Rattle.client.specs.Choice use HandedView, Rising, chosen, handed_seen
 from Rattle.client.specs.Lemmas.Laws use in_order, moves_on
-from Rattle.client.specs.Loop use FetchAsked, fetch_seen
 from Rattle.client.specs.Loop use
-    EndsAt, Follows, Found, Gave, Handing, Holds, InRange, Quiet, StartsAt, found_in, from_on, gave,
-    here, out_of_range, over, read_fetch, saved_before, saved_to, settings_refused
+    EndsAt, FetchAsked, Follows, Gave, Handing, Holds, fetch_seen, found_in, from_on, gave, here,
+    out_of_range, over, saved_before, saved_to, settings_refused
 from Rattle.client.specs.Questions use OffsetAsked, earliest, offset_among, offset_in
 from Rattle.client.types use choice-Handed as Handed, connection-Connection as Connection
 from Rattle.client.types use
@@ -25,7 +24,7 @@ from Rattle.codec.types use compact-Error as Error
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
 from Rattle.core.specs.Traits.Cmp use list_eq
 from Rattle.std.specs.System.Io use Exchange
-from RattleGenerated.Prelude use eqb, Err, None, Ok, Option, Result, Some, false, inl, inr, true
+from RattleGenerated.Prelude use eqb, Err, None, Ok, Option, Result, Some, false, true
 from RattleIntegers.Integer use eqb_ℤ, ltb_ℤ, pos, ℤ, ◌+ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
 from native.List use drop, drop-length, length, length-drop, length-map
 from std.Bool use Bool, cond
@@ -214,6 +213,7 @@ if_topic : (b : Bool) (partition : ℤ) (all : List (ℤ × ℤ × ℤ × ℤ)) 
 if_topic true partition all found _ same = of_partition partition all found same
 if_topic false _ _ _ _ same = absurd (cc same)
 
+-- and for the only topic.
 of_topics : (topic : List ℕ) (partition id : ℤ)
     (topics : List (List ℕ × List (ℤ × ℤ × ℤ × ℤ))) (found : ℤ)
     → offset_in topic partition (id, topics) ≡ Ok found → pos 0 ≤ℤ found
@@ -411,7 +411,8 @@ reading-read_on-hand_over-requires-clause-gave _ known =
 -- ---- `serve` and `run`
 
 -- The log starts where Kafka says.
-pub reading-serve-read_on-in-Ok-requires-clause-unnamed-3 : needs.reading-serve-read_on-in-Ok-requires-clause-unnamed-3-goal
+pub reading-serve-read_on-in-Ok-requires-clause-unnamed-3 :
+    needs.reading-serve-read_on-in-Ok-requires-clause-unnamed-3-goal
 reading-serve-read_on-in-Ok-requires-clause-unnamed-3 _ known =
     let position = known.report.ensures.value in
     let settings = known.args.settings.now in

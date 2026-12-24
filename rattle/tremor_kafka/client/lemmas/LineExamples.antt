@@ -11,7 +11,7 @@ from Rattle.std.specs.System.Linux use request
 from RattleGenerated.Prelude use Err, Ok
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from std.Bool use Bool, false, true
-from std.List use List, [], ◌∷◌
+from std.List use [], ◌∷◌
 from std.Path use refl, ◌≡◌
 
 -- Socket 3, and signals 4.

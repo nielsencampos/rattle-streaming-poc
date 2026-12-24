@@ -2,7 +2,7 @@
 -- which offsets have a record for the program. Nothing here says that Kafka is honest: `Complete`
 -- is that assumption, written down, and each law that needs it takes it.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ◌<◌, ◌≤◌
 from Rattle.client.specs.Choice use HandedView
 from Rattle.client.specs.Loop use Gave, Handing, Quiet, from_on, here, over
 from Rattle.client.types use run-Settings as Settings

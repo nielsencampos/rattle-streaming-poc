@@ -231,8 +231,9 @@ TimeRead _ before after (Err why) =
     (it : Appends clock before after) × (n : ℕ) × (it.call.result ≡ negsuc n)
     × (why ≡ reason (suc n))
 
--- For a caller that keeps no log of the calls: whatever came before, these calls may have come after
--- it, each with what it gave. Only the function that makes them says this, from its own calls.
+-- For a caller that keeps no log of the calls: whatever came before, these calls may have come
+-- after it, each with what it gave. Only the function that makes them says this, from its own
+-- calls.
 abbrev pub Did : (Calls : (before after : List Exchange) → Type 0) → Type 0
 Did Calls = (before : List Exchange) → (after : List Exchange) × Calls before after
 

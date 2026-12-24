@@ -183,7 +183,9 @@ pub(crate) fn read_clock() -> Result<u64, Broken>
 #[never_panics]
 #[unconfined]
 pub fn deadline_in(limit_ms: u32) -> Result<u64, Broken>
-    ensures made { line_rules.Worked (line_rules.TimeRead (λ time. min (2 ^ 64 - 1) (time + limit_ms))) result }
+    ensures made {
+        line_rules.Worked (line_rules.TimeRead (λ time. min (2 ^ 64 - 1) (time + limit_ms))) result
+    }
     always io { Own (Appends line_rules.clock io.old) io.log }
     ensures io {
         line_rules.TimeRead (λ time. min (2 ^ 64 - 1) (time + limit_ms)) io.old io.new result
@@ -238,7 +240,13 @@ pub(crate) fn look(line: Line, events: u8, deadline: u64) -> Result<Ready, Broke
 #[never_panics]
 #[unconfined]
 pub fn send(line: Line, deadline: u64, message: &[u8]) -> Result<(), Broken>
-    ensures made { line_rules.Worked (λ before after result. line_rules.Sent line deadline message.now before after (line_rules.all_of message.now result)) result }
+    ensures made {
+        line_rules.Worked
+          (λ before after result.
+            line_rules.Sent line deadline message.now before after
+              (line_rules.all_of message.now result))
+          result
+    }
     always io {
         Own (line_rules.Going line deadline (line_rules.sending message.now) io.old) io.log
     }

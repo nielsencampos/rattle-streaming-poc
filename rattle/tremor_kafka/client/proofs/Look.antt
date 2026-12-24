@@ -8,13 +8,14 @@ from Prim.Native.Nat use min, suc, ℕ, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
 from Rattle.client.crate.proofs.Talk use
     clock_failed, in_time, nothing_yet, some_news, then_waited, too_late, wait_failed
 from Rattle.client.specs.Line use
-    Did, Looked, Looking, TimeRead, clock, clocked, ends, millis, next, told, entries, has_clock, time_in, waited
+    Did, Looked, Looking, TimeRead, clock, clocked, ends, entries, has_clock, millis, next,
+    time_in, told, waited
 from Rattle.client.types use line-Broken as Broken, line-Line as Line, line-Ready as Ready
 from Rattle.std.specs.Lemmas.Io use filled_with
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends, Gave, Made, request
-from RattleGenerated.Prelude use Ok, Result, ◌≤ℤ◌
-from RattleIntegers.Integer use pos, ℤ
+from RattleGenerated.Prelude use Ok, Result, ◌<ℤ◌, ◌≤ℤ◌
+from RattleIntegers.Integer use negsuc, pos, ℤ
 from RattleSpecs.SystemCalls use next_entry, no_entries
 from RattleStatements.Proofs.OwnCalls use own_steps
 from native.List use drop, get_or, length, length-replicate
@@ -45,6 +46,11 @@ then_poll line events deadline {before} {middle} {after} {now} {time} {bytes}
       (in_time line events deadline it.call n is (subst (λ t. suc t ≤ deadline) same early))
       (time_is ∙ ap (λ t. min (2 ^ 31 - 1) (deadline - t)) same) bytes_is new
 
+-- A number below 0 is one of an error.
+pub below_zero : (result : ℤ) → result <ℤ pos 0 → (n : ℕ) × (result ≡ negsuc n)
+below_zero (pos _) below = absurd (omega only (below))
+below_zero (negsuc n) _ = (n, refl)
+
 -- Two good results that are the same hold the same.
 pub ok_same : {A E : Type 0} {a b : A} → ◌≡◌ {A = Result A E} (Ok a) (Ok b) → a ≡ b
 ok_same is = cc
@@ -58,7 +64,8 @@ did_wait : (line : Line) (events deadline : ℕ) (ready : Ready) (after : List �
     → ((call : Exchange) → Gave call [ (bytes, after) ] found
       → next line events deadline (waited call) ≡ told (Ok ready))
     → Did (λ before after. Looked line events deadline before after (Ok ready))
-did_wait line events deadline ready _ read early time_is bytes_is (call, is_call, gave) leads before =
+did_wait line events deadline ready _ read early time_is bytes_is (call, is_call, gave) leads
+    before =
     let (middle, first) = read before in
     (middle ++ [ call ],
       (_, then_poll line events deadline (told_time first refl) early time_is bytes_is
@@ -84,8 +91,9 @@ line-read_clock-returns-clause-made known found is before =
 -- The same with the log.
 pub line-read_clock-io-returns : needs.line-read_clock-io-returns-goal
 line-read_clock-io-returns known =
-    let told = clock_told known.clock_gettime-answer.ensures.io.0 known.clock_gettime-answer.ensures.io.1
-          (length-replicate 16 0) known.if-answer-lt0.is known.millis.ensures.value in
+    let told = clock_told known.clock_gettime-answer.ensures.io.0
+          known.clock_gettime-answer.ensures.io.1 (length-replicate 16 0)
+          known.if-answer-lt0.is known.millis.ensures.value in
     record { plain = record { made = λ _ is before.
         let (call, is_call, gave) = known.clock_gettime-answer.ensures.plain.value in
         (before ++ [ call ],
@@ -98,7 +106,8 @@ line-read_clock-io-returns known =
 did_deadline : (limit : ℕ) {now found : ℕ}
     → Did (λ before after. TimeRead (λ time. time) before after (Ok now))
     → found ≡ min (2 ^ 64 - 1) (now + limit)
-    → Did (λ before after. TimeRead (λ time. min (2 ^ 64 - 1) (time + limit)) before after (Ok found))
+    → Did (λ before after.
+        TimeRead (λ time. min (2 ^ 64 - 1) (time + limit)) before after (Ok found))
 did_deadline limit read is before =
     let (after, (it, n, fine, same)) = read before in
     (after, (it, n, fine, is ∙ ap (λ t. min (2 ^ 64 - 1) (t + limit)) same))
@@ -111,30 +120,39 @@ line-deadline_in-returns-then-now-limit_ms-clause-made known _ is =
       (known.read_clock-now.ensures.made _ known.in_ok-now.is)
       (sym (ok_same is) ∙ omega only (known.if-now-limit_ms.is, known.ranges.limit_ms))
 
+-- The same, when the sum is past the end and the deadline is the last moment.
 pub line-deadline_in-returns-clause-made : needs.line-deadline_in-returns-clause-made-goal
 line-deadline_in-returns-clause-made known _ is =
     did_deadline known.args.limit_ms
       (known.read_clock-now.ensures.made _ known.in_ok-now.is)
       (sym (ok_same is) ∙ omega only (known.if-now-limit_ms.is, known.ranges.limit_ms))
 
+-- The same two, with the log.
 pub line-deadline_in-io-returns-then-now-limit_ms :
     needs.line-deadline_in-io-returns-then-now-limit_ms-goal
 line-deadline_in-io-returns-then-now-limit_ms known =
     let (it, n, fine, same) = told_time known.read_clock-now.ensures.io known.in_ok-now.is in
     record {
-      plain = record { made = λ _ is. did_deadline known.args.limit_ms
-      (known.read_clock-now.ensures.plain.made _ known.in_ok-now.is)
-      (sym (ok_same is) ∙ omega only (known.if-now-limit_ms.is, known.ranges.limit_ms)); };
+      plain = record {
+        made = λ _ is.
+          did_deadline known.args.limit_ms
+            (known.read_clock-now.ensures.plain.made _ known.in_ok-now.is)
+            (sym (ok_same is) ∙ omega only (known.if-now-limit_ms.is, known.ranges.limit_ms));
+      };
       io = (it, n, fine, omega only (same, known.if-now-limit_ms.is, known.ranges.limit_ms));
     }
 
+-- And the one of the sum that fits.
 pub line-deadline_in-io-returns : needs.line-deadline_in-io-returns-goal
 line-deadline_in-io-returns known =
     let (it, n, fine, same) = told_time known.read_clock-now.ensures.io known.in_ok-now.is in
     record {
-      plain = record { made = λ _ is. did_deadline known.args.limit_ms
-      (known.read_clock-now.ensures.plain.made _ known.in_ok-now.is)
-      (sym (ok_same is) ∙ omega only (known.if-now-limit_ms.is, known.ranges.limit_ms)); };
+      plain = record {
+        made = λ _ is.
+          did_deadline known.args.limit_ms
+            (known.read_clock-now.ensures.plain.made _ known.in_ok-now.is)
+            (sym (ok_same is) ∙ omega only (known.if-now-limit_ms.is, known.ranges.limit_ms));
+      };
       io = (it, n, fine, omega only (same, known.if-now-limit_ms.is, known.ranges.limit_ms));
     }
 
@@ -208,7 +226,8 @@ line-look-io-returns-then-found-lt0 known =
         (known.read_clock-now.ensures.plain.made _ known.in_ok-now.is) known.if-now-deadline.is
         known.time_left.ensures.value known.entries-both.ensures.value
         known.poll-found.ensures.plain.value
-        (λ call gave. wait_failed known.args.line known.args.events known.args.deadline call _ _ (sym gave.0)
+        (λ call gave.
+          wait_failed known.args.line known.args.events known.args.deadline call _ _ (sym gave.0)
             known.if-found-lt0.is known.number.ensures.value
           ∙ rw known.in_ok-after_error.is at known.after_error.ensures.value));
       };
@@ -233,7 +252,9 @@ line-look-io-returns-then-found-eq0 known =
         (known.read_clock-now.ensures.plain.made _ known.in_ok-now.is) known.if-now-deadline.is
         known.time_left.ensures.value known.entries-both.ensures.value
         known.poll-found.ensures.plain.value
-        (λ call gave. nothing_yet known.args.line known.args.events known.args.deadline call (sym gave.0 ∙ known.if-found-eq0.is)));
+        (λ call gave.
+          nothing_yet known.args.line known.args.events known.args.deadline call
+            (sym gave.0 ∙ known.if-found-eq0.is)));
       };
       io = (_, then_poll _ _ _ (told_time known.read_clock-now.ensures.io known.in_ok-now.is)
           known.if-now-deadline.is known.time_left.ensures.value known.entries-both.ensures.value
@@ -257,7 +278,8 @@ line-look-io-returns known =
         (known.read_clock-now.ensures.plain.made _ known.in_ok-now.is) known.if-now-deadline.is
         known.time_left.ensures.value known.entries-both.ensures.value
         known.poll-found.ensures.plain.value
-        (λ call gave. some_news known.args.line known.args.events known.args.deadline call _ _ (sym gave.0)
+        (λ call gave.
+          some_news known.args.line known.args.events known.args.deadline call _ _ (sym gave.0)
             known.if-found-lt0.is known.if-found-eq0.is
             (filled_with gave.1.0.1 gave.1.1.0
               ∙ ap (λ b. get_or call.received 0 []
@@ -273,7 +295,8 @@ line-look-io-returns known =
     }
 
 -- The same for a caller that keeps no log.
-pub line-look-returns-then-found-lt0-clause-made : needs.line-look-returns-then-found-lt0-clause-made-goal
+pub line-look-returns-then-found-lt0-clause-made :
+    needs.line-look-returns-then-found-lt0-clause-made-goal
 line-look-returns-then-found-lt0-clause-made known found is =
     subst (λ r. Did (λ before after. Looked _ _ _ before after (Ok r))) (ok_same is)
       (did_wait known.args.line known.args.events known.args.deadline Ready.Again
@@ -281,12 +304,14 @@ line-look-returns-then-found-lt0-clause-made known found is =
         (known.read_clock-now.ensures.made _ known.in_ok-now.is) known.if-now-deadline.is
         known.time_left.ensures.value known.entries-both.ensures.value
         known.poll-found.ensures.value
-        (λ call gave. wait_failed known.args.line known.args.events known.args.deadline call _ _ (sym gave.0)
+        (λ call gave.
+          wait_failed known.args.line known.args.events known.args.deadline call _ _ (sym gave.0)
             known.if-found-lt0.is known.number.ensures.value
           ∙ rw known.in_ok-after_error.is at known.after_error.ensures.value))
 
 -- The same for a caller that keeps no log.
-pub line-look-returns-then-found-eq0-clause-made : needs.line-look-returns-then-found-eq0-clause-made-goal
+pub line-look-returns-then-found-eq0-clause-made :
+    needs.line-look-returns-then-found-eq0-clause-made-goal
 line-look-returns-then-found-eq0-clause-made known found is =
     subst (λ r. Did (λ before after. Looked _ _ _ before after (Ok r))) (ok_same is)
       (did_wait known.args.line known.args.events known.args.deadline Ready.Again
@@ -294,7 +319,9 @@ line-look-returns-then-found-eq0-clause-made known found is =
         (known.read_clock-now.ensures.made _ known.in_ok-now.is) known.if-now-deadline.is
         known.time_left.ensures.value known.entries-both.ensures.value
         known.poll-found.ensures.value
-        (λ call gave. nothing_yet known.args.line known.args.events known.args.deadline call (sym gave.0 ∙ known.if-found-eq0.is)))
+        (λ call gave.
+          nothing_yet known.args.line known.args.events known.args.deadline call
+            (sym gave.0 ∙ known.if-found-eq0.is)))
 
 -- The same for a caller that keeps no log.
 pub line-look-returns-clause-made : needs.line-look-returns-clause-made-goal
@@ -304,7 +331,8 @@ line-look-returns-clause-made known found is =
         (known.read_clock-now.ensures.made _ known.in_ok-now.is) known.if-now-deadline.is
         known.time_left.ensures.value known.entries-both.ensures.value
         known.poll-found.ensures.value
-        (λ call gave. some_news known.args.line known.args.events known.args.deadline call _ _ (sym gave.0)
+        (λ call gave.
+          some_news known.args.line known.args.events known.args.deadline call _ _ (sym gave.0)
             known.if-found-lt0.is known.if-found-eq0.is
             (filled_with gave.1.0.1 gave.1.1.0
               ∙ ap (λ b. get_or call.received 0 []

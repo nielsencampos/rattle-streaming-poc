@@ -2,6 +2,7 @@
 //! since the proof does not see the stack.
 
 use super::*;
+use crate::pace::function_wait;
 use codec::{Batch, Fetch, FetchPartition, FetchTopic, Record, RecordSet};
 
 /// A record with the deltas of its time and offset, and a value of one byte.
@@ -202,5 +203,7 @@ fn small_rules() {
     assert!(longer(5000, 3200) == 5000 && quota_wait(100, 7000) == 7000);
     assert!(refused(9092, 5000, 1_048_576, 4_194_304, 4_194_304, 104_858_624) == None);
     assert!(refused(0, 5000, 1_048_576, 4_194_304, 4_194_304, 104_858_624) == Some(Refused::Port));
+    assert!(function_wait(false, 500) == 1000 && function_wait(true, 8000) == 1000);
+    assert!(function_wait(false, 20_000) == 30_000 && function_wait(false, 30_000) == 30_000);
     assert!(place(5, 9, 2) == Place::Discarded { gone: 3 });
 }

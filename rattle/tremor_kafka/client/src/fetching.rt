@@ -55,7 +55,12 @@ pub(crate) fn fetch_at(
     from: i64,
 ) -> Result<(Found, Connection), Fault>
     requires { length settings.now.topic < 2 ^ 15 }
-    ensures made { line_rules.Worked (λ before after result. loops.FetchAsked settings.now from connection before after (loops.fetch_seen result)) result }
+    ensures made {
+        line_rules.Worked
+          (λ before after result.
+            loops.FetchAsked settings.now from connection before after (loops.fetch_seen result))
+          result
+    }
     always io { Own (loops.FetchAsking settings.now from connection io.old) io.log }
     ensures io {
         loops.FetchAsked settings.now from connection io.old io.new (loops.fetch_seen result)

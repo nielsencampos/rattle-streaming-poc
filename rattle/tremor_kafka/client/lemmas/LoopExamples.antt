@@ -1,6 +1,6 @@
 -- The rules of the loop on small examples, computed by the checker.
 
-from Prim.Native.Nat use ℕ, ◌^◌
+from Prim.Native.Nat use ℕ
 from Rattle.client.specs.Loop use
     after_fault, fresh, from_on, function_wait, settings_refused
 from Rattle.client.specs.Choice use HandedView
@@ -8,7 +8,7 @@ from Rattle.client.types use
     choice-Wrong as Wrong, connection-Fault as Fault, line-Broken as Broken,
     rules-Refused as Refused, run-Cause as Cause, run-Pace as Pace, run-Settings as Settings,
     run-Start as Start, run-Step as Step
-from RattleGenerated.Prelude use None, Option, Some, false, true
+from RattleGenerated.Prelude use None, Some, false, true
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from std.List use List, [], ◌∷◌
 from std.Path use refl, ◌≡◌

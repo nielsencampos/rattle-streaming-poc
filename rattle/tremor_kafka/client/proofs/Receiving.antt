@@ -5,7 +5,7 @@ mod Receiving {𝓁} ⦃this_target : ThisTarget⦄ where
 
 use Rattle.client.crate.needs {𝓁} as needs
 from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌
-from Rattle.client.crate.proofs.Look {𝓁} use ok_same
+from Rattle.client.crate.proofs.Look {𝓁} use below_zero, ok_same
 from Rattle.client.crate.proofs.Talk use
     looked, move_failed, moved_none, nothing_moved, some_moved, then_moved
 from Rattle.client.specs.Line use
@@ -17,7 +17,7 @@ from Rattle.std.specs.Lemmas.Io use append_assoc, filled_with, take_front
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends, Gave, IsCall, Made, request
 from RattleGenerated.Prelude use Ok, ◌≤ℤ◌, ◌⊎◌
-from RattleIntegers.Integer use negsuc, pos, positive_part, ℤ, ◌<ℤ◌
+from RattleIntegers.Integer use negsuc, pos, positive_part, ℤ
 from RattleStatements.Proofs.OwnCalls use own_steps
 from native.List use drop, get_or, length, length-append, length-take, take
 from std.Bool use Bool
@@ -147,6 +147,7 @@ did_more line deadline count done part part_old rest after sure result so_far fo
                 some came) in
     (λ before. ((turn before).0, (turn before).1.0), (turn []).1.1)
 
+-- A turn that brought nothing.
 did_none : (line : Line) (deadline count : ℕ) (done : List ℕ)
     → Did (SomeGot line deadline count done)
     → Did (λ one two. Looked line 1 deadline one two (Ok Ready.Again))
@@ -162,17 +163,13 @@ all_got : (line : Line) (deadline count : ℕ) (done : List ℕ) {before now : L
     → Got line deadline count before now (Ok done)
 all_got _ _ _ _ (_, so_far, _) full = (_, so_far, full)
 
+-- The same for a caller that keeps no log.
 did_all : (line : Line) (deadline count : ℕ) (done : List ℕ)
     → Did (SomeGot line deadline count done) → length done ≡ count
     → Did (λ before after. Got line deadline count before after (Ok done))
 did_all line deadline count done so_far full before =
     let (now, some_got) = so_far before in
     (now, all_got line deadline count done some_got full)
-
--- A number below 0 is one of an error.
-below_zero : (result : ℤ) → result <ℤ pos 0 → (n : ℕ) × (result ≡ negsuc n)
-below_zero (pos _) below = absurd (omega only (below))
-below_zero (negsuc n) _ = (n, refl)
 
 -- Before the first turn, nothing came.
 pub line-receive-io-loop-done-init : needs.line-receive-io-loop-done-init-goal
@@ -194,7 +191,10 @@ pub line-receive-io-returns-in_err-look : needs.line-receive-io-returns-in_err-l
 line-receive-io-returns-in_err-look known =
     let (_, so_far, is_look) = known.loop-done.invariant.0.0 in
     let (_, looking, leads) = rw known.in_err-look.is at known.look.ensures.io in
-    record { plain = record { made = λ _ never. absurd (cc never); }; io = (_, _, looked so_far is_look looking, leads) }
+    record {
+      plain = record { made = λ _ never. absurd (cc never); };
+      io = (_, _, looked so_far is_look looking, leads);
+    }
 
 -- The call that asks for bytes comes after a wait that found something.
 pub line-receive-io-recvfrom_no_address-answer-always :
@@ -230,7 +230,8 @@ line-receive-io-returns-then-answer-eq0 known =
     }
 
 -- The call failed, and that ends it.
-pub line-receive-io-returns-in_err-after_error : needs.line-receive-io-returns-in_err-after_error-goal
+pub line-receive-io-returns-in_err-after_error :
+    needs.line-receive-io-returns-in_err-after_error-goal
 line-receive-io-returns-in_err-after_error known =
     let (_, so_far, is_look) = known.loop-done.invariant.0.0 in
     let (new, (same, _)) = known.recvfrom_no_address-answer.ensures.io in
@@ -289,8 +290,8 @@ line-receive-io-loop-done-preserved known =
         let found = known.look.ensures.plain.made (Ready.Move sure)
               (known.in_ok-look.is ∙ ap Ok way.in-Move.is) in
         let did = did_more line deadline count done part part_old rest after sure answer
-              known.loop-done.invariant.1 found size few way.recvfrom_no_address-answer.ensures.plain.value
-              way.if-answer-eq0.is came in
+              known.loop-done.invariant.1 found size few
+              way.recvfrom_no_address-answer.ensures.plain.value way.if-answer-eq0.is came in
         let (new, gave) = way.recvfrom_no_address-answer.ensures.io in
         (rw way.io-is (got_more line deadline count done part part_old rest after sure answer
             known.loop-done.invariant.0.0
@@ -298,7 +299,9 @@ line-receive-io-loop-done-preserved known =
             way.if-answer-eq0.is came),
           did.0)
     | inr way ↦
-        let found = known.look.ensures.plain.made Ready.Again (known.in_ok-look.is ∙ ap Ok way.in-Again.is) in
+        let found =
+              known.look.ensures.plain.made Ready.Again
+                (known.in_ok-look.is ∙ ap Ok way.in-Again.is) in
         let did = did_none line deadline count done known.loop-done.invariant.1 found in
         rw (way.io-is, way.done-is)
           ((got_none line deadline count done known.loop-done.invariant.0.0
@@ -347,11 +350,12 @@ line-receive-loop-done-preserved known =
         let found = known.look.ensures.made (Ready.Move sure)
               (known.in_ok-look.is ∙ ap Ok way.in-Move.is) in
         let did = did_more line deadline count done part part_old rest after sure answer
-              known.loop-done.invariant.0 found size few way.recvfrom_no_address-answer.ensures.value
-              way.if-answer-eq0.is came in
+              known.loop-done.invariant.0 found size few
+              way.recvfrom_no_address-answer.ensures.value way.if-answer-eq0.is came in
         did
     | inr way ↦
-        let found = known.look.ensures.made Ready.Again (known.in_ok-look.is ∙ ap Ok way.in-Again.is) in
+        let found =
+              known.look.ensures.made Ready.Again (known.in_ok-look.is ∙ ap Ok way.in-Again.is) in
         let did = did_none line deadline count done known.loop-done.invariant.0 found in
         rw way.done-is (did, few)
     ]
@@ -360,7 +364,8 @@ line-receive-loop-done-preserved known =
 pub line-receive-io-returns : needs.line-receive-io-returns-goal
 line-receive-io-returns known =
     let full : length known.loop-done.done ≡ known.args.count =
-        omega only (known.loop-done.invariant.0.1, known.len.ensures.value, known.loop-done-test.is) in
+        omega only (
+          known.loop-done.invariant.0.1, known.len.ensures.value, known.loop-done-test.is) in
     record {
       plain = record {
         made = λ _ is. subst (λ bytes. Did (λ before after. Got _ _ _ before after (Ok bytes)))
@@ -373,6 +378,7 @@ line-receive-io-returns known =
 pub line-receive-returns-clause-made : needs.line-receive-returns-clause-made-goal
 line-receive-returns-clause-made known _ is =
     let full : length known.loop-done.done ≡ known.args.count =
-        omega only (known.loop-done.invariant.1, known.len.ensures.value, known.loop-done-test.is) in
+        omega only (
+          known.loop-done.invariant.1, known.len.ensures.value, known.loop-done-test.is) in
     subst (λ bytes. Did (λ before after. Got _ _ _ before after (Ok bytes))) (ok_same is)
       (did_all _ _ _ _ known.loop-done.invariant.0 full)

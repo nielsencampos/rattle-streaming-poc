@@ -4,7 +4,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Answers ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use suc, zero, ℕ
+from Prim.Native.Nat use suc, ℕ
 from Rattle.client.specs.Connection use
     after_connect, after_error_asked, after_name_asked, address, failed, filled, going, ready,
     refused, worked

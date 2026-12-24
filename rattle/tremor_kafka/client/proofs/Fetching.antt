@@ -40,6 +40,7 @@ some_wait : (n : ℤ) (usual : ℕ) → pos 0 <ℤ n → usual ≡ positive_part
 some_wait (pos _) _ _ same = same
 some_wait (negsuc _) _ more _ = absurd (omega more)
 
+-- With none to gather, there is no wait to add.
 no_wait : (n : ℤ) → n ≤ℤ pos 0 → 0 ≡ count n
 no_wait (pos _) none = omega none
 no_wait (negsuc _) _ = omega
@@ -137,8 +138,10 @@ fetching-fetch_at-io-returns known =
         made = λ found is.
           let (good, one) = known.keep.ensures.plain.good found is in
           did_fetch settings args.from args.connection response found same
-              (subst (λ usual. Did (λ before after. Talked args.connection (pos 1)
-                  known.deref-2.result.now (usual + 10000) settings.limit before after (Ok response)))
+              (subst
+                  (λ usual. Did (λ before after.
+                    Talked args.connection (pos 1) known.deref-2.result.now (usual + 10000)
+                      settings.limit before after (Ok response)))
                 wait (known.ask-response.ensures.plain.made _ known.in_ok-response.is))
               (means ∙ ap found_seen good) one;
       };

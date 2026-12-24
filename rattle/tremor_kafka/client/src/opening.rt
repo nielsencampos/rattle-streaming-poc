@@ -119,7 +119,10 @@ pub fn offset_at(
     limit: u32,
 ) -> Result<(i64, Connection), Fault>
     requires { length topic.now < 2 ^ 15 }
-    ensures made { line_rules.Worked (questions.OffsetAsked connection topic.now partition timestamp limit) result }
+    ensures made {
+        line_rules.Worked (questions.OffsetAsked connection topic.now partition timestamp limit)
+          result
+    }
     always io {
         Own
           (rules.Querying connection (pos 2)

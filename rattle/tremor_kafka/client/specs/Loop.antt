@@ -19,11 +19,11 @@ from Rattle.codec.specs.ApiVersions use framed
 use Rattle.codec.specs.Fetch as fetch
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends
-from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, max, min, ⊤, ◌⊎◌
-from RattleIntegers.Integer use eqb_ℤ, leb_ℤ, ltb_ℤ, negsuc, pos, ℤ, ◌≤ℤ◌
-from native.Bool use leb, ltb
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, min, ⊤, ◌⊎◌
+from RattleIntegers.Integer use eqb_ℤ, ltb_ℤ, negsuc, pos, ℤ, ◌≤ℤ◌
+from native.Bool use leb
 from native.List use length
-from std.Bool use Bool, cond, ◌||◌
+from std.Bool use Bool, cond
 from std.List use List, map, [], ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
 

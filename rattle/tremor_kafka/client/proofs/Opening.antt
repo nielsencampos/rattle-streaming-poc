@@ -239,12 +239,13 @@ opening-offset_at-io-returns known =
           let response = known.in_ok-response.field-0 in
           let (good, one) = known.keep.ensures.plain.good found is in
           subst (λ connection. Did (λ before after.
-              OffsetAsked args.connection args.topic.now args.partition args.timestamp args.limit before
-                after (Ok (found.0, connection))))
+              OffsetAsked args.connection args.topic.now args.partition args.timestamp args.limit
+                before after (Ok (found.0, connection))))
             (sym one)
             (did_ask args.connection (pos 2) args.limit read response found.0 same
               (known.ask-response.ensures.plain.made _ known.in_ok-response.is)
-              (ap read (sym known.deref-2.ensures.value) ∙ sym known.read_offset.ensures.value ∙ good));
+              (ap read (sym known.deref-2.ensures.value) ∙ sym known.read_offset.ensures.value
+                ∙ good));
       };
       io = kept args.connection (pos 2) _ _ args.limit read _ _ _ response.0
         response.1 _ _ same talked
@@ -271,7 +272,8 @@ opening-offset_at-returns-clause-made known found is =
       (sym one)
       (did_ask args.connection (pos 2) args.limit read response found.0 same
         (known.ask-response.ensures.made _ known.in_ok-response.is)
-        (ap read (sym known.deref-2.ensures.value) ∙ sym known.read_offset.ensures.value ∙ good))
+        (ap read (sym known.deref-2.ensures.value) ∙ sym known.read_offset.ensures.value
+                ∙ good))
 
 -- While the end is asked for.
 pub opening-locate-io-offset_at-end-always : needs.opening-locate-io-offset_at-end-always-goal
@@ -280,7 +282,8 @@ opening-locate-io-offset_at-end-always known =
     own_steps λ now it. inr (inl (_, known.in-Ok.field-0.0, known.in-Ok.field-0.1, start, it))
 
 -- The end did not come.
-pub opening-locate-io-returns-else-offset_at-2 : needs.opening-locate-io-returns-else-offset_at-2-goal
+pub opening-locate-io-returns-else-offset_at-2 :
+    needs.opening-locate-io-returns-else-offset_at-2-goal
 opening-locate-io-returns-else-offset_at-2 known =
     let start = rw known.in-Ok.is at known.offset_at-start.ensures.io in
     let end = rw known.in-Err-offset_at.is at known.offset_at-end.ensures.io in
@@ -296,6 +299,6 @@ opening-locate-io-close-always known =
     let start = rw known.in-Ok.is at known.offset_at-start.ensures.io in
     let end = rw known.in-Ok-offset_at.is at known.offset_at-end.ensures.io in
     own_steps λ now it. inr (inr (_, _, known.in-Ok.field-0.0, known.in-Ok-offset_at.field-0.0,
-      known.in-Ok.field-0.1, known.in-Ok-offset_at.field-0.1, start, end, 
+      known.in-Ok.field-0.1, known.in-Ok-offset_at.field-0.1, start, end,
       subst (λ line. Appends (closes line.socket) known.offset_at-end.io now)
         (ap (λ one. one.line) (end.1.3 ∙ ap moved_on start.1.3)) it))
