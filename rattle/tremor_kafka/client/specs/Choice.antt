@@ -33,6 +33,7 @@ known_time (negsuc zero) = None
 known_time (negsuc (suc n)) = Some (negsuc (suc n))
 known_time (pos n) = Some (pos n)
 
+-- What the application gets of a record.
 abbrev pub handed : BatchView → RecordView → HandedView
 handed batch entry =
     (offset_of batch entry, known_time (time_of batch entry), entry.3, entry.4, entry.5)
@@ -125,8 +126,8 @@ batch_fault from lowest (batch ∷ rest) =
     or_else (one_fault from lowest batch) (batch_fault from (after batch) rest)
 
 -- The whole response. No batch and no byte cut is no fault: there is nothing new. With only a cut
--- batch, the client would ask for the same forever. With batches, the
--- last one has to end after the offset asked for, for the same reason.
+-- batch, the client would ask for the same forever. With batches, the last one has to end after the
+-- offset asked for, for the same reason.
 abbrev pub fault : (from : ℤ) → List BatchView → (cut : ℕ) → Option Wrong
 fault _ [] zero = None
 fault from [] (suc cut) = Some (Wrong.OnlyCut from (suc cut))
@@ -138,6 +139,7 @@ fault from (batch ∷ rest) _ =
 
 -- ---- The rule
 
+-- The error if there is a fault, and what was found if there is none.
 abbrev pub unless : Option Wrong → List HandedView × ℤ → Result (List HandedView × ℤ) Wrong
 unless None found = Ok found
 unless (Some wrong) _ = Err wrong

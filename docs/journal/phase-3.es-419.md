@@ -95,11 +95,11 @@ Así que la primera regla detendría a un cliente sano el día en que alguien co
 
 **La especificación vino primero.** El mantenedor la aprobó antes de que existiera ninguna función. Tenía las definiciones y pequeños ejemplos, que el verificador calcula. Uno parte de los bytes de un Kafka real, pidiendo desde el offset 2, y da los `records` 2 a 7. Sus horas se leyeron a mano en los bytes. Con una de ellas equivocada en 1 ms, el build la rechazó.
 
-**Lo que cambió la aprobación.** Los `offsets` que no caben en 64 bits tienen ahora errores propios, para un record y para el próximo offset. Los errores ahora dicen `offsets`, y no diferencias. Y tres casos tienen un ejemplo: no vino nada, un defecto antes del offset pedido, y un defecto dentro de un batch de control.
+**Lo que cambió la aprobación.** Los `offsets` que no caben en 64 bits tienen ahora errores propios, para un record y para el próximo offset. Los errores ahora dicen `offsets`, y no diferencias. Y dos casos tienen un ejemplo: un record repetido antes del offset pedido, y un defecto dentro de un batch de control.
 
 **Un motivo concreto para detenerse en un record repetido.** La sesión del mantenedor encontró que el broker no verifica el `offset_delta` de un batch sin compresión. Se verificó otra vez en `LogValidator`: el loop cuenta los `records` y nunca lee sus diferencias. Ningún Kafka real lo mostró todavía: el pull request 6 lo intenta.
 
-**Las pruebas formales fueron cortas.** Los invariantes de los dos loops dicen que el defecto de lo que falta es el defecto de todo, y que lo ya entregado más lo que falta es todo. Con eso, el tactic por omisión hizo casi todo: 5 respuestas a mano, de pocas líneas cada una. Los códigos de error, las esperas y la configuración no necesitaron ninguna. Usar `record` como nombre de variable costó dos intentos, porque es una palabra del lenguaje.
+**Las pruebas formales fueron cortas.** Los invariantes de los dos loops dicen que el defecto de lo que falta es el defecto de todo, y que lo ya entregado más lo que falta es todo. Con eso, el tactic por omisión hizo casi todo: 5 respuestas a mano. La que trata de una vuelta del loop sobre los `records` tiene 52 líneas, y las otras tienen de 6 a 18. Los códigos de error, las esperas y la configuración no necesitaron ninguna. Usar `record` como nombre de variable costó dos intentos, porque es una palabra del lenguaje.
 
 Tres hechos sobre la propia regla están probados aparte, sin código: los `records` salen en orden y dentro del rango, no falta ninguno de los pedidos, y el próximo offset avanza si vino algún batch.
 
@@ -112,3 +112,12 @@ Tres hechos sobre la propia regla están probados aparte, sin código: los `reco
 - **Reglas pequeñas:** un mensaje corrupto pedido de nuevo; una espera de cuota sin límite; un límite de respuesta sin margen.
 
 **Tests:** 7, que corren. Uno tiene un millón de `records` en un batch y otro cien mil batches, porque la prueba formal no ve la pila.
+
+**La revisión.** El pull request se abrió sin `/ponytail-review`, que las reglas piden antes. La sesión del mantenedor lo revisó, no encontró errores en las reglas, y pidió esa revisión. Esta no encontró nada malo en el código ni en las reglas, y encontró cuatro errores en el texto, todos corregidos:
+
+- Este diario decía que las 5 respuestas a mano tenían pocas líneas cada una. Una tiene 52.
+- También decía que la aprobación agregó el ejemplo de una respuesta en la que no vino nada. Ese ya existía.
+- 30 definiciones y pruebas no tenían un comentario propio, que las reglas del proyecto piden.
+- 21 nombres importados no se usaban.
+
+Ninguna función, contrato o regla cambió. La sesión del mantenedor también encontró un comentario cortado en medio de una frase, ahora corregido.

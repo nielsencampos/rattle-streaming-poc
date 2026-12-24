@@ -95,11 +95,11 @@ Então a primeira regra pararia um cliente saudável no dia em que alguém confi
 
 **A especificação veio primeiro.** O mantenedor a aprovou antes de existir qualquer função. Ela tinha as definições e pequenos exemplos, que o verificador calcula. Um deles parte dos bytes de um Kafka real, pedindo do offset 2, e dá os records 2 a 7. As horas deles foram lidas à mão nos bytes. Com uma delas errada em 1 ms, o build recusou.
 
-**O que a aprovação mudou.** Os offsets que não cabem em 64 bits ganharam erros próprios, para um record e para o próximo offset. Os erros agora dizem offsets, e não diferenças. E três casos ganharam um exemplo: não veio nada, um defeito antes do offset pedido, e um defeito em um batch de controle.
+**O que a aprovação mudou.** Os offsets que não cabem em 64 bits ganharam erros próprios, para um record e para o próximo offset. Os erros agora dizem offsets, e não diferenças. E dois casos ganharam um exemplo: um record repetido antes do offset pedido, e um defeito no meio de um batch de controle.
 
 **Um motivo concreto para parar em um record repetido.** A sessão do mantenedor achou que o broker não confere o `offset_delta` de um batch sem compressão. Isso foi conferido outra vez no `LogValidator`: o loop conta os records e nunca lê as diferenças deles. Nenhum Kafka real mostrou isso ainda: o pull request 6 tenta.
 
-**As provas foram curtas.** Os invariantes dos dois loops dizem que o defeito do que falta é o defeito de tudo, e que o que já foi entregue mais o que falta é tudo. Com isso, o tactic padrão fez quase tudo: 5 respostas à mão, de poucas linhas cada uma. Os códigos de erro, as esperas e as configurações não precisaram de nenhuma. Usar `record` como nome de variável custou duas tentativas, porque é uma palavra da linguagem.
+**As provas foram curtas.** Os invariantes dos dois loops dizem que o defeito do que falta é o defeito de tudo, e que o que já foi entregue mais o que falta é tudo. Com isso, o tactic padrão fez quase tudo: 5 respostas à mão. A que trata de uma volta do loop sobre os records tem 52 linhas, e as outras têm de 6 a 18. Os códigos de erro, as esperas e as configurações não precisaram de nenhuma. Usar `record` como nome de variável custou duas tentativas, porque é uma palavra da linguagem.
 
 Três fatos sobre a própria regra estão provados à parte, sem código: os records saem em ordem e dentro da faixa, nenhum dos pedidos falta, e o próximo offset avança se veio algum batch.
 
@@ -112,3 +112,12 @@ Três fatos sobre a própria regra estão provados à parte, sem código: os rec
 - **Regras pequenas:** uma mensagem corrompida pedida de novo; uma espera de cota sem limite; um limite de resposta sem folga.
 
 **Testes:** 7, que rodam. Um tem um milhão de records em um batch e outro cem mil batches, porque a prova não vê a pilha.
+
+**A revisão.** O pull request foi aberto sem o `/ponytail-review`, que as regras pedem antes. A sessão do mantenedor o revisou, não achou erro nas regras, e pediu essa revisão. Ela não achou nada errado no código nem nas regras, e achou quatro erros no texto, todos corrigidos:
+
+- Este diário dizia que as 5 respostas à mão tinham poucas linhas cada uma. Uma tem 52.
+- Ele também dizia que a aprovação acrescentou o exemplo de uma resposta em que não veio nada. Esse já existia.
+- 30 definições e provas não tinham um comentário próprio, que as regras do projeto pedem.
+- 21 nomes importados não eram usados.
+
+Nenhuma função, contrato ou regra mudou. A sessão do mantenedor também achou um comentário quebrado no meio de uma frase, agora corrigido.

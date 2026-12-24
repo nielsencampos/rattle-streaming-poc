@@ -95,11 +95,11 @@ So the first rule would have stopped a healthy client on the day that someone se
 
 **The spec came first.** The maintainer approved it before any function existed. It had definitions and small examples, which the checker computes. One starts from the bytes of a real Kafka, asked from offset 2, and gives the records 2 to 7. Their times were read from the bytes by hand. With one of them wrong by 1 ms, the build refused it.
 
-**What the approval changed.** The offsets that do not fit in 64 bits got their own errors, for a record and for the next offset. The errors now say offsets, and not deltas. And three cases got an example: nothing came, a fault before the offset asked for, and a fault inside a control batch.
+**What the approval changed.** The offsets that do not fit in 64 bits got their own errors, for a record and for the next offset. The errors now say offsets, and not deltas. And two cases got an example: a repeated record before the offset asked for, and a fault inside a control batch.
 
 **A plain reason to stop at a repeated record.** The maintainer's session found that the broker does not check the `offset_delta` of a batch that is not compressed. It was checked again in `LogValidator`: the loop counts the records and never reads their deltas. No real Kafka has shown it yet: pull request 6 tries.
 
-**The proofs were short.** The invariants of the two loops say that the fault of what is left is the fault of everything, and that what was handed over plus what is left is everything. With that, the default tactic did almost all: 5 answers by hand, of a few lines each. The error codes, the waits and the settings needed none. Writing `record` as the name of a variable cost two tries, since it is a word of the language.
+**The proofs were short.** The invariants of the two loops say that the fault of what is left is the fault of everything, and that what was handed over plus what is left is everything. With that, the default tactic did almost all: 5 answers by hand. The one about a turn of the loop over the records has 52 lines, and the others have from 6 to 18. The error codes, the waits and the settings needed none. Writing `record` as the name of a variable cost two tries, since it is a word of the language.
 
 Three facts about the rule itself are proved apart, with no code: the records come in order and inside the range, none that is wanted is missing, and the next offset moves on if any batch came.
 
@@ -112,3 +112,12 @@ Three facts about the rule itself are proved apart, with no code: the records co
 - **Small rules:** a corrupt message tried again; a quota wait with no limit; a limit of a response with no room.
 
 **Tests:** 7, which run. One has a million records in a batch and another a hundred thousand batches, since the proof does not see the stack.
+
+**The review.** The pull request was opened without `/ponytail-review`, which the rules ask for before. The maintainer's session reviewed it, found no mistake in the rules, and asked for the review. It found nothing wrong in the code or in the rules, and four mistakes in the text, all fixed:
+
+- This journal said that the 5 answers by hand had a few lines each. One has 52.
+- It also said that the approval added the example of a response where nothing came. That one was there before.
+- 30 definitions and proofs had no comment of their own, which the rules of the project ask for.
+- 21 imports were not used.
+
+No function, contract or rule changed. The maintainer's session also found a comment broken in the middle of a sentence, now fixed.

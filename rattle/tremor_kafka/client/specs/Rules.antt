@@ -1,9 +1,8 @@
 -- The small rules of the client, from decisions 19 to 21.
 
-from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌-◌
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌
 from Rattle.client.types use rules-After as After, rules-Place as Place, rules-Refused as Refused
-from Rattle.client.types use choice-Wrong as Wrong
-from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, max, min
+from RattleGenerated.Prelude use None, Option, Some, max, min
 from RattleIntegers.Integer use eqb_ℤ, ltb_ℤ, negsuc, pos, ℤ, ◌+ℤ◌, ◌-ℤ◌
 from std.Bool use Bool, cond, false, ◌||◌
 from std.List use List, [], ◌∷◌

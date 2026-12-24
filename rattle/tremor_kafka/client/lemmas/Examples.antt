@@ -25,6 +25,7 @@ abbrev group : (control log : Bool) → (base last first highest : ℤ) → List
 group control log base last first highest entries =
     (base, pos 0, false, control, log, last, first, highest, negsuc 0, negsuc 0, negsuc 0, entries)
 
+-- Three records in a row, at the offsets 10 to 12.
 abbrev three : BatchView
 three = group false false (pos 10) (pos 2) (pos 1000) (pos 1005)
     [ one (pos 0) (pos 0) 7, one (pos 3) (pos 1) 8, one (pos 5) (pos 2) 9 ]
@@ -74,16 +75,20 @@ pub skipped_time : chosen (pos 1)
     ≡ Ok ([ (pos 1, Some (pos (2 ^ 63 - 1)), None, Some [ 8 ], []) ], pos 2)
 skipped_time = refl
 
+-- Only the start of a batch: the client would ask for the same forever.
 pub only_cut : chosen (pos 5) ([], 40) ≡ Err (Wrong.OnlyCut (pos 5) 40)
 only_cut = refl
 
+-- A batch that ends before the offset asked for: the client would never move on.
 pub behind : chosen (pos 20) ([ three ], 0) ≡ Err (Wrong.Behind (pos 13) (pos 20))
 behind = refl
 
+-- The same batch twice.
 pub repeated_batch : chosen (pos 10) ([ three, three ], 0)
     ≡ Err (Wrong.BatchOrder (pos 10) (pos 13))
 repeated_batch = refl
 
+-- The same record twice.
 pub repeated_record : chosen (pos 10)
     ([ group false false (pos 10) (pos 1) (pos 1) (pos 1)
          [ one (pos 0) (pos 0) 7, one (pos 0) (pos 0) 7 ] ], 0)
@@ -104,6 +109,7 @@ pub control_inside : chosen (pos 10)
     ≡ Ok ([], pos 12)
 control_inside = refl
 
+-- A control batch that ends before its start.
 pub control_end : chosen (pos 10) ([ group true false (pos 10) (negsuc 0) (pos 1) (pos 1) [] ], 0)
     ≡ Err (Wrong.BatchEnd (pos 10) (negsuc 0))
 control_end = refl
@@ -123,12 +129,14 @@ end_too_big = refl
 
 -- ---- The small rules
 
+-- Codes of each kind, and one that Kafka does not have.
 pub codes : (after_code (pos 0) ≡ After.GoOn) × (after_code (pos 3) ≡ After.TryForAMinute)
     × (after_code (negsuc 0) ≡ After.TryAgain) × (after_code (pos 6) ≡ After.TryAgain)
     × (after_code (pos 1) ≡ After.Stop) × (after_code (pos 2) ≡ After.Stop)
     × (after_code (pos 999) ≡ After.Stop)
 codes = (refl, refl, refl, refl, refl, refl, refl)
 
+-- Twice as long up to the limit, and the longer of two waits up to 30 seconds.
 pub waits : (longer 5000 100 ≡ 200) × (longer 5000 3200 ≡ 5000) × (longer 5000 5000 ≡ 5000)
     × (quota_wait 100 7000 ≡ 7000) × (quota_wait 5000 200 ≡ 5000)
     × (quota_wait 100 2000000000 ≡ 30000)
@@ -141,6 +149,7 @@ pub settings
         ≡ Some (Refused.AbovePartition (pos 1048577) (pos 1048576)))
 settings = (refl, refl)
 
+-- Below the start, above the end, and at the end.
 pub places : (place (pos 5) (pos 9) (pos 2) ≡ Place.Discarded 3)
     × (place (pos 5) (pos 9) (pos 10) ≡ Place.AboveTheEnd)
     × (place (pos 5) (pos 9) (pos 9) ≡ Place.Between)
@@ -148,9 +157,11 @@ places = (refl, refl, refl)
 
 -- ---- A response to Fetch
 
+-- The name of the topic, "batches".
 abbrev batches : List ℕ
 batches = [ 98, 97, 116, 99, 104, 101, 115 ]
 
+-- A quota, no topic, another request, an error code and another partition.
 pub answers
     : (answer (pos 6) batches (pos 0) (pos 6, pos 700, []) ≡ Ok (quota (pos 700)))
     × (answer (pos 6) batches (pos 0) (pos 6, pos 0, []) ≡ Err NotAsked.Missing)
