@@ -24,8 +24,10 @@ all = [
     "migration", "migrations", "Migrations", "SCRAM", "SHA", "HMAC", "Base64", "SASLprep",
     # The earthquakes and the MCP server.
     "USGS", "feeds", "MCP", "RPC", "SDK", "tool", "tools", "Tools",
+    # Who the maintainer thanks.
+    "Sérgio", "Sacani",
     # The tools of the project.
-    "Compose", "Alembic", "SQLAlchemy", "uv", "codespell", "ruff", "Ruff", "mypy", "Pyright", "pytest",
+    "Compose", "DevOps", "Alembic", "SQLAlchemy", "uv", "codespell", "ruff", "Ruff", "mypy", "Pyright", "pytest",
     "docstring", "digest", "digests", "Hub", "stack", "skill", "skills",
     # Git, GitHub and the docs.
     "commit", "branch", "merges", "issue", "issues", "pull", "requests", "tag", "tags", "release", "logs", "README",

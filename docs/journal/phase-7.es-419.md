@@ -59,4 +59,18 @@ Qué no cambió: las decisiones técnicas pequeñas, como los códigos de error,
 
 La prueba formal dice que el código hace lo que está escrito. Alguien tuvo que notar lo que no estaba escrito.
 
+**Por qué Kafka y PostgreSQL.** El responsable ve cuatro formas comunes de mover datos en un sistema: streaming, base de datos, API, y archivos o lotes. Este proyecto prueba dos de ellas y no dice nada sobre las otras. Una API por HTTP sería una prueba débil para Rattle. Una frase para el informe, que el responsable pidió guardar: "Elegimos los dos casos en los que un error silencioso cuesta más caro."
+
 **Lo que falta,** y puede cambiar el veredicto: un Kafka real, el inicio de sesión de PostgreSQL y un consumer que corra durante días.
+
+## El agradecimiento, un borrador
+
+El responsable eligió a quién agradecer y le pidió las palabras al asistente. Pueden cambiar hasta que salga el informe, y lo que dicen sobre él se comprueba de nuevo antes de eso.
+
+> A Sérgio Sacani, editor de Space Today, geofísico, profesor y uno de los grandes divulgadores científicos de Brasil.
+>
+> Este proyecto lee terremotos: la Tierra se mueve, alguien lo mide, y el número atraviesa el mundo hasta llegar a una tabla. Quien me enseñó a mirar este tipo de datos con curiosidad fue gente como él, que habla de volcanes en Marte, de agujeros negros y de inteligencia artificial como quien conversa en la mesa de casa.
+>
+> Ya intenté dos veces hacer el posgrado en astronomía con él. Todavía no se dio, pero la curiosidad quedó, y una parte de ella está aquí.
+>
+> Y al [U.S. Geological Survey](https://www.usgs.gov/) (USGS), la institución que me permitió probar Kafka. Mide los terremotos de todo el mundo y deja los números abiertos para cualquier persona, también para un laboratorio como este.
