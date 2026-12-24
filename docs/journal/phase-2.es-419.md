@@ -163,7 +163,7 @@ Las líneas se contaron de nuevo al final de todo, después de los textos y la d
 
 ## Pull request 5: Metadata v4 y ListOffsets v1
 
-2026-12-24. Notas de laboratorio, en orden.
+24/12/2026. Notas de laboratorio, en orden.
 
 **Las fuentes primero.** Los esquemas JSON de los dos mensajes en la tag 4.4.0, y `MessageDataGenerator.java` para las versiones que no son flexibles: encabezado de pedido v1, encabezado de respuesta v0, strings con largo `int16`, arrays con cuenta `int32`, y ningún tagged field. Cualquier largo negativo es `null`, y en un campo que no puede ser `null` es un error. Un `BOOLEAN` es verdadero para cualquier byte distinto de 0.
 
@@ -188,3 +188,31 @@ Las líneas se contaron de nuevo al final de todo, después de los textos y la d
 **Roturas a propósito**, una a la vez, con las pruebas activas. 13 cambios, todos rechazados: `AllowAutoTopicCreation` verdadero, versión 5, `replica_id` 0; largo negativo leído como string vacío; sin `TooMany`, y el rechazo de una cuenta igual a los bytes que quedan; solo el byte 1 leído como verdadero; el `rack` leído como string que no puede ser `null`; réplicas intercambiadas con las réplicas en sincronía; `timestamp` intercambiado con offset; cada partición guardada dos veces, que el verificador de préstamos rechazó antes de la prueba; una partición de menos; un byte de más aceptado. Y las 2 en los bytes reales, arriba.
 
 **Probado**, 19 pruebas: los dos pedidos de cada mensaje son, byte a byte, los que respondió el broker; las 4 respuestas reales; todo prefijo de cada una de ellas es error; un byte después del fin; largos negativos donde `null` no está permitido; los dos lados del límite de `TooMany` para cada uno de los 7 arrays: brókeres, tópicos, particiones, réplicas y réplicas en sincronía en Metadata, tópicos y particiones en ListOffsets; y un millón de elementos de cuatro maneras: un millón de brókeres, un millón de réplicas en una partición, y 250.000 tópicos de 4 particiones cada uno, en Metadata y en ListOffsets, para probar también listas dentro de listas. Todas pasan en 0,6 s. La revisión pidió el byte después del fin, el límite de los 5 arrays que no tenían prueba de él y la cuarta respuesta cortada en cada largo.
+
+## Pull request 6: record batch v2
+
+24/12/2026. Notas de laboratorio, en orden. El mantenedor permitió dividir Fetch en dos: este pull request lee los batches de `records`, y el próximo lee Fetch v4 alrededor de ellos.
+
+**Las fuentes primero.** En la tag 4.4.0 las clases de los `records` pasaron a `common/record/internal`. El `ByteBufferLogInputStream.nextBatch` divide los bytes en batches y se detiene sin error en uno cortado. `DefaultRecordBatch` da la posición de cada campo, los bits de los `attributes` y el CRC32C, que cubre los bytes de los `attributes` hasta el fin. `DefaultRecord.readFrom` lee un record, y `CompletedFetch` es el consumidor que salta `records` y batches de control. `Utils.readBytes` da `null` para cualquier largo negativo.
+
+**Bytes reales.** Un tópico `batches` con 2 batches, mandados por el productor de consola de Kafka: 5 `records` (`key = null`, `key` vacía, `value = null`, `value` vacío, un `header` con `value = null` y uno con `value` vacío), después 3. El productor de consola exige un `header` en cada línea cuando lee `headers`, así que el primer intento mandó un solo record, y el tópico se volvió a crear. Se capturaron cinco respuestas de Fetch v4: desde el offset 0, desde el offset 2, desde el fin del log, con a lo sumo 184 bytes, y para un tópico que no existe. El primer límite, 240, no cortaba nada, porque los dos batches suman 234 bytes. En el tópico que no existe, `aborted_transactions` viene vacío, y no `null`. Las capturas de Metadata y ListOffsets salieron idénticas a las guardadas, así que el script es reproducible. Su docstring ahora dice qué tiene que existir antes: los tópicos y los mensajes.
+
+**La especificación, mostrada antes de la prueba.** El mantenedor la aprobó con las dos propuestas: en un batch cortado, el largo declarado debe llegar al menos a 49, y el cliente de la Fase 3 salta los `records` viejos y oculta los batches de control. El [ADR 16](../adr/0016-the-codec-reads-all-the-client-chooses.es-419.md) registra las dos.
+
+**Las pruebas.**
+
+| # | Qué | Resultado |
+|---|---|---|
+| 1 a 5 | La especificación | `data` y `record` son palabras reservadas en AnTT; una definición tiene que venir antes de su uso; un parámetro llamado `records` ocultaba el nombre del módulo de la especificación |
+| 6 | El código | La táctica probó sola los lectores, el batch con su CRC, el record, el `header` y la mirada a lo que sigue |
+| 7 a 8 | Los bucles de los `records` y de los `headers` | Respondidos con `turn`, como en el pull request 5 |
+| 9 a 13 | El bucle de los batches | Su invariante guarda un límite de pasos al menos del tamaño de los bytes que quedan, así que no hace falta ningún lema sobre ese límite. Seis lemas chicos pasaron a la primera; las cuatro respuestas llevaron tres rondas |
+| 14 a 20 | Las idas y vueltas: `header`, record, batch con su CRC, y el conjunto | Todas a la primera menos dos. El paso de la inducción sobre los batches pasó la profundidad de `grind`, y un lema propio lo resolvió. El CRC32C de bytes cabe en 32 bits, lo que prueba `bit_xor-lt-two-pow` |
+| 21 a 23 | Un batch con CRC equivocado siempre se rechaza | `crc_checked`: cualesquiera bytes que acepte el lector de batch tienen, en los 4 bytes después del magic, el CRC32C de los bytes que siguen |
+| 24 | Las especificaciones sobre los `records` reales | El verificador calcula el CRC32C de los dos batches reales y los lee. Un corte de 51 en vez de 50, y un `value` vacío en vez de `null`, se rechazaron |
+
+**Sin `break`.** No apareció ningún ejemplo de `break` en un bucle con invariante, así que el bucle de los batches usa `ahead`, que mira lo que sigue sin leerlo: el tamaño de un batch entero, o 0. El bucle sigue mientras no sea 0.
+
+**Roturas a propósito**, una a la vez, con las pruebas activas. 16 cambios, todos rechazados: sin revisar el CRC; el CRC sobre los bytes equivocados; magic 1 aceptado; la compresión leída de 2 bits; el bit de control leído del bit 16; `key` negativa leída como vacía; `key` de `header = null` aceptada; el rechazo de un largo de record igual a los bytes que quedan; el largo del record sin revisar; bytes después de los `records` aceptados; sin `TooMany` en los `headers`; corte con largo 48; el magic de un batch cortado sin revisar; un batch entero justo al final leído como cortado; cuenta negativa de `records` leída como 0; el delta del `timestamp` leído como varint. Y las 2 sobre los `records` reales, arriba.
+
+**Probado**, 16 pruebas: los dos batches reales, con cada caso de `null` y vacío; los `records` antes del offset pedido; ningún record; un batch cortado; un bit cambiado a la vez en cada una de las 113 posiciones bajo el CRC de un batch real, 904 cambios, todos `BadCrc`; un batch bueno y después uno malo, que da error y ningún record; el batch más chico; otro magic, entero y cortado; los `attributes`; las cuentas de `records` y `headers` en el límite; el largo de un record; bytes después de los `records`; un millón de `records` en un batch, un millón de `headers` en un record y un millón de batches sin `records`. Todas pasan en 1,4 s.

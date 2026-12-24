@@ -1,0 +1,60 @@
+-- Facts about the loop over the batches of a record set: what one turn reads, what an error does,
+-- and where the loop stops. The spec bounds the batches by some fuel, and each fact holds for any
+-- fuel at least as large as the bytes that are left.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Batches ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌≤◌
+from Rattle.codec.specs.Classic use after_all
+from Rattle.codec.specs.Compact use and_then, at, named
+from Rattle.codec.specs.Records use BatchView, ahead, batch, batches
+from Rattle.codec.types use compact-Error as Error, compact-Field as Field
+from Rattle.wire.specs.Wire use bytes
+from RattleGenerated.Prelude use Err, Ok
+from native.List use length, lengths
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- What `bytes` leaves, counted.
+pub bytes_rest : (count : ℕ) (input part rest : List ℕ) → bytes count input ≡ Ok (part, rest)
+    → length rest + count ≡ length input
+bytes_rest count input part rest read = grind (read, lengths)
+
+-- A fuel above 0 is one more than another.
+pub one_more : (fuel : ℕ) → 1 ≤ fuel → (fewer : ℕ) × (fuel ≡ suc fewer)
+one_more zero small = absurd (omega small)
+one_more (suc fewer) _ = (fewer, refl)
+
+-- One turn: a whole batch that reads well, then the batches after it.
+pub batches_turn : (total fuel size : ℕ) (here one rest left : List ℕ) (first : BatchView)
+    → 1 ≤ size → ahead total here ≡ Ok (size, here)
+    → named Field.BatchLength (at total here) (bytes size here) ≡ Ok (one, rest)
+    → batch (at total rest) one ≡ Ok (first, left)
+    → batches total (suc fuel) here
+      ≡ and_then (batches total fuel rest) λ others after. Ok (first ∷ others, after)
+batches_turn total fuel size here one rest left first some look cut read =
+    grind only (some, look, cut, read)
+
+-- A whole batch that does not read well: the whole set is that error.
+pub batches_batch_err : (total fuel size : ℕ) (here one rest : List ℕ) (e : Error)
+    → 1 ≤ size → ahead total here ≡ Ok (size, here)
+    → named Field.BatchLength (at total here) (bytes size here) ≡ Ok (one, rest)
+    → batch (at total rest) one ≡ Err e
+    → batches total (suc fuel) here ≡ Err e
+batches_batch_err total fuel size here one rest e some look cut read =
+    grind only (some, look, cut, read)
+
+-- What follows a batch cannot be looked at: the batches from there are that error, whatever the
+-- fuel, since an error needs at least 12 bytes.
+pub batches_ahead_err : (total fuel : ℕ) (here : List ℕ) (e : Error)
+    → length here ≤ fuel → ahead total here ≡ Err e
+    → batches total fuel here ≡ Err e
+batches_ahead_err total zero here e small look = absurd (grind only (small, look))
+batches_ahead_err total (suc fuel) here e _ look = grind only (look)
+
+-- No whole batch follows: the loop stops, with what is left.
+pub batches_stop : (total fuel : ℕ) (here : List ℕ) → ahead total here ≡ Ok (0, here)
+    → batches total fuel here ≡ Ok ([], here)
+batches_stop total zero here _ = refl
+batches_stop total (suc fuel) here look = grind only (look)

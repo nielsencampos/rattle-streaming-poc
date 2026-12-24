@@ -9,7 +9,17 @@ from pathlib import Path
 
 import pytest
 
-from rattle_testdata import LEMMAS, TARGET, WIDTH, antt_list, array, generate, generate_lemmas, main
+from rattle_testdata import (
+    LEMMAS,
+    TARGET,
+    WIDTH,
+    antt_list,
+    array,
+    comment,
+    generate,
+    generate_lemmas,
+    main,
+)
 
 
 def test_the_rattle_copy_is_up_to_date() -> None:
@@ -20,6 +30,13 @@ def test_the_rattle_copy_is_up_to_date() -> None:
 def test_the_antt_copy_is_up_to_date() -> None:
     """`CapturedBytes.antt`, which the lemmas on the specs read, is what the script writes today."""
     assert LEMMAS.read_text(encoding="utf-8") == generate_lemmas()
+
+
+def test_comments_fit() -> None:
+    """A long description becomes a comment in several lines, each within the width of `rattle/`."""
+    text = comment("///", "word " * 60)
+    assert len(text.splitlines()) > 1
+    assert all(len(line) <= WIDTH and line.startswith("/// ") for line in text.splitlines())
 
 
 def test_antt_lines_fit() -> None:

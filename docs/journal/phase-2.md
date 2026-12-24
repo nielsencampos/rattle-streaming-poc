@@ -188,3 +188,31 @@ The lines were counted again at the very end, after the texts and the layout: `w
 **Broken on purpose**, each alone, with the proofs on. 13 changes, all refused: `AllowAutoTopicCreation` true, version 5, a `replica_id` of 0; a negative length read as an empty string; no `TooMany`, and a count equal to the bytes left refused; only the byte 1 read as true; the `rack` read as a string that may not be `null`; replicas and in-sync replicas swapped; `timestamp` and offset swapped; each partition kept twice, which the borrow checker refused before the proof; one partition fewer; a trailing byte accepted. And the 2 on the real bytes above.
 
 **Tested**, 19 tests: both requests of each message are byte for byte the ones that the broker answered; the 4 real responses; every prefix of each of them is an error; a byte after the end; negative lengths where `null` is not allowed; both sides of the limit of `TooMany` for each of the 7 arrays: brokers, topics, partitions, replicas and replicas in sync in Metadata, topics and partitions in ListOffsets; and a million items four ways: a million brokers, a million replicas in one partition, and 250,000 topics of 4 partitions each, in Metadata and in ListOffsets, so that lists inside a list are tested too. All of them pass in 0.6 s. The review asked for the byte after the end, the limit of the 5 arrays that had no test of it, and the fourth response cut at each length.
+
+## Pull request 6: record batch v2
+
+2026-12-24. Lab notes, in order. The maintainer allowed splitting Fetch in two: this pull request reads the record batches, and the next one reads Fetch v4 around them.
+
+**The sources first.** At tag 4.4.0 the record classes moved to `common/record/internal`. `ByteBufferLogInputStream.nextBatch` splits the bytes into batches and stops without an error at a cut one. `DefaultRecordBatch` gives the offsets of each field, the bits of the attributes and the CRC32C, which covers the bytes from the attributes to the end. `DefaultRecord.readFrom` reads a record, and `CompletedFetch` is the consumer that skips records and control batches. `Utils.readBytes` gives null for any negative length.
+
+**Real bytes.** A topic `batches` with 2 batches, sent by Kafka's console producer: 5 records (a null key, an empty key, a null value, an empty value, a header with a null value and one with an empty value), then 3. The console producer needs a header on every line once it parses headers, so the first try sent one record, and the topic was made again. Five Fetch v4 responses were captured: from offset 0, from offset 2, from the end of the log, with at most 184 bytes, and for a topic that does not exist. The first limit, 240, cut nothing, since the two batches take 234 bytes. In the missing topic, `aborted_transactions` is empty and not null. The Metadata and ListOffsets captures came out identical to the kept ones, so the script is reproducible. Its docstring now says what has to exist first: the topics and their messages.
+
+**The spec, shown before the proof.** The maintainer approved it with both proposals: a cut batch is checked for a declared length of at least 49, and the client of Phase 3 skips the old records and hides the control batches. [ADR 16](../adr/0016-the-codec-reads-all-the-client-chooses.md) records both.
+
+**The proofs.**
+
+| # | What | Result |
+|---|---|---|
+| 1 to 5 | The spec | `data` and `record` are reserved words in AnTT; a definition has to come before its use; a parameter named `records` hid the name of the module of the spec |
+| 6 | The code | The tactic proved alone the readers, the batch with its CRC, the record, the header, and the look at what follows |
+| 7 to 8 | The loops over the records and the headers | Answered with `turn`, as in pull request 5 |
+| 9 to 13 | The loop over the batches | Its invariant keeps some fuel at least as large as the bytes left, so no lemma about the fuel is needed. Six small lemmas passed at the first run; the four answers took three runs |
+| 14 to 20 | The round trips: header, record, batch with its CRC, and the set | All at the first run but two. The step of the induction over the batches went past the depth of `grind`, and a lemma of its own fixed it. The CRC32C of bytes fits in 32 bits, which `bit_xor-lt-two-pow` proves |
+| 21 to 23 | A batch with a wrong CRC is always refused | `crc_checked`: whatever bytes the reader of a batch accepts, the 4 bytes after the magic are the CRC32C of the bytes after them |
+| 24 | The specs on the real records | The checker computes the CRC32C of both real batches and reads them. A cut of 51 instead of 50, and an empty value instead of a null one, were refused |
+
+**Without a `break`.** No example of a `break` in a loop with an invariant came up, so the loop over the batches uses `ahead`, which looks at what follows without reading it: the size of a whole batch, or 0. The loop runs while it is not 0.
+
+**Broken on purpose**, each alone, with the proofs on. 16 changes, all refused: no CRC check; the CRC over the wrong bytes; magic 1 accepted; the compression read from 2 bits; the control flag read from bit 16; a negative key read as empty; a null header key accepted; a record size equal to the bytes left refused; the record length not checked; bytes after the records accepted; no `TooMany` on headers; a cut length of 48; the magic of a cut batch not checked; a whole batch at the very end read as cut; a negative record count read as 0; the timestamp delta read as a varint. And the 2 on the real records above.
+
+**Tested**, 16 tests: both real batches, with every case of null and empty; the records before the offset asked for; no record; a cut batch; one bit changed at a time at each of the 113 positions under the CRC of a real batch, 904 changes, all `BadCrc`; a good batch then a bad one, which gives an error and no record; the shortest batch; another magic, whole and cut; the attributes; the counts of records and headers at the limit; the size of a record; bytes after the records; a million records in one batch, a million headers in one record, and a million batches with no record. All of them pass in 1.4 s.

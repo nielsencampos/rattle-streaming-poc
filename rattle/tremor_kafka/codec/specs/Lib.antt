@@ -8,6 +8,7 @@ pub mod Compact
 pub mod ListOffsets
 pub mod Lemmas
 pub mod Metadata
+pub mod Records
 pub from ApiVersions use
     after, compact_string, compact_string_read, entries, entries_bytes, entry, entry_bytes, framed,
     framed_read, got, no_tags, no_tags_read, range, ranged, request, request_header, request_read,

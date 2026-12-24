@@ -5,12 +5,15 @@
 
 from Prim.Native.Nat use ℕ
 from Rattle.codec.specs.Lemmas.CapturedBytes use
+    fetch_v4_cut_response, fetch_v4_empty_response, fetch_v4_records_response,
     list_offsets_v1_earliest_response, list_offsets_v1_latest_response,
     metadata_v4_missing_response, metadata_v4_response
+from Rattle.codec.specs.Records use BatchView, record_set
 from Rattle.codec.specs.ListOffsets use response
 from Rattle.codec.specs.Metadata use response as metadata
 from RattleGenerated.Prelude use None, Ok, Some, false
 from RattleIntegers.Integer use negsuc, pos
+from native.List use drop, length
 from std.List use List, [], ◌∷◌
 from std.Path use refl, ◌≡◌
 
@@ -58,3 +61,46 @@ pub metadata_missing
       ≡ Ok (pos 3, pos 0, [ (pos 1, localhost, pos 19092, None) ],
           Some cluster, pos 1, [ (pos 3, no_such_topic, false, []) ])
 metadata_missing = refl
+
+-- ---- Record batches v2, in the records of Fetch v4: they start at byte 55 of these responses
+
+-- The first batch of the topic batches: 5 records, with a null key, an empty key, a null value, an
+-- empty value, and a header with a null value and one with an empty value.
+abbrev batch_a : BatchView
+batch_a =
+    (pos 0, pos 0, false, false, false, pos 4, pos 1798120698385, pos 1798120698394, pos 4, pos 0,
+     pos 0,
+     [ (pos 0, pos 0, pos 0, None, Some [ 97 ],
+        [ ([ 115, 111, 117, 114, 99, 101 ], Some [ 117, 115, 103, 115 ]) ]),
+       (pos 0, pos 8, pos 1, Some [], Some [ 98 ], [ ([ 110 ], Some [ 50 ]) ]),
+       (pos 0, pos 8, pos 2, Some [ 107 ], None, [ ([ 110 ], Some [ 51 ]) ]),
+       (pos 0, pos 8, pos 3, Some [ 107, 50 ], Some [], [ ([ 110 ], Some [ 52 ]) ]),
+       (pos 0, pos 9, pos 4, Some [ 107, 51 ], Some [ 101 ],
+        [ ([ 104 ], None), ([ 101 ], Some []) ]) ])
+
+-- The second batch: 3 records, from offset 5.
+abbrev batch_b : BatchView
+batch_b =
+    (pos 5, pos 0, false, false, false, pos 2, pos 1798120699858, pos 1798120699865, pos 5, pos 0,
+     pos 0,
+     [ (pos 0, pos 0, pos 0, Some [ 120 ], Some [ 54 ], [ ([ 110 ], Some [ 54 ]) ]),
+       (pos 0, pos 7, pos 1, Some [ 120 ], Some [ 55 ], [ ([ 110 ], Some [ 55 ]) ]),
+       (pos 0, pos 7, pos 2, Some [ 120 ], Some [ 56 ], [ ([ 110 ], Some [ 56 ]) ]) ])
+
+-- Both batches, whose CRC32C the checker computes, and nothing cut.
+pub records_whole
+    : record_set (length (drop 55 fetch_v4_records_response)) (drop 55 fetch_v4_records_response)
+      ≡ Ok ([ batch_a, batch_b ], 0)
+records_whole = refl
+
+-- At most 184 bytes: the first batch, and 50 bytes of the second, which the broker cut.
+pub records_cut
+    : record_set (length (drop 55 fetch_v4_cut_response)) (drop 55 fetch_v4_cut_response)
+      ≡ Ok ([ batch_a ], 50)
+records_cut = refl
+
+-- From the end of the log: no batch.
+pub records_empty
+    : record_set (length (drop 55 fetch_v4_empty_response)) (drop 55 fetch_v4_empty_response)
+      ≡ Ok ([], 0)
+records_empty = refl

@@ -21,3 +21,4 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 13 | [Two feeds: the day and the week](0013-two-feeds-the-day-and-the-week.md) |
 | 14 | [A reader that says why, and varints that refuse extra bits](0014-a-reader-that-says-why.md) |
 | 15 | [The codec follows Kafka's own readers, and is tested with a real broker's bytes](0015-the-codec-follows-kafkas-readers.md) |
+| 16 | [The codec reads every batch, and the client chooses what to hand over](0016-the-codec-reads-all-the-client-chooses.md) |

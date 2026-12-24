@@ -1,0 +1,442 @@
+//! Record batches v2 against a real Kafka 4.4.0, with the records of the Fetch responses of
+//! `captured.rt`, and the cases that a broker rarely sends, with batches made here: every bit under
+//! the CRC, each error, and a million items.
+
+use super::*;
+use crate::captured::{
+    FETCH_V4_CUT_RESPONSE, FETCH_V4_EMPTY_RESPONSE, FETCH_V4_MIDDLE_RESPONSE,
+    FETCH_V4_MISSING_RESPONSE, FETCH_V4_RECORDS_RESPONSE,
+};
+
+/// Where the records start in each Fetch response of `captured.rt`: they are its last field.
+const RECORDS_AT: usize = 55;
+
+/// The item at `index`, if there is one.
+#[partial]
+fn nth<T>(items: &[T], index: usize) -> Option<&T> {
+    let (_, rest) = items.split_at_checked(index)?;
+    rest.first()
+}
+
+/// The bytes up to `end`.
+#[partial]
+fn prefix(bytes: &[u8], end: usize) -> &[u8] {
+    if end > bytes.len() {
+        panic!();
+    }
+    &bytes[..end]
+}
+
+/// The bytes, with `value` at `index`.
+#[partial]
+fn with_byte(bytes: &[u8], index: usize, value: u8) -> Vec<u8> {
+    let mut changed = bytes.to_vec();
+    let slice = changed.as_mut_slice();
+    if index >= slice.len() {
+        panic!();
+    }
+    slice[index] = value;
+    changed
+}
+
+/// The bytes, with one bit changed: `bit` of the byte at `index`.
+#[partial]
+fn with_bit(bytes: &[u8], index: usize, bit: u32) -> Vec<u8> {
+    if index >= bytes.len() || bit >= 8 {
+        panic!();
+    }
+    with_byte(bytes, index, bytes[index] ^ (1 << bit))
+}
+
+/// The error of the records, if they have one.
+#[partial]
+fn error_of(bytes: &[u8]) -> Option<Error> {
+    match decode_records(bytes) {
+        Ok(_) => None,
+        Err(error) => Some(error),
+    }
+}
+
+/// A batch made here, with its CRC32C: base offset `base`, attributes `attributes`, a count of
+/// `count` records, and `records`, their bytes.
+#[partial]
+fn make_batch(base: i64, attributes: u16, count: i32, records: &[u8]) -> Vec<u8> {
+    let mut covered = Vec::new();
+    wire::write_u16(&mut covered, attributes);
+    wire::write_i32(&mut covered, if count > 0 { count - 1 } else { 0 });
+    wire::write_i64(&mut covered, 1000);
+    wire::write_i64(&mut covered, 1000);
+    wire::write_i64(&mut covered, -1);
+    wire::write_i16(&mut covered, -1);
+    wire::write_i32(&mut covered, -1);
+    wire::write_i32(&mut covered, count);
+    wire::write_bytes(&mut covered, records);
+    if covered.len() > 1_000_000_000 {
+        panic!();
+    }
+    let mut batch = Vec::new();
+    wire::write_i64(&mut batch, base);
+    wire::write_i32(&mut batch, 9 + covered.len() as i32);
+    wire::write_i32(&mut batch, 0);
+    wire::write_u8(&mut batch, 2);
+    wire::write_u32(&mut batch, crc32c::crc32c(covered.as_slice()));
+    wire::write_bytes(&mut batch, covered.as_slice());
+    batch
+}
+
+/// A record: its size as a varint, then `body`.
+#[partial]
+fn add_record(out: &mut Vec<u8>, body: &[u8]) {
+    if body.len() > 1_000_000_000 {
+        panic!();
+    }
+    wire::write_varint(out, body.len() as i32);
+    wire::write_bytes(out, body);
+}
+
+/// The fields of the smallest record: attributes 0, deltas 0 and `offset`, null key and value, and
+/// no header.
+#[partial]
+fn small_body(offset: i32) -> Vec<u8> {
+    let mut body = Vec::new();
+    wire::write_u8(&mut body, 0);
+    wire::write_varlong(&mut body, 0);
+    wire::write_varint(&mut body, offset);
+    wire::write_bytes(&mut body, &[1, 1, 0]);
+    body
+}
+
+/// The two batches of the topic batches, with every case of null and empty that the broker sent.
+#[test]
+#[partial]
+fn real_records() {
+    let Ok(set) = decode_records(&FETCH_V4_RECORDS_RESPONSE[RECORDS_AT..]) else {
+        panic!();
+    };
+    assert!(set.batches.len() == 2 && set.cut == 0);
+    let Some(first) = nth(set.batches.as_slice(), 0) else {
+        panic!();
+    };
+    assert!(first.base_offset == 0 && first.last_offset_delta == 4 && first.records.len() == 5);
+    assert!(!first.control && !first.transactional && !first.log_append_time);
+    let records = first.records.as_slice();
+    let (Some(a), Some(b), Some(c), Some(d), Some(e)) = (
+        nth(records, 0),
+        nth(records, 1),
+        nth(records, 2),
+        nth(records, 3),
+        nth(records, 4),
+    ) else {
+        panic!();
+    };
+    assert!(a.key.is_none() && a.value == Some(b"a".to_vec()));
+    let Some(source) = nth(a.headers.as_slice(), 0) else {
+        panic!();
+    };
+    assert!(source.key.as_slice() == b"source" && source.value == Some(b"usgs".to_vec()));
+    assert!(b.key == Some(Vec::new()) && b.offset_delta == 1);
+    assert!(c.key == Some(b"k".to_vec()) && c.value.is_none());
+    assert!(d.value == Some(Vec::new()));
+    let (Some(h), Some(empty)) = (nth(e.headers.as_slice(), 0), nth(e.headers.as_slice(), 1)) else {
+        panic!();
+    };
+    assert!(h.key.as_slice() == b"h" && h.value.is_none());
+    assert!(empty.key.as_slice() == b"e" && empty.value == Some(Vec::new()));
+    let Some(second) = nth(set.batches.as_slice(), 1) else {
+        panic!();
+    };
+    assert!(second.base_offset == 5 && second.last_offset_delta == 2 && second.records.len() == 3);
+}
+
+/// From offset 2 the broker sent the first batch whole, with the records of offsets 0 and 1: the
+/// codec gives them all, and the client of Phase 3 skips them.
+#[test]
+#[partial]
+fn records_before_the_offset() {
+    let Ok(set) = decode_records(&FETCH_V4_MIDDLE_RESPONSE[RECORDS_AT..]) else {
+        panic!();
+    };
+    let Some(first) = nth(set.batches.as_slice(), 0) else {
+        panic!();
+    };
+    let Some(zero) = nth(first.records.as_slice(), 0) else {
+        panic!();
+    };
+    assert!(set.batches.len() == 2 && first.base_offset == 0 && zero.offset_delta == 0);
+}
+
+/// No record: from the end of the log, and for a topic that does not exist.
+#[test]
+#[partial]
+fn no_record() {
+    let Ok(empty) = decode_records(&FETCH_V4_EMPTY_RESPONSE[RECORDS_AT..]) else {
+        panic!();
+    };
+    assert!(empty.batches.len() == 0 && empty.cut == 0);
+    let Ok(missing) = decode_records(&FETCH_V4_MISSING_RESPONSE[61..]) else {
+        panic!();
+    };
+    assert!(missing.batches.len() == 0 && missing.cut == 0);
+}
+
+/// At most 184 bytes: the first batch, and the 50 bytes of the second that the broker sent.
+#[test]
+#[partial]
+fn a_cut_batch() {
+    let Ok(set) = decode_records(&FETCH_V4_CUT_RESPONSE[RECORDS_AT..]) else {
+        panic!();
+    };
+    assert!(set.batches.len() == 1 && set.cut == 50);
+}
+
+/// Whether the records fail on the CRC32C of the batch that starts at `batch`.
+#[partial]
+fn bad_crc_at(bytes: &[u8], batch: usize) -> bool {
+    match error_of(bytes) {
+        Some(Error::BadCrc { at, .. }) => at >= 17 && at - 17 == batch,
+        _ => false,
+    }
+}
+
+/// One bit changed at a time, at each position that the CRC32C of the first real batch covers,
+/// from its attributes to its end: every change is refused.
+#[test]
+#[partial]
+fn every_bit_under_the_crc() {
+    let real = &FETCH_V4_RECORDS_RESPONSE[RECORDS_AT..RECORDS_AT + 134];
+    for position in 21..134 {
+        for bit in 0..8 {
+            assert!(bad_crc_at(with_bit(real, position, bit).as_slice(), 0));
+        }
+    }
+}
+
+/// A good batch, then one with a wrong CRC32C: the whole set is an error, and no record comes out.
+#[test]
+#[partial]
+fn a_good_batch_then_a_bad_one() {
+    let bytes = with_bit(&FETCH_V4_RECORDS_RESPONSE[RECORDS_AT..], 134 + 40, 0);
+    assert!(bad_crc_at(bytes.as_slice(), 134));
+}
+
+/// A declared length below 49, whole or cut, and 49 itself, which is the smallest batch.
+#[test]
+#[partial]
+fn the_shortest_batch() {
+    let smallest = make_batch(0, 0, 0, &[]);
+    assert!(smallest.len() == 61);
+    let Ok(set) = decode_records(smallest.as_slice()) else {
+        panic!();
+    };
+    assert!(set.batches.len() == 1);
+    let short = with_byte(smallest.as_slice(), 11, 48);
+    assert!(error_of(short.as_slice()) == Some(Error::BatchTooShort { at: 0, length: 48 }));
+    let cut = prefix(short.as_slice(), 20);
+    assert!(error_of(cut) == Some(Error::BatchTooShort { at: 0, length: 48 }));
+}
+
+/// A magic that is not 2, in a whole batch and in a cut one once it is there.
+#[test]
+#[partial]
+fn other_magic() {
+    let whole = with_byte(make_batch(0, 0, 0, &[]).as_slice(), 16, 1);
+    let other = Error::UnsupportedMagic { at: 16, magic: 1 };
+    assert!(error_of(whole.as_slice()) == Some(other));
+    assert!(error_of(prefix(whole.as_slice(), 17)) == Some(other));
+    let Ok(early) = decode_records(prefix(whole.as_slice(), 16)) else {
+        panic!();
+    };
+    assert!(early.batches.len() == 0 && early.cut == 16);
+}
+
+/// A compressed batch is refused with its codec; the flags of one that is not are read.
+#[test]
+#[partial]
+fn the_attributes() {
+    let gzip = make_batch(0, 1, 0, &[]);
+    assert!(error_of(gzip.as_slice()) == Some(Error::Compressed { at: 21, codec: 1 }));
+    let zstd = make_batch(0, 4 + 32, 0, &[]);
+    assert!(error_of(zstd.as_slice()) == Some(Error::Compressed { at: 21, codec: 4 }));
+    let flagged = make_batch(7, 16 + 32 + 8, 0, &[]);
+    let Ok(set) = decode_records(flagged.as_slice()) else {
+        panic!();
+    };
+    let Some(batch) = nth(set.batches.as_slice(), 0) else {
+        panic!();
+    };
+    assert!(batch.transactional && batch.control && batch.log_append_time);
+    assert!(batch.base_offset == 7 && batch.records.len() == 0);
+}
+
+/// The count of records: negative, as many as the bytes left, and one more.
+#[test]
+#[partial]
+fn count_of_records_at_the_limit() {
+    let negative = make_batch(0, 0, -1, &[]);
+    let refused = Error::Negative {
+        field: Field::RecordCount,
+        at: 57,
+        count: -1,
+    };
+    assert!(error_of(negative.as_slice()) == Some(refused));
+    let as_many = make_batch(0, 0, 3, &[0, 0, 0]);
+    let short = wire::Error::Short { needed: 1, left: 0 };
+    let read = Error::Wire {
+        field: Field::OffsetDelta,
+        at: 64,
+        error: short,
+    };
+    assert!(error_of(as_many.as_slice()) == Some(read));
+    let one_more = make_batch(0, 0, 4, &[0, 0, 0]);
+    let too_many = Error::TooMany {
+        field: Field::RecordCount,
+        at: 57,
+        count: 4,
+        left: 3,
+    };
+    assert!(error_of(one_more.as_slice()) == Some(too_many));
+}
+
+/// The size of a record: negative, above the bytes left, and not what the fields take.
+#[test]
+#[partial]
+fn the_size_of_a_record() {
+    let negative = make_batch(0, 0, 1, &[1]);
+    let refused = Error::RecordSize {
+        at: 61,
+        size: -1,
+        left: 0,
+    };
+    assert!(error_of(negative.as_slice()) == Some(refused));
+    let above = make_batch(0, 0, 1, &[10, 0, 0]);
+    assert!(error_of(above.as_slice()) == Some(Error::RecordSize { at: 61, size: 5, left: 2 }));
+    let mut longer = Vec::new();
+    wire::write_varint(&mut longer, 7);
+    wire::write_bytes(&mut longer, small_body(0).as_slice());
+    wire::write_u8(&mut longer, 0);
+    let wrong = make_batch(0, 0, 1, longer.as_slice());
+    assert!(error_of(wrong.as_slice()) == Some(Error::RecordLength { at: 61, size: 7, read: 6 }));
+}
+
+/// Bytes after the records of a batch.
+#[test]
+#[partial]
+fn bytes_after_the_records() {
+    let mut records = Vec::new();
+    add_record(&mut records, small_body(0).as_slice());
+    wire::write_u8(&mut records, 0);
+    let batch = make_batch(0, 0, 1, records.as_slice());
+    assert!(error_of(batch.as_slice()) == Some(Error::BatchLeftover { at: 68, left: 1 }));
+}
+
+/// A record whose fields are `head`, then the bytes of its headers, `headers`.
+#[partial]
+fn with_headers(count: i32, headers: &[u8]) -> Vec<u8> {
+    let mut body = Vec::new();
+    wire::write_bytes(&mut body, &[0, 0, 0, 1, 1]);
+    wire::write_varint(&mut body, count);
+    wire::write_bytes(&mut body, headers);
+    let mut records = Vec::new();
+    add_record(&mut records, body.as_slice());
+    make_batch(0, 0, 1, records.as_slice())
+}
+
+/// The count of headers at the limit, and a header key with a negative length.
+#[test]
+#[partial]
+fn the_headers() {
+    let as_many = with_headers(2, &[0, 1]);
+    let short = wire::Error::Short { needed: 1, left: 0 };
+    let read = Error::Wire {
+        field: Field::HeaderKey,
+        at: 70,
+        error: short,
+    };
+    assert!(error_of(as_many.as_slice()) == Some(read));
+    let one_more = with_headers(3, &[0, 1]);
+    let too_many = Error::TooMany {
+        field: Field::HeaderCount,
+        at: 67,
+        count: 3,
+        left: 2,
+    };
+    assert!(error_of(one_more.as_slice()) == Some(too_many));
+    let negative = with_headers(1, &[1]);
+    let null = Error::Null {
+        field: Field::HeaderKey,
+        at: 68,
+    };
+    assert!(error_of(negative.as_slice()) == Some(null));
+}
+
+/// A million records in one batch.
+#[test]
+#[partial]
+fn a_million_records() {
+    let count: i32 = 1_000_000;
+    let mut records = Vec::new();
+    let mut offset = 0;
+    while offset < count {
+        add_record(&mut records, small_body(offset).as_slice());
+        offset += 1;
+    }
+    let batch = make_batch(0, 0, count, records.as_slice());
+    let Ok(set) = decode_records(batch.as_slice()) else {
+        panic!();
+    };
+    let Some(only) = nth(set.batches.as_slice(), 0) else {
+        panic!();
+    };
+    let Some(last) = nth(only.records.as_slice(), 999_999) else {
+        panic!();
+    };
+    assert!(only.records.len() == 1_000_000 && last.offset_delta == 999_999);
+}
+
+/// A million headers in one record.
+#[test]
+#[partial]
+fn a_million_headers() {
+    let count: i32 = 1_000_000;
+    let mut headers = Vec::new();
+    let mut written = 0;
+    while written < count {
+        wire::write_bytes(&mut headers, &[2, 0x68, 1]);
+        written += 1;
+    }
+    let batch = with_headers(count, headers.as_slice());
+    let Ok(set) = decode_records(batch.as_slice()) else {
+        panic!();
+    };
+    let Some(only) = nth(set.batches.as_slice(), 0) else {
+        panic!();
+    };
+    let Some(record) = nth(only.records.as_slice(), 0) else {
+        panic!();
+    };
+    assert!(record.headers.len() == 1_000_000);
+}
+
+/// A million small batches, one after the other, each with no record, and a cut one after them.
+#[test]
+#[partial]
+fn a_million_batches() {
+    let count: i64 = 1_000_000;
+    let mut bytes = Vec::new();
+    let mut base = 0;
+    while base < count {
+        wire::write_bytes(&mut bytes, make_batch(base, 0, 0, &[]).as_slice());
+        base += 1;
+    }
+    wire::write_bytes(
+        &mut bytes,
+        prefix(make_batch(base, 0, 0, &[]).as_slice(), 30),
+    );
+    let Ok(set) = decode_records(bytes.as_slice()) else {
+        panic!();
+    };
+    let Some(last) = nth(set.batches.as_slice(), 999_999) else {
+        panic!();
+    };
+    assert!(set.batches.len() == 1_000_000 && set.cut == 30 && last.base_offset == 999_999);
+}

@@ -11,6 +11,7 @@ check its specs against them in `lemmas/CapturedBytes.antt`. A test in Python fa
 
 import json
 import sys
+import textwrap
 from pathlib import Path
 from typing import Final
 
@@ -26,6 +27,22 @@ HEADER: Final[
 ] = """//! The bytes of a real Kafka 4.4.0, captured by `scripts/capture_kafka.py`: written by
 //! `scripts/rattle_testdata.py` from `testdata/kafka-4.4.0/`. Do not edit: run the script.
 """
+
+
+def comment(mark: str, doc: str) -> str:
+    """
+    Write a comment, in lines that fit in the width of `rattle/`.
+
+    Args:
+        mark (str): What starts each line: `///` or `--`.
+        doc (str): The text.
+
+    Returns:
+        str: The lines of the comment.
+    """
+    return "\n".join(
+        textwrap.wrap(doc, WIDTH, initial_indent=f"{mark} ", subsequent_indent=f"{mark} ")
+    )
 
 
 def array(name: str, doc: str, data: bytes) -> str:
@@ -49,7 +66,7 @@ def array(name: str, doc: str, data: bytes) -> str:
         line += item
     lines.append(line)
     body = "\n".join(lines)
-    return f"/// {doc}\npub const {name}: [u8; {len(data)}] = [\n{body}\n];\n"
+    return f"{comment('///', doc)}\npub const {name}: [u8; {len(data)}] = [\n{body}\n];\n"
 
 
 def generate(captured: Path = CAPTURED) -> str:
@@ -114,7 +131,7 @@ def antt_list(name: str, doc: str, data: bytes) -> str:
         line += item
     lines.append(line)
     body = "\n".join(lines)
-    return f"\n-- {doc}\nabbrev pub {name} : List ℕ\n{body}\n"
+    return f"\n{comment('--', doc)}\nabbrev pub {name} : List ℕ\n{body}\n"
 
 
 def generate_lemmas(captured: Path = CAPTURED) -> str:

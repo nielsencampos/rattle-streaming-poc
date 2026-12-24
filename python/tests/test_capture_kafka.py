@@ -16,6 +16,7 @@ from capture_kafka import (
     OUT,
     capture,
     compact_string,
+    fetch_v4,
     list_offsets_v1,
     main,
     metadata_v4,
@@ -63,6 +64,14 @@ def test_list_offsets_v1() -> None:
     request = list_offsets_v1(-2, 7)
     assert request[:8] == bytes.fromhex("0002000100000007")
     assert request.endswith(bytes.fromhex("0000000100000000fffffffffffffffe"))
+
+
+def test_fetch_v4() -> None:
+    """Fetch v4: key 1, version 4, replica -1, isolation 0, and partition 0 with its offset last."""
+    request = fetch_v4("t", 2, 184, 7)
+    assert request[:8] == bytes.fromhex("0001000400000007")
+    assert bytes.fromhex("ffffffff00000064000000010010000000") in request
+    assert request.endswith(bytes.fromhex("00000001000000000000000000000002000000b8"))
 
 
 @pytest.mark.parametrize("name", sorted(CAPTURES))
@@ -118,7 +127,7 @@ def test_capture_against_kafka(
     responses = [
         bytes.fromhex(json.loads(path.read_text(encoding="utf-8"))["response"]) for path in paths
     ]
-    assert [struct.unpack_from(">i", response)[0] for response in responses] == [1, 2, 3, 4, 5]
+    assert [struct.unpack_from(">i", response)[0] for response in responses] == list(range(1, 11))
     assert struct.unpack_from(">h", responses[0], 4)[0] == 0
     assert bytes.fromhex("0012000000050000") in responses[0]
 
