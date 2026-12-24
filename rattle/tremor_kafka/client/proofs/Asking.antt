@@ -5,7 +5,7 @@ mod Asking {𝓁} ⦃this_target : ThisTarget⦄ where
 
 use Rattle.client.crate.needs {𝓁} as needs
 from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌^◌
-from Rattle.client.specs.Line use TimeRead, clock, deadline_after, time_in
+from Rattle.client.specs.Line use TimeRead, clock, deadline_after
 from Rattle.client.specs.Message use
     no_clock, no_rest, no_size, not_sent, size_in, whole, wrong_size
 from Rattle.client.types use line-Broken as Broken

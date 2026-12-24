@@ -8,7 +8,7 @@ from Prim.Native.Nat use min, suc, ℕ, ◌-◌, ◌^◌, ◌≤◌
 from Rattle.client.crate.proofs.Talk use
     clock_failed, in_time, nothing_yet, some_news, then_waited, too_late, wait_failed
 from Rattle.client.specs.Line use
-    Looking, TimeRead, clock, clocked, ends, entries, has_clock, next, time_in, wait, waited
+    Looking, TimeRead, clock, clocked, ends, entries, has_clock, time_in, waited
 from Rattle.client.types use line-Broken as Broken, line-Line as Line
 from Rattle.std.specs.Lemmas.Io use filled_with
 from Rattle.std.specs.System.Io use Exchange
@@ -19,7 +19,7 @@ from RattleSpecs.SystemCalls use next_entry, no_entries
 from RattleStatements.Proofs.OwnCalls use own_steps
 from native.List use drop, get_or, length
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
 -- The clock gave this time.
 abbrev Told : (before after : List Exchange) (now : ℕ) → Type 0
@@ -90,7 +90,8 @@ line-look-returns-in_err-after_error known =
       io = (_, then_poll _ _ _ (told_time known.read_clock-now.ensures.io known.in_ok-now.is)
           known.if-now-deadline.is known.time_left.ensures.value known.entries-both.ensures.value
           new,
-        wait_failed known.args.line known.args.events known.args.deadline new.call _ _ (sym same) known.if-found-lt0.is known.number.ensures.value
+        wait_failed known.args.line known.args.events known.args.deadline new.call _ _
+          (sym same) known.if-found-lt0.is known.number.ensures.value
           ∙ rw known.in_err-after_error.is at known.after_error.ensures.value);
     }
 
@@ -102,7 +103,8 @@ line-look-returns-then-found-lt0 known =
       io = (_, then_poll _ _ _ (told_time known.read_clock-now.ensures.io known.in_ok-now.is)
           known.if-now-deadline.is known.time_left.ensures.value known.entries-both.ensures.value
           new,
-        wait_failed known.args.line known.args.events known.args.deadline new.call _ _ (sym same) known.if-found-lt0.is known.number.ensures.value
+        wait_failed known.args.line known.args.events known.args.deadline new.call _ _
+          (sym same) known.if-found-lt0.is known.number.ensures.value
           ∙ rw known.in_ok-after_error.is at known.after_error.ensures.value);
     }
 
@@ -114,7 +116,8 @@ line-look-returns-then-found-eq0 known =
       io = (_, then_poll _ _ _ (told_time known.read_clock-now.ensures.io known.in_ok-now.is)
           known.if-now-deadline.is known.time_left.ensures.value known.entries-both.ensures.value
           new,
-        nothing_yet known.args.line known.args.events known.args.deadline new.call (sym same ∙ known.if-found-eq0.is));
+        nothing_yet known.args.line known.args.events known.args.deadline new.call
+          (sym same ∙ known.if-found-eq0.is));
     }
 
 pub line-look-returns : needs.line-look-returns-goal
@@ -128,6 +131,7 @@ line-look-returns known =
       io = (_, then_poll _ _ _ (told_time known.read_clock-now.ensures.io known.in_ok-now.is)
           known.if-now-deadline.is known.time_left.ensures.value known.entries-both.ensures.value
           new,
-        some_news known.args.line known.args.events known.args.deadline new.call _ _ (sym same) known.if-found-lt0.is known.if-found-eq0.is bytes
+        some_news known.args.line known.args.events known.args.deadline new.call _ _
+          (sym same) known.if-found-lt0.is known.if-found-eq0.is bytes
           ∙ known.after_news.ensures.value);
     }

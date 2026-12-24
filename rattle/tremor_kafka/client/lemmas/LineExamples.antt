@@ -2,13 +2,10 @@
 
 from Prim.Native.Nat use ℕ, ◌-◌, ◌^◌
 from Rattle.client.specs.Line use
-    Asks, Moment, Next, clock, clocked, deadline_after, ends, entries,
-    getting, look, millis, move, moved,
-    next, sending, start, time_in, wait,
-    wait_for, waited
+    Asks, Moment, Next, clock, clocked, deadline_after, ends, entries, getting, look, millis, move,
+    moved, next, sending, start, time_in, wait, wait_for, waited
 from Rattle.client.specs.Message use size_in
-from Rattle.client.types use
-    line-Broken as Broken, line-Line as Line, message-Unheard as Unheard
+from Rattle.client.types use line-Broken as Broken, line-Line as Line, message-Unheard as Unheard
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use request
 from RattleGenerated.Prelude use Err, Ok
@@ -80,8 +77,8 @@ abbrev gives : (sure : Bool) → ℤ → Moment
 gives sure result = moved sure (record { request = clock; received = []; result = result })
 
 -- Some bytes, or an interruption (4): another turn. None: the other side closed. Not ready (11):
--- another turn, but only if the wait had said that it was. EPIPE (32), where a SIGPIPE would be, and
--- ECONNRESET (104) are a lost connection. EBADF (9) is a defect of ours.
+-- another turn, but only if the wait had said that it was. EPIPE (32), where a SIGPIPE would be,
+-- and ECONNRESET (104) are a lost connection. EBADF (9) is a defect of ours.
 pub after_a_move : (then (gives true (pos 1)) ≡ look)
     × (then (gives true (pos 0)) ≡ ends Broken.Closed)
     × (then (gives false (negsuc 3)) ≡ look)

@@ -4,20 +4,19 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Talk ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌≤◌
 from Rattle.client.specs.Line use
-    Asks, Looked, Looking, Moment, Next, Task, Turns, after_error, after_news, answered, clock, clocked,
-    ends, entries, events_of, getting, has_clock, has_waited, look, looks, move, moved, moved_by, moves, next,
-    reason, time_in, sending, told, wait, wait_for,
-    waited, waits
+    Asks, Looked, Looking, Moment, Task, Turns, after_error, after_news, answered, clock, clocked,
+    ends, entries, events_of, getting, has_clock, has_waited, look, looks, move, moved, moved_by,
+    moves, next, reason, time_in, sending, told, wait, wait_for, waited, waits
 from Rattle.client.types use line-Broken as Broken, line-Line as Line, line-Ready as Ready
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends, request
 from RattleDenotation.Platform use SystemRequest
-from RattleGenerated.Prelude use Err, Ok, ◌<ℤ◌, ◌≤ℤ◌
+from RattleGenerated.Prelude use Ok, ◌<ℤ◌, ◌≤ℤ◌
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from native.Bool use leb
-from std.Bool use Bool, cond, false, true
+from std.Bool use Bool, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
@@ -96,7 +95,8 @@ mod _ (line : Line) (events deadline : ℕ) where
 
   -- Only a wait leads to a move.
   after_clock : (call : Exchange) (result : ℤ) (late : Bool) (sure : Bool) → call.result ≡ result
-      → leb deadline (time_in call) ≡ late → next line events deadline (clocked call) ≡ move sure → ⊥
+      → leb deadline (time_in call) ≡ late
+      → next line events deadline (clocked call) ≡ move sure → ⊥
   after_clock call (pos n) true sure is late same = absurd (cc only (rw (is, late) at same))
   after_clock call (pos n) false sure is late same = absurd (cc only (rw (is, late) at same))
   after_clock call (negsuc n) _ sure is _ same = absurd (cc only (rw is at same))

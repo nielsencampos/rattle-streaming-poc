@@ -1,0 +1,144 @@
+//! Sends one request to 127.0.0.1 with the client's `ask`, and says how it ended.
+//!
+//! It is for `scripts/check_client.py`, which plays the server. Nothing here is proved: only `ask`
+//! is. The real client connects in another way.
+
+#![targets("x86_64-linux")]
+
+use client::{Broken, Line, Unheard, ask};
+use std::io;
+use std::os::fd::AsRawFd;
+use std::os::linux;
+use std::signal::{Signal, Signals};
+
+/// The family of IPv4.
+const AF_INET: u32 = 2;
+/// A stream, which is TCP here.
+const SOCK_STREAM: u32 = 1;
+
+/// Gives one of the arguments as a number, or 0.
+fn argument(place: usize) -> u32 {
+    match std::env::args().nth(place) {
+        Some(text) => text.parse().unwrap_or(0),
+        None => 0,
+    }
+}
+
+/// Connects to a port of 127.0.0.1, and gives the socket.
+fn connected(port: u32) -> Option<u32>
+    always io { ⊤ }
+{
+    let answer = linux::socket(AF_INET, SOCK_STREAM, 0);
+    if answer < 0 {
+        return None;
+    }
+    let [low, high, _, _] = port.to_le_bytes();
+    let address = [2, 0, high, low, 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+    if linux::connect(answer as u32, Some(&address), 16) != 0 {
+        return None;
+    }
+    Some(answer as u32)
+}
+
+/// Writes all of the bytes to a descriptor, or stops at the first error.
+fn write_all(descriptor: u32, bytes: &[u8])
+    always io { ⊤ }
+{
+    let mut left = bytes;
+    while left.len() > 0 {
+        let Ok(count) = io::write(descriptor, left) else {
+            return;
+        };
+        if count > left.len() {
+            return;
+        }
+        left = left.split_at(count).1;
+    }
+}
+
+/// Says how a request without a response ended.
+fn told(why: Unheard) -> String {
+    match why {
+        Unheard::Size { size, limit } => format!("size {size} of {limit}"),
+        Unheard::Broken {
+            why: Broken::Signal,
+        } => format!("signal"),
+        Unheard::Broken {
+            why: Broken::TimedOut,
+        } => format!("timed out"),
+        Unheard::Broken {
+            why: Broken::Closed,
+        } => format!("closed"),
+        Unheard::Broken {
+            why: Broken::Lost { errno },
+        } => format!("lost {errno}"),
+        Unheard::Broken {
+            why: Broken::Defect { errno },
+        } => format!("defect {errno}"),
+        Unheard::Broken {
+            why: Broken::Descriptor,
+        } => format!("descriptor"),
+    }
+}
+
+/// Makes the request that the arguments describe, and gives the exit code.
+fn run(signals: &Signals) -> u8
+    always io { ⊤ }
+{
+    let Some(connection) = connected(argument(1)) else {
+        return 102;
+    };
+    let descriptor = signals.as_raw_fd();
+    if descriptor < 0 {
+        return 103;
+    }
+    let line = Line {
+        socket: if argument(5) == 0 {
+            connection
+        } else {
+            argument(5)
+        },
+        signals: descriptor as u32,
+    };
+    let mut request = Vec::new();
+    for place in 0..argument(2) {
+        request.push((place % 251) as u8);
+    }
+    let why = match ask(line, &request, argument(3), argument(4)) {
+        Ok(response) => {
+            write_all(1, &response);
+            write_all(2, b"whole");
+            return 0;
+        }
+        Err(why) => why,
+    };
+    write_all(2, told(why).as_bytes());
+    // The signal that ended `ask` is still there to be read.
+    if why
+        == (Unheard::Broken {
+            why: Broken::Signal,
+        })
+    {
+        match signals.wait() {
+            Ok(signal) => write_all(2, format!(", pending {}", signal.number()).as_bytes()),
+            Err(_error) => return 104,
+        }
+    }
+    0
+}
+
+/// Takes a port, the bytes of the request, the milliseconds of the deadline and the largest
+/// response. The response goes to standard output, and how it ended to standard error.
+///
+/// A fifth argument is a socket to use in place of the connected one, to test a wrong number.
+fn main() -> u8
+    always io { ⊤ }
+{
+    let signals = match Signals::new(&[Signal::Interrupt, Signal::Terminate]) {
+        Ok(signals) => signals,
+        Err(_error) => return 101,
+    };
+    let code = run(&signals);
+    let _ = signals.close();
+    code
+}

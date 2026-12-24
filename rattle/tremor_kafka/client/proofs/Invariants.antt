@@ -58,7 +58,8 @@ line-send = record {
 abbrev pub line-receive {𝓁} : line-receive-given {𝓁, _}
 line-receive = record {
   loop-done = λ now.
-    (at : Moment) × Turns now.line now.deadline (getting now.count) now.io.old now.io.now at now.done
+    (at : Moment)
+    × Turns now.line now.deadline (getting now.count) now.io.old now.io.now at now.done
     × (next now.line 1 now.deadline at ≡ look)
     × (length now.done ≤ now.count);
 }

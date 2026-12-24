@@ -2,15 +2,14 @@
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌^◌, ◌≤◌
 from Rattle.client.specs.Line use
-    Moment, Turns, after_error, after_news, answered, begun, clocked, ends, events_of, getting, has_flag,
-    has_news, look, looks, move, moved, moves, next, reason, sending, time_in, wait, wait_for, waited,
-    waits
+    Moment, Turns, after_error, after_news, answered, begun, clocked, has_flag, has_news, look,
+    looks, move, moved, moves, next, reason, sending, time_in, wait, wait_for, waited, waits
 from Rattle.client.types use line-Line as Line
 from Rattle.std.specs.System.Io use Exchange, count_of
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from native.Bool use eqb, leb
 from native.List use drop, drop_left, get_or, length, take, take-append-drop
-from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], append_assoc, ◌++◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌

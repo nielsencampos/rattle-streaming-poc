@@ -1,0 +1,11 @@
+"""A program for tests only: one request to 127.0.0.1, by the proved `ask` of the client."""
+
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "probe",
+    deps = [
+        "//tremor_kafka/client",
+        "@rattle//library/std",
+    ],
+)

@@ -222,8 +222,8 @@ fn look(line: Line, events: u8, deadline: u64) -> Result<Ready, Broken>
 /// - Takes: `line`, the socket and the signals; `deadline`, from `deadline_in`; and `message`.
 /// - Gives: nothing. Linux took every byte of the message, once and in order. That is not to say
 ///   that the other side has them: only its response shows that.
-/// - Errors: `Signal` if a signal came; `TimedOut` if the deadline passed; `Closed` if Linux took no
-///   byte; `Lost`, `Defect` and `Descriptor` as they say. Linux may have taken the start of the
+/// - Errors: `Signal` if a signal came; `TimedOut` if the deadline passed; `Closed` if Linux took
+///   no byte; `Lost`, `Defect` and `Descriptor` as they say. Linux may have taken the start of the
 ///   message, so the connection is of no more use.
 /// - System calls: only the clock, `poll` and `sendto`, in that order in each turn. No turn renews
 ///   the deadline, a signal ends it before any other byte goes, and no SIGPIPE is asked for.
@@ -261,11 +261,11 @@ pub fn send(line: Line, deadline: u64, message: &[u8]) -> Result<(), Broken>
 /// - Takes: `line`, the socket and the signals; `deadline`, from `deadline_in`; and `count`.
 /// - Gives: the bytes, in the order in which Linux gave them. It never asks for a byte after them,
 ///   nor for more than 65,536 in one call.
-/// - Errors: `Signal` if a signal came; `TimedOut` if the deadline passed; `Closed` if the other side
-///   closed before the last byte; `Lost`, `Defect` and `Descriptor` as they say. The bytes that came
-///   are dropped, so the connection is of no more use.
-/// - System calls: only the clock, `poll` and `recvfrom`, in that order in each turn. No turn renews
-///   the deadline, and a signal ends it before any other byte comes.
+/// - Errors: `Signal` if a signal came; `TimedOut` if the deadline passed; `Closed` if the other
+///   side closed before the last byte; `Lost`, `Defect` and `Descriptor` as they say. The bytes
+///   that came are dropped, so the connection is of no more use.
+/// - System calls: only the clock, `poll` and `recvfrom`, in that order in each turn. No turn
+///   renews the deadline, and a signal ends it before any other byte comes.
 /// - Not proved: that it ends, since that needs a clock that moves; and that the memory grows with
 ///   the bytes that came, and not with `count`.
 #[partial]

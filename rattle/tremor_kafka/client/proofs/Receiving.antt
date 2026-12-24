@@ -7,21 +7,19 @@ use Rattle.client.crate.needs {𝓁} as needs
 from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌
 from Rattle.client.crate.proofs.Talk use
     looked, move_failed, moved_none, nothing_moved, some_moved, then_moved
-from Rattle.client.specs.Line use
-    Asks, Turns, begun, getting, look, moved, moved_by, next, start
+from Rattle.client.specs.Line use Asks, Turns, begun, getting, look, moved, moved_by, next, start
 from Rattle.client.types use line-Line as Line
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_appends
 from Rattle.std.specs.Lemmas.Io use append_assoc, filled_with, take_front
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use IsCall, request
-from RattleDenotation.Platform use SystemRequest
 from RattleGenerated.Prelude use ◌≤ℤ◌
 from RattleIntegers.Integer use negsuc, pos, positive_part, ℤ
 from RattleStatements.Proofs.OwnCalls use own_steps
 from native.List use drop, get_or, length, length-append, length-take, take
 from std.Bool use Bool
 from std.List use List, [], append-nil, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+from std.Logic use inl, inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 -- What the code asks for: all that is missing, up to 64 KiB, which its buffer has.
@@ -51,7 +49,8 @@ no_more : {arguments : List ℕ} (call : Exchange) (n : ℕ) → call.result ≡
 no_more call n is can = (rw is at can.1).0
 
 -- So a call that gave some bytes leads to another turn, with those bytes at the end of the others.
-went_on : {arguments : List ℕ} (line : Line) (deadline count : ℕ) (sure : Bool) (call : Exchange) (result : ℤ)
+went_on : {arguments : List ℕ} (line : Line) (deadline count : ℕ) (sure : Bool)
+    (call : Exchange) (result : ℤ)
     (done part part_old rest buffer taken after : List ℕ)
     → IsCall (request "recvfrom_no_address" arguments []) call
     → call.result ≡ result → pos 0 ≤ℤ result → ¬ (result ≡ pos 0)
@@ -68,7 +67,8 @@ went_on line deadline count sure call (pos (suc n)) done part part_old rest buff
     can is _ _ front end whole taken_is after_is fits =
     let got = get_or call.received 0 [] in
     let few = no_more call (suc n) is can in
-    let bytes = the_bytes (suc n) got part part_old rest buffer taken few front end whole taken_is in
+    let bytes = the_bytes (suc n) got part part_old rest buffer taken few front end whole
+          taken_is in
     (some_moved line 1 deadline sure call n is,
       after_is ∙ rw is (ap (done ++◌) bytes),
       omega only (ap length after_is, length-append done taken, ap length bytes,
@@ -170,8 +170,10 @@ line-receive-loop-done-preserved known =
                 went_on known.args.line known.args.deadline count sure new.call _ done
                   way.borrow-recvfrom_no_address.new way.index-part.result.old _
                   way.borrow-index.new went.index.result.now known.after-try-look.done
-                  new.is_call (sym same) went.if-answer-lt0.is way.if-answer-eq0.is gave.0.1 gave.1.0
-                  (way.index-part.ensures.value.1 ∙ ap (◌++ drop way.room_for.result known.loop-done.buffer)
+                  new.is_call (sym same) went.if-answer-lt0.is way.if-answer-eq0.is
+                  gave.0.1 gave.1.0
+                  (way.index-part.ensures.value.1
+                    ∙ ap (◌++ drop way.room_for.result known.loop-done.buffer)
                     way.end-part)
                   went.index.ensures.value
                   (way.done-is ∙ went.done-is ∙ equal_appends went.extend_from_slice.ensures.value)

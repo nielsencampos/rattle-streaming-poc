@@ -40,8 +40,8 @@ deadline_after limit call = min (2 ^ 64 - 1) (time_in call + limit)
 
 -- How long to wait: what is left until the deadline, in whole milliseconds. Both times drop their
 -- part of a millisecond, so this is never 0 before the deadline, and the wait ends less than 1 ms
--- after it. For the same reason, a limit may end up to 1 ms early. From 2 ^ 31 on, `poll` would take
--- the time as negative and wait forever, so a longer wait, of 24 days, is cut there.
+-- after it. For the same reason, a limit may end up to 1 ms early. From 2 ^ 31 on, `poll` would
+-- take the time as negative and wait forever, so a longer wait, of 24 days, is cut there.
 abbrev pub wait_for : (deadline : ℕ) → Exchange → ℕ
 wait_for deadline seen = min (2 ^ 31 - 1) (deadline - time_in seen)
 
@@ -60,7 +60,8 @@ answered line events call =
 abbrev pub has_flag : (flag at : ℕ) → List ℕ → Bool
 has_flag flag at bytes = not (eqb (bit_and (get_or bytes at 0) flag) 0)
 
--- Whether it set any, also one that was not asked for: POLLERR, 8, and POLLHUP, 16, always may come.
+-- Whether it set any, also one that was not asked for: POLLERR, 8, and POLLHUP, 16, always may
+-- come.
 abbrev pub has_news : (at : ℕ) → List ℕ → Bool
 has_news at bytes = not (eqb (get_or bytes at 0) 0 && eqb (get_or bytes (at + 1) 0) 0)
 
@@ -91,9 +92,9 @@ abbrev pub reason : (errno : ℕ) → Broken
 reason errno = cond (any (eqb errno) passing) (Broken.Lost errno) (Broken.Defect errno)
 
 -- After a wait that found something. The signal comes first, so bytes that keep coming do not hide
--- it. POLLNVAL, 32, is a descriptor that is not valid. With POLLERR or POLLHUP, the bytes are tried,
--- and the error of that call says why. An answer with nothing in it stops too, since nothing would
--- change before the next wait.
+-- it. POLLNVAL, 32, is a descriptor that is not valid. With POLLERR or POLLHUP, the bytes are
+-- tried, and the error of that call says why. An answer with nothing in it stops too, since nothing
+-- would change before the next wait.
 abbrev pub after_news : (events : ℕ) → List ℕ → Next
 after_news events bytes =
     cond (has_flag 1 14 bytes) (ends Broken.Signal)

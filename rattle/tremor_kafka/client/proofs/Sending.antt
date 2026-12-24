@@ -7,8 +7,7 @@ use Rattle.client.crate.needs {𝓁} as needs
 from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
 from Rattle.client.crate.proofs.Talk use
     looked, move_failed, moved_none, nothing_moved, some_moved, then_moved
-from Rattle.client.specs.Line use
-    Asks, Turns, begun, look, moved, moved_by, next, sending, start
+from Rattle.client.specs.Line use Asks, begun, look, moved, moved_by, next, sending, start
 from Rattle.client.types use line-Line as Line
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use request
@@ -19,7 +18,7 @@ from native.List use drop, drop_left, length, take, take-append-drop
 from std.Bool use Bool
 from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
 from std.Logic use inl, inr
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 -- What the code sends is all that is left.
 asks_left : (line : Line) {message left : List ℕ} (done : List ℕ) → done ++ left ≡ message
@@ -124,8 +123,10 @@ line-send-loop-left-preserved known =
                     failed.if-answer-lt0.is, append-nil, way.left-is, failed.left-is) whole)
           | inr went ↦
               let (is_next, rest) = went_on known.args.line known.args.deadline sure new.call _
-                    done new.is_call.0 (sym same) went.if-answer-lt0.is way.if-answer-eq0.is whole in
-              (is_next, ap (λ l. (done ++ moved_by (sending known.args.message.now) new.call) ++ l.now)
+                    done new.is_call.0 (sym same) went.if-answer-lt0.is way.if-answer-eq0.is
+                    whole in
+              (is_next,
+                ap (λ l. (done ++ moved_by (sending known.args.message.now) new.call) ++ l.now)
                   (way.left-is ∙ went.left-is)
                 ∙ ap ((done ++ moved_by (sending known.args.message.now) new.call) ++◌)
                   went.split_at-left.ensures.rest
