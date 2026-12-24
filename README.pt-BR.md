@@ -66,7 +66,7 @@ A Fase 2 escreveu em Rattle os bytes que o cliente Kafka da Fase 3 vai mandar e 
 - Nunca entra em pânico nem lê além do fim. Uma contagem acima dos bytes que restam é recusada.
 - Decodificar o que foi codificado devolve o mesmo valor, e um batch com o CRC32C errado é sempre recusado.
 
-Cada mensagem também é testada com os bytes de um Kafka 4.4.0 real, e com um milhão de itens. A revisão achou dois furos que as provas não pegaram: um decodificador que podia reservar 24 GiB para uma contagem enorme, que os testes também não pegaram, e um que estourava a pilha, que depois um teste mostrou. O [diário](docs/journal/phase-2.pt-BR.md) conta os dois.
+Cada mensagem também é testada com os bytes de um Kafka 4.4.0 real, e com um milhão de itens. A revisão achou duas coisas que as provas não veem. A primeira é a memória: o decodificador real não reservava nada para uma contagem enorme, mas, quando foi mudado de propósito para pedir uns 24 GiB, a prova não percebeu, e os testes também não. A segunda é a pilha: um decodificador que lia por recursão a estourava, o que depois um teste mostrou. O [diário](docs/journal/phase-2.pt-BR.md) conta os dois.
 
 ## Como rodar
 

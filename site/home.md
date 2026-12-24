@@ -17,7 +17,7 @@ What was tried, what got stuck, how it was solved and how long it took.
 
 - [Phase 0](../docs/journal/phase-0.md): Rattle built from source on two machines, in 3 h 42 min on a mini PC with a desk fan, and the first proof.
 - [Phase 1](../docs/journal/phase-1.md): Kafka, PostgreSQL, and the producer that reads the earthquakes.
-- [Phase 2](../docs/journal/phase-2.md): the messages of Kafka, proved in Rattle and tested with a real broker, and the two holes that review found, which the proofs missed.
+- [Phase 2](../docs/journal/phase-2.md): the messages of Kafka, proved in Rattle and tested with a real broker, and the two blind spots of the proofs that review found.
 
 ## What it is
 

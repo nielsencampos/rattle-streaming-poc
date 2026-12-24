@@ -17,7 +17,7 @@ Qué se intentó, qué se trabó, cómo se resolvió y cuánto tiempo tomó.
 
 - [Fase 0](../docs/journal/phase-0.es-419.md): Rattle compilado desde el código en dos máquinas, en 3 h 42 min en un mini PC con un ventilador de mesa, y la primera prueba formal.
 - [Fase 1](../docs/journal/phase-1.es-419.md): Kafka, PostgreSQL y el producer que lee los terremotos.
-- [Fase 2](../docs/journal/phase-2.es-419.md): los mensajes de Kafka, con prueba formal en Rattle y tests con un broker real, y los dos agujeros que encontró la revisión y no atraparon las pruebas formales.
+- [Fase 2](../docs/journal/phase-2.es-419.md): los mensajes de Kafka, con prueba formal en Rattle y tests con un broker real, y los dos puntos ciegos de las pruebas formales que encontró la revisión.
 
 ## Qué es
 

@@ -66,7 +66,7 @@ Phase 2 wrote in Rattle the bytes that the Kafka client of Phase 3 will send and
 - It never panics and never reads past the end. A count above the bytes that are left is refused.
 - Decoding what was encoded gives the same value back, and a batch with a wrong CRC32C is always refused.
 
-Each message is also tested with the bytes of a real Kafka 4.4.0, and with a million items. Review found two holes that the proofs did not: a decoder that could reserve 24 GiB for a huge count, which the tests did not catch either, and one that ran out of stack, which a test then showed. The [journal](docs/journal/phase-2.md) tells both.
+Each message is also tested with the bytes of a real Kafka 4.4.0, and with a million items. Review found two things that the proofs do not see. The first is memory: the real decoder reserved nothing for a huge count, but when it was changed on purpose to ask for about 24 GiB, neither the proof nor the tests noticed. The second is the stack: a decoder that read by recursion ran out of it, which a test then showed. The [journal](docs/journal/phase-2.md) tells both.
 
 ## Run it
 
