@@ -223,3 +223,51 @@ As before, that the client ends is only tested: a proof needs a clock that moves
 - The case of the socket connected to itself failed once: the server could not take the port. The client was right. A client of another case had that port by chance, and left it taken for a minute, as usual. The case now runs first, at a port that is free.
 - The test said that the client closed twice. It was counting the socket that the test program opens at its end, to see that the descriptor is the same.
 - A new capture in `testdata/` broke a test of the capture tool, which knew how many there were. The whole suite, run before the push, showed it.
+
+## Pull request 5: the loop
+
+2026-12-24. The client reads, hands the records over, waits, tries again and ends. [Decision 26](../adr/0026-the-loop-tries-again-tells-and-ends.md) has the rules.
+
+**The spec came first**, and the approval added four things: a test of the greatest risk, from end to end; an interrupted wait that goes on; SIGTERM in the wait of a `TryAgain`; and a quota that says that it is one.
+
+**The proof took 12 minutes**, from the commit of the spec to the next one, and was of no use yet. The contract of the loop said which system calls it makes. In Rattle, that forbids any function that makes others, such as one that writes to a file, and no test program could be written. Ten more minutes gave each function that calls Linux a second contract, with no list of calls. The loop uses this one, and what it says about the records did not change.
+
+**What answers each question.** The tests are the 40 cases of `scripts/check_run.py`, a fake broker on the same machine:
+
+| Question | Proved | Only tested | Assumed |
+|---|---|---|---|
+| No record is passed over | each hand-over has all that the response had from the start on, and the offset only moves with an answer of the function | nothing lost, repeated or out of order, with the program killed | that Kafka sends all that it has, and that the function saved what it says |
+| How long the waits are | the rule, for each fault | 100 ms to 5 s in a row; back to 100 ms only after a good Fetch; a quota of 1.5 s, and one of 90 s that waits 30 | that `poll` wakes on time |
+| The 60 seconds of "does not exist" | the rule, with the time that the clock gave | it stopped at about 61 s, and not when a lost connection or a good Fetch came between | that the clock goes on |
+| SIGTERM is seen | a wait ends with the signal, if `poll` shows it | nine moments, from the `connect` to the wait of a `TryAgain` | that `poll` shows it |
+| The program gets to know | what each event says of the wait | one `close` and one event for each connection | nothing |
+| Why it ended | only for refused settings | the reason, in each case | nothing |
+
+**The greatest risk: an offset ahead of the data.** The test program writes the records and the offset to a new file, and then renames it over the old one, so the file has both or neither. A broker drops two connections of each three, with control batches in the log and a `TryAgain` in the middle of the records. The program is killed with `kill -9` and starts again from the offset in the file:
+
+- **At random:** 977 kills in one run, over 135 whole logs and 1,192 connections, with the machine busy.
+- **Before each system call:** 52 of them, one at a time, from the first `socket` to the last `rename`.
+
+Nothing was lost, repeated or out of order. It is the program that dies, not the computer: what a power cut leaves in the file is not tested.
+
+**The test was wrong, and a planted bug showed it.** The first version said that it killed the program before each of 21 calls. A program that wrote the offset before the records passed. `strace` counts the calls of each name apart, so asking for the 5th of any name killed at the first name that got to 5, and never at the `rename`. Now each kill has a name and a number, and that same bug is seen at 18 of them.
+
+**Broken on purpose**, 42 bugs, each alone in a copy, judged by `bazel build`, all refused in the end. Where the refusal came only from a name, the bug was planted again in another shape. One bug passed at first: an error of the clock taken as 0. The rule of the 60 seconds took any time, so a program that never read the clock was also right. Now the time has to be the one that the clock gave, and the bug is refused. The bugs are:
+
+- **Offsets:** saved or asked moves with no answer; it is the one of all the records after a `Stop` or a `TryAgain`; it stays behind after a `Saved`; it is lost after a `Stop`; the next request goes from the old one, or from another number; the end of the log in place of the start; the start forgotten.
+- **Records:** what is left after a `TryAgain` skipped, or all handed over again; the first one lost; one too many skipped; an empty list; a wrong start.
+- **Settings:** partition -1 and offset -1 accepted.
+- **Waits:** 50 seconds in place of 5; one that never grows; none at all; a quota with the usual wait, or with half of the time, or that stops; 6 seconds or two minutes in place of the 60; a count that goes on after another fault; half a second, or up to 60, for the function.
+- **Ends:** a signal ignored in a wait or tried again; an error of the wait ignored; an error of the clock taken as 0, or another time in place of the one that it gave; a defect tried again; the socket connected to itself as an end; error 1 as any other code; a Fetch with no more time than Kafka may take.
+- **The spec itself, weaker in five ways:** records allowed between what is saved and the next request; a step over a response that starts later; an offset that another response gave; a hand-over with records missing, or from a response that starts after it. One of these had been refused only because of a name when the spec was shown.
+
+**Breaking the tests too.** What the proof says nothing about was broken in seven programs that it accepts, and the test caught all of them: the wait back to 100 ms after the connection, after ApiVersions, after Metadata, after ListOffsets and after a quota; the end told twice; and the offset written before the records.
+
+**The review.** `/ponytail-review` ran before the pull request. It found that the text of `run` promised the reason of the end as if it were proved. The contract only has it for refused settings, and the text now says so. The usual tidying came before it: comments that were missing and imports that were not used.
+
+**What got stuck.**
+
+- `strace` could not make the clock fail: the program reads it from memory that Linux shares, the `vDSO`, with no system call. `gdb` hides that memory at the start, and then the clock is a call as any other.
+- A client that forgets its connection could not be planted: it does not compile.
+- With the machine very busy, a case with a port where nobody listens failed: another program took the port between two steps of the test. Now there is only one step.
+- After a log that ends in a control batch, the test waited forever: the function never receives that batch, so the offset in the file stays before it, as decision 17 says.

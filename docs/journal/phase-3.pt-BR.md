@@ -223,3 +223,51 @@ Como antes, que o cliente termina é só testado: uma prova precisa de um relóg
 - O caso do socket conectado a ele mesmo falhou uma vez: o servidor não conseguiu pegar a porta. O cliente estava certo. Um cliente de outro caso tinha essa porta por acaso, e a deixou ocupada por um minuto, como é normal. Agora o caso roda primeiro, em uma porta livre.
 - O teste dizia que o cliente fechava duas vezes. Ele estava contando o socket que o programa de teste abre no fim, para ver se o descritor é o mesmo.
 - Uma captura nova em `testdata/` quebrou um teste da ferramenta de captura, que sabia quantas eram. A suíte inteira, rodada antes de publicar, mostrou isso.
+
+## Pull request 5: o loop
+
+24/12/2026. O cliente lê, entrega os records, espera, tenta de novo e termina. A [decisão 26](../adr/0026-the-loop-tries-again-tells-and-ends.pt-BR.md) tem as regras.
+
+**A especificação veio primeiro**, e a aprovação somou quatro coisas: um teste do maior risco, de ponta a ponta; uma espera interrompida que continua; o SIGTERM na espera de um `TryAgain`; e uma cota que diz que é uma cota.
+
+**A prova levou 12 minutos**, do commit da especificação ao seguinte, e ainda não servia para nada. O contrato do loop dizia quais chamadas de sistema ele faz. Em Rattle, isso proíbe qualquer função que faça outras, como uma que grava em um arquivo, e nenhum programa de teste podia ser escrito. Mais dez minutos deram a cada função que chama o Linux um segundo contrato, sem lista de chamadas. O loop usa esse, e o que ele diz sobre os records não mudou.
+
+**O que responde cada pergunta.** Os testes são os 40 casos de `scripts/check_run.py`, um broker falso na mesma máquina:
+
+| Pergunta | Provado | Só testado | Suposto |
+|---|---|---|---|
+| Nenhum record é pulado | cada entrega tem tudo o que a resposta tinha a partir do começo, e o offset só anda com uma resposta da função | nada perdido, repetido ou fora de ordem, com o programa morto | que o Kafka manda tudo o que tem, e que a função salvou o que diz |
+| Quanto duram as esperas | a regra, para cada falha | de 100 ms a 5 s em sequência; de volta a 100 ms só depois de um Fetch bom; uma cota de 1,5 s, e uma de 90 s que espera 30 | que o `poll` acorda na hora |
+| Os 60 segundos de "não existe" | a regra, com a hora que o relógio deu | parou em uns 61 s, e não parou quando uma conexão perdida ou um Fetch bom veio no meio | que o relógio anda |
+| O SIGTERM é visto | uma espera termina com o sinal, se o `poll` o mostra | nove momentos, do `connect` à espera de um `TryAgain` | que o `poll` o mostra |
+| O programa fica sabendo | o que cada evento diz da espera | um `close` e um evento para cada conexão | nada |
+| Por que terminou | só para a configuração recusada | o motivo, em cada caso | nada |
+
+**O maior risco: um offset à frente dos dados.** O programa de teste grava os records e o offset em um arquivo novo, e depois o renomeia por cima do antigo, então o arquivo tem os dois ou nenhum. Um broker derruba duas de cada três conexões, com batches de controle no log e um `TryAgain` no meio dos records. O programa é morto com `kill -9` e recomeça do offset que está no arquivo:
+
+- **Ao acaso:** 977 mortes em uma execução, em 135 logs inteiros e 1.192 conexões, com a máquina ocupada.
+- **Antes de cada chamada de sistema:** 52 delas, uma por vez, do primeiro `socket` ao último `rename`.
+
+Nada foi perdido, repetido ou saiu de ordem. Quem morre é o programa, e não o computador: o que uma queda de energia deixa no arquivo não foi testado.
+
+**O teste estava errado, e um erro plantado mostrou isso.** A primeira versão dizia que matava o programa antes de cada uma de 21 chamadas. Um programa que gravava o offset antes dos records passou. O `strace` conta as chamadas de cada nome em separado, então pedir a 5ª de qualquer nome matava no primeiro nome que chegasse a 5, e nunca no `rename`. Agora cada morte tem um nome e um número, e o mesmo erro aparece em 18 delas.
+
+**Quebrado de propósito**, 42 erros, cada um sozinho em uma cópia, julgados pelo `bazel build`, todos recusados no fim. Onde a recusa vinha só de um nome, o erro foi plantado de novo com outra forma. Um deles passou no começo: um erro do relógio tomado como 0. A regra dos 60 segundos aceitava qualquer hora, então um programa que nunca lia o relógio também estava certo. Agora a hora tem que ser a que o relógio deu, e o erro é recusado. Os erros são:
+
+- **Offsets:** o salvo ou o pedido anda sem resposta; é o de todos os records depois de um `Stop` ou de um `TryAgain`; fica para trás depois de um `Saved`; se perde depois de um `Stop`; o próximo pedido sai do antigo, ou de outro número; o fim do log no lugar do começo; o começo esquecido.
+- **Records:** o que sobrou de um `TryAgain` pulado, ou tudo entregue de novo; o primeiro perdido; um a mais pulado; uma lista vazia; um começo errado.
+- **Configuração:** partição -1 e offset -1 aceitos.
+- **Esperas:** 50 segundos no lugar de 5; uma que nunca cresce; nenhuma; uma cota com a espera usual, ou com metade do tempo, ou que para o cliente; 6 segundos ou dois minutos no lugar dos 60; uma contagem que segue depois de outra falha; meio segundo, ou até 60, para a função.
+- **Fins:** um sinal ignorado em uma espera ou tentado de novo; um erro da espera ignorado; um erro do relógio tomado como 0, ou outra hora no lugar da que ele deu; um defeito tentado de novo; o socket conectado à própria porta como fim; o erro 1 como outro código qualquer; um Fetch sem mais tempo do que o Kafka pode levar.
+- **A própria especificação, mais fraca de cinco jeitos:** records permitidos entre o que está salvo e o próximo pedido; um passo por cima de uma resposta que começa depois; um offset que outra resposta deu; uma entrega com records faltando, ou de uma resposta que começa depois dela. Um desses tinha sido recusado só por um nome quando a especificação foi mostrada.
+
+**Quebrando também os testes.** O que a prova não diz foi quebrado em sete programas que ela aceita, e o teste pegou todos: a espera de volta a 100 ms depois da conexão, do ApiVersions, do Metadata, do ListOffsets e de uma cota; o fim contado duas vezes; e o offset gravado antes dos records.
+
+**A revisão.** O `/ponytail-review` rodou antes do pull request. Ele achou que o texto de `run` prometia o motivo do fim como se fosse provado. O contrato só tem isso para a configuração recusada, e agora o texto diz isso. A arrumação de sempre veio antes: comentários que faltavam e nomes importados sem uso.
+
+**O que travou.**
+
+- O `strace` não conseguia fazer o relógio falhar: o programa o lê de uma memória que o Linux compartilha, o `vDSO`, sem chamada de sistema. O `gdb` esconde essa memória no começo, e então o relógio é uma chamada como as outras.
+- Um cliente que esquece a conexão não pôde ser plantado: ele não compila.
+- Com a máquina muito ocupada, um caso com uma porta em que ninguém escuta falhou: outro programa pegou a porta entre dois passos do teste. Agora é um passo só.
+- Depois de um log que termina em um batch de controle, o teste esperava para sempre: a função nunca recebe esse batch, então o offset do arquivo fica antes dele, como diz a decisão 17.

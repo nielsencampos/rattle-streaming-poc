@@ -35,7 +35,7 @@ Também havia um problema da linguagem. Em Rattle, um contrato sobre chamadas de
 |---|---|---|
 | Em uma conexão, um pedido ou uma espera antes de tentar de novo | sai na hora | como antes |
 | Com uma resposta inteira já recebida | entrega uma vez, e sai depois da resposta da função | o que a função diz |
-| Enquanto a função trabalha | espera a resposta dela, e sai sem chamá-la de novo | o que a função diz |
+| Enquanto a função trabalha | espera a resposta dela, e sai sem outra chamada | o que a função diz |
 | Na espera de um `TryAgain`, com records ainda na memória | sai na hora, sem chamar a função de novo | `saved_to` |
 
 **Uma espera interrompida**, `EINTR`, continua com o tempo que falta. **Qualquer outro erro do relógio ou do `poll` em uma espera para o cliente.** Sem esperar, ele tentaria de novo milhares de vezes por segundo.
