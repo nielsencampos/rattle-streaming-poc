@@ -119,15 +119,18 @@ FetchAsking it from connection =
 
 -- ---- Where records come from
 
--- Kafka gave these records, and this next offset, for a request from `from`. The calls to Linux
--- that sent the request and received the response are there, whichever they were. Only the function
--- that makes them gives this, from its own calls.
+-- These records, and this next offset, are exactly what some well-formed response to a request from
+-- `from` gives. It does not say that Kafka sent that response: the calls to Linux here are ones
+-- that could be, and a proof may make them up. The contract of `fetch_at` with the log says it, of
+-- its own calls. That the loop hands over that same response is for the tests and the reading of
+-- the code.
 abbrev pub Gave : Settings → (from : ℤ) → List HandedView × ℤ → Type 0
 Gave it from found =
     (connection next_one : Connection) × (before after : List Exchange)
     × FetchAsked it from connection before after (Ok (gave found, next_one))
 
--- Kafka said that the log starts here.
+-- The log starts here, as some well-formed response would say. As in `Gave`, that Kafka sent it is
+-- only in the contract of `offset_at` with the log.
 abbrev pub StartsAt : Settings → ℤ → Type 0
 StartsAt it start =
     (connection next_one : Connection) × (before after : List Exchange)
@@ -141,7 +144,8 @@ from_on start (first ∷ rest) =
     cond (ltb_ℤ first.0 start) [] [ first ] ++ from_on start rest
 
 -- From one offset to another there was nothing for the program: each step is over a response that
--- had no record from there on, such as one with only control batches.
+-- had no record from there on, such as one with only control batches. Each is a response as `Gave`
+-- says, so that it came from Kafka is not here.
 pub data Quiet (it : Settings) (low : ℤ) : ℤ → Type 0 where
   here : Quiet it low low
   over : (middle from high : ℤ) (all : List HandedView)
@@ -152,7 +156,7 @@ pub data Quiet (it : Settings) (low : ℤ) : ℤ → Type 0 where
       → Quiet it low high
 
 -- An offset follows what is saved if nothing for the program is between them. With nothing saved
--- yet, it follows where Kafka said that the log starts. Every request and every hand-over is from
+-- yet, it follows a start of the log, as `StartsAt` says. Every request and every hand-over is from
 -- an offset like this, also after connecting again.
 abbrev pub Follows : Settings → (position : Option ℤ) → ℤ → Type 0
 Follows it (Some saved) offset = Quiet it saved offset
@@ -282,7 +286,9 @@ after_fault now pace fault = elim (course fault) [
   ]
 
 -- The step that the client takes: the one of the rule, or the end if the clock failed. Where the
--- time matters, for the 60 seconds, it is what the clock gave, read once.
+-- time matters, for the 60 seconds, it is one that the clock could give. It does not say that the
+-- clock was read, nor that it gave that: `Did` has no log. That is for the tests and the reading of
+-- the code.
 abbrev pub Steps : Pace → Fault → Step → Type 0
 Steps pace fault step =
     ((now : ℕ)

@@ -231,9 +231,10 @@ TimeRead _ before after (Err why) =
     (it : Appends clock before after) × (n : ℕ) × (it.call.result ≡ negsuc n)
     × (why ≡ reason (suc n))
 
--- For a caller that keeps no log of the calls: whatever came before, these calls may have come
--- after it, each with what it gave. Only the function that makes them says this, from its own
--- calls.
+-- For a caller that keeps no log of the calls: whatever came before, there can be calls like these
+-- after it. It does not say that they were made. Whoever proves it may make up the answers of Linux
+-- (`a_clock_that_nobody_read`, in `lemmas/LineLaws.antt`), so it only says that the result is one
+-- that such calls could give. That the calls were made is in the contracts with the log.
 abbrev pub Did : (Calls : (before after : List Exchange) → Type 0) → Type 0
 Did Calls = (before : List Exchange) → (after : List Exchange) × Calls before after
 

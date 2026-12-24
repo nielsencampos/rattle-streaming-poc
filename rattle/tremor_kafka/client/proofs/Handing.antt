@@ -88,7 +88,7 @@ from_response _ _ _ (Err _) _ _ is = absurd (cc is)
 from_response it id from (Ok seen) all next is =
     from_answer from (answer id it.topic it.partition seen) all next is
 
--- So what Kafka gave is in order and in range.
+-- So what a response gives is in order and in range.
 pub gave_well : (it : Settings) (from next : ℤ) (all : List HandedView)
     → Gave it from (all, next) → Rising from next all × (from ≤ℤ next)
 gave_well it from next all (connection, _, _, _, (response, _, is)) =
@@ -397,7 +397,7 @@ reading-hand_over-left-preserved _ known =
           ∙ rw known.in-TryAgain.is at known.save.ensures.saved in
     (at_saved _ _ _ saved fine, refl, omega (holds.2, within.0), within.1, holds.4)
 
--- The records came from Kafka, in a response to a Fetch from there.
+-- The records are what a response to a Fetch from there gives.
 pub reading-read_on-hand_over-requires-clause-gave :
     needs.reading-read_on-hand_over-requires-clause-gave-goal
 reading-read_on-hand_over-requires-clause-gave _ known =

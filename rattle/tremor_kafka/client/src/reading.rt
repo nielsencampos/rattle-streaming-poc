@@ -298,7 +298,7 @@ fn try_again<H: Handler>(
 ///   `signals`, the descriptor of the program's `Signals`, which stop the client.
 /// - Gives: `saved`, the offset up to which the handler saved everything, for the next run to start
 ///   from; `asked`, the offset of the last request or of the next one, which is where any error is,
-///   with nothing for the program between the two; and why it ended.
+///   with nothing for the program between the two, as `save` says it; and why it ended.
 /// - Errors: `Refused` if the settings are wrong, before any connection and with no event. An error
 ///   that passes is not an end: the client reports it, waits and connects again, from the same
 ///   offset. `Missing` after 60 seconds of a topic or partition that does not exist, `OutOfRange`
@@ -306,12 +306,14 @@ fn try_again<H: Handler>(
 /// - A signal ends any wait at once, also the one after `TryAgain`, with no other call to `save`.
 ///   Records that already came are still handed over, once, and while `save` runs it waits for the
 ///   answer.
-/// - Every call to `save` has the records that `Handler` says. That is proved, and so are the two
-///   offsets.
-/// - Not proved, only tested: that it ends, and the reason that it gives, but for `Refused`; that
-///   each closed connection has one event; how long it really waits; that only a good answer to
-///   Fetch starts the waits over; the number and the growth of the waits after `TryAgain`; and when
-///   a signal is seen. That Kafka sends all that it has is an assumption.
+/// - Every call to `save` has the records that `Handler` says, and `saved` is exactly what the
+///   handler said that it saved. That is proved.
+/// - Not proved, only tested: that the responses are the ones that Kafka sent, and the time the one
+///   that the clock gave, since this contract has no list of the system calls; that it ends, and
+///   the reason that it gives, but for `Refused`; that each closed connection has one event; how
+///   long it really waits; that only a good answer to Fetch starts the waits over; the number and
+///   the growth of the waits after `TryAgain`; and when a signal is seen. That Kafka sends all that
+///   it has is an assumption.
 /// - System calls: those of `open`, `offset_at`, `locate` and the other requests, the clock and
 ///   `poll`, and any that `handler` makes.
 #[partial]
