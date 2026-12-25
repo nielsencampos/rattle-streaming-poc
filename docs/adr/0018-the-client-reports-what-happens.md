@@ -6,7 +6,7 @@
 
 ## Context
 
-The libraries write no log: decision 12 of the [plan](../plan-1.0.md). But a client that loses its connection and tries again for an hour, in silence, looks the same as one with nothing to do.
+The libraries write no log: decision 12 of the [plan](../plan.md). But a client that loses its connection and tries again for an hour, in silence, looks the same as one with nothing to do.
 
 ## Options
 

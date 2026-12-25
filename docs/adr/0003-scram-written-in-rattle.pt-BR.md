@@ -24,4 +24,4 @@ A nossa, em uma fase própria (4b), depois do resto do cliente PostgreSQL. Cada 
 - Nada é afirmado sobre o tempo de execução. Este código não é para uma rede hostil.
 - As senhas ficam limitadas a ASCII imprimível, em que a etapa SASLprep não muda nada. Qualquer outra senha é recusada com uma mensagem clara.
 - O cliente também confere a assinatura do servidor, então um servidor que não conhece a senha é recusado.
-- Não há TLS na v1.0, então não há channel binding.
+- Não há TLS na versão final, então não há channel binding.

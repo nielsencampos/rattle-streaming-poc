@@ -24,4 +24,4 @@ Marcamos la fila anterior. El mensaje lleva los otros IDs. En la misma transacci
 - Si el USGS vuelve al primer ID, su fila vuelve a ser la actual.
 - Si una versión antigua llega tarde, se guarda ya apuntando a la fila actual.
 - Cada consulta debe dejar fuera las filas anteriores. Una vista lo hace, para que nadie lo olvide.
-- El feed no avisa cuando un evento fue eliminado. En la v1.0, un evento eliminado sigue en la tabla.
+- El feed no avisa cuando un evento fue eliminado. En la versión final, un evento eliminado sigue en la tabla.

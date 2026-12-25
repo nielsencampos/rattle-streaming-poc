@@ -26,7 +26,7 @@ El USGS publica los terremotos de todo el mundo. Un producer, en Python, los lee
 
 ## En qué punto está
 
-Las Fases 0 a 3 están listas. La Fase 4, el cliente de PostgreSQL, es la próxima, y el [plan](../docs/plan-1.0.es-419.md) las describe todas.
+Las Fases 0 a 3 están listas. La Fase 4, el cliente de PostgreSQL, es la próxima, y el [plan](../docs/plan.es-419.md) las describe todas.
 
 | Fase | Qué trae | Situación |
 |---|---|---|

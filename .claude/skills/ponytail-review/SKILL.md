@@ -19,7 +19,7 @@ user asked for, so give it in full.
 
 - Review what the user names: uncommitted changes, a branch, a PR or files.
   Nothing named: the uncommitted changes, or the branch against `main`.
-- Read CLAUDE.md, `docs/plan-1.0.md` and the ADRs that the change touches.
+- Read CLAUDE.md, `docs/plan.md` and the ADRs that the change touches.
 - Read the diff, then the code around it: callers, called functions, tests,
   migrations, scripts, the workflow and the docs.
 - Trace the real flow: USGS feed → JSON read with Decimal → model → encoder →

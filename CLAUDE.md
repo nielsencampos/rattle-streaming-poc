@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Rules for AI assistants, and people, who work on this project. Read [docs/plan-1.0.md](docs/plan-1.0.md) and the [decisions](docs/adr/README.md) first: they say what to build and why. To start a session, paste [docs/session-prompt.md](docs/session-prompt.md).
+Rules for AI assistants, and people, who work on this project. Read [docs/plan.md](docs/plan.md) and the [decisions](docs/adr/README.md) first: they say what to build and why. To start a session, paste [docs/session-prompt.md](docs/session-prompt.md).
 
 ## Rules
 
@@ -16,7 +16,7 @@ Rules for AI assistants, and people, who work on this project. Read [docs/plan-1
 - A new table, view or column needs its `COMMENT ON` and its place in `docs/data-model.md`, in the three languages. Tests compare them.
 - The message changes in four places at once: `message.py`, `testdata/message-v1.json`, `docs/message-format.md` and the Rattle code.
 - A migration that is on `main` never changes: write a new one.
-- `docs/plan-1.0.md` changes only in the maintainer's planning session. Its translations follow it.
+- `docs/plan.md` changes only in the maintainer's planning session. Its translations follow it.
 - Before a pull request: the ADRs, the journal of the phase and `docs/architecture.md`, then `/ponytail-review`. At the end of a phase, `/ponytail-audit`. They only report.
 - Add to `scripts/text_check.toml` only what LanguageTool gets wrong, never a real error.
 - `site/` shows the texts where they are. A doc never gets anything only for the site: what does not work there is fixed in `site/prepare.mjs`. The home page, `site/home.md`, says what is done and what is proved: update it at the end of each phase. In `site/package.json`, `overrides` forces the `css-select` and `css-what` that have security fixes: it leaves when `svgo` asks for them by itself.

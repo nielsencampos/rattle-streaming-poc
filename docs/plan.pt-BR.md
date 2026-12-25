@@ -1,8 +1,9 @@
-# Plano da v1.0
+# Plano
 
-[English](plan-1.0.md) · **Português (Brasil)** · [Español (Latinoamérica)](plan-1.0.es-419.md)
+[English](plan.md) · **Português (Brasil)** · [Español (Latinoamérica)](plan.es-419.md)
 
 Situação: **aprovado** pelo mantenedor em 23/12/2026. As Fases 0 e 1 estão prontas, na release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), e as Fases 2 e 3 também estão prontas. A próxima é a Fase 4, em duas partes.
+A versão final ainda não tem número, e deve ficar abaixo da 1.0.
 Toda sessão de execução lê este arquivo antes de começar.
 
 ## Regras para todas as fases

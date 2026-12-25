@@ -145,4 +145,4 @@ The [data model](data-model.md) describes each table, column and permission.
 | Consumer | Rattle | 5 | Planned |
 | MCP server | Python | 6 | Planned |
 
-The reasons for each choice are in the [decisions](adr/README.md), and the order of the work is in the [plan](plan-1.0.md).
+The reasons for each choice are in the [decisions](adr/README.md), and the order of the work is in the [plan](plan.md).

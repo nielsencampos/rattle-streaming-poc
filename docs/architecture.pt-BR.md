@@ -145,4 +145,4 @@ O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permiss�
 | Consumer | Rattle | 5 | Planejada |
 | Servidor MCP | Python | 6 | Planejada |
 
-Os motivos de cada escolha estão nas [decisões](adr/README.pt-BR.md), e a ordem do trabalho está no [plano](plan-1.0.pt-BR.md).
+Os motivos de cada escolha estão nas [decisões](adr/README.pt-BR.md), e a ordem do trabalho está no [plano](plan.pt-BR.md).

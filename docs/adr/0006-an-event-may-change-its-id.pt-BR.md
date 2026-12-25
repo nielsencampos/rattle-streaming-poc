@@ -24,4 +24,4 @@ Marcamos a linha antiga. A mensagem leva os outros IDs. Na mesma transação do 
 - Se a USGS voltar ao primeiro ID, a linha dele volta a ser a atual.
 - Se uma versão antiga chegar atrasada, ela já é gravada apontando para a linha atual.
 - Toda consulta precisa deixar de fora as linhas antigas. Uma view faz isso, para ninguém esquecer.
-- O feed não avisa quando um evento foi excluído. Na v1.0, um evento excluído continua na tabela.
+- O feed não avisa quando um evento foi excluído. Na versão final, um evento excluído continua na tabela.

@@ -6,7 +6,7 @@
 
 ## Contexto
 
-Las bibliotecas no escriben log: es la decisión 12 del [plan](../plan-1.0.es-419.md). Pero un cliente que pierde la conexión y lo intenta de nuevo durante una hora, en silencio, se ve igual que uno que no tiene nada que hacer.
+Las bibliotecas no escriben log: es la decisión 12 del [plan](../plan.es-419.md). Pero un cliente que pierde la conexión y lo intenta de nuevo durante una hora, en silencio, se ve igual que uno que no tiene nada que hacer.
 
 ## Opciones
 

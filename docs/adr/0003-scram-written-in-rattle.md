@@ -24,4 +24,4 @@ Our own, in a phase of its own (4b), after the rest of the PostgreSQL client. Ea
 - Nothing is claimed about timing. This code is not for a hostile network.
 - Passwords are limited to printable ASCII, where the SASLprep step changes nothing. Any other password is refused with a clear message.
 - The client also checks the server's signature, so a server that does not know the password is refused.
-- There is no TLS in v1.0, so there is no channel binding.
+- There is no TLS in the final version, so there is no channel binding.

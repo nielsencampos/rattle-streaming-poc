@@ -6,7 +6,7 @@
 
 ## Contexto
 
-As bibliotecas não escrevem log: é a decisão 12 do [plano](../plan-1.0.pt-BR.md). Mas um cliente que perde a conexão e tenta de novo por uma hora, calado, parece igual a um que não tem nada para fazer.
+As bibliotecas não escrevem log: é a decisão 12 do [plano](../plan.pt-BR.md). Mas um cliente que perde a conexão e tenta de novo por uma hora, calado, parece igual a um que não tem nada para fazer.
 
 ## Opções
 

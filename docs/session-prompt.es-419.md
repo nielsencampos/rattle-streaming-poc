@@ -10,7 +10,7 @@ Antes de escribir código, ubícate en el proyecto `rattle-streaming-poc`. No ca
 1. Pregúntame en qué idioma conversar y usa ese idioma desde entonces. El código, los
    comentarios, los commits y los pull requests quedan en inglés.
 
-2. Lee CLAUDE.md, docs/plan-1.0.md, docs/adr/README.md y, en docs/journal/, el diario de la última
+2. Lee CLAUDE.md, docs/plan.md, docs/adr/README.md y, en docs/journal/, el diario de la última
    fase que el plan marca como lista. Si se contradicen entre sí, con el código o con este prompt,
    pregunta en vez de inventar.
 

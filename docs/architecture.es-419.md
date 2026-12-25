@@ -145,4 +145,4 @@ El [modelo de datos](data-model.es-419.md) describe cada tabla, columna y permis
 | Consumer | Rattle | 5 | Planeada |
 | Servidor MCP | Python | 6 | Planeada |
 
-Los motivos de cada elección están en las [decisiones](adr/README.es-419.md), y el orden del trabajo está en el [plan](plan-1.0.es-419.md).
+Los motivos de cada elección están en las [decisiones](adr/README.es-419.md), y el orden del trabajo está en el [plan](plan.es-419.md).

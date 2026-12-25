@@ -102,7 +102,7 @@ To start again from nothing, `docker compose --env-file .env -f docker/docker-co
 | Why this project exists | [The bet](docs/why.md) |
 | What Kafka is, without knowing IT | [Kafka on a vinyl record](docs/kafka-on-vinyl.md) |
 | What happened, with times and mistakes | Journal of phases [0](docs/journal/phase-0.md), [1](docs/journal/phase-1.md), [2](docs/journal/phase-2.md) and [3](docs/journal/phase-3.md) |
-| What comes next | [Plan](docs/plan-1.0.md) |
+| What comes next | [Plan](docs/plan.md) |
 | How the parts fit together | [Architecture](docs/architecture.md) |
 | What each table and column means | [Data model](docs/data-model.md) |
 | What goes through Kafka, byte by byte | [Message format](docs/message-format.md) |

@@ -23,7 +23,7 @@ A request says which version we already have, and the USGS answers 304 if it did
 
 ## Consequences
 
-- A change that comes more than 7 days after the event is lost. In v1.0 that is accepted.
+- A change that comes more than 7 days after the event is lost. In the final version, that is accepted.
 - The week goes first when the program starts, since it has the older versions.
 - If the program stops for less than a week, no event is lost, but the versions in between may be.
 - An event with a problem is logged, counted and left out, and the others go on. A feed that cannot be read at all is an error, and is asked for again.

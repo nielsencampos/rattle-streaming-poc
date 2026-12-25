@@ -76,7 +76,7 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# The comments of the database are whole sentences, equal to the ones in docs/plan-1.0.md.
+# The comments of the database are whole sentences, equal to the ones in docs/plan.md.
 "migrations/versions/*" = ["E501"]
 
 [tool.ruff.lint.mccabe]

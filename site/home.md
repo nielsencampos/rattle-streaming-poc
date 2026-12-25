@@ -26,7 +26,7 @@ The USGS publishes the earthquakes of the whole world. A producer, in Python, re
 
 ## Where it is now
 
-Phases 0 to 3 are done. Phase 4, the PostgreSQL client, comes next, and the [plan](../docs/plan-1.0.md) describes them all.
+Phases 0 to 3 are done. Phase 4, the PostgreSQL client, comes next, and the [plan](../docs/plan.md) describes them all.
 
 | Phase | What it brings | State |
 |---|---|---|

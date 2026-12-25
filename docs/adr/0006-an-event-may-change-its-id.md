@@ -24,4 +24,4 @@ We mark the old row. The message carries the other IDs. In the same transaction 
 - If the USGS goes back to the first ID, its row becomes current again.
 - If an old version arrives late, it is saved already pointing to the current row.
 - Every query has to leave out the old rows. A view does it, so that nobody forgets.
-- The feed does not say when an event was deleted. In v1.0, a deleted event stays in the table.
+- The feed does not say when an event was deleted. In the final version, a deleted event stays in the table.
