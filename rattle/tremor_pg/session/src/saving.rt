@@ -1,0 +1,427 @@
+//! One transaction: BEGIN, the commands in groups, and COMMIT alone, each after all the answers of
+//! the one before (ADRs 28 and 29).
+
+use pg_codec::{
+    Message, Refused, Report, Status, Tag, Value, write_bind, write_execute, write_sync,
+};
+
+ghost { use Rattle.session.specs.Saving as rules };
+
+/// The most commands that are sent before their answers are read.
+const GROUP: usize = 1_000;
+/// BEGIN, as a Parse and a Bind with no name, an Execute and a Sync.
+const BEGIN: [u8; 44] = [
+    0x50, 0x00, 0x00, 0x00, 0x0d, 0x00, 0x42, 0x45, 0x47, 0x49, 0x4e, 0x00, 0x00, 0x00, 0x42, 0x00,
+    0x00, 0x00, 0x0e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x45, 0x00, 0x00,
+    0x00, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x53, 0x00, 0x00, 0x00, 0x04,
+];
+/// COMMIT, in the same way.
+const COMMIT: [u8; 45] = [
+    0x50, 0x00, 0x00, 0x00, 0x0e, 0x00, 0x43, 0x4f, 0x4d, 0x4d, 0x49, 0x54, 0x00, 0x00, 0x00, 0x42,
+    0x00, 0x00, 0x00, 0x0e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x45, 0x00,
+    0x00, 0x00, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x53, 0x00, 0x00, 0x00, 0x04,
+];
+
+/// How many rows a command has to change.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Rows {
+    /// Exactly so many. With any other number, nothing is saved.
+    Exactly { count: u64 },
+    /// Any number, also none.
+    Any,
+}
+
+/// One command of the transaction, which was prepared before. It may not give rows back, as a
+/// `RETURNING` does: a row ends the transaction, with nothing saved.
+#[derive(Clone, Copy)]
+pub struct Command<'a> {
+    /// Its name.
+    pub statement: &'a [u8],
+    /// Its values, one for each `$`.
+    pub values: &'a [Value<'a>],
+    /// How many rows it has to change.
+    pub rows: Rows,
+}
+
+/// Which answer comes next, for a BEGIN or a COMMIT.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Step {
+    /// The one to Parse.
+    Parse,
+    /// The one to Bind.
+    Bind,
+    /// The one to Execute.
+    Execute,
+    /// The one to Sync.
+    Sync,
+}
+
+/// Where a transaction is.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Stage {
+    /// BEGIN was sent.
+    Begin { step: Step },
+    /// A group of commands was sent. `bound` if the values of the next one were taken.
+    Commands { bound: bool },
+    /// COMMIT was sent.
+    Commit { step: Step },
+    /// PostgreSQL answered COMMIT. It is saved.
+    Committed,
+}
+
+/// A transaction that is going on.
+#[derive(Clone, Copy)]
+pub struct Saving<'a> {
+    /// All its commands.
+    pub commands: &'a [Command<'a>],
+    /// How many were sent.
+    pub sent: usize,
+    /// How many were answered, with the rows that they had to change.
+    pub answered: usize,
+    /// Where it is.
+    pub stage: Stage,
+}
+
+/// Why a transaction was not saved, or why nobody knows.
+#[derive(Clone, Copy)]
+pub enum Why<'m> {
+    /// PostgreSQL gave this error.
+    Server { report: Report<'m> },
+    /// The command at this place, from 0, changed so many rows, which is not what it had to.
+    Rows { command: usize, count: u64 },
+    /// The command at this place does not fit in a message, for this reason.
+    Unwritten { command: usize, why: Refused },
+    /// PostgreSQL answered ROLLBACK to COMMIT.
+    RolledBack,
+    /// A message that does not belong here, or a transaction that is not open.
+    Unexpected,
+    /// The connection broke, or gave bytes that are no message.
+    Lost,
+}
+
+/// How a transaction ended.
+#[derive(Clone, Copy)]
+pub enum End<'m> {
+    /// PostgreSQL said that it is saved. Without `reuse`, close the connection.
+    Saved { reuse: bool },
+    /// It is not saved. Close the connection, which undoes what is open.
+    NotSaved { why: Why<'m> },
+    /// COMMIT was sent, and nobody knows. Close the connection, and look in the database.
+    NotKnown { why: Why<'m> },
+}
+
+/// What to do after a message.
+#[derive(Drop)]
+pub enum Heard<'a, 'm> {
+    /// Read one more message.
+    Wait { saving: Saving<'a> },
+    /// Send these bytes, all of them, and then read one more message.
+    Send { saving: Saving<'a>, bytes: Vec<u8> },
+    /// It ended.
+    Ended { end: End<'m> },
+}
+
+/// How it ends when something goes wrong, or when a message does not belong: from where it is.
+fn broken<'m>(stage: Stage, why: Why<'m>) -> End<'m>
+    ensures { result ≡ rules.broken stage why }
+{
+    match stage {
+        Stage::Begin { .. } | Stage::Commands { .. } => End::NotSaved { why },
+        Stage::Commit { .. } => End::NotKnown { why },
+        Stage::Committed => End::Saved { reuse: false },
+    }
+}
+
+/// How it ends after an error of PostgreSQL. After COMMIT was sent, only one of severity `ERROR`
+/// says that it is not saved: a worse one may come when it is on the disk already.
+fn refused<'m>(stage: Stage, report: Report<'m>) -> End<'m>
+    ensures { result ≡ rules.refused stage report }
+{
+    let why = Why::Server { report };
+    match stage {
+        Stage::Commit { .. } => {
+            if *report.severity == b"ERROR"[..] {
+                End::NotSaved { why }
+            } else {
+                End::NotKnown { why }
+            }
+        }
+        _ => broken(stage, why),
+    }
+}
+
+/// The bytes of a group, or the place of the first command that does not fit in a message.
+fn write_group<'m>(first: usize, group: &[Command]) -> Result<Vec<u8>, Why<'m>>
+    requires { first + length group.now < 2 ^ 64 }
+    ensures { result ≡ rules.group first group.now }
+{
+    let mut out = Vec::new();
+    let mut command = first;
+    for one in group {
+        match write_bind(&mut out, one.statement, one.values) {
+            Ok(()) => write_execute(&mut out),
+            Err(why) => return Err(Why::Unwritten { command, why }),
+        }
+        command += 1;
+    }
+    write_sync(&mut out);
+    Ok(out)
+}
+
+/// All that was sent was answered, and the transaction is open: the next group, or COMMIT.
+fn proceed<'a, 'm>(saving: Saving<'a>) -> Heard<'a, 'm>
+    ensures { result ≡ rules.proceed saving }
+{
+    let Some((_, rest)) = saving.commands.split_at_checked(saving.answered) else {
+        return Heard::Ended {
+            end: broken(saving.stage, Why::Unexpected),
+        };
+    };
+    if rest.len() == 0 {
+        let stage = Stage::Commit { step: Step::Parse };
+        let mut bytes = Vec::new();
+        wire::write_bytes(&mut bytes, &COMMIT);
+        return Heard::Send {
+            saving: Saving { stage, ..saving },
+            bytes,
+        };
+    }
+    let size = if rest.len() < GROUP {
+        rest.len()
+    } else {
+        GROUP
+    };
+    match write_group(saving.answered, &rest[..size]) {
+        Ok(bytes) => {
+            let sent = saving.answered + size;
+            let stage = Stage::Commands { bound: false };
+            Heard::Send {
+                saving: Saving {
+                    sent,
+                    stage,
+                    ..saving
+                },
+                bytes,
+            }
+        }
+        Err(why) => Heard::Ended {
+            end: broken(saving.stage, why),
+        },
+    }
+}
+
+/// Goes on, with nothing to send.
+fn wait<'a, 'm>(saving: Saving<'a>, stage: Stage) -> Heard<'a, 'm>
+    ensures { result ≡ types.saving-Heard.Wait (rules.at_stage saving stage) }
+{
+    Heard::Wait {
+        saving: Saving { stage, ..saving },
+    }
+}
+
+/// A message that does not belong where the transaction is.
+fn stray<'a, 'm>(saving: Saving<'a>) -> Heard<'a, 'm>
+    ensures { result ≡ rules.stray saving }
+{
+    Heard::Ended {
+        end: broken(saving.stage, Why::Unexpected),
+    }
+}
+
+/// The answers to BEGIN. The last one has to say that the transaction is open.
+fn hear_begin<'a, 'm>(saving: Saving<'a>, step: Step, message: &Message<'m>) -> Heard<'a, 'm>
+    ensures { result ≡ rules.hear_begin saving step message.now }
+{
+    match step {
+        Step::Parse => match *message {
+            Message::ParseComplete => wait(saving, Stage::Begin { step: Step::Bind }),
+            _ => stray(saving),
+        },
+        Step::Bind => match *message {
+            Message::BindComplete => wait(
+                saving,
+                Stage::Begin {
+                    step: Step::Execute,
+                },
+            ),
+            _ => stray(saving),
+        },
+        Step::Execute => match *message {
+            Message::Complete { tag: Tag::Begin } => wait(
+                saving,
+                Stage::Begin { step: Step::Sync },
+            ),
+            _ => stray(saving),
+        },
+        Step::Sync => match *message {
+            Message::Ready {
+                status: Status::Open,
+            } => proceed(saving),
+            _ => stray(saving),
+        },
+    }
+}
+
+/// One command said how many rows it changed. If it is what it had to, the next one follows.
+fn hear_count<'a, 'm>(saving: Saving<'a>, count: u64) -> Heard<'a, 'm>
+    ensures { result ≡ rules.hear_count saving count }
+{
+    let Some(command) = saving.commands.get(saving.answered) else {
+        return stray(saving);
+    };
+    if saving.answered >= saving.sent {
+        return stray(saving);
+    }
+    let fits = match command.rows {
+        Rows::Exactly { count: wanted } => count == wanted,
+        Rows::Any => true,
+    };
+    if !fits {
+        let why = Why::Rows {
+            command: saving.answered,
+            count,
+        };
+        return Heard::Ended {
+            end: broken(saving.stage, why),
+        };
+    }
+    let stage = Stage::Commands { bound: false };
+    Heard::Wait {
+        saving: Saving {
+            answered: saving.answered + 1,
+            stage,
+            ..saving
+        },
+    }
+}
+
+/// The answers to a group: two for each command, and then the state, which has to be open.
+fn hear_command<'a, 'm>(saving: Saving<'a>, bound: bool, message: &Message<'m>) -> Heard<'a, 'm>
+    ensures { result ≡ rules.hear_command saving bound message.now }
+{
+    if bound {
+        return match *message {
+            Message::Complete {
+                tag: Tag::Rows { count },
+            } => hear_count(saving, count),
+            _ => stray(saving),
+        };
+    }
+    if saving.answered < saving.sent {
+        return match *message {
+            Message::BindComplete => wait(saving, Stage::Commands { bound: true }),
+            _ => stray(saving),
+        };
+    }
+    match *message {
+        Message::Ready {
+            status: Status::Open,
+        } => proceed(saving),
+        _ => stray(saving),
+    }
+}
+
+/// The answers to COMMIT.
+fn hear_commit<'a, 'm>(saving: Saving<'a>, step: Step, message: &Message<'m>) -> Heard<'a, 'm>
+    ensures { result ≡ rules.hear_commit saving step message.now }
+{
+    match step {
+        Step::Parse => match *message {
+            Message::ParseComplete => wait(saving, Stage::Commit { step: Step::Bind }),
+            _ => stray(saving),
+        },
+        Step::Bind => match *message {
+            Message::BindComplete => wait(
+                saving,
+                Stage::Commit {
+                    step: Step::Execute,
+                },
+            ),
+            _ => stray(saving),
+        },
+        Step::Execute => match *message {
+            Message::Complete { tag: Tag::Commit } => wait(saving, Stage::Committed),
+            Message::Complete { tag: Tag::Rollback } => {
+                Heard::Ended {
+                    end: End::NotSaved {
+                        why: Why::RolledBack,
+                    },
+                }
+            }
+            _ => stray(saving),
+        },
+        Step::Sync => stray(saving),
+    }
+}
+
+/// Starts a transaction, with no answer yet.
+///
+/// - Takes: `commands`, all that it does, in order, each one prepared before. The transaction has
+///   to be the only thing that goes on in the connection, and no other one may be open.
+/// - Gives: the state for `hear`, and the bytes of BEGIN to send. It never fails.
+pub fn begin<'a>(commands: &'a [Command<'a>]) -> (Saving<'a>, Vec<u8>)
+    ensures { result ≡ rules.begin commands }
+{
+    let mut bytes = Vec::new();
+    wire::write_bytes(&mut bytes, &BEGIN);
+    let stage = Stage::Begin { step: Step::Parse };
+    (
+        Saving {
+            commands,
+            sent: 0,
+            answered: 0,
+            stage,
+        },
+        bytes,
+    )
+}
+
+/// What to do after a message, while a transaction goes on.
+///
+/// - Takes: `saving`, from `begin` or from the last `Wait` or `Send`; and `message`, the next one.
+/// - Gives: `Wait` if more answers have to come; `Send` with the next group, of at most 1,000
+///   commands, or with COMMIT alone; or `Ended`. It never fails.
+/// - COMMIT goes only when every command was answered, with no error, with the rows that it had to
+///   change, and PostgreSQL said that the transaction is open. This holds whatever messages come.
+/// - `Saved` only after COMMIT went and PostgreSQL answered COMMIT. `NotSaved` only if COMMIT did
+///   not go, or if its answer was ROLLBACK or an error of severity `ERROR`. The rest is `NotKnown`.
+/// - A setting or a notice changes nothing.
+pub fn hear<'a, 'm>(saving: Saving<'a>, message: &Message<'m>) -> Heard<'a, 'm>
+    ensures { result ≡ rules.hear saving message.now }
+{
+    match *message {
+        Message::Parameter { .. } | Message::Notice { .. } => return Heard::Wait { saving },
+        Message::Error { report } => {
+            return Heard::Ended {
+                end: refused(saving.stage, report),
+            };
+        }
+        _ => {}
+    }
+    match saving.stage {
+        Stage::Begin { step } => hear_begin(saving, step, message),
+        Stage::Commands { bound } => hear_command(saving, bound, message),
+        Stage::Commit { step } => hear_commit(saving, step, message),
+        Stage::Committed => match *message {
+            Message::Ready {
+                status: Status::Idle,
+            } => {
+                Heard::Ended {
+                    end: End::Saved { reuse: true },
+                }
+            }
+            _ => stray(saving),
+        },
+    }
+}
+
+/// How a transaction ended, if the connection broke, or if it gave bytes that are no message.
+///
+/// - Takes: `saving`, the last state. If bytes were being sent, it is the one that came with them.
+/// - Gives: `NotSaved` if COMMIT was not sent; `NotKnown` if it was, also in part; and `Saved` if
+///   PostgreSQL had answered COMMIT already. It never fails.
+pub fn lost<'m>(saving: Saving) -> End<'m>
+    ensures { result ≡ rules.broken saving.stage types.saving-Why.Lost }
+{
+    broken(saving.stage, Why::Lost)
+}

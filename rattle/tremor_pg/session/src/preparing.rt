@@ -1,0 +1,118 @@
+//! The commands that are prepared, once for each connection.
+
+use crate::rules::allowed;
+use pg_codec::{Message, Refused, Report, Status, write_parse, write_sync};
+
+ghost { use Rattle.session.specs.Steps as rules };
+
+/// A command to prepare.
+#[derive(Clone, Copy)]
+pub struct Statement<'a> {
+    /// Its name, which `Command` uses.
+    pub name: &'a [u8],
+    /// The SQL, with `$1`, `$2` … where its values go.
+    pub sql: &'a [u8],
+    /// The number of the type of each value, such as 25 for `text`.
+    pub types: &'a [u32],
+}
+
+/// Why the commands were not sent.
+#[derive(Clone, Copy, PartialEq)]
+pub enum NotPrepared {
+    /// The command at this place has no name. The library uses that name for itself.
+    NoName { at: usize },
+    /// The command at this place starts with a word that is not allowed (ADR 34).
+    NotAllowed { at: usize },
+    /// The command at this place does not fit in a message, for this reason.
+    Unwritten { at: usize, why: Refused },
+}
+
+/// Commands that were sent, and wait for their answers.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Preparing {
+    /// How many answers are still to come.
+    pub left: usize,
+}
+
+/// What a message means for the commands that are being prepared.
+#[derive(Clone, Copy)]
+pub enum Prepared<'a> {
+    /// Read one more message.
+    Wait { preparing: Preparing },
+    /// All of them are ready to use.
+    Done,
+    /// PostgreSQL refused one.
+    Refused { report: Report<'a> },
+    /// A message that does not belong here.
+    Unexpected,
+}
+
+/// Writes the messages that prepare the commands, all in one group.
+///
+/// - Takes: `statements`, the commands.
+/// - Gives: the state for `hear_prepared`, and the bytes to send.
+/// - Errors: `NoName` for an empty name, `NotAllowed` for an SQL that `allowed` refuses, and
+///   `Unwritten` for a name or an SQL with a zero byte, for too many types or for a message that is
+///   too large. Each has the place of the first command that is wrong, from 0.
+pub fn prepare(statements: &[Statement]) -> Result<(Preparing, Vec<u8>), NotPrepared>
+    ensures { result ≡ rules.prepare statements.now }
+{
+    let mut out = Vec::new();
+    let mut at = 0;
+    for statement in statements {
+        if statement.name.len() == 0 {
+            return Err(NotPrepared::NoName { at });
+        }
+        if !allowed(statement.sql) {
+            return Err(NotPrepared::NotAllowed { at });
+        }
+        match write_parse(&mut out, statement.name, statement.sql, statement.types) {
+            Ok(()) => {}
+            Err(why) => return Err(NotPrepared::Unwritten { at, why }),
+        }
+        at += 1;
+    }
+    write_sync(&mut out);
+    Ok((
+        Preparing {
+            left: statements.len(),
+        },
+        out,
+    ))
+}
+
+/// What to do after a message, while the commands are being prepared.
+///
+/// - Takes: `preparing`, from `prepare` or from the last `Wait`; and `message`, the next that came.
+/// - Gives: `Wait` for a setting, a notice or the answer to one command; `Done` when all were
+///   answered and PostgreSQL is ready, with no transaction open; `Refused` after an error; and
+///   `Unexpected` for the rest. It never fails.
+/// - After anything but `Wait` and `Done`, close the connection.
+pub fn hear_prepared<'a>(preparing: Preparing, message: &Message<'a>) -> Prepared<'a>
+    ensures { result ≡ rules.hear_prepared preparing message.now }
+{
+    match *message {
+        Message::Parameter { .. } | Message::Notice { .. } => Prepared::Wait { preparing },
+        Message::ParseComplete => {
+            if preparing.left == 0 {
+                return Prepared::Unexpected;
+            }
+            Prepared::Wait {
+                preparing: Preparing {
+                    left: preparing.left - 1,
+                },
+            }
+        }
+        Message::Ready {
+            status: Status::Idle,
+        } => {
+            if preparing.left == 0 {
+                Prepared::Done
+            } else {
+                Prepared::Unexpected
+            }
+        }
+        Message::Error { report } => Prepared::Refused { report },
+        _ => Prepared::Unexpected,
+    }
+}

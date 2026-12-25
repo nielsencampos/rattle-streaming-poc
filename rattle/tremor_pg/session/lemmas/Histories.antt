@@ -1,0 +1,148 @@
+-- What the rules mean for all the messages that came, whatever they are: when COMMIT goes, and what
+-- "saved" and "not saved" say. `History` has the words that these theorems are said with.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from Rattle.pg_codec.types use answer-Message as Message
+from Rattle.session.specs.Lemmas.History use AllDone, SaidNo, Went, committed
+from Rattle.session.specs.Lemmas.Invariant use
+    Good, Holds, IfSent, InTurn, NotYet, Place, Sent, hear_good, late, not_yet, only_proceed,
+    proceed_in_turn, saved_late, sends_early, waits_late, went_holds
+from Rattle.session.specs.Saving use broken, commit_bytes, group, hear, most
+from Rattle.session.types use
+    saving-Command as Command, saving-End as End, saving-Heard as Heard, saving-Saving as Saving,
+    saving-Stage as Stage, saving-Step as Step, saving-Why as Why
+from RattleGenerated.Prelude use Ok
+from RattleOwnership.References use RefValue
+from native.List use drop, length, take
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- COMMIT goes alone, once, and only when all is done: whatever messages came, if something is sent,
+-- COMMIT did not go before. If it goes now, every command was answered with the rows that it had to
+-- change, no error came, and the transaction was open. The commands are the ones that were handed
+-- over, all of them. If it does not, what goes is a group of at most 1,000 commands.
+pub commit_waits : (commands : RefValue (List Command)) (history : List Message) (asked : Bool)
+    (before after : Saving) (newest : Message) (bytes : List ℕ)
+    → Went commands history asked before → hear before newest ≡ Heard.Send after bytes
+    → (asked ≡ false)
+      × (((bytes ≡ commit_bytes) × AllDone commands.now (newest ∷ history))
+        ⊎ (group after.answered (take most (drop after.answered commands.now)) ≡ Ok bytes))
+commit_waits commands history asked before after newest bytes went is =
+    (so.1 ∙ sends_early before after newest bytes is, go after.stage good.0.1 good.1)
+  where
+    so : Holds commands history before × (asked ≡ late before.stage)
+    so = went_holds commands history asked before went
+    good : Good commands history before.stage newest (Heard.Send after bytes)
+    good =
+        subst (Good commands history before.stage newest) is
+          (hear_good commands history before newest so.0)
+    go : (stage : Stage)
+        → Place commands.now (newest ∷ history) after.answered after.sent stage
+        → Sent commands after.answered stage bytes
+        → ((bytes ≡ commit_bytes) × AllDone commands.now (newest ∷ history))
+          ⊎ (group after.answered (take most (drop after.answered commands.now)) ≡ Ok bytes)
+    go (Stage.Begin _) _ never = absurd never
+    go (Stage.Commands _) _ sends = inr sends
+    go (Stage.Commit _) done sends = inl (sends, done)
+    go Stage.Committed _ never = absurd never
+
+-- "Saved" means saved: all was done before COMMIT went, it did go, and PostgreSQL answered COMMIT.
+pub saved_is_saved : (commands : RefValue (List Command)) (history : List Message) (asked : Bool)
+    (before : Saving) (newest : Message) (reuse : Bool) → Went commands history asked before
+    → hear before newest ≡ Heard.Ended (End.Saved reuse)
+    → (asked ≡ true) × AllDone commands.now history × (committed history ≡ true)
+saved_is_saved commands history asked before newest reuse went is =
+    let so = went_holds commands history asked before went in
+    let good : AllDone commands.now history × (committed history ≡ true) =
+        subst (Good commands history before.stage newest) is
+          (hear_good commands history before newest so.0) in
+    (so.1 ∙ sym (saved_late before newest reuse is), good.0, good.1)
+
+-- "Not saved" means that COMMIT did not go, or that PostgreSQL said that it did nothing.
+pub not_saved_is_not : (commands : RefValue (List Command)) (history : List Message)
+    (asked : Bool) (before : Saving) (newest : Message) (why : Why)
+    → Went commands history asked before → hear before newest ≡ Heard.Ended (End.NotSaved why)
+    → (asked ≡ false) ⊎ SaidNo newest
+not_saved_is_not commands history asked before newest why went is =
+    let so = went_holds commands history asked before went in
+    let good : NotYet before.stage ⊎ SaidNo newest =
+        subst (Good commands history before.stage newest) is
+          (hear_good commands history before newest so.0) in
+    elim good [
+        inl early ↦ inl (so.1 ∙ not_yet before.stage early)
+      | inr said_no ↦ inr said_no
+      ]
+
+-- "Not known" comes only after COMMIT went.
+pub not_known_is_late : (commands : RefValue (List Command)) (history : List Message)
+    (asked : Bool) (before : Saving) (newest : Message) (why : Why)
+    → Went commands history asked before → hear before newest ≡ Heard.Ended (End.NotKnown why)
+    → asked ≡ true
+not_known_is_late commands history asked before newest why went is =
+    let so = went_holds commands history asked before went in
+    so.1 ∙ waits_late before.stage
+      (subst (Good commands history before.stage newest) is
+        (hear_good commands history before newest so.0))
+
+-- The same three, when the connection breaks.
+pub lost_says : (commands : RefValue (List Command)) (history : List Message) (asked : Bool)
+    (now : Saving) → Went commands history asked now
+    → ((broken now.stage Why.Lost ≡ End.Saved false) × (asked ≡ true)
+        × AllDone commands.now history × (committed history ≡ true))
+      ⊎ ((broken now.stage Why.Lost ≡ End.NotSaved Why.Lost) × (asked ≡ false))
+      ⊎ ((broken now.stage Why.Lost ≡ End.NotKnown Why.Lost) × (asked ≡ true))
+lost_says commands history asked now went =
+    let so = went_holds commands history asked now went in
+    go now.stage so.0.1 so.1
+  where
+    go : (stage : Stage) → Place commands.now history now.answered now.sent stage
+        → asked ≡ late stage
+        → ((broken stage Why.Lost ≡ End.Saved false) × (asked ≡ true)
+            × AllDone commands.now history × (committed history ≡ true))
+          ⊎ ((broken stage Why.Lost ≡ End.NotSaved Why.Lost) × (asked ≡ false))
+          ⊎ ((broken stage Why.Lost ≡ End.NotKnown Why.Lost) × (asked ≡ true))
+    go (Stage.Begin _) _ is = inr (inl (refl, is))
+    go (Stage.Commands _) _ is = inr (inl (refl, is))
+    go (Stage.Commit _) _ is = inr (inr (refl, is))
+    go Stage.Committed place is = inl (refl, is, place.0, place.1)
+
+-- Never more than 1,000 commands wait for an answer.
+pub few_wait : (commands : RefValue (List Command)) (history : List Message) (asked : Bool)
+    (now : Saving) (bound : Bool) → Went commands history asked now
+    → now.stage ≡ Stage.Commands bound → now.sent ≤ now.answered + most
+few_wait commands history asked now bound went is =
+    (subst (Place commands.now history now.answered now.sent) is
+      (went_holds commands history asked now went).0.1).4
+
+-- Nothing goes while an answer is missing, and no command is skipped or goes twice: when more
+-- bytes are sent, all that was sent before was answered. They start at the first command that was
+-- not sent, and the count grows by the size of the group.
+pub sends_in_turn : (commands : RefValue (List Command)) (history : List Message)
+    (asked : Bool) (before after : Saving) (newest : Message) (bytes : List ℕ)
+    → Went commands history asked before
+    → hear before newest ≡ Heard.Send after bytes
+    → (before.answered ≡ before.sent) × (after.answered ≡ before.sent)
+      × ((after.stage ≡ Stage.Commit Step.Parse)
+        ⊎ (after.sent ≡ after.answered + length (take most (drop after.answered commands.now))))
+sends_in_turn commands history asked before after newest bytes went is =
+    let came = only_proceed before after newest bytes is in
+    let holds = (went_holds commands history asked before went).0 in
+    let turn : InTurn before.commands.now before.answered after =
+        subst (IfSent before.commands.now before.answered) came.0 (proceed_in_turn before) in
+    let all : before.answered ≡ before.sent =
+        elim came.1 [
+            inl at ↦
+              let place =
+                  subst (Place commands.now history before.answered before.sent) at holds.1 in
+              place.2 ∙ sym place.3
+          | inr at ↦
+              let place =
+                  subst (Place commands.now history before.answered before.sent) at.0 holds.1 in
+              omega (place.2, at.1)
+          ] in
+    (all, turn.0 ∙ all,
+      subst (λ those. (after.stage ≡ Stage.Commit Step.Parse)
+          ⊎ (after.sent ≡ after.answered + length (take most (drop after.answered those.now))))
+        holds.0 turn.1)

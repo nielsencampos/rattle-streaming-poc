@@ -1,0 +1,143 @@
+-- The start of a connection, the commands that are prepared, and a question.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌^◌
+from Rattle.pg_codec.specs.Request use bind, execute, parse, sync
+from Rattle.pg_codec.types use
+    answer-Message as Message, answer-Status as Status, request-Refused as Refused,
+    request-Value as Value, tag-Tag as Tag
+from Rattle.session.specs.Rules use allowed
+from Rattle.session.types use
+    entering-Entering as Entering, entering-Entry as Entry, preparing-NotPrepared as NotPrepared,
+    preparing-Prepared as Prepared, preparing-Preparing as Preparing,
+    preparing-Statement as Statement, reading-Got as Got, reading-Reading as Reading
+from RattleGenerated.Prelude use Err, Ok, Result
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+
+-- ---- The start of a connection
+
+-- Nothing was said yet.
+abbrev pub entering : Entering
+entering = record { let_in = false; }
+
+-- What each message means. 0 is the word that lets the client in.
+abbrev pub hear_entry : Entering → Message → Entry
+hear_entry state (Message.Parameter _ _) = Entry.Wait state
+hear_entry state (Message.Notice _) = Entry.Wait state
+hear_entry state (Message.BackendKey _ _) = Entry.Wait state
+hear_entry state (Message.Authentication code _) =
+    cond (eqb code 0) (Entry.Wait (record { let_in = true; })) (Entry.Password code)
+hear_entry state (Message.Ready Status.Idle) = cond state.let_in Entry.Entered Entry.Unexpected
+hear_entry state (Message.Error report) = Entry.Refused report
+hear_entry state (Message.Ready Status.Open) = Entry.Unexpected
+hear_entry state (Message.Ready Status.Failed) = Entry.Unexpected
+hear_entry state Message.ParseComplete = Entry.Unexpected
+hear_entry state Message.BindComplete = Entry.Unexpected
+hear_entry state (Message.Row _) = Entry.Unexpected
+hear_entry state (Message.Complete _) = Entry.Unexpected
+
+-- ---- The commands that are prepared
+
+-- One command, after the messages of the ones before it.
+abbrev pub added : (before : List ℕ) → (at : ℕ) → Statement → Result (List ℕ) NotPrepared
+added before at one =
+    cond (eqb (length one.name.now) 0) (Err (NotPrepared.NoName at)) (
+    cond (allowed one.sql.now)
+      (elim (parse one.name.now one.sql.now one.types.now) [
+          Ok message ↦ Ok (before ++ message)
+        | Err why ↦ Err (NotPrepared.Unwritten at why)
+        ])
+      (Err (NotPrepared.NotAllowed at)))
+
+-- All of them, or the first that is wrong.
+abbrev pub all_added : Result (List ℕ) NotPrepared → (at : ℕ) → List Statement
+    → Result (List ℕ) NotPrepared
+all_added (Err why) _ _ = Err why
+all_added (Ok before) _ [] = Ok before
+all_added (Ok before) at (one ∷ others) = all_added (added before at one) (at + 1) others
+
+-- What is sent: a Parse for each one, and a Sync. There is one answer for each.
+abbrev pub prepare : List Statement → Result (Preparing × List ℕ) NotPrepared
+prepare statements =
+    elim (all_added (Ok []) 0 statements) [
+        Ok messages ↦ Ok (record { left = length statements; }, messages ++ sync)
+      | Err why ↦ Err why
+      ]
+
+-- One answer fewer to come.
+abbrev pub one_fewer : (left : ℕ) → Prepared
+one_fewer zero = Prepared.Unexpected
+one_fewer (suc left) = Prepared.Wait (record { left = left; })
+
+-- What each message means.
+abbrev pub hear_prepared : Preparing → Message → Prepared
+hear_prepared state (Message.Parameter _ _) = Prepared.Wait state
+hear_prepared state (Message.Notice _) = Prepared.Wait state
+hear_prepared state Message.ParseComplete = one_fewer state.left
+hear_prepared state (Message.Ready Status.Idle) =
+    cond (eqb state.left 0) Prepared.Done Prepared.Unexpected
+hear_prepared state (Message.Error report) = Prepared.Refused report
+hear_prepared state (Message.Ready Status.Open) = Prepared.Unexpected
+hear_prepared state (Message.Ready Status.Failed) = Prepared.Unexpected
+hear_prepared state (Message.BackendKey _ _) = Prepared.Unexpected
+hear_prepared state (Message.Authentication _ _) = Prepared.Unexpected
+hear_prepared state Message.BindComplete = Prepared.Unexpected
+hear_prepared state (Message.Row _) = Prepared.Unexpected
+hear_prepared state (Message.Complete _) = Prepared.Unexpected
+
+-- ---- A question
+
+-- What is sent: a Bind, an Execute and a Sync.
+abbrev pub ask : (statement : List ℕ) → List Value → Result (Reading × List ℕ) Refused
+ask statement values =
+    elim (bind statement values) [
+        Ok message ↦ Ok (Reading.Asked, message ++ execute ++ sync)
+      | Err why ↦ Err why
+      ]
+
+-- One more row. The count has 64 bits.
+abbrev pub one_row : Reading → Got
+one_row Reading.Asked = Got.Unexpected
+one_row (Reading.Rows count) =
+    cond (eqb count (2 ^ 64 - 1)) Got.Unexpected (Got.Row (Reading.Rows (count + 1)))
+one_row (Reading.Complete _) = Got.Unexpected
+
+-- The command ended, and says how many rows it gave.
+abbrev pub rows_said : Reading → (said : ℕ) → Got
+rows_said Reading.Asked _ = Got.Unexpected
+rows_said (Reading.Rows count) said =
+    cond (eqb count said) (Got.Wait (Reading.Complete count)) Got.Unexpected
+rows_said (Reading.Complete _) _ = Got.Unexpected
+
+-- The values were taken.
+abbrev pub values_taken : Reading → Got
+values_taken Reading.Asked = Got.Wait (Reading.Rows 0)
+values_taken (Reading.Rows _) = Got.Unexpected
+values_taken (Reading.Complete _) = Got.Unexpected
+
+-- PostgreSQL is ready again.
+abbrev pub all_read : Reading → Got
+all_read Reading.Asked = Got.Unexpected
+all_read (Reading.Rows _) = Got.Unexpected
+all_read (Reading.Complete count) = Got.Done count
+
+-- What each message means.
+abbrev pub hear_row : Reading → Message → Got
+hear_row state (Message.Parameter _ _) = Got.Wait state
+hear_row state (Message.Notice _) = Got.Wait state
+hear_row state (Message.Error report) = Got.Refused report
+hear_row state Message.BindComplete = values_taken state
+hear_row state (Message.Row _) = one_row state
+hear_row state (Message.Complete (Tag.Rows said)) = rows_said state said
+hear_row state (Message.Ready Status.Idle) = all_read state
+hear_row state (Message.Complete Tag.Begin) = Got.Unexpected
+hear_row state (Message.Complete Tag.Commit) = Got.Unexpected
+hear_row state (Message.Complete Tag.Rollback) = Got.Unexpected
+hear_row state (Message.Complete Tag.Other) = Got.Unexpected
+hear_row state (Message.Ready Status.Open) = Got.Unexpected
+hear_row state (Message.Ready Status.Failed) = Got.Unexpected
+hear_row state (Message.BackendKey _ _) = Got.Unexpected
+hear_row state (Message.Authentication _ _) = Got.Unexpected
+hear_row state Message.ParseComplete = Got.Unexpected

@@ -1,0 +1,64 @@
+-- Which errors pass by themselves, and which SQL may go in.
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.pg_codec.specs.Tag use same
+from native.Bool use eqb, leb
+from native.List use length, take
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+
+-- ---- Errors
+
+-- 57P01: the server is stopping.
+abbrev pub stopping : List ℕ
+stopping = [ 53, 55, 80, 48, 49 ]
+
+-- 57P02: the server crashed.
+abbrev pub crashed : List ℕ
+crashed = [ 53, 55, 80, 48, 50 ]
+
+-- 57P03: the server is starting.
+abbrev pub starting : List ℕ
+starting = [ 53, 55, 80, 48, 51 ]
+
+-- 55P03: a lock that is not free.
+abbrev pub locked : List ℕ
+locked = [ 53, 53, 80, 48, 51 ]
+
+-- 57014: a command that took too long.
+abbrev pub cancelled : List ℕ
+cancelled = [ 53, 55, 48, 49, 52 ]
+
+-- 25P03: a transaction that stood still.
+abbrev pub stood_still : List ℕ
+stood_still = [ 50, 53, 80, 48, 51 ]
+
+-- Whether a code is of this class, which is its first two characters.
+abbrev pub of_class : (class code : List ℕ) → Bool
+of_class class code = leb (length class) (length code) && same (take (length class) code) class
+
+-- The list of ADR 30. 53 is the class of missing resources, and 40 of a transaction that lost.
+abbrev pub passes : List ℕ → Bool
+passes code =
+    of_class [ 53, 51 ] code || of_class [ 52, 48 ] code || same code stopping
+    || same code crashed || same code starting || same code locked || same code cancelled
+    || same code stood_still
+
+-- ---- SQL
+
+-- A letter in small, and any other byte as it is.
+abbrev pub small : ℕ → ℕ
+small byte = cond (leb 65 byte && leb byte 90) (byte + 32) byte
+
+-- Whether a text starts with a word, in capitals or not.
+abbrev pub starts : (word text : List ℕ) → Bool
+starts [] _ = true
+starts (_ ∷ _) [] = false
+starts (letter ∷ word) (byte ∷ text) = eqb (small byte) letter && starts word text
+
+-- insert, update, delete, select or with.
+abbrev pub allowed : (sql : List ℕ) → Bool
+allowed sql =
+    starts [ 105, 110, 115, 101, 114, 116 ] sql || starts [ 117, 112, 100, 97, 116, 101 ] sql
+    || starts [ 100, 101, 108, 101, 116, 101 ] sql || starts [ 115, 101, 108, 101, 99, 116 ] sql
+    || starts [ 119, 105, 116, 104 ] sql

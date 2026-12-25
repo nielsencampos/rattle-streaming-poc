@@ -1,0 +1,24 @@
+//! What a session with PostgreSQL does after each message: enter, prepare, read and save. Nothing
+//! here does IO: a message in, the next step and its bytes out (ADR 1). When COMMIT goes, and what
+//! "saved" means, are in ADRs 28, 29 and 34.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod captured;
+mod entering;
+mod preparing;
+mod reading;
+mod rules;
+mod saving;
+#[cfg(test)]
+mod tests_saving;
+#[cfg(test)]
+mod tests_start;
+
+pub use entering::{Entering, Entry, enter, hear_entry};
+pub use preparing::{NotPrepared, Prepared, Preparing, Statement, hear_prepared, prepare};
+pub use reading::{Got, Reading, ask, hear_row};
+pub use rules::{allowed, passes};
+pub use saving::{Command, End, Heard, Rows, Saving, Stage, Step, Why, begin, hear, lost};

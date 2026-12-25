@@ -1,0 +1,103 @@
+//! One command outside a transaction, which brings rows: such as the offset that was saved.
+
+use pg_codec::{
+    Message, Refused, Report, Status, Tag, Value, write_bind, write_execute, write_sync,
+};
+
+ghost { use Rattle.session.specs.Steps as rules };
+
+/// A question that was sent, and what came of its answer.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Reading {
+    /// The values were not taken yet.
+    Asked,
+    /// So many rows came.
+    Rows { count: u64 },
+    /// The command ended, after so many rows.
+    Complete { count: u64 },
+}
+
+/// What a message means for a question.
+#[derive(Clone, Copy)]
+pub enum Got<'a> {
+    /// Read one more message.
+    Wait { reading: Reading },
+    /// This message is a row of the answer. Read one more after it.
+    Row { reading: Reading },
+    /// All the rows came, and there were so many.
+    Done { count: u64 },
+    /// PostgreSQL refused the command.
+    Refused { report: Report<'a> },
+    /// A message that does not belong here.
+    Unexpected,
+}
+
+/// Writes a question: one command that was prepared, outside a transaction.
+///
+/// - Takes: `statement`, the name of the command; and `values`, one for each `$` of it.
+/// - Gives: the state for `hear_row`, and the bytes to send.
+/// - Errors: what `write_bind` refuses: a zero byte in the name, too many values, or a message that
+///   is too large.
+/// - Only for a SELECT: nothing here checks it. An INSERT would be saved at once, with no COMMIT.
+pub fn ask(statement: &[u8], values: &[Value]) -> Result<(Reading, Vec<u8>), Refused>
+    ensures { result ≡ rules.ask statement.now values.now }
+{
+    let mut out = Vec::new();
+    write_bind(&mut out, statement, values)?;
+    write_execute(&mut out);
+    write_sync(&mut out);
+    Ok((Reading::Asked, out))
+}
+
+/// What to do after a message, while the answer comes.
+///
+/// - Takes: `reading`, from `ask` or from the last `Wait` or `Row`; and `message`, the next one.
+/// - Gives: `Row` for a row, which is in `message`; `Wait` for a setting, a notice or a step of the
+///   answer; `Done` when PostgreSQL is ready, with no transaction open, and said the same number of
+///   rows that came; `Refused` after an error; and `Unexpected` for the rest. It never fails.
+/// - After `Refused` or `Unexpected`, close the connection. The rows count only after `Done`.
+pub fn hear_row<'a>(reading: Reading, message: &Message<'a>) -> Got<'a>
+    ensures { result ≡ rules.hear_row reading message.now }
+{
+    match *message {
+        Message::Parameter { .. } | Message::Notice { .. } => Got::Wait { reading },
+        Message::Error { report } => Got::Refused { report },
+        Message::BindComplete => match reading {
+            Reading::Asked => Got::Wait {
+                reading: Reading::Rows { count: 0 },
+            },
+            _ => Got::Unexpected,
+        },
+        Message::Row { .. } => match reading {
+            Reading::Rows { count } => {
+                if count == u64::MAX {
+                    return Got::Unexpected;
+                }
+                Got::Row {
+                    reading: Reading::Rows { count: count + 1 },
+                }
+            }
+            _ => Got::Unexpected,
+        },
+        Message::Complete {
+            tag: Tag::Rows { count: said },
+        } => match reading {
+            Reading::Rows { count } => {
+                if count != said {
+                    return Got::Unexpected;
+                }
+                Got::Wait {
+                    reading: Reading::Complete { count },
+                }
+            }
+            _ => Got::Unexpected,
+        },
+        Message::Ready {
+            status: Status::Idle,
+        } => match reading {
+            Reading::Complete { count } => Got::Done { count },
+            _ => Got::Unexpected,
+        },
+        _ => Got::Unexpected,
+    }
+}

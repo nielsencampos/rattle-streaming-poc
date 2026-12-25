@@ -1,0 +1,74 @@
+//! The start of a connection: from the first message until PostgreSQL is ready.
+
+use pg_codec::{Message, Report, Status};
+
+ghost { use Rattle.session.specs.Steps as rules };
+
+/// A connection that waits to be let in.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Entering {
+    /// PostgreSQL said that it asks for nothing more.
+    pub let_in: bool,
+}
+
+/// What a message means for a connection that waits to be let in.
+#[derive(Clone, Copy)]
+pub enum Entry<'a> {
+    /// Read one more message.
+    Wait { entering: Entering },
+    /// PostgreSQL is ready, with no transaction open.
+    Entered,
+    /// PostgreSQL asks for a password, of the kind with this number, and this client has none.
+    Password { code: u32 },
+    /// PostgreSQL refused the connection.
+    Refused { report: Report<'a> },
+    /// A message that does not belong here.
+    Unexpected,
+}
+
+/// The state of a connection that just sent its first message.
+///
+/// - Takes: nothing.
+/// - Gives: the state for `hear_entry`. It never fails.
+pub fn enter() -> Entering
+    ensures { result ≡ rules.entering }
+{
+    Entering { let_in: false }
+}
+
+/// What to do after a message, while the connection waits to be let in.
+///
+/// - Takes: `entering`, from `enter` or from the last `Wait`; and `message`, the next one.
+/// - Gives: `Wait` for a setting, a notice, the key of the process or the word that nothing more is
+///   asked for; `Entered` when PostgreSQL is ready after that word; `Password` if it asks for one;
+///   `Refused` after an error; and `Unexpected` for the rest. It never fails.
+/// - After anything but `Wait` and `Entered`, close the connection.
+pub fn hear_entry<'a>(entering: Entering, message: &Message<'a>) -> Entry<'a>
+    ensures { result ≡ rules.hear_entry entering message.now }
+{
+    match *message {
+        Message::Parameter { .. } | Message::Notice { .. } | Message::BackendKey { .. } => {
+            Entry::Wait { entering }
+        }
+        Message::Authentication { code, .. } => {
+            if code == 0 {
+                Entry::Wait {
+                    entering: Entering { let_in: true },
+                }
+            } else {
+                Entry::Password { code }
+            }
+        }
+        Message::Ready {
+            status: Status::Idle,
+        } => {
+            if entering.let_in {
+                Entry::Entered
+            } else {
+                Entry::Unexpected
+            }
+        }
+        Message::Error { report } => Entry::Refused { report },
+        _ => Entry::Unexpected,
+    }
+}
