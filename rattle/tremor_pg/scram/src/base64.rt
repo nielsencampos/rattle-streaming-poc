@@ -114,7 +114,8 @@ fn rough(text: &[u8]) -> Vec<u8>
 ///   that is not a multiple of 4, a `=` that is missing or out of place, or bits that are left over
 ///   and are not zero. It always ends and never panics.
 pub fn decode(text: &[u8]) -> Option<Vec<u8>>
-    ensures {
+    ensures read { result ≡ rules.decode text.now }
+    ensures only {
         elim result [
           | Some bytes ↦ rules.encode bytes ≡ text.now
           | None ↦ (bytes : List ℕ) → rules.Bytes bytes → rules.encode bytes ≢ text.now

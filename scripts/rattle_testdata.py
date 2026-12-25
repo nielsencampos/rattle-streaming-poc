@@ -1,7 +1,7 @@
 """
 Rattle Testdata
 
-Write the bytes captured from Kafka 4.4.0 and from PostgreSQL 19.0 for the Rattle codecs: as
+Write the bytes captured from Kafka 4.4.0 and from PostgreSQL 19.0 for the Rattle libraries: as
 constants for their tests in `src/captured.rt`, since Rattle has no `include_bytes!`, and those of
 Kafka also as lists for the lemmas that check its specs against them in `lemmas/CapturedBytes.antt`.
 A test in Python fails if a copy and `testdata/` differ. In `python/`:
@@ -24,6 +24,8 @@ POSTGRES: Final[Path] = ROOT / "testdata" / "postgres-19.0"
 POSTGRES_TARGET: Final[Path] = ROOT / "rattle" / "tremor_pg" / "codec" / "src" / "captured.rt"
 SESSION: Final[Path] = POSTGRES / "session"
 SESSION_TARGET: Final[Path] = ROOT / "rattle" / "tremor_pg" / "session" / "src" / "captured.rt"
+SCRAM: Final[Path] = POSTGRES / "scram"
+SCRAM_TARGET: Final[Path] = ROOT / "rattle" / "tremor_pg" / "scram" / "src" / "captured.rt"
 WIDTH: Final[int] = 100
 
 HEADER: Final[
@@ -45,6 +47,14 @@ SESSION_HEADER: Final[
 ] = """//! What a real PostgreSQL 19.0 answered to the messages of a session, written in Python by
 //! `scripts/capture_session.py`: made by `scripts/rattle_testdata.py` from
 //! `testdata/postgres-19.0/session/`. Do not edit: run the script.
+"""
+
+
+SCRAM_HEADER: Final[
+    str
+] = """//! A login in a real PostgreSQL 19.0, with a password that is an example, made up. The
+//! client is in Python, `scripts/capture_scram.py`: made by `scripts/rattle_testdata.py` from
+//! `testdata/postgres-19.0/scram/`. Do not edit: run the script.
 """
 
 
@@ -180,7 +190,7 @@ def generate_lemmas(captured: Path = CAPTURED) -> str:
 
 def main() -> int:
     """
-    Write the four files.
+    Write the five files.
 
     Returns:
         int: 0.
@@ -190,6 +200,7 @@ def main() -> int:
         LEMMAS: generate_lemmas(),
         POSTGRES_TARGET: generate(POSTGRES, POSTGRES_HEADER),
         SESSION_TARGET: generate(SESSION, SESSION_HEADER),
+        SCRAM_TARGET: generate(SCRAM, SCRAM_HEADER),
     }
     for path, text in files.items():
         path.write_text(text, encoding="utf-8")

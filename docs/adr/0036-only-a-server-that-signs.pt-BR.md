@@ -45,4 +45,5 @@ Uma senha vazia, ou com algo fora do ASCII imprimível, é recusada antes de a c
 - O consumer da Fase 5 sempre exige uma senha. Se ela falta ou está vazia na configuração, o consumer para com um erro claro antes de abrir uma conexão, e nunca tenta entrar sem ela.
 - O erro não consegue dizer se o errado é a senha ou o usuário. O log do servidor consegue.
 - A provar: que um cliente com senha nunca diz que entrou sem uma assinatura certa, para quaisquer mensagens que cheguem. Suposto: que ninguém faz essa assinatura sem saber a senha, ou o que o PostgreSQL guarda dela.
+- Uma assinatura certa mostra que alguém que sabe a senha respondeu, e não que é o servidor em que o cliente conectou. Alguém no meio do caminho pode repassar as mensagens ao servidor verdadeiro, e as duas assinaturas saem certas. Sem TLS, pela [decisão 3](0003-scram-written-in-rattle.pt-BR.md), o cliente não consegue perceber. As nossas conexões ficam dentro do mesmo computador.
 - Os testes têm o exemplo público da RFC 7677, e uma troca com um servidor real. Essa põe no Git a prova de uma senha, então a senha é inventada, e diz que é um exemplo.

@@ -354,3 +354,31 @@ E os testes também erraram, pelo menos três vezes: um script que procurava pal
 **Quebrado de propósito, 15 vezes, e recusado em todas.** Doze no programa: duas letras trocadas, o alfabeto com `-` e `_`, dois limites errados por um, um `=` a menos, um `=` a mais, a ordem dos bits, um `decode` que aceita tudo, um que recusa tudo, um que só confere o tamanho, um que continua depois do `=`, e uma letra errada na leitura. Três no programa e na definição ao mesmo tempo: o `+` e o `/`, as letras minúsculas primeiro, e `-` no lugar de `=`. Quatro precisaram ser plantadas de novo. Em uma, um nome tinha mudado. Nas outras, a leitura continuava certa, então o erro não era o mesmo dos dois lados.
 
 **Não se afirma:** que o PostgreSQL sempre escreve a única forma que o `decode` aceita. Um servidor real mostra isso no pull request 7.
+
+### Pull request 5, primeira parte: os textos da troca
+
+25/12/2026. O mantenedor aprovou a especificação antes, e também que o pull request 5 vire dois. Este tem o que o cliente diz e o que ele aceita, em `tremor_pg/scram`, sem rede. Nada o usa ainda.
+
+**O que está provado,** para quaisquer bytes que cheguem:
+
+- As mensagens do cliente são as da definição, e também a assinatura que ele espera.
+- Uma resposta fora das regras dá um erro e nenhuma prova da senha. O texto aleatório tem de começar com o nosso e acrescentar algo, o sal tem de ser Base64 e não vazio, e as iterações vão de 4.096 a 100.000.
+- Tudo sempre termina e nunca entra em pânico.
+
+Os erros têm só o tipo do problema e o número de iterações, e nunca um texto da troca.
+
+**Como sabemos que a definição está certa:**
+
+- O verificador de provas calcula o exemplo público da RFC 7677 a partir da senha já com o sal, porque 4.096 iterações são demais para ele. Também calcula os dois lados de cada limite.
+- O programa compilado faz o exemplo inteiro. Também dá os mesmos bytes que um cliente em Python que entrou em um PostgreSQL 19 real para isso, com uma senha inventada e que diz que é um exemplo.
+
+**Como foi.** As quatro maiores funções fecharam sozinhas, porque cada definição tem os mesmos passos que a sua função. O que deu trabalho foi a busca da vírgula, e a última mensagem, em que uma função fazia coisas demais. Dividida em uma função para cada definição, ela fechou. O número de iterações é lido por uma função que o codec já tinha.
+
+**Uma revisão achou dois pontos fracos no que já estava no projeto,** e os dois estão corrigidos aqui:
+
+- O limite de 64 bytes da chave do HMAC se apoiava só em um teste. Dois exemplos do Python, com 64 e 65 bytes, agora fazem o verificador de provas recusar o limite errado de 60.
+- Uma exceção na verificação de ortografia valia para o projeto inteiro, e esconderia erros reais. Agora ela está nas duas linhas que precisam.
+
+**Quebrado de propósito, 18 vezes, e recusado em todas.** Doze no programa: cada limite das iterações errado por um, um texto aleatório que não acrescenta nada, qualquer texto aleatório, um sal vazio, um zero no começo do número, as duas chaves trocadas, uma chave no lugar do seu resumo, sempre 4.096 iterações, um corte errado na vírgula, uma assinatura de outro texto, e um número que dá a volta, em que 4.294.971.392 viraria 4.096. Seis no programa e na definição ao mesmo tempo. Três destas passaram pela prova no começo, e só um teste as recusou. Por isso os limites foram também para o verificador de provas, e agora ele as recusa. Outras duas precisaram ser plantadas de novo, porque um nome tinha mudado.
+
+**Não se afirma:** que ninguém consegue fazer a assinatura sem a senha, nem nada sobre tempo. Que o texto aleatório é novo a cada vez depende de quem chama a função.

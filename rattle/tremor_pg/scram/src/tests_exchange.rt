@@ -1,0 +1,127 @@
+//! The exchange: the public example of RFC 7677, a login in a real PostgreSQL, and answers that are
+//! refused.
+
+use super::*;
+use crate::captured::{FIRST_REQUEST, FIRST_RESPONSE, LAST_REQUEST, LAST_RESPONSE};
+use crate::exchange::answer_as;
+
+/// The random text of the client, in the example of RFC 7677.
+const NONCE: &[u8] = b"rOprNGfwEbeRWgbNEkqO";
+
+/// RFC 7677, section 3: the user is "user", and the password is "pencil".
+#[test]
+#[partial]
+fn rfc_7677() {
+    let server =
+        b"r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096";
+    let Ok(reply) = answer_as(b"user", b"pencil", NONCE, server) else {
+        panic!("refused");
+    };
+    assert!(reply.message[..] == *b"c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,\
+        p=dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ=");
+    assert!(reply.expected[..] == *b"v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=");
+}
+
+/// What a client in Python sent to a real PostgreSQL 19, and the signature that came. The password
+/// is an example, made up.
+#[test]
+#[partial]
+fn real_postgres() {
+    let nonce = b"YW4gZXhhbXBsZSBub25jZSE/";
+    // Before the text: the letter, the size, the name of the mechanism and the size of the text.
+    assert!(first_message(nonce)[..] == FIRST_REQUEST[23..]);
+    // Before the text: the letter, the size and the number of the step.
+    let Ok(reply) = answer(b"made-up-example", nonce, &FIRST_RESPONSE[9..]) else {
+        panic!("refused");
+    };
+    assert!(reply.message[..] == LAST_REQUEST[5..]);
+    assert!(reply.expected[..] == LAST_RESPONSE[9..55]);
+}
+
+/// Why an answer is refused, if it is. The random text of the client is `abc`.
+fn refused(server: &[u8]) -> Option<Problem> {
+    match answer(b"pencil", b"abc", server) {
+        Ok(_) => None,
+        Err(problem) => Some(problem),
+    }
+}
+
+/// The same, for an answer that is right up to the number of iterations.
+fn asked(iterations: &[u8]) -> Option<Problem> {
+    let mut server = b"r=abcd,s=W22Z,i=".to_vec();
+    server.extend_from_slice(iterations);
+    refused(&server)
+}
+
+/// The iterations are not a number written in the only way.
+#[test]
+#[partial]
+fn wrong_numbers() {
+    // No number at all.
+    assert!(asked(b"") == Some(Problem::Shape));
+    // A sign.
+    assert!(asked(b"+4096") == Some(Problem::Shape));
+    // A zero at the start.
+    assert!(asked(b"04096") == Some(Problem::Shape));
+    // Something after the digits.
+    assert!(asked(b"4096x") == Some(Problem::Shape));
+    // An extension.
+    assert!(asked(b"4096,x=y") == Some(Problem::Shape));
+    // A space.
+    assert!(asked(b" 4096") == Some(Problem::Shape));
+    // Below zero.
+    assert!(asked(b"-4096") == Some(Problem::Shape));
+    // Zero.
+    assert!(asked(b"0") == Some(Problem::Shape));
+    // A number that does not fit in 64 bits: 2^64 + 4,096.
+    assert!(asked(b"18446744073709555712") == Some(Problem::Shape));
+}
+
+/// Too few iterations or too many, with the number. 4,294,971,392 is 2^32 + 4,096.
+#[test]
+#[partial]
+fn wrong_iterations() {
+    assert!(asked(b"4095") == Some(Problem::Iterations { count: 4095 }));
+    assert!(asked(b"100001") == Some(Problem::Iterations { count: 100001 }));
+    assert!(asked(b"1") == Some(Problem::Iterations { count: 1 }));
+    assert!(asked(b"4294971392") == Some(Problem::Iterations { count: 4294971392 }));
+    let count = u64::MAX;
+    assert!(asked(b"18446744073709551615") == Some(Problem::Iterations { count }));
+}
+
+/// The two limits themselves are accepted.
+#[test]
+#[partial]
+fn limits() {
+    assert!(asked(b"4096") == None);
+    assert!(asked(b"100000") == None);
+}
+
+/// A text that is not the three parts in their order.
+#[test]
+#[partial]
+fn wrong_shapes() {
+    assert!(refused(b"") == Some(Problem::Shape));
+    assert!(refused(b"r=abcd") == Some(Problem::Shape));
+    assert!(refused(b"r=abcd,i=4096") == Some(Problem::Shape));
+    assert!(refused(b"r=abcd,i=4096,s=W22Z") == Some(Problem::Shape));
+    assert!(refused(b"m=x,r=abcd,s=W22Z,i=4096") == Some(Problem::Shape));
+}
+
+/// A salt that is empty, or is not Base64.
+#[test]
+#[partial]
+fn wrong_salts() {
+    assert!(refused(b"r=abcd,s=,i=4096") == Some(Problem::Salt));
+    assert!(refused(b"r=abcd,s=W22,i=4096") == Some(Problem::Salt));
+}
+
+/// A random text that adds nothing, is another one, is shorter, or is empty.
+#[test]
+#[partial]
+fn wrong_nonces() {
+    assert!(refused(b"r=abc,s=W22Z,i=4096") == Some(Problem::Nonce));
+    assert!(refused(b"r=xabcd,s=W22Z,i=4096") == Some(Problem::Nonce));
+    assert!(refused(b"r=ab,s=W22Z,i=4096") == Some(Problem::Nonce));
+    assert!(refused(b"r=,s=W22Z,i=4096") == Some(Problem::Nonce));
+}

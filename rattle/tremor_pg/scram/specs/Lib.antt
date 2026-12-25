@@ -2,6 +2,7 @@
 -- its standard, and `Lemmas` checks them against the official examples.
 
 pub mod Base64
+pub mod Exchange
 pub mod Hmac
 pub mod Lemmas
 pub mod Pbkdf2

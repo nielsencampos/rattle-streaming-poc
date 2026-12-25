@@ -45,4 +45,5 @@ An empty password, or one with anything outside printable ASCII, is refused befo
 - The consumer of Phase 5 always requires a password. If it is missing or empty in the configuration, the consumer stops with a clear error before it opens a connection, and never tries to enter without one.
 - The error cannot say whether the password or the user is wrong. The log of the server can.
 - To be proved: that a client with a password never says that it entered without a right signature, for any messages that come. Assumed: that nobody makes that signature without knowing the password, or what PostgreSQL keeps of it.
+- A right signature shows that somebody who knows the password answered, and not that it is the server that the client connected to. Somebody in the middle can pass the messages on to the real server, and both signatures come out right. Without TLS, by [decision 3](0003-scram-written-in-rattle.md), the client cannot tell. Our connections stay inside the same computer.
 - The tests have the public example of RFC 7677, and one exchange with a real server. That one puts in Git the proof of a password, so the password is made up, and says that it is an example.

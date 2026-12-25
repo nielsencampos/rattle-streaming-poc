@@ -354,3 +354,31 @@ And the tests were wrong too, at least three times: a script that looked for wor
 **Broken on purpose, 15 times, and refused each time.** Twelve in the program: two letters swapped, the alphabet with `-` and `_`, two limits wrong by one, a `=` less, a `=` more, the order of the bits, a `decode` that accepts everything, one that refuses everything, one that checks only the size, one that goes on after the `=`, and a wrong letter in the reading. Three in the program and the definition at once: `+` and `/`, the small letters first, and `-` in place of `=`. Four had to be planted again. In one, a name had changed. In the others, the reading was still right, so the mistake was not the same on both sides.
 
 **Not claimed:** that PostgreSQL always writes the only form that `decode` accepts. A real server shows that in pull request 7.
+
+### Pull request 5, first part: the texts of the exchange
+
+2026-12-25. The maintainer approved the specification first, and that pull request 5 becomes two. This one has what the client says and what it accepts, in `tremor_pg/scram`, with no network. Nothing uses it yet.
+
+**What is proved,** for any bytes that come:
+
+- The messages of the client are the ones of the definition, and so is the signature that it waits for.
+- An answer outside the rules gives an error and no proof of the password. The random text has to start with ours and add something, the salt has to be Base64 and not empty, and the iterations go from 4,096 to 100,000.
+- Everything always ends and never panics.
+
+The errors have only the kind of the problem and the number of iterations, and never a text of the exchange.
+
+**How we know that the definition is right:**
+
+- The checker of proofs computes the public example of RFC 7677 from its salted password, since 4,096 iterations are too many for it. It also computes both sides of each limit.
+- The compiled program does the whole example. It also gives the same bytes as a client in Python that entered a real PostgreSQL 19 for this, with a password that is made up and that says it is an example.
+
+**How it went.** The four largest functions closed by themselves, since each definition has the same steps as its function. What took work was the search for a comma, and the last message, where one function did too much. Split into one function for each definition, it closed. The number of iterations is read by a function that the codec already had.
+
+**A review found two weak points in what was merged,** and both are fixed here:
+
+- The limit of 64 bytes of the HMAC key rested only on a test. Two examples from Python, with 64 and 65 bytes, now make the checker of proofs refuse the wrong limit of 60.
+- An exception in the spelling check was for the whole project, and would hide real mistakes. It is now on the two lines that need it.
+
+**Broken on purpose, 18 times, and refused each time.** Twelve in the program: each limit of the iterations wrong by one, a random text that adds nothing, any random text, an empty salt, a zero at the start of the number, the two keys swapped, a key in place of its digest, always 4,096 iterations, a wrong cut at the comma, a signature of another text, and a number that wraps, where 4,294,971,392 would become 4,096. Six in the program and the definition at once. Three of these passed the proof at first, and only a test refused them. So the limits went to the checker of proofs too, and it refuses them now. Two others had to be planted again, since a name had changed.
+
+**Not claimed:** that nobody can make the signature without the password, and anything about time. That the random text is new each time is up to whoever calls the function.

@@ -35,7 +35,6 @@ packages = ["src/tremor_producer"]
 # codespell only knows English. LanguageTool checks the other two languages.
 skip = "*/.git,*/.venv,*/.cache,*/.*_cache,*/uv.lock,*.geojson,*.pt-BR.md,*.es-419.md,*/text_check.toml,*/site/package-lock.json,*/site/node_modules,*/site/.astro,*/site/dist,*/site/public,*/site/src/content"
 check-hidden = true
-ignore-words-list = "fo" # an official example of Base64, in RFC 4648
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

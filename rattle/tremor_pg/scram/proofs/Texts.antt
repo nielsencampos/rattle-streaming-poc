@@ -1,0 +1,42 @@
+-- What the first byte of what is left says about the first comma.
+
+mod Texts where
+
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌
+from Rattle.scram.specs.Exchange use after, before
+from native.Bool use eqb
+from native.List use drop, drop-eq-get_or-cons, get_or, length, take, take-suc
+from std.Bool use cond, false
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, ◌∙◌, ◌≡◌
+
+-- Whatever the byte is, both read it and then the rest.
+one_more : (text : List ℕ) (at : ℕ) → at < length text
+    → let byte = get_or text at 0 in
+      let rest = drop (at + 1) text in
+      (before (drop at text) ≡ cond (eqb byte 44) [] (byte ∷ before rest))
+      × (after (drop at text) ≡ cond (eqb byte 44) rest (after rest))
+one_more text at inside =
+    let next : suc at ≡ at + 1 = omega in
+    let here : drop at text ≡ get_or text at 0 ∷ drop (at + 1) text =
+        drop-eq-get_or-cons text at 0 inside
+        ∙ ap (λ from. get_or text at 0 ∷ drop from text) next in
+    (ap before here, ap after here)
+
+-- At a comma.
+pub at_comma : (text : List ℕ) (at : ℕ) → at < length text → get_or text at 0 ≡ 44
+    → (before (drop at text) ≡ []) × (after (drop at text) ≡ drop (at + 1) text)
+at_comma text at inside is = grind (one_more text at inside)
+
+-- At any other byte.
+pub at_other : (text : List ℕ) (at : ℕ) → at < length text → eqb (get_or text at 0) 44 ≡ false
+    → (before (drop at text) ≡ get_or text at 0 ∷ before (drop (at + 1) text))
+      × (after (drop at text) ≡ after (drop (at + 1) text))
+at_other text at inside is_not = grind (one_more text at inside)
+
+-- One more byte that was seen.
+pub seen_one : (text : List ℕ) (at : ℕ) → at < length text
+    → take (at + 1) text ≡ take at text ++ [ get_or text at 0 ]
+seen_one text at inside =
+    let next : at + 1 ≡ suc at = omega in
+    ap (λ many. take many text) next ∙ take-suc text at 0 inside

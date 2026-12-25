@@ -1,0 +1,245 @@
+//! The exchange of SCRAM-SHA-256 (RFC 5802 and RFC 7677): what the client says, and what it accepts
+//! (ADR 36 to 38). An error never has a text of the exchange, so a log may show it.
+
+use pg_codec::number;
+use crate::base64::{decode, encode};
+use crate::hmac::hmac;
+use crate::pbkdf2::pbkdf2;
+use crate::sha256::sha256;
+
+ghost { use Rattle.scram.specs.Base64 as texts };
+ghost { use Rattle.scram.specs.Exchange as rules };
+ghost { use Rattle.scram.specs.Pbkdf2 as keys };
+
+/// Why the first message of the server is refused.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Problem {
+    /// It is not `r=…,s=…,i=…`, or it has something more, or the iterations are not a number.
+    Shape,
+    /// Its random text does not start with the one of the client, or adds nothing to it.
+    Nonce,
+    /// The salt is not Base64, or is empty.
+    Salt,
+    /// It asks for fewer than 4,096 iterations, or for more than 100,000.
+    Iterations { count: u64 },
+}
+
+/// What the client answers, and what it waits for.
+#[derive(Drop)]
+pub struct Reply {
+    /// The last message of the client, with the proof that it knows the password.
+    pub message: Vec<u8>,
+    /// The last message of a server that knows the password: any other one is refused.
+    pub expected: Vec<u8>,
+}
+
+/// What comes before the first comma, and after it.
+fn split(text: &[u8]) -> (&[u8], &[u8])
+    ensures before { result.0.now ≡ rules.before text.now }
+    ensures after { result.1.now ≡ rules.after text.now }
+{
+    let mut at = 0;
+    while at < text.len() {
+        if text[at] == b',' {
+            return (&text[..at], &text[at + 1..]);
+        }
+        at += 1;
+    }
+    (text, &[])
+}
+
+/// The three parts of the first message of the server: the random text, the salt and the
+/// iterations.
+fn fields(text: &[u8]) -> Result<(&[u8], &[u8], &[u8]), Problem>
+    ensures {
+        elim result [
+          | Err problem ↦ rules.fields text.now ≡ Err problem
+          | Ok parts ↦ rules.fields text.now ≡ Ok (parts.0.now, parts.1.now, parts.2.now)
+        ]
+    }
+{
+    let (both, rest) = split(text);
+    let (salt, digits) = split(rest);
+    let Some(both) = both.strip_prefix(b"r=") else {
+        return Err(Problem::Shape);
+    };
+    let Some(salt) = salt.strip_prefix(b"s=") else {
+        return Err(Problem::Shape);
+    };
+    let Some(digits) = digits.strip_prefix(b"i=") else {
+        return Err(Problem::Shape);
+    };
+    Ok((both, salt, digits))
+}
+
+/// The salt, which is not empty.
+fn salt_of(text: &[u8]) -> Result<Vec<u8>, Problem>
+    ensures { result ≡ rules.salt_of text.now }
+{
+    let Some(salt) = decode(text) else {
+        return Err(Problem::Salt);
+    };
+    if salt.len() == 0 {
+        return Err(Problem::Salt);
+    }
+    Ok(salt)
+}
+
+/// The iterations, inside the limits.
+fn iterations_of(digits: &[u8]) -> Result<u32, Problem>
+    ensures value { result ≡ rules.iterations_of digits.now }
+    ensures some { elim result [ | Err _ ↦ 0 < 1 | Ok count ↦ 0 < count ] }
+{
+    if digits.starts_with(b"0") {
+        return Err(Problem::Shape);
+    }
+    let Some(count) = number(digits) else {
+        return Err(Problem::Shape);
+    };
+    if count < 4096 || count > 100_000 {
+        return Err(Problem::Iterations { count });
+    }
+    Ok(count as u32)
+}
+
+/// Two texts of the same size, byte xor byte.
+fn xored(x: &[u8], y: &[u8]) -> Vec<u8>
+    ensures { result ≡ keys.xored x.now y.now }
+{
+    let mut out = Vec::new();
+    let mut left = x;
+    let mut other = y;
+    while let (Some((a, more)), Some((b, others))) = (left.split_first(), other.split_first()) {
+        out.push(*a ^ *b);
+        left = more;
+        other = others;
+    }
+    out
+}
+
+/// What the client says before its random text, without the `n,,`: the name, which is empty for
+/// PostgreSQL.
+fn bare(name: &[u8], nonce: &[u8]) -> Vec<u8>
+    ensures { result ≡ rules.bare name.now nonce.now }
+{
+    let mut out = b"n=".to_vec();
+    out.extend_from_slice(name);
+    out.extend_from_slice(b",r=");
+    out.extend_from_slice(nonce);
+    out
+}
+
+/// The text that both sides sign.
+fn signed_text(first: &[u8], server: &[u8], without: &[u8]) -> Vec<u8>
+    ensures { result ≡ rules.signed_text first.now server.now without.now }
+{
+    let mut out = first.to_vec();
+    out.push(b',');
+    out.extend_from_slice(server);
+    out.push(b',');
+    out.extend_from_slice(without);
+    out
+}
+
+/// The proof that the client knows the password, from the salted one.
+fn proof(salted: &[u8], text: &[u8]) -> Vec<u8>
+    ensures { result ≡ rules.proof salted.now text.now }
+{
+    let key = hmac(salted, b"Client Key");
+    xored(&key, &hmac(&sha256(&key), text))
+}
+
+/// A text, a word and then some bytes in Base64.
+fn with_base64(text: &[u8], word: &[u8], bytes: &[u8]) -> Vec<u8>
+    ensures { result ≡ text.now ++ word.now ++ texts.encode bytes.now }
+{
+    let mut out = text.to_vec();
+    out.extend_from_slice(word);
+    out.extend_from_slice(&encode(bytes));
+    out
+}
+
+/// The last messages of both sides, from the salted password.
+fn last_messages(salted: &[u8], first: &[u8], server: &[u8], both: &[u8]) -> Reply
+    ensures {
+        (result.message, result.expected)
+        ≡ rules.last_messages salted.now first.now server.now both.now
+    }
+{
+    let mut without = b"c=biws,r=".to_vec();
+    without.extend_from_slice(both);
+    let text = signed_text(first, server, &without);
+    let signature = hmac(&hmac(salted, b"Server Key"), &text);
+    Reply {
+        message: with_base64(&without, b",p=", &proof(salted, &text)),
+        expected: with_base64(b"", b"v=", &signature),
+    }
+}
+
+/// The answer to the first message of the server, for a client with this name: the example of
+/// RFC 7677 has one.
+pub(crate) fn answer_as(
+    name: &[u8],
+    password: &[u8],
+    nonce: &[u8],
+    server: &[u8],
+) -> Result<Reply, Problem>
+    ensures {
+        elim result [
+          | Err problem ↦ rules.answer name.now password.now nonce.now server.now ≡ Err problem
+          | Ok reply ↦
+              rules.answer name.now password.now nonce.now server.now
+              ≡ Ok (reply.message, reply.expected)
+        ]
+    }
+{
+    let (both, salt, digits) = fields(server)?;
+    if !both.starts_with(nonce) || both.len() <= nonce.len() {
+        return Err(Problem::Nonce);
+    }
+    let salt = salt_of(salt)?;
+    let count = iterations_of(digits)?;
+    let salted = pbkdf2(password, &salt, count);
+    Ok(last_messages(&salted, &bare(name, nonce), server, both))
+}
+
+/// The first message of the client.
+///
+/// - Takes: `nonce`, its random text, which has to be new in each connection, with no comma.
+///   Nothing here checks that.
+/// - Gives: `n,,n=,r=` and the random text. It says that there is no channel binding, and leaves
+///   the name empty, since PostgreSQL takes the one of the first message of the connection.
+/// - Errors: none. It always ends and never panics.
+pub fn first_message(nonce: &[u8]) -> Vec<u8>
+    ensures { result ≡ rules.first_message nonce.now }
+{
+    let mut out = b"n,,".to_vec();
+    out.extend_from_slice(&bare(b"", nonce));
+    out
+}
+
+/// The answer to the first message of the server.
+///
+/// - Takes: `password`; `nonce`, the same random text as in `first_message`; and `server`, the
+///   whole text of the message.
+/// - Gives: the last message of the client, with the proof that it knows the password, and the
+///   exact text that a server that knows it answers, both as RFC 5802 defines them: what
+///   `specs/Exchange.antt` gives. Whoever calls it has to compare that text, all of it, with what
+///   comes.
+/// - Errors: a `Problem`, and no proof is made. `Shape` if the message is not exactly the random
+///   text, the salt and the iterations, or if these are not a number, start with a zero or do not
+///   fit in 64 bits; `Nonce` if the random text does not start with `nonce` or adds nothing to it;
+///   `Salt` if the salt is not Base64 or is empty; and `Iterations`, with the number, if it is not
+///   from 4,096 to 100,000. The first one in this order counts. It always ends and never panics.
+pub fn answer(password: &[u8], nonce: &[u8], server: &[u8]) -> Result<Reply, Problem>
+    ensures {
+        elim result [
+          | Err problem ↦ rules.answer [] password.now nonce.now server.now ≡ Err problem
+          | Ok reply ↦
+              rules.answer [] password.now nonce.now server.now
+              ≡ Ok (reply.message, reply.expected)
+        ]
+    }
+{
+    answer_as(b"", password, nonce, server)
+}
