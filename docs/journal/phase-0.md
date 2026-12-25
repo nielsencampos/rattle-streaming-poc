@@ -41,6 +41,8 @@ The logs are here as they came out, with only the personal folder replaced by `~
 
 The same build is measured twice: on a medium machine, and on one with few resources, below what the README asks for. It is not a clean comparison, since the processor, the memory and the number of jobs all change at once. It does show what a developer can expect from each.
 
+**On paper, the container is not enough.** The README asks for 12 cores and 32 GiB of memory. The container has 4 cores and 15 GiB, and runs only 2 processes at a time for most of the build. It still finishes in 5 h 42 min, inside the 4 to 6 hours that the README gives for the bigger machine. The most memory seen in use was 6.8 GiB. This is one build on one machine, so it shows that it can be done, and not that it always works.
+
 The gap depends on the step. The names go one module at a time, so more cores help little: 43 minutes against 52. The pieces of the first executable run side by side: about 22 a minute against 8, in short readings. In stage 2 the smaller machine was the faster one: 40 minutes against 54. Cargo took longer in it, 17 min 50 s against 12 min 54 s, so it won in the modules, about 22 minutes against 41. The reason was not measured. Two looks at the mini PC in stage 3, five minutes apart, leave it open. The processor was about 30% in use, at 4.14 and then 3.90 GHz, which points to work that runs mostly one piece at a time. But the temperature stayed flat at 84 to 85 °C while the load went up and down, as it would if the machine held itself at a limit. So heat may count too.
 
 The container is temporary and only serves the recon. The mini PC keeps the compiler for Phases 2 to 5.
