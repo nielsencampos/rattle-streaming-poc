@@ -481,6 +481,13 @@ Las revisiones de la primera parte de la fase, sin contraseña, también pasaron
 
 **La alerta del pull request 7.** CodeQL, que busca problemas de seguridad, dijo que `check_postgres.py` podía mostrar una contraseña, en la línea que escribe cada caso. La primera idea fue la línea de al lado, que habría escrito una contraseña de los tests si el registro de PostgreSQL tuviera una. Ese riesgo era real, y ahora solo escribe cuántas encontró. Pero la alerta volvió. Desapareció cuando dos funciones con `passwords` en el nombre recibieron otros nombres, así que la alerta en sí era, muy probablemente, falsa. Nada se había filtrado, y esas contraseñas son inventadas. Ninguna revisión había visto la línea con el riesgo real.
 
+**Los tests del CI, al mismo tiempo.** El mantenedor preguntó si se podía. En el CI, `test` tardaba unos 6 minutos, casi la mitad en `test_check_kafka.py`, que pasa la mayor parte del tiempo esperando.
+
+- Con cuatro procesos, con `pytest-xdist`, las tres ejecuciones fallaron. Un test crea un proceso con `fork`, algo que Python rechaza ahí, y los que miden tiempo o matan programas necesitan el procesador solo para ellos.
+- Ahora ese archivo corre al lado de todos los otros, que siguen en fila, sin ningún paquete nuevo. En el mini PC, con 4 de sus hilos, tres ejecuciones pasaron, en 3 min 18 s a 3 min 28 s.
+
+**Se cortó la luz,** y también internet, a las 16:35 en el horario del mantenedor, en medio de la primera de aquellas ejecuciones. La computadora volvió en menos de un minuto, y la revisión del disco la recuperó. No se perdió ningún commit, `git fsck` no encontró nada mal, y solo hubo que borrar los contenedores de los tests. Esto no prueba un corte de luz para el cliente: no estaba guardando un lote que alguien pudiera comparar después. Eso sigue sin probarse.
+
 **Con cachés vacíos,** con 4 procesos, todo lo que hay en `rattle/` tardó 7 min 33 s en probarse, y 2 s en los tests. Las dos carpetas ocuparon 17 GiB. Al final de la Fase 4a fueron 7 min 24 s y 3 s. Esta vez, otras revisiones usaron la máquina en parte del tiempo.
 
 ## La Fase 4b entera

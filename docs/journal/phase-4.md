@@ -481,6 +481,13 @@ The checks of Phase 4a, without a password, also passed again: 318 cases with th
 
 **The alert of pull request 7.** CodeQL, which looks for security problems, said that `check_postgres.py` could show a password, in the line that prints each case. The first idea was the line next to it, which would have printed a password of the tests if the log of PostgreSQL had one. That was a real risk, and now it only prints how many it found. But the alert came back. It went away when two functions with `passwords` in their names got other names, so the alert itself was most likely a false one. Nothing had leaked, and those passwords are made up. No review had seen the line with the real risk.
 
+**The tests of the CI, at the same time.** The maintainer asked if they could be. In the CI, `test` took about 6 minutes, almost half of it in `test_check_kafka.py`, which mostly waits.
+
+- With four processes, by `pytest-xdist`, all three runs failed. One test makes a process with `fork`, which Python refuses there, and the ones that measure time or kill programs need the processor for themselves.
+- Now that one file runs beside all the others, which stay in line, with no new package. On the mini PC, with 4 of its threads, three runs passed, in 3 min 18 s to 3 min 28 s.
+
+**The power went out,** and the internet too, at 16:35 of the maintainer's time, in the middle of the first of those runs. The computer came back in less than a minute, and the check of the disk recovered it. No commit was lost, `git fsck` found nothing wrong, and only the containers of the tests had to be removed. This does not test a power cut for the client: it was not saving a batch that somebody could compare after it. That is still not tested.
+
 **From empty caches,** with 4 jobs, everything in `rattle/` took 7 min 33 s to prove, and 2 s to test. The two folders took 17 GiB. At the end of Phase 4a it was 7 min 24 s and 3 s. This time other checks used the machine for a part of it.
 
 ## The whole of Phase 4b

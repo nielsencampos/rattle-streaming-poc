@@ -481,6 +481,13 @@ As verificações da primeira parte da fase, sem senha, também passaram de novo
 
 **O alerta do pull request 7.** O CodeQL, que procura problemas de segurança, disse que o `check_postgres.py` podia mostrar uma senha, na linha que escreve cada caso. A primeira ideia foi a linha ao lado, que teria escrito uma senha dos testes se o log do PostgreSQL tivesse uma. Esse risco era real, e agora ela só escreve quantas achou. Mas o alerta voltou. Ele sumiu quando duas funções com `passwords` no nome ganharam outros nomes, então o alerta em si era, muito provavelmente, falso. Nada tinha vazado, e essas senhas são inventadas. Nenhuma revisão tinha visto a linha com o risco real.
 
+**Os testes do CI, ao mesmo tempo.** O mantenedor perguntou se dava. No CI, o `test` levava uns 6 minutos, quase a metade deles no `test_check_kafka.py`, que quase só espera.
+
+- Com quatro processos, pelo `pytest-xdist`, as três execuções falharam. Um teste cria um processo com `fork`, o que o Python recusa ali, e os que medem tempo ou matam programas precisam do processador só para eles.
+- Agora esse arquivo roda ao lado de todos os outros, que continuam em fila, sem nenhum pacote novo. No mini PC, com 4 das suas threads, três execuções passaram, em 3 min 18 s a 3 min 28 s.
+
+**A luz caiu,** e a internet também, às 16h35 no horário do mantenedor, no meio da primeira daquelas execuções. O computador voltou em menos de um minuto, e a verificação do disco o recuperou. Nenhum commit se perdeu, o `git fsck` não achou nada errado, e só foi preciso apagar os contêineres dos testes. Isso não testa uma queda de luz para o cliente: ele não estava salvando um lote que alguém pudesse comparar depois. Isso continua sem teste.
+
 **Com caches vazios,** com 4 processos, tudo o que há em `rattle/` levou 7 min 33 s para provar, e 2 s para testar. As duas pastas ocuparam 17 GiB. No fim da primeira parte foram 7 min 24 s e 3 s. Desta vez, outras verificações usaram a máquina em parte do tempo.
 
 ## A Fase 4b inteira
