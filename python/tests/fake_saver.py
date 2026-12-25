@@ -1,7 +1,7 @@
 """
 Does what `rattle/tremor_pg/client/saver` does, in Python: reads the offset, saves a batch and reads
-the offset again. The tests of the checks run it in the place of the real one, which needs the
-compiler of Rattle, and break it to see that the checks notice.
+the offset again, or goes on batch after batch. The tests of the checks run it in the place of the
+real one, which needs the compiler of Rattle, and break it to see that the checks notice.
 """
 
 import os
@@ -12,10 +12,11 @@ import struct
 import sys
 import time
 
-from capture_session import BEGIN, COMMIT, SYNC, parse
-from check_save import QUESTION, TEXT, requests
+from capture_session import BEGIN, COMMIT
+from check_save import EVENT, MOVES, QUESTION, prepared, requests
 
 LIMIT = 65_536
+GOODBYE = b"X\0\0\0\4"
 
 
 class Ended(Exception):  # noqa: N818 (it is how a step ends, and not always an error)
@@ -274,6 +275,60 @@ def save(line: Line, first: int, count: int, limit: int) -> str:
     return said
 
 
+def start(asleep: int) -> tuple[Line | None, str]:
+    """
+    Open a connection with the commands of the arguments.
+
+    Args:
+        asleep (int): The descriptor of the signals.
+
+    Returns:
+        tuple[Line | None, str]: The connection, or why there is none.
+    """
+    others = [*sys.argv[7:], "", "", ""]
+    event, question, moves = (
+        other.encode() or usual
+        for other, usual in zip(others, (EVENT, QUESTION, MOVES), strict=False)
+    )
+    if not question.lower().startswith(b"select"):
+        return None, "not open: not a question"
+    if not event.lower().startswith(b"insert"):
+        return None, "not open: not prepared"
+    line = Line(int(sys.argv[1]), asleep)
+    line.limit(int(sys.argv[2]))
+    try:
+        enter(line, [requests(0, 0)[0], prepared(event, question, moves)])
+    except (Ended, OSError) as error:
+        line.socket.close()
+        return None, f"not open: {reason(error)}"
+    return line, ""
+
+
+def leave(line: Line) -> None:
+    """
+    Say goodbye, also after a signal.
+
+    Args:
+        line (Line): The connection.
+    """
+    line.signals = []
+    line.say(GOODBYE)
+
+
+def offset_now(line: Line) -> str:
+    """
+    Ask for the offset, with a new time limit.
+
+    Args:
+        line (Line): The connection.
+
+    Returns:
+        str: What came.
+    """
+    line.limit(int(sys.argv[2]))
+    return ask(line, requests(0, 0)[2])
+
+
 def once(asleep: int) -> str:
     """
     Go through all the steps.
@@ -284,31 +339,19 @@ def once(asleep: int) -> str:
     Returns:
         str: How each step ended.
     """
-    port, open_ms, save_ms, first, count, _ = map(int, sys.argv[1:7])
-    event, question = [*sys.argv[7:], *("insert", "select")[len(sys.argv) - 7 :]]
-    if not question.lower().startswith("select"):
-        return "not open: not a question"
-    if not event.lower().startswith("insert"):
-        return "not open: not prepared"
-    sent = requests(first, count)
-    if len(sys.argv) > 8:
-        sent[1] = sent[1].replace(*asked_instead(question))
-    line, said = Line(port, asleep), "not open: "
+    save_ms, first, count = map(int, sys.argv[3:6])
+    line, said = start(asleep)
+    if line is None:
+        return said
     try:
-        line.limit(open_ms)
-        enter(line, sent)
-        said = ""
-        line.limit(open_ms)
-        said = ask(line, sent[2])
+        said = offset_now(line)
         if count:
             said += f"; {save(line, first, count, save_ms)}"
             if not said.endswith("; saved"):
                 return said
             said += "; "
-            line.limit(open_ms)
-            said += ask(line, sent[2])
-        line.signals = []
-        line.say(sent[-1])
+            said += offset_now(line)
+        leave(line)
     except (Ended, OSError) as error:
         said += reason(error)
     finally:
@@ -316,25 +359,40 @@ def once(asleep: int) -> str:
     return said
 
 
-def asked_instead(question: str) -> tuple[bytes, bytes]:
+def go_on(asleep: int) -> str:
     """
-    Give the end of the commands with the usual question, and with another one.
+    Save batches from the offset that is there up to the one of the arguments, and say each one.
 
     Args:
-        question (str): The other one.
+        asleep (int): The descriptor of the signals.
 
     Returns:
-        tuple[bytes, bytes]: Both.
+        str: How it ended.
     """
-    usual, other = (
-        parse(b"question", sql, (TEXT,)) + SYNC for sql in (QUESTION, question.encode())
-    )
-    return usual, other
+    save_ms, end, count = map(int, sys.argv[3:6])
+    line, said = start(asleep)
+    if line is None:
+        return said
+    try:
+        while (first := int((said := offset_now(line)).split()[1])) < end:
+            how = save(line, first, count, save_ms)
+            if how.startswith("saved"):
+                sys.stderr.write(f"saved {first + count}\n")
+                sys.stderr.flush()
+            if how != "saved":
+                return "closed" if how.startswith("saved") else f"from {first}: {how}"
+        leave(line)
+    except (Ended, OSError) as error:
+        return reason(error)
+    finally:
+        line.socket.close()
+    return said
 
 
 def main() -> None:
     """
-    Go through the steps as many times as the arguments say, and tell how the last one ended.
+    Go through the steps as many times as the arguments say, or go on if they say 0, and tell how
+    the last one ended.
     """
     asleep, awake = os.pipe()
     os.set_blocking(awake, False)
@@ -342,8 +400,9 @@ def main() -> None:
     signal.signal(signal.SIGTERM, lambda *_: None)
     before = os.dup(0)
     os.close(before)
-    said = ""
-    for _ in range(int(sys.argv[6])):
+    times = int(sys.argv[6])
+    said = "" if times else go_on(asleep)
+    for _ in range(times):
         said = once(asleep)
     after = os.dup(0)
     sys.stderr.write(f"{said}; same descriptors: {str(before == after).lower()}")

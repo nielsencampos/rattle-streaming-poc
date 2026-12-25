@@ -7,6 +7,7 @@ since the real one needs the compiler of Rattle, and a small script the place of
 CI may not have.
 """
 
+import re
 import sys
 from collections.abc import Iterator
 from dataclasses import replace
@@ -108,7 +109,7 @@ def test_the_right_client_passes_every_case(
         ("SIGTERM in COMMIT", "line.signals, []", "line.signals, line.signals", "known: signal"),
         ("an offset that somebody moved", '.endswith(" 1")', '.startswith("U")', "command 0"),
         ("all goes well", "first, count)[4]", "first + 1, count)[4]", "it sent [b'"),
-        ("no events", "line.say(sent[-1])", "pass", "the server got 3 requests"),
+        ("no events", "line.say(GOODBYE)", "pass", "the server got 3 requests"),
     ],
 )
 def test_a_wrong_client_is_refused(
@@ -225,4 +226,5 @@ def test_a_wrong_end_is_refused_with_a_real_postgres(
     monkeypatch.setattr(check_postgres, "WAIT_S", 0.1)
 
     assert check_postgres.main() == 1
-    assert "WRONG: the time ends after COMMIT" in capsys.readouterr().out
+    wrong = "WRONG: the time ends after COMMIT: offset [0-9]+; not saved: timed out"
+    assert re.search(wrong, capsys.readouterr().out)
