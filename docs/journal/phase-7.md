@@ -69,6 +69,8 @@ The proof says that the code does what is written. Someone still had to notice w
 
 The time still needs a limit. Five minutes for each pull request is fine. Twenty would make people skip it.
 
+**"Proved that it works, and not that it can't fail."** The maintainer said it at the end of Phase 3, when the client had read from a real Kafka that was stopped, killed and limited. The report has to keep both halves. The proofs cover what their specifications say, the tests cover what they tried, and decision 22 describes a case where the client loses records with no warning.
+
 **Still to come,** and able to change the verdict: the login of PostgreSQL, and a consumer that runs for days.
 
 ## The thanks, a draft

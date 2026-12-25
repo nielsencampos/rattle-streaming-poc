@@ -69,6 +69,8 @@ La prueba formal dice que el código hace lo que está escrito. Alguien tuvo que
 
 El tiempo todavía necesita un límite. Cinco minutos para cada pull request está bien. Veinte harían que la gente se saltara este paso.
 
+**"Probado que funciona, no que es a prueba de fallas."** El responsable del proyecto lo dijo al final de la Fase 3, cuando el cliente ya había leído de un Kafka real que se detuvo, se mató y se limitó. El informe tiene que mantener las dos mitades. Las pruebas formales cubren lo que dicen sus especificaciones, los tests cubren lo que intentaron, y la decisión 22 describe un caso en que el cliente pierde `records` sin ningún aviso.
+
 **Lo que falta,** y puede cambiar el veredicto: el inicio de sesión de PostgreSQL y un consumer que corra durante días.
 
 ## El agradecimiento, un borrador
