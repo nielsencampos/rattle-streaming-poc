@@ -61,7 +61,15 @@ La prueba formal dice que el código hace lo que está escrito. Alguien tuvo que
 
 **Por qué Kafka y PostgreSQL.** El responsable ve cuatro formas comunes de mover datos en un sistema: streaming, base de datos, API, y archivos o lotes. Este proyecto prueba dos de ellas y no dice nada sobre las otras. Una API por HTTP sería una prueba débil para Rattle. Una frase para el informe, que el responsable pidió guardar: "Elegimos los dos casos en los que un error silencioso cuesta más caro."
 
-**Lo que falta,** y puede cambiar el veredicto: un Kafka real, el inicio de sesión de PostgreSQL y un consumer que corra durante días.
+**¿Valieron la pena los tests lentos?** En el pull request 6 de la Fase 3, los tests en el CI pasaron a tardar casi 5 minutos, porque inician servidores reales de Kafka y los detienen. El asistente pensaba cuestionar ese tiempo. Entonces el caso más lento falló y llevó a un defecto en un lugar que nadie estaba probando: después de una detención limpia de Kafka, el producer del propio proyecto podía quedarse mudo hasta que alguien lo reiniciara ([diario](phase-3.es-419.md)). El responsable preguntó si el asistente ya estaba convencido. Lo estaba, por tres motivos:
+
+- **Repetir también es probar.** El defecto depende de una carrera. Los 14 casos pasaron en dos máquinas, y el CI pasó cuatro veces seguidas, con el defecto ahí todo el tiempo.
+- **Una falla sin causa conocida no es un "test inestable".** La primera explicación estaba equivocada, y las dos sesiones la habían aceptado. El diario decía que la causa no se conocía, así que la segunda falla se investigó, y no solo se ejecutó de nuevo.
+- **Una prueba formal y un test detectan cosas diferentes.** Las pruebas formales cubren el código en Rattle. Este defecto estaba en una biblioteca en C, usada por el producer, que no tiene prueba formal.
+
+El tiempo todavía necesita un límite. Cinco minutos para cada pull request está bien. Veinte harían que la gente se saltara este paso.
+
+**Lo que falta,** y puede cambiar el veredicto: el inicio de sesión de PostgreSQL y un consumer que corra durante días.
 
 ## El agradecimiento, un borrador
 

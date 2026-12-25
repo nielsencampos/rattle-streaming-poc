@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](plan-1.0.pt-BR.md) · [Español (Latinoamérica)](plan-1.0.es-419.md)
 
-Status: **approved** by the maintainer on 2026-12-23. Phases 0 and 1 are done, in the release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), and Phase 2 is done too. Phase 3 is in progress.
+Status: **approved** by the maintainer on 2026-12-23. Phases 0 and 1 are done, in the release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), and Phases 2 and 3 are done too. Phase 4 comes next, in two parts.
 Every execution session reads this file before it starts.
 
 ## Rules for every phase
@@ -12,7 +12,7 @@ Every execution session reads this file before it starts.
 - No `latest`: images by tag and digest, packages by exact version, Rattle by commit.
 - No secret in the repository, no SQL built from strings, no FFI, no `proved = False`, no axioms, no hole (`?`) in a finished phase.
 - Before each pull request: ADRs, the phase's journal, proof metrics and `docs/architecture.md`, in en, pt-BR and es-419.
-- ADR numbers: 0001 to 0009 belong to Phase 0, 0010 to 0013 to Phase 1, 0014 to 0016 to Phase 2, and Phase 3 starts at 0017.
+- ADR numbers: 0001 to 0009 belong to Phase 0, 0010 to 0013 to Phase 1, 0014 to 0016 to Phase 2, 0017 to 0027 to Phase 3, and Phase 4 starts at 0028.
 - Checks: `bazel build` of all Rattle targets, ruff, mypy, pytest with coverage, codespell, LanguageTool.
 - The text checks come first: codespell and LanguageTool are the first thing that Phase 1 sets up, before any other code, and they also check the docs that already exist.
 - Two review skills, `ponytail-review` and `ponytail-audit`, live in `.claude/skills/`, adapted from Dummy User Manager to this stack. `ponytail-review` runs on each pull request before the maintainer reads it, and `ponytail-audit` runs at the end of each phase. They only report. Phase 1 brings them, and Phase 2 adds what Rattle needs.
@@ -22,9 +22,9 @@ Every execution session reads this file before it starts.
 - [x] **0. Recon.** Rattle built on two machines, three of its examples and the TCP example proved, the journal. Done on 2026-12-23 ([journal](journal/phase-0.md)).
 - [x] **1. Infra and producer.** Compose, migrations, producer, message format in Python, data catalog. Done on 2026-12-23 ([journal](journal/phase-1.md)).
 - [x] **2. Kafka codec** (Rattle). Primitives, headers, the four APIs, record batch v2, CRC32C. Done on 2026-12-24 ([journal](journal/phase-2.md)).
-- [ ] **3. Kafka client** (Rattle). Socket shell, one partition, manual offset, integration test. It connects to `127.0.0.1`, over IPv4, since Docker does not open the port on `::1`. Whoever uses the library never writes the loop: they hand over what to do with a batch, and the library fetches, waits, connects again and stops cleanly. Its rules are [below](#rules-of-the-kafka-client).
+- [x] **3. Kafka client** (Rattle). Socket shell, one partition, manual offset, integration test. It connects to `127.0.0.1`, over IPv4, since Docker does not open the port on `::1`. Whoever uses the library never writes the loop: they hand over what to do with a batch, and the library fetches, waits, connects again and stops cleanly. Its rules are [below](#rules-of-the-kafka-client). Done on 2026-12-24 ([journal](journal/phase-3.md)).
 - [ ] **4a. PostgreSQL codec and session** (Rattle). Messages, extended protocol, transaction states, errors.
-- [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, the exchange, integration test.
+- [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, the exchange, integration test. A wrong password stops the client: it does not try again.
 - [ ] **5. Earthquake consumer** (Rattle). Validator, which also refuses a text with the character zero (U+0000), since PostgreSQL does not accept it, transaction per batch, crash test, SQL queries, and a migration with the [times of arrival](#times-of-arrival). It runs as a service: it starts with one command, stays up, and on SIGTERM finishes the batch and leaves.
 - [ ] **6. MCP server** (Python, read-only).
 - [ ] **7. Delivery.** [Report](#the-final-report), comparison with Go and Python, notebook, READMEs, release notes, final review of the data catalog. The site came early, right after Phase 0 ([journal](journal/phase-7.md)).
@@ -87,13 +87,14 @@ Every execution session reads this file before it starts.
 
 ### Rules of the Kafka client
 
-- **No loop for the user.** The library runs it. The user hands over a function, which receives the records and answers whether it saved them. The client only moves on after a yes. How this looks in Rattle is an ADR of Phase 3.
-- **Checkpoints by time or size.** The user chooses how long to wait and how many bytes to gather, for example 5 seconds or 1 MB, and whichever comes first triggers the save. Kafka does this itself, with `max_wait_ms` and `min_bytes` of Fetch. The records and the next offset are saved together, never the offset alone by the clock. Phase 3 chooses the real values.
+- **No loop for the user.** The library runs it. The user hands over a function, which receives the records and answers whether it saved them. The client only moves on after a yes. How this looks in Rattle is in [ADR 17](adr/0017-the-function-says-how-far-it-saved.md).
+- **Checkpoints by time or size.** The user chooses how long to wait and how many bytes to gather, for example 5 seconds or 1 MB, and whichever comes first triggers the save. Kafka does this itself, with `max_wait_ms` and `min_bytes` of Fetch. The records and the next offset are saved together, never the offset alone by the clock. The recommended values are in [ADR 19](adr/0019-checkpoints-that-kafka-waits-for.md).
 - **"Saved" means saved.** The worst failure here is an offset that moves on while the data was not written. The client believes the answer of the function, so the consumer of Phase 5 protects it in three ways. It reads the answer to `COMMIT`, since PostgreSQL answers `ROLLBACK`, with no error, when something in the transaction had failed. It writes the new offset only if the one in the database is still the last that it confirmed, and stops if not. And if the connection drops before the answer to `COMMIT`, it reads the offset in the database again before it says anything to the client.
 - **Only what was asked for.** Kafka sends whole batches, so the client skips the records before the offset it asked for and hides the control batches. The next offset comes from the batch, not from its last record ([ADR 16](adr/0016-the-codec-reads-all-the-client-chooses.md)).
 - **Stop and warn, never skip in silence.** The client stops with an error if the saved offset points to a part of the log that Kafka already discarded, if a batch is corrupt, or if only a cut batch arrives. It neither jumps to another offset by itself nor repeats the same request forever.
 - **The network is another story.** When the connection drops or the broker is away, it connects again, waiting longer each time, and goes on from the same offset.
 - **A limit on each message.** The size that the broker declares is checked against a maximum before any memory is reserved for it.
+- **Another log under the same offset.** If the topic is made again, or Kafka loses the end of the log, and the log then grows past the saved offset, the client misses records with no warning ([ADR 22](adr/0022-where-the-client-connects-and-starts.md)). Phase 5 decides what the consumer does about it, and what the producer sends again.
 - **The time of each record.** The client hands it over with the record, since the consumer saves it. Phase 5 needs it.
 - **A clean stop.** On SIGTERM, it finishes the records already handed over, closes the connection and leaves.
 

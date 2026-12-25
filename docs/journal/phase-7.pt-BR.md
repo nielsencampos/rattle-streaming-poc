@@ -61,7 +61,15 @@ A prova diz que o código faz o que está escrito. Alguém ainda teve que notar 
 
 **A escolha de Kafka e PostgreSQL.** O mantenedor vê quatro jeitos comuns de mover dados em um sistema: streaming, banco de dados, API, e arquivos ou lotes. Este projeto testa dois deles e não diz nada sobre os outros. Uma API por HTTP seria um teste fraco para o Rattle. Uma frase para o relatório, que o mantenedor pediu para guardar: "Escolhemos os dois cenários em que errar calado custa mais caro."
 
-**O que ainda vem,** e pode mudar o laudo: um Kafka real, o login do PostgreSQL e um consumer que roda por dias.
+**Os testes demorados valeram a pena?** No pull request 6 da Fase 3, os testes no CI passaram a levar quase 5 minutos, porque iniciam brokers reais do Kafka e os derrubam. O assistente pretendia questionar esse tempo. Então o caso mais lento falhou e levou a um defeito em um lugar que ninguém estava testando: depois de uma parada limpa do Kafka, o producer do próprio projeto podia ficar mudo até alguém o reiniciar ([diário](phase-3.pt-BR.md)). O mantenedor perguntou se agora o assistente estava convencido. Estava, por três motivos:
+
+- **Repetir também é testar.** O defeito depende de uma corrida. Os 14 casos passaram em duas máquinas, e o CI passou quatro vezes seguidas, com o defeito lá o tempo todo.
+- **Uma falha sem causa conhecida não é um "teste instável".** A primeira explicação estava errada, e as duas sessões a tinham aceitado. O diário dizia que a causa não era conhecida, então a segunda falha foi investigada, e não apenas executada de novo.
+- **Uma prova e um teste pegam coisas diferentes.** As provas cobrem o código em Rattle. Esse defeito estava em uma biblioteca em C, usada pelo producer, que não tem prova.
+
+O tempo ainda precisa de um limite. Cinco minutos para cada pull request está bom. Vinte fariam as pessoas pular essa etapa.
+
+**O que ainda vem,** e pode mudar o laudo: o login do PostgreSQL e um consumer que roda por dias.
 
 ## O agradecimento, um rascunho
 

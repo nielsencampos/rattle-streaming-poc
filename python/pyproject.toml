@@ -1,6 +1,6 @@
 [project]
 name = "rattle-streaming-poc"
-version = "0.0.0"
+version = "0.1.0"
 description = "The Python side of rattle-streaming-poc: the earthquake producer, the migrations and the MCP server."
 requires-python = "==3.13.*"
 dependencies = [

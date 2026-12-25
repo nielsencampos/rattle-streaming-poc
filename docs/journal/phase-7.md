@@ -61,7 +61,15 @@ The proof says that the code does what is written. Someone still had to notice w
 
 **Why Kafka and PostgreSQL.** The maintainer sees four common ways to move data in a system: streaming, a database, an API, and files or batches. This project tests two of them, and says nothing about the others. An API over HTTP would be a weak test of Rattle. A sentence for the report, which the maintainer asked to keep: "We chose the two cases where a silent mistake costs the most."
 
-**Still to come,** and able to change the verdict: a real Kafka, the login of PostgreSQL, and a consumer that runs for days.
+**Were the slow tests worth it?** In pull request 6 of Phase 3, the tests in the CI went to almost 5 minutes, because they start real brokers of Kafka and take them down. The assistant had planned to question that time. Then the slowest case failed, and led to a defect in a place that nobody was testing: after a clean stop of Kafka, the project's own producer could go silent until somebody restarted it ([journal](phase-3.md)). The maintainer asked if the assistant was convinced now. It was, for three reasons:
+
+- **Repeating is also testing.** The defect depends on a race. The 14 cases passed on two machines, and the CI passed four times in a row, with the defect there all along.
+- **A failure with no known cause is not a "flaky test".** The first explanation was wrong, and both sessions had accepted it. The journal said that the cause was not known, so the second failure was looked into, and not only run again.
+- **A proof and a test catch different things.** The proofs cover the code in Rattle. This defect was in a library in C, used by the producer, which has no proof.
+
+The time still needs a limit. Five minutes for each pull request is fine. Twenty would make people skip it.
+
+**Still to come,** and able to change the verdict: the login of PostgreSQL, and a consumer that runs for days.
 
 ## The thanks, a draft
 
