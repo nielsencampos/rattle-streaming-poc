@@ -486,7 +486,7 @@ The checks of Phase 4a, without a password, also passed again: 318 cases with th
 - With four processes, by `pytest-xdist`, all three runs failed. One test makes a process with `fork`, which Python refuses there, and the ones that measure time or kill programs need the processor for themselves.
 - Now that one file runs beside all the others, which stay in line, with no new package. On the mini PC, with 4 of its threads, three runs passed, in 3 min 18 s to 3 min 28 s.
 
-**The power went out,** and the internet too, at 16:35 of the maintainer's time, in the middle of the first of those runs. The computer came back in less than a minute, and the check of the disk recovered it. No commit was lost, `git fsck` found nothing wrong, and only the containers of the tests had to be removed. This does not test a power cut for the client: it was not saving a batch that somebody could compare after it. That is still not tested.
+**The power went out,** and the internet too, at 16:35 of the maintainer's time, in the middle of a first run with four processes, which had to be made again. The computer started again in less than a minute, and the check of the disk recovered it. No commit was lost, `git fsck` found nothing wrong, and only the containers of the tests had to be removed. This does not test a power cut for the client: it was not saving a batch that somebody could compare after it. That is still not tested.
 
 **From empty caches,** with 4 jobs, everything in `rattle/` took 7 min 33 s to prove, and 2 s to test. The two folders took 17 GiB. At the end of Phase 4a it was 7 min 24 s and 3 s. This time other checks used the machine for a part of it.
 

@@ -486,7 +486,7 @@ As verificações da primeira parte da fase, sem senha, também passaram de novo
 - Com quatro processos, pelo `pytest-xdist`, as três execuções falharam. Um teste cria um processo com `fork`, o que o Python recusa ali, e os que medem tempo ou matam programas precisam do processador só para eles.
 - Agora esse arquivo roda ao lado de todos os outros, que continuam em fila, sem nenhum pacote novo. No mini PC, com 4 das suas threads, três execuções passaram, em 3 min 18 s a 3 min 28 s.
 
-**A luz caiu,** e a internet também, às 16h35 no horário do mantenedor, no meio da primeira daquelas execuções. O computador voltou em menos de um minuto, e a verificação do disco o recuperou. Nenhum commit se perdeu, o `git fsck` não achou nada errado, e só foi preciso apagar os contêineres dos testes. Isso não testa uma queda de luz para o cliente: ele não estava salvando um lote que alguém pudesse comparar depois. Isso continua sem teste.
+**A luz caiu,** e a internet também, às 16h35 no horário do mantenedor, no meio de uma primeira execução com quatro processos, que teve de ser refeita. O computador voltou a ligar em menos de um minuto, e a verificação do disco o recuperou. Nenhum commit se perdeu, o `git fsck` não achou nada errado, e só foi preciso apagar os contêineres dos testes. Isso não testa uma queda de luz para o cliente: ele não estava salvando um lote que alguém pudesse comparar depois. Isso continua sem teste.
 
 **Com caches vazios,** com 4 processos, tudo o que há em `rattle/` levou 7 min 33 s para provar, e 2 s para testar. As duas pastas ocuparam 17 GiB. No fim da primeira parte foram 7 min 24 s e 3 s. Desta vez, outras verificações usaram a máquina em parte do tempo.
 
