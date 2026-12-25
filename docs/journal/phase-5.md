@@ -116,3 +116,11 @@ The last three need `check_log.py`, which does not run in the CI, since the CI h
 **Not tried yet:** a real consumer, since there is none.
 
 **Time:** about 7 minutes to read, try and propose, and 15 for this part, without the wait for the answers of the maintainer.
+
+### The checks of a record
+
+2026-12-25. A function with no IO, `tremor_consumer/validate.py`, gives the event or the first reason of the list. It uses the decoder of the producer, which already refused all that the page says. The 92 records and the 4 other stops gave what the file expects, on the first run.
+
+**Is the file able to see a mistake?** Each limit was moved by one, to each side, one at a time: 22 changes, and the examples failed in all of them. Then 300,000 messages, made by changing bytes of the examples at random, gave a reason, an event or a stop, and never another error.
+
+**Time:** about 3 minutes for the code and its tests.

@@ -116,3 +116,11 @@ As três últimas precisam de `check_log.py`, que não roda no CI, porque o CI n
 **Ainda não testado:** um consumer real, já que não existe nenhum.
 
 **Tempo:** cerca de 7 minutos para ler, experimentar e propor, e 15 para esta parte, sem a espera pelas respostas do mantenedor.
+
+### As verificações de um record
+
+25/12/2026. Uma função sem IO, em `tremor_consumer/validate.py`, dá o evento ou o primeiro motivo da lista. Ela usa o decoder do producer, que já recusava tudo o que a página diz. Os 92 records e as outras 4 paradas deram o que o arquivo espera, na primeira execução.
+
+**O arquivo consegue ver um erro?** Cada limite foi movido em um, para cada lado, um de cada vez: 22 mudanças, e os exemplos falharam em todas. Depois, 300.000 mensagens, feitas ao mudar bytes dos exemplos ao acaso, deram um motivo, um evento ou uma parada, e nunca outro erro.
+
+**Tempo:** cerca de 3 minutos para o código e os testes dele.
