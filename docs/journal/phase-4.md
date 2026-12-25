@@ -270,3 +270,20 @@ And the tests were wrong too, at least three times: a script that looked for wor
 - The offset has to be changed with `WHERE next = <the value read>`, and to ask for exactly 1 row. A test there should take that condition away on purpose, and see the event twice.
 - The time limit of `save` has to be below the 10 seconds of `docker stop`.
 - An error that passes, by `passes`, is tried again. Any other stops the consumer.
+
+## Phase 4b: the recon
+
+2026-12-25. The same way as before: a client in Python that writes the bytes by hand, and a real PostgreSQL 19.0 in a throwaway container, now with a password made for the test. Then a false server, to see what `libpq` 18 does. Each case ran once.
+
+**What confirmed the plan.** The login has two messages of the client and two of the server, with 4,096 iterations, and PostgreSQL ignores the name of the user inside them. The password never showed up in the log of the server. A password that will expire soon only brings a notice, which the client already reads.
+
+**What surprised:**
+
+- **`libpq` enters a server that does not sign.** It refuses a wrong signature, but not one that is missing. A client made like it would not do what decision 3 says. This is [decision 36](../adr/0036-only-a-server-that-signs.md).
+- **Four problems, one error.** A wrong password, a user that does not exist, one with no password and an expired one all give `28P01`.
+- **The server chooses the iterations,** from 1 to 2,147,483,647. This is [decision 37](../adr/0037-a-limit-on-the-iterations.md), with the times of a prototype in Rattle.
+- **PostgreSQL takes an empty random number** from the client. This is [decision 38](../adr/0038-linux-gives-the-random-number.md).
+
+**Can SHA-256 be proved?** Rattle's library has no SHA-256, HMAC or Base64 to call, but its repository has the rounds as a specification. In the prototype, the quick look of `.dev` closed one round and the next word of the schedule, after a lemma that joins two ways to write a rotation. The function that does the 64 rounds stayed open. Nothing here is a verdict, and HMAC, PBKDF2 and Base64 were not tried.
+
+**The maintainer approved** the decisions, and the list of pull requests: these decisions, SHA-256, HMAC with PBKDF2, Base64, the exchange, the client on a socket, a real PostgreSQL with a password, and the end of the phase. All the new code goes in `tremor_pg/scram`, as the plan says.

@@ -41,3 +41,6 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 33 | [A message that we do not know stops the client](0033-a-message-we-do-not-know-stops-the-client.md) |
 | 34 | [Only our COMMIT ends the transaction](0034-only-our-commit-ends-the-transaction.md) |
 | 35 | [A signal does not stop a save, and a question is a SELECT](0035-a-signal-does-not-stop-a-save.md) |
+| 36 | [With a password, only a server that signs](0036-only-a-server-that-signs.md) |
+| 37 | [A limit on the iterations, and the key done once](0037-a-limit-on-the-iterations.md) |
+| 38 | [Linux gives the random number of each login](0038-linux-gives-the-random-number.md) |
