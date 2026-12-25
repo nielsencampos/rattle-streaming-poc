@@ -270,3 +270,20 @@ Y los tests también se equivocaron, al menos tres veces: un script que buscaba 
 - El offset se tiene que cambiar con `WHERE next = <el valor leído>`, y exigir exactamente 1 fila. Un test de allí debe quitar esa condición a propósito, y ver el evento dos veces.
 - El tiempo límite de `save` tiene que quedar por debajo de los 10 segundos de `docker stop`.
 - Un error que pasa, según `passes`, se intenta de nuevo. Cualquier otro detiene al consumer.
+
+## Fase 4b: el reconocimiento
+
+25/12/2026. De la misma manera que antes: un cliente en Python que escribe los bytes a mano, y un PostgreSQL 19.0 real en un contenedor descartable, ahora con una contraseña hecha para la prueba. Después, un servidor falso, para ver qué hace `libpq` 18. Cada caso corrió una vez.
+
+**Lo que confirmó el plan.** El inicio de sesión tiene dos mensajes del cliente y dos del servidor, con 4.096 iteraciones, y PostgreSQL ignora el nombre del usuario dentro de ellos. La contraseña nunca apareció en el log del servidor. Una contraseña que va a vencer pronto solo trae un aviso, que el cliente ya lee.
+
+**Lo que sorprendió:**
+
+- **`libpq` entra en un servidor que no firma.** Rechaza una firma equivocada, pero no una que falta. Un cliente hecho como ella no haría lo que dice la decisión 3. Es la [decisión 36](../adr/0036-only-a-server-that-signs.es-419.md).
+- **Cuatro problemas, un error.** Una contraseña equivocada, un usuario que no existe, uno sin contraseña y una contraseña vencida dan todos `28P01`.
+- **El servidor elige las iteraciones,** de 1 a 2.147.483.647. Es la [decisión 37](../adr/0037-a-limit-on-the-iterations.es-419.md), con los tiempos de un prototipo en Rattle.
+- **PostgreSQL acepta un número aleatorio vacío** del cliente. Es la [decisión 38](../adr/0038-linux-gives-the-random-number.es-419.md).
+
+**¿Se puede demostrar SHA-256?** La biblioteca de Rattle no tiene SHA-256, HMAC ni Base64 para llamar, pero su repositorio tiene las rondas como especificación. En el prototipo, la mirada rápida de `.dev` cerró una ronda y la próxima palabra de la secuencia, después de un lema que une dos formas de escribir una rotación. La función que hace las 64 rondas quedó abierta. Nada de esto es un veredicto, y HMAC, PBKDF2 y Base64 no se intentaron.
+
+**El responsable del proyecto aprobó** las decisiones, y la lista de pull requests: estas decisiones, SHA-256, HMAC con PBKDF2, Base64, el intercambio, el cliente en un socket, un PostgreSQL real con contraseña y el final de la fase. Todo el código nuevo va en `tremor_pg/scram`, como dice el plan.
