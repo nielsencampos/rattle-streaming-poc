@@ -14,7 +14,7 @@ A [decisão 5](0005-the-offset-lives-with-the-data.pt-BR.md) põe os eventos e o
 | `COMMIT` depois de um erro na transação | `ROLLBACK`, sem erro |
 | `COMMIT` sem transação aberta | `COMMIT`, com um aviso |
 
-Se o `COMMIT` vai junto com o resto, a primeira linha salva os eventos sem o offset deles.
+Se o `COMMIT` vai na mesma ida que o resto, a primeira linha salva os eventos sem o offset deles.
 
 ## Opções
 
@@ -34,10 +34,10 @@ O `COMMIT` vai sozinho, só depois que todas as respostas chegaram, sem erro, co
 | Fim | Quando |
 |---|---|
 | Salvo | A transação estava aberta, e a resposta ao `COMMIT` foi `COMMIT` |
-| Não salvo | Algo falhou antes de o `COMMIT` ser enviado, ou a resposta a ele foi um erro ou `ROLLBACK` |
+| Não salvo | Algo falhou antes de o `COMMIT` ser enviado, ou a resposta a ele foi um erro, ou `ROLLBACK` |
 | Não se sabe | O `COMMIT` pode ter saído, e a conexão caiu antes da resposta |
 
-Quando não salva por causa de um erro ou do número de linhas, o cliente fecha a conexão, e o PostgreSQL desfaz a transação.
+Quando um erro ou o número de linhas impede de salvar, o cliente fecha a conexão, e o PostgreSQL desfaz a transação.
 
 ## Consequências
 

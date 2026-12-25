@@ -8,7 +8,7 @@ What was tried, what got stuck, how it was solved and how long it took. An AI as
 
 2026-12-25. A client of about 60 lines in Python, which writes the bytes of the protocol by hand, asked a real PostgreSQL 19.0 in a throwaway container. Each case ran once, unless the text says more.
 
-**What confirmed the plan.** After an error, everything until `Sync` is ignored, and each `Sync` gets one `ReadyForQuery`. `COMMIT` in a transaction that failed answers `ROLLBACK`. A text with quotes and `drop table` was only a value. A text with the character zero gives error 22021. A latitude sent as an integer of 4 bytes, and multiplied by 0.000001 in the SQL, was saved as exactly -90.000000.
+**What confirmed the plan.** After an error, everything until `Sync` is ignored, and each `Sync` gets one `ReadyForQuery`. `COMMIT` in a transaction that failed answers `ROLLBACK`. A text with quotes and `drop table` was only a value. A text with the character zero gives error `22021`. A latitude sent as an integer of 4 bytes, and multiplied by `0.000001` in the SQL, was saved as exactly `-90.000000`.
 
 **What surprised:**
 
@@ -20,9 +20,9 @@ What was tried, what got stuck, how it was solved and how long it took. An AI as
 
 | | `docker restart` | `docker kill`, then `docker start` |
 |---|---|---|
-| What an idle connection saw | Error 57P01, and then the end | The end, with no message |
+| What an idle connection saw | Error `57P01`, and then the end | The end, with no message |
 | Until it answered again | 1.3 s | 1.3 s |
-| In between | 57P03, dropped and refused connections | Dropped and refused connections |
+| In between | `57P03`, dropped and refused connections | Dropped and refused connections |
 
 It is much faster than Kafka, which took 12.5 s after a kill. In 3 kills right after the answer to `COMMIT`, the row was there every time. In 3 connections lost before that answer, one closed by us and two by a kill, the row was there too. That is luck, and not a rule: the client cannot know.
 
@@ -35,4 +35,4 @@ The maintainer approved seven decisions, which are the ADRs [28](../adr/0028-com
 Two other changes that the maintainer asked for came in the same pull request:
 
 - **Python 3.15.3,** in place of 3.13.18. The packages are the same, all with files ready for it. All the tests passed at the first run. Ruff asked for one change, the quotes around a type, which Python no longer needs.
-- **The plan has no version number any more.** The project will probably end below 1.0. The file is now `docs/plan.md`, so its address on the site changed too. The first migration still names the old file in its text, since a migration that is on `main` never changes.
+- **The plan no longer has a version number.** The project will probably end below v1.0. The file is now `docs/plan.md`, so its address on the site changed too. The first migration still names the old file in its text, since a migration that is on `main` never changes.

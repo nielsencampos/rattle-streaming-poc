@@ -30,7 +30,7 @@ La biblioteca dice de qué tipo fue, con el código y el mensaje de PostgreSQL. 
 
 ## Consecuencias
 
-- El servidor real mostró 57P01, 57P03, 53300, 57014 y 25P03 y, entre los que detienen, 22021, 22P03, 23502, 28000, 3D000, 42P01 y 08P01. Los otros de la lista vienen de su documentación.
+- El servidor real mostró `57P01`, `57P03`, `53300`, `57014` y `25P03` y, entre los que detienen, `22021`, `22P03`, `23502`, `28000`, `3D000`, `42P01` y `08P01`. Los otros de la lista vienen de su documentación.
 - Un disco lleno se intenta de nuevo hasta que alguien libere espacio. Cada intento se informa.
 - Un tipo nuevo de error detiene a un consumer sano. Es a propósito: se ve, y la lista puede crecer.
 - El mensaje de PostgreSQL puede tener valores de la fila. Aquí son datos públicos.

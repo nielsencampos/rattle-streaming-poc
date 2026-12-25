@@ -6,7 +6,7 @@
 
 ## Contexto
 
-A Fase 4a faz o codec e a sessão, e a Fase 4b faz o login. O nosso PostgreSQL pede senha com SCRAM em toda conexão, então até a 4b o cliente não consegue entrar nele.
+A primeira parte da Fase 4 faz o codec e a sessão, e a segunda, a 4b, faz o login. O nosso PostgreSQL pede senha com SCRAM em toda conexão, então até a 4b o cliente não consegue entrar nele.
 
 ## Opções
 
@@ -16,12 +16,12 @@ A Fase 4a faz o codec e a sessão, e a Fase 4b faz o login. O nosso PostgreSQL p
 
 ## Decisão
 
-Os testes da Fase 4a sobem um PostgreSQL próprio, com a mesma imagem, que aceita qualquer usuário sem senha (`trust`). A porta dele abre só em 127.0.0.1, ele não tem dados de ninguém e é removido no fim. O nosso Compose não muda.
+Os testes da primeira parte sobem um PostgreSQL próprio, com a mesma imagem, que aceita qualquer usuário sem senha (`trust`). A porta dele abre só em 127.0.0.1, ele não tem dados de ninguém e é removido no fim. O nosso Compose não muda.
 
 Até a 4b, o cliente só aceita um servidor que não pede nada. Se o servidor pede qualquer tipo de senha, o cliente para, e o erro diz qual tipo.
 
 ## Consequências
 
-- O que a 4a mostrar ainda não vale para um servidor com senha. Os testes da 4b rodam os mesmos casos de novo, com SCRAM.
+- O que a primeira parte mostrar ainda não vale para um servidor com senha. Os testes da 4b rodam os mesmos casos de novo, com SCRAM.
 - Enquanto os testes rodam, qualquer programa deste computador pode entrar naquele contêiner.
 - O cliente nunca envia uma senha sem proteção, mesmo que o servidor peça.

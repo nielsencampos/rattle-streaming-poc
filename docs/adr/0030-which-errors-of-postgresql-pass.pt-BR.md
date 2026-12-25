@@ -26,11 +26,11 @@ Uma lista. Uma conexão perdida segue a [decisão 24](0024-how-the-bytes-of-a-me
 | `55P03`, `57014`, `25P03` | Um bloqueio ou um comando que demorou demais, ou uma transação que ficou parada |
 | Qualquer outro | Para: senha, banco que não existe, SQL, permissão, dado que o PostgreSQL recusa ou erro de protocolo |
 
-A biblioteca diz de que tipo foi, com o código e a mensagem do PostgreSQL. Ela não tenta de novo sozinha: a função do consumer responde `TryAgain`, e o cliente Kafka já espera cada vez mais.
+A biblioteca diz qual foi o tipo, com o código e a mensagem do PostgreSQL. Ela não tenta de novo sozinha: a função do consumer responde `TryAgain`, e o cliente Kafka já espera cada vez mais.
 
 ## Consequências
 
-- O servidor real mostrou 57P01, 57P03, 53300, 57014 e 25P03 e, entre os que param, 22021, 22P03, 23502, 28000, 3D000, 42P01 e 08P01. Os outros da lista vêm da documentação dele.
+- O servidor real mostrou `57P01`, `57P03`, `53300`, `57014` e `25P03` e, entre os que param, `22021`, `22P03`, `23502`, `28000`, `3D000`, `42P01` e `08P01`. Os outros da lista vêm da documentação dele.
 - Um disco cheio é tentado de novo até alguém liberar espaço. Cada tentativa é informada.
-- Um tipo novo de erro para um consumer saudável. É de propósito: ele aparece, e a lista pode crescer.
+- Um tipo novo de erro para um consumer saudável. É intencional: ele aparece, e a lista pode crescer.
 - A mensagem do PostgreSQL pode ter valores da linha. Aqui eles são dados públicos.

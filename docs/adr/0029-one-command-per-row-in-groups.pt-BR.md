@@ -8,7 +8,7 @@
 
 Um lote tem muitas linhas. O tempo para salvá-lo, em um PostgreSQL 19 real, no Docker desta máquina, a mediana de 5 execuções, com um cliente em Python:
 
-| Linhas | Uma ida por linha | Tudo enviado junto | Arrays, em um comando |
+| Linhas | Uma ida por linha | Tudo enviado junto | Um comando, com arrays |
 |---|---|---|---|
 | 1 | 1,1 ms | 0,7 ms | 0,8 ms |
 | 250 | 27,1 ms | 8,8 ms | 5,8 ms |
@@ -19,13 +19,13 @@ Enviar tudo junto tem uma armadilha. Se ninguém lê as respostas, elas enchem a
 ## Opções
 
 - **Uma ida por linha.** Simples, e a mais lenta.
-- **Arrays, com `unnest`.** O mais rápido. Mas se o lote tem o mesmo terremoto duas vezes, o que é normal aqui, o PostgreSQL recusa com o erro 21000.
+- **Um comando com arrays,** de `unnest`. O mais rápido. Mas se o lote tem o mesmo terremoto duas vezes, o que é normal aqui, o PostgreSQL recusa com o erro `21000`.
 - **Um comando por linha, todos juntos.** O mesmo terremoto duas vezes funciona, em ordem. Precisa de um limite.
 - **Enviar e ler ao mesmo tempo.** Sem limite, e o mais difícil de provar.
 
 ## Decisão
 
-Um comando por linha, em grupos de no máximo 1.000. Depois de cada grupo vem um `Sync`, e o cliente lê todas as respostas dele antes de enviar o próximo. Os grupos ficam na mesma transação. Se um falha, o seguinte não é enviado.
+Um comando por linha, em grupos de no máximo 1.000. Depois de cada grupo vem um `Sync`, e o cliente lê todas as respostas dele antes de enviar o próximo. Os grupos ficam na mesma transação. Se um deles falha, o seguinte não é enviado.
 
 As respostas a 1.000 linhas têm uns 21.000 bytes, longe do que uma conexão guarda.
 

@@ -14,12 +14,12 @@ A batch has many rows. The time to save it, on a real PostgreSQL 19 in Docker on
 | 250 | 27.1 ms | 8.8 ms | 5.8 ms |
 | 2,500 | 282.3 ms | 84.4 ms | 53.8 ms |
 
-Sending everything together has a trap. If nobody reads the answers, they fill the memory of the connection, PostgreSQL stops reading, and both sides wait forever. It happened after 194,000 rows.
+Sending everything together has a trap. If nobody reads the answers, they pile up in the connection until it is full, PostgreSQL stops reading, and both sides wait forever. It happened after 194,000 rows.
 
 ## Options
 
 - **One trip for each row.** Simple, and the slowest.
-- **Arrays, with `unnest`.** The fastest. But if the batch has the same earthquake twice, which is normal here, PostgreSQL refuses it with error 21000.
+- **Arrays, with `unnest`.** The fastest. But if the batch has the same earthquake twice, which is normal here, PostgreSQL refuses it with error `21000`.
 - **One command for each row, all together.** The same earthquake twice works, in order. It needs a limit.
 - **Send and read at the same time.** No limit, and the hardest to prove.
 

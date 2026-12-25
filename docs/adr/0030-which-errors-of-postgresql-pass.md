@@ -30,7 +30,7 @@ The library says which kind it was, with the code and the message of PostgreSQL.
 
 ## Consequences
 
-- The real server showed 57P01, 57P03, 53300, 57014 and 25P03, and, among those that stop, 22021, 22P03, 23502, 28000, 3D000, 42P01 and 08P01. The others of the list come from its documentation.
+- The real server showed `57P01`, `57P03`, `53300`, `57014` and `25P03`, and, among those that stop, `22021`, `22P03`, `23502`, `28000`, `3D000`, `42P01` and `08P01`. The others of the list come from its documentation.
 - A full disk is tried again until somebody makes room. Each try is reported.
 - A new kind of error stops a healthy consumer. That is on purpose: it shows up, and the list can grow.
 - The message of PostgreSQL may have values of the row in it. They are public data here.
