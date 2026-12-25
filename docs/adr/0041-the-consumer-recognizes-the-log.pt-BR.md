@@ -32,3 +32,4 @@ Quando o consumer começa e há um offset salvo, ele pede ao Kafka a partir dess
 - Se o último record não está mais no log, o consumer para, mesmo sem nada perdido. O nosso tópico guarda tudo e não tem compactação, então isso não acontece aqui.
 - Dois records diferentes com o mesmo offset, o mesmo horário e a mesma chave não seriam distinguidos.
 - O producer lembra na memória o que o Kafka confirmou. Depois que o Kafka perde records, ele tem de ser iniciado de novo.
+- A [decisão 47](0047-a-row-that-is-already-there.pt-BR.md) muda como ele para em uma recusa que já existe: com um erro próprio, e não com `23505`.

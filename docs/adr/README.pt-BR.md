@@ -50,3 +50,5 @@ Um ADR (registro de decisão de arquitetura) é uma nota curta sobre uma decisã
 | 42 | [Depois de "não se sabe", o offset é lido primeiro](0042-after-not-known-read-the-offset.pt-BR.md) |
 | 43 | [Um ID antigo sempre aponta para o atual](0043-an-old-id-points-to-the-current-one.pt-BR.md) |
 | 44 | [Quando o Docker inicia o consumer de novo](0044-when-docker-starts-it-again.pt-BR.md) |
+| 46 | [O primeiro defeito dá o motivo](0046-the-first-defect-gives-the-reason.pt-BR.md) |
+| 47 | [Uma linha que já existe leva o consumer ao offset](0047-a-row-that-is-already-there.pt-BR.md) |

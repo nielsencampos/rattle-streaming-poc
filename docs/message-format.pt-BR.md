@@ -2,7 +2,7 @@
 
 [English](message-format.md) · **Português (Brasil)** · [Español (Latinoamérica)](message-format.es-419.md)
 
-Cada mensagem do tópico `earthquakes` é uma versão de um terremoto, em bytes. O producer, em Python, a escreve, e o consumer, em Rattle, vai lê-la. Esta página é o contrato entre os dois.
+Cada mensagem do tópico `earthquakes` é uma versão de um terremoto, em bytes. O producer, em Python, a escreve, e os consumers, em Rattle, Python e Go, vão lê-la. Esta página é o contrato entre eles.
 
 A chave da mensagem é o `event_id`, em UTF-8. O valor é a versão 1 deste formato: números big-endian, só inteiros, e os campos nesta ordem, sem nada entre eles.
 
@@ -39,14 +39,45 @@ Cada evento só pode ser escrito de um jeito. Um decoder recusa a mensagem intei
 - Um texto não é UTF-8.
 - A mensagem termina cedo demais ou sobra algum byte no fim.
 
-Um texto pode ter qualquer caractere do Unicode, até o caractere zero, que o PostgreSQL recusa em um `text`. O validador precisa conferir isso.
+Um texto pode ter qualquer caractere do Unicode, até o caractere zero, que o PostgreSQL recusa em um `text`. O consumer precisa conferir isso.
+
+Um ID repetido entre os `other_ids`, ou que é o próprio `event_id`, não é recusado. O producer nunca escreve um, e ele não mudaria nada nas tabelas.
+
+## O que um consumer recusa, e em que ordem
+
+Os três consumers seguem esta lista de cima para baixo. O primeiro defeito encontrado dá o motivo, e nada depois dele é verificado. A ordem é: o valor, a mensagem, a chave, o horário do record e depois os campos, na ordem dos bytes. Os próprios limites são aceitos.
+
+| | Motivo | Quando |
+|---|---|---|
+| 1 | `no value` | O record não tem valor. |
+| 2 | `empty message` | O valor tem 0 bytes. |
+| 3 | `malformed message` | O decoder a recusa, por qualquer um dos casos acima. |
+| 4 | `no key` | O record não tem chave. |
+| 5 | `key is not the event id` | A chave e o `event_id` não têm os mesmos bytes. |
+| 6 | `no record time` | O record veio sem horário, que no Kafka é -1. |
+| 7 | `record time out of range` | O horário do record é antes do ano 1 ou depois do ano 9999. |
+| 8 | `updated out of range` | O mesmo, para `updated`. |
+| 9 | `time out of range` | O mesmo, para `time`. |
+| 10 | `latitude out of range` | Abaixo de -90 ou acima de 90 graus. |
+| 11 | `longitude out of range` | Abaixo de -180 ou acima de 180 graus. |
+| 12 | `no depth` | A flag diz que não há profundidade. |
+| 13 | `depth out of range` | Abaixo de -10 ou acima de 1.000 km. |
+| 14 | `no magnitude` | A flag diz que não há magnitude. |
+| 15 | `magnitude out of range` | Abaixo de -3 ou acima de 10. |
+| 16 | `empty event id` | O `event_id` tem 0 bytes. |
+| 17 | `event id too long` | O `event_id` tem mais de 255 bytes. São bytes, e não caracteres. |
+| 18 | `character zero in a text` | Algum texto tem o caractere zero, também um dos `other_ids`. |
+
+**A versão vem entre o 2 e o 3.** Se o primeiro byte não é 1, o consumer para naquela mensagem e não recusa nada, mesmo que o resto também esteja errado ([ADR 39](adr/0039-what-is-refused-and-what-stops.pt-BR.md)).
+
+Os anos 1 a 9999 vão de -62.135.596.800.000 a 253.402.300.799.999 ms. O motivo vai para `rejected_events` exatamente como está aqui, em inglês. O [ADR 46](adr/0046-the-first-defect-gives-the-reason.pt-BR.md) diz por que é assim.
 
 ## Do feed para a mensagem
 
 - **Os números** são lidos como decimais, nunca como ponto flutuante, então o que se arredonda é exatamente o que a USGS escreveu.
 - **Arredondamento:** latitude e longitude para 6 casas decimais, profundidade para 3 e magnitude para 2. Um empate vai para o dígito par: 2,345 vira 234 centésimos, e 2,355 vira 236.
 - **O arredondamento vem antes dos limites.** Uma latitude de 90,0000004 chega como 90, que é válida.
-- **Valores impossíveis** seguem em frente: quem recusa uma magnitude de 99 é o validador, em Rattle, e não o producer.
+- **Valores impossíveis** seguem em frente: quem recusa uma magnitude de 99 é o consumer, e não o producer.
 - **Um evento que não cabe,** porque falta um campo obrigatório ou porque um número é grande demais, é registrado no log, contado e deixado de fora. Os outros seguem.
 
 ## Um exemplo
@@ -72,5 +103,7 @@ O evento `av94561928`, com magnitude negativa, ocupa 110 bytes:
 | `0002 6176` | `network` | 2 bytes: `av` |
 
 O `testdata/message-v1.json` tem este exemplo e outros: `valid` tem o evento do feed, os campos e os bytes, e `invalid` tem bytes que devem ser recusados. Os testes em Python usam esse arquivo, e os testes em Rattle também vão usar.
+
+O `testdata/records-v1.json` tem um tópico inteiro para os três consumers: records para salvar e para recusar, com o motivo de cada um, records com dois defeitos, IDs que mudam, e uma versão desconhecida perto do fim. Ele também tem as tabelas que eles têm de deixar em um banco vazio.
 
 Para ver as mensagens do tópico, rode `uv run --env-file ../.env show-messages --last 5` em `python/`.

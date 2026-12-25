@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](message-format.pt-BR.md) · [Español (Latinoamérica)](message-format.es-419.md)
 
-Each message of the topic `earthquakes` is one version of one earthquake, in bytes. The producer, in Python, writes it, and the consumer, in Rattle, will read it. This page is the contract between them.
+Each message of the topic `earthquakes` is one version of one earthquake, in bytes. The producer, in Python, writes it, and the consumers, in Rattle, Python and Go, will read it. This page is the contract between them.
 
 The key of the message is the `event_id`, in UTF-8. The value is version 1 of this format: big-endian numbers, only integers, and the fields in this order, with nothing between them.
 
@@ -39,14 +39,45 @@ Each event has only one way to be written. A decoder refuses the whole message i
 - A text is not UTF-8.
 - The message ends too early, or there is any byte left at the end.
 
-A text may have any character of Unicode, even the character zero, which PostgreSQL refuses in a `text`. The validator has to check it.
+A text may have any character of Unicode, even the character zero, which PostgreSQL refuses in a `text`. The consumer has to check it.
+
+An ID that is repeated among the `other_ids`, or that is the `event_id` itself, is not refused. The producer never writes one, and it would change nothing in the tables.
+
+## What a consumer refuses, and in which order
+
+The three consumers follow this list from top to bottom. The first defect found gives the reason, and nothing after it is looked at. The order is: the value, the message, the key, the time of the record, and then the fields in the order of the bytes. The limits themselves are accepted.
+
+| | Reason | When |
+|---|---|---|
+| 1 | `no value` | The record has no value. |
+| 2 | `empty message` | The value has 0 bytes. |
+| 3 | `malformed message` | The decoder refuses it, for any of the cases above. |
+| 4 | `no key` | The record has no key. |
+| 5 | `key is not the event id` | The key and the `event_id` do not have the same bytes. |
+| 6 | `no record time` | The record came with no time, which is -1 in Kafka. |
+| 7 | `record time out of range` | The time of the record is before the year 1 or after the year 9999. |
+| 8 | `updated out of range` | The same, for `updated`. |
+| 9 | `time out of range` | The same, for `time`. |
+| 10 | `latitude out of range` | Below -90 or above 90 degrees. |
+| 11 | `longitude out of range` | Below -180 or above 180 degrees. |
+| 12 | `no depth` | The flag says that there is no depth. |
+| 13 | `depth out of range` | Below -10 or above 1,000 km. |
+| 14 | `no magnitude` | The flag says that there is no magnitude. |
+| 15 | `magnitude out of range` | Below -3 or above 10. |
+| 16 | `empty event id` | The `event_id` has 0 bytes. |
+| 17 | `event id too long` | The `event_id` has more than 255 bytes. They are bytes, and not characters. |
+| 18 | `character zero in a text` | Any text has the character zero, also one of the `other_ids`. |
+
+**The version comes between 2 and 3.** If the first byte is not 1, the consumer stops at that message and refuses nothing, even if the rest is also wrong ([ADR 39](adr/0039-what-is-refused-and-what-stops.md)).
+
+The years 1 to 9999 go from -62,135,596,800,000 to 253,402,300,799,999 ms. The reason goes to `rejected_events` exactly as it is here, in English. [ADR 46](adr/0046-the-first-defect-gives-the-reason.md) says why it is like this.
 
 ## From the feed to the message
 
 - **Numbers** are read as decimals, never as floating point, so what is rounded is exactly what the USGS wrote.
 - **Rounding:** latitude and longitude to 6 decimal places, depth to 3 and magnitude to 2. A tie goes to the even digit: 2.345 is 234 hundredths, and 2.355 is 236.
 - **The rounding comes before the limits.** A latitude of 90.0000004 arrives as 90, which is valid.
-- **Impossible values** go on: a magnitude of 99 is refused by the validator, in Rattle, and not by the producer.
+- **Impossible values** go on: a magnitude of 99 is refused by the consumer, and not by the producer.
 - **An event that does not fit,** because it lacks a required field or a number is too large, is logged, counted and left out. The others go on.
 
 ## An example
@@ -72,5 +103,7 @@ The event `av94561928`, with a negative magnitude, takes 110 bytes:
 | `0002 6176` | `network` | 2 bytes: `av` |
 
 `testdata/message-v1.json` has this example and others: `valid` has the event of the feed, the fields and the bytes, and `invalid` has bytes that must be refused. The tests in Python use this file, and the ones in Rattle will use it too.
+
+`testdata/records-v1.json` has a whole topic for the three consumers: records to save and to refuse, with the reason of each one, records with two defects, IDs that change, and an unknown version near the end. It also has the tables that they have to leave in an empty database.
 
 To see the messages of the topic, run `uv run --env-file ../.env show-messages --last 5` in `python/`.

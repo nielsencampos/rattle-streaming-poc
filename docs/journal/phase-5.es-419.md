@@ -59,3 +59,26 @@ El responsable del proyecto aprobó las decisiones, que son los ADR 39 a 44.
 **Lo que esto mostró antes de cualquier código:** la [decisión 39](../adr/0039-what-is-refused-and-what-stops.es-419.md) dice que el motivo de un rechazo es uno de una lista fija, y ningún texto tenía esa lista, ni cuál motivo vale cuando un mensaje tiene dos defectos. Con un solo consumer, nadie lo notaría.
 
 El plan también recibió las columnas y el índice de la migration 0004.
+
+## El consumer en Python: los motivos, y el tópico de las pruebas
+
+25/12/2026, en un contenedor en la nube con 4 núcleos y 15 GiB, con Docker y sin el compilador de Rattle. El asistente leyó solo los textos, y nada del código del consumer en Rattle. Antes de cualquier código del consumer, programas desechables le preguntaron a un Kafka 4.4.0 y a un PostgreSQL 19.0 reales.
+
+**Lo que tres sesiones encontraron al leer los mismos textos,** antes de cualquier código de un consumer. La idea de adelantar Go y Python fue del responsable del proyecto.
+
+- **Una versión desconocida con otro defecto: ¿detenerse o rechazar?** La sesión del consumer en Go hizo esta pregunta y cinco más que la lista de motivos tenía que responder. Esta era la más seria: dos programas podían detenerse en un offset diferente cada uno, los dos siguiendo los textos. Esta sesión llegó a los mismos vacíos, y la [decisión 46](../adr/0046-the-first-defect-gives-the-reason.es-419.md) los cierra. `testdata/records-v1.json` tiene 92 `records` y las tablas que tienen que dejar.
+- **Un reinicio en un mal momento podía detener el servicio.** Esta sesión vio que el segundo intento de una parte con un record rechazado da `23505`, y un PostgreSQL real lo mostró. Un consumer en Rattle que siguiera los textos también se detendría. El error estaba en las decisiones 41 y 42, que el asistente escribió y revisó antes del pull request, y la revisión no lo vio.
+- **Lo mismo en la primera fila de `consumer_offsets`.** La sesión de planificación lo sospechó al leer la propuesta de esta, y PostgreSQL también lo mostró. Los dos casos son la [decisión 47](../adr/0047-a-row-that-is-already-there.es-419.md).
+- **El nombre del tópico no podía cambiar.** La decisión 41 dice que hay que darle otro nombre al tópico, y el producer lo tiene fijo en el código. Pasa a ser una configuración junto con el programa.
+
+**El límite de esto:** salió de la lectura de los textos y de pruebas con servidores reales, y no de comparar programas, que todavía no existen. El mismo asistente trabaja en las tres sesiones.
+
+**Cómo se verificó el archivo.** Un programa desechable hizo las tablas con un modelo simple. Otro guardó los `records` buenos en un PostgreSQL real, con la regla de los ID de las pruebas de las migrations, y `earthquakes` y `earthquake_revisions` salieron iguales. Los `records` fueron a un Kafka real y volvieron iguales, con las claves y los valores nulos, los vacíos, y los que no tienen hora. Kafka rechaza una hora posterior al año 9999, a menos que el tópico lo permita, y acepta una anterior al año 1.
+
+**Lo que quedó sin explicación:** la primera vez que `librdkafka` leyó esos `records`, no llegó nada durante 10 segundos, y el programa se rindió. En más de 130 lecturas después de esa, con cerca de 30 Kafka nuevos, no volvió a pasar. No se conoce la causa.
+
+**La primera versión del archivo dejaba pasar un orden equivocado.** Un validador desechable siguió la lista, y después la lista se cambió a propósito, con un motivo movido antes de otro. Solo con pares de vecinos, 24 órdenes equivocados daban los mismos motivos. Ahora cada motivo también aparece con todo lo que viene después mal, y solo no se ven los cinco pares que nunca pueden venir juntos, como sin profundidad y profundidad fuera del límite.
+
+**Todavía sin probar:** un consumer real, ya que no existe ninguno.
+
+**Tiempo:** unos 7 minutos para leer, experimentar y proponer, y 15 para esta parte, sin la espera por las respuestas del responsable del proyecto.

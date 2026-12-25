@@ -88,7 +88,7 @@ Uma linha por registro do Kafka que o validador recusou, guardada para nada sumi
 | `topic` | `text` | Não | - | - | Kafka | Tópico do registro no Kafka. |
 | `partition_id` | `integer` | Não | - | - | Kafka | Partição do tópico. |
 | `record_offset` | `bigint` | Não | - | - | Kafka | Offset do registro na partição. Com o tópico e a partição, identifica o registro. |
-| `reason` | `text` | Não | - | - | Consumer | Motivo da recusa, como falta de magnitude ou latitude fora do limite. É um de uma lista fixa de textos, e nunca traz uma parte da mensagem. |
+| `reason` | `text` | Não | - | - | Consumer | Motivo da recusa, como falta de magnitude ou latitude fora do limite. É um de uma [lista fixa de textos](message-format.pt-BR.md#o-que-um-consumer-recusa-e-em-que-ordem), e nunca traz uma parte da mensagem. |
 | `payload` | `bytea` | Não | - | Bytes | Kafka | Valor do registro, byte a byte como veio do Kafka. Fica sem nenhum byte se o registro não tem valor. |
 | `rejected_at` | `timestamptz` | Não | `now()` | UTC | PostgreSQL | Quando começou a transação que o recusou, em UTC. É quando o consumer o leu, não quando a USGS o publicou. |
 

@@ -59,3 +59,26 @@ The maintainer approved the decisions, which are the ADRs 39 to 44.
 **What it showed before any code:** [decision 39](../adr/0039-what-is-refused-and-what-stops.md) says that the reason of a refusal is one of a fixed list, and no text had that list, nor which reason wins when a message has two defects. With one consumer, nobody would notice.
 
 The plan also got the columns and the index of migration 0004.
+
+## The consumer in Python: the reasons, and the topic of the tests
+
+2026-12-25, in a container in the cloud with 4 cores and 15 GiB, with Docker and no Rattle compiler. The assistant read only the texts, and none of the code of the consumer in Rattle. Before any code of the consumer, throwaway programs asked a real Kafka 4.4.0 and a real PostgreSQL 19.0.
+
+**What three sessions found by reading the same texts,** before any code of a consumer. The idea of bringing Go and Python forward was the maintainer's.
+
+- **An unknown version with another defect: stop or refuse?** The session of the consumer in Go asked this and five more questions that the list of reasons had to answer. This was the most serious one: two programs could stop at different offsets, both following the texts. This session came to the same gaps, and [decision 46](../adr/0046-the-first-defect-gives-the-reason.md) closes them. `testdata/records-v1.json` has 92 records and the tables that they have to leave.
+- **A restart at a bad moment could stop the service.** This session saw that the second try of a part with a refused record gives `23505`, and a real PostgreSQL showed it. A consumer in Rattle that followed the texts would stop too. The mistake was in the decisions 41 and 42, which the assistant wrote and reviewed before the pull request, and the review did not see it.
+- **The same in the first row of `consumer_offsets`.** The planning session suspected it when it read the proposal of this one, and PostgreSQL showed it too. Both are [decision 47](../adr/0047-a-row-that-is-already-there.md).
+- **The name of the topic could not change.** Decision 41 says to give the topic another name, and the producer has it fixed in the code. It becomes a setting together with the program.
+
+**The limit of this:** it came from reading the texts and from tests with real servers, and not from comparing programs, which do not exist yet. The same assistant works in the three sessions.
+
+**How the file was checked.** A throwaway program made the tables from a simple model. Another one saved the good records in a real PostgreSQL, with the rule of the IDs of the tests of the migrations, and `earthquakes` and `earthquake_revisions` came out equal. The records went to a real Kafka and came back equal, with the null keys and values, the empty ones, and the ones with no time. Kafka refuses a time after the year 9999, unless the topic allows it, and takes one before the year 1.
+
+**What was not explained:** the first time that `librdkafka` read those records, nothing came for 10 seconds, and the program gave up. In more than 130 readings after that, with about 30 new brokers, it did not happen again. The cause is not known.
+
+**The first version of the file let a wrong order pass.** A throwaway validator followed the list, and then the list was changed on purpose, with one reason moved before another. With only pairs of neighbors, 24 wrong orders gave the same reasons. Now each reason also comes with everything after it wrong, and only the five pairs that can never come together are not seen, such as no depth and a depth out of range.
+
+**Not tried yet:** a real consumer, since there is none.
+
+**Time:** about 7 minutes to read, try and propose, and 15 for this part, without the wait for the answers of the maintainer.
