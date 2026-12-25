@@ -1,0 +1,18 @@
+"""What the client needs to enter with a password, in SCRAM-SHA-256. For now, only SHA-256."""
+
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "scram",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//wire",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "scram_test",
+    size = "small",
+    crate = ":scram",
+)

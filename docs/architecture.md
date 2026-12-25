@@ -117,7 +117,7 @@ flowchart TD
     saved --> send
 ```
 
-The client cannot give a password yet, so it only enters a server that asks for none ([decision 32](adr/0032-no-password-in-the-tests-until-scram.md)). SIGTERM stops the opening and the question at once, but not a transaction, which ends by itself or by its time limit. The decisions [28](adr/0028-commit-goes-alone.md) to [35](adr/0035-a-signal-does-not-stop-a-save.md) have the reasons.
+The client cannot give a password yet: `tremor_pg/scram`, which will make the login, only has SHA-256 so far. It only enters a server that asks for none ([decision 32](adr/0032-no-password-in-the-tests-until-scram.md)). SIGTERM stops the opening and the question at once, but not a transaction, which ends by itself or by its time limit. The decisions [28](adr/0028-commit-goes-alone.md) to [35](adr/0035-a-signal-does-not-stop-a-save.md) have the reasons.
 
 ### When nobody knows
 

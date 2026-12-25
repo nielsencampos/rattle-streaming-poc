@@ -287,3 +287,26 @@ E os testes também erraram, pelo menos três vezes: um script que procurava pal
 **Dá para provar o SHA-256?** A biblioteca do Rattle não tem SHA-256, HMAC nem Base64 para chamar, mas o repositório dele tem as rodadas como especificação. No protótipo, a olhada rápida do `.dev` fechou uma rodada e a próxima palavra da sequência, depois de um lema que junta dois jeitos de escrever uma rotação. A função que faz as 64 rodadas ficou aberta. Nada aqui é um veredito, e HMAC, PBKDF2 e Base64 não foram tentados.
 
 **O mantenedor aprovou** as decisões, e a lista de pull requests: estas decisões, SHA-256, HMAC com PBKDF2, Base64, a troca, o cliente em um socket, um PostgreSQL real com senha e o fim da fase. Todo o código novo vai em `tremor_pg/scram`, como diz o plano.
+
+### Pull request 2: SHA-256
+
+25/12/2026. O mantenedor aprovou a especificação antes. A biblioteca nova, `tremor_pg/scram`, tem uma função pública, e nada a usa ainda.
+
+**O que está provado,** para quaisquer bytes: o programa dá exatamente o que a definição dá, sempre termina, nunca entra em pânico e nunca lê fora dos limites.
+
+**Como sabemos que a definição está certa,** já que a prova só compara o programa com ela:
+
+- As rodadas vêm do repositório do Rattle, sem mudanças. As constantes, o preenchimento e a ordem dos blocos são nossos, do texto do FIPS 180-4.
+- O verificador de provas calcula três exemplos oficiais só a partir da definição: nenhum byte, `abc`, e 56 bytes, que precisam de dois blocos.
+- O programa compilado dá esses, o oficial de um milhão de letras `a`, e o mesmo que o Python em cada tamanho de 0 a 130 bytes.
+
+**Como foi.** A parte que o reconhecimento deixou aberta, as 64 rodadas, fechou sozinha. A definição dela agora pega cada palavra pelo lugar, e não pela forma da lista inteira. O que deu trabalho foi mostrar que uma mensagem pode ser feita em duas partes, primeiro os blocos inteiros e depois o resto com o preenchimento, para o programa nunca copiar a mensagem inteira. Foram 7 execuções até a olhada rápida passar.
+
+**O que deu errado:**
+
+- Os zeros do preenchimento foram escritos primeiro com `resize`. O contrato dele fala de clones, o que exigiria mais um lema. Um laço que escreve um zero por vez fechou na hora.
+- Um defeito plantado, a ordem errada dos bytes, foi recusado só porque um nome tinha mudado, o que não mostra nada. Plantado de novo com a mesma forma, foi recusado pelo motivo certo.
+
+**Quebrado de propósito, 16 vezes, e recusado em todas.** Onze no programa: uma rotação, uma constante, o primeiro estado, a ordem dos bytes, o byte `0x80`, o tamanho em bytes, a falta do segundo bloco, a última soma, um `not` que falta, uma palavra errada da sequência, e o preenchimento nunca lido. Cinco no programa e na definição ao mesmo tempo, em que a prova não tem com o que comparar, e os exemplos oficiais recusaram.
+
+**Não se afirma:** que o SHA-256 é seguro, nem nada sobre tempo.

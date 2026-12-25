@@ -1,0 +1,55 @@
+-- The invariants of the loops of `scram`: what is done, and what is left, give the whole.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌
+from Rattle.scram.crate.given use
+    sha256-absorb-given, sha256-bytes_of-given, sha256-compress-given,
+    sha256-last_blocks-given, sha256-words_of-given
+from Rattle.scram.specs.Sha256 use all_rounds, blocks, bytes_of, constants, words_of
+from native.List use drop, length, replicate, take
+from std.List use ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- The rounds that are left.
+abbrev pub sha256-compress {𝓁} : sha256-compress-given {𝓁, _}
+sha256-compress = record {
+  loop-constant = λ now.
+    all_rounds now.constant-iterator now.words now.now
+    ≡ all_rounds constants now.block now.state;
+}
+
+-- The words of the block that are done, and the bytes that are left.
+abbrev pub sha256-words_of {𝓁} : sha256-words_of-given {𝓁, _}
+sha256-words_of = record {
+  loop-i = λ now.
+    (take now.i now.words ++ words_of now.left.now ≡ words_of now.block.now)
+    × (length now.words ≡ 16)
+    × (length now.left.now + 4 * now.i ≡ 64);
+}
+
+-- The blocks that are left give the state of them all, and leave the same bytes.
+abbrev pub sha256-absorb {𝓁} : sha256-absorb-given {𝓁, _}
+sha256-absorb = record {
+  loop-left = λ now.
+    (blocks (length now.left.now / 64) now.now now.left.now
+      ≡ blocks (length now.bytes.now / 64) now.state now.bytes.now)
+    × (drop (length now.left.now / 64 * 64) now.left.now
+      ≡ drop (length now.bytes.now / 64 * 64) now.bytes.now);
+  loop-left-measure = λ now. length now.left;
+}
+
+-- The words that are written, and the ones that are left.
+abbrev pub sha256-bytes_of {𝓁} : sha256-bytes_of-given {𝓁, _}
+sha256-bytes_of = record {
+  loop-word = λ now. now.out ++ bytes_of now.word-iterator ≡ bytes_of now.state;
+}
+
+-- The zeros that are written, and the ones that are left.
+abbrev pub sha256-last_blocks {𝓁} : sha256-last_blocks-given {𝓁, _}
+sha256-last_blocks = record {
+  loop-_zero = λ now.
+    now.last ++ replicate (now._zero-end - now._zero) 0
+    ≡ now.rest.now ++ 0x80 ∷ replicate ((119 - length now.rest.now) % 64) 0;
+}

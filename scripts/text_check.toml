@@ -21,7 +21,7 @@ all = [
     # PostgreSQL: SQL, the messages of its protocol, its client library and its authentication.
     "SELECT", "COPY", "COMMIT", "Parse", "Bind", "Execute", "Sync", "ErrorResponse",
     "NoticeResponse", "ParameterStatus", "libpq", "psql", "UTC", "upsert", "update", "schema", "Schema",
-    "migration", "migrations", "Migrations", "SCRAM", "SHA", "HMAC", "Base64", "SASLprep",
+    "migration", "migrations", "Migrations", "SCRAM", "SHA", "FIPS", "HMAC", "Base64", "SASLprep",
     # The earthquakes and the MCP server.
     "USGS", "feeds", "MCP", "RPC", "SDK", "tool", "tools", "Tools",
     # Who the maintainer thanks.

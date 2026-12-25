@@ -1,0 +1,112 @@
+-- Why the loops give the same as the definition: a word, or a block, taken from the front leaves
+-- the rest to do, and the padding only touches what no whole block took.
+
+mod Blocks where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.Bits use of_big_endian
+from Rattle.scram.specs.Sha256 use blocks, compress, words_of
+from native.List use
+    drop, drop-append_of_le, drop-drop, length, length-append, length-drop, replicate, set, take,
+    take-append_of_le
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- The first word, and the words of the rest.
+pub words_next : (bytes : List ℕ) → 4 ≤ length bytes
+    → words_of bytes ≡ of_big_endian (take 4 bytes) ∷ words_of (drop 4 bytes)
+words_next [] short = absurd omega
+words_next (a ∷ []) short = absurd (omega short)
+words_next (a ∷ b ∷ []) short = absurd (omega short)
+words_next (a ∷ b ∷ c ∷ []) short = absurd (omega short)
+words_next (a ∷ b ∷ c ∷ d ∷ rest) enough = refl
+
+-- Writing at `i` makes the first `i + 1` the first `i` and the new one.
+pub take_written : (words : List ℕ) (i value : ℕ) → i < length words
+    → take (suc i) (set words i value) ≡ take i words ++ [ value ]
+take_written [] i value inside = absurd omega
+take_written (first ∷ rest) zero value inside = refl
+take_written (first ∷ rest) (suc i) value inside =
+    ap (λ list. first ∷ list) (take_written rest i value omega)
+
+-- The first block, and the blocks of the rest.
+pub blocks_next : (state bytes : List ℕ) → 64 ≤ length bytes
+    → blocks (length bytes / 64) state bytes
+      ≡ blocks (length (drop 64 bytes) / 64) (compress state (words_of (take 64 bytes)))
+          (drop 64 bytes)
+blocks_next state bytes enough =
+    let count : length bytes / 64 ≡ suc (length (drop 64 bytes) / 64) =
+        omega (length-drop 64 bytes) in
+    ap (λ many. blocks many state bytes) count
+
+-- The bytes that no whole block takes are the same after the first block.
+pub rest_next : (bytes : List ℕ) → 64 ≤ length bytes
+    → drop (length bytes / 64 * 64) bytes
+      ≡ drop (length (drop 64 bytes) / 64 * 64) (drop 64 bytes)
+rest_next bytes enough =
+    let left = length (drop 64 bytes) / 64 * 64 in
+    let size : length bytes / 64 * 64 ≡ 64 + left = omega (length-drop 64 bytes) in
+    ap (λ many. drop many bytes) size ∙ sym (drop-drop left 64 bytes)
+
+-- The same, for a block and a rest that are known by what they are equal to.
+pub turn : (state bytes block rest : List ℕ) → 64 ≤ length bytes → block ≡ take 64 bytes
+    → rest ≡ drop 64 bytes
+    → (blocks (length rest / 64) (compress state (words_of block)) rest
+        ≡ blocks (length bytes / 64) state bytes)
+      × (drop (length rest / 64 * 64) rest ≡ drop (length bytes / 64 * 64) bytes)
+turn state bytes block rest enough is_block is_rest =
+    ( ap (λ it. blocks (length rest / 64) (compress state (words_of it)) rest) is_block
+      ∙ ap (λ it. blocks (length it / 64) (compress state (words_of (take 64 bytes))) it) is_rest
+      ∙ sym (blocks_next state bytes enough)
+    , ap (λ it. drop (length it / 64 * 64) it) is_rest ∙ sym (rest_next bytes enough) )
+
+-- The blocks of two lists: `count` from the first one alone, and `more` from what it leaves.
+pub blocks_split : (count more : ℕ) (state first second : List ℕ) → count * 64 ≤ length first
+    → blocks (count + more) state (first ++ second)
+      ≡ blocks more (blocks count state first) (drop (count * 64) first ++ second)
+blocks_split zero more state first second fits =
+    let none : 0 + more ≡ more = omega in
+    ap (λ many. blocks many state (first ++ second)) none
+blocks_split (suc count) more state first second fits =
+    let block : take 64 (first ++ second) ≡ take 64 first =
+        take-append_of_le 64 first second omega in
+    let rest : drop 64 (first ++ second) ≡ drop 64 first ++ second =
+        drop-append_of_le 64 first second omega in
+    let after = compress state (words_of (take 64 first)) in
+    let all = first ++ second in
+    let one_more : suc count + more ≡ suc (count + more) = omega in
+    let turn : blocks (suc count + more) state (first ++ second)
+          ≡ blocks (count + more) after (drop 64 first ++ second) =
+        ap (λ many. blocks many state (first ++ second)) one_more
+        ∙ ap (λ it. blocks (count + more) (compress state (words_of it)) (drop 64 all))
+            block
+        ∙ ap (blocks (count + more) after) rest in
+    let size : 64 + count * 64 ≡ suc count * 64 = omega in
+    turn
+    ∙ blocks_split count more after (drop 64 first) second (omega (length-drop 64 first))
+    ∙ ap (λ list. blocks more (blocks count after (drop 64 first)) (list ++ second))
+        (drop-drop (count * 64) 64 first ∙ ap (λ many. drop many first) size)
+
+-- So the whole blocks of a message may go first, and what is left with `last` after them.
+pub whole_first : (state bytes last : List ℕ)
+    → let left = drop (length bytes / 64 * 64) bytes ++ last in
+      blocks (length left / 64) (blocks (length bytes / 64) state bytes) left
+      ≡ blocks (length (bytes ++ last) / 64) state (bytes ++ last)
+whole_first state bytes last =
+    let whole = length bytes / 64 in
+    let left = drop (whole * 64) bytes ++ last in
+    let count : length (bytes ++ last) / 64 ≡ whole + length left / 64 =
+        omega (
+          length-append bytes last, length-append (drop (whole * 64) bytes) last,
+          length-drop (whole * 64) bytes) in
+    sym
+      (ap (λ many. blocks many state (bytes ++ last)) count
+        ∙ blocks_split whole (length left / 64) state bytes last omega)
+
+-- One of the zeros that are left, and the others.
+pub one_zero : (end done : ℕ) → done < end
+    → replicate {A = ℕ} (end - done) 0 ≡ 0 ∷ replicate (end - (done + 1)) 0
+unfolding replicate
+one_zero end done more =
+    let count : end - done ≡ suc (end - (done + 1)) = omega in
+    ap (λ many. replicate {A = ℕ} many 0) count

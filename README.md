@@ -133,4 +133,4 @@ This is a proof of concept, made to learn. So there is no support, no issue is r
 
 Earthquake data: U.S. Geological Survey (USGS), public domain. Credit: U.S. Geological Survey.
 
-The code is under the [MIT license](LICENSE). The skills `rattle` and `antt`, in `.claude/skills`, come unchanged from [Rattle](https://github.com/anthropics/rattle), Copyright 2026 Anthropic PBC, under the [Apache License 2.0](.claude/skills/rattle/LICENSE).
+The code is under the [MIT license](LICENSE). The skills `rattle` and `antt`, in `.claude/skills`, come unchanged from [Rattle](https://github.com/anthropics/rattle), Copyright 2026 Anthropic PBC, under the [Apache License 2.0](.claude/skills/rattle/LICENSE). So do the definitions of the rounds of SHA-256, in [`Sha256.antt`](rattle/tremor_pg/scram/specs/Sha256.antt).

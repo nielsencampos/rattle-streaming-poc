@@ -1,0 +1,5 @@
+-- What `scram` claims: `Sha256` defines SHA-256, and `Lemmas` checks it against the official
+-- examples.
+
+pub mod Lemmas
+pub mod Sha256
