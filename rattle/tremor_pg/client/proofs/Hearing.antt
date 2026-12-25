@@ -4,24 +4,23 @@ from RattleGenerated.Prelude use ThisTarget
 mod Hearing {𝓁} ⦃this_target : ThisTarget⦄ where
 
 use Rattle.pg_client.crate.needs {𝓁} as needs
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
 from Rattle.core.specs.Numbers.Bits use of_big_endian
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.line.types use line-Line as Line
-from Rattle.pg_client.specs.Chat use
-    HeardOne, gets_header, gets_rest, no_header, no_rest, size_in, wrong_size
+from Rattle.pg_client.specs.Chat use HeardOne, gets_rest, no_header, no_rest, size_in, wrong_size
 from Rattle.pg_client.specs.Chat use whole as all_came
 from Rattle.pg_client.types use cause-Cause as Cause
 from Rattle.pg_codec.specs.Answer use decode, next, whole
 from Rattle.std.specs.System.Io use Exchange
-from RattleGenerated.Prelude use Err, Ok, Result
+from RattleGenerated.Prelude use Err, Ok
 from RattleStatements.Proofs.OwnCalls use own_steps
 from native.Bool use ltb
 from native.List use drop, get_or, length, drop_of_length-le, take, take_of_length-le
 from std.Bool use cond, false, ◌||◌
-from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 -- A size that is not refused counts its own 4 bytes, and is not above the limit.
 size_fits : (limit declared kind size : ℕ)

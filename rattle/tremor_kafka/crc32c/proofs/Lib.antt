@@ -8,7 +8,7 @@ pub mod Table
 
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
-from Prim.Native.Nat use bit_xor, ℕ, ◌%◌, ◌/◌, ◌^◌
+from Prim.Native.Nat use bit_xor, ◌%◌
 from Rattle.crc32c.crate.needs use feed-returns-goal
 from Rattle.crc32c.crate.proofs.Table use entries, entry_at, feed_by_table, table_is
 from Rattle.crc32c.specs.Crc32c use steps

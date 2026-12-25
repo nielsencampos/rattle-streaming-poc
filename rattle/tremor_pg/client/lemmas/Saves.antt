@@ -4,8 +4,7 @@
 -- to Linux, in the turns of `Chat`.
 
 from Prim.Native.Nat use ℕ
-from Rattle.line.specs.Line use Sent
-from Rattle.line.types use line-Broken as Broken, line-Line as Line
+from Rattle.line.types use line-Line as Line
 from Rattle.pg_client.specs.Chat use
     Ends, HeardOne, LastTurn, Reads, Went, begun, ended, ends, not_heard, not_sent, turned, unread
 from Rattle.pg_client.specs.Connection use starts

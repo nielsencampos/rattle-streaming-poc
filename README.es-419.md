@@ -33,7 +33,7 @@ flowchart LR
     postgres -.-> mcp["Servidor MCP<br/>Python"] -.-> assistant["Asistente de IA"]
 ```
 
-Las líneas continuas ya funcionan. Las punteadas están por llegar. Del consumer, que va a estar todo en Rattle, el cliente de Kafka está listo.
+Las líneas continuas ya funcionan. Las punteadas están por llegar. Del consumer, que va a estar todo en Rattle, el cliente de Kafka está listo, y al de PostgreSQL solo le falta la contraseña.
 
 ## En qué está
 
@@ -43,7 +43,7 @@ Las líneas continuas ya funcionan. Las punteadas están por llegar. Del consume
 | 1 | Kafka, PostgreSQL y el producer | ✅ Lista, [diario](docs/journal/phase-1.es-419.md) |
 | 2 | Los mensajes de Kafka, en Rattle | ✅ Lista, [diario](docs/journal/phase-2.es-419.md) |
 | 3 | El cliente de Kafka, en Rattle | ✅ Lista, [diario](docs/journal/phase-3.es-419.md) |
-| 4 | El cliente de PostgreSQL, en Rattle | 🚧 En curso, [diario](docs/journal/phase-4.es-419.md) |
+| 4 | El cliente de PostgreSQL, en Rattle | 🚧 Lista, menos la contraseña, [diario](docs/journal/phase-4.es-419.md) |
 | 5 | El consumer de terremotos, en Rattle | ⏳ Por hacer |
 | 6 | El servidor MCP, para asistentes de IA | ⏳ Por hacer |
 | 7 | Informe final y entrega | ⏳ Por hacer |
@@ -78,6 +78,16 @@ La Fase 3 escribió el cliente que lee una partición de un Kafka en la misma co
 
 Que las respuestas vinieron de Kafka no tiene prueba formal, solo tests. Un Kafka 4.4.0 real se detuvo, se mató y se limitó, y el cliente se mató cientos de veces: nada se perdió, se repitió ni salió de orden. El cliente tiene un punto ciego: si el tópico se hace de nuevo, o si Kafka pierde el final del log, y el log después crece más allá del offset guardado, [se pierden `records` sin aviso](docs/adr/0022-where-the-client-connects-and-starts.es-419.md). El [diario](docs/journal/phase-3.es-419.md) lo cuenta todo, también el defecto que esos tests encontraron en el producer.
 
+## El cliente de PostgreSQL, con prueba formal
+
+La Fase 4 escribió el cliente que lee el offset y guarda un lote en un PostgreSQL en la misma computadora, los eventos y el offset en una sola transacción. El compilador prueba que, sea cual sea la respuesta del servidor y donde sea que se corte la conexión:
+
+- El `COMMIT` va solo y como máximo una vez, solo después de que cada comando fue respondido, sin error y con el número de filas que tenía que cambiar.
+- Solo dice "guardado" si PostgreSQL respondió `COMMIT`, y solo dice "no guardado" si el `COMMIT` no salió o si PostgreSQL lo rechazó.
+- Nunca entra en pánico, y cierra cada conexión una vez.
+
+Que PostgreSQL conserva lo que confirmó no tiene prueba formal. En una ejecución con un PostgreSQL 19 real, al cliente se lo mató o se le avisó que saliera más de 600 veces, y el servidor se cayó 12 veces: nada se perdió ni se repitió. El cliente todavía no sabe dar una contraseña, así que solo entra en un servidor que no pide ninguna. Esa es la próxima parte de la fase. El [diario](docs/journal/phase-4.es-419.md) lo cuenta todo.
+
 ## Cuando nadie sabe si se guardó
 
 Si la conexión se rompe mientras el `COMMIT` está en camino, ningún cliente puede decir si el lote se guardó. El nuestro tiene una respuesta propia para eso, "no se sabe", y el compilador demuestra que nunca dice "guardado" o "no guardado" en su lugar.
@@ -107,7 +117,7 @@ Para empezar de cero, `docker compose --env-file .env -f docker/docker-compose.y
 |---|---|
 | El motivo de este proyecto | [La apuesta](docs/why.es-419.md) |
 | Qué es Kafka, sin saber TI | [Kafka en un disco de vinilo](docs/kafka-on-vinyl.es-419.md) |
-| Qué pasó, con tiempos y errores | Diario de las fases [0](docs/journal/phase-0.es-419.md), [1](docs/journal/phase-1.es-419.md), [2](docs/journal/phase-2.es-419.md) y [3](docs/journal/phase-3.es-419.md) |
+| Qué pasó, con tiempos y errores | Diario de las fases [0](docs/journal/phase-0.es-419.md), [1](docs/journal/phase-1.es-419.md), [2](docs/journal/phase-2.es-419.md), [3](docs/journal/phase-3.es-419.md) y [4](docs/journal/phase-4.es-419.md) |
 | Qué viene después | [Plan](docs/plan.es-419.md) |
 | Cómo encajan las partes | [Arquitectura](docs/architecture.es-419.md) |
 | Qué significa cada tabla y columna | [Modelo de datos](docs/data-model.es-419.md) |

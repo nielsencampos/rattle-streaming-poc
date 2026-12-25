@@ -19,7 +19,7 @@ How much each module of `rattle/` took to write and to prove. Each pull request 
 |---|---|---|---|---|---|---|
 | `here` | 0 | 57 | 53 | 70 | 3 s | about 8 |
 | `wire` | 2 | 459, and 238 of tests | 120 | 159 | 4 s | about 23, and 17 broken on purpose |
-| `crc32c` | 2 | 69, and 55 of tests | 48 | 197 | 3 s | about 20, and 11 broken on purpose |
+| `crc32c` | 2 | 69, and 55 of tests | 48 | 196 | 3 s | about 20, and 11 broken on purpose |
 | `codec` | 2 | 1,936, and 1,815 of tests | 1,389 | 2,500 | 17 s | about 165, and 71 broken on purpose |
 | Phase 2, in all | 2 | 2,406, and 2,041 of tests | 1,517 | 2,809 | 5 min 56 s from empty caches, with 4 jobs | about 200, and 95 broken on purpose |
 | `client` | 3 | 2,074, and 968 of tests | 1,187 | 2,880 | 13 s | about 165, and 186 broken on purpose |
@@ -27,6 +27,7 @@ How much each module of `rattle/` took to write and to prove. Each pull request 
 | `line` | 4 | 581 | 533 | 2,163 | 4 s | 2, and 6 broken on purpose |
 | `pg_codec` | 4 | 723, and 609 of tests | 602 | 505 | 6 s | about 22, and 11 broken on purpose |
 | `session` | 4 | 822, and 752 of tests | 438 | 1,167 | 6 s | about 25, and 22 broken on purpose |
-| `pg_client` | 4 | 687 | 537 | 1,138 | 4 s | about 20, and 29 broken on purpose |
+| `pg_client` | 4 | 687, and 334 of tests | 537 | 1,137 | 4 s | about 20, and 29 broken on purpose |
+| Phase 4a, in all | 4 | 2,813, and 1,695 of tests | 2,110 | 4,972 | 7 min 24 s from empty caches, with 4 jobs, and with Phases 2 and 3 | about 70, and 72 broken on purpose |
 
-Until Phase 4, `line` was a part of `client`, so the line of Phase 3 counts both, as they were at the end of it. The tries that `line` took back then are in the ones of `client`.
+Until Phase 4, `line` was a part of `client`, so the line of Phase 3 counts both, as they were at the end of it. The tries that `line` took back then are in the ones of `client`. The line of Phase 4a counts `line` too, and 4 programs broken on purpose that are in the ones of `client`.

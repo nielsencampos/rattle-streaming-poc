@@ -5,7 +5,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Table ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
 from Rattle.crc32c.specs.Crc32c use feed, step, steps
 from Rattle.crc32c.crate.contracts use TABLE-value
 from std.List use List, [], ◌++◌, ◌∷◌

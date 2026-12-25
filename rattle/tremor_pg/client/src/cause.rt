@@ -11,7 +11,7 @@ ghost { use Rattle.pg_client.specs.Talk as rules };
 pub struct Problem {
     /// How bad it is: `ERROR`, `FATAL` or `PANIC`.
     pub severity: Vec<u8>,
-    /// The SQLSTATE, 5 characters: `session::passes` says whether it passes by itself.
+    /// The SQLSTATE, 5 characters: `passes` says whether it passes by itself.
     pub code: Vec<u8>,
     /// The text for a person. It may have values of the command.
     pub text: Vec<u8>,

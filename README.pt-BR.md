@@ -33,7 +33,7 @@ flowchart LR
     postgres -.-> mcp["Servidor MCP<br/>Python"] -.-> assistant["Assistente de IA"]
 ```
 
-As linhas cheias já funcionam. As pontilhadas ainda vão chegar. Do consumer, que será todo em Rattle, o cliente Kafka está pronto.
+As linhas cheias já funcionam. As pontilhadas ainda vão chegar. Do consumer, que será todo em Rattle, o cliente Kafka está pronto, e ao cliente PostgreSQL só falta a senha.
 
 ## Em que pé está
 
@@ -43,7 +43,7 @@ As linhas cheias já funcionam. As pontilhadas ainda vão chegar. Do consumer, q
 | 1 | Kafka, PostgreSQL e o producer | ✅ Pronta, [diário](docs/journal/phase-1.pt-BR.md) |
 | 2 | As mensagens do Kafka, em Rattle | ✅ Pronta, [diário](docs/journal/phase-2.pt-BR.md) |
 | 3 | O cliente Kafka, em Rattle | ✅ Pronta, [diário](docs/journal/phase-3.pt-BR.md) |
-| 4 | O cliente PostgreSQL, em Rattle | 🚧 Em andamento, [diário](docs/journal/phase-4.pt-BR.md) |
+| 4 | O cliente PostgreSQL, em Rattle | 🚧 Pronta, menos a senha, [diário](docs/journal/phase-4.pt-BR.md) |
 | 5 | O consumer de terremotos, em Rattle | ⏳ A fazer |
 | 6 | O servidor MCP, para assistentes de IA | ⏳ A fazer |
 | 7 | Relatório final e entrega | ⏳ A fazer |
@@ -78,6 +78,16 @@ A Fase 3 escreveu o cliente que lê uma partição de um Kafka no mesmo computad
 
 Que as respostas vieram do Kafka não está provado, só testado. Um Kafka 4.4.0 real foi parado, morto e limitado, e o cliente foi morto centenas de vezes: nada se perdeu, se repetiu ou saiu de ordem. O cliente tem um ponto cego: se o tópico é refeito, ou se o Kafka perde o fim do log, e o log depois cresce além do offset salvo, [records se perdem sem aviso](docs/adr/0022-where-the-client-connects-and-starts.pt-BR.md). O [diário](docs/journal/phase-3.pt-BR.md) conta tudo, também o defeito que esses testes acharam no producer.
 
+## O cliente PostgreSQL, provado
+
+A Fase 4 escreveu o cliente que lê o offset e salva um lote em um PostgreSQL no mesmo computador, os eventos e o offset em uma transação só. O compilador prova que, seja qual for a resposta do servidor e onde quer que a conexão quebre:
+
+- O `COMMIT` vai sozinho e no máximo uma vez, só depois que cada comando foi respondido, sem erro e com o número de linhas que tinha de mudar.
+- Ele só diz "salvo" se o PostgreSQL respondeu `COMMIT`, e só diz "não salvo" se o `COMMIT` não saiu ou se o PostgreSQL o recusou.
+- Ele nunca entra em pânico, e fecha cada conexão uma vez.
+
+Que o PostgreSQL guarda o que confirmou não está provado. Em uma execução com um PostgreSQL 19 real, o cliente foi morto ou avisado para sair mais de 600 vezes, e o servidor caiu 12 vezes: nada se perdeu nem se repetiu. O cliente ainda não sabe dar uma senha, então só entra em um servidor que não pede nenhuma. Essa é a próxima parte da fase. O [diário](docs/journal/phase-4.pt-BR.md) conta tudo.
+
 ## Quando ninguém sabe se foi salvo
 
 Se a conexão quebra enquanto o `COMMIT` está a caminho, nenhum cliente consegue dizer se o lote foi salvo. O nosso tem uma resposta própria para isso, "não se sabe", e o compilador prova que ele nunca diz "salvo" ou "não salvo" no lugar dela.
@@ -107,7 +117,7 @@ Para recomeçar do zero, `docker compose --env-file .env -f docker/docker-compos
 |---|---|
 | O motivo deste projeto | [A aposta](docs/why.pt-BR.md) |
 | O que é o Kafka, sem saber TI | [Kafka em um disco de vinil](docs/kafka-on-vinyl.pt-BR.md) |
-| O que aconteceu, com tempos e erros | Diário das fases [0](docs/journal/phase-0.pt-BR.md), [1](docs/journal/phase-1.pt-BR.md), [2](docs/journal/phase-2.pt-BR.md) e [3](docs/journal/phase-3.pt-BR.md) |
+| O que aconteceu, com tempos e erros | Diário das fases [0](docs/journal/phase-0.pt-BR.md), [1](docs/journal/phase-1.pt-BR.md), [2](docs/journal/phase-2.pt-BR.md), [3](docs/journal/phase-3.pt-BR.md) e [4](docs/journal/phase-4.pt-BR.md) |
 | O que vem depois | [Plano](docs/plan.pt-BR.md) |
 | Como as partes se encaixam | [Arquitetura](docs/architecture.pt-BR.md) |
 | O que significa cada tabela e coluna | [Modelo de dados](docs/data-model.pt-BR.md) |

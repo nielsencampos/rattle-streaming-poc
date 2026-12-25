@@ -13,7 +13,7 @@ from RattleSpecs.SystemCalls use IsAnswer
 from Rattle.std.specs.System.Io use Exchange, all_calls, bytes_read, count_of
 from Rattle.std.specs.Lemmas.Claims use only_own
 from Rattle.here.crate.needs use main-returns-goal
-from Rattle.here.specs use Echoing, Exits, greeting
+from Rattle.here.specs use Exits, greeting
 from native.List use get_or, length, take
 from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr

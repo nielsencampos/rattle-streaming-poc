@@ -1,7 +1,7 @@
 -- Reading what was written gives the same value back: the response, as the client reads it, and the
 -- request, as the broker would read it.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
 from Rattle.codec.specs.ApiVersions use
     compact_string, compact_string_read, framed, framed_read, got, no_tags_read, request,
     request_read, short_string, short_string_read, then_got,

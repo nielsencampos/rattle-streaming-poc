@@ -212,3 +212,61 @@ Os números das mortes mudam a cada execução. O script mostra a sua semente.
 **O que deu errado:** quando uma quebra de propósito tirava o "não se sabe", dois testes esperavam palavras que nunca vinham. Agora eles esperam o fim do tempo. Um deles, do pull request 5, tinha passado pelo motivo errado: ele partia de um offset que não estava na sua tabela, e nunca chegava ao `COMMIT`. Agora ele exige as palavras exatas.
 
 **Quebrado de propósito, 3 vezes no programa, e visto em todas:** um offset que pode mudar 0 linhas, um offset salvo em uma transação só dele, antes dos eventos, e "não salvo" no lugar de "não se sabe". Os testes em Python também quebram o próprio cliente de duas dessas maneiras.
+
+## Pull request 7: o fim da primeira parte da Fase 4
+
+25/12/2026. O cliente está pronto, e ainda sem senha: essa é a Fase 4b.
+
+**A auditoria.** O `/ponytail-audit` leu de novo o codec, a sessão, o cliente e as suas regras, linha por linha, e os comparou com as decisões. Não achou nenhum erro no cliente, e achou seis outras coisas, todas corrigidas aqui:
+
+1. A [decisão 30](../adr/0030-which-errors-of-postgresql-pass.pt-BR.md) diz que a biblioteca informa quais erros passam sozinhos. Só o `session` tinha essa função, e o `pg_client`, que o consumer vai usar, não a oferecia. Agora oferece.
+2. O README e a página inicial não diziam o que está provado deste cliente, nem que ele ainda não sabe dar uma senha.
+3. As métricas deixavam de fora o programa de teste do cliente: 334 linhas, e 5 de prova.
+4. Quarenta e seis nomes importados nas especificações e nas provas não eram usados, 13 deles de antes desta fase. Sem eles, tudo continua provado.
+5. Duas constantes do `check_run.py` não eram usadas por ninguém.
+6. Uma data desta página, em inglês, não estava escrita como as outras.
+
+**Fica como está:** o `write_i8`, no `wire`, não é usado por ninguém. Ele é o par do `read_i8`, que é usado, e está provado.
+
+**Com caches vazios,** com 4 processos, tudo o que há em `rattle/` levou 7 min 24 s para provar, e 3 s para testar. As duas pastas ocuparam 17 GiB. No fim da Fase 3 foram 6 min 19 s e 2 s, sem o PostgreSQL.
+
+## A primeira parte inteira
+
+Do merge anterior a cada pull request até o último commit dele, tudo em 25/12/2026. A primeira linha começa com o reconhecimento. O tempo inclui a espera pela aprovação de cada especificação pelo mantenedor.
+
+| # | O quê | Início, UTC | Último commit | Tempo |
+|---|---|---|---|---|
+| 1 | O reconhecimento e as decisões, com o Python 3.15 | 12:13 | 12:29 | 16 min |
+| 2 | Uma biblioteca para o socket | 12:39 | 12:57 | 18 min |
+| 3 | As mensagens, em bytes | 13:02 | 13:27 | 25 min |
+| 4 | As regras de uma sessão | 13:33 | 14:01 | 28 min |
+| 5 | O cliente em um socket real | 14:09 | 14:46 | 37 min |
+| 6 | Morto no meio de um lote | 14:52 | 15:07 | 15 min |
+| 7 | O fim da fase | 15:13 | | |
+
+No total, umas 2 h 20 min nas seis primeiras linhas, contra 7 h 15 min na Fase 3. A biblioteca do socket, a forma dos laços e os lemas já estavam prontos.
+
+| | Primeira parte da Fase 4 |
+|---|---|
+| Programa | 2.813, dos quais 581 são o `line`, que veio da Fase 3 |
+| Testes em Rattle, e o programa para os testes | 1.695 |
+| Especificação | 2.110 |
+| Prova | 4.972 |
+| Quebras de propósito, recusadas pela prova | 72 |
+| Quebras de propósito no programa de teste, onde não há prova, vistas pelos testes | 3 |
+
+**O que as provas não pegaram**, e quem pegou:
+
+- **Um teorema que dizia pouco.** O "não salvo" estava provado a partir do que a sessão achava de si mesma, e não dos bytes que foram enviados. Ler os teoremas de novo mostrou isso.
+- **Um comando que escreve, enviado como pergunta.** Ele seria salvo sem um `COMMIT` nosso. A revisão mostrou isso com um servidor real, e agora o cliente só aceita um `SELECT`. Um que chama uma função que escreve ainda passa.
+- **Um offset antigo depois do "não se sabe".** Uma conexão nova pode ler o offset de antes de um `COMMIT` que ainda não terminou. O PostgreSQL real mostrou isso, e nenhum contrato conseguiria: é sobre o servidor, e não sobre o nosso código.
+
+E os testes também erraram, pelo menos três vezes: um script que procurava palavras que o `strace` escreve de outro jeito, um teste que nunca chegava ao `COMMIT` e passava, e uma disputa que um dos dois programas sempre ganhava.
+
+**Fica para a Fase 4b:** a senha, com SCRAM, e os mesmos casos de novo com um servidor que pede uma.
+
+**Fica para a Fase 5:**
+
+- O offset tem de ser mudado com `WHERE next = <o valor lido>`, e exigir exatamente 1 linha. Um teste de lá deve tirar essa condição de propósito, e ver o evento duas vezes.
+- O tempo limite do `save` tem de ficar abaixo dos 10 segundos do `docker stop`.
+- Um erro que passa, segundo o `passes`, é tentado de novo. Qualquer outro para o consumer.

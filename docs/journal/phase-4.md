@@ -39,7 +39,7 @@ Two other changes that the maintainer asked for came in the same pull request:
 
 ## Pull request 2: one library for the socket
 
-25/12/2026. The part of the Kafka client that says nothing about Kafka is now the library `line`, as [decision 31](../adr/0031-one-library-for-the-socket.md) says: the clock, the waits, the bytes, and how a connection opens and closes. The maintainer approved the specification first.
+2026-12-25. The part of the Kafka client that says nothing about Kafka is now the library `line`, as [decision 31](../adr/0031-one-library-for-the-socket.md) says: the clock, the waits, the bytes, and how a connection opens and closes. The maintainer approved the specification first.
 
 **The doubt came first.** A contract of the client now has to talk about a field that is private in another library. A throwaway pair of small libraries showed that it can, and that the compiler still refuses a program that forgets the socket or closes it twice. Code from outside cannot read the field, so `Socket` has a function that gives a copy of its line.
 
@@ -212,3 +212,61 @@ The numbers of the kills change at each run. The script prints its seed.
 **What went wrong:** when a planted bug took "not known" away, two tests waited for words that never came. They now wait for the end of the time. One of them, from pull request 5, had passed for the wrong reason: it started from an offset that was not in its table, and never got to `COMMIT`. It now asks for the exact words.
 
 **Broken on purpose, 3 times in the program, and seen each time:** an offset that may change 0 rows, an offset saved in a transaction of its own, before the events, and "not saved" in the place of "not known". The tests in Python also break their own client in two of these ways.
+
+## Pull request 7: the end of Phase 4a
+
+2026-12-25. The client is done, and still has no password: that is Phase 4b.
+
+**The audit.** `/ponytail-audit` read the codec, the session, the client and their rules again, line by line, and compared them with the decisions. It found no bug in the client, and six other things, all fixed here:
+
+1. [Decision 30](../adr/0030-which-errors-of-postgresql-pass.md) says that the library tells which errors pass by themselves. Only `session` had that function, and `pg_client`, which the consumer will use, did not offer it. Now it does.
+2. The README and the home page did not say what is proved of this client, nor that it cannot give a password yet.
+3. The metrics left out the test program of the client: 334 lines, and 5 of proof.
+4. Forty-six names imported in the specifications and proofs were not used, 13 of them from before this phase. Without them, everything still proves.
+5. Two constants of `check_run.py` were used by nobody.
+6. One date of this page was not written as the others.
+
+**Left as it is:** `write_i8`, in `wire`, is used by nobody. It is the pair of `read_i8`, which is used, and it is proved.
+
+**From empty caches,** with 4 jobs, everything in `rattle/` took 7 min 24 s to prove, and 3 s to test. The two folders took 17 GiB. At the end of Phase 3 it was 6 min 19 s and 2 s, without PostgreSQL.
+
+## The whole of Phase 4a
+
+From the merge before each pull request to its last commit, all on 2026-12-25. The first line starts with the recon. The time includes the wait for the maintainer to approve each specification.
+
+| # | What | Start, UTC | Last commit | Time |
+|---|---|---|---|---|
+| 1 | The recon and the decisions, with Python 3.15 | 12:13 | 12:29 | 16 min |
+| 2 | One library for the socket | 12:39 | 12:57 | 18 min |
+| 3 | The messages, as bytes | 13:02 | 13:27 | 25 min |
+| 4 | The rules of a session | 13:33 | 14:01 | 28 min |
+| 5 | The client on a real socket | 14:09 | 14:46 | 37 min |
+| 6 | Killed in the middle of a batch | 14:52 | 15:07 | 15 min |
+| 7 | The end of the phase | 15:13 | | |
+
+In all, about 2 h 20 min for the first six lines, against 7 h 15 min in Phase 3. The library of the socket, the shape of the loops and the lemmas were ready.
+
+| | Phase 4a |
+|---|---|
+| Program | 2,813, of which 581 are `line`, which came from Phase 3 |
+| Tests in Rattle, and the program for the tests | 1,695 |
+| Specification | 2,110 |
+| Proof | 4,972 |
+| Broken on purpose, refused by the proof | 72 |
+| Broken on purpose in the test program, where there is no proof, seen by the tests | 3 |
+
+**What the proofs did not catch**, and who did:
+
+- **A theorem that said too little.** "Not saved" was proved from what the session believed about itself, and not from the bytes that were sent. Reading the theorems again showed it.
+- **A command that writes, sent as a question.** It would be saved with no `COMMIT` of ours. The review showed it with a real server, and the client now only takes a `SELECT`. One that calls a function that writes still passes.
+- **An old offset after "not known".** A new connection may read the offset from before a `COMMIT` that is still going on. The real PostgreSQL showed it, and no contract could: it is about the server, and not about our code.
+
+And the tests were wrong too, at least three times: a script that looked for words that `strace` writes in another way, a test that never got to `COMMIT` and passed, and a race that one of the two programs always won.
+
+**Left for Phase 4b:** the password, with SCRAM, and the same cases again with a server that asks for one.
+
+**Left for Phase 5:**
+
+- The offset has to be changed with `WHERE next = <the value read>`, and to ask for exactly 1 row. A test there should take that condition away on purpose, and see the event twice.
+- The time limit of `save` has to be below the 10 seconds of `docker stop`.
+- An error that passes, by `passes`, is tried again. Any other stops the consumer.

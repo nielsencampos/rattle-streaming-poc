@@ -19,7 +19,7 @@ Cuánto llevó escribir y probar cada módulo de `rattle/`. Cada pull request qu
 |---|---|---|---|---|---|---|
 | `here` | 0 | 57 | 53 | 70 | 3 s | unos 8 |
 | `wire` | 2 | 459, y 238 de pruebas | 120 | 159 | 4 s | unos 23, y 17 roturas a propósito |
-| `crc32c` | 2 | 69, y 55 de pruebas | 48 | 197 | 3 s | unos 20, y 11 roturas a propósito |
+| `crc32c` | 2 | 69, y 55 de pruebas | 48 | 196 | 3 s | unos 20, y 11 roturas a propósito |
 | `codec` | 2 | 1.936, y 1.815 de pruebas | 1.389 | 2.500 | 17 s | unos 165, y 71 roturas a propósito |
 | Fase 2, en total | 2 | 2.406, y 2.041 de pruebas | 1.517 | 2.809 | 5 min 56 s con cachés vacíos, con 4 procesos | unos 200, y 95 roturas a propósito |
 | `client` | 3 | 2.074, y 968 de pruebas | 1.187 | 2.880 | 13 s | unos 165, y 186 roturas a propósito |
@@ -27,6 +27,7 @@ Cuánto llevó escribir y probar cada módulo de `rattle/`. Cada pull request qu
 | `line` | 4 | 581 | 533 | 2.163 | 4 s | 2, y 6 roturas a propósito |
 | `pg_codec` | 4 | 723, y 609 de pruebas | 602 | 505 | 6 s | unos 22, y 11 roturas a propósito |
 | `session` | 4 | 822, y 752 de pruebas | 438 | 1.167 | 6 s | unos 25, y 22 roturas a propósito |
-| `pg_client` | 4 | 687 | 537 | 1.138 | 4 s | unos 20, y 29 roturas a propósito |
+| `pg_client` | 4 | 687, y 334 de pruebas | 537 | 1.137 | 4 s | unos 20, y 29 roturas a propósito |
+| Fase 4a, en total | 4 | 2.813, y 1.695 de pruebas | 2.110 | 4.972 | 7 min 24 s con cachés vacíos, con 4 procesos, y con las Fases 2 y 3 | unos 70, y 72 roturas a propósito |
 
-Hasta la Fase 4, `line` era una parte de `client`, así que la línea de la Fase 3 cuenta los dos, como eran al final de ella. Los intentos que `line` necesitó entonces están en los de `client`.
+Hasta la Fase 4, `line` era una parte de `client`, así que la línea de la Fase 3 cuenta los dos, como eran al final de ella. Los intentos que `line` necesitó entonces están en los de `client`. La línea de la Fase 4a también cuenta `line`, y 4 roturas a propósito que están en las de `client`.

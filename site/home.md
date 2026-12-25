@@ -27,7 +27,7 @@ The USGS publishes the earthquakes of the whole world. A producer, in Python, re
 
 ## Where it is now
 
-Phases 0 to 3 are done. Phase 4, the PostgreSQL client, is in progress, and the [plan](../docs/plan.md) describes them all.
+Phases 0 to 3 are done. Phase 4, the PostgreSQL client, only lacks the password, and the [plan](../docs/plan.md) describes them all.
 
 | Phase | What it brings | State |
 |---|---|---|
@@ -35,7 +35,7 @@ Phases 0 to 3 are done. Phase 4, the PostgreSQL client, is in progress, and the 
 | 1 | Kafka, PostgreSQL, the message and the producer | Done |
 | 2 | The messages of Kafka, in Rattle | Done |
 | 3 | Kafka client, in Rattle | Done |
-| 4 | PostgreSQL client, in Rattle | In progress |
+| 4 | PostgreSQL client, in Rattle | Done, except for the password |
 | 5 | Earthquake consumer, in Rattle | Not started |
 | 6 | MCP server, to ask about the earthquakes | Not started |
 | 7 | Report and final review | Only this site |
@@ -58,9 +58,15 @@ Phases 0 to 3 are done. Phase 4, the PostgreSQL client, is in progress, and the 
 - Each call has exactly the records that a well-formed response would give from that offset on, in order. None is skipped between what is saved and the next request.
 - The offset that it gives back is the one up to which the function said that it saved. It never panics.
 
+**Proved:** the PostgreSQL client, in [`rattle/tremor_pg`](../rattle/tremor_pg), which saves a batch and its offset in one transaction, whatever the server answers and wherever the connection breaks.
+
+- `COMMIT` goes alone and at most once, only after every command was answered, with no error and with the number of rows that it had to change.
+- It says "saved" only if PostgreSQL answered `COMMIT`. If nobody can know, it says so, and never "saved" or "not saved". It never panics.
+
 **Tested, but not proved:**
 
 - That those responses are the ones that Kafka sent. A real Kafka was stopped, killed and limited, and the client was killed 689 times in one run: nothing was lost, repeated or out of order.
+- That PostgreSQL keeps what it confirmed, and undoes a transaction whose connection closed before `COMMIT`. In one run with a real one, the client was killed or told to leave more than 600 times, and the server went away 12 times: nothing was lost or repeated.
 - The producer, which is in Python. Its first real run published 1,812 earthquakes in Kafka.
 - That a decoder keeps the same stack and reserves no memory before its checks, however many items. Tests with a million items show it, and the code uses loops, with no recursion.
 - What the values of Kafka mean, such as an offset of -1 with an error. The specs say which bytes come, not what Kafka means by them.
@@ -68,6 +74,7 @@ Phases 0 to 3 are done. Phase 4, the PostgreSQL client, is in progress, and the 
 **Not proved:**
 
 - The consumer. It does not exist yet, so the tables of PostgreSQL are empty.
+- The PostgreSQL client with a password. It cannot give one yet, so [it only enters a server that asks for none](../docs/adr/0032-no-password-in-the-tests-until-scram.md).
 - What the Kafka client cannot see: if the topic is made again, or Kafka loses the end of the log, and the log then grows past the saved offset, [records are missed with no warning](../docs/adr/0022-where-the-client-connects-and-starts.md).
 - The compiler. The one built here comes with no proof about itself, and we trust it.
 - The world outside: the network, Kafka and PostgreSQL. A proof covers what our code does with what they answer.

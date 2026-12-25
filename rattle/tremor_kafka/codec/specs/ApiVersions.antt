@@ -1,7 +1,7 @@
 -- ApiVersions v3, field by field as in Kafka 4.4.0's ApiVersionsRequest.json,
 -- ApiVersionsResponse.json, RequestHeader.json and ResponseHeader.json.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌^◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
 from Rattle.codec.specs.Compact use and_then, at, compact_length, named, tagged, too_many
 from Rattle.codec.types use compact-Error as Error, compact-Field as Field
 from Rattle.core.specs.Numbers.Bits use big_endian
