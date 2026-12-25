@@ -39,3 +39,4 @@ Os outros fins seguem a [decisão 30](0030-which-errors-of-postgresql-pass.pt-BR
 - Se dois consumers rodam juntos, cada um pode fazer o outro parar. É melhor do que dois que seguem sem saber.
 - A provar: a função só diz que uma parte está salva depois de uma resposta do PostgreSQL que diz isso, ao `COMMIT` ou à leitura do offset.
 - Um teste tira o `WHERE` de propósito, e tem de ver o mesmo evento duas vezes.
+- A [decisão 47](0047-a-row-that-is-already-there.pt-BR.md) corrige esta: antes do comando do offset, uma recusa que já existe daria um erro que para o consumer. A linha do primeiro offset também.

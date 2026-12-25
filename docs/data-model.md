@@ -88,7 +88,7 @@ One row per Kafka record that the validator refused, kept so that nothing disapp
 | `topic` | `text` | No | - | - | Kafka | Kafka topic of the record. |
 | `partition_id` | `integer` | No | - | - | Kafka | Partition of the topic. |
 | `record_offset` | `bigint` | No | - | - | Kafka | Offset of the record in the partition. With the topic and the partition, it identifies the record. |
-| `reason` | `text` | No | - | - | Consumer | Why it was refused, such as a missing magnitude or a latitude out of range. It is one of a fixed list of texts, and never has a part of the message. |
+| `reason` | `text` | No | - | - | Consumer | Why it was refused, such as a missing magnitude or a latitude out of range. It is one of a [fixed list of texts](message-format.md#what-a-consumer-refuses-and-in-which-order), and never has a part of the message. |
 | `payload` | `bytea` | No | - | Bytes | Kafka | Value of the record, byte for byte as it came from Kafka. It has no bytes if the record has no value. |
 | `rejected_at` | `timestamptz` | No | `now()` | UTC | PostgreSQL | When the transaction that refused it started, in UTC. It is when the consumer read it, not when the USGS published it. |
 
