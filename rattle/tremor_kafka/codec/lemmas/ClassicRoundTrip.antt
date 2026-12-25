@@ -2,22 +2,22 @@
 -- flexible. Every statement groups its bytes to the right, as the readers take them, since `++`
 -- groups to the left in AnTT.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.codec.specs.ApiVersions use short_string
 from Rattle.codec.specs.Classic use
-    array, array_bytes, array_count, boolean, boolean_bytes, int32, items_bytes, nullable_bytes,
-    nullable_string, repeat, string
+    array, array_bytes, boolean, boolean_bytes, int32, items_bytes, nullable_bytes, nullable_string,
+    repeat, string
 from Rattle.codec.specs.Compact use and_then
 from Rattle.codec.types use compact-Error as Error, compact-Field as Field
 from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.core.specs.Numbers.Int use Fits, unsigned as twos_complement
 from Rattle.wire.specs.Lemmas.RoundTrip use bytes_again, i32_again, u16_again, u32_again, u8_again
 from RattleGenerated.Prelude use None, Ok, Option, Result, Some, false, true
-from RattleIntegers.Integer use pos, ℤ
+from RattleIntegers.Integer use ℤ
 from native.List use length, length-append
 from std.Bool use Bool
 from std.List use List, [], ◌++◌, ◌∷◌, append_assoc
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
 -- A STRING that is not null.
 pub string_again : (total : ℕ) (field : Field) (text rest : List ℕ) → length text < 2 ^ 15

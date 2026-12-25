@@ -23,7 +23,7 @@ Um Kafka 4.4.0 real mostrou isso, com 1,5 MB prontos para ler e 3 segundos de es
 
 ## Decisão
 
-O Kafka junta. Quem usa pode escolher os valores, e estes são os padrões:
+O Kafka junta. Quem usa escolhe os valores. O cliente não tem um padrão para eles: pede todos, e recusa os que se contradizem. Estes são os que recomendamos, e que o consumer da Fase 5 vai passar:
 
 - `max_wait_ms`: 5.000.
 - `min_bytes`: 1 MiB, que são 1.048.576 bytes.

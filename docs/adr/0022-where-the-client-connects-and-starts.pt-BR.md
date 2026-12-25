@@ -24,3 +24,6 @@ O Metadata traz o endereço que o broker anuncia, e um cliente comum segue para 
 
 - Um cluster com mais de um broker precisa de uma nova decisão.
 - **Um ponto cego:** se o tópico for apagado e refeito, e passar do offset salvo, o cliente continua dali e perde o que veio antes. O Metadata v4 não traz a identidade do tópico, então nada mostra isso. Se o novo tópico ainda for menor, o erro 1 para o cliente.
+- **O mesmo acontece se o Kafka perde o fim do log,** como em uma queda de energia, e o log depois cresce além do offset salvo. Os records que vieram no lugar dos perdidos nunca são entregues.
+- Um Kafka 4.4.0 real mostrou os dois, três vezes cada. Um tópico refeito, com o offset salvo em 5 e 8 records novos: só vieram os do 5, do 6 e do 7, sem nenhum aviso. Um log cortado de 10 records para 8, e depois mais 4: o cliente continuou do 10, e os novos do 8 e do 9 nunca vieram. Enquanto o log era menor que o offset salvo, o erro 1 parou o cliente. O log foi cortado à mão, com o Kafka morto. Não foi uma queda de energia de verdade.
+- **Para a Fase 5:** o offset fica no PostgreSQL ([decisão 5](0005-the-offset-lives-with-the-data.pt-BR.md)), então pode sobreviver a um Kafka que foi refeito. O consumer tem de decidir o que fazer com isso.

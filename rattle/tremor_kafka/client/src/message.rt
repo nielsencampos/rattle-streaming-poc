@@ -36,7 +36,7 @@ fn size_in(header: &[u8], limit: u32) -> Result<usize, Unheard>
 ///   `Size` if the size is negative, below 4 or above `limit`, and then nothing after it is asked
 ///   for.
 /// - After any error, the connection is of no more use: a part of a message may be left in it.
-///   Until the connection has a type of its own, that is the care of whoever calls.
+///   Whoever calls this has to close it. The functions that take a `Connection` do.
 /// - System calls: the clock once for the deadline, then those of `send` and of `receive`, in that
 ///   order and never again from the start. This holds at any moment, also if it never ends.
 /// - Not checked here: which request the response answers.

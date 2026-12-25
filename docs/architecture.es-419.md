@@ -69,6 +69,31 @@ flowchart TD
 
 Lo que se envió está solo en la memoria. Si Kafka no confirma en 30 segundos, el programa abandona ese producer y crea otro, porque la biblioteca puede no conectarse nunca más. Después de un reinicio, todo lo que está en los feeds va otra vez, y el consumer ignora lo que ya tiene. El [formato del mensaje](message-format.es-419.md) describe los bytes, y las decisiones [11](adr/0011-confluent-kafka-for-the-producer.es-419.md), [12](adr/0012-a-binary-message-of-our-own.es-419.md) y [13](adr/0013-two-feeds-the-day-and-the-week.es-419.md) dicen por qué es así.
 
+## El cliente de Kafka
+
+Una biblioteca en Rattle, que lee una partición del Kafka en 127.0.0.1. El programa que la usa le da una función que guarda `records` y otra que escucha lo que pasa, y nunca escribe el loop.
+
+```mermaid
+flowchart TD
+    open["Se conecta, y pregunta las versiones,<br/>el líder y, la primera vez,<br/>el comienzo del log"]
+    ask["Pide records desde un offset"]
+    save["La función del programa los guarda"]
+    wait["Cuenta lo que pasó, y espera:<br/>100 ms, hasta 5 s"]
+    stop["Cierra, y devuelve<br/>el offset que está guardado"]
+
+    open --> ask
+    ask -->|"records, revisados"| save
+    save -->|"guardados"| ask
+    save -->|"intentar de nuevo, tras una espera"| save
+    save -->|"parar"| stop
+    open -->|"un error que pasa"| wait
+    ask -->|"un error que pasa"| wait
+    wait --> open
+    ask -->|"un error que no pasa"| stop
+```
+
+SIGTERM termina cualquier espera al instante. Mientras la función trabaja, el cliente espera su respuesta. El offset solo avanza cuando la función dice que guardó, así que después de una caída vienen otra vez los mismos `records`, y la función tiene que guardar los `records` y el offset juntos. Es Kafka el que espera para juntar `records`, así que el cliente no guarda nada entre dos pedidos. Las decisiones [17](adr/0017-the-function-says-how-far-it-saved.es-419.md) a [27](adr/0027-records-of-aborted-transactions-come-too.es-419.md) tienen los motivos, y la [22](adr/0022-where-the-client-connects-and-starts.es-419.md) tiene su punto ciego.
+
 ## La base de datos
 
 ```mermaid
@@ -115,7 +140,7 @@ El [modelo de datos](data-model.es-419.md) describe cada tabla, columna y permis
 | Kafka, PostgreSQL y las tablas | Docker y SQL | 1 | Lista |
 | Producer | Python | 1 | Lista |
 | Sitio | Astro y Starlight | 7, adelantada | Lista |
-| Cliente de Kafka | Rattle | 3 | En curso |
+| Cliente de Kafka | Rattle | 3 | Probada, y probada con un broker real |
 | Cliente de PostgreSQL | Rattle | 4 | Planeada |
 | Consumer | Rattle | 5 | Planeada |
 | Servidor MCP | Python | 6 | Planeada |

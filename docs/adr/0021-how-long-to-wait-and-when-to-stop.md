@@ -36,7 +36,7 @@ A response that stops midway, because of a lost connection or a time limit, is n
 
 **The exception is a quota.** When a client goes over one, Kafka answers Fetch with no error, no topic at all and a `throttle_time_ms` above 0. It means "wait, then ask again". Only that exact response is tried again, as an error of the broker that passes. The wait is the longer of the usual one and `throttle_time_ms`, up to 30 seconds, since the number comes from the network. It does not count as a good answer. Its event says that it was a quota, the `throttle_time_ms` that came and how long the client will wait, so that it does not look like Kafka being down.
 
-**The time limits**, each for a whole response: 10 seconds to connect and for each request, and for Fetch 10 more than `max_wait_ms`, which is 15 by default.
+**The time limits**, each for a whole response: 10 seconds to connect and for each request, and for Fetch 10 more than `max_wait_ms`, which is 15 with the recommended value.
 
 **The wait before a new try** is the same for a lost connection, a time limit and an error of the broker: 100 ms, then twice as long each time, up to 5 seconds, forever. After any of them the client connects again and starts from the beginning, from the same offset. The wait starts over only after a response to Fetch with no error. Each new try is an event ([decision 18](0018-the-client-reports-what-happens.md)).
 

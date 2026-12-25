@@ -23,7 +23,7 @@ A real Kafka 4.4.0 showed it, with 1.5 MB ready to be read and 3 seconds as the 
 
 ## Decision
 
-Kafka gathers. The user may choose the values, and these are the defaults:
+Kafka gathers. The user chooses the values. The client has no default for them: it asks for every one, and refuses those that contradict each other. These are the ones that we recommend, and that the consumer of Phase 5 will pass:
 
 - `max_wait_ms`: 5,000.
 - `min_bytes`: 1 MiB, which is 1,048,576 bytes.

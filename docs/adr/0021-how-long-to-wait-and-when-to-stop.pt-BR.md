@@ -36,7 +36,7 @@ Uma resposta que para no meio, porque a conexão caiu ou o tempo acabou, é uma 
 
 **A exceção é uma cota.** Quando um cliente passa de uma, o Kafka responde ao Fetch sem erro, sem nenhum tópico e com um `throttle_time_ms` acima de 0. Quer dizer "espere e peça de novo". Só essa resposta exata é tentada de novo, como um erro do broker que passa. A espera é a maior entre a normal e o `throttle_time_ms`, até 30 segundos, porque o número vem da rede. Ela não conta como resposta boa. O evento dela diz que foi uma cota, o `throttle_time_ms` que veio e quanto o cliente vai esperar, para não parecer uma queda do Kafka.
 
-**Os limites de tempo**, cada um para uma resposta inteira: 10 segundos para conectar e para cada pedido, e no Fetch 10 a mais que `max_wait_ms`, o que dá 15 por padrão.
+**Os limites de tempo**, cada um para uma resposta inteira: 10 segundos para conectar e para cada pedido, e no Fetch 10 a mais que `max_wait_ms`, o que dá 15 com o valor recomendado.
 
 **A espera antes de uma nova tentativa** é a mesma para uma conexão perdida, um limite de tempo e um erro do broker: 100 ms, depois o dobro a cada vez, até 5 segundos, sem desistir. Depois de qualquer um deles, o cliente conecta outra vez e recomeça do início, do mesmo offset. A espera só volta ao começo depois de uma resposta do Fetch sem erro. Cada nova tentativa é um evento ([decisão 18](0018-the-client-reports-what-happens.pt-BR.md)).
 

@@ -6,7 +6,7 @@ from Prim.Native.Nat use suc, zero, ℕ, ◌-◌
 from Rattle.codec.types use compact-Error as Error, compact-Field as Field
 from Rattle.wire.specs.Wire use bytes, unsigned_varint
 from Rattle.wire.types use Error as WireError
-from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, false, true
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, true
 from native.Bool use eqb, ltb
 from native.List use length
 from std.Bool use Bool, cond

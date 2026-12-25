@@ -16,7 +16,7 @@ Uma resposta começa com o seu tamanho, em 4 bytes. Se o cliente acreditasse nel
 
 ## Decisão
 
-O limite é de 100 MiB e 1 KiB, 104.858.624 bytes, e quem usa pode mudá-lo. Por padrão, o Kafka aceita pedidos de no máximo 100 MiB (`socket.request.max.bytes`), então nenhum batch de um producer é maior. O 1 KiB é para o que vem em volta dos records. Por padrão, um batch só pode ter cerca de 1 MiB (`max.message.bytes`), mas cada tópico pode mudar isso.
+O limite é uma configuração que quem usa tem de escrever, sem um padrão no cliente. Recomendamos 100 MiB e 1 KiB, 104.858.624 bytes. Por padrão, o Kafka aceita pedidos de no máximo 100 MiB (`socket.request.max.bytes`), então nenhum batch de um producer é maior. O 1 KiB é para o que vem em volta dos records. Por padrão, um batch só pode ter cerca de 1 MiB (`max.message.bytes`), mas cada tópico pode mudar isso.
 
 O tamanho é conferido antes de reservar qualquer memória. Acima do limite, ou negativo, o cliente para com um erro que tem os dois números. Ele não tenta de novo, porque viria a mesma resposta.
 

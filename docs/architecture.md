@@ -69,6 +69,31 @@ flowchart TD
 
 What was sent lives only in memory. If Kafka does not confirm in 30 seconds, the program gives up on that producer and makes another, since the library may never connect again. After a restart, everything in the feeds goes again, and the consumer ignores what it already has. The [message format](message-format.md) describes the bytes, and the decisions [11](adr/0011-confluent-kafka-for-the-producer.md), [12](adr/0012-a-binary-message-of-our-own.md) and [13](adr/0013-two-feeds-the-day-and-the-week.md) say why it is like this.
 
+## The Kafka client
+
+A library in Rattle, which reads one partition of the Kafka on 127.0.0.1. The program that uses it gives a function that saves records and another that hears what happens, and never writes the loop.
+
+```mermaid
+flowchart TD
+    open["Connect, and ask for the versions,<br/>the leader and, the first time,<br/>the start of the log"]
+    ask["Ask for records from an offset on"]
+    save["The function of the program saves them"]
+    wait["Tell what happened, and wait:<br/>100 ms, up to 5 s"]
+    stop["Close, and give back<br/>the offset that is saved"]
+
+    open --> ask
+    ask -->|"records, checked"| save
+    save -->|"saved"| ask
+    save -->|"try again, after a wait"| save
+    save -->|"stop"| stop
+    open -->|"an error that passes"| wait
+    ask -->|"an error that passes"| wait
+    wait --> open
+    ask -->|"an error that does not"| stop
+```
+
+SIGTERM ends any wait at once. While the function works, the client waits for its answer. The offset only moves when the function says that it saved, so after a crash the same records come again, and the function has to save the records and the offset together. Kafka itself waits to gather records, so the client keeps nothing between two requests. The decisions [17](adr/0017-the-function-says-how-far-it-saved.md) to [27](adr/0027-records-of-aborted-transactions-come-too.md) have the reasons, and [22](adr/0022-where-the-client-connects-and-starts.md) has its blind spot.
+
 ## The database
 
 ```mermaid
@@ -115,7 +140,7 @@ The [data model](data-model.md) describes each table, column and permission.
 | Kafka, PostgreSQL and the tables | Docker and SQL | 1 | Ready |
 | Producer | Python | 1 | Ready |
 | Site | Astro and Starlight | 7, started early | Ready |
-| Kafka client | Rattle | 3 | In progress |
+| Kafka client | Rattle | 3 | Proved, and tested with a real broker |
 | PostgreSQL client | Rattle | 4 | Planned |
 | Consumer | Rattle | 5 | Planned |
 | MCP server | Python | 6 | Planned |

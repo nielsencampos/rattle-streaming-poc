@@ -18,7 +18,7 @@ Qué se intentó, qué se trabó, cómo se resolvió y cuánto tiempo tomó.
 - [Fase 0](../docs/journal/phase-0.es-419.md): Rattle compilado desde el código en dos máquinas, en 3 h 42 min en un mini PC con un ventilador de mesa, y la primera prueba formal.
 - [Fase 1](../docs/journal/phase-1.es-419.md): Kafka, PostgreSQL y el producer que lee los terremotos.
 - [Fase 2](../docs/journal/phase-2.es-419.md): los mensajes de Kafka, con prueba formal en Rattle y tests con un broker real, y los dos puntos ciegos de las pruebas formales que encontró la revisión.
-- [Fase 3](../docs/journal/phase-3.es-419.md): el cliente de Kafka, en curso. Empieza por lo que hace un Kafka real cuando se detiene y vuelve.
+- [Fase 3](../docs/journal/phase-3.es-419.md): el cliente de Kafka, con prueba formal en Rattle y tests con un Kafka real que se detiene, muere y vuelve, lo que la revisión logró que la prueba aceptara, y el defecto que los tests encontraron en nuestro producer.
 
 ## Qué es
 
@@ -26,14 +26,14 @@ El USGS publica los terremotos de todo el mundo. Un producer, en Python, los lee
 
 ## En qué punto está
 
-Las Fases 0, 1 y 2 están listas. La Fase 3, el cliente de Kafka, está en curso, y el [plan](../docs/plan-1.0.es-419.md) las describe todas.
+Las Fases 0 a 3 están listas. La Fase 4, el cliente de PostgreSQL, es la próxima, y el [plan](../docs/plan-1.0.es-419.md) las describe todas.
 
 | Fase | Qué trae | Situación |
 |---|---|---|
 | 0 | Rattle compilado y el primer programa probado | Lista |
 | 1 | Kafka, PostgreSQL, el mensaje y el producer | Lista |
 | 2 | Los mensajes de Kafka, en Rattle | Lista |
-| 3 | Cliente de Kafka, en Rattle | En curso |
+| 3 | Cliente de Kafka, en Rattle | Lista |
 | 4 | Cliente de PostgreSQL, en Rattle | Sin empezar |
 | 5 | Consumer de terremotos, en Rattle | Sin empezar |
 | 6 | Servidor MCP, para preguntar sobre los terremotos | Sin empezar |
@@ -46,21 +46,28 @@ Las Fases 0, 1 y 2 están listas. La Fase 3, el cliente de Kafka, está en curso
 - Hace como máximo cuatro llamadas al sistema, en orden, y nada más. Nunca entra en pánico.
 - Si su código de salida es 0, la respuesta fue el mismo saludo.
 
-**Con prueba formal:** los mensajes de Kafka que va a usar el cliente, en [`rattle/tremor_kafka`](../rattle/tremor_kafka): ApiVersions v3, Metadata v4, ListOffsets v1 y Fetch v4, con los record batches v2 y su CRC32C.
+**Con prueba formal:** los mensajes de Kafka que usa el cliente, en [`rattle/tremor_kafka`](../rattle/tremor_kafka): ApiVersions v3, Metadata v4, ListOffsets v1 y Fetch v4, con los record batches v2 y su CRC32C.
 
 - Decodificar da exactamente lo que da la especificación, para cualesquiera bytes, con un error que dice qué campo, en qué byte. Nunca entra en pánico ni lee más allá del fin.
 - Una cuenta mayor que los bytes que quedan se rechaza, y un batch con el CRC32C equivocado siempre se rechaza.
 - Decodificar lo que se codificó devuelve el mismo valor.
 
+**Con prueba formal:** el cliente de Kafka, en [`rattle/tremor_kafka/client`](../rattle/tremor_kafka/client), que lee una partición y le da los `records` a una función que los guarda.
+
+- Cada llamada tiene exactamente los `records` que daría una respuesta bien formada desde ese offset, en orden. Ninguno se salta entre lo guardado y el próximo pedido.
+- El offset que devuelve es aquel hasta donde la función dijo que guardó. Nunca entra en pánico.
+
 **Con tests, pero sin prueba formal:**
 
+- Que esas respuestas son las que mandó Kafka. Un Kafka real se detuvo, se mató y se limitó, y el cliente se mató 689 veces en una ejecución: nada se perdió, se repitió ni salió de orden.
 - El producer, que está en Python. Su primera ejecución real publicó 1.812 terremotos en Kafka.
 - Que un decodificador mantiene la misma pila y no reserva memoria antes de sus revisiones, con cuantos elementos sean. Tests con un millón de elementos lo muestran, y el código usa bucles, sin recursión.
 - Qué quieren decir los valores de Kafka, como un offset −1 con error. Las especificaciones dicen qué bytes vienen, no qué quiere decir Kafka con ellos.
 
 **Sin prueba formal:**
 
-- Los clientes y el consumer. Todavía no existen, así que las tablas de PostgreSQL están vacías.
+- El cliente de PostgreSQL y el consumer. Todavía no existen, así que las tablas de PostgreSQL están vacías.
+- Lo que el cliente de Kafka no puede ver: si el tópico se hace de nuevo, o si Kafka pierde el final del log, y el log después crece más allá del offset guardado, [se pierden `records` sin aviso](../docs/adr/0022-where-the-client-connects-and-starts.es-419.md).
 - El compilador. El que se compiló aquí viene sin una prueba sobre sí mismo, y confiamos en él.
 - El mundo de afuera: la red, Kafka y PostgreSQL. Una prueba cubre lo que nuestro código hace con lo que ellos responden.
 

@@ -3,7 +3,7 @@
 -- field, each text is shorter than 2^15 bytes, each array has fewer than 2^31 items and the batches
 -- fit as `RecordsRoundTrip` says. Every statement groups its bytes to the right.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.codec.specs.ApiVersions use ended, short_string
 from Rattle.codec.specs.Classic use array, array_bytes, items_bytes, repeat
 from Rattle.codec.specs.Compact use and_then, at

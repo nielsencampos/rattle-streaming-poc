@@ -6,7 +6,6 @@ from RattleGenerated.Prelude use ThisTarget
 mod Batches ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌≤◌
-from Rattle.codec.specs.Classic use after_all
 from Rattle.codec.specs.Compact use and_then, at, named
 from Rattle.codec.specs.Records use BatchView, ahead, batch, batches
 from Rattle.codec.types use compact-Error as Error, compact-Field as Field

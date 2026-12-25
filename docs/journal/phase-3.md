@@ -348,10 +348,76 @@ The hypothesis was right. A client on the same machine as Kafka, with no contain
 
 The first fake broker of the mini PC left at the first question of a new producer, and showed nothing, 0 of 80. The producer had to be writing already, and to get error 6 first, as with a real Kafka. The option of the library for this case, `metadata.recovery.rebootstrap.trigger.ms`, did not help. A new `Producer` in the same process always did.
 
-**What it meant for the project.** The producer of the earthquakes could go mute after a restart of Kafka until somebody restarted it, with only a line in its log that Kafka did not have every event yet. Now it changes to a new `Producer` when 30 seconds pass with no answer ([decision 11](../adr/0011-confluent-kafka-for-the-producer.md)). On the mini PC, in the same race, 20 of 24 went mute. All 20 sent everything at the next reading, each message once.
+**What it meant for the project.** The producer of the earthquakes could go mute after a restart of Kafka until somebody restarted it, with only a line in its log that Kafka did not have every event yet. Now it changes to a new `Producer` when 30 seconds pass with no answer ([decision 11](../adr/0011-confluent-kafka-for-the-producer.md)). On the mini PC, in the same race, 20 of 24 went mute. All 20 sent everything at the next reading, each message once. The maintainer's review did the same on another machine: 16 of 80 went mute, and all 16 sent everything at the next reading.
 
 That undoes a choice of [Phase 1](phase-1.md): a message with no answer stayed on its way, so as not to go twice. Now it may go twice, and the consumer has to ignore the second, as it already had to after a restart.
 
 **The tests.** That it goes mute is a race, so no test waits for it. A fake broker refuses everything until there is a second producer, and another keeps its answer until the first one is gone. Both tests fail with the code of before. In `check_kafka.py`, if the producer of the test goes mute, a new one writes and the case says so. The log still has to end with a record written after the outage, and the client still has to have exactly what is in the log.
 
 **What is not proved.** The CI does not keep the internal log of the library. There the signs are the same, but nobody saw the cause. Nothing about the producer has a proof, and the race was only seen in tests.
+
+## Pull request 7: the end of the phase
+
+2026-12-24. Lab notes, in order.
+
+**The blind spot is larger than we wrote.** [Decision 22](../adr/0022-where-the-client-connects-and-starts.md) spoke of a topic that is deleted and made again. The maintainer's review of pull request 6 saw the same when Kafka loses the end of the log. Both were repeated here before a word was written, three times each, always with the same result:
+
+| | While the log is shorter than the saved offset | After it grows past it |
+|---|---|---|
+| Topic made again, saved offset 5 | 3 records: error 1, `out of range 0 to 3` | 8 records: only those at 5, 6 and 7 came, with no warning |
+| Log cut from 10 records to 8, saved offset 10 | Error 1, `out of range 0 to 8` | 4 more: those at 10 and 11 came. The new ones at 8 and 9 never did |
+
+The log was cut by hand, with Kafka killed, and Kafka accepted the file. It looks like a power cut, but it is not one.
+
+**Left for Phase 5.** The consumer has to decide what it does about this blind spot, since its offset is in PostgreSQL and may outlive a Kafka that was made again. The producer has a part in it too: it remembers in memory what Kafka confirmed. If Kafka then loses the end of the log, the producer does not send those events again until it is restarted. That comes from reading its code. Nobody tested it.
+
+**The audit.** `/ponytail-audit` of the whole project found no bug in the client, and eight other things, all fixed here:
+
+1. Decisions 19 and 20 spoke of default values. The client has none: whoever uses it writes them all. The decisions now call them recommended. The code did not change.
+2. Decision 17 said that the loop never ends. Since decision 26 it does.
+3. The READMEs, the home page and the architecture said that there was no client yet.
+4. The text of `ask` waited for a type that exists since pull request 4.
+5. Thirty-one imports in the proofs of Phase 2 were not used. Without them, everything still proves.
+6. Five definitions of the codec had no comment of their own.
+7. The metrics had 10 lines too few in the proofs of the client, and a sum of planted bugs that did not add up. It is now the sum of the lists of this page.
+8. `check_kafka.py` said that it takes two minutes. It takes about 80 seconds.
+
+**A test that let a bug pass.** The review of the fix of the producer planted one more: a second `Producer` made with only the address, so with no idempotence. The tests passed. Now the test compares the settings of the two, and refuses it.
+
+**From empty caches,** with 4 jobs, everything in `rattle/` took 6 min 19 s to prove, and 2 s to test. The two folders took 16 GiB. In Phase 2 it was 5 min 46 s and 2 s, without the client.
+
+## The whole phase
+
+From the merge before each pull request to its last commit. The time includes the wait for the maintainer to approve each spec.
+
+| # | What | Start, UTC | Last commit | Time |
+|---|---|---|---|---|
+| 1 | The recon and the decisions | 16:11 | 17:05 | 54 min |
+| 2 | The rules, with no IO | 17:09 | 17:46 | 37 min |
+| 3 | A whole message, out and in | 17:50 | 18:42 | 52 min |
+| 4 | Connect, and the first questions | 18:49 | 19:44 | 55 min |
+| 5 | The loop | 20:03 | 22:06 | 2 h 04 min |
+| 6 | A real Kafka | 22:17 | 23:23 | 1 h 06 min |
+| | The producer that went mute | 00:55 | 01:43 | 48 min |
+| 7 | The end of the phase | 01:46 | | |
+
+In all, about 7 h 15 min for the first seven lines.
+
+| | `client` |
+|---|---|
+| Program | 2,538 |
+| Tests in Rattle, and the three programs for the tests | 968 |
+| Specification | 1,670 |
+| Proof | 4,979 |
+| Broken on purpose, refused by the proof | 164 |
+| Broken on purpose where the proof says nothing, caught by the tests | 18 |
+
+**What the proofs did not catch**, and who did:
+
+- **Records passed over after a `TryAgain`.** The first contract of the prototype only asked for offsets in range. A planted bug showed it.
+- **A request sent forever.** The contract of `ask` spoke only of its end, and a body that never ends passed. The review found it.
+- **A response that never existed.** The contract of the loop accepts one that the proof made up, and two laws started from something false, so they proved nothing. The maintainer's review found it. The laws were fixed, and the limit of the contract stays, written down.
+- **A topic made again, or a log cut short.** The client cannot see it, and no contract could: it is about Kafka, and not about our code. The recon read the first in the protocol, and the review found the second.
+- **A producer that goes mute.** It is in Python and has no proof. The tests of the client found it, by failing for the wrong reason.
+
+And the tests were wrong too, at least five times: a kill that came before every call but some, a wait rounded down that nobody saw, a client that was idle when it should have been reading, kills before anything was saved, and settings that nobody compared. What showed them was a bug planted against the test, the review, or a time that made no sense.

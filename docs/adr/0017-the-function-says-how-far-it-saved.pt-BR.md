@@ -38,7 +38,7 @@ A prova recusa um `saved_to` fora desses limites, então nada o confere ao rodar
 
 ## Consequências
 
-- O loop nunca termina, então nenhum contrato diz o que ele entrega no fim. A garantia chega a quem usa pelo que o cliente prova a cada chamada.
+- A garantia chega a quem usa pelo que o cliente prova a cada chamada. Desde a [decisão 26](0026-the-loop-tries-again-tells-and-ends.pt-BR.md), o loop também tem um fim, e o contrato dele diz o que está salvo ali. Que ele termina não está provado.
 - Que os records estão mesmo no banco é a palavra da função. O cliente não tem como ver.
 - Um programa compilado sem as provas não tem garantia nenhuma, nem sobre `saved_to`.
 - Que nenhum record falta também depende de o Kafka mandar todos os que tem. Isso é uma suposição.
