@@ -38,6 +38,7 @@ uv run python ../scripts/check_docs.py                           # links and equ
 uv run python ../scripts/scan_rattle.py                          # no hole, axiom or skipped proof in rattle/
 uv run python ../scripts/capture_kafka.py --port 9092 --out /tmp/capture   # bytes of a real Kafka; copy the new ones to testdata/
 uv run python ../scripts/capture_postgres.py --out /tmp/capture   # the same for PostgreSQL, in a container of its own; needs Docker
+uv run python ../scripts/capture_session.py --out /tmp/capture   # what it answers to each step of our session; needs Docker
 uv run python ../scripts/rattle_testdata.py                      # copy them to the tests of rattle/, after a capture
 uv run --env-file ../.env alembic upgrade head                   # the tables, on the local PostgreSQL
 uv run --env-file ../.env produce --once                         # read the feeds and publish, once

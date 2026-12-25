@@ -37,6 +37,8 @@ El `COMMIT` va solo, únicamente después de que llegaron todas las respuestas, 
 | No guardado | Algo falló antes de enviar el `COMMIT`, o la respuesta a él fue un error o `ROLLBACK` |
 | No se sabe | El `COMMIT` pudo haber salido, y la conexión se cayó antes de la respuesta |
 
+Después de enviar el `COMMIT`, la [decisión 34](0034-only-our-commit-ends-the-transaction.es-419.md) dice qué errores significan "no guardado" y cuáles significan "no se sabe".
+
 Cuando no se guarda por un error o por el número de filas, el cliente cierra la conexión, y PostgreSQL deshace la transacción.
 
 ## Consecuencias
