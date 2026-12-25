@@ -26,7 +26,7 @@ A USGS publica os terremotos do mundo todo. Um producer, em Python, lê esses da
 
 ## Em que ponto está
 
-As Fases 0 a 3 estão prontas. A Fase 4, o cliente PostgreSQL, é a próxima, e o [plano](../docs/plan.pt-BR.md) descreve todas.
+As Fases 0 a 3 estão prontas. A Fase 4, o cliente PostgreSQL, está em andamento, e o [plano](../docs/plan.pt-BR.md) descreve todas.
 
 | Fase | O que traz | Situação |
 |---|---|---|
@@ -34,7 +34,7 @@ As Fases 0 a 3 estão prontas. A Fase 4, o cliente PostgreSQL, é a próxima, e 
 | 1 | O Kafka, o PostgreSQL, a mensagem e o producer | Pronta |
 | 2 | As mensagens do Kafka, em Rattle | Pronta |
 | 3 | Cliente Kafka, em Rattle | Pronta |
-| 4 | Cliente PostgreSQL, em Rattle | Não começou |
+| 4 | Cliente PostgreSQL, em Rattle | Em andamento |
 | 5 | Consumer de terremotos, em Rattle | Não começou |
 | 6 | Servidor MCP, para perguntar sobre os terremotos | Não começou |
 | 7 | Relatório e revisão final | Só este site |

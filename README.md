@@ -43,7 +43,7 @@ Solid lines work today. Dotted ones are still to come. Of the consumer, which wi
 | 1 | Kafka, PostgreSQL and the producer | ✅ Done, [journal](docs/journal/phase-1.md) |
 | 2 | The messages of Kafka, in Rattle | ✅ Done, [journal](docs/journal/phase-2.md) |
 | 3 | The Kafka client, in Rattle | ✅ Done, [journal](docs/journal/phase-3.md) |
-| 4 | The PostgreSQL client, in Rattle | ⏳ To do |
+| 4 | The PostgreSQL client, in Rattle | 🚧 In progress, [journal](docs/journal/phase-4.md) |
 | 5 | The earthquake consumer, in Rattle | ⏳ To do |
 | 6 | The MCP server, for AI assistants | ⏳ To do |
 | 7 | Final report and delivery | ⏳ To do |

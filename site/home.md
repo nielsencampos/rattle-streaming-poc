@@ -26,7 +26,7 @@ The USGS publishes the earthquakes of the whole world. A producer, in Python, re
 
 ## Where it is now
 
-Phases 0 to 3 are done. Phase 4, the PostgreSQL client, comes next, and the [plan](../docs/plan.md) describes them all.
+Phases 0 to 3 are done. Phase 4, the PostgreSQL client, is in progress, and the [plan](../docs/plan.md) describes them all.
 
 | Phase | What it brings | State |
 |---|---|---|
@@ -34,7 +34,7 @@ Phases 0 to 3 are done. Phase 4, the PostgreSQL client, comes next, and the [pla
 | 1 | Kafka, PostgreSQL, the message and the producer | Done |
 | 2 | The messages of Kafka, in Rattle | Done |
 | 3 | Kafka client, in Rattle | Done |
-| 4 | PostgreSQL client, in Rattle | Not started |
+| 4 | PostgreSQL client, in Rattle | In progress |
 | 5 | Earthquake consumer, in Rattle | Not started |
 | 6 | MCP server, to ask about the earthquakes | Not started |
 | 7 | Report and final review | Only this site |

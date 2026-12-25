@@ -43,7 +43,7 @@ Las líneas continuas ya funcionan. Las punteadas están por llegar. Del consume
 | 1 | Kafka, PostgreSQL y el producer | ✅ Lista, [diario](docs/journal/phase-1.es-419.md) |
 | 2 | Los mensajes de Kafka, en Rattle | ✅ Lista, [diario](docs/journal/phase-2.es-419.md) |
 | 3 | El cliente de Kafka, en Rattle | ✅ Lista, [diario](docs/journal/phase-3.es-419.md) |
-| 4 | El cliente de PostgreSQL, en Rattle | ⏳ Por hacer |
+| 4 | El cliente de PostgreSQL, en Rattle | 🚧 En curso, [diario](docs/journal/phase-4.es-419.md) |
 | 5 | El consumer de terremotos, en Rattle | ⏳ Por hacer |
 | 6 | El servidor MCP, para asistentes de IA | ⏳ Por hacer |
 | 7 | Informe final y entrega | ⏳ Por hacer |

@@ -33,3 +33,8 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 25 | [How a connection opens, fails and closes](0025-how-a-connection-opens-and-closes.md) |
 | 26 | [The loop tries again, tells what happens, and ends](0026-the-loop-tries-again-tells-and-ends.md) |
 | 27 | [Records of aborted and open transactions come too](0027-records-of-aborted-transactions-come-too.md) |
+| 28 | [COMMIT goes alone, after every answer](0028-commit-goes-alone.md) |
+| 29 | [One command for each row, sent in groups](0029-one-command-per-row-in-groups.md) |
+| 30 | [Which errors of PostgreSQL pass by themselves](0030-which-errors-of-postgresql-pass.md) |
+| 31 | [One library for the socket of both clients](0031-one-library-for-the-socket.md) |
+| 32 | [No password in the tests, until SCRAM](0032-no-password-in-the-tests-until-scram.md) |
