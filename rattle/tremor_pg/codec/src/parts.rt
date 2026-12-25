@@ -1,0 +1,76 @@
+//! The pieces of the messages: a text that ends with a zero byte, and a value with its size.
+
+ghost { use Rattle.pg_codec.specs.Parts as rules };
+
+/// Why the inside of a message could not be read.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Why {
+    /// The bytes end in the middle of a field.
+    Wire { error: wire::Error },
+    /// A text, or a list of fields, with no zero byte at its end.
+    Unterminated,
+    /// `left` bytes follow the last field.
+    Trailing { left: usize },
+    /// A transaction status that is not `I`, `T` or `E`.
+    Status { byte: u8 },
+    /// A command says how many rows it had, and that is not a number of 64 bits.
+    Count,
+    /// An error or a notice without this field: `V`, the severity, `C`, the code, or `M`, the text.
+    Missing { field: u8 },
+    /// A kind of message that this client never asks for, or that does not exist.
+    Unknown,
+}
+
+/// Where the first zero byte is, if there is one.
+pub(crate) fn zero_at(text: &[u8]) -> Option<usize>
+    ensures { result ≡ rules.zero_at text.now }
+{
+    let mut at = 0;
+    for &byte in text {
+        if byte == 0 {
+            return Some(at);
+        }
+        at += 1;
+    }
+    None
+}
+
+/// The next text, without the zero byte at its end. `input` moves past that byte.
+pub(crate) fn read_text<'a>(input: &mut &'a [u8]) -> Result<&'a [u8], Why>
+    ensures { rules.TextRead (rules.text input.old.now) result input.new.now }
+{
+    let whole = *input;
+    let Some(end) = zero_at(whole) else {
+        return Err(Why::Unterminated);
+    };
+    *input = &whole[end + 1..];
+    Ok(&whole[..end])
+}
+
+/// The next value of a row: its size as an int32, and its bytes. A size of -1 is NULL, which is not
+/// the same as an empty value.
+pub(crate) fn read_value<'a>(input: &mut &'a [u8]) -> Result<Option<&'a [u8]>, Why>
+    ensures { rules.ValueRead (rules.value input.old.now) result input.new.now }
+{
+    let size = match wire::read_u32(input) {
+        Ok(size) => size,
+        Err(error) => return Err(Why::Wire { error }),
+    };
+    if size == u32::MAX {
+        return Ok(None);
+    }
+    match wire::read_bytes(input, size as usize) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) => Err(Why::Wire { error }),
+    }
+}
+
+/// Refuses bytes after the last field.
+pub(crate) fn end(input: &[u8]) -> Result<(), Why>
+    ensures { result ≡ rules.nothing_left input.now }
+{
+    if input.len() == 0 {
+        return Ok(());
+    }
+    Err(Why::Trailing { left: input.len() })
+}

@@ -1,0 +1,18 @@
+"""The PostgreSQL messages that the client sends and reads, as bytes."""
+
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "pg_codec",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//wire",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "pg_codec_test",
+    size = "small",
+    crate = ":pg_codec",
+)

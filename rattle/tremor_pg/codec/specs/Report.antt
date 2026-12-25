@@ -1,0 +1,67 @@
+-- The fields of an ErrorResponse or a NoticeResponse: each has a letter and a text, and a zero byte
+-- ends them.
+
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.pg_codec.specs.Parts use and_then, text, wired
+from Rattle.pg_codec.types use parts-Why as Why, report-Report as Report
+from Rattle.wire.specs.Wire use unsigned
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond
+from std.List use List
+from std.Path use ◌≡◌
+
+-- The three fields that the client keeps: the severity, the code and the text.
+abbrev pub Found : Type 0
+Found = Option (List ℕ) × Option (List ℕ) × Option (List ℕ)
+
+-- One more field: V, C or M takes its place, also if it came before, and any other is skipped.
+abbrev pub noted : (kind : ℕ) → List ℕ → Found → Found
+noted kind words found =
+    cond (eqb kind 86) (Some words, found.1, found.2) (
+    cond (eqb kind 67) (found.0, Some words, found.2) (
+    cond (eqb kind 77) (found.0, found.1, Some words) found))
+
+-- The fields until the zero byte. `most` is only there to say that it ends: each field takes at
+-- least 2 bytes, so there are never as many as the bytes.
+abbrev pub fields : (most : ℕ) → Found → List ℕ → Result (Found × List ℕ) Why
+fields zero _ _ = Err Why.Unterminated
+fields (suc most) found input =
+    and_then (wired (unsigned 1 input)) λ kind rest.
+      cond (eqb kind 0) (Ok (found, rest))
+        (and_then (text rest) λ words after. fields most (noted kind words found) after)
+
+-- The three fields, which PostgreSQL always sends.
+abbrev pub all_there : Found → Result (List ℕ × List ℕ × List ℕ) Why
+all_there (None, _, _) = Err (Why.Missing 86)
+all_there (Some _, None, _) = Err (Why.Missing 67)
+all_there (Some _, Some _, None) = Err (Why.Missing 77)
+all_there (Some severity, Some code, Some words) = Ok (severity, code, words)
+
+-- What was found, with what is left of the input.
+abbrev pub beside : {A : Type 0} → Result A Why → List ℕ → Result (A × List ℕ) Why
+beside (Err why) _ = Err why
+beside (Ok value) rest = Ok (value, rest)
+
+-- A whole report.
+abbrev pub report : List ℕ → Result ((List ℕ × List ℕ × List ℕ) × List ℕ) Why
+report input =
+    and_then (fields (length input) (None, None, None) input) λ found rest.
+      beside (all_there found) rest
+
+-- ---- How the results of the code are seen
+
+-- The three texts of a report.
+abbrev pub three : Report → List ℕ × List ℕ × List ℕ
+three it = (it.severity.now, it.code.now, it.text.now)
+
+-- What the reader gave, and what it left.
+abbrev pub ReportRead : Result ((List ℕ × List ℕ × List ℕ) × List ℕ) Why → Result Report Why
+    → (rest : List ℕ) → Type 0
+ReportRead rule (Err why) _ = rule ≡ Err why
+ReportRead rule (Ok it) rest = rule ≡ Ok (three it, rest)
+
+-- What is still to come in the loop: nothing after the zero byte.
+abbrev pub going : (ended : Bool) (most : ℕ) → Found → List ℕ → Result (Found × List ℕ) Why
+going ended most found input = cond ended (Ok (found, input)) (fields most found input)

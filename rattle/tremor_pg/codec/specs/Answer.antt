@@ -1,0 +1,183 @@
+-- What the bytes of each message that the client reads mean.
+
+from Prim.Native.Nat use ℕ, ◌-◌
+from Rattle.core.specs.Numbers.Bits use of_big_endian
+from Rattle.pg_codec.specs.Parts use
+    Part, and_then, ended, nothing_left, repeat, text, value, value_seen, wired
+from Rattle.pg_codec.specs.Report use report, three
+from Rattle.pg_codec.specs.Tag use tag
+from Rattle.pg_codec.types use
+    answer-Error as Error, answer-Message as Message, answer-Status as Status, parts-Why as Why,
+    report-Report as Report, tag-Tag as Tag
+from Rattle.wire.specs.Wire use unsigned
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from native.Bool use eqb, ltb
+from native.List use drop, get_or, length, take
+from std.Bool use cond
+from std.List use List, ◌++◌, map
+from std.Path use ◌≡◌
+
+-- A message, with its texts and values as lists of bytes.
+pub data View : Type 0 where
+  Authentication : (code : ℕ) (extra : List ℕ) → View
+  Parameter : (name value : List ℕ) → View
+  BackendKey : (process : ℕ) (key : List ℕ) → View
+  Ready : Status → View
+  ParseComplete BindComplete : View
+  Row : List (Option (List ℕ)) → View
+  Complete : Tag → View
+  Failed Notice : (severity code text : List ℕ) → View
+
+-- ---- The inside of each message
+
+-- A value, then what the client makes of it, when all the bytes are read.
+abbrev pub then_make : {A B : Type 0} → Result A Why → (A → Result B Why) → Result B Why
+then_make (Err why) _ = Err why
+then_make (Ok it) make = make it
+
+-- An int32, taken as a number that is not negative.
+abbrev pub number : List ℕ → Result (ℕ × List ℕ) Why
+number input = wired (unsigned 4 input)
+
+-- `R`: 0 lets the client in, and nothing may follow it. Any other number asks for a password, with
+-- data that is not read here.
+abbrev pub authentication : List ℕ → Result View Why
+authentication body =
+    then_make (number body) λ found.
+      cond (eqb found.0 0)
+        (then_make (nothing_left found.1) λ _. Ok (View.Authentication found.0 found.1))
+        (Ok (View.Authentication found.0 found.1))
+
+-- The name and the value of a setting.
+abbrev pub pair : List ℕ → Result ((List ℕ × List ℕ) × List ℕ) Why
+pair input =
+    and_then (text input) λ name rest.
+      and_then (text rest) λ setting after. Ok ((name, setting), after)
+
+-- `S`: a setting.
+abbrev pub parameter : List ℕ → Result View Why
+parameter body = then_make (ended (pair body)) λ it. Ok (View.Parameter it.0 it.1)
+
+-- `K`: the process, and a key of any size.
+abbrev pub backend_key : List ℕ → Result View Why
+backend_key body = then_make (number body) λ found. Ok (View.BackendKey found.0 found.1)
+
+-- The state of the transaction: I, T or E.
+abbrev pub status : (byte : ℕ) → Result Status Why
+status byte =
+    cond (eqb byte 73) (Ok Status.Idle) (
+    cond (eqb byte 84) (Ok Status.Open) (
+    cond (eqb byte 69) (Ok Status.Failed) (Err (Why.Status byte))))
+
+-- `Z`: the end of a group.
+abbrev pub ready : List ℕ → Result View Why
+ready body =
+    then_make (ended (wired (unsigned 1 body))) λ byte.
+      then_make (status byte) λ it. Ok (View.Ready it)
+
+-- The values of a row: how many, as an int16, and each one.
+abbrev pub row : List ℕ → Result (List (Option (List ℕ)) × List ℕ) Why
+row input = and_then (wired (unsigned 2 input)) λ count rest. repeat value count rest
+
+-- `D`: one row.
+abbrev pub data_row : List ℕ → Result View Why
+data_row body = then_make (ended (row body)) λ values. Ok (View.Row values)
+
+-- `C`: a command ended.
+abbrev pub complete : List ℕ → Result View Why
+complete body =
+    then_make (ended (text body)) λ words. then_make (tag words) λ it. Ok (View.Complete it)
+
+-- `E` and `N` have the same fields.
+abbrev pub whole_report : List ℕ → Result (List ℕ × List ℕ × List ℕ) Why
+whole_report body = ended (report body)
+
+-- What the inside of a message means, from its kind. Any other kind is one that this client never
+-- asks for, such as those of COPY, LISTEN and Describe.
+abbrev pub decode : (kind : ℕ) → List ℕ → Result View Why
+decode kind body =
+    cond (eqb kind 82) (authentication body) (
+    cond (eqb kind 83) (parameter body) (
+    cond (eqb kind 75) (backend_key body) (
+    cond (eqb kind 90) (ready body) (
+    cond (eqb kind 49) (then_make (nothing_left body) λ _. Ok View.ParseComplete) (
+    cond (eqb kind 50) (then_make (nothing_left body) λ _. Ok View.BindComplete) (
+    cond (eqb kind 68) (data_row body) (
+    cond (eqb kind 67) (complete body) (
+    cond (eqb kind 69) (then_make (whole_report body) λ it. Ok (View.Failed it.0 it.1 it.2)) (
+    cond (eqb kind 78) (then_make (whole_report body) λ it. Ok (View.Notice it.0 it.1 it.2))
+      (Err Why.Unknown))))))))))
+
+-- ---- The next message
+
+-- What a whole message gives, with the bytes after it.
+abbrev pub whole : (kind : ℕ) → Result View Why → (after : List ℕ)
+    → Result (Option View × List ℕ) Error
+whole kind (Err why) _ = Err (Error.Body kind why)
+whole _ (Ok it) after = Ok (Some it, after)
+
+-- The next message, once its kind and its size are known: `rest` is what follows them. It has to
+-- be all there. The size counts its own 4 bytes.
+abbrev pub sized : (limit kind size : ℕ) (rest input : List ℕ)
+    → Result (Option View × List ℕ) Error
+sized limit kind size rest input =
+    cond (ltb size 4) (Err (Error.Size kind size)) (
+    cond (ltb limit size) (Err (Error.TooLarge kind size limit)) (
+    cond (ltb (length rest) (size - 4)) (Ok (None, input))
+      (whole kind (decode kind (take (size - 4) rest)) (drop (size - 4) rest))))
+
+-- What `next` gives: a message and what follows it, none and the same bytes if it is not whole yet,
+-- or an error.
+abbrev pub next : (limit : ℕ) → List ℕ → Result (Option View × List ℕ) Error
+next limit input =
+    cond (ltb (length input) 5) (Ok (None, input))
+      (sized limit (get_or input 0 0) (of_big_endian (take 4 (drop 1 input))) (drop 5 input) input)
+
+-- ---- How the results of the code are seen
+
+-- A message of the code.
+abbrev pub view : Message → View
+view (Message.Authentication code extra) = View.Authentication code extra.now
+view (Message.Parameter name setting) = View.Parameter name.now setting.now
+view (Message.BackendKey process key) = View.BackendKey process key.now
+view (Message.Ready it) = View.Ready it
+view Message.ParseComplete = View.ParseComplete
+view Message.BindComplete = View.BindComplete
+view (Message.Row values) = View.Row (map value_seen values)
+view (Message.Complete it) = View.Complete it
+view (Message.Error it) = View.Failed it.severity.now it.code.now it.text.now
+view (Message.Notice it) = View.Notice it.severity.now it.code.now it.text.now
+
+-- What a decoder gave.
+abbrev pub seen : Result Message Why → Result View Why
+seen (Err why) = Err why
+seen (Ok it) = Ok (view it)
+
+-- What the reader of a report gave.
+abbrev pub report_seen : Result Report Why → Result (List ℕ × List ℕ × List ℕ) Why
+report_seen (Err why) = Err why
+report_seen (Ok it) = Ok (three it)
+
+-- What the reader of a number gave, and what it left.
+abbrev pub NumberRead : Result (ℕ × List ℕ) Why → Result ℕ Why → (rest : List ℕ) → Type 0
+NumberRead rule (Err why) _ = rule ≡ Err why
+NumberRead rule (Ok it) rest = rule ≡ Ok (it, rest)
+
+-- What the reader of a row gave, and what it left.
+abbrev pub RowRead : Result (List (Option (List ℕ)) × List ℕ) Why → Result (List (Option Part)) Why
+    → (rest : List ℕ) → Type 0
+RowRead rule (Err why) _ = rule ≡ Err why
+RowRead rule (Ok values) rest = rule ≡ Ok (map value_seen values, rest)
+
+-- What `next` gave, and what it left. After an error, nothing is said of what is left.
+abbrev pub NextRead : Result (Option View × List ℕ) Error → Result (Option Message) Error
+    → (rest : List ℕ) → Type 0
+NextRead rule (Err why) _ = rule ≡ Err why
+NextRead rule (Ok None) rest = rule ≡ Ok (None, rest)
+NextRead rule (Ok (Some it)) rest = rule ≡ Ok (Some (view it), rest)
+
+-- `repeat`, after items that were read already. Only the proof of the loop needs it.
+abbrev pub after_all : {A : Type 0} → (done : List A) → Result (List A × List ℕ) Why
+    → Result (List A × List ℕ) Why
+after_all _ (Err why) = Err why
+after_all done (Ok found) = Ok (done ++ found.0, found.1)

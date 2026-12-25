@@ -1,8 +1,8 @@
 """
 Test Rattle Testdata
 
-The bytes in `rattle/tremor_kafka/codec/src/captured.rt` must be the ones in
-`testdata/kafka-4.4.0/`, since the Rattle tests use the first and the captures write the second.
+The bytes in the `captured.rt` of each codec must be the ones in `testdata/`, since the Rattle tests
+use the first and the captures write the second.
 """
 
 from pathlib import Path
@@ -11,6 +11,9 @@ import pytest
 
 from rattle_testdata import (
     LEMMAS,
+    POSTGRES,
+    POSTGRES_HEADER,
+    POSTGRES_TARGET,
     TARGET,
     WIDTH,
     antt_list,
@@ -25,6 +28,11 @@ from rattle_testdata import (
 def test_the_rattle_copy_is_up_to_date() -> None:
     """`captured.rt` is what the script writes today."""
     assert TARGET.read_text(encoding="utf-8") == generate()
+
+
+def test_the_copy_of_postgres_is_up_to_date() -> None:
+    """The `captured.rt` of the PostgreSQL codec is what the script writes today."""
+    assert POSTGRES_TARGET.read_text(encoding="utf-8") == generate(POSTGRES, POSTGRES_HEADER)
 
 
 def test_the_antt_copy_is_up_to_date() -> None:
@@ -53,20 +61,29 @@ def test_lines_fit() -> None:
     assert text.count("0x") == 256
 
 
-def test_main_writes_the_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_short_array_is_one_line() -> None:
+    """An array that fits in one line stays there, also an empty one, as `rattle_format` wants."""
+    assert array("X", "Two.", b"\x00\xff") == "/// Two.\npub const X: [u8; 2] = [0x00, 0xff];\n"
+    assert array("X", "None.", b"").endswith("= [];\n")
+
+
+def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """
-    The script writes the file where it is asked.
+    The script writes the files where it is asked.
 
     Args:
-        tmp_path (Path): Where the file goes.
+        tmp_path (Path): Where the files go.
         monkeypatch (pytest.MonkeyPatch): Points the script there.
     """
     target = tmp_path / "rattle" / "captured.rt"
     lemmas = tmp_path / "rattle" / "CapturedBytes.antt"
+    postgres = tmp_path / "rattle" / "captured_postgres.rt"
     target.parent.mkdir()
+    monkeypatch.setattr("rattle_testdata.POSTGRES_TARGET", postgres)
     monkeypatch.setattr("rattle_testdata.TARGET", target)
     monkeypatch.setattr("rattle_testdata.LEMMAS", lemmas)
     monkeypatch.setattr("rattle_testdata.ROOT", tmp_path)
     assert main() == 0
     assert target.read_text(encoding="utf-8") == generate()
     assert lemmas.read_text(encoding="utf-8") == generate_lemmas()
+    assert postgres.read_text(encoding="utf-8") == generate(POSTGRES, POSTGRES_HEADER)

@@ -38,3 +38,4 @@ Un ADR (registro de decisión de arquitectura) es una nota corta sobre una decis
 | 30 | [Qué errores de PostgreSQL pasan solos](0030-which-errors-of-postgresql-pass.es-419.md) |
 | 31 | [Una sola biblioteca para el socket de los dos clientes](0031-one-library-for-the-socket.es-419.md) |
 | 32 | [Sin contraseña en los tests, hasta SCRAM](0032-no-password-in-the-tests-until-scram.es-419.md) |
+| 33 | [Un mensaje que no conocemos detiene al cliente](0033-a-message-we-do-not-know-stops-the-client.es-419.md) |

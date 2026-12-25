@@ -1,0 +1,80 @@
+-- Small facts that the answers about the loops of `pg_codec` need.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
+from Rattle.pg_codec.specs.Answer use after_all
+from Rattle.pg_codec.specs.Parts use
+    Part, ValueRead, and_then, later, repeat, value_seen, zero_at
+from Rattle.pg_codec.specs.Request use
+    bind_body, largest, values_bytes
+from Rattle.pg_codec.specs.Tag use digits_after, number
+from Rattle.pg_codec.types use parts-Why as Why, request-Value as Value
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from native.Bool use leb
+from native.List use length, lengths
+from std.Bool use false
+from std.List use List, [], ◌++◌, ◌∷◌, append_assoc, map, map-append
+from std.Logic use ◌≢◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- Later by one, and then by more.
+pub later_again : (by : ℕ) (place : Option ℕ) → later by (later 1 place) ≡ later (by + 1) place
+later_again by None = refl
+later_again by (Some at) = grind
+
+-- Later by nothing.
+pub later_none : (place : Option ℕ) → later 0 place ≡ place
+later_none None = refl
+later_none (Some at) = grind
+
+-- One step of the next lemma, once the place in the rest is known.
+inside_later : (byte : ℕ) (rest : List ℕ) (place : Option ℕ) (at : ℕ)
+    → ((before : ℕ) → place ≡ Some before → before < length rest)
+    → later 1 place ≡ Some at → at < length (byte ∷ rest)
+inside_later byte rest None at _ is = absurd (cc is)
+inside_later byte rest (Some before) at inside is = grind (inside before refl, is)
+
+-- The first zero byte is inside the text.
+pub zero_inside : (text : List ℕ) (at : ℕ) → zero_at text ≡ Some at → at < length text
+zero_inside [] at is = absurd (cc is)
+zero_inside (zero ∷ rest) at is = grind
+zero_inside (suc byte ∷ rest) at is =
+    inside_later (suc byte) rest (zero_at rest) at (zero_inside rest) (grind only is)
+
+-- A number with at least one digit is its digits.
+pub number_is : (digits : List ℕ) → length digits ≢ 0 → number digits ≡ digits_after 0 digits
+number_is [] some = absurd (some refl)
+number_is (byte ∷ rest) _ = refl
+
+-- One more item read: it goes from the front of what `repeat` reads to the end of what was read.
+pub after_all_one : {A : Type 0} (done : List A) (value : A) (rest : Result (List A × List ℕ) Why)
+    → after_all (done ++ [ value ]) rest
+      ≡ after_all done (and_then rest λ others left. Ok (value ∷ others, left))
+after_all_one done value (Err why) = refl
+after_all_one done value (Ok found) =
+    ap (λ items. Ok (items, found.1)) (append_assoc done [ value ] found.0)
+
+-- The turn of a loop that reads items into a `Vec`, seen through `view`.
+pub turn : {A B : Type 0} (view : A → B) (item : List ℕ → Result (B × List ℕ) Why)
+    (done : List A) (value : A) (fewer : ℕ) (here next : List ℕ) → item here ≡ Ok (view value, next)
+    → after_all (map view (done ++ [ value ])) (repeat item fewer next)
+      ≡ after_all (map view done) (repeat item (suc fewer) here)
+turn view item done value fewer here next read =
+    let rest = repeat item fewer next in
+    ap (λ items. after_all items rest) (map-append view done [ value ])
+    ∙ after_all_one (map view done) (view value) rest
+    ∙ ap (λ first. after_all (map view done) (and_then first (λ found after_found.
+          and_then (repeat item fewer after_found) (λ others left. Ok (found ∷ others, left)))))
+        (sym read)
+
+-- What the reader of a value promises, when it gives one.
+pub value_gave : (rule : Result (Option (List ℕ) × List ℕ) Why) (value : Option Part)
+    (result : Result (Option Part) Why) (rest : List ℕ) → ValueRead rule result rest
+    → result ≡ Ok value → rule ≡ Ok (value_seen value, rest)
+value_gave rule value result rest gave is = subst (λ it. ValueRead rule it rest) is gave
+
+-- Values that are above the largest message alone make a Bind that is above it too.
+pub bind_large : (statement : List ℕ) (values : List Value) → largest < length (values_bytes values)
+    → leb (length (bind_body statement values) + 4) largest ≡ false
+bind_large statement values large =
+    let size : largest < length (bind_body statement values) = omega (large, lengths) in
+    grind only (size)

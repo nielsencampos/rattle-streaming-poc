@@ -1,0 +1,230 @@
+//! The messages that the client writes, in the same form as libpq, PostgreSQL's own library.
+
+use crate::parts::zero_at;
+
+ghost { use Rattle.pg_codec.specs.Request as rules };
+
+/// The largest message that is written, without the byte of its kind. PostgreSQL refuses one a
+/// little above this.
+const LARGEST: usize = 1_000_000_000;
+/// The largest first message: PostgreSQL closes the connection after a larger one.
+const LARGEST_STARTUP: usize = 10_000;
+
+/// Why a message was not written.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Refused {
+    /// A name or the SQL has a zero byte, where PostgreSQL would think that it ends.
+    Zero,
+    /// More than 65,535 types or values, which do not fit in the count.
+    TooMany,
+    /// The message is above 1,000,000,000 bytes, or 10,000 for the first one.
+    TooLarge,
+}
+
+/// One value of a command. It goes in binary.
+#[derive(Clone, Copy)]
+pub enum Value<'a> {
+    /// NULL, of any type.
+    Null,
+    /// An `integer`.
+    Int4 { value: i32 },
+    /// A `bigint`, or a `timestamptz`: its microseconds since 2000-01-01 00:00 UTC.
+    Int8 { value: i64 },
+    /// The bytes of a `text`, in UTF-8, or of a `bytea`.
+    Bytes { bytes: &'a [u8] },
+}
+
+/// Adds a text, and the zero byte that ends it.
+fn write_text(out: &mut Vec<u8>, text: &[u8])
+    ensures { out.new ≡ out.old ++ rules.text_bytes text.now }
+{
+    wire::write_bytes(out, text);
+    wire::write_u8(out, 0);
+}
+
+/// Adds a message with its kind and its size, if it is not too large.
+fn write_message(out: &mut Vec<u8>, kind: u8, body: &[u8]) -> Result<(), Refused>
+    ensures { rules.Wrote (rules.sized kind body.now) out.old out.new result }
+{
+    if body.len() > LARGEST - 4 {
+        return Err(Refused::TooLarge);
+    }
+    wire::write_u8(out, kind);
+    wire::write_u32(out, body.len() as u32 + 4);
+    wire::write_bytes(out, body);
+    Ok(())
+}
+
+/// Adds the first message of a connection, which asks for version 3.0 of the protocol, and for
+/// texts in UTF-8.
+///
+/// - Takes: `out`; `user` and `database`, the names to enter with; and `application`, the name that
+///   PostgreSQL shows in its lists.
+/// - Gives: nothing.
+/// - Errors: `Zero` if a name has a zero byte, and `TooLarge` if the message is above 10,000 bytes.
+/// - `out`: has the message at its end. After an error, it is as it was.
+pub fn write_startup(
+    out: &mut Vec<u8>,
+    user: &[u8],
+    database: &[u8],
+    application: &[u8],
+) -> Result<(), Refused>
+    ensures {
+        rules.Wrote (rules.startup user.now database.now application.now) out.old out.new result
+    }
+{
+    if zero_at(user).is_some() || zero_at(database).is_some() || zero_at(application).is_some() {
+        return Err(Refused::Zero);
+    }
+    let mut body = Vec::new();
+    wire::write_u32(&mut body, 196_608);
+    write_text(&mut body, b"user");
+    write_text(&mut body, user);
+    write_text(&mut body, b"database");
+    write_text(&mut body, database);
+    write_text(&mut body, b"application_name");
+    write_text(&mut body, application);
+    write_text(&mut body, b"client_encoding");
+    write_text(&mut body, b"UTF8");
+    wire::write_u8(&mut body, 0);
+    if body.len() > LARGEST_STARTUP - 4 {
+        return Err(Refused::TooLarge);
+    }
+    wire::write_u32(out, body.len() as u32 + 4);
+    wire::write_bytes(out, &body);
+    Ok(())
+}
+
+/// Adds a Parse: PostgreSQL prepares a command, and keeps it under a name.
+///
+/// - Takes: `out`; `statement`, the name, or nothing for the one that the next Parse with no name
+///   replaces; `sql`, one command, with `$1`, `$2` … where its values go; and `types`, the number
+///   of the type of each value, such as 25 for `text`.
+/// - Gives: nothing.
+/// - Errors: `Zero` if the name or the SQL has a zero byte; `TooMany` if there are more than 65,535
+///   types; and `TooLarge` if the message is above 1,000,000,000 bytes.
+/// - `out`: has the message at its end. After an error, it is as it was.
+pub fn write_parse(
+    out: &mut Vec<u8>,
+    statement: &[u8],
+    sql: &[u8],
+    types: &[u32],
+) -> Result<(), Refused>
+    ensures { rules.Wrote (rules.parse statement.now sql.now types.now) out.old out.new result }
+{
+    if zero_at(statement).is_some() || zero_at(sql).is_some() {
+        return Err(Refused::Zero);
+    }
+    if types.len() > 65_535 {
+        return Err(Refused::TooMany);
+    }
+    let mut body = Vec::new();
+    write_text(&mut body, statement);
+    write_text(&mut body, sql);
+    wire::write_u16(&mut body, types.len() as u16);
+    for &number in types {
+        wire::write_u32(&mut body, number);
+    }
+    write_message(out, b'P', &body)
+}
+
+/// Adds one value with its size, or -1 for NULL. A size that does not fit is refused.
+fn write_value(out: &mut Vec<u8>, value: Value) -> Result<(), Refused>
+    ensures { rules.Fits out.old out.new (rules.value_bytes value) result }
+{
+    match value {
+        Value::Null => wire::write_u32(out, u32::MAX),
+        Value::Int4 { value } => {
+            wire::write_u32(out, 4);
+            wire::write_i32(out, value);
+        }
+        Value::Int8 { value } => {
+            wire::write_u32(out, 8);
+            wire::write_i64(out, value);
+        }
+        Value::Bytes { bytes } => {
+            if bytes.len() > LARGEST {
+                return Err(Refused::TooLarge);
+            }
+            wire::write_u32(out, bytes.len() as u32);
+            wire::write_bytes(out, bytes);
+        }
+    }
+    Ok(())
+}
+
+/// Adds the values, one after the other. If it stops, they do not fit in any message.
+fn write_values(out: &mut Vec<u8>, values: &[Value]) -> Result<(), Refused>
+    ensures { rules.Fits out.old out.new (rules.values_bytes values.now) result }
+{
+    for &value in values {
+        write_value(out, value)?;
+    }
+    Ok(())
+}
+
+/// Adds a Bind: the values of a command that is prepared, all in binary, and the answers in binary
+/// too. The values go beside the SQL, so nothing in them is read as SQL.
+///
+/// - Takes: `out`; `statement`, the name that Parse gave; and `values`, one for each `$` of the
+///   command. Nothing here checks that they are as many as the command has, or of its types.
+/// - Gives: nothing.
+/// - Errors: `Zero` if the name has a zero byte; `TooMany` if there are more than 65,535 values;
+///   and `TooLarge` if the message is above 1,000,000,000 bytes.
+/// - `out`: has the message at its end. After an error, it is as it was.
+pub fn write_bind(out: &mut Vec<u8>, statement: &[u8], values: &[Value]) -> Result<(), Refused>
+    ensures { rules.Wrote (rules.bind statement.now values.now) out.old out.new result }
+{
+    if zero_at(statement).is_some() {
+        return Err(Refused::Zero);
+    }
+    if values.len() > 65_535 {
+        return Err(Refused::TooMany);
+    }
+    let count = values.len() as u16;
+    let mut body = Vec::new();
+    wire::write_u8(&mut body, 0);
+    write_text(&mut body, statement);
+    wire::write_u16(&mut body, count);
+    for _value in values {
+        wire::write_u16(&mut body, 1);
+    }
+    wire::write_u16(&mut body, count);
+    write_values(&mut body, values)?;
+    wire::write_u16(&mut body, 1);
+    wire::write_u16(&mut body, 1);
+    write_message(out, b'B', &body)
+}
+
+/// Adds an Execute: run what the last Bind left ready, and give all its rows.
+///
+/// - Takes: `out`.
+/// - Gives: nothing. It never fails.
+/// - `out`: has the 10 bytes of the message at its end.
+pub fn write_execute(out: &mut Vec<u8>)
+    ensures { out.new ≡ out.old ++ rules.execute }
+{
+    wire::write_bytes(out, &[b'E', 0, 0, 0, 9, 0, 0, 0, 0, 0]);
+}
+
+/// Adds a Sync: the end of a group. PostgreSQL answers with its state, also after an error.
+///
+/// - Takes: `out`.
+/// - Gives: nothing. It never fails.
+/// - `out`: has the 5 bytes of the message at its end.
+pub fn write_sync(out: &mut Vec<u8>)
+    ensures { out.new ≡ out.old ++ rules.sync }
+{
+    wire::write_bytes(out, &[b'S', 0, 0, 0, 4]);
+}
+
+/// Adds a Terminate: the client leaves.
+///
+/// - Takes: `out`.
+/// - Gives: nothing. It never fails.
+/// - `out`: has the 5 bytes of the message at its end.
+pub fn write_terminate(out: &mut Vec<u8>)
+    ensures { out.new ≡ out.old ++ rules.terminate }
+{
+    wire::write_bytes(out, &[b'X', 0, 0, 0, 4]);
+}

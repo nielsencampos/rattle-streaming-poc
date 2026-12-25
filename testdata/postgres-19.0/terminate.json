@@ -1,0 +1,7 @@
+{
+  "what": "Terminate: the client leaves, and nothing is answered.",
+  "postgres": "postgres:19.0-alpine3.25",
+  "libpq": 180007,
+  "request": "5800000004",
+  "response": ""
+}

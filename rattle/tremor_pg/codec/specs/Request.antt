@@ -1,0 +1,153 @@
+-- The bytes of each message that the client writes.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.core.specs.Numbers.Int use unsigned as twos_complement
+from Rattle.pg_codec.specs.Parts use null_size, zero_at
+from Rattle.pg_codec.types use request-Refused as Refused, request-Value as Value
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ⊤
+from native.Bool use leb, ltb
+from native.List use length
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- ---- The pieces
+
+-- A String of the protocol: the bytes, and a zero byte.
+abbrev pub text_bytes : List ℕ → List ℕ
+text_bytes text = text ++ [ 0 ]
+
+-- Whether there is a place.
+abbrev pub found : Option ℕ → Bool
+found None = false
+found (Some _) = true
+
+-- Whether a text has a zero byte, where PostgreSQL would think that it ends.
+abbrev pub has_zero : List ℕ → Bool
+has_zero text = found (zero_at text)
+
+-- The largest size of a message, which counts its own 4 bytes.
+abbrev pub largest : ℕ
+largest = 1000000000
+
+-- The largest size of the first message.
+abbrev pub largest_startup : ℕ
+largest_startup = 10000
+
+-- A message: its kind, its size and its inside, if it is not too large.
+abbrev pub sized : (kind : ℕ) → List ℕ → Result (List ℕ) Refused
+sized kind body =
+    cond (leb (length body + 4) largest) (Ok (kind ∷ big_endian 4 (length body + 4) ++ body))
+      (Err Refused.TooLarge)
+
+-- ---- The first message
+
+-- The inside of a StartupMessage: version 3.0, then names and values, and a zero byte.
+abbrev pub startup_body : (user database application : List ℕ) → List ℕ
+startup_body user database application =
+    big_endian 4 196608
+    ++ text_bytes [ 117, 115, 101, 114 ] ++ text_bytes user
+    ++ text_bytes [ 100, 97, 116, 97, 98, 97, 115, 101 ] ++ text_bytes database
+    ++ text_bytes [ 97, 112, 112, 108, 105, 99, 97, 116, 105, 111, 110, 95, 110, 97, 109, 101 ]
+    ++ text_bytes application
+    ++ text_bytes [ 99, 108, 105, 101, 110, 116, 95, 101, 110, 99, 111, 100, 105, 110, 103 ]
+    ++ text_bytes [ 85, 84, 70, 56 ]
+    ++ [ 0 ]
+
+-- The StartupMessage, which has no byte for its kind.
+abbrev pub startup : (user database application : List ℕ) → Result (List ℕ) Refused
+startup user database application =
+    let body = startup_body user database application in
+    cond (has_zero user || has_zero database || has_zero application) (Err Refused.Zero) (
+    cond (leb (length body + 4) largest_startup) (Ok (big_endian 4 (length body + 4) ++ body))
+      (Err Refused.TooLarge))
+
+-- ---- Parse
+
+-- The number of the type of each value.
+abbrev pub types_bytes : List ℕ → List ℕ
+types_bytes [] = []
+types_bytes (number ∷ others) = big_endian 4 number ++ types_bytes others
+
+-- The inside of a Parse: the name, the SQL, and the types with their count.
+abbrev pub parse_body : (statement sql types : List ℕ) → List ℕ
+parse_body statement sql types =
+    text_bytes statement ++ text_bytes sql ++ big_endian 2 (length types) ++ types_bytes types
+
+-- The Parse.
+abbrev pub parse : (statement sql types : List ℕ) → Result (List ℕ) Refused
+parse statement sql types =
+    cond (has_zero statement || has_zero sql) (Err Refused.Zero) (
+    cond (ltb 65535 (length types)) (Err Refused.TooMany)
+      (sized 80 (parse_body statement sql types)))
+
+-- ---- Bind
+
+-- The bytes of a value, or none for NULL: integers with the most significant byte first.
+abbrev pub raw : Value → Option (List ℕ)
+raw Value.Null = None
+raw (Value.Int4 number) = Some (big_endian 4 (twos_complement 32 number))
+raw (Value.Int8 number) = Some (big_endian 8 (twos_complement 64 number))
+raw (Value.Bytes bytes) = Some bytes.now
+
+-- A value with its size, or -1 for NULL.
+abbrev pub raw_bytes : Option (List ℕ) → List ℕ
+raw_bytes None = big_endian 4 null_size
+raw_bytes (Some bytes) = big_endian 4 (length bytes) ++ bytes
+
+-- The same, for a value of the code.
+abbrev pub value_bytes : Value → List ℕ
+value_bytes value = raw_bytes (raw value)
+
+-- The values, one after the other.
+abbrev pub values_bytes : List Value → List ℕ
+values_bytes [] = []
+values_bytes (value ∷ others) = value_bytes value ++ values_bytes others
+
+-- The format of each value: 1, which is binary.
+abbrev pub formats : List Value → List ℕ
+formats [] = []
+formats (_ ∷ others) = big_endian 2 1 ++ formats others
+
+-- The inside of a Bind: no name for the portal, the name of the command, the formats with their
+-- count, the values with their count, and one format for all the columns of the answer: binary.
+abbrev pub bind_body : (statement : List ℕ) → List Value → List ℕ
+bind_body statement values =
+    [ 0 ] ++ text_bytes statement ++ big_endian 2 (length values) ++ formats values
+    ++ big_endian 2 (length values) ++ values_bytes values
+    ++ big_endian 2 1 ++ big_endian 2 1
+
+-- The Bind.
+abbrev pub bind : (statement : List ℕ) → List Value → Result (List ℕ) Refused
+bind statement values =
+    cond (has_zero statement) (Err Refused.Zero) (
+    cond (ltb 65535 (length values)) (Err Refused.TooMany)
+      (sized 66 (bind_body statement values)))
+
+-- ---- The messages that are always the same
+
+-- Execute: no name for the portal, and 0, which means all the rows.
+abbrev pub execute : List ℕ
+execute = [ 69, 0, 0, 0, 9, 0, 0, 0, 0, 0 ]
+
+-- Sync.
+abbrev pub sync : List ℕ
+sync = [ 83, 0, 0, 0, 4 ]
+
+-- Terminate.
+abbrev pub terminate : List ℕ
+terminate = [ 88, 0, 0, 0, 4 ]
+
+-- ---- How the results of the code are seen
+
+-- What a writer did: it added the message, or nothing at all.
+abbrev pub Wrote : Result (List ℕ) Refused → (old new : List ℕ) → Result ⊤ Refused → Type 0
+Wrote (Ok message) old new result = (result ≡ Ok tt) × (new ≡ old ++ message)
+Wrote (Err why) old new result = (result ≡ Err why) × (new ≡ old)
+
+-- What a writer of a piece did: it added the piece, or it stopped, since the piece alone is above
+-- the largest message.
+abbrev pub Fits : (old new piece : List ℕ) → Result ⊤ Refused → Type 0
+Fits old new piece (Ok _) = new ≡ old ++ piece
+Fits _ _ piece (Err why) = (why ≡ Refused.TooLarge) × (largest < length piece)

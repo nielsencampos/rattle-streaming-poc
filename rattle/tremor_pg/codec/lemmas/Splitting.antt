@@ -1,0 +1,52 @@
+-- Where a message ends: one that is followed by other bytes is taken alone, and one that is cut
+-- short is no message yet. This holds for any kind and any inside, also for a wrong one.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.pg_codec.specs.Answer use decode, next, sized, whole
+from RattleGenerated.Prelude use None, Ok
+from native.Bool use ltb
+from native.List use drop_left, elements, length, length-append, lengths, take, take_left
+from std.Bool use false
+from std.List use List, ◌++◌, ◌∷◌, append_assoc
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+-- A message: its kind, its size and its inside.
+abbrev pub message : (kind : ℕ) → (body : List ℕ) → List ℕ
+message kind body = kind ∷ big_endian 4 (length body + 4) ++ body
+
+-- The first 5 bytes give back the kind and the size.
+head_again : (limit kind size : ℕ) (tail : List ℕ) → size < 2 ^ 32
+    → next limit (kind ∷ big_endian 4 size ++ tail)
+      ≡ sized limit kind size tail (kind ∷ big_endian 4 size ++ tail)
+head_again limit kind size tail fits = grind only (fits)
+
+-- Once the size is known, the inside is taken alone.
+body_again : (limit kind : ℕ) (body rest input : List ℕ) → length body + 4 ≤ limit
+    → sized limit kind (length body + 4) (body ++ rest) input ≡ whole kind (decode kind body) rest
+body_again limit kind body rest input small =
+    let long : ltb (length (body ++ rest)) (length body + 4 - 4) ≡ false =
+        grind only (length-append body rest) in
+    let above : ltb limit (length body + 4) ≡ false = grind only (small) in
+    let below : ltb (length body + 4) 4 ≡ false = grind in
+    let same : length body + 4 - 4 ≡ length body = omega in
+    rw (below, above, long, same, take_left body rest, drop_left body rest) refl
+
+-- A whole message, whatever follows it: what its inside means, and exactly what follows.
+pub whole_again : (limit kind : ℕ) (body rest : List ℕ)
+    → length body + 4 ≤ limit → limit < 2 ^ 32
+    → next limit (message kind body ++ rest) ≡ whole kind (decode kind body) rest
+whole_again limit kind body rest small bound =
+    let size = length body + 4 in
+    let grouped : message kind body ++ rest ≡ kind ∷ big_endian 4 size ++ (body ++ rest) =
+        append_assoc (kind ∷ big_endian 4 size) body rest in
+    ap (next limit) grouped
+    ∙ head_again limit kind size (body ++ rest) omega
+    ∙ body_again limit kind body rest (kind ∷ big_endian 4 size ++ (body ++ rest)) small
+
+-- A message that is cut short: no message, and the bytes as they were.
+pub cut_waits : (limit kind : ℕ) (body : List ℕ) (come : ℕ)
+    → length body + 4 ≤ limit → limit < 2 ^ 32 → come < length body
+    → next limit (kind ∷ big_endian 4 (length body + 4) ++ take come body)
+      ≡ Ok (None, kind ∷ big_endian 4 (length body + 4) ++ take come body)
+cut_waits limit kind body come small bound cut = grind (elements, lengths, small, bound, cut)

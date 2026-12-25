@@ -1,0 +1,10 @@
+-- What `pg_codec` claims: `Request` has the bytes of each message that the client writes, `Answer`
+-- what the bytes that it reads mean, `Tag` and `Report` the inside of two of them, and `Parts` the
+-- pieces of them all. They follow the chapter "Frontend/Backend Protocol" of PostgreSQL 19.
+
+pub mod Answer
+pub mod Lemmas
+pub mod Parts
+pub mod Report
+pub mod Request
+pub mod Tag
