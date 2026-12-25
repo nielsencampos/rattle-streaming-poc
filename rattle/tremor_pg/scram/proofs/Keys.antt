@@ -1,0 +1,165 @@
+-- Why the key may be done once: its block is the first of each SHA-256, so the state after it, and
+-- then the message, give the same as the whole text. And why words may stand for bytes.
+
+mod Keys where
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
+from Rattle.scram.crate.proofs.Blocks use blocks_split
+from Rattle.scram.specs.Hmac use hmac, key_block, key_state, mixed
+from Rattle.scram.specs.Pbkdf2 use turns, xored
+from Rattle.scram.specs.Sha256 use
+    blocks, bytes_of, compress, finish, padding, sha256, start, words_of
+from RattleGenerated.Prelude use Some
+from native.Bits use bit_xor-div-two-pow, bit_xor-mod-two-pow
+from native.Bool use ltb
+from native.List use
+    drop, drop-length, get_elem?, length, length-append, length-map, length-replicate, replicate
+from std.Bool use Bool, false, true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- Sizes
+
+-- A state has 8 words, after any number of blocks.
+blocks_size : (count : ℕ) (state bytes : List ℕ) → length state ≡ 8
+    → length (blocks count state bytes) ≡ 8
+blocks_size zero state bytes eight = eight
+blocks_size (suc count) state bytes eight = blocks_size count _ _ refl
+
+-- Each word has 4 bytes.
+bytes_size : (words : List ℕ) → length (bytes_of words) ≡ 4 * length words
+bytes_size [] = refl
+bytes_size (first ∷ rest) =
+    omega (length-append (big_endian 4 first) (bytes_of rest), bytes_size rest)
+
+-- A SHA-256 has 32 bytes.
+pub sha256_size : (bytes : List ℕ) → length (sha256 bytes) ≡ 32
+sha256_size bytes =
+    let padded = bytes ++ padding (length bytes) in
+    omega (
+      bytes_size (blocks (length padded / 64) start padded),
+      blocks_size (length padded / 64) start padded refl)
+
+-- The key fills one block.
+block_size : (key : List ℕ) → length (key_block key) ≡ 64
+block_size key = by_size (ltb 64 (length key)) refl where
+  by_size : (longer : Bool) → ltb 64 (length key) ≡ longer → length (key_block key) ≡ 64
+  by_size true is = grind (length-append, length-replicate, sha256_size key)
+  by_size false is = grind (length-append, length-replicate)
+
+-- And so does the key when it is mixed.
+mixed_size : (mask : ℕ) (key : List ℕ) → length (mixed mask (key_block key)) ≡ 64
+mixed_size mask key = length-map (key_block key) (λ byte. bit_xor byte mask) ∙ block_size key
+
+-- ---- The key first
+
+-- The mixed key, known by what it is equal to, gives the state of the key.
+pub mixed_state : (mask : ℕ) (key bytes : List ℕ) → bytes ≡ mixed mask (key_block key)
+    → blocks (length bytes / 64) start bytes ≡ key_state mask key
+mixed_state mask key bytes is =
+    let one : length bytes / 64 ≡ 1 = omega (ap length is, mixed_size mask key) in
+    ap (λ many. blocks many start bytes) one ∙ ap (blocks 1 start) is
+
+-- A SHA-256 whose first block is known goes on from the state after it.
+pub block_first : (block rest : List ℕ) → length block ≡ 64
+    → bytes_of (finish (blocks 1 start block) 64 rest) ≡ sha256 (block ++ rest)
+block_first block rest whole =
+    let size : length (block ++ rest) ≡ 64 + length rest = omega (length-append block rest) in
+    let last = padding (64 + length rest) in
+    let tail = rest ++ last in
+    let more = length tail / 64 in
+    let one : 1 * 64 ≡ length block = omega whole in
+    let none : drop (1 * 64) block ≡ [] =
+        ap (λ many. drop many block) one ∙ drop-length block in
+    let count : length (block ++ tail) / 64 ≡ 1 + more =
+        omega (length-append block tail) in
+    let all : blocks (length (block ++ tail) / 64) start (block ++ tail)
+          ≡ finish (blocks 1 start block) 64 rest =
+        ap (λ many. blocks many start (block ++ tail)) count
+        ∙ blocks_split 1 more start block tail omega
+        ∙ ap (λ list. blocks more (blocks 1 start block) (list ++ tail)) none in
+    let same : (block ++ rest) ++ padding (length (block ++ rest)) ≡ block ++ tail =
+        ap (λ many. (block ++ rest) ++ padding many) size ∙ append_assoc block rest last in
+    sym
+      (ap (λ list. bytes_of (blocks (length list / 64) start list)) same ∙ ap bytes_of all)
+
+-- So the two states of the key give the HMAC of any message.
+pub hmac_states : (key message : List ℕ)
+    → bytes_of (finish (key_state 0x5c key) 64 (bytes_of (finish (key_state 0x36 key) 64 message)))
+      ≡ hmac key message
+hmac_states key message =
+    ap (λ inner. bytes_of (finish (key_state 0x5c key) 64 inner))
+      (block_first (mixed 0x36 (key_block key)) message (mixed_size 0x36 key))
+    ∙ block_first (mixed 0x5c (key_block key)) _ (mixed_size 0x5c key)
+
+-- ---- Words and bytes
+
+-- A list of 8 words, from each of them.
+pub eight : (words : List ℕ) (a b c d e f g h : ℕ) → length words ≡ 8
+    → get_elem? words 0 ≡ Some a → get_elem? words 1 ≡ Some b → get_elem? words 2 ≡ Some c
+    → get_elem? words 3 ≡ Some d → get_elem? words 4 ≡ Some e → get_elem? words 5 ≡ Some f
+    → get_elem? words 6 ≡ Some g → get_elem? words 7 ≡ Some h
+    → words ≡ [ a, b, c, d, e, f, g, h ]
+eight [] a b c d e f g h size _ _ _ _ _ _ _ _ = absurd (omega size)
+eight (s ∷ []) a b c d e f g h size _ _ _ _ _ _ _ _ = absurd (omega size)
+eight (s ∷ t ∷ []) a b c d e f g h size _ _ _ _ _ _ _ _ = absurd (omega size)
+eight (s ∷ t ∷ u ∷ []) a b c d e f g h size _ _ _ _ _ _ _ _ = absurd (omega size)
+eight (s ∷ t ∷ u ∷ v ∷ []) a b c d e f g h size _ _ _ _ _ _ _ _ = absurd (omega size)
+eight (s ∷ t ∷ u ∷ v ∷ w ∷ []) a b c d e f g h size _ _ _ _ _ _ _ _ = absurd (omega size)
+eight (s ∷ t ∷ u ∷ v ∷ w ∷ x ∷ []) a b c d e f g h size _ _ _ _ _ _ _ _ = absurd (omega size)
+eight (s ∷ t ∷ u ∷ v ∷ w ∷ x ∷ y ∷ []) a b c d e f g h size _ _ _ _ _ _ _ _ = absurd (omega size)
+eight (s ∷ t ∷ u ∷ v ∷ w ∷ x ∷ y ∷ z ∷ []) a b c d e f g h size at0 at1 at2 at3 at4 at5 at6 at7 =
+    grind
+eight (s ∷ t ∷ u ∷ v ∷ w ∷ x ∷ y ∷ z ∷ more ∷ rest) a b c d e f g h size _ _ _ _ _ _ _ _ =
+    absurd (omega size)
+
+-- The 4 bytes of a word give it back.
+word_again : (word : ℕ) → word < 2 ^ 32 → of_big_endian (big_endian 4 word) ≡ word
+word_again word fits = grind
+
+-- 32 bytes and their padding are one block, whose words are known.
+pub one_block : (state : List ℕ) (a b c d e f g h : ℕ)
+    → a < 2 ^ 32 → b < 2 ^ 32 → c < 2 ^ 32 → d < 2 ^ 32
+    → e < 2 ^ 32 → f < 2 ^ 32 → g < 2 ^ 32 → h < 2 ^ 32
+    → compress state [ a, b, c, d, e, f, g, h, 0x80000000, 0, 0, 0, 0, 0, 0, 768 ]
+      ≡ finish state 64 (bytes_of [ a, b, c, d, e, f, g, h ])
+unfolding replicate
+one_block state a b c d e f g h in_a in_b in_c in_d in_e in_f in_g in_h =
+    let same : words_of (bytes_of [ a, b, c, d, e, f, g, h ] ++ padding 96)
+          ≡ [ a, b, c, d, e, f, g, h, 0x80000000, 0, 0, 0, 0, 0, 0, 768 ] =
+        rw (
+          word_again a in_a, word_again b in_b, word_again c in_c, word_again d in_d,
+          word_again e in_e, word_again f in_f, word_again g in_g, word_again h in_h) refl in
+    ap (compress state) (sym same)
+
+-- Each byte of a word goes through xor.
+word_xored : (a b : ℕ)
+    → big_endian 4 (bit_xor a b) ≡ xored (big_endian 4 a) (big_endian 4 b)
+word_xored a b =
+    let byte : (k : ℕ)
+          → bit_xor a b / 2 ^ k % 2 ^ 8 ≡ bit_xor (a / 2 ^ k % 2 ^ 8) (b / 2 ^ k % 2 ^ 8) =
+        λ k. ap (λ it. it % 2 ^ 8) (bit_xor-div-two-pow k a b)
+          ∙ bit_xor-mod-two-pow 8 (a / 2 ^ k) (b / 2 ^ k) in
+    rw (byte 24, byte 16, byte 8, byte 0) refl
+
+-- And so do many words.
+pub words_xored : (x y : List ℕ) → bytes_of (xored x y) ≡ xored (bytes_of x) (bytes_of y)
+words_xored [] y = refl
+words_xored (a ∷ x) [] = refl
+words_xored (a ∷ x) (b ∷ y) =
+    ap (λ four. four ++ bytes_of (xored x y)) (word_xored a b)
+    ∙ ap (λ rest. xored (big_endian 4 a) (big_endian 4 b) ++ rest) (words_xored x y)
+
+-- ---- The iterations
+
+-- One value more, when the new `last` and `sum` are known by what they are equal to.
+pub one_turn : (end done : ℕ) (password last sum next mixed_in : List ℕ) → done < end
+    → next ≡ hmac password last → mixed_in ≡ xored sum next
+    → turns (end - (done + 1)) password next mixed_in ≡ turns (end - done) password last sum
+one_turn end done password last sum next mixed_in more is_next is_mixed =
+    let left = end - (done + 1) in
+    let count : end - done ≡ suc left = omega in
+    ap (turns left password next) is_mixed
+    ∙ ap (λ it. turns left password it (xored sum it)) is_next
+    ∙ sym (ap (λ many. turns many password last sum) count)

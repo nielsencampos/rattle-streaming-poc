@@ -4,21 +4,32 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use ◌%◌, ◌-◌, ◌/◌, ◌≤◌
+from Prim.Native.Nat use ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones
+from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.scram.crate.needs use
+    hmac-after-returns-goal, hmac-hmac-returns-goal, hmac-key_block-loop-_zero-preserved-goal,
+    hmac-key_of-returns-clause-inner-goal, hmac-key_of-returns-clause-outer-goal,
+    pbkdf2-pbkdf2-loop-_turn-init-goal, pbkdf2-pbkdf2-loop-_turn-preserved-goal,
+    pbkdf2-xored-returns-goal,
     sha256-absorb-loop-left-preserved-goal, sha256-last_blocks-loop-_zero-preserved-goal,
-    sha256-next-returns-goal, sha256-round-returns-goal, sha256-sha256-returns-goal,
+    sha256-finish-returns-goal, sha256-next-returns-goal, sha256-round-returns-goal,
     sha256-words_of-loop-i-preserved-goal
 from Rattle.scram.crate.proofs.Blocks use one_zero, take_written, turn, whole_first, words_next
+from Rattle.scram.crate.proofs.Keys use
+    eight, hmac_states, mixed_state, one_block, one_turn, words_xored
 from Rattle.scram.crate.proofs.Rotations use
     by_11, by_13, by_17, by_18, by_19, by_2, by_22, by_25, by_6, by_7
-from Rattle.scram.specs.Sha256 use blocks, compress, padding, start, words_of
+from Rattle.scram.specs.Sha256 use blocks, bytes_of, compress, finish, padding, words_of
+from Rattle.scram.specs.Pbkdf2 use first_value, turns, xored
+from Rattle.scram.specs.Hmac use hmac, key_block, mixed
 from native.List use drop, length, lengths, take
-from std.List use append-nil, append_assoc
-from std.Path use ap, ◌∙◌, ◌≡◌
+from std.List use append-nil, append_assoc, [], ◌++◌, ◌∷◌
+from std.Path use ap, ap₂, sym, ◌∙◌, ◌≡◌
 
 pub mod Blocks
+pub mod Keys
 pub mod Rotations
 
 pub ruleset default_tactic = (auto, with_elements, append-nil, append_assoc)
@@ -64,11 +75,110 @@ sha256-absorb-loop-left-preserved known =
     , next.1 ∙ known.loop-left.invariant.1 )
 
 -- The whole blocks first, and then what is left, with the padding.
-pub sha256-sha256-returns {𝓁} : sha256-sha256-returns-goal {𝓁}
-sha256-sha256-returns known =
-    grind (whole_first start known.args.bytes.now (padding (length known.args.bytes.now)))
+pub sha256-finish-returns {𝓁} : sha256-finish-returns-goal {𝓁}
+sha256-finish-returns known =
+    let bytes = known.args.bytes.now in
+    grind (whole_first known.args.state bytes (padding (known.args.before + length bytes)))
 
 -- One more zero.
 pub sha256-last_blocks-loop-_zero-preserved {𝓁} : sha256-last_blocks-loop-_zero-preserved-goal {𝓁}
 sha256-last_blocks-loop-_zero-preserved known =
     grind (append_assoc, one_zero ((119 - known.len.result) % 64) known.loop-_zero._zero omega)
+
+-- One more zero after the key.
+pub hmac-key_block-loop-_zero-preserved {𝓁} : hmac-key_block-loop-_zero-preserved-goal {𝓁}
+hmac-key_block-loop-_zero-preserved known =
+    grind (append_assoc, one_zero 64 known.loop-_zero._zero omega)
+
+-- The mixed key is one block, for the inner SHA-256.
+pub hmac-key_of-returns-clause-inner {𝓁} : hmac-key_of-returns-clause-inner-goal {𝓁}
+hmac-key_of-returns-clause-inner known =
+    let key = known.args.key.now in
+    let bytes : known.deref-2.result.now ≡ mixed 0x36 (key_block key) =
+        grind only (known.key_block-block, known.deref, known.mixed, known.deref-2) in
+    known.absorb-inner.ensures.state ∙ mixed_state 0x36 key known.deref-2.result.now bytes
+
+-- And for the outer one.
+pub hmac-key_of-returns-clause-outer {𝓁} : hmac-key_of-returns-clause-outer-goal {𝓁}
+hmac-key_of-returns-clause-outer known =
+    let key = known.args.key.now in
+    let bytes : known.deref-4.result.now ≡ mixed 0x5c (key_block key) =
+        grind only (known.key_block-block, known.deref-3, known.mixed-2, known.deref-4) in
+    known.absorb-outer.ensures.state ∙ mixed_state 0x5c key known.deref-4.result.now bytes
+
+-- 32 bytes and their padding, as the 16 words of one block.
+pub hmac-after-returns {𝓁} : hmac-after-returns-goal {𝓁}
+hmac-after-returns known =
+    let a = known.element-words.value in
+    let b = known.element-words-2.value in
+    let c = known.element-words-3.value in
+    let d = known.element-words-4.value in
+    let e = known.element-words-5.value in
+    let f = known.element-words-6.value in
+    let g = known.element-words-7.value in
+    let h = known.element-words-8.value in
+    let all : known.args.words ≡ [ a, b, c, d, e, f, g, h ] =
+        eight known.args.words a b c d e f g h known.ranges.words-length
+          known.element-words.is known.element-words-2.is known.element-words-3.is
+          known.element-words-4.is known.element-words-5.is known.element-words-6.is
+          known.element-words-7.is known.element-words-8.is in
+    known.compress.ensures.value
+    ∙ one_block known.args.state a b c d e f g h known.ranges-a.a known.ranges-b.b
+        known.ranges-c.c known.ranges-d.d known.ranges-e.e known.ranges-f.f known.ranges-g.g
+        known.ranges-h.h
+    ∙ ap (λ words. finish known.args.state 64 (bytes_of words)) (sym all)
+
+-- The states of the key, and then the message.
+pub hmac-hmac-returns {𝓁} : hmac-hmac-returns-goal {𝓁}
+hmac-hmac-returns known = grind (hmac_states known.args.key.now known.args.message.now)
+
+-- Word xor word is byte xor byte.
+pub pbkdf2-xored-returns {𝓁} : pbkdf2-xored-returns-goal {𝓁}
+pbkdf2-xored-returns known =
+    let x = eight known.args.x
+          known.element-x.value known.element-x-2.value known.element-x-3.value
+          known.element-x-4.value known.element-x-5.value known.element-x-6.value
+          known.element-x-7.value known.element-x-8.value
+          known.ranges.x-length
+          known.element-x.is known.element-x-2.is known.element-x-3.is
+          known.element-x-4.is known.element-x-5.is known.element-x-6.is
+          known.element-x-7.is known.element-x-8.is in
+    let y = eight known.args.y
+          known.element-y.value known.element-y-2.value known.element-y-3.value
+          known.element-y-4.value known.element-y-5.value known.element-y-6.value
+          known.element-y-7.value known.element-y-8.value
+          known.ranges.y-length
+          known.element-y.is known.element-y-2.is known.element-y-3.is
+          known.element-y-4.is known.element-y-5.is known.element-y-6.is
+          known.element-y-7.is known.element-y-8.is in
+    ap₂ (λ a b. bytes_of (xored a b)) (sym x) (sym y) ∙ words_xored known.args.x known.args.y
+
+-- One more iteration.
+pub pbkdf2-pbkdf2-loop-_turn-preserved {𝓁} : pbkdf2-pbkdf2-loop-_turn-preserved-goal {𝓁}
+pbkdf2-pbkdf2-loop-_turn-preserved known =
+    let password = known.args.password.now in
+    let last = bytes_of known.loop-_turn.last in
+    let next : bytes_of known.hmac_again-last.result ≡ hmac password last =
+        grind only (known.hmac_again-last, known.key_of-key, hmac_states password last) in
+    let one : (known.loop-_turn._turn + 1) % 2 ^ 32 ≡ known.loop-_turn._turn + 1 = omega in
+    ap (λ done. turns (known.args.iterations - done) password
+          (bytes_of known.hmac_again-last.result) (bytes_of known.xored-sum.result)) one
+    ∙ one_turn known.args.iterations known.loop-_turn._turn password last
+        (bytes_of known.loop-_turn.sum) (bytes_of known.hmac_again-last.result)
+        (bytes_of known.xored-sum.result) known.loop-_turn-test.is next
+        known.xored-sum.ensures.value
+    ∙ known.loop-_turn.invariant
+
+-- The first value.
+pub pbkdf2-pbkdf2-loop-_turn-init {𝓁} : pbkdf2-pbkdf2-loop-_turn-init-goal {𝓁}
+pbkdf2-pbkdf2-loop-_turn-init known =
+    let password = known.args.password.now in
+    let salt = known.args.salt.now in
+    let message : known.deref.result.now ≡ salt ++ big_endian 4 1 =
+        grind only (known.to_vec-message, known.write_u32, known.deref, equal_clones) in
+    let states : bytes_of known.hmac_of-last.result ≡ hmac password known.deref.result.now =
+        grind only (
+          known.hmac_of-last, known.key_of-key, hmac_states password known.deref.result.now) in
+    let first : bytes_of known.hmac_of-last.result ≡ first_value password salt =
+        states ∙ ap (hmac password) message in
+    ap (λ it. turns (known.args.iterations - 1) password it it) first

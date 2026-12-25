@@ -1,0 +1,41 @@
+//! PBKDF2 with HMAC and SHA-256 (RFC 8018), for 32 bytes. It repeats a calculation over the
+//! password, so that guessing it costs more.
+
+use crate::hmac::{hmac_again, hmac_of, key_of};
+use crate::sha256::bytes_of;
+
+ghost { use Rattle.scram.specs.Pbkdf2 as rules };
+ghost { use Rattle.scram.specs.Sha256 as sha };
+
+/// Two texts of 32 bytes, as words, byte xor byte.
+fn xored(x: [u32; 8], y: [u32; 8]) -> [u32; 8]
+    ensures { sha.bytes_of result ≡ rules.xored (sha.bytes_of x) (sha.bytes_of y) }
+{
+    let [a, b, c, d, e, f, g, h] = x;
+    let [i, j, k, l, m, n, o, p] = y;
+    [a ^ i, b ^ j, c ^ k, d ^ l, e ^ m, f ^ n, g ^ o, h ^ p]
+}
+
+/// The key that a password and a salt give, after many iterations.
+///
+/// - Takes: `password` and `salt`, any number of bytes each; and `iterations`, at least 1, which
+///   the compiler checks where this is called.
+/// - Gives: 32 bytes, as RFC 8018 defines them for that size: what `specs/Pbkdf2.antt` gives, for
+///   any bytes.
+/// - Errors: none. It always ends and never panics. The time grows with `iterations`, and nothing
+///   stops it in the middle: whoever calls it sets the limit.
+pub fn pbkdf2(password: &[u8], salt: &[u8], iterations: u32) -> Vec<u8>
+    requires { 0 < iterations }
+    ensures { result ≡ rules.pbkdf2 password.now salt.now iterations }
+{
+    let key = key_of(password);
+    let mut message = salt.to_vec();
+    wire::write_u32(&mut message, 1);
+    let mut last = hmac_of(key, &message);
+    let mut sum = last;
+    for _turn in 1..iterations {
+        last = hmac_again(key, last);
+        sum = xored(sum, last);
+    }
+    bytes_of(sum)
+}

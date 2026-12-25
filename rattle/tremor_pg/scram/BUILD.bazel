@@ -1,4 +1,5 @@
-"""What the client needs to enter with a password, in SCRAM-SHA-256. For now, only SHA-256."""
+"""What the client needs to enter with a password, in SCRAM-SHA-256. For now, SHA-256, HMAC and
+PBKDF2."""
 
 load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 

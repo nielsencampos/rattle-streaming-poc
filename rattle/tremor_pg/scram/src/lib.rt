@@ -1,13 +1,19 @@
 //! What the client needs to enter with a password, in SCRAM-SHA-256 (ADR 3). Nothing here does IO:
-//! bytes in, bytes out (ADR 1). `specs/Sha256.antt` says what SHA-256 is, from its standard, and
+//! bytes in, bytes out (ADR 1). `specs/` says what each part is, from its standard, and
 //! `lemmas/Vectors.antt` checks that against the official examples. That SHA-256 is secure is not
 //! proved, and nothing is claimed about how long anything takes.
 
 #![targets("x86_64-linux")]
 #![total]
 
+mod hmac;
+mod pbkdf2;
 mod sha256;
+#[cfg(test)]
+mod tests_keys;
 #[cfg(test)]
 mod tests_sha256;
 
+pub use hmac::hmac;
+pub use pbkdf2::pbkdf2;
 pub use sha256::sha256;

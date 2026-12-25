@@ -3,10 +3,11 @@ Test Rattle Testdata
 
 The bytes in the `captured.rt` of each codec must be the ones in `testdata/`, since the Rattle tests
 use the first and the captures write the second. The digests in the tests of `scram` must be
-the ones of `hashlib`.
+the ones of Python.
 """
 
 import hashlib
+import hmac
 import re
 from pathlib import Path
 
@@ -43,14 +44,37 @@ def test_the_copy_of_postgres_is_up_to_date() -> None:
     assert SESSION_TARGET.read_text(encoding="utf-8") == generate(SESSION, SESSION_HEADER)
 
 
+def digests(name: str) -> bytes:
+    """All the bytes that a file of Rattle tests of `scram` expects, in order."""
+    text = (ROOT / "rattle/tremor_pg/scram/src" / name).read_text(encoding="utf-8")
+    return bytes(int(byte, 16) for byte in re.findall(r"0x([0-9A-F]{2})\b", text))
+
+
 def test_the_digests_of_scram_are_the_ones_of_hashlib() -> None:
     """The Rattle tests of SHA-256 expect what Python gives for the same bytes."""
-    text = (ROOT / "rattle/tremor_pg/scram/src/tests_sha256.rt").read_text(encoding="utf-8")
-    found = bytes(int(byte, 16) for byte in re.findall(r"0x([0-9A-F]{2})", text))
     each_size = b"".join(hashlib.sha256(bytes(range(size))).digest() for size in range(131))
     two_blocks = b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
     examples = (b"", b"abc", two_blocks, b"a" * 1_000_000, each_size)
-    assert found == b"".join(hashlib.sha256(one).digest() for one in examples)
+    expected = b"".join(hashlib.sha256(one).digest() for one in examples)
+    assert digests("tests_sha256.rt") == expected
+
+
+def test_the_keys_of_scram_are_the_ones_of_python() -> None:
+    """The Rattle tests of HMAC and PBKDF2 expect what Python gives for the same bytes."""
+    long_key = b"Test Using Larger Than Block-Size Key - Hash Key First"
+    each_size = b"".join(
+        hmac.digest(key, key, "sha256") for key in map(bytes, map(range, range(131)))
+    )
+    expected = (
+        hmac.digest(b"\x0b" * 20, b"Hi There", "sha256"),
+        hmac.digest(b"Jefe", b"what do ya want for nothing?", "sha256"),
+        hmac.digest(b"\xaa" * 131, long_key, "sha256"),
+        hashlib.sha256(each_size).digest(),
+        hashlib.pbkdf2_hmac("sha256", b"passwd", b"salt", 1),
+        hashlib.pbkdf2_hmac("sha256", b"Password", b"NaCl", 80_000),
+        hashlib.pbkdf2_hmac("sha256", b"passwd", b"salt", 4096),
+    )
+    assert digests("tests_keys.rt") == b"".join(expected)
 
 
 def test_the_antt_copy_is_up_to_date() -> None:

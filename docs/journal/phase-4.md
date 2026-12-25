@@ -310,3 +310,27 @@ And the tests were wrong too, at least three times: a script that looked for wor
 **Broken on purpose, 16 times, and refused each time.** Eleven in the program: a rotation, a constant, the first state, the order of the bytes, the byte `0x80`, the size in bytes, no second block, the last sum, a missing `not`, a wrong word of the schedule, and the padding never read. Five in the program and the definition at once, where the proof has nothing to compare, and the official examples refused them.
 
 **Not claimed:** that SHA-256 is secure, nor anything about time.
+
+### Pull request 3: HMAC and PBKDF2
+
+2026-12-25. The maintainer approved the specification first. The library has two more public functions, `hmac` and `pbkdf2`, and nothing uses them yet.
+
+**What is proved,** for any bytes: both give exactly what their definitions give, always end and never panic. Also that preparing the key only once gives the same as the text of the standard, which prepares it again for each message. `pbkdf2` asks for at least 1 iteration, and the compiler checks that where it is called.
+
+**How we know that the definitions are right:**
+
+- The checker of proofs computes, from the definitions alone, three official examples of HMAC and the one of PBKDF2 with 1 iteration. Another, with 2 iterations, is not official: it comes from Python.
+- The compiled program gives the official result of 80,000 iterations, and the same as Python with 4,096 iterations and with keys of each size from 0 to 130 bytes.
+
+**How it went.** Two functions closed by themselves, and eight needed a proof. The main step says that the calculation of SHA-256 may stop after the first block and go on later from there. In the loop, a value of 32 bytes and its padding are always one block, so the program writes that block as 16 words and copies no bytes. It took 7 runs until the quick look passed, in about 4 minutes.
+
+**What went wrong:**
+
+- The automatic tactic stopped at its own limit in three places. Naming the facts that each step needs solved them.
+- The first test of the sizes cut pieces of a list, and the compiler wanted a proof that they fit. A key that grows one byte at a time needs none.
+
+**Broken on purpose, 17 times, and refused each time.** Thirteen in the program: the same mask twice, the two states swapped, a long key left as it is, the limit of 64 bytes wrong by one in both directions, one iteration more, one less, only the last value, a wrong block number, a wrong size in two places, a wrong padding byte, and the same state twice. Four in the program and the definition at once: the official examples refused three.
+
+**The surprise is the fourth.** With a limit of 60 bytes in place of 64, on both sides, the proof passes, and so do the official examples: no key of theirs has from 61 to 64 bytes. Only the comparison with Python refused it. So for this limit the definition rests on that test, and not on a proof.
+
+**Not claimed:** anything about time, nor that the password leaves the memory.

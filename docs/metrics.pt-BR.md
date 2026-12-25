@@ -29,6 +29,6 @@ Quanto cada módulo de `rattle/` levou para ser escrito e provado. Cada pull req
 | `session` | 4 | 822, e 752 de testes | 438 | 1.167 | 6 s | umas 25, e 22 quebras de propósito |
 | `pg_client` | 4 | 687, e 334 de testes | 537 | 1.137 | 4 s | umas 20, e 29 quebras de propósito |
 | Fase 4, primeira parte, no total | 4 | 2.813, e 1.695 de testes | 2.110 | 4.972 | 7 min 24 s com caches vazios, com 4 processos, e com as Fases 2 e 3 | umas 70, e 72 quebras de propósito |
-| `scram`, até agora | 4 | 174, e 71 de testes | 146 | 380 | 9 s | umas 12, e 16 quebras de propósito |
+| `scram`, até agora | 4 | 327, e 167 de testes | 211 | 744 | 9 s | umas 23, e 33 quebras de propósito |
 
 Até a Fase 4, `line` era uma parte de `client`, então a linha da Fase 3 conta os dois, como eram no fim dela. As tentativas que `line` levou naquela época estão nas de `client`. A linha da primeira parte da Fase 4 também conta `line`, e 4 quebras de propósito que estão nas de `client`.

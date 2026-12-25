@@ -1,5 +1,7 @@
--- What `scram` claims: `Sha256` defines SHA-256, and `Lemmas` checks it against the official
--- examples.
+-- What `scram` claims: `Sha256`, `Hmac` and `Pbkdf2` define each part from its standard, and
+-- `Lemmas` checks them against the official examples.
 
+pub mod Hmac
 pub mod Lemmas
+pub mod Pbkdf2
 pub mod Sha256
