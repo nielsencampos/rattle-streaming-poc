@@ -31,3 +31,23 @@ What was tried, what got stuck, how it was solved and how long it took. An AI as
 **What the review found.** The first text of [decision 42](../adr/0042-after-not-known-read-the-offset.md) would stop the service for good after a restart at a bad moment, with nobody else moving the offset. It was fixed before the pull request.
 
 The maintainer approved the decisions, which are the ADRs 39 to 44.
+
+## Pull request 2: the migration
+
+2026-12-25, in the same kind of container in the cloud. Migration 0004 adds the times of arrival, the last record of each partition and the index of the replaced IDs. The permissions did not change: they are on whole tables.
+
+**The time and the key of the last record are not what they seem.** The first idea is a `timestamptz` and a `text`. But the consumer also goes past the records that it refuses, and [decision 39](../adr/0039-what-is-refused-and-what-stops.md) refuses, among others, a time out of range and a key that is not the ID. Those columns would not take some of them, and the consumer would stop at a record that it had to refuse. So the time is a `bigint` in milliseconds and the key is a `bytea`. A test saves the largest and the smallest number of 64 bits, and a key that is not UTF-8. The maintainer chose the names.
+
+**The rule of the IDs** is now a test: 150 random histories, with fixed seeds, compared with the model after each message, and not only at the end. The rule was broken on purpose in five ways, one at a time:
+
+| What was changed | Histories that failed |
+|---|---|
+| The oldest version wins | 143 |
+| The pointers are not followed | 126 |
+| The rows that point to an ID are left out | 58 |
+| No rule for a tie | 34 |
+| The IDs are in the order of a language, `en-x-icu`, and not byte by byte | 45 |
+
+**What the test cannot see here:** taking `COLLATE "C"` away changed nothing. The image of PostgreSQL is Alpine, whose order is byte by byte even with `en_US.utf8`. The rule keeps it, since another image may have another order.
+
+**The data model** was read again against the ADRs 39 to 44. It still said that an old ID may point to a row that is not there yet, which decision 43 no longer allows.

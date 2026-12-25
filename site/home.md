@@ -20,6 +20,7 @@ What was tried, what got stuck, how it was solved and how long it took.
 - [Phase 2](../docs/journal/phase-2.md): the messages of Kafka, proved in Rattle and tested with a real broker, and the two blind spots of the proofs that review found.
 - [Phase 3](../docs/journal/phase-3.md): the Kafka client, proved in Rattle and tested with a real Kafka that stops, dies and comes back, what the review could make the proof accept, and the defect that the tests found in our producer.
 - [Phase 4](../docs/journal/phase-4.md): the PostgreSQL client, proved in Rattle, the entry with a password, only in a server that signs, the kills in the middle of batches with a real PostgreSQL, and what to do when nobody knows if a batch was saved.
+- [Phase 5](../docs/journal/phase-5.md): the earthquake consumer, in progress. For now, the decisions, what a real PostgreSQL showed before any code, and the migration that prepares the tables.
 
 ## What it is
 
@@ -27,7 +28,7 @@ The USGS publishes the earthquakes of the whole world. A producer, in Python, re
 
 ## Where it is now
 
-Phases 0 to 4 are done, and the [plan](../docs/plan.md) describes them all. Next is the one of the earthquake consumer.
+Phases 0 to 4 are done, and the [plan](../docs/plan.md) describes them all. Phase 5, the earthquake consumer, is in progress.
 
 | Phase | What it brings | State |
 |---|---|---|
@@ -36,7 +37,7 @@ Phases 0 to 4 are done, and the [plan](../docs/plan.md) describes them all. Next
 | 2 | The messages of Kafka, in Rattle | Done |
 | 3 | Kafka client, in Rattle | Done |
 | 4 | PostgreSQL client, in Rattle | Done |
-| 5 | Earthquake consumer, in Rattle | Not started |
+| 5 | Earthquake consumer, in Rattle | In progress |
 | 6 | MCP servers, to ask about the earthquakes | Not started |
 | 7 | Report and final review | Only this site |
 

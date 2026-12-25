@@ -136,14 +136,14 @@ def test_descriptions(connect: Connect) -> None:
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_indexes(connect: Connect, language: str) -> None:
     """
-    Each index is there, on its table and columns.
+    Each index is there, on its table and columns, and with its condition.
     """
     rows = tables(read(language))[-1]
     real = connect("owner").execute("SELECT indexname, indexdef FROM pg_indexes").fetchall()
     ours = {(name, sql.split(" ON public.")[1]) for name, sql in real if " ON public." in sql}
 
     assert {
-        (codes(name)[0], codes(on)[0].replace(" (", " USING btree (")) for name, on, _ in rows
+        (codes(name)[0], codes(on)[0].replace(" (", " USING btree (", 1)) for name, on, _ in rows
     } == ours
 
 
