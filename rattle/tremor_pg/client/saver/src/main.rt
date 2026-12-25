@@ -1,8 +1,10 @@
 //! Connects to a PostgreSQL on 127.0.0.1 with the proved client, reads the offset, saves a batch,
-//! reads the offset again, and says how each step ended.
+//! reads the offset again, and says how each step ended. Or goes on, batch after batch, from the
+//! offset that is there.
 //!
-//! It is for `scripts/check_save.py`, which plays the server, and for `scripts/check_postgres.py`,
-//! which has a real one. Nothing here is proved: only what it calls of the client is.
+//! It is for `scripts/check_save.py`, which plays the server, and for `scripts/check_postgres.py`
+//! and `scripts/check_kills.py`, which have a real one. Nothing here is proved: only what it calls
+//! of the client is.
 
 #![targets("x86_64-linux")]
 
@@ -31,11 +33,11 @@ fn argument(place: usize) -> u32 {
     }
 }
 
-/// Gives one of the arguments as a text, or another one if it is not there.
+/// Gives one of the arguments as a text, or another one if it is empty or not there.
 fn text_or(place: usize, other: &str) -> String {
     match std::env::args().nth(place) {
-        Some(text) => text,
-        None => String::from(other),
+        Some(text) if !text.is_empty() => text,
+        _ => String::from(other),
     }
 }
 
@@ -74,18 +76,29 @@ fn told(why: Cause) -> String {
     }
 }
 
-/// The number of 64 bits in the only value of the only row, or a text that says that it is not so.
-fn told_offset(rows: &[Row]) -> String {
+/// The number of 64 bits in the only value of the only row, if it is so.
+fn offset_in(rows: &[Row]) -> Option<i64> {
     if rows.len() != 1 || rows[0].len() != 1 {
-        return format!("{} rows", rows.len());
+        return None;
     }
     let Some(bytes) = &rows[0][0] else {
-        return format!("null");
+        return None;
     };
     match bytes[..].try_into() {
-        Ok(number) => format!("offset {}", i64::from_be_bytes(number)),
-        Err(_) => format!("{} bytes", bytes.len()),
+        Ok(number) => Some(i64::from_be_bytes(number)),
+        Err(_) => None,
     }
+}
+
+/// The offset in words, or a text that says that there is none.
+fn told_offset(rows: &[Row]) -> String {
+    if let Some(number) = offset_in(rows) {
+        return format!("offset {number}");
+    }
+    if rows.len() == 1 {
+        return format!("null");
+    }
+    format!("{} rows", rows.len())
 }
 
 /// Asks for the offset.
@@ -105,7 +118,7 @@ fn ask(connection: Connection, limit_ms: u32, said: &mut String) -> Option<Conne
 }
 
 /// Saves events with the numbers `first`, `first + 1` and so on, and moves the offset past them.
-fn store(connection: Connection, limit_ms: u32, first: i64, count: u32, said: &mut String)
+fn store(connection: Connection, limit_ms: u32, first: i64, count: u32) -> Save
     always io { ⊤ }
 {
     let mut names: Vec<String> = Vec::new();
@@ -143,7 +156,14 @@ fn store(connection: Connection, limit_ms: u32, first: i64, count: u32, said: &m
         values: &moves,
         rows,
     });
-    match save(connection, &commands, limit_ms) {
+    save(connection, &commands, limit_ms)
+}
+
+/// Saves one batch, says how it ended, and asks for the offset again if it can.
+fn store_once(connection: Connection, limit_ms: u32, first: i64, count: u32, said: &mut String)
+    always io { ⊤ }
+{
+    match store(connection, limit_ms, first, count) {
         Save::Saved {
             connection: Some(connection),
         } => {
@@ -158,13 +178,17 @@ fn store(connection: Connection, limit_ms: u32, first: i64, count: u32, said: &m
     }
 }
 
-/// Goes through all the steps once.
-fn once(port: u16, signals: u32) -> String
+/// Opens a connection with the commands of the arguments.
+fn enter(port: u16, signals: u32) -> Result<Connection, Cause>
     requires { 0 < port }
     always io { ⊤ }
 {
     let event = text_or(7, "INSERT INTO event VALUES ($1, $2)");
     let question = text_or(8, "select next from progress where topic = $1");
+    let moves = text_or(
+        9,
+        "update progress set next = $1 where topic = $2 and next = $3",
+    );
     let who = Who {
         user: b"postgres",
         database: b"postgres",
@@ -178,7 +202,7 @@ fn once(port: u16, signals: u32) -> String
         },
         Statement {
             name: b"offset",
-            sql: b"update progress set next = $1 where topic = $2 and next = $3",
+            sql: moves.as_bytes(),
             types: &[BIGINT, TEXT, BIGINT],
         },
     ];
@@ -187,8 +211,16 @@ fn once(port: u16, signals: u32) -> String
         sql: question.as_bytes(),
         types: &[TEXT],
     };
+    open(port, signals, argument(2), LIMIT, &who, &statements, asked)
+}
+
+/// Goes through all the steps once.
+fn once(port: u16, signals: u32) -> String
+    requires { 0 < port }
+    always io { ⊤ }
+{
     let mut said = String::new();
-    match open(port, signals, argument(2), LIMIT, &who, &statements, asked) {
+    match enter(port, signals) {
         Ok(connection) => {
             let count = argument(5);
             if let Some(connection) = ask(connection, argument(2), &mut said) {
@@ -196,7 +228,7 @@ fn once(port: u16, signals: u32) -> String
                     close(connection);
                     return said;
                 }
-                store(
+                store_once(
                     connection,
                     argument(3),
                     argument(4) as i64,
@@ -210,6 +242,44 @@ fn once(port: u16, signals: u32) -> String
     said
 }
 
+/// Saves batches of `count` events from the offset that is there up to `end`, and says each one at
+/// once. It reads the offset before each batch, and so a signal stops it between two of them. If
+/// anything goes wrong it says why and leaves, and whoever started it starts it again.
+fn go_on(port: u16, signals: u32, end: i64, count: u32) -> String
+    requires { 0 < port }
+    always io { ⊤ }
+{
+    let mut connection = match enter(port, signals) {
+        Ok(connection) => connection,
+        Err(why) => return format!("not open: {}", told(why)),
+    };
+    loop {
+        let (rows, ready) = match read(connection, &[Value::Bytes { bytes: &TOPIC }], argument(2)) {
+            Ok(answer) => answer,
+            Err(why) => return told(why),
+        };
+        let first = match offset_in(&rows) {
+            Some(first) if first < end => first,
+            _ => {
+                close(ready);
+                return told_offset(&rows);
+            }
+        };
+        match store(ready, argument(3), first, count) {
+            Save::Saved { connection: after } => {
+                let next = first.wrapping_add(count as i64);
+                let _ = io::write(2, format!("saved {next}\n").as_bytes());
+                match after {
+                    Some(after) => connection = after,
+                    None => return format!("closed"),
+                }
+            }
+            Save::NotSaved { why } => return format!("from {first}: not saved: {}", told(why)),
+            Save::NotKnown { why } => return format!("from {first}: not known: {}", told(why)),
+        }
+    }
+}
+
 /// The number of the next descriptor, which grows if one was left open.
 fn next_descriptor() -> isize
     always io { ⊤ }
@@ -221,7 +291,7 @@ fn next_descriptor() -> isize
     answer
 }
 
-/// Goes through the steps as many times as the arguments say.
+/// Goes through the steps as many times as the arguments say, or goes on if they say 0.
 fn run(signals: &Signals) -> u8
     always io { ⊤ }
 {
@@ -232,6 +302,14 @@ fn run(signals: &Signals) -> u8
     }
     let before = next_descriptor();
     let mut last = String::new();
+    if argument(6) == 0 {
+        last = go_on(
+            port as u16,
+            descriptor as u32,
+            argument(4) as i64,
+            argument(5),
+        );
+    }
     for _ in 0..argument(6) {
         last = once(port as u16, descriptor as u32);
     }
@@ -241,7 +319,8 @@ fn run(signals: &Signals) -> u8
 }
 
 /// Takes a port, the limits to open and read and to save, in milliseconds, the first number, how
-/// many events, how many times, and perhaps another command for the events and another question.
+/// many events, how many times, and perhaps other commands for the events, the question and the
+/// offset. With 0 times, it saves batches of so many events until the offset gets to that number.
 fn main() -> u8
     always io { ⊤ }
 {
