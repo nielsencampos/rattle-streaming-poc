@@ -2,7 +2,7 @@
 -- in `Lemmas.Histories`.
 
 from Prim.Native.Nat use ℕ, ◌+◌
-from Rattle.pg_codec.specs.Request use bind, execute, parse, sync
+from Rattle.pg_codec.specs.Request use bind, execute, sync
 from Rattle.pg_codec.specs.Tag use same
 from Rattle.pg_codec.types use
     answer-Message as Message, answer-Status as Status, report-Report as Report, tag-Tag as Tag

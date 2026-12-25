@@ -10,9 +10,8 @@ from Rattle.line.types use line-Broken as Broken, line-Line as Line
 from Rattle.pg_client.crate.proofs.Hearing {𝓁} use one_message
 from Rattle.pg_client.specs.Chat use
     Chatting, Ends, HeardOne, Reads, begun, chats, ended, ends, hears, no_clock, not_heard,
-    not_sent, reads_clock, sends, timed, turned, unread
+    not_sent, sends, timed, turned, unread
 from Rattle.pg_client.specs.Talk use broke
-from Rattle.pg_client.types use cause-Cause as Cause
 from Rattle.pg_codec.specs.Answer use NextRead, View, decode, next, view, whole
 from Rattle.pg_codec.types use answer-Error as Error, answer-Message as Message
 from Rattle.std.specs.System.Io use Exchange
@@ -22,7 +21,7 @@ from RattleOwnership.References use RefValue
 from RattleStatements.Proofs.OwnCalls use own_steps
 from std.List use List, []
 from std.Logic use inl, inr
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
 -- The deadline was made by one call to the clock.
 pub made : {before after : List Exchange} {result : Result ℕ Broken} {limit deadline : ℕ}

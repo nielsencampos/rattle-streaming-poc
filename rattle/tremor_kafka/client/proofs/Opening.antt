@@ -20,7 +20,7 @@ from Rattle.std.specs.System.Linux use Appends
 from RattleGenerated.Prelude use Err, Ok, Result
 from RattleIntegers.Integer use pos, ℤ
 from RattleStatements.Proofs.OwnCalls use own_steps
-from std.List use List, []
+from std.List use List
 from std.Logic use inl, inr
 from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 

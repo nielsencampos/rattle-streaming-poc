@@ -13,8 +13,8 @@ from Rattle.session.specs.Lemmas.History use
     newer, said, sent_more, started, state, waited
 from Rattle.session.specs.Saving use
     all_added, at_stage, broken, commit_bytes, counted, error, fits, group, group_sent, hear,
-    hear_begin, hear_command, hear_commit, hear_count, hear_last, hear_step, most, next_of,
-    proceed, refused, start, stray
+    hear_begin, hear_command, hear_commit, hear_count, hear_last, hear_step, most, next_of, proceed,
+    refused, stray
 from Rattle.session.types use
     saving-Command as Command, saving-End as End, saving-Heard as Heard, saving-Saving as Saving,
     saving-Stage as Stage, saving-Step as Step, saving-Why as Why

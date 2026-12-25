@@ -3,7 +3,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use suc, ℕ, ◌-◌, ◌≤◌
+from Prim.Native.Nat use suc, ◌-◌, ◌≤◌
 from Rattle.codec.crate.needs use
     fetch-decode_fetch_response-topics-preserved-goal,
     fetch-read_aborted_list-aborted-preserved-goal,
@@ -40,7 +40,7 @@ from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.wire.specs.Wire use bytes
 from RattleGenerated.Prelude use Err, Ok, true
 from native.List use length
-from std.List use [], ◌++◌, ◌∷◌, append-nil, append_assoc, map, map-append
+from std.List use [], ◌∷◌, append-nil, append_assoc, map, map-append
 from std.Logic use inl, inr
 from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 

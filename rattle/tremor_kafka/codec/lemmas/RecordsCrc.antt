@@ -2,7 +2,7 @@
 -- the 4 bytes after the magic, read as a number, are the CRC32C of every byte after them. The set
 -- of batches reads each whole batch with that reader, so it refuses the same bytes.
 
-from Prim.Native.Nat use ℕ, ◌+◌
+from Prim.Native.Nat use ℕ
 from Rattle.codec.specs.Compact use and_then, named
 from Rattle.codec.specs.Records use BatchView, batch
 from Rattle.codec.types use compact-Error as Error, compact-Field as Field

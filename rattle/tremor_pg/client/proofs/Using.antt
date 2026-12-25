@@ -6,19 +6,16 @@ mod Using {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.pg_client.crate.needs {𝓁} as needs
 from Prim.Native.Nat use ℕ
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.line.specs.Line use Going, Sent, deadline_after, sending
 from Rattle.line.types use line-Line as Line, socket-Socket as Socket
 from Rattle.pg_client.crate.proofs.Talking {𝓁} use made
 from Rattle.pg_client.specs.Chat use
-    Chatting, ChattingIn, Ends, EndsIn, LastTurn, Went, begun, ended, ends, no_clock, not_heard,
-    not_sent, timed, turned, unread
+    Ends, EndsIn, LastTurn, Went, begun, ended, ends, no_clock, not_heard, not_sent, timed, turned,
+    unread
 from Rattle.pg_client.specs.Connection use
-    Opened, Stepped, Stepping, answered, bad, connects, deaf, enters, gets_in, good,
-    in_silence, named, not_answered, not_in, not_known, not_open, not_prepared, not_saved,
-    no_socket, plan, planned, prepares, reads_clock, ready, reason_in, saved, saved_only,
-    says_goodbye, shuts, starts, unplanned, unwritten, with_goodbye
+    Stepped, answered, bad, connects, deaf, gets_in, good, in_silence, named, not_answered, not_in,
+    not_known, not_prepared, not_saved, no_socket, plan, planned, prepares, reads_clock, ready,
+    reason_in, saved, saved_only, says_goodbye, shuts, unplanned, unwritten, with_goodbye
 from Rattle.pg_client.specs.Connection use no_clock as clock_broke
-from Rattle.pg_client.specs.Connection use reads_clock as reads_a_clock
 from Rattle.pg_client.specs.Talk use broke_at, outcome_of, save_turn
 from Rattle.pg_client.types use
     cause-Cause as Cause, connection-Who as Who, talk-Outcome as Outcome, talk-Talk as Talk,
@@ -26,16 +23,16 @@ from Rattle.pg_client.types use
 from Rattle.pg_codec.specs.Request use Wrote, startup, terminate
 from Rattle.pg_codec.types use answer-Message as Message, request-Refused as Refused
 from Rattle.session.specs.Rules use asks_only
-from Rattle.session.specs.Saving use begin_bytes, hear
-from Rattle.session.specs.Steps use ask, entering, prepare
+from Rattle.session.specs.Saving use hear
+from Rattle.session.specs.Steps use ask, prepare
 from Rattle.session.types use
-    preparing-Preparing as Preparing, preparing-Statement as Statement, saving-End as End,
-    saving-Heard as Heard, saving-Saving as Saving, saving-Stage as Stage
+    preparing-Statement as Statement, saving-End as End, saving-Heard as Heard,
+    saving-Saving as Saving, saving-Stage as Stage
 from Rattle.std.specs.System.Io use Exchange
-from RattleGenerated.Prelude use Err, None, Ok, Result, Some, ⊤, ◌≢◌, ◌⊎◌
+from RattleGenerated.Prelude use Err, Ok, Result, ⊤, ◌≢◌
 from RattleStatements.Proofs.OwnCalls use own_steps
-from std.Bool use Bool, false, true
-from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Bool use Bool, true
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 

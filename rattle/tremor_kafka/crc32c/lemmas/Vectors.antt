@@ -2,7 +2,6 @@
 -- no code in between: the 5 of RFC 3720, appendix B.4, and "123456789", the check value of the
 -- catalogue of CRCs. RFC 3720 writes each CRC as the 4 bytes that go on the wire, the lowest first.
 
-from Prim.Native.Nat use ℕ
 from Rattle.crc32c.specs.Crc32c use crc32c
 from native.List use replicate
 from std.List use List, [], ◌∷◌
