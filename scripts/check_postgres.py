@@ -127,7 +127,7 @@ def create(admin: Admin, user: str, password: str, iterations: int = 4096) -> No
     admin.execute(made.format(Identifier(user), Literal(password)))
 
 
-def good_passwords(admin: Admin, path: str, port: int) -> Iterator[tuple[str, object, object]]:
+def right_entries(admin: Admin, path: str, port: int) -> Iterator[tuple[str, object, object]]:
     """Enters with many salts, with every printable byte, and with the two limits of ADR 37."""
     admin.execute("create role savers")
     admin.execute("grant select, insert, update on event, progress to savers")
@@ -150,7 +150,7 @@ def good_passwords(admin: Admin, path: str, port: int) -> Iterator[tuple[str, ob
         yield f"{iterations} iterations", enters(0, 0), wanted
 
 
-def bad_passwords(
+def refused_entries(
     admin: Admin, path: str, port: int, name: str
 ) -> Iterator[tuple[str, object, object]]:
     """Tries wrong ones, each only once by the log of PostgreSQL, and nothing changes."""
@@ -372,7 +372,7 @@ def main() -> int:
             for table in TABLES:
                 admin.execute(table.encode())
             run = program(path, port)
-            parts = (good_passwords(admin, path, port), bad_passwords(admin, path, port, name),
+            parts = (right_entries(admin, path, port), refused_entries(admin, path, port, name),
                      unsigned(admin, path, port),
                      plain(admin, run), refused(admin, run), cut(admin, run, address),
                      unknown(admin, run), gap(admin, run),

@@ -221,7 +221,7 @@ def test_a_wrong_end_is_refused_with_a_real_postgres(
         """
         yield from ()
 
-    for part in ("good_passwords", "bad_passwords", "unsigned", "plain", "refused", "cut", "gap"):
+    for part in ("right_entries", "refused_entries", "unsigned", "plain", "refused", "cut", "gap"):
         monkeypatch.setattr(check_postgres, part, nothing)
     monkeypatch.setattr(check_postgres, "WAIT_S", 0.1)
 
