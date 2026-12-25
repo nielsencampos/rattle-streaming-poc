@@ -1,0 +1,145 @@
+-- The answers about `write`: the clock, the question, and the line only if there is room.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Writing {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.log.crate.needs {𝓁} as needs
+from Prim.Native.Nat use ℕ
+from Rattle.log.specs.Output use
+    Writing, Wrote, entry, line_at, over, says_room, since_1970, time_of
+from Rattle.log.specs.Text use line
+from Rattle.log.types use text-Level as Level
+from Rattle.std.specs.Lemmas.Io use filled_with
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Gave
+from RattleGenerated.Prelude use ◌<ℤ◌, ◌≤ℤ◌
+from RattleIntegers.Integer use eqb_ℤ, negsuc, pos, ℤ
+from RattleSpecs.SystemCalls use next_entry, no_entries
+from RattleStatements.Proofs.OwnCalls use own_steps
+from native.List use length, replicate
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
+
+-- The entry is in the form that `poll` takes, with no answer yet.
+pub output-write-poll-found-requires-clause-buffer_1_form :
+    needs.output-write-poll-found-requires-clause-buffer_1_form-goal
+output-write-poll-found-requires-clause-buffer_1_form _ = next_entry no_entries
+
+-- The same, with what the clause about the calls asks.
+pub output-write-io-poll-found-requires : needs.output-write-io-poll-found-requires-goal
+output-write-io-poll-found-requires _ = record {
+  plain = record {
+    buffer_1_not_empty = omega;
+    buffer_1 = refl;
+    buffer_1_form = next_entry no_entries;
+  };
+  io = tt;
+}
+
+-- The first call is the clock.
+pub output-write-io-clock_gettime-answer-always :
+    needs.output-write-io-clock_gettime-answer-always-goal
+output-write-io-clock_gettime-answer-always _ = own_steps λ _ it. Writing.timed it
+
+-- The second one asks for room.
+pub output-write-io-poll-found-always : needs.output-write-io-poll-found-always-goal
+output-write-io-poll-found-always known =
+    own_steps λ _ it. Writing.asked known.clock_gettime-answer.ensures.io.0 it
+
+-- The answer of `poll`, from what the program saw of it.
+answer_of : (call : Exchange) {result : ℤ} {bytes : List ℕ} {room : Bool}
+    → Gave call [ (entry, bytes) ] result → room ≡ says_room result bytes
+    → says_room call.result (over entry call) ≡ room
+answer_of call (same, gave) is =
+    sym (is ∙ ap₂ says_room same (filled_with gave.0.1 gave.1.0))
+
+-- The time that goes in the line is the one of the clock's answer.
+time_is : (call : Exchange) {result : ℤ} {bytes : List ℕ} {time : ℕ}
+    → Gave call [ (replicate 16 0, bytes) ] result
+    → ((result <ℤ pos 0) × (time ≡ 0)) ⊎ ((pos 0 ≤ℤ result) × (time ≡ since_1970 bytes))
+    → time ≡ time_of call.result (over (replicate 16 0) call)
+time_is call {result} {bytes} (same, gave) way =
+    by_sign result way ∙ ap₂ time_of same (filled_with gave.0.1 gave.1.0)
+  where
+    by_sign : {time : ℕ} (result : ℤ)
+        → ((result <ℤ pos 0) × (time ≡ 0)) ⊎ ((pos 0 ≤ℤ result) × (time ≡ since_1970 bytes))
+        → time ≡ time_of result bytes
+    by_sign (pos _) (inl (below, _)) = absurd (omega only (below))
+    by_sign (pos _) (inr (_, is)) = is
+    by_sign (negsuc _) (inl (_, is)) = is
+    by_sign (negsuc _) (inr (above, _)) = absurd (omega only (above))
+
+-- With no room, there is no other call.
+pub output-write-io-returns-then-not-has_room : needs.output-write-io-returns-then-not-has_room-goal
+output-write-io-returns-then-not-has_room known =
+    let (room, gave) = known.poll-found.ensures.io in
+    record {
+      plain = tt;
+      io = Wrote.no_room known.clock_gettime-answer.ensures.io.0 room
+        (answer_of room.call gave (sym known.if-not-has_room.is ∙ known.has_room.ensures.value));
+    }
+
+-- What goes out is the line with that time.
+put_is : (call : Exchange) (level : Level) (text : List ℕ) {result : ℤ} {bytes whole : List ℕ}
+    {time : ℕ} → Gave call [ (replicate 16 0, bytes) ] result
+    → ((result <ℤ pos 0) × (time ≡ 0)) ⊎ ((pos 0 ≤ℤ result) × (time ≡ since_1970 bytes))
+    → whole ≡ line time level text → whole ≡ line_at call level text
+put_is call level text gave way is = is ∙ ap (λ t. line t level text) (time_is call gave way)
+
+-- The third call, only with room.
+pub output-write-io-write-always : needs.output-write-io-write-always-goal
+output-write-io-write-always known =
+    let (room, gave) = known.poll-found.ensures.io in
+    let (first, clock_gave) = known.clock_gettime-answer.ensures.io in
+    let whole : known.line-whole.result ≡ line_at first.call known.args.level known.args.text.now =
+        put_is first.call known.args.level known.args.text.now clock_gave
+          (elim known.if-answer-lt0.branch [
+            inl way ↦ inl (way.if-answer-lt0.is, way.time-is)
+          | inr way ↦
+              inr (way.if-answer-lt0.is, way.time-is ∙ way.since_1970-time.ensures.value)
+          ])
+          known.line-whole.ensures.bytes in
+    let out : known.deref.result.now ≡ line_at first.call known.args.level known.args.text.now =
+        known.deref.ensures.value ∙ whole in
+    own_steps λ _ it.
+      Writing.put_out first room
+        (answer_of room.call gave (sym known.if-not-has_room.is ∙ known.has_room.ensures.value))
+        (rw out at it)
+
+-- Two numbers are equal when the test says so, and only then.
+equal_when : (a : ℤ) (b : ℕ) → eqb_ℤ a (pos b) ≡ true → a ≡ pos b
+equal_when a b is = grind
+
+-- And the other way.
+equal_then : (a : ℤ) (b : ℕ) → a ≡ pos b → eqb_ℤ a (pos b) ≡ true
+equal_then a b is = grind
+
+-- The line went out whole only if Linux took as many bytes as it has.
+pub output-write-io-returns : needs.output-write-io-returns-goal
+output-write-io-returns known =
+    let (room, gave) = known.poll-found.ensures.io in
+    let (last, (same, _)) = known.write.ensures.io in
+    let (first, clock_gave) = known.clock_gettime-answer.ensures.io in
+    let whole : known.line-whole.result ≡ line_at first.call known.args.level known.args.text.now =
+        put_is first.call known.args.level known.args.text.now clock_gave
+          (elim known.if-answer-lt0.branch [
+            inl way ↦ inl (way.if-answer-lt0.is, way.time-is)
+          | inr way ↦
+              inr (way.if-answer-lt0.is, way.time-is ∙ way.since_1970-time.ensures.value)
+          ])
+          known.line-whole.ensures.bytes in
+    let out : known.deref.result.now ≡ line_at first.call known.args.level known.args.text.now =
+        known.deref.ensures.value ∙ whole in
+    let size : known.len.result
+          ≡ length (line_at first.call known.args.level known.args.text.now) =
+        known.len.ensures.value ∙ ap length whole in
+    record {
+      plain = tt;
+      io = Wrote.tried first room
+        (answer_of room.call gave (sym known.if-not-has_room.is ∙ known.has_room.ensures.value))
+        (rw out at last)
+        (λ yes. sym same ∙ equal_when known.write.result known.len.result yes ∙ ap pos size)
+        (λ is. equal_then known.write.result known.len.result (same ∙ is ∙ ap pos (sym size)));
+    }

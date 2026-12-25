@@ -63,8 +63,15 @@ pub enum Ready {
     Move { sure: bool },
 }
 
-/// What the clock wrote, in whole milliseconds.
-fn millis(bytes: [u8; 16]) -> u64
+/// What a clock of Linux wrote, in whole milliseconds. `log` uses it too, with another clock.
+///
+/// - Takes: `bytes`, as `clock_gettime` writes them: 8 bytes of seconds and 8 of nanoseconds, the
+///   least significant first. The seconds are read as a number with no sign, and only the first 4
+///   bytes of the nanoseconds count.
+/// - Gives: the seconds times 1,000, plus the whole milliseconds in the nanoseconds, or 2^64 - 1 if
+///   that is more.
+/// - Errors: none. It always ends and never panics.
+pub fn millis(bytes: [u8; 16]) -> u64
     ensures { result ≡ line_rules.millis bytes }
 {
     let [a, b, c, d, e, f, g, h, i, j, k, l, _, _, _, _] = bytes;

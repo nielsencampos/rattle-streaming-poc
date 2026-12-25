@@ -1,0 +1,95 @@
+-- Which date and hour a time is, in UTC, from 1970 to 9999. Linux counts every day as 86,400
+-- seconds, so there are no leap seconds.
+
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
+from Rattle.log.types use calendar-Date as Date
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, not, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- A year with a 29th of February.
+abbrev pub leap : (year : ℕ) → Bool
+leap year = eqb (year % 4) 0 && (not (eqb (year % 100) 0) || eqb (year % 400) 0)
+
+-- How many days a year has.
+abbrev pub year_days : (year : ℕ) → ℕ
+year_days year = cond (leap year) 366 365
+
+-- And a month: 28 or 29 in February, 30 in April, June, September and November.
+abbrev pub month_days : (year month : ℕ) → ℕ
+month_days year month =
+    cond (eqb month 2) (cond (leap year) 29 28)
+      (cond (eqb month 4 || eqb month 6 || eqb month 9 || eqb month 11) 30 31)
+
+-- ---- What a right date is
+
+-- The days before the year that is `count` years after 1970.
+abbrev pub before_year : (count : ℕ) → ℕ
+before_year zero = 0
+before_year (suc count) = before_year count + year_days (1970 + count)
+
+-- The days of a year before the month that comes after `count` months.
+abbrev pub before_month : (year count : ℕ) → ℕ
+before_month _ zero = 0
+before_month year (suc count) = before_month year count + month_days year (suc count)
+
+-- A date that exists, and that is so many days after 1970-01-01.
+abbrev pub IsDate : (days : ℕ) → Date → Type 0
+IsDate days date =
+    (1970 ≤ date.year) × (date.year ≤ 9999) × (1 ≤ date.month) × (date.month ≤ 12)
+    × (1 ≤ date.day) × (date.day ≤ month_days date.year date.month)
+    × (before_year (date.year - 1970) + before_month date.year (date.month - 1) + date.day
+      ≡ days + 1)
+
+-- ---- How to find it. `lemmas/Dates.antt` proves that it is right, up to 9999-12-31.
+
+-- Takes the years away, at most `most` of them: the year, and the days left in it.
+abbrev pub years : (most year rest : ℕ) → ℕ × ℕ
+years zero year rest = (year, rest)
+years (suc most) year rest =
+    cond (ltb rest (year_days year)) (year, rest) (years most (suc year) (rest - year_days year))
+
+-- The same with the months of a year.
+abbrev pub months : (most year month rest : ℕ) → ℕ × ℕ
+months zero _ month rest = (month, rest)
+months (suc most) year month rest =
+    cond (ltb rest (month_days year month)) (month, rest)
+      (months most year (suc month) (rest - month_days year month))
+
+-- The month, and the days left in it, of so many days of a year.
+abbrev pub in_year : ℕ × ℕ → Date
+in_year (year, rest) =
+    let found = months 11 year 1 rest in
+    record { year = year; month = found.0; day = found.1 + 1 }
+
+-- The date that is so many days after 1970-01-01.
+abbrev pub date_of : (days : ℕ) → Date
+date_of days = in_year (years 8029 1970 days)
+
+-- ---- How it is written
+
+-- The last digit of a number, in ASCII.
+abbrev pub digit : ℕ → ℕ
+digit number = number % 10 + 48
+
+-- The last millisecond of 9999.
+abbrev pub last : ℕ
+last = 253402300799999
+
+-- A date, and the milliseconds of the day: YYYY-MM-DDTHH:MM:SS.mmmZ.
+abbrev pub written : Date → (rest : ℕ) → List ℕ
+written date rest =
+    let hour = rest / 3600000 in
+    let minute = rest / 60000 % 60 in
+    let second = rest / 1000 % 60 in
+    [ digit (date.year / 1000), digit (date.year / 100), digit (date.year / 10), digit date.year,
+      45, digit (date.month / 10), digit date.month, 45, digit (date.day / 10), digit date.day, 84,
+      digit (hour / 10), digit hour, 58, digit (minute / 10), digit minute, 58,
+      digit (second / 10), digit second, 46, digit (rest / 100), digit (rest / 10), digit rest, 90 ]
+
+-- A time after 9999 is written as the last one. It is shut, since opened it is a tree of 8,029
+-- years: the proofs that need it open it.
+unfoldable pub stamp : (time : ℕ) → List ℕ
+stamp time =
+    let known = min last time in written (date_of (known / 86400000)) (known % 86400000)

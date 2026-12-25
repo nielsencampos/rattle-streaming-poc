@@ -1,0 +1,7 @@
+-- What `log` claims: `Calendar` says which date a time is, `Text` what the bytes of a line are, and
+-- `Output` which system calls write it. `Lemmas` proves what follows from them.
+
+pub mod Calendar
+pub mod Lemmas
+pub mod Output
+pub mod Text

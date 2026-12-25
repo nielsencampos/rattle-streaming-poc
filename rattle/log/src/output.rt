@@ -1,0 +1,65 @@
+//! The way out of a line: the standard error, with no wait. A line that does not fit is lost.
+
+use crate::text::{Level, line};
+use std::os::linux;
+
+ghost { use Rattle.log.specs.Output as rules };
+ghost { from Rattle.std.specs.System.Io use Own };
+
+/// CLOCK_REALTIME: the date and the hour of the computer.
+const CLOCK_REALTIME: u32 = 0;
+/// The standard error.
+const STANDARD_ERROR: u32 = 2;
+/// What `poll` gets: the standard error, for POLLOUT, which asks whether there is room to write.
+const ROOM: [u8; 8] = [2, 0, 0, 0, 4, 0, 0, 0];
+
+/// The milliseconds that the clock wrote, or 0 if they are before 1970.
+fn since_1970(bytes: [u8; 16]) -> u64
+    ensures { result ≡ rules.since_1970 bytes }
+{
+    if bytes[7] >= 128 {
+        0
+    } else {
+        line::millis(bytes)
+    }
+}
+
+/// Whether `poll` said that there is room, and nothing else.
+fn has_room(answer: isize, entry: [u8; 8]) -> bool
+    ensures { result ≡ rules.says_room answer entry }
+{
+    answer > 0 && entry[6] == 4 && entry[7] == 0
+}
+
+/// Writes one line on the standard error, or loses it. It never waits for who reads the log.
+///
+/// - Takes: `level` and `text`, any bytes, as `line` does. The time is the one of the computer.
+/// - Gives: `true` if Linux took the whole line. With `false`, the line is lost: there was no room,
+///   nobody reads, or Linux gave an error. If Linux took only a part, that part stays there with no
+///   line break, and the next line goes on from it.
+/// - Errors: none. If Linux refuses the clock, the line has the time `1970-01-01T00:00:00.000Z`. It
+///   never panics.
+/// - System calls: the clock, then `poll` on the descriptor 2, with no wait, and then, only if
+///   there is room, one `write` of the whole line on it. Nothing is tried again.
+/// - Not proved: that the `write` does not wait. Linux says so of a pipe that only this program
+///   writes, since a line has less than 4,096 bytes. A terminal or a slow disk may make it wait.
+/// - Up to who calls: that the text has no password and nothing of SCRAM, and that the descriptor 2
+///   was open when the program started. If not, it may be another file or a connection.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn write(level: Level, text: &[u8]) -> bool
+    always io { Own (rules.Writing level text.now io.old) io.log }
+    ensures io { rules.Wrote level text.now io.old io.new result }
+{
+    let mut bytes = [0; 16];
+    let answer = linux::clock_gettime(CLOCK_REALTIME, &mut bytes);
+    let time = if answer < 0 { 0 } else { since_1970(bytes) };
+    let whole = line(time, level, text);
+    let mut entry = ROOM;
+    let found = linux::poll(&mut entry, 1, 0);
+    if !has_room(found, entry) {
+        return false;
+    }
+    linux::write(STANDARD_ERROR, &whole) == whole.len() as isize
+}

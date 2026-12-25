@@ -16,6 +16,7 @@ import pytest
 
 from rattle_testdata import (
     LEMMAS,
+    LOG_TARGET,
     LOGIN_TARGET,
     POSTGRES,
     POSTGRES_HEADER,
@@ -34,6 +35,7 @@ from rattle_testdata import (
     comment,
     generate,
     generate_lemmas,
+    generate_log_lines,
     main,
 )
 
@@ -95,6 +97,11 @@ def test_the_antt_copy_is_up_to_date() -> None:
     assert LEMMAS.read_text(encoding="utf-8") == generate_lemmas()
 
 
+def test_the_examples_of_the_log_are_up_to_date() -> None:
+    """The tests of `log` have the examples of `log-lines.json`, as the script writes them today."""
+    assert LOG_TARGET.read_text(encoding="utf-8") == generate_log_lines()
+
+
 def test_comments_fit() -> None:
     """A long description becomes a comment in several lines, each within the width of `rattle/`."""
     text = comment("///", "word " * 60)
@@ -136,7 +143,9 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     session = tmp_path / "rattle" / "captured_session.rt"
     scram = tmp_path / "rattle" / "captured_scram.rt"
     login = tmp_path / "rattle" / "captured_login.rt"
+    log = tmp_path / "rattle" / "examples.rt"
     target.parent.mkdir()
+    monkeypatch.setattr("rattle_testdata.LOG_TARGET", log)
     monkeypatch.setattr("rattle_testdata.POSTGRES_TARGET", postgres)
     monkeypatch.setattr("rattle_testdata.SESSION_TARGET", session)
     monkeypatch.setattr("rattle_testdata.SCRAM_TARGET", scram)
@@ -151,3 +160,4 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert session.read_text(encoding="utf-8") == generate(SESSION, SESSION_HEADER)
     assert scram.read_text(encoding="utf-8") == generate(SCRAM, SCRAM_HEADER)
     assert login.read_text(encoding="utf-8") == generate(SCRAM, SCRAM_HEADER)
+    assert log.read_text(encoding="utf-8") == generate_log_lines()

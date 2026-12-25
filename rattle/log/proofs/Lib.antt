@@ -1,0 +1,23 @@
+-- The proofs of `log`. The default tactic answers most goals.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Taking
+pub mod Texts
+pub mod Writing
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+pub from Rattle.log.crate.proofs.Taking use
+    calendar-date_of-months-init, calendar-date_of-months-preserved,
+    calendar-date_of-overflow_add-result, calendar-date_of-returns,
+    calendar-date_of-returns-clause-real, calendar-date_of-years-preserved, calendar-stamp-returns
+pub from Rattle.log.crate.proofs.Texts use
+    text-kept-returns, text-line-returns-clause-bytes, text-line-returns-clause-one_line,
+    text-line-returns-clause-short
+pub from Rattle.log.crate.proofs.Writing use
+    output-write-io-clock_gettime-answer-always, output-write-io-poll-found-always,
+    output-write-io-poll-found-requires, output-write-io-returns,
+    output-write-io-returns-then-not-has_room, output-write-io-write-always,
+    output-write-poll-found-requires-clause-buffer_1_form
+from std.List use append-nil, append_assoc
+
+pub ruleset default_tactic = (auto, with_elements, append-nil, append_assoc)

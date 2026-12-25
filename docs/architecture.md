@@ -194,6 +194,7 @@ The [data model](data-model.md) describes each table, column and permission.
 | The PostgreSQL messages, as bytes | Rattle | 4 | Proved, and tested with the bytes of libpq and of a real server |
 | The rules of a PostgreSQL session, with no IO | Rattle | 4 | Proved, and tested with the answers of a real server |
 | PostgreSQL client | Rattle | 4 | Proved, and tested with a real server that stops and dies |
+| The log lines of the programs | Rattle | 5 | Proved, and tested with a full pipe, a closed one and a full disk |
 | Consumer | Rattle | 5 | In progress |
 | The checks of each record, for the consumer in Python | Python | 5 | Tested with the shared examples |
 | The other two consumers, which check it | Python and Go | 5 | In progress |

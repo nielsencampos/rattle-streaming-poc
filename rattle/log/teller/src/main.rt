@@ -1,0 +1,39 @@
+//! Writes log lines with the proved library, and says on the standard output how many went out.
+//!
+//! It is for `scripts/check_log.py`, which decides what the standard error is. Nothing here is
+//! proved: only what it calls of `log` is.
+
+#![targets("x86_64-linux")]
+
+use log::{Level, write};
+use std::io;
+
+/// Gives one of the arguments as a number, or 0.
+fn argument(place: usize) -> u32 {
+    match std::env::args().nth(place) {
+        Some(text) => text.parse().unwrap_or(0),
+        None => 0,
+    }
+}
+
+/// Takes a level, from 0 to 2, and how many times to write the line. The text is in the variable
+/// `TELLER_TEXT`, which may have any byte but zero.
+fn main() -> u8
+    always io { ⊤ }
+{
+    let level = match argument(1) {
+        0 => Level::Info,
+        1 => Level::Warning,
+        _ => Level::Error,
+    };
+    let text = std::env::var_bytes(b"TELLER_TEXT").unwrap_or(b"");
+    let times = argument(2);
+    let mut went: u32 = 0;
+    for _ in 0..times {
+        if write(level, text) {
+            went = went.wrapping_add(1);
+        }
+    }
+    let _ = io::write(1, format!("{went} of {times}\n").as_bytes());
+    0
+}

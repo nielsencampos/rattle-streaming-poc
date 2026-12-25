@@ -1,0 +1,116 @@
+//! The time of a line: from milliseconds since 1970 to a date and an hour, in UTC.
+
+ghost { use Rattle.log.specs.Calendar as rules };
+
+/// The last millisecond of the year 9999, the last with 4 digits.
+const LAST_MS: u64 = 253_402_300_799_999;
+/// The milliseconds of a day.
+const DAY_MS: u64 = 86_400_000;
+
+/// A day of the calendar.
+#[derive(Clone, Copy)]
+pub struct Date {
+    /// From 1970 to 9999.
+    pub year: u32,
+    /// From 1 to 12.
+    pub month: u32,
+    /// From 1 to 31.
+    pub day: u32,
+}
+
+/// Whether a year has a 29th of February.
+fn leap(year: u32) -> bool
+    ensures { result ≡ rules.leap year }
+{
+    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+}
+
+/// How many days a year has.
+fn year_days(year: u32) -> u32
+    ensures { result ≡ rules.year_days year }
+{
+    if leap(year) { 366 } else { 365 }
+}
+
+/// How many days a month has.
+fn month_days(year: u32, month: u32) -> u32
+    ensures { result ≡ rules.month_days year month }
+{
+    if month == 2 {
+        if leap(year) { 29 } else { 28 }
+    } else if month == 4 || month == 6 || month == 9 || month == 11 {
+        30
+    } else {
+        31
+    }
+}
+
+/// The date that is so many days after 1970-01-01, which exists in the calendar. It takes
+/// the years away one by one, and then the months.
+pub(crate) fn date_of(days: u32) -> Date
+    requires { days ≤ 2932896 }
+    ensures value { result ≡ rules.date_of days }
+    ensures real { rules.IsDate days result }
+{
+    let mut year = 1970;
+    let mut rest = days;
+    'years: while year < 9999 && rest >= year_days(year) {
+        rest -= year_days(year);
+        year += 1;
+    }
+    let mut month = 1;
+    'months: while month < 12 && rest >= month_days(year, month) {
+        rest -= month_days(year, month);
+        month += 1;
+    }
+    Date {
+        year,
+        month,
+        day: rest + 1,
+    }
+}
+
+/// The last digit of a number.
+fn digit(number: u32) -> u8
+    ensures { result ≡ rules.digit number }
+{
+    (number % 10) as u8 + b'0'
+}
+
+/// The time of a line, such as `2026-12-25T18:59:03.123Z`.
+pub(crate) fn stamp(time_ms: u64) -> [u8; 24]
+    ensures { result ≡ rules.stamp time_ms }
+{
+    let time = if time_ms > LAST_MS { LAST_MS } else { time_ms };
+    let Date { year, month, day } = date_of((time / DAY_MS) as u32);
+    let rest = (time % DAY_MS) as u32;
+    let hour = rest / 3_600_000;
+    let minute = rest / 60_000 % 60;
+    let second = rest / 1000 % 60;
+    [
+        digit(year / 1000),
+        digit(year / 100),
+        digit(year / 10),
+        digit(year),
+        b'-',
+        digit(month / 10),
+        digit(month),
+        b'-',
+        digit(day / 10),
+        digit(day),
+        b'T',
+        digit(hour / 10),
+        digit(hour),
+        b':',
+        digit(minute / 10),
+        digit(minute),
+        b':',
+        digit(second / 10),
+        digit(second),
+        b'.',
+        digit(rest / 100),
+        digit(rest / 10),
+        digit(rest),
+        b'Z',
+    ]
+}

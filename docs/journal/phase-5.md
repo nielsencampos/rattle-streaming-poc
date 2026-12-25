@@ -60,6 +60,40 @@ The maintainer approved the decisions, which are the ADRs 39 to 44.
 
 The plan also got the columns and the index of migration 0004.
 
+## Pull request 3: the log lines
+
+2026-12-25, on the mini PC, with the compiler. `rattle/log` makes a line and hands it to Linux, or loses it. [Decision 45](../adr/0045-one-line-that-may-be-lost.md) has the format and the reasons. The maintainer approved the specification before any code, with the cut at 512 bytes in place of 1,000, so that the longest line goes from 4,037 to 2,085 bytes, well under the 4,096 that Linux writes to a pipe at once.
+
+**What is proved:** whatever the text has, the only line break is the last byte and the rest is printable ASCII; the line is exactly the one of the definition, with at most 2,085 bytes; the date exists in the calendar and is the one of that millisecond; and `write` makes only its three calls, in order, and never panics.
+
+**What is only tested,** by `scripts/check_log.py`, in 14 cases that run at the same time, in less than a second: a pipe that is full, one that fills up, one that nobody reads, a file, a disk with no space, no standard error at all, the calls that `strace` sees, and the time against the one of Python.
+
+**What got stuck:**
+
+- **The date was a tree of 8,029 years.** The definition takes one year away at a time, and the checker opened it whole. The definition is now shut, and the proofs talk about the year, the month and the day that were found.
+- **The first experiment with no standard error was wrong.** `strace` gives one to the program that it starts. It was made again without it.
+- **`strace` does not see the clock,** which Linux answers without a system call. So a clock that fails is proved, but not tested.
+
+**Broken on purpose.** 22 changes in the program alone: the proof refused all of them. Then 9 with the same mistake in the program and in the definition, which a proof often cannot see:
+
+| The same mistake in both | Who refused it |
+|---|---|
+| Leap years only by 4 | The proof |
+| The byte DEL goes as it is | The proof |
+| A line break goes as it is | The proof |
+| Hexadecimal with capital letters | The examples and `check_log.py` |
+| The backslash goes as it is | The examples and `check_log.py` |
+| `WARN` in place of `WARNING` | The examples and `check_log.py` |
+| It waits 1 second for room | Only `check_log.py` |
+| Another clock | Only `check_log.py` |
+| The standard output | Only `check_log.py` |
+
+The last three need `check_log.py`, which does not run in the CI, since the CI has no compiler.
+
+**What the review found:** [decision 44](../adr/0044-when-docker-starts-it-again.md) leaves the reason of a stop to the last line of the log, and that line may be lost too. Decision 45 now says so.
+
+**Time:** about 20 minutes from the first file to the review, with about 18 tries of the proof. The specification and the experiments before it were not timed.
+
 ## The consumer in Python: the reasons, and the topic of the tests
 
 2026-12-25, in a container in the cloud with 4 cores and 15 GiB, with Docker and no Rattle compiler. The assistant read only the texts, and none of the code of the consumer in Rattle. Before any code of the consumer, throwaway programs asked a real Kafka 4.4.0 and a real PostgreSQL 19.0.

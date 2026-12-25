@@ -1,0 +1,133 @@
+-- The date that `date_of` finds exists, and is so many days after 1970-01-01.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.log.specs.Calendar use
+    IsDate, before_month, before_year, date_of, in_year, leap, month_days, months, year_days, years
+from native.Bool use ltb
+from std.Bool use Bool, cond, false, true
+from std.Path use refl, subst, sym, ◌≡◌
+
+-- ---- The years
+
+-- The days of the year `count` years after 1970, and of the `most` years after it.
+abbrev year_span : (most count : ℕ) → ℕ
+year_span zero count = year_days (1970 + count)
+year_span (suc most) count = year_days (1970 + count) + year_span most (suc count)
+
+-- What the years that were taken away leave: a year up to the last one, days that fit in it, and
+-- the same day.
+abbrev YearFound : (most count rest : ℕ) → ℕ × ℕ → Type 0
+YearFound most count rest found =
+    (at : ℕ) × (found.0 ≡ 1970 + at) × (at ≤ count + most) × (found.1 < year_days (1970 + at))
+    × (before_year at + found.1 ≡ before_year count + rest)
+
+-- One year, by whether the days fit in it.
+year_step : (most count rest : ℕ) (fits : Bool) → ltb rest (year_days (1970 + count)) ≡ fits
+    → (fits ≡ false
+      → YearFound most (suc count) (rest - year_days (1970 + count))
+        (years most (suc (1970 + count)) (rest - year_days (1970 + count))))
+    → YearFound (suc most) count rest
+      (cond fits (1970 + count, rest)
+        (years most (suc (1970 + count)) (rest - year_days (1970 + count))))
+year_step most count rest true is _ = (count, refl, omega, grind only (is), refl)
+year_step most count rest false is next =
+    let (at, same, up_to, inside, sum) = next refl in
+    let enough : year_days (1970 + count) ≤ rest = grind only (is) in
+    (at, same, omega only (up_to), inside, omega only (sum, enough))
+
+-- All of them.
+pub year_found : (most count rest : ℕ) → rest < year_span most count
+    → YearFound most count rest (years most (1970 + count) rest)
+year_found zero count rest inside = (count, refl, omega, inside, refl)
+year_found (suc most) count rest inside =
+    year_step most count rest _ refl λ is.
+      let left = rest - year_days (1970 + count) in
+      let enough : year_days (1970 + count) ≤ rest = grind only (is) in
+      let next : 1970 + suc count ≡ suc (1970 + count) = omega in
+      subst (λ year. YearFound most (suc count) left (years most year left)) next
+        (year_found most (suc count) left (omega only (inside, enough)))
+
+-- From 1970 to 9999 there are 2,932,897 days.
+all_years : year_span 8029 0 ≡ 2932897
+all_years = refl
+
+-- ---- The months
+
+-- The days of a month, and of the `most` months after it.
+abbrev month_span : (most year month : ℕ) → ℕ
+month_span zero year month = month_days year month
+month_span (suc most) year month = month_days year month + month_span most year (suc month)
+
+-- The same as with the years. `count` months are before this one.
+abbrev MonthFound : (most year count rest : ℕ) → ℕ × ℕ → Type 0
+MonthFound most year count rest found =
+    (at : ℕ) × (found.0 ≡ suc at) × (at ≤ count + most) × (found.1 < month_days year (suc at))
+    × (before_month year at + found.1 ≡ before_month year count + rest)
+
+-- One month.
+month_step : (most year count rest : ℕ) (fits : Bool)
+    → ltb rest (month_days year (suc count)) ≡ fits
+    → (fits ≡ false
+      → MonthFound most year (suc count) (rest - month_days year (suc count))
+        (months most year (suc (suc count)) (rest - month_days year (suc count))))
+    → MonthFound (suc most) year count rest
+      (cond fits (suc count, rest)
+        (months most year (suc (suc count)) (rest - month_days year (suc count))))
+month_step most year count rest true is _ = (count, refl, omega, grind only (is), refl)
+month_step most year count rest false is next =
+    let (at, same, up_to, inside, sum) = next refl in
+    let enough : month_days year (suc count) ≤ rest = grind only (is) in
+    (at, same, omega only (up_to), inside, omega only (sum, enough))
+
+-- All of them.
+pub month_found : (most year count rest : ℕ) → rest < month_span most year (suc count)
+    → MonthFound most year count rest (months most year (suc count) rest)
+month_found zero year count rest inside = (count, refl, omega, inside, refl)
+month_found (suc most) year count rest inside =
+    month_step most year count rest _ refl λ is.
+      month_found most year (suc count) (rest - month_days year (suc count))
+        (let enough : month_days year (suc count) ≤ rest = grind only (is) in
+          omega only (inside, enough))
+
+-- The 12 months have the days of the year.
+all_months : (year : ℕ) → month_span 11 year 1 ≡ year_days year
+all_months year = by_leap (leap year)
+  where
+    by_leap : (is : Bool)
+        → 31 + (cond is 29 28 + (31 + (30 + (31 + (30 + (31 + (31 + (30 + (31 + (30 + 31))))))))))
+          ≡ cond is 366 365
+    by_leap true = refl
+    by_leap false = refl
+
+-- ---- The date
+
+-- The parts of a date, with the days before them.
+a_date : (days at month day : ℕ) → at ≤ 8029 → month ≤ 11
+    → day < month_days (1970 + at) (suc month)
+    → before_year at + (before_month (1970 + at) month + day) ≡ days
+    → IsDate days (record { year = 1970 + at; month = suc month; day = day + 1 })
+a_date days at month day years_in months_in inside sum =
+    let same_year : 1970 + at - 1970 ≡ at = omega in
+    let same_month : suc month - 1 ≡ month = omega in
+    (omega, omega, omega, omega, omega, omega only (inside),
+      rw (same_year, same_month) (omega only (sum)))
+
+-- The year and the month that were found make a date.
+from_parts : (days : ℕ) (left : ℕ × ℕ) (found : YearFound 8029 0 days left)
+    → MonthFound 11 (1970 + found.0) 0 left.1 (months 11 (1970 + found.0) 1 left.1)
+    → IsDate days (in_year left)
+from_parts days (year, rest) (at, is, up_to, _, sum)
+    (month, month_is, month_up_to, inside, month_sum) =
+    let day = (months 11 (1970 + at) 1 rest).1 in
+    subst (λ y. IsDate days (in_year (y, rest))) (sym is)
+      (subst (λ m. IsDate days (record { year = 1970 + at; month = m; day = day + 1 }))
+        (sym month_is)
+        (a_date days at month day up_to month_up_to inside (omega only (sum, month_sum))))
+
+-- Up to 9999-12-31, `date_of` gives a date that exists, and it is that day.
+pub real_date : (days : ℕ) → days ≤ 2932896 → IsDate days (date_of days)
+real_date days most =
+    let found = year_found 8029 0 days (rw all_years (omega only (most))) in
+    from_parts days (years 8029 1970 days) found
+      (month_found 11 (1970 + found.0) 0 (years 8029 1970 days).1
+        (rw (all_months (1970 + found.0)) found.3))

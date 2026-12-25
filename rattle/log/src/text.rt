@@ -1,0 +1,96 @@
+//! The bytes of a line: the time, the level and the text, which can never start another line.
+
+use crate::calendar::stamp;
+
+ghost { use Rattle.log.specs.Text as rules };
+
+/// How many bytes of a text go in a line.
+const MOST: usize = 512;
+
+/// How much a line matters.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Level {
+    /// What is normal, such as a batch that was saved.
+    Info,
+    /// What passes by itself or was left out, such as a lost connection or a refused event.
+    Warning,
+    /// What stops the program.
+    Error,
+}
+
+/// Adds the name of a level.
+fn add_level(out: &mut Vec<u8>, level: Level)
+    ensures { out.new ≡ out.old ++ rules.name level }
+{
+    match level {
+        Level::Info => out.extend_from_slice(b"INFO"),
+        Level::Warning => out.extend_from_slice(b"WARNING"),
+        Level::Error => out.extend_from_slice(b"ERROR"),
+    }
+}
+
+/// The last hexadecimal digit of a number, with small letters.
+fn hex(number: u8) -> u8
+    ensures { result ≡ rules.hex number }
+{
+    let last = number % 16;
+    if last < 10 {
+        last + b'0'
+    } else {
+        last - 10 + b'a'
+    }
+}
+
+/// Adds one byte of a text: as it is if it is printable ASCII and not `\`, and as `\xNN` if not.
+fn add_byte(out: &mut Vec<u8>, byte: u8)
+    ensures { out.new ≡ out.old ++ rules.escaped byte }
+{
+    if byte >= b' ' && byte <= b'~' && byte != b'\\' {
+        out.push(byte);
+    } else {
+        out.extend_from_slice(&[b'\\', b'x', hex(byte / 16), hex(byte)]);
+    }
+}
+
+/// The part of a text that goes in a line.
+fn kept(text: &[u8]) -> &[u8]
+    ensures { result.now ≡ take 512 text.now }
+{
+    if text.len() > MOST {
+        &text[..MOST]
+    } else {
+        text
+    }
+}
+
+/// Makes the bytes of one line, such as `2026-12-25T18:59:03.123Z INFO batch saved` and a line
+/// break. It does no IO.
+///
+/// - Takes: `time_ms`, the milliseconds since the start of 1970, in UTC; `level`; and `text`, any
+///   bytes, of any size.
+/// - Gives: the time, a space, `INFO`, `WARNING` or `ERROR`, a space, the text and a line break. A
+///   time after the year 9999 is written as its last millisecond. Of the text, only the first 512
+///   bytes go, and then `...` if there were more. A byte that is not printable ASCII, and each `\`,
+///   is written as `\x` and two digits in hexadecimal, with small letters.
+/// - Always: the only line break is the last byte, every other byte is printable ASCII, and there
+///   are at most 2,085 bytes.
+/// - Errors: none. It always ends and never panics.
+pub fn line(time_ms: u64, level: Level, text: &[u8]) -> Vec<u8>
+    ensures bytes { result ≡ rules.line time_ms level text.now }
+    ensures one_line { rules.OneLine result }
+    ensures short { length result ≤ 2085 }
+{
+    let mut out = Vec::new();
+    out.extend_from_slice(&stamp(time_ms));
+    out.push(b' ');
+    add_level(&mut out, level);
+    out.push(b' ');
+    for &byte in kept(text) {
+        add_byte(&mut out, byte);
+    }
+    if text.len() > MOST {
+        out.extend_from_slice(b"...");
+    }
+    out.push(b'\n');
+    out
+}

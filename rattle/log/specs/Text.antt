@@ -1,0 +1,61 @@
+-- What the bytes of a line are.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌/◌, ◌≤◌
+from Rattle.log.specs.Calendar use stamp
+from Rattle.log.types use text-Level as Level
+from RattleGenerated.Prelude use ⊤
+from native.Bool use eqb, leb, ltb
+from native.List use length, take
+from std.Bool use Bool, cond, not, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- INFO, WARNING and ERROR.
+abbrev pub name : Level → List ℕ
+name Level.Info = [ 73, 78, 70, 79 ]
+name Level.Warning = [ 87, 65, 82, 78, 73, 78, 71 ]
+name Level.Error = [ 69, 82, 82, 79, 82 ]
+
+-- The last hexadecimal digit of a number: 0 to 9, and a to f.
+abbrev pub hex : ℕ → ℕ
+hex number = cond (ltb (number % 16) 10) (number % 16 + 48) (number % 16 + 87)
+
+-- From the space to ~, but not \, which is 92.
+abbrev pub plain : ℕ → Bool
+plain byte = leb 32 byte && leb byte 126 && not (eqb byte 92)
+
+-- A plain byte is as it is, and any other is \xNN.
+abbrev pub escaped : ℕ → List ℕ
+escaped byte = cond (plain byte) [ byte ] [ 92, 120, hex (byte / 16), hex byte ]
+
+-- Every byte of a text.
+abbrev pub all_escaped : List ℕ → List ℕ
+all_escaped [] = []
+all_escaped (byte ∷ rest) = escaped byte ++ all_escaped rest
+
+-- Three dots, if something was left out.
+abbrev pub dots : (size : ℕ) → List ℕ
+dots size = cond (leb size 512) [] [ 46, 46, 46 ]
+
+-- The time, a space, the level and a space.
+abbrev pub start : (time : ℕ) → Level → List ℕ
+start time level = stamp time ++ [ 32 ] ++ name level ++ [ 32 ]
+
+-- A line without its line break.
+abbrev pub body : (time : ℕ) → Level → (text : List ℕ) → List ℕ
+body time level text = start time level ++ all_escaped (take 512 text) ++ dots (length text)
+
+-- The whole line.
+abbrev pub line : (time : ℕ) → Level → (text : List ℕ) → List ℕ
+line time level text = body time level text ++ [ 10 ]
+
+-- ---- What a reader of the log counts on
+
+-- Every byte is printable ASCII, so none is a line break.
+abbrev pub Printable : List ℕ → Type 0
+Printable [] = ⊤
+Printable (byte ∷ rest) = ((32 ≤ byte) × (byte ≤ 126)) × Printable rest
+
+-- One line, and no more: its only line break is at its end.
+abbrev pub OneLine : List ℕ → Type 0
+OneLine bytes = (shown : List ℕ) × (bytes ≡ shown ++ [ 10 ]) × Printable shown

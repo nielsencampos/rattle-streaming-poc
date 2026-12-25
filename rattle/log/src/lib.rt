@@ -1,0 +1,18 @@
+//! The log lines of the programs (ADR 45): one event, one line on the standard error.
+//!
+//! `line` makes the bytes of a line, and `write` hands them to Linux without waiting for a reader.
+//! Whatever the text has, it never starts another line. The library does not know what a password
+//! is: that no line has one is up to who calls it. `specs/` says what a line is, and `lemmas/` what
+//! follows from it.
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod calendar;
+#[cfg(test)]
+mod examples;
+mod output;
+mod text;
+
+pub use output::write;
+pub use text::{Level, line};

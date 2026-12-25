@@ -1,0 +1,42 @@
+-- The answers about `line`: its bytes are the ones of the definition, so the laws hold for them.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Texts {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.log.crate.needs {𝓁} as needs
+from Prim.Native.Nat use ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.log.specs.Lemmas.LineLaws use at_most, one_line
+from Rattle.log.specs.Text use OneLine
+from native.List use length, take_of_length-le
+from std.List use append-nil, append_assoc
+from std.Logic use inl, inr
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- A longer text is cut at 512 bytes, and `take` gives any other whole.
+pub text-kept-returns : needs.text-kept-returns-goal
+text-kept-returns known = elim known.if-len-gt512.branch [
+    inl way ↦
+      ap (λ part. part.now) way.value-is
+      ∙ grind only (way.index.ensures.value, way.if-len-gt512.is, known.len.ensures.value)
+  | inr way ↦
+      ap (λ part. part.now) way.value-is
+      ∙ sym (take_of_length-le known.args.text.now
+          (subst (λ size. size ≤ 512) known.len.ensures.value way.if-len-gt512.is))
+  ]
+
+-- The parts, one after the other.
+pub text-line-returns-clause-bytes : needs.text-line-returns-clause-bytes-goal
+text-line-returns-clause-bytes known = grind (with_elements, append-nil, append_assoc)
+
+-- So it is one line,
+pub text-line-returns-clause-one_line : needs.text-line-returns-clause-one_line-goal
+text-line-returns-clause-one_line known =
+    subst OneLine (sym (text-line-returns-clause-bytes known))
+      (one_line known.args.time_ms known.args.level known.args.text.now)
+
+-- and it is short.
+pub text-line-returns-clause-short : needs.text-line-returns-clause-short-goal
+text-line-returns-clause-short known =
+    subst (λ bytes. length bytes ≤ 2085) (sym (text-line-returns-clause-bytes known))
+      (at_most known.args.time_ms known.args.level known.args.text.now)
