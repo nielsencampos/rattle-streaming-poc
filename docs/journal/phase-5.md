@@ -51,3 +51,11 @@ The maintainer approved the decisions, which are the ADRs 39 to 44.
 **What the test cannot see here:** taking `COLLATE "C"` away changed nothing. The image of PostgreSQL is Alpine, whose order is byte by byte even with `en_US.utf8`. The rule keeps it, since another image may have another order.
 
 **The data model** was read again against the ADRs 39 to 44. It still said that an old ID may point to a row that is not there yet, which decision 43 no longer allows.
+
+## The consumers in Python and Go come earlier
+
+2026-12-25. The maintainer suggested making them in this phase, side by side with the one in Rattle, as one more check. The [plan](../plan.md#three-consumers-that-check-each-other) says how.
+
+**What it showed before any code:** [decision 39](../adr/0039-what-is-refused-and-what-stops.md) says that the reason of a refusal is one of a fixed list, and no text had that list, nor which reason wins when a message has two defects. With one consumer, nobody would notice.
+
+The plan also got the columns and the index of migration 0004.
