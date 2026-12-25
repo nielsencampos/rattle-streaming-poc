@@ -44,3 +44,9 @@ Um ADR (registro de decisão de arquitetura) é uma nota curta sobre uma decisã
 | 36 | [Com senha, só um servidor que assina](0036-only-a-server-that-signs.pt-BR.md) |
 | 37 | [Um limite para as iterações, e a chave feita uma vez](0037-a-limit-on-the-iterations.pt-BR.md) |
 | 38 | [O Linux dá o número aleatório de cada login](0038-linux-gives-the-random-number.pt-BR.md) |
+| 39 | [O que é recusado, e o que para o consumer](0039-what-is-refused-and-what-stops.pt-BR.md) |
+| 40 | [Uma resposta grande é salva em partes](0040-a-large-response-is-saved-in-parts.pt-BR.md) |
+| 41 | [O consumer reconhece o log onde parou](0041-the-consumer-recognizes-the-log.pt-BR.md) |
+| 42 | [Depois de "não se sabe", o offset é lido primeiro](0042-after-not-known-read-the-offset.pt-BR.md) |
+| 43 | [Um ID antigo sempre aponta para o atual](0043-an-old-id-points-to-the-current-one.pt-BR.md) |
+| 44 | [Quando o Docker inicia o consumer de novo](0044-when-docker-starts-it-again.pt-BR.md) |

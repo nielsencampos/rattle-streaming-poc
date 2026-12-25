@@ -44,3 +44,4 @@ A `saved_to` out of those limits is refused by the proof, so nothing checks it w
 - That no record is missing also depends on Kafka sending every record that it has. That is an assumption.
 - The function does its own IO, so no contract lists all the system calls of the loop.
 - A function that never answers holds SIGTERM back. The time limit of PostgreSQL is the work of Phase 5.
+- In our consumer, only a message of an unknown version stops the client. [Decision 39](0039-what-is-refused-and-what-stops.md) says what happens to the others that cannot be read.

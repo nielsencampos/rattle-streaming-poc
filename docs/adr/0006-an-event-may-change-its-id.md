@@ -25,3 +25,4 @@ We mark the old row. The message carries the other IDs. In the same transaction 
 - If an old version arrives late, it is saved already pointing to the current row.
 - Every query has to leave out the old rows. A view does it, so that nobody forgets.
 - The feed does not say when an event was deleted. In the final version, a deleted event stays in the table.
+- [Decision 43](0043-an-old-id-points-to-the-current-one.md) adds what happens when a message does not mention an ID that was linked before, and when two versions have the same time.

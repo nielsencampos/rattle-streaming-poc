@@ -25,3 +25,4 @@ Marcamos la fila anterior. El mensaje lleva los otros IDs. En la misma transacci
 - Si una versión antigua llega tarde, se guarda ya apuntando a la fila actual.
 - Cada consulta debe dejar fuera las filas anteriores. Una vista lo hace, para que nadie lo olvide.
 - El feed no avisa cuando un evento fue eliminado. En la versión final, un evento eliminado sigue en la tabla.
+- La [decisión 43](0043-an-old-id-points-to-the-current-one.es-419.md) agrega qué pasa cuando un mensaje no menciona un ID que ya estaba enlazado, y cuando dos versiones tienen la misma hora.

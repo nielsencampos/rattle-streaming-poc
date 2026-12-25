@@ -44,3 +44,4 @@ A prova recusa um `saved_to` fora desses limites, então nada o confere ao rodar
 - Que nenhum record falta também depende de o Kafka mandar todos os que tem. Isso é uma suposição.
 - A função faz o seu próprio IO, então nenhum contrato lista todas as chamadas de sistema do loop.
 - Uma função que nunca responde segura o SIGTERM. O limite de tempo do PostgreSQL é trabalho da Fase 5.
+- No nosso consumer, só uma mensagem de versão desconhecida para o cliente. A [decisão 39](0039-what-is-refused-and-what-stops.pt-BR.md) diz o que acontece com as outras que não podem ser lidas.

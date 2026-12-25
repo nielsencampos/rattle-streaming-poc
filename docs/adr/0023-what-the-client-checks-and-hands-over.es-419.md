@@ -49,5 +49,5 @@ Un offset repetido no es solo teoría. En un batch v2 sin compresión, el `LogVa
 - El costo de detenerse es que un batch así retiene la partición entera, y una nueva ejecución se detiene en el mismo lugar. La salida es a mano: mirar el batch con `kafka-dump-log.sh`, decidir qué hacer con sus `records`, y empezar el cliente desde el offset siguiente. En el test fue el offset 3, y siguió.
 - Si el decodificador rechaza un batch, como uno comprimido, el offset en el error es el que se pidió, y puede haber batches buenos entre él y el malo.
 - Los `records` buenos anteriores a un defecto también esperan, hasta una respuesta entera de ellos.
-- En el plan, `published_at` no puede ser nulo, y un record puede venir sin hora. Nuestro producer siempre manda una. La Fase 5 decide qué hacer con el otro caso.
+- En el plan, `published_at` no puede ser nulo, y un record puede venir sin hora. Nuestro producer siempre manda una. La [decisión 39](0039-what-is-refused-and-what-stops.es-419.md) rechaza el otro caso.
 - Está probado formalmente que `choose` da exactamente esto, para cualquier respuesta, que los `records` salen en orden, que no falta ninguno de los pedidos, y que el próximo offset avanza si vino algún batch. Que el broker mandó todo lo que tiene es una suposición.

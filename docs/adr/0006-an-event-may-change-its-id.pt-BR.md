@@ -25,3 +25,4 @@ Marcamos a linha antiga. A mensagem leva os outros IDs. Na mesma transação do 
 - Se uma versão antiga chegar atrasada, ela já é gravada apontando para a linha atual.
 - Toda consulta precisa deixar de fora as linhas antigas. Uma view faz isso, para ninguém esquecer.
 - O feed não avisa quando um evento foi excluído. Na versão final, um evento excluído continua na tabela.
+- A [decisão 43](0043-an-old-id-points-to-the-current-one.pt-BR.md) acrescenta o que acontece quando uma mensagem não menciona um ID que já estava ligado, e quando duas versões têm o mesmo horário.
