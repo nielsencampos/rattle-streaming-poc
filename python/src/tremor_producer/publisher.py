@@ -38,24 +38,25 @@ class Publisher:
             servers (str): The address of Kafka.
             message_timeout_ms (int): How long to try to deliver a message, with no answer.
         """
-        self.producer: Producer = Producer(
-            {
-                "bootstrap.servers": servers,
-                "broker.address.family": IPV4,
-                "acks": "all",
-                "enable.idempotence": True,
-                "compression.type": "none",
-                "message.timeout.ms": message_timeout_ms,
-            }
-        )
+        self.settings: Final[dict[str, str | int | bool]] = {
+            "bootstrap.servers": servers,
+            "broker.address.family": IPV4,
+            "acks": "all",
+            "enable.idempotence": True,
+            "compression.type": "none",
+            "message.timeout.ms": message_timeout_ms,
+        }
+        self.producer: Producer = Producer(self.settings)
         # Some hundreds of versions a day, so it can grow for years.
         self.confirmed: set[Version] = set()
-        self.pending: set[Version] = set()
         self.errors: Counter[str] = Counter()  # since the last time that they were logged
 
     def publish(self, records: Iterable[Record]) -> int:
         """
         Send what was not sent yet, and wait for the broker to confirm.
+
+        What it does not confirm in time is given up, and goes again the next time that it is asked
+        for. So Kafka may get it twice.
 
         Args:
             records (Iterable[Record]): The messages.
@@ -63,12 +64,12 @@ class Publisher:
         Returns:
             int: How many were new.
         """
-        new: int = 0
+        sent: set[Version] = set()
 
         for record in records:
             version: Version = (record.event_id, record.updated)
 
-            if version in self.confirmed or version in self.pending:
+            if version in self.confirmed or version in sent:
                 continue
 
             self.producer.produce(
@@ -77,17 +78,33 @@ class Publisher:
                 value=record.value,
                 on_delivery=partial(self.on_delivery, version),
             )
-            self.pending.add(version)
-            new += 1
+            sent.add(version)
 
-        self.producer.flush(FLUSH_SECONDS)
+        if left := self.producer.flush(FLUSH_SECONDS):
+            self.replace_producer(left)
 
         for error, count in self.errors.items():
             log.error("%d message(s) not delivered: %s", count, error)
 
         self.errors.clear()
 
-        return new
+        return len(sent)
+
+    def replace_producer(self, left: int) -> None:
+        """
+        Give up the messages with no answer, and go on with a new producer.
+
+        After Kafka stops and comes back, `librdkafka` may never connect again, and says nothing
+        (docs/adr/0011-confluent-kafka-for-the-producer.md).
+
+        Args:
+            left (int): How many messages had no answer.
+        """
+        log.warning("%d message(s) with no answer from Kafka: using a new producer", left)
+        # The old one makes its last calls to `on_delivery` here, and none after this.
+        self.producer.purge()
+        self.producer.flush(FLUSH_SECONDS)
+        self.producer = Producer(self.settings)
 
     def has_all(self, records: Iterable[Record]) -> bool:
         """
@@ -112,8 +129,6 @@ class Publisher:
         Raises:
             KafkaException: If the producer cannot go on, and the program has to start again.
         """
-        self.pending.discard(version)
-
         if error is None:
             self.confirmed.add(version)
 
