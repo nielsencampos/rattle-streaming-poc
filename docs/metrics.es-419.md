@@ -27,7 +27,7 @@ Cuánto llevó escribir y probar cada módulo de `rattle/`. Cada pull request qu
 | `line` | 4 | 581 | 533 | 2.163 | 4 s | 2, y 6 roturas a propósito |
 | `pg_codec` | 4 | 793, y 634 de pruebas | 640 | 513 | 7 s | unos 25, y 15 roturas a propósito |
 | `session` | 4 | 917, y 984 de pruebas | 506 | 1.506 | 9 s | unos 34, y 40 roturas a propósito |
-| `pg_client` | 4 | 821, y 351 de pruebas | 629 | 1.437 | 5 s | unos 40, y 46 roturas a propósito |
+| `pg_client` | 4 | 821, y 352 de pruebas | 629 | 1.437 | 5 s | unos 40, y 46 roturas a propósito |
 | Fase 4a, en total | 4 | 2.813, y 1.695 de pruebas | 2.110 | 4.972 | 7 min 24 s con cachés vacíos, con 4 procesos, y con las Fases 2 y 3 | unos 70, y 72 roturas a propósito |
 | `scram`, hasta ahora | 4 | 712, y 461 de pruebas | 430 | 1.115 | 12 s | unos 37, y 66 roturas a propósito |
 

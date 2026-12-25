@@ -86,7 +86,7 @@ Phase 4 wrote the client that reads the offset and saves a batch in a PostgreSQL
 - It says "saved" only if PostgreSQL answered `COMMIT`, and "not saved" only if `COMMIT` did not go out or PostgreSQL refused it.
 - It never panics, and it closes each connection once.
 
-That PostgreSQL keeps what it confirmed is not proved. In one run with a real PostgreSQL 19, the client was killed or told to leave more than 600 times, and the server went away 12 times: nothing was lost or repeated. The client can give a password now, but was not tried yet with a real server that asks for one. That is the next part of the phase. The [journal](docs/journal/phase-4.md) tells it all.
+That PostgreSQL keeps what it confirmed is not proved. In one run with a real PostgreSQL 19, the client was killed or told to leave more than 600 times, and the server went away 12 times: nothing was lost or repeated. The server asked for a password, with SCRAM. The [journal](docs/journal/phase-4.md) tells it all.
 
 ## When nobody knows if it was saved
 

@@ -21,6 +21,7 @@ from check_save import EVENT, MOVES, QUESTION, prepared, requests
 LIMIT = 65_536
 GOODBYE = b"X\0\0\0\4"
 PASSWORD = os.environ.get("SAVER_PASSWORD")
+USER = os.environ.get("SAVER_USER", "postgres")
 
 
 class Ended(Exception):  # noqa: N818 (it is how a step ends, and not always an error)
@@ -206,6 +207,17 @@ def check_given(given: bytes, nonce: bytes) -> None:
         raise Ended(f"exchange: {int(parts[3])} iterations")
 
 
+def startup() -> bytes:
+    """
+    Write the first message, with the user of the variable.
+
+    Returns:
+        bytes: The message.
+    """
+    body = requests(0, 0)[0][4:]
+    return message(b"", body.replace(b"user\0postgres", b"user\0" + USER.encode()))
+
+
 def enter(line: Line, sent: list[bytes], nonce: bytes) -> None:
     """
     Enter and prepare the commands.
@@ -366,7 +378,7 @@ def start(asleep: int) -> tuple[Line | None, str]:
     line = Line(int(sys.argv[1]), asleep)
     line.limit(int(sys.argv[2]))
     try:
-        enter(line, [requests(0, 0)[0], prepared(event, question, moves)], nonce)
+        enter(line, [startup(), prepared(event, question, moves)], nonce)
     except (Ended, OSError) as error:
         line.socket.close()
         return None, f"not open: {reason(error)}"

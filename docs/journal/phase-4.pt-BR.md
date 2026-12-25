@@ -440,3 +440,24 @@ As verificações da primeira parte da fase, sem senha, também passaram de novo
 - A própria verificação nova tinha dois erros. Ela olhava o primeiro texto do cliente tarde demais, e com um programa que terminava antes de um sinal ela esperava para sempre em vez de recusar. Os programas quebrados de propósito mostraram os dois.
 
 **Não se afirma:** que os bytes do Linux são mesmo aleatórios, nem nada sobre um servidor real com senha. Isso é o pull request 7.
+
+### Pull request 7: um PostgreSQL real que pede senha
+
+2026-12-25. O mantenedor aprovou a especificação antes, com quatro ajustes: o usuário em uma variável, quantas mortes caem no meio de um lote, uma senha com todos os caracteres imprimíveis, e servidores reais que não assinam. Nada mudou no cliente. Só o programa dos testes agora pode escolher o seu usuário.
+
+**Nenhuma decisão foi contrariada** pelo PostgreSQL 19. Tudo isto vem de testes, e nada aqui está provado:
+
+- O cliente entrou como 40 usuários, cada um com o seu sal, com 4.096 e com 100.000 iterações, e com uma senha que tem todos os 95 caracteres imprimíveis. Ele recusou 4.095 e 100.001 iterações.
+- Uma senha errada, e um usuário que não existe, dão o mesmo erro, `28P01`. Pelo log do PostgreSQL houve uma conexão para cada um, e nada mudou nas tabelas.
+- Sem senha, o cliente para e diz qual tipo o servidor pediu.
+- Com senha, ele recusa um servidor que não pede nada e um que pede texto puro. Um proxy entre os dois guardou o que o cliente enviou: só a mensagem que diz quem ele é.
+- A senha não está no que o programa diz, nem no log do PostgreSQL. Em um login que termina bem, o proxy viu a prova da senha, e não a senha.
+- Todos os casos da primeira parte da fase passaram de novo, agora com senha: `check_postgres.py` tem 69 casos, e `check_kills.py`, 27.
+
+**Quantas mortes caíram no meio de um lote.** Entrar com senha toma uma parte da vida curta de um programa, então as mortes podiam ter caído todas ali. O log do PostgreSQL responde: antes de cada linha ele pode escrever o número da transação, que é 0 até haver uma linha gravada. Em uma rodada, 313 programas foram mortos ao acaso e 136 receberam o aviso para sair. Desses 449, 228 tinham entrado, e 36 morreram com linhas gravadas e sem `COMMIT`. Em outra rodada foram 51. A verificação agora recusa uma rodada com menos de 10. Das 204 mortes antes de cada chamada de sistema, 30 foram assim. Nada se perdeu nem se repetiu.
+
+**O Base64 canônico.** O pull request 4 deixou em aberto se o PostgreSQL sempre escreve a única forma que o nosso `decode` aceita. Os 40 sais foram todos aceitos. É o que 40 casos podem mostrar.
+
+**Quebrado de propósito, 5 vezes, e recusado em todas,** no cliente em Python que toma o lugar do nosso nos testes: um que conecta de novo depois de um erro, um que não precisa de assinatura, um que responde a um pedido de texto puro, um que aceita qualquer número de iterações, e um que mostra a senha.
+
+**Não coberto:** outras versões do PostgreSQL, TLS, e um servidor que não esteja neste computador.

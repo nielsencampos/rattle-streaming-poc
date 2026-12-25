@@ -86,7 +86,7 @@ A Fase 4 escreveu o cliente que lê o offset e salva um lote em um PostgreSQL no
 - Ele só diz "salvo" se o PostgreSQL respondeu `COMMIT`, e só diz "não salvo" se o `COMMIT` não saiu ou se o PostgreSQL o recusou.
 - Ele nunca entra em pânico, e fecha cada conexão uma vez.
 
-Que o PostgreSQL guarda o que confirmou não está provado. Em uma execução com um PostgreSQL 19 real, o cliente foi morto ou avisado para sair mais de 600 vezes, e o servidor caiu 12 vezes: nada se perdeu nem se repetiu. O cliente agora sabe dar uma senha, mas ainda não foi testado com um servidor real que pede uma. Essa é a próxima parte da fase. O [diário](docs/journal/phase-4.pt-BR.md) conta tudo.
+Que o PostgreSQL guarda o que confirmou não está provado. Em uma execução com um PostgreSQL 19 real, o cliente foi morto ou avisado para sair mais de 600 vezes, e o servidor caiu 12 vezes: nada se perdeu nem se repetiu. O servidor pedia uma senha, com SCRAM. O [diário](docs/journal/phase-4.pt-BR.md) conta tudo.
 
 ## Quando ninguém sabe se foi salvo
 

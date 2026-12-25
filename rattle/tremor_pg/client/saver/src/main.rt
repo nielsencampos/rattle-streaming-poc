@@ -204,7 +204,7 @@ fn enter(port: u16, signals: u32) -> Result<Connection, Cause>
         "update progress set next = $1 where topic = $2 and next = $3",
     );
     let who = Who {
-        user: b"postgres",
+        user: std::env::var_bytes(b"SAVER_USER").unwrap_or(b"postgres"),
         database: b"postgres",
         application: b"saver",
         password: std::env::var_bytes(b"SAVER_PASSWORD"),
@@ -337,7 +337,8 @@ fn run(signals: &Signals) -> u8
 /// many events, how many times, and perhaps other commands for the events, the question and the
 /// offset. With 0 times, it saves batches of so many events until the offset gets to that number.
 /// The password is in the variable `SAVER_PASSWORD`, since anybody on the computer can read the
-/// arguments. Without the variable there is none, and an empty one is refused.
+/// arguments. Without the variable there is none, and an empty one is refused. The user is in
+/// `SAVER_USER`, or `postgres` without it.
 fn main() -> u8
     always io { ⊤ }
 {
