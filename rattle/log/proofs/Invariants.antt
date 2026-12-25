@@ -1,0 +1,34 @@
+-- The invariants of the loops of `log`.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+from Rattle.log.crate.given use calendar-date_of-given, text-line-given
+from Rattle.log.specs.Calendar use months, years
+from Rattle.log.specs.Text use all_escaped, start
+from native.List use take
+from std.List use ◌++◌
+from std.Path use ◌≡◌
+
+-- Taking away the years, or the months, that are left gives the same as taking all of them.
+abbrev pub calendar-date_of {𝓁} : calendar-date_of-given {𝓁, _}
+calendar-date_of = record {
+  years = λ now.
+    (1970 ≤ now.year) × (now.year ≤ 9999)
+    × (years (9999 - now.year) now.year now.rest ≡ years 8029 1970 now.args.days);
+  years-measure = λ now. 9999 - now.year;
+  months = λ now.
+    (1 ≤ now.month) × (now.month ≤ 12)
+    × (months (12 - now.month) now.year now.month now.rest
+      ≡ months 11 now.year 1 (years 8029 1970 now.args.days).1);
+  months-measure = λ now. 12 - now.month;
+}
+
+-- What is written, with the bytes that are left, is the start and the text.
+abbrev pub text-line {𝓁} : text-line-given {𝓁, _}
+text-line = record {
+  loop-byte = λ now.
+    now.out ++ all_escaped now.byte-iterator
+    ≡ start now.time_ms now.level ++ all_escaped (take 512 now.text.now);
+}

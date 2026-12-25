@@ -59,3 +59,37 @@ O mantenedor aprovou as decisões: são os ADRs 39 a 44.
 **O que isso mostrou antes de qualquer código:** a [decisão 39](../adr/0039-what-is-refused-and-what-stops.pt-BR.md) diz que o motivo de uma recusa é um de uma lista fixa, e nenhum texto tinha essa lista, nem qual motivo vale quando uma mensagem tem dois defeitos. Com um consumer só, ninguém notaria.
 
 O plano também ganhou as colunas e o índice da migration 0004.
+
+## Pull request 3: as linhas de log
+
+25/12/2026, no mini PC, com o compilador. `rattle/log` monta uma linha e a entrega ao Linux, ou a perde. A [decisão 45](../adr/0045-one-line-that-may-be-lost.pt-BR.md) tem o formato e os motivos. O mantenedor aprovou a especificação antes de qualquer código, com o corte em 512 bytes no lugar de 1.000, para que a linha mais longa passe de 4.037 para 2.085 bytes, bem abaixo dos 4.096 que o Linux escreve em um pipe de uma vez.
+
+**O que está provado:** seja qual for o texto, a única quebra de linha é o último byte e o resto é ASCII visível; a linha é exatamente a da definição, com no máximo 2.085 bytes; a data existe no calendário e é a daquele milissegundo; e `write` faz só as suas três chamadas, em ordem, e nunca entra em pânico.
+
+**O que só está testado,** por `scripts/check_log.py`, em 14 casos que rodam ao mesmo tempo, em menos de um segundo: um pipe cheio, um que enche, um que ninguém lê, um arquivo, um disco sem espaço, nenhuma saída de erros, as chamadas que o `strace` vê, e a hora contra a do Python.
+
+**O que travou:**
+
+- **A data era uma árvore de 8.029 anos.** A definição tira um ano de cada vez, e o verificador a abria inteira. A definição agora fica fechada, e as provas falam do ano, do mês e do dia encontrados.
+- **O primeiro experimento sem saída de erros estava errado.** O `strace` dá uma ao programa que ele inicia. O experimento foi refeito sem ele.
+- **O `strace` não vê o relógio,** que o Linux responde sem uma chamada de sistema. Então um relógio que falha está provado, mas não testado.
+
+**Quebras de propósito.** 22 mudanças só no programa: a prova recusou todas. Depois, 9 com o mesmo erro no programa e na definição, o que uma prova muitas vezes não consegue ver:
+
+| O mesmo erro nos dois | Quem recusou |
+|---|---|
+| Anos bissextos só pelo 4 | A prova |
+| O byte DEL vai como é | A prova |
+| Uma quebra de linha vai como é | A prova |
+| Hexadecimal com letras maiúsculas | Os exemplos e `check_log.py` |
+| A barra invertida vai como é | Os exemplos e `check_log.py` |
+| `WARN` no lugar de `WARNING` | Os exemplos e `check_log.py` |
+| Espera 1 segundo por espaço | Só `check_log.py` |
+| Outro relógio | Só `check_log.py` |
+| A saída padrão | Só `check_log.py` |
+
+As três últimas precisam de `check_log.py`, que não roda no CI, porque o CI não tem o compilador.
+
+**O que a revisão achou:** a [decisão 44](../adr/0044-when-docker-starts-it-again.pt-BR.md) deixa o motivo de uma parada para a última linha do log, e essa linha também pode se perder. A decisão 45 agora diz isso.
+
+**Tempo:** cerca de 20 minutos do primeiro arquivo até a revisão, com umas 18 tentativas da prova. A especificação e os experimentos antes dela não foram cronometrados.

@@ -1,0 +1,172 @@
+-- What follows from the definition of a line, for any time, level and text.
+
+from Prim.Native.Nat use min, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌≤◌
+from Rattle.log.specs.Calendar use date_of, digit, last, stamp, written
+from Rattle.log.specs.Text use
+    OneLine, Printable, all_escaped, dots, escaped, hex, line, name, plain, start
+from Rattle.log.types use calendar-Date as Date, text-Level as Level
+from native.Bool use leb, ltb
+from native.List use length, length-append, length-take, take
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- ---- Only printable bytes
+
+-- Two printable parts are printable together.
+both : (a b : List ℕ) → Printable a → Printable b → Printable (a ++ b)
+both [] _ _ rest = rest
+both (_ ∷ a) b (first, others) rest = (first, both a b others rest)
+
+-- Each kind of part is printable: a digit,
+shown_digit : (number : ℕ) → (32 ≤ digit number) × (digit number ≤ 126)
+shown_digit number = (omega, omega)
+
+-- a hexadecimal digit,
+shown_hex : (number : ℕ) → (32 ≤ hex number) × (hex number ≤ 126)
+shown_hex number = by_size (ltb (number % 16) 10)
+  where
+    by_size : (small : Bool)
+        → (32 ≤ cond small (number % 16 + 48) (number % 16 + 87))
+          × (cond small (number % 16 + 48) (number % 16 + 87) ≤ 126)
+    by_size true = (omega, omega)
+    by_size false = (omega, omega)
+
+-- a byte of the text, as it is or escaped,
+shown_byte : (byte : ℕ) → Printable (escaped byte)
+shown_byte byte = by_kind (plain byte) refl
+  where
+    by_kind : (is : Bool) → plain byte ≡ is
+        → Printable (cond is [ byte ] [ 92, 120, hex (byte / 16), hex byte ])
+    by_kind true is = ((grind only (is), grind only (is)), tt)
+    by_kind false _ =
+        ((omega, omega), ((omega, omega), (shown_hex (byte / 16), (shown_hex byte, tt))))
+
+-- a whole text,
+shown_text : (text : List ℕ) → Printable (all_escaped text)
+shown_text [] = tt
+shown_text (byte ∷ rest) =
+    both (escaped byte) (all_escaped rest) (shown_byte byte) (shown_text rest)
+
+-- For a list that the checker can read whole, to look at each byte is a proof.
+all_shown : List ℕ → Bool
+all_shown [] = true
+all_shown (byte ∷ rest) = (leb 32 byte && leb byte 126) && all_shown rest
+
+-- So it is.
+seen : (bytes : List ℕ) → all_shown bytes ≡ true → Printable bytes
+unfolding all_shown
+seen [] _ = tt
+seen (byte ∷ rest) is = ((grind only (is), grind only (is)), seen rest (grind only (is)))
+
+-- The names of the levels,
+shown_name : (level : Level) → Printable (name level)
+unfolding all_shown
+shown_name Level.Info = seen (name Level.Info) refl
+shown_name Level.Warning = seen (name Level.Warning) refl
+shown_name Level.Error = seen (name Level.Error) refl
+
+-- the dots,
+shown_dots : (few : Bool) → Printable (cond few [] [ 46, 46, 46 ])
+unfolding all_shown
+shown_dots true = tt
+shown_dots false = seen [ 46, 46, 46 ] refl
+
+-- a date and an hour,
+shown_written : (date : Date) (rest : ℕ) → Printable (written date rest)
+shown_written date rest =
+    let year = date.year in
+    let month = date.month in
+    let day = date.day in
+    let hour = rest / 3600000 in
+    let minute = rest / 60000 % 60 in
+    let second = rest / 1000 % 60 in
+    (shown_digit (year / 1000), (shown_digit (year / 100), (shown_digit (year / 10),
+      (shown_digit year, ((omega, omega), (shown_digit (month / 10), (shown_digit month,
+      ((omega, omega), (shown_digit (day / 10), (shown_digit day, ((omega, omega),
+      (shown_digit (hour / 10), (shown_digit hour, ((omega, omega), (shown_digit (minute / 10),
+      (shown_digit minute, ((omega, omega), (shown_digit (second / 10), (shown_digit second,
+      ((omega, omega), (shown_digit (rest / 100), (shown_digit (rest / 10), (shown_digit rest,
+      ((omega, omega), tt))))))))))))))))))))))))
+
+-- and so any time.
+shown_stamp : (time : ℕ) → Printable (stamp time)
+unfolding stamp
+shown_stamp time =
+    let known = min last time in
+    shown_written (date_of (known / 86400000)) (known % 86400000)
+
+-- Printable parts and a line break are one line.
+parts : (time level text end : List ℕ) → Printable time → Printable level → Printable text
+    → Printable end
+    → OneLine (time ++ [ 32 ] ++ level ++ [ 32 ] ++ text ++ end ++ [ 10 ])
+parts time level text end shown_time shown_level text_is end_is =
+    let one = both time [ 32 ] shown_time space in
+    let two = both (time ++ [ 32 ]) level one shown_level in
+    let three = both (time ++ [ 32 ] ++ level) [ 32 ] two space in
+    let four = both (time ++ [ 32 ] ++ level ++ [ 32 ]) text three text_is in
+    (time ++ [ 32 ] ++ level ++ [ 32 ] ++ text ++ end, refl,
+      both (time ++ [ 32 ] ++ level ++ [ 32 ] ++ text) end four end_is)
+  where
+    space : Printable [ 32 ]
+    space = ((omega, omega), tt)
+
+-- A line is one line: its only line break is its last byte.
+pub one_line : (time : ℕ) (level : Level) (text : List ℕ) → OneLine (line time level text)
+one_line time level text =
+    parts (stamp time) (name level) (all_escaped (take 512 text)) (dots (length text))
+      (shown_stamp time) (shown_name level) (shown_text (take 512 text))
+      (shown_dots (leb (length text) 512))
+
+-- The time always has 24 bytes.
+stamp_size : (time : ℕ) → length (stamp time) ≡ 24
+unfolding stamp
+stamp_size _ = refl
+
+-- At most 4 bytes for each byte of the text.
+short_text : (text : List ℕ) → length (all_escaped text) ≤ 4 * length text
+short_text [] = omega
+short_text (byte ∷ rest) =
+    let one : length (escaped byte) ≤ 4 = short_byte (plain byte) in
+    omega (length-append (escaped byte) (all_escaped rest), one, short_text rest)
+  where
+    short_byte : (is : Bool)
+        → length (cond is [ byte ] [ 92, 120, hex (byte / 16), hex byte ]) ≤ 4
+    short_byte true = omega
+    short_byte false = omega
+
+-- The longest level has 7 bytes,
+few_name : (level : Level) → length (name level) ≤ 7
+few_name Level.Info = omega
+few_name Level.Warning = omega
+few_name Level.Error = omega
+
+-- and the dots are 3 or none.
+few_dots : (few : Bool) → length {A = ℕ} (cond few [] [ 46, 46, 46 ]) ≤ 3
+few_dots true = omega
+few_dots false = omega
+
+-- The sizes of the parts, added.
+added : (a b c : List ℕ) → length a ≤ 33 → length b ≤ 2048 → length c ≤ 3
+    → length (a ++ b ++ c ++ [ 10 ]) ≤ 2085
+added a b c few_a few_b few_c =
+    let one : length {A = ℕ} [ 10 ] ≡ 1 = refl in
+    omega only (
+      one,
+      length-append (a ++ b ++ c) [ 10 ], length-append (a ++ b) c, length-append a b, few_a, few_b,
+      few_c)
+
+-- So a line never has more than 24 + 1 + 7 + 1 + 4 * 512 + 3 + 1 bytes.
+pub at_most : (time : ℕ) (level : Level) (text : List ℕ) → length (line time level text) ≤ 2085
+at_most time level text =
+    let kept = take 512 text in
+    let size : length (all_escaped kept) ≤ 2048 =
+        omega only (short_text kept, length-take 512 text) in
+    let one : length {A = ℕ} [ 32 ] ≡ 1 = refl in
+    let first : length (start time level) ≤ 33 =
+        omega only (
+          length-append (stamp time ++ [ 32 ] ++ name level) [ 32 ], stamp_size time, one,
+          length-append (stamp time) [ 32 ],
+          length-append (stamp time ++ [ 32 ]) (name level), few_name level) in
+    added (start time level) (all_escaped kept) (dots (length text)) first size
+      (few_dots (leb (length text) 512))

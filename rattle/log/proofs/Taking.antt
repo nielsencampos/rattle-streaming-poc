@@ -1,0 +1,191 @@
+-- What the two loops of `date_of` do: each turn takes away one year, or one month.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Taking {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.log.crate.needs {𝓁} as needs
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.log.specs.Calendar use
+    IsDate, date_of, in_year, last, month_days, months, stamp, written, year_days, years
+from Rattle.log.specs.Lemmas.Dates use real_date
+from Rattle.log.types use calendar-Date as Date
+from native.Bool use ltb
+from std.Bool use false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- One year away.
+one_year : (year rest : ℕ) → year < 9999 → year_days year ≤ rest
+    → years (9999 - year) year rest
+      ≡ years (9999 - (year + 1)) (year + 1) (rest - year_days year)
+one_year year rest early enough =
+    let more : 9999 - year ≡ suc (9999 - (year + 1)) = omega in
+    let next : year + 1 ≡ suc year = omega in
+    let full : ltb rest (year_days year) ≡ false = grind only (enough) in
+    rw (more, full, next) refl
+
+-- None: it is the last one, or the days fit in it.
+no_year : (year rest : ℕ) → (9999 ≤ year) ⊎ (rest < year_days year)
+    → years (9999 - year) year rest ≡ (year, rest)
+no_year year rest (inl late) = let none : 9999 - year ≡ zero = omega only (late) in rw none refl
+no_year year rest (inr inside) = by_fuel (9999 - year)
+  where
+    by_fuel : (most : ℕ) → years most year rest ≡ (year, rest)
+    by_fuel zero = refl
+    by_fuel (suc most) =
+        let fits : ltb rest (year_days year) ≡ true = grind only (inside) in rw fits refl
+
+-- The same two with the months.
+one_month : (year month rest : ℕ) → month < 12 → month_days year month ≤ rest
+    → months (12 - month) year month rest
+      ≡ months (12 - (month + 1)) year (month + 1) (rest - month_days year month)
+one_month year month rest early enough =
+    let more : 12 - month ≡ suc (12 - (month + 1)) = omega in
+    let next : month + 1 ≡ suc month = omega in
+    let full : ltb rest (month_days year month) ≡ false = grind only (enough) in
+    rw (more, full, next) refl
+
+-- And none.
+no_month : (year month rest : ℕ) → (12 ≤ month) ⊎ (rest < month_days year month)
+    → months (12 - month) year month rest ≡ (month, rest)
+no_month year month rest (inl late) =
+    let none : 12 - month ≡ zero = omega only (late) in rw none refl
+no_month year month rest (inr inside) = by_fuel (12 - month)
+  where
+    by_fuel : (most : ℕ) → months most year month rest ≡ (month, rest)
+    by_fuel zero = refl
+    by_fuel (suc most) =
+        let fits : ltb rest (month_days year month) ≡ true = grind only (inside) in rw fits refl
+
+-- A turn of the first loop,
+pub calendar-date_of-years-preserved : needs.calendar-date_of-years-preserved-goal
+calendar-date_of-years-preserved known =
+    let (after, _, same) = known.years.invariant in
+    let year = known.years.year in
+    let rest = known.years.rest in
+    let enough : year_days year ≤ rest =
+        subst (λ d. d ≤ rest) known.year_days.ensures.value known.if-rest-year_days.is in
+    let left : known.rest.result ≡ rest - year_days year =
+        known.rest.is ∙ ap (λ d. rest - d) known.year_days-then-rest-year_days.ensures.value in
+    rw (known.year.is, left)
+      (omega only (after), omega only (known.if-year-lt9999.is),
+        sym (one_year year rest known.if-year-lt9999.is enough) ∙ same)
+
+-- the start of the second one, with the year found,
+pub calendar-date_of-months-init : needs.calendar-date_of-months-init-goal
+calendar-date_of-months-init known =
+    let year = known.years.year in
+    let rest = known.years.rest in
+    let (_, _, same) = known.years.invariant in
+    let over : (9999 ≤ year) ⊎ (rest < year_days year) =
+        elim known.not-then-year-lt9999.branch [
+          inl way ↦ inl way.if-year-lt9999.is
+        | inr way ↦
+            inr (subst (λ d. rest < d) way.year_days.ensures.value way.if-rest-year_days.is)
+        ] in
+    let year_is : (year, rest) ≡ years 8029 1970 known.args.days =
+        sym (no_year year rest over) ∙ same in
+    (omega, omega, ap (λ (found : ℕ × ℕ). months 11 year 1 found.1) year_is)
+
+-- and a turn of it.
+pub calendar-date_of-months-preserved : needs.calendar-date_of-months-preserved-goal
+calendar-date_of-months-preserved known =
+    let (after, _, same) = known.months.invariant in
+    let year = known.years.year in
+    let month = known.months.month in
+    let rest = known.months.rest in
+    let enough : month_days year month ≤ rest =
+        subst (λ d. d ≤ rest) known.month_days.ensures.value known.if-rest-month_days.is in
+    let left : known.rest.result ≡ rest - month_days year month =
+        known.rest.is
+        ∙ ap (λ d. rest - d) known.month_days-then-rest-month_days.ensures.value in
+    rw (known.month.is, left)
+      (omega only (after), omega only (known.if-month-lt12.is),
+        sym (one_month year month rest known.if-month-lt12.is enough) ∙ same)
+
+-- Where both loops end is the date.
+ended : (days year rest month left : ℕ) → years (9999 - year) year rest ≡ years 8029 1970 days
+    → (9999 ≤ year) ⊎ (rest < year_days year)
+    → months (12 - month) year month left ≡ months 11 year 1 (years 8029 1970 days).1
+    → (12 ≤ month) ⊎ (left < month_days year month)
+    → ◌≡◌ {A = Date} (record { year = year; month = month; day = left + 1 }) (date_of days)
+ended days year rest month left same_year year_over same_month month_over =
+    let year_is : (year, rest) ≡ years 8029 1970 days =
+        sym (no_year year rest year_over) ∙ same_year in
+    let month_is : (month, left) ≡ months 11 year 1 rest =
+        sym (no_month year month left month_over) ∙ same_month
+        ∙ ap (λ (found : ℕ × ℕ). months 11 year 1 found.1) (sym year_is) in
+    ap {B = Date} (λ (found : ℕ × ℕ).
+        record { year = year; month = found.0; day = found.1 + 1 }) month_is
+    ∙ ap in_year year_is
+
+-- So it is, in the program.
+the_date : (known : needs.calendar-date_of-known-17)
+    → ◌≡◌ {A = Date}
+      (record { year = known.years.year; month = known.months.month; day = known.months.rest + 1 })
+      (date_of known.args.days)
+the_date known =
+    let (_, _, same_year) = known.years.invariant in
+    let (_, _, same_month) = known.months.invariant in
+    ended known.args.days known.years.year known.years.rest known.months.month known.months.rest
+      same_year
+      (elim known.not-then-year-lt9999.branch [
+        inl way ↦ inl way.if-year-lt9999.is
+      | inr way ↦
+          inr (subst (λ d. known.years.rest < d) way.year_days.ensures.value
+            way.if-rest-year_days.is)
+      ])
+      same_month
+      (elim known.not-then-month-lt12.branch [
+        inl way ↦ inl way.if-month-lt12.is
+      | inr way ↦
+          inr (subst (λ d. known.months.rest < d) way.month_days.ensures.value
+            way.if-rest-month_days.is)
+      ])
+
+-- The program gives that date,
+pub calendar-date_of-returns : needs.calendar-date_of-returns-goal
+calendar-date_of-returns known = the_date known
+
+-- which exists and is that day.
+pub calendar-date_of-returns-clause-real : needs.calendar-date_of-returns-clause-real-goal
+calendar-date_of-returns-clause-real known =
+    subst (IsDate known.args.days) (sym (the_date known))
+      (real_date known.args.days known.requires)
+
+-- No month has more than 31 days.
+short_month : (year month : ℕ) → month_days year month ≤ 31
+short_month year month = grind
+
+-- So the day fits in its number.
+pub calendar-date_of-overflow_add-result : needs.calendar-date_of-overflow_add-result-goal
+calendar-date_of-overflow_add-result known =
+    let (_, _, _, _, _, inside, _) =
+          subst (IsDate known.args.days) (sym (the_date known))
+            (real_date known.args.days known.requires) in
+    omega only (inside, short_month known.years.year known.months.month)
+
+-- ---- How it is written
+
+-- Each digit, and the time cut at the last one.
+pub calendar-stamp-returns : needs.calendar-stamp-returns-goal
+unfolding stamp
+calendar-stamp-returns known =
+    let time = known.if-time_ms-gt253402300799999.time in
+    let kept : time ≡ min last known.args.time_ms =
+        elim known.if-time_ms-gt253402300799999.branch [
+          inl way ↦ omega only (way.time-is, way.if-time_ms-gt253402300799999.is)
+        | inr way ↦ omega only (way.time-is, way.if-time_ms-gt253402300799999.is)
+        ] in
+    let digits : _ ≡ written known.date_of-year.result known.rest.result =
+        grind only (
+          known.digit.ensures.value, known.digit-2.ensures.value, known.digit-3.ensures.value,
+          known.digit-4.ensures.value, known.digit-5.ensures.value, known.digit-6.ensures.value,
+          known.digit-7.ensures.value, known.digit-8.ensures.value, known.digit-9.ensures.value,
+          known.digit-10.ensures.value, known.digit-11.ensures.value,
+          known.digit-12.ensures.value, known.digit-13.ensures.value,
+          known.digit-14.ensures.value, known.digit-15.ensures.value,
+          known.digit-16.ensures.value, known.digit-17.ensures.value, known.hour.is,
+          known.minute.is, known.second.is) in
+    digits ∙ ap₂ written known.date_of-year.ensures.value known.rest.is
+    ∙ ap (λ t. written (date_of (t / 86400000)) (t % 86400000)) kept

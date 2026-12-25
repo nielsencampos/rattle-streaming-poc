@@ -1,0 +1,18 @@
+"""The log lines of the programs: one event, one line, whatever its text has."""
+
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "log",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//line",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "log_test",
+    size = "small",
+    crate = ":log",
+)

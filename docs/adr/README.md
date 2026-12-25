@@ -50,3 +50,4 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 42 | [After "not known", the offset is read first](0042-after-not-known-read-the-offset.md) |
 | 43 | [An old ID always points to the current one](0043-an-old-id-points-to-the-current-one.md) |
 | 44 | [When Docker starts the consumer again](0044-when-docker-starts-it-again.md) |
+| 45 | [One event, one line, and a line may be lost](0045-one-line-that-may-be-lost.md) |

@@ -1,0 +1,78 @@
+-- Which system calls write a line, and what their answers lead to.
+
+from Prim.Native.Nat use suc, ℕ
+from Rattle.line.specs.Line use millis
+from Rattle.log.specs.Text use line
+from Rattle.log.types use text-Level as Level
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends, request
+from RattleDenotation.Platform use SystemRequest
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from native.Bool use eqb, leb
+from native.List use drop, get_or, length, replicate
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- Clock 0 of Linux, CLOCK_REALTIME: the date and the hour of the computer.
+abbrev pub clock : SystemRequest
+clock = request "clock_gettime" [ 0 ] []
+
+-- What the clock wrote, in milliseconds. A time before 1970 has the top bit set, and is 0.
+abbrev pub since_1970 : List ℕ → ℕ
+since_1970 bytes = cond (leb 128 (get_or bytes 7 0)) 0 (millis bytes)
+
+-- The time of the line: 0 if Linux refused the clock.
+abbrev pub time_of : ℤ → (bytes : List ℕ) → ℕ
+time_of (pos _) bytes = since_1970 bytes
+time_of (negsuc _) _ = 0
+
+-- What `poll` gets: descriptor 2, for POLLOUT, which is 4, and no answer yet.
+abbrev pub entry : List ℕ
+entry = [ 2, 0, 0, 0, 4, 0, 0, 0 ]
+
+-- Is there room? One entry, and a wait of 0 ms, which is no wait.
+abbrev pub ask : SystemRequest
+ask = request "poll" [ 1, 0 ] [ entry ]
+
+-- There is, and nothing else: with POLLERR, 8, nobody reads.
+abbrev pub says_room : ℤ → (bytes : List ℕ) → Bool
+says_room (pos (suc _)) bytes = eqb (get_or bytes 6 0) 4 && eqb (get_or bytes 7 0) 0
+says_room _ _ = false
+
+-- The bytes of a buffer after a call: what Linux wrote, over what was there.
+abbrev pub over : (buffer : List ℕ) → Exchange → List ℕ
+over buffer call = let got = get_or call.received 0 [] in got ++ drop (length got) buffer
+
+-- The line that has the time of this call to the clock.
+abbrev pub line_at : Exchange → Level → (text : List ℕ) → List ℕ
+line_at call level text =
+    line (time_of call.result (over (replicate 16 0) call)) level
+      text
+
+-- One `write` of the whole line, on the standard error.
+abbrev pub put : (whole : List ℕ) → SystemRequest
+put whole = request "write" [ 2, length whole ] [ whole ]
+
+-- The calls so far: the clock, the question, and the line only if there is room.
+pub data Writing (level : Level) (text : List ℕ) (before : List Exchange)
+    : (now : List Exchange) → Type 0 where
+  timed : {now : List Exchange} → Appends clock before now → Writing level text before now
+  asked : {one now : List Exchange} → Appends clock before one → Appends ask one now
+      → Writing level text before now
+  put_out : {one two now : List Exchange} (first : Appends clock before one)
+      (room : Appends ask one two) → says_room room.call.result (over entry room.call) ≡ true
+      → Appends (put (line_at first.call level text)) two now → Writing level text before now
+
+-- All the calls, and what `write` gives: true only if Linux took every byte of the line.
+pub data Wrote (level : Level) (text : List ℕ) (before : List Exchange)
+    : (after : List Exchange) → Bool → Type 0 where
+  no_room : {one after : List Exchange} → Appends clock before one → (room : Appends ask one after)
+      → says_room room.call.result (over entry room.call) ≡ false
+      → Wrote level text before after false
+  tried : {one two after : List Exchange} {took : Bool} (first : Appends clock before one)
+      (room : Appends ask one two) → says_room room.call.result (over entry room.call) ≡ true
+      → (last : Appends (put (line_at first.call level text)) two after)
+      → (took ≡ true → last.call.result ≡ pos (length (line_at first.call level text)))
+      → (last.call.result ≡ pos (length (line_at first.call level text)) → took ≡ true)
+      → Wrote level text before after took

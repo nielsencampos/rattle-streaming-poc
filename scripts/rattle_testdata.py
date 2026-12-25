@@ -4,12 +4,14 @@ Rattle Testdata
 Write the bytes captured from Kafka 4.4.0 and from PostgreSQL 19.0 for the Rattle libraries: as
 constants for their tests in `src/captured.rt`, since Rattle has no `include_bytes!`, and those of
 Kafka also as lists for the lemmas that check its specs against them in `lemmas/CapturedBytes.antt`.
-A test in Python fails if a copy and `testdata/` differ. In `python/`:
+The examples of log lines become tests of `log`, in `src/examples.rt`. A test in Python fails if a
+copy and `testdata/` differ. In `python/`:
 
     uv run python ../scripts/rattle_testdata.py
 """
 
 import json
+import re
 import sys
 import textwrap
 from pathlib import Path
@@ -27,6 +29,8 @@ SESSION_TARGET: Final[Path] = ROOT / "rattle" / "tremor_pg" / "session" / "src" 
 SCRAM: Final[Path] = POSTGRES / "scram"
 SCRAM_TARGET: Final[Path] = ROOT / "rattle" / "tremor_pg" / "scram" / "src" / "captured.rt"
 LOGIN_TARGET: Final[Path] = SESSION_TARGET.with_name("captured_login.rt")
+LOG_LINES: Final[Path] = ROOT / "testdata" / "log-lines.json"
+LOG_TARGET: Final[Path] = ROOT / "rattle" / "log" / "src" / "examples.rt"
 WIDTH: Final[int] = 100
 
 HEADER: Final[
@@ -189,9 +193,43 @@ def generate_lemmas(captured: Path = CAPTURED) -> str:
     return "".join(parts)
 
 
+LOG_HEADER: Final[str] = """//! The examples of log lines, each one a test of `line`: written by
+//! `scripts/rattle_testdata.py` from `testdata/log-lines.json`. Do not edit: run the script.
+
+use crate::{Level, line};
+"""
+
+
+def generate_log_lines(examples: Path = LOG_LINES) -> str:
+    """
+    Write the Rattle tests of the log lines: the text and the line of each example, and its test.
+
+    Args:
+        examples (Path): The JSON file.
+
+    Returns:
+        str: The text of `examples.rt`.
+    """
+    parts = [LOG_HEADER]
+    listed = json.loads(examples.read_text(encoding="utf-8"))["examples"]
+    for place, one in enumerate(listed, 1):
+        name = re.sub(r"[^a-z0-9]+", "_", one["name"].lower())
+        level = one["level"].capitalize()
+        what = one["name"][0].upper() + one["name"][1:]
+        text, line = bytes.fromhex(one["text_hex"]), one["line"].encode("ascii")
+        parts.append(array(f"TEXT_{place}", f"{what}. The text.", text))
+        parts.append(array(f"LINE_{place}", f"{what}. The line.", line))
+        parts.append(
+            f"{comment('///', what + '.')}\n#[test]\n#[partial]\nfn {name}() {{\n"
+            f"    let made = line({one['time_ms']}, Level::{level}, &TEXT_{place});\n"
+            f"    assert!(made[..] == LINE_{place}[..]);\n}}\n"
+        )
+    return "\n".join(parts)
+
+
 def main() -> int:
     """
-    Write the six files. The login goes to two libraries: the tests of each one read their own.
+    Write the seven files. The login goes to two libraries: the tests of each one read their own.
 
     Returns:
         int: 0.
@@ -203,6 +241,7 @@ def main() -> int:
         SESSION_TARGET: generate(SESSION, SESSION_HEADER),
         SCRAM_TARGET: generate(SCRAM, SCRAM_HEADER),
         LOGIN_TARGET: generate(SCRAM, SCRAM_HEADER),
+        LOG_TARGET: generate_log_lines(),
     }
     for path, text in files.items():
         path.write_text(text, encoding="utf-8")

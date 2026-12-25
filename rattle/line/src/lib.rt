@@ -10,5 +10,5 @@
 mod line;
 mod socket;
 
-pub use line::{Broken, Line, deadline_in, read_clock, receive, send};
+pub use line::{Broken, Line, deadline_in, millis, read_clock, receive, send};
 pub use socket::{Socket, Unopened, close, connect, wait_for_it};
