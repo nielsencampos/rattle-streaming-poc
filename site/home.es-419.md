@@ -37,7 +37,7 @@ Las Fases 0 a 4 están listas, y el [plan](../docs/plan.es-419.md) las describe 
 | 2 | Los mensajes de Kafka, en Rattle | Lista |
 | 3 | Cliente de Kafka, en Rattle | Lista |
 | 4 | Cliente de PostgreSQL, en Rattle | Lista |
-| 5 | Consumer de terremotos, en Rattle | En curso |
+| 5 | Consumer de terremotos, en Rattle, verificado por otros en Python y en Go | En curso |
 | 6 | Servidores MCP, para preguntar sobre los terremotos | Sin empezar |
 | 7 | Informe y revisión final | Solo este sitio |
 

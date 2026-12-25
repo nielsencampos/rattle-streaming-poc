@@ -195,6 +195,7 @@ The [data model](data-model.md) describes each table, column and permission.
 | The rules of a PostgreSQL session, with no IO | Rattle | 4 | Proved, and tested with the answers of a real server |
 | PostgreSQL client | Rattle | 4 | Proved, and tested with a real server that stops and dies |
 | Consumer | Rattle | 5 | In progress |
+| The other two consumers, which check it | Python and Go | 5 | Planned |
 | MCP servers | Rattle, Go and Python | 6 | Planned |
 
 The reasons for each choice are in the [decisions](adr/README.md), and the order of the work is in the [plan](plan.md).

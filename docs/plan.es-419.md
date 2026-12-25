@@ -2,7 +2,7 @@
 
 [English](plan.md) · [Português (Brasil)](plan.pt-BR.md) · **Español (Latinoamérica)**
 
-Estado: **aprobado** por el responsable del proyecto el 23/12/2026. Las Fases 0 y 1 están listas, en la release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), y las Fases 2, 3 y 4 también están listas. La Fase 5 es la próxima.
+Estado: **aprobado** por el responsable del proyecto el 23/12/2026. Las Fases 0 y 1 están listas, en la release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), y las Fases 2, 3 y 4 también están listas. La Fase 5 está en curso.
 La versión final todavía no tiene número, y debe quedar por debajo de la v1.0.
 Toda sesión de ejecución lee este archivo antes de empezar.
 
@@ -26,9 +26,9 @@ Toda sesión de ejecución lee este archivo antes de empezar.
 - [x] **3. Cliente de Kafka** (Rattle). Capa de sockets, una partición, offset manual, prueba de integración. Se conecta a `127.0.0.1`, por IPv4, porque Docker no abre el puerto en `::1`. Quien usa la biblioteca nunca escribe el bucle: entrega qué hacer con un lote, y la biblioteca busca, espera, se reconecta y se detiene bien. Sus reglas están [abajo](#reglas-del-cliente-de-kafka). Lista el 24/12/2026 ([diario](journal/phase-3.es-419.md)).
 - [x] **4a. Códec, sesión y cliente de PostgreSQL** (Rattle). Mensajes, protocolo extendido, estados de la transacción, errores, y el cliente en un socket real, todavía sin contraseña. Lista el 25/12/2026 ([diario](journal/phase-4.es-419.md)).
 - [x] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, el intercambio de mensajes, prueba de integración. Una contraseña equivocada detiene al cliente: no lo intenta de nuevo. Lista el 25/12/2026 ([diario](journal/phase-4.es-419.md)).
-- [ ] **5. Consumer de terremotos** (Rattle). Primero, una biblioteca pequeña para las [líneas de log](#decisiones). Después, el validador, que también rechaza un texto con el carácter cero (U+0000), porque PostgreSQL no lo acepta, una transacción por lote, prueba de caída, consultas SQL y una migration con las [horas de llegada](#horas-de-llegada). Corre como servicio: arranca con un comando, queda activo y, al recibir SIGTERM, termina el lote y sale. Siempre exige la contraseña de PostgreSQL: si falta o está vacía en la configuración, se detiene con un error claro antes de abrir una conexión. Dos pruebas más: un `record` sin hora, enviado a propósito, porque nuestro producer siempre envía una, y cuántos eventos por segundo guarda en las tablas de verdad, con terremotos reales, para preparar la comparación de la Fase 7.
+- [ ] **5. Consumer de terremotos** (Rattle). Primero, una biblioteca pequeña para las [líneas de log](#decisiones). Después, el validador, que también rechaza un texto con el carácter cero (U+0000), porque PostgreSQL no lo acepta, una transacción por lote, prueba de caída, consultas SQL y una migration con las [horas de llegada](#horas-de-llegada). Corre como servicio: arranca con un comando, queda activo y, al recibir SIGTERM, termina el lote y sale. Siempre exige la contraseña de PostgreSQL: si falta o está vacía en la configuración, se detiene con un error claro antes de abrir una conexión. Dos pruebas más: un `record` sin hora, enviado a propósito, porque nuestro producer siempre envía una, y cuántos eventos por segundo guarda en las tablas de verdad, con terremotos reales, para preparar la comparación de la Fase 7. Los consumers en Python y en Go también entran en esta fase, para [verificar el de Rattle](#tres-consumers-que-se-verifican).
 - [ ] **6. Servidores MCP** (Rattle, Go y Python, solo lectura). Tres servidores con las mismas tools. El de Rattle habla por la entrada y la salida estándar, y necesita un lector y un escritor de JSON nuestros, con pruebas formales y sin recursión, y un cliente de PostgreSQL que acepte más de una pregunta por conexión. Por probar: sea lo que sea que mande el asistente, solo envía a PostgreSQL las consultas que están escritas en él. Los de Go y de Python usan la biblioteca oficial de cada lenguaje.
-- [ ] **7. Entrega.** [Informe](#el-informe-final), comparación con Go y Python, notebook, los README, notas de la versión, revisión final del catálogo de datos. El sitio se adelantó, justo después de la Fase 0 ([diario](journal/phase-7.es-419.md)).
+- [ ] **7. Entrega.** [Informe](#el-informe-final), velocidad de los tres consumers lado a lado, notebook, los README, notas de la versión, revisión final del catálogo de datos. El sitio se adelantó, justo después de la Fase 0 ([diario](journal/phase-7.es-419.md)).
 
 ## Lo que encontró el reconocimiento
 
@@ -85,6 +85,16 @@ Toda sesión de ejecución lee este archivo antes de empezar.
 10. **Límites:** latitud ±90, longitud ±180, profundidad de -10 a 1000 km, magnitud de -3 a 10. Un evento sin magnitud se rechaza, con el motivo.
 11. **CI:** Python, docs y sitio en GitHub. Las pruebas formales en Rattle corren donde se compiló el compilador, y su salida va en el pull request. La Fase 2 trae un solo comando, `scripts/check_rattle.sh`, que compila y prueba formalmente todo lo que está en Rattle en el mini PC y escribe el resumen para pegar ahí: el resultado, el tiempo, el commit de Rattle y el SHA-256 del compilador. Una medición al final de la Fase 2 mantuvo esto ([ADR 8](adr/0008-proofs-run-outside-github.es-419.md)). Cuando la imagen con los programas en Rattle compilados esté publicada, el CI también los corre contra un Kafka y un PostgreSQL reales, y falla si la imagen no se hizo de ese código. Las pruebas formales siguen en el mini PC.
 12. **Líneas de log:** las bibliotecas no escriben ninguna. Cada falla es un error con su propio caso y sus valores, y el cliente avisa lo que ocurre, como una conexión perdida. Solo los programas escriben líneas de log: el consumer de la Fase 5 y el servidor MCP en Rattle, con una biblioteca pequeña, `rattle/log`. Cada línea tiene la hora, un nivel, como información, aviso o error, y lo que ocurrió: un lote guardado, una conexión perdida, un evento rechazado. Un texto que viene de afuera nunca puede empezar otra línea. Las líneas van a la salida de error, porque la salida estándar de un servidor MCP es de su protocolo, y Docker las guarda en archivos. Los programas en Python y en Go escriben las mismas líneas con lo que ya viene en cada lenguaje: `logging` y `log/slog`. Ningún log lleva una contraseña ni un mensaje de SCRAM, y un log que falla no detiene el consumer ni pierde un evento.
+
+### Tres consumers que se verifican
+
+Una prueba formal solo cubre lo que dice su especificación: si la especificación está mal, la prueba pasa de todos modos. Por eso los consumers en Python y en Go, que eran de la Fase 7, entran en la Fase 5, mientras se hace el de Rattle. La Fase 7 conserva las medidas de velocidad.
+
+- **Escritos a partir de los textos:** cada uno parte de las decisiones, del [formato del mensaje](message-format.es-419.md) y del [modelo de datos](data-model.es-419.md), sin leer el código de los otros dos. Lo que los textos no dejan claro es una pregunta para el responsable del proyecto, y la respuesta va a los textos.
+- **Los mismos motivos:** el primero que se haga escribe la lista de motivos para rechazar un mensaje y el orden de las verificaciones, para los tres. Un mensaje con dos defectos tiene que dar el mismo motivo en cada uno.
+- **El mismo test:** los tres leen el mismo tópico, con mensajes buenos, mensajes que se deben rechazar e ID que cambian, cada uno en un PostgreSQL vacío. Al final, las tablas tienen que ser iguales, menos `ingested_at` y `rejected_at`, que son la hora en que se guardó. Con un mensaje de versión desconocida, los tres tienen que detenerse en el mismo offset.
+- **El orden:** primero el de Python, porque el proyecto ya tiene los tests para él, y después el de Go. Ninguno de los dos espera al de Rattle.
+- **Lo que esto no dice:** el mismo asistente de IA escribe los tres, y puede cometer el mismo error en todos. Es una verificación más, y no una prueba formal.
 
 ### Reglas del cliente de Kafka
 
@@ -210,6 +220,30 @@ COMMENT ON COLUMN consumer_offsets.partition_id IS
     'Partition of the topic.';
 COMMENT ON COLUMN consumer_offsets.next_offset IS
     'Offset of the next record to read: every record before it is already saved or refused.';
+
+ALTER TABLE earthquake_revisions
+    ADD COLUMN published_at timestamptz NOT NULL,
+    ADD COLUMN ingested_at  timestamptz NOT NULL DEFAULT now();
+
+COMMENT ON COLUMN earthquake_revisions.published_at IS
+    'When the producer sent this version to Kafka, in UTC. It is the time that the record carries.';
+COMMENT ON COLUMN earthquake_revisions.ingested_at IS
+    'When the transaction that saved this version started, in UTC.';
+
+ALTER TABLE consumer_offsets
+    ADD COLUMN last_record_offset  bigint NOT NULL,
+    ADD COLUMN last_record_time_ms bigint,
+    ADD COLUMN last_record_key     bytea;
+
+COMMENT ON COLUMN consumer_offsets.last_record_offset IS
+    'Offset of the last record before next_offset, saved or refused. When the consumer starts, it reads that record again, to know that the log is the same.';
+COMMENT ON COLUMN consumer_offsets.last_record_time_ms IS
+    'Time of the last record, in milliseconds since 1970, as it came from Kafka. Null when the record has none.';
+COMMENT ON COLUMN consumer_offsets.last_record_key IS
+    'Key of the last record, byte for byte as it came from Kafka. Null when the record has none.';
+
+CREATE INDEX earthquakes_superseded_by_idx ON earthquakes (superseded_by)
+    WHERE superseded_by IS NOT NULL;
 ```
 
 - Toda tabla y toda columna tiene un `COMMENT ON`, así que la descripción vive en la base de datos. Una prueba falla cuando falta alguna.
@@ -273,7 +307,7 @@ La Fase 7 escribe `docs/poc-report.md`, con:
   - **Los servidores MCP también,** después de las nueve ejecuciones, con los esquemas todavía ahí. Primero sin IA: un script les pide lo mismo a los tres servidores, en el mismo esquema, y las respuestas tienen que ser iguales, e iguales a las de una consulta SQL. Después con un asistente de IA, cada pregunta algunas veces: cuál fue el mayor terremoto de la semana, cuántos hubo ayer, si uno de ellos cambió de magnitud. Y algunas preguntas equivocadas a propósito, como un terremoto que no existe, o un pedido de borrar la tabla: el servidor tiene que responder con un error claro o una lista vacía, y no cambiar nada.
   - **Cualquiera puede repetirla:** las tres imágenes se publican en el registro de GitHub, con una etiqueta fija, y el informe trae sus digests. La de Rattle lleva el programa ya compilado, así que nadie tiene que compilar el compilador. El repositorio tiene el `Dockerfile` de cada una, lo que llena el tópico y un comando que lo corre todo. Las imágenes son para x86-64, y otra máquina da otros números.
   - **Dicho en el informe:** qué biblioteca usa cada uno. La de Kafka para Python está escrita en C por debajo.
-  - **El precio de las pruebas formales:** cuánto tiempo llevó escribir cada consumer, con sus tests, y cuántos defectos encontró cada capa. Los tiempos de Rattle están en los diarios, y los de Go y de Python se anotan mientras se hacen. Un asistente de IA escribe los tres, y el de Rattle vino primero, así que los otros dos empiezan con el camino ya conocido. El informe lo dice.
+  - **El precio de las pruebas formales:** cuánto tiempo llevó escribir cada consumer, con sus tests, y cuántos defectos encontró cada capa. Los tiempos de Rattle están en los diarios, y los de Go y de Python se anotan mientras se hacen. Un asistente de IA escribe los tres, en las mismas semanas, con las decisiones ya tomadas y con los clientes de Kafka y de PostgreSQL en Rattle ya listos. El informe lo dice, y cuenta aparte el tiempo de esos clientes.
   - **La elección de Go y Python:** son lo que el responsable del proyecto usaría para entregar un servicio como este. Rust y Java también sirven para eso, y quedaron afuera para que la comparación quepa en una persona y un mini PC. Es una elección, y no dice nada sobre esos lenguajes.
   - **Las predicciones, escritas el 25/12/2026, antes de cualquier ejecución.** El responsable del proyecto: Rattle le gana a Go, porque sus bibliotecas están hechas para este proyecto y compiladas junto con el programa. El asistente de IA: Go y Rattle cerca uno del otro, y Python atrás, pero no lejos, porque PostgreSQL puede ser el límite. Si Rattle gana, el informe dice que el motivo puede ser la biblioteca hecha a medida, y no el lenguaje.
 - **El lenguaje, visto desde este proyecto:** qué ayudó en Rattle, qué estorbó y qué le falta todavía, cada punto con un ejemplo de los diarios: aprender el lenguaje, escribir las pruebas formales, el tiempo de compilación, los errores del compilador, las bibliotecas que aún no existen y la velocidad.

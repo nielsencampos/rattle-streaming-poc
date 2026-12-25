@@ -51,3 +51,11 @@ El responsable del proyecto aprobó las decisiones, que son los ADR 39 a 44.
 **Lo que la prueba no puede ver aquí:** quitar `COLLATE "C"` no cambió nada. La imagen de PostgreSQL es Alpine, cuyo orden es byte por byte incluso con `en_US.utf8`. La regla lo mantiene, ya que otra imagen puede tener otro orden.
 
 **El modelo de datos** se releyó contra los ADR 39 a 44. Todavía decía que un ID antiguo puede apuntar a una fila que aún no existe, y la decisión 43 ya no lo permite.
+
+## Los consumers en Python y en Go vienen antes
+
+25/12/2026. El responsable del proyecto sugirió hacerlos en esta fase, al lado del de Rattle, como una verificación más. El [plan](../plan.es-419.md#tres-consumers-que-se-verifican) dice cómo.
+
+**Lo que esto mostró antes de cualquier código:** la [decisión 39](../adr/0039-what-is-refused-and-what-stops.es-419.md) dice que el motivo de un rechazo es uno de una lista fija, y ningún texto tenía esa lista, ni cuál motivo vale cuando un mensaje tiene dos defectos. Con un solo consumer, nadie lo notaría.
+
+El plan también recibió las columnas y el índice de la migration 0004.

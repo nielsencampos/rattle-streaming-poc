@@ -37,7 +37,7 @@ Phases 0 to 4 are done, and the [plan](../docs/plan.md) describes them all. Phas
 | 2 | The messages of Kafka, in Rattle | Done |
 | 3 | Kafka client, in Rattle | Done |
 | 4 | PostgreSQL client, in Rattle | Done |
-| 5 | Earthquake consumer, in Rattle | In progress |
+| 5 | Earthquake consumer, in Rattle, checked by others in Python and Go | In progress |
 | 6 | MCP servers, to ask about the earthquakes | Not started |
 | 7 | Report and final review | Only this site |
 
