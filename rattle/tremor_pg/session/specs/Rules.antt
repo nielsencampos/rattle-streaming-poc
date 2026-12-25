@@ -62,3 +62,7 @@ allowed sql =
     starts [ 105, 110, 115, 101, 114, 116 ] sql || starts [ 117, 112, 100, 97, 116, 101 ] sql
     || starts [ 100, 101, 108, 101, 116, 101 ] sql || starts [ 115, 101, 108, 101, 99, 116 ] sql
     || starts [ 119, 105, 116, 104 ] sql
+
+-- select, and nothing else.
+abbrev pub asks_only : (sql : List ℕ) → Bool
+asks_only sql = starts [ 115, 101, 108, 101, 99, 116 ] sql

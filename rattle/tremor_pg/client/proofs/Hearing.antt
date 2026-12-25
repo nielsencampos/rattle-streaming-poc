@@ -1,0 +1,115 @@
+-- The answers about `hear_one`: the bytes that it gives are exactly one message for the codec.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Hearing {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.pg_client.crate.needs {𝓁} as needs
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.core.specs.Numbers.Bits use of_big_endian
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.line.types use line-Line as Line
+from Rattle.pg_client.specs.Chat use
+    HeardOne, gets_header, gets_rest, no_header, no_rest, size_in, wrong_size
+from Rattle.pg_client.specs.Chat use whole as all_came
+from Rattle.pg_client.types use cause-Cause as Cause
+from Rattle.pg_codec.specs.Answer use decode, next, whole
+from Rattle.std.specs.System.Io use Exchange
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleStatements.Proofs.OwnCalls use own_steps
+from native.Bool use ltb
+from native.List use drop, get_or, length, drop_of_length-le, take, take_of_length-le
+from std.Bool use cond, false, ◌||◌
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- A size that is not refused counts its own 4 bytes, and is not above the limit.
+size_fits : (limit declared kind size : ℕ)
+    → cond (ltb declared 4 || ltb limit declared) (Err (Cause.Size kind declared limit))
+        (Ok (declared - 4)) ≡ Ok size
+    → (4 ≤ declared) × (declared ≤ limit) × (declared ≡ size + 4)
+size_fits limit declared kind size is = grind
+
+-- The first 5 bytes and as many more as they say are one message, with nothing after it: the codec
+-- reads what is inside, or refuses it. It never asks for more.
+framed : (limit : ℕ) (header rest : List ℕ) (size : ℕ) → length header ≡ 5
+    → size_in limit header ≡ Ok size → length rest ≡ size
+    → next limit (header ++ rest)
+      ≡ whole (get_or header 0 0) (decode (get_or header 0 0) rest) []
+framed limit (a ∷ b ∷ c ∷ d ∷ e ∷ []) rest size five fine many =
+    let fits = size_fits limit (of_big_endian [ b, c, d, e ]) a size fine in
+    let small : of_big_endian [ b, c, d, e ] - 4 ≡ size = omega only (fits.2) in
+    let taken : take size rest ≡ rest = take_of_length-le rest (omega only (many)) in
+    let left : drop size rest ≡ [] = drop_of_length-le rest (omega only (many)) in
+    let enough : ltb (length (a ∷ b ∷ c ∷ d ∷ e ∷ rest)) 5 ≡ false = grind in
+    let not_small : ltb (of_big_endian [ b, c, d, e ]) 4 ≡ false = grind only (fits.0) in
+    let not_large : ltb limit (of_big_endian [ b, c, d, e ]) ≡ false = grind only (fits.1) in
+    let all_there : ltb (length rest) size ≡ false = grind only (many) in
+    rw (enough, not_small, not_large, small, all_there, taken, left) refl
+framed _ [] _ _ five _ _ = absurd (omega five)
+framed _ (_ ∷ []) _ _ five _ _ = absurd (omega five)
+framed _ (_ ∷ _ ∷ []) _ _ five _ _ = absurd (omega five)
+framed _ (_ ∷ _ ∷ _ ∷ []) _ _ five _ _ = absurd (omega five)
+framed _ (_ ∷ _ ∷ _ ∷ _ ∷ []) _ _ five _ _ = absurd (omega five)
+framed _ (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _) _ _ five _ _ = absurd (omega five)
+
+-- So what `hear_one` gives is one message, and nothing follows it.
+pub one_message : {line : Line} {deadline limit : ℕ} {before after : List Exchange}
+    {bytes : List ℕ} → HeardOne line deadline limit before after (Ok bytes)
+    → (kind : ℕ) × (rest : List ℕ) × (next limit bytes ≡ whole kind (decode kind rest) [])
+one_message {limit = limit} (all_came _ header size rest five fine many) =
+    (get_or header 0 0, rest, framed limit header rest size five.2 fine many.2)
+
+-- What came as the letter and the size has 5 bytes.
+pub chat-hear_one-size_in-size-requires : needs.chat-hear_one-size_in-size-requires-goal
+chat-hear_one-size_in-size-requires known =
+    ap length known.deref.ensures.value
+      ∙ (known.receive.ensures.made _ known.in-Ok.is []).1.2
+
+-- They did not come.
+pub chat-hear_one-io-returns-in-Err : needs.chat-hear_one-io-returns-in-Err-goal
+chat-hear_one-io-returns-in-Err known =
+    record { plain = tt; io = no_header _ (rw known.in-Err.is at known.receive.ensures.io); }
+
+-- The size that they say is wrong.
+pub chat-hear_one-io-returns-in_err-size : needs.chat-hear_one-io-returns-in_err-size-goal
+chat-hear_one-io-returns-in_err-size known =
+    record {
+      plain = tt;
+      io = wrong_size known.in-Ok.field-0 _ (rw known.in-Ok.is at known.receive.ensures.io)
+        (ap (size_in known.args.limit) (sym known.deref.ensures.value)
+          ∙ sym known.size_in-size.ensures.value ∙ known.in_err-size.is);
+    }
+
+-- While the rest comes.
+pub chat-hear_one-io-receive-2-always : needs.chat-hear_one-io-receive-2-always-goal
+chat-hear_one-io-receive-2-always known =
+    own_steps λ now going. gets_rest _ known.in-Ok.field-0 _
+      (rw known.in-Ok.is at known.receive.ensures.io)
+      (ap (size_in known.args.limit) (sym known.deref.ensures.value)
+        ∙ sym known.size_in-size.ensures.value ∙ known.in_ok-size.is) going
+
+-- The rest came, or did not.
+pub chat-hear_one-io-returns : needs.chat-hear_one-io-returns-goal
+chat-hear_one-io-returns known =
+    let header = rw known.in-Ok.is at known.receive.ensures.io in
+    let size_is = ap (size_in known.args.limit) (sym known.deref.ensures.value)
+          ∙ sym known.size_in-size.ensures.value ∙ known.in_ok-size.is in
+    elim known.match-receive-2.branch [
+      inl way ↦
+        let joined : way.borrow-extend_from_slice.new
+              ≡ known.in-Ok.field-0 ++ way.in-Ok-receive.field-0 =
+            grind only (auto, way.extend_from_slice.ensures.value,
+              way.deref-in-Ok.ensures.value) in
+        record {
+          plain = tt;
+          io = rw (way.value-is, joined) (all_came _ _ _ _ header size_is
+            (rw way.in-Ok-receive.is at known.receive-2.ensures.io));
+        }
+    | inr way ↦
+        record {
+          plain = tt;
+          io = rw way.value-is (no_rest _ _ _ _ header size_is
+            (rw way.in-Err-receive.is at known.receive-2.ensures.io));
+        }
+    ]

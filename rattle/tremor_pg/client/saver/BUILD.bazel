@@ -1,0 +1,11 @@
+"""A program for tests only: reads the offset and saves a batch, by the proved client."""
+
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "saver",
+    deps = [
+        "//tremor_pg/client:pg_client",
+        "@rattle//library/std",
+    ],
+)

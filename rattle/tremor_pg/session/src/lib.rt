@@ -20,5 +20,5 @@ mod tests_start;
 pub use entering::{Entering, Entry, enter, hear_entry};
 pub use preparing::{NotPrepared, Prepared, Preparing, Statement, hear_prepared, prepare};
 pub use reading::{Got, Reading, ask, hear_row};
-pub use rules::{allowed, passes};
+pub use rules::{allowed, asks_only, passes};
 pub use saving::{Command, End, Heard, Rows, Saving, Stage, Step, Why, begin, hear, lost};

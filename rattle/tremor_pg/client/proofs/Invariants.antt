@@ -1,0 +1,27 @@
+-- The invariants of the loops of `pg_client`.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.pg_client.crate.given use chat-converse-io-given, talk-copied-given
+from Rattle.pg_client.specs.Chat use Went
+from Rattle.pg_client.specs.Talk use copied
+from Rattle.pg_codec.types use answer-Message as Message
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use ◌≡◌
+from std.List use List, ◌++◌
+
+-- The values that are done, and then those that are left.
+abbrev pub talk-copied {𝓁} : talk-copied-given {𝓁, _}
+talk-copied = record {
+  loop-value = λ now. now.row ++ copied now.value-iterator ≡ copied now.values.now;
+}
+
+-- All the turns so far ended as they should, and what goes on now and its bytes come from them.
+abbrev pub chat-converse-io {𝓁} : chat-converse-io-given {𝓁, _}
+chat-converse-io = record {
+  turns = λ now.
+    (sent : List (List ℕ)) × (came : List Message)
+    × Went now.line now.deadline now.limit now.args.first now.args.opening now.io.old now.io.now
+        now.talk now.bytes sent came;
+}

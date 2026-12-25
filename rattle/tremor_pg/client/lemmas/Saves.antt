@@ -1,0 +1,258 @@
+-- What the end of a transaction says of the socket, whatever messages came and wherever it broke.
+-- The theorems of `session` speak of the messages that it hears and the bytes that it gives. Here
+-- the messages are the ones that were read from the socket, and the bytes the ones that were handed
+-- to Linux, in the turns of `Chat`.
+
+from Prim.Native.Nat use ℕ
+from Rattle.line.specs.Line use Sent
+from Rattle.line.types use line-Broken as Broken, line-Line as Line
+from Rattle.pg_client.specs.Chat use
+    Ends, HeardOne, LastTurn, Reads, Went, begun, ended, ends, not_heard, not_sent, turned, unread
+from Rattle.pg_client.specs.Connection use starts
+from Rattle.pg_client.specs.Talk use broke, broke_at, outcome_of, save_turn
+from Rattle.pg_client.types use
+    cause-Cause as Cause, talk-Outcome as Outcome, talk-Talk as Talk, talk-Turn as Turn
+from Rattle.pg_codec.types use answer-Message as Message
+from Rattle.session.specs.Lemmas.Histories use
+    lost_says, not_known_is_late, not_saved_is_not, saved_is_saved
+from Rattle.session.specs.Lemmas.History use
+    AllDone, SaidNo, asks_commit, committed, sent_more, started, waited
+from Rattle.session.specs.Lemmas.History use Went as Heard_all
+from Rattle.session.specs.Lemmas.Invariant use late, only_proceed, went_holds
+from Rattle.session.specs.Saving use
+    begin_bytes, broken, commit_bytes, group, group_sent, hear, most, next_of, start, stray
+from Rattle.session.types use
+    saving-Command as Command, saving-End as End, saving-Heard as Heard, saving-Saving as Saving,
+    saving-Stage as Stage, saving-Step as Step, saving-Why as Why
+from Rattle.std.specs.System.Io use Exchange
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleOwnership.References use RefValue
+from native.Bool use leb
+from native.List use drop, length, take
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- The words
+
+-- Whether COMMIT is among the bytes that were handed over to be sent.
+abbrev pub commit_in : (handed : List (List ℕ)) → Bool
+commit_in [] = false
+commit_in (bytes ∷ before) = asks_commit bytes || commit_in before
+
+-- PostgreSQL said that COMMIT did nothing: a message like that is the last one that was read.
+abbrev pub Denied : Line → (deadline limit : ℕ) → (after : List Exchange) → Type 0
+Denied line deadline limit after =
+    (two : List Exchange) × (bytes : List ℕ) × (message : Message)
+    × HeardOne line deadline limit two after (Ok bytes) × Reads limit bytes message × SaidNo message
+
+-- What an end says, with all the bytes that were handed over, also those of the last turn, and the
+-- messages that were read before it.
+abbrev pub Tells : Line → (deadline limit : ℕ) → List Command → (handed : List (List ℕ))
+    → (came : List Message) → (after : List Exchange) → Outcome → Type 0
+-- COMMIT went, after every command was answered as it had to be, and PostgreSQL answered COMMIT.
+Tells line deadline limit commands handed came after (Outcome.Saved _) =
+    (commit_in handed ≡ true) × AllDone commands came × (committed came ≡ true)
+-- No byte of COMMIT was handed over, or PostgreSQL said that it did nothing.
+Tells line deadline limit commands handed came after (Outcome.NotSaved _) =
+    (commit_in handed ≡ false) ⊎ Denied line deadline limit after
+-- COMMIT was handed over.
+Tells line deadline limit commands handed came after (Outcome.NotKnown _) =
+    commit_in handed ≡ true
+-- A transaction never ends like this.
+Tells line deadline limit commands handed came after Outcome.Done = ⊥
+Tells line deadline limit commands handed came after (Outcome.Rows _) = ⊥
+Tells line deadline limit commands handed came after (Outcome.Stopped _) = ⊥
+
+-- ---- The turns are a history of the session
+
+-- One more turn is one more message for the session.
+one_more : (commands : RefValue (List Command)) (came : List Message) (asked : Bool) (it : Saving)
+    (message : Message) (said : Heard) (more : Talk) (bytes : List ℕ)
+    → Heard_all commands came asked it → hear it message ≡ said
+    → save_turn said ≡ Turn.On more bytes
+    → (after : Saving) × (more ≡ Talk.Save after)
+      × Heard_all commands (message ∷ came) (asks_commit bytes || asked) after
+one_more commands came asked it message (Heard.Wait after) more bytes went heard is =
+    let none : [] ≡ bytes = cc is in
+    (after, cc is,
+      subst (λ b. Heard_all commands (message ∷ came) (asks_commit b || asked) after) none
+        (waited came asked it after message went heard))
+one_more commands came asked it message (Heard.Send after given) more bytes went heard is =
+    let same : given ≡ bytes = cc is in
+    (after, cc is,
+      subst (λ b. Heard_all commands (message ∷ came) (asks_commit b || asked) after) same
+        (sent_more came asked it after message given went heard))
+one_more _ _ _ _ _ (Heard.Ended _) _ _ _ _ is = absurd (cc is)
+
+-- So whatever goes on is a state that the session reached with exactly the messages that were read,
+-- and COMMIT is among the bytes just when the session gave it.
+pub follows : {line : Line} {deadline limit : ℕ} {commands : RefValue (List Command)}
+    {before now : List Exchange} {talk : Talk} {bytes : List ℕ} {sent : List (List ℕ)}
+    {came : List Message}
+    → Went line deadline limit (starts commands) begin_bytes before now talk bytes sent came
+    → (it : Saving) × (talk ≡ Talk.Save it) × Heard_all commands came (commit_in (bytes ∷ sent)) it
+follows {commands} begun = (start commands, refl, started)
+follows {commands} (turned _ _ _ talk more bytes bytes_after sent came _ message went _ _ _ is) =
+    let (it, same, so_far) = follows went in
+    one_more commands came (commit_in (bytes ∷ sent)) it message (hear it message) more bytes_after
+      so_far refl (rw same at is)
+
+-- ---- What the end says
+
+-- When the connection breaks, or what comes is no message.
+broken_tells : (line : Line) (deadline limit : ℕ) (commands : RefValue (List Command))
+    (handed : List (List ℕ)) (came : List Message) (after : List Exchange) (stage : Stage)
+    (why : Cause)
+    → ((broken stage Why.Lost ≡ End.Saved false) × (commit_in handed ≡ true)
+        × AllDone commands.now came × (committed came ≡ true))
+      ⊎ ((broken stage Why.Lost ≡ End.NotSaved Why.Lost) × (commit_in handed ≡ false))
+      ⊎ ((broken stage Why.Lost ≡ End.NotKnown Why.Lost) × (commit_in handed ≡ true))
+    → Tells line deadline limit commands.now handed came after (broke_at stage why)
+broken_tells _ _ _ _ _ _ _ (Stage.Begin _) _ (inl (never, _, _, _)) = absurd (cc never)
+broken_tells _ _ _ _ _ _ _ (Stage.Begin _) _ (inr (inl (_, none))) = inl none
+broken_tells _ _ _ _ _ _ _ (Stage.Begin _) _ (inr (inr (never, _))) = absurd (cc never)
+broken_tells _ _ _ _ _ _ _ (Stage.Commands _) _ (inl (never, _, _, _)) = absurd (cc never)
+broken_tells _ _ _ _ _ _ _ (Stage.Commands _) _ (inr (inl (_, none))) = inl none
+broken_tells _ _ _ _ _ _ _ (Stage.Commands _) _ (inr (inr (never, _))) = absurd (cc never)
+broken_tells _ _ _ _ _ _ _ (Stage.Commit _) _ (inl (never, _, _, _)) = absurd (cc never)
+broken_tells _ _ _ _ _ _ _ (Stage.Commit _) _ (inr (inl (never, _))) = absurd (cc never)
+broken_tells _ _ _ _ _ _ _ (Stage.Commit _) _ (inr (inr (_, some))) = some
+broken_tells _ _ _ _ _ _ _ Stage.Committed _ (inl (_, some, all, yes_said)) = (some, all, yes_said)
+broken_tells _ _ _ _ _ _ _ Stage.Committed _ (inr (inl (never, _))) = absurd (cc never)
+broken_tells _ _ _ _ _ _ _ Stage.Committed _ (inr (inr (never, _))) = absurd (cc never)
+
+-- When a message ends it.
+ended_tells : (line : Line) (deadline limit : ℕ) (commands : RefValue (List Command))
+    (handed : List (List ℕ)) (came : List Message) (two after : List Exchange) (it : Saving)
+    (bytes : List ℕ) (message : Message) (end : End)
+    → Heard_all commands came (commit_in handed) it
+    → HeardOne line deadline limit two after (Ok bytes) → Reads limit bytes message
+    → hear it message ≡ Heard.Ended end
+    → Tells line deadline limit commands.now handed came after (outcome_of end)
+ended_tells _ _ _ commands handed came _ _ it _ message (End.Saved reuse) went _ _ is =
+    saved_is_saved commands came (commit_in handed) it message reuse went is
+ended_tells _ _ _ commands handed came two _ it bytes message (End.NotSaved why) went one reads is =
+    elim (not_saved_is_not commands came (commit_in handed) it message why went is) [
+        inl none ↦ inl none
+      | inr denied ↦ inr (two, bytes, message, one, reads, denied)
+      ]
+ended_tells _ _ _ commands handed came _ _ it _ message (End.NotKnown why) went _ _ is =
+    not_known_is_late commands came (commit_in handed) it message why went is
+
+-- What the session said, when the turn is an end.
+the_end : (said : Heard) (outcome : Outcome) → save_turn said ≡ Turn.Ended outcome
+    → (end : End) × (said ≡ Heard.Ended end) × (outcome_of end ≡ outcome)
+the_end (Heard.Wait _) _ is = absurd (cc is)
+the_end (Heard.Send _ _) _ is = absurd (cc is)
+the_end (Heard.Ended end) _ is = (end, refl, cc is)
+
+-- The last turn.
+last_tells : {line : Line} {deadline limit : ℕ} {commands : RefValue (List Command)}
+    {bytes : List ℕ} {sent : List (List ℕ)} {came : List Message} {it : Saving}
+    {one after : List Exchange} {outcome : Outcome}
+    → Heard_all commands came (commit_in (bytes ∷ sent)) it
+    → LastTurn line deadline limit (Talk.Save it) bytes one after outcome
+    → Tells line deadline limit commands.now (bytes ∷ sent) came after outcome
+last_tells {line} {deadline} {limit} {commands} {bytes} {sent} {came} {it} {after} went
+    (not_sent why _) =
+    broken_tells line deadline limit commands (bytes ∷ sent) came after it.stage _
+      (lost_says commands came (commit_in (bytes ∷ sent)) it went)
+last_tells {line} {deadline} {limit} {commands} {bytes} {sent} {came} {it} {after} went
+    (not_heard _ why _ _) =
+    broken_tells line deadline limit commands (bytes ∷ sent) came after it.stage _
+      (lost_says commands came (commit_in (bytes ∷ sent)) it went)
+last_tells {line} {deadline} {limit} {commands} {bytes} {sent} {came} {it} {after} went
+    (unread _ _ _ _ _ _) =
+    broken_tells line deadline limit commands (bytes ∷ sent) came after it.stage _
+      (lost_says commands came (commit_in (bytes ∷ sent)) it went)
+last_tells {line} {deadline} {limit} {commands} {bytes} {sent} {came} {it} {after} went
+    (ended two one_message message outcome _ one reads is) =
+    let (end, said, same) = the_end (hear it message) outcome is in
+    subst (Tells line deadline limit commands.now (bytes ∷ sent) came after) same
+      (ended_tells line deadline limit commands (bytes ∷ sent) came two after it one_message message
+        end went one reads said)
+
+-- What the end of any transaction says. The turns are the ones that were made on the socket, so
+-- this holds for what Linux was asked and what it gave, and not only for the session.
+pub save_tells : {line : Line} {deadline limit : ℕ} {commands : RefValue (List Command)}
+    {before after : List Exchange} {outcome : Outcome}
+    → Ends line deadline limit (starts commands) begin_bytes before after outcome
+    → (one : List Exchange) × (talk : Talk) × (bytes : List ℕ) × (sent : List (List ℕ))
+      × (came : List Message)
+      × Went line deadline limit (starts commands) begin_bytes before one talk bytes sent came
+      × LastTurn line deadline limit talk bytes one after outcome
+      × Tells line deadline limit commands.now (bytes ∷ sent) came after outcome
+save_tells (ends one talk bytes sent came went last) =
+    let (it, same, so_far) = follows went in
+    (one, talk, bytes, sent, came, went, last,
+      last_tells {sent = sent} so_far (rw same at last))
+
+-- ---- A connection that breaks while COMMIT goes out
+
+-- A group that was written leaves the session in it.
+in_group : (before after : Saving) (size : ℕ) (written : Result (List ℕ) Why) (bytes : List ℕ)
+    → group_sent before size written ≡ Heard.Send after bytes → after.stage ≡ Stage.Commands false
+in_group _ _ _ (Ok _) _ is = cc is
+in_group _ _ _ (Err _) _ is = absurd (cc is)
+
+-- What follows the answers is a group, or COMMIT with nothing left.
+by_what_is_left : (before after : Saving) (left : List Command) (bytes : List ℕ)
+    → next_of before left ≡ Heard.Send after bytes
+    → (after.stage ≡ Stage.Commit Step.Parse) ⊎ (after.stage ≡ Stage.Commands false)
+by_what_is_left _ _ [] _ is = inl (cc is)
+by_what_is_left before after (one ∷ others) bytes is =
+    let now = take most (one ∷ others) in
+    inr (in_group before after (length now) (group before.answered now) bytes is)
+
+-- So what the session gives to send leaves it in a group of commands, or at the start of COMMIT.
+two_places : (before after : Saving) (newest : Message) (bytes : List ℕ)
+    → hear before newest ≡ Heard.Send after bytes
+    → (after.stage ≡ Stage.Commit Step.Parse) ⊎ (after.stage ≡ Stage.Commands false)
+two_places before after newest bytes is =
+    go (leb before.answered (length before.commands.now))
+      (only_proceed before after newest bytes is).0
+  where
+    go : (inside : Bool)
+        → cond inside (next_of before (drop before.answered before.commands.now)) (stray before)
+          ≡ Heard.Send after bytes
+        → (after.stage ≡ Stage.Commit Step.Parse) ⊎ (after.stage ≡ Stage.Commands false)
+    go true gave =
+        by_what_is_left before after (drop before.answered before.commands.now) bytes gave
+    go false gave = absurd (cc gave)
+
+-- If it sent COMMIT, it is at its start.
+at_commit : {commands : RefValue (List Command)} {came : List Message} {asked : Bool} {it : Saving}
+    {message : Message} (said : Heard) (more : Talk) (bytes : List ℕ)
+    → Heard_all commands came asked it → hear it message ≡ said
+    → save_turn said ≡ Turn.On more bytes → bytes ≡ commit_bytes
+    → (after : Saving) × (more ≡ Talk.Save after) × (after.stage ≡ Stage.Commit Step.Parse)
+at_commit (Heard.Wait _) _ _ _ _ is commits =
+    let none : [] ≡ commit_bytes = cc (is, commits) in absurd (cc none)
+at_commit (Heard.Ended _) _ _ _ _ is _ = absurd (cc is)
+at_commit {commands} {came} {asked} {it} {message} (Heard.Send after given) _ bytes went heard is
+    commits =
+    let same : given ≡ commit_bytes = cc (is, commits) in
+    let holds = went_holds commands _ _ after
+          (sent_more came asked it after message given went heard) in
+    let is_late : late after.stage ≡ true =
+        sym holds.1 ∙ ap (λ b. asks_commit b || asked) same in
+    elim (two_places it after message given heard) [
+        inl place ↦ (after, cc is, place)
+      | inr place ↦ absurd (cc (sym (ap late place) ∙ is_late))
+      ]
+
+-- If anything breaks in the turn of COMMIT, the end is "not known", with that reason: also when
+-- only a part of its bytes went out, or none, since Linux does not say what the other side has.
+pub commit_cut : {line : Line} {deadline limit : ℕ} {commands : RefValue (List Command)}
+    {before now : List Exchange} {talk : Talk} {bytes : List ℕ} {sent : List (List ℕ)}
+    {came : List Message} (why : Cause)
+    → Went line deadline limit (starts commands) begin_bytes before now talk bytes sent came
+    → bytes ≡ commit_bytes → broke talk why ≡ Outcome.NotKnown why
+commit_cut _ begun is = absurd (cc is)
+commit_cut why (turned _ _ _ talk more bytes bytes_after _ _ _ message went _ _ _ is) commits =
+    let (it, same, so_far) = follows went in
+    let (after, gave, place) =
+          at_commit (hear it message) more bytes_after so_far refl (rw same at is) commits in
+    ap (λ t. broke t why) gave ∙ ap (λ stage. broke_at stage why) place

@@ -1,0 +1,14 @@
+"""The PostgreSQL client: opens a connection, reads the offset and saves a batch."""
+
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "pg_client",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//line",
+        "//tremor_pg/codec:pg_codec",
+        "//tremor_pg/session",
+        "@rattle//library/std",
+    ],
+)

@@ -1,0 +1,80 @@
+//! Why something did not work. It owns what PostgreSQL said, so it lives longer than the message.
+
+use line::Broken;
+use pg_codec::{Error, Refused, Report};
+use session::{NotPrepared, Why};
+
+ghost { use Rattle.pg_client.specs.Talk as rules };
+
+/// What PostgreSQL said of an error.
+#[derive(Drop)]
+pub struct Problem {
+    /// How bad it is: `ERROR`, `FATAL` or `PANIC`.
+    pub severity: Vec<u8>,
+    /// The SQLSTATE, 5 characters: `session::passes` says whether it passes by itself.
+    pub code: Vec<u8>,
+    /// The text for a person. It may have values of the command.
+    pub text: Vec<u8>,
+}
+
+/// Why something did not work.
+#[derive(Drop)]
+pub enum Cause {
+    /// The connection did not open, or it broke. `why` says whether it is worth trying again.
+    Line { why: Broken },
+    /// Nobody listens at the port, and Linux connected the socket to itself. Try again.
+    Itself,
+    /// A message says a size below 4 or above `limit`. `kind` is its letter.
+    Size { kind: u8, size: u32, limit: u32 },
+    /// A message that the codec does not read.
+    Unreadable { error: Error },
+    /// PostgreSQL gave this error.
+    Server { problem: Problem },
+    /// PostgreSQL asks for a password, of the kind with this number, and this client has none.
+    Password { code: u32 },
+    /// A message that does not belong where it came, or a transaction that is not open.
+    Unexpected,
+    /// The name of the user, of the database or of the program does not fit in a message.
+    Who { why: Refused },
+    /// The question does not start with SELECT. Nothing was sent.
+    NotAQuestion,
+    /// A command, or the question, which comes after them, may not be prepared. Nothing was sent.
+    NotPrepared { why: NotPrepared },
+    /// The values of the question do not fit in a message.
+    Values { why: Refused },
+    /// The command at this place changed so many rows, which is not what it had to.
+    Rows { command: usize, count: u64 },
+    /// The command at this place does not fit in a message.
+    Unwritten { command: usize, why: Refused },
+    /// PostgreSQL answered ROLLBACK to COMMIT.
+    RolledBack,
+}
+
+/// A copy of what PostgreSQL said.
+pub(crate) fn problem(report: &Report) -> Cause
+    ensures { result ≡ rules.server report.now }
+{
+    let severity = report.severity.to_vec();
+    let code = report.code.to_vec();
+    let text = report.text.to_vec();
+    Cause::Server {
+        problem: Problem {
+            severity,
+            code,
+            text,
+        },
+    }
+}
+
+/// The reason of the session. `Lost` never comes from it: this client says itself why it broke.
+pub(crate) fn cause_of(why: Why) -> Cause
+    ensures { result ≡ rules.cause_of why }
+{
+    match why {
+        Why::Server { report } => problem(&report),
+        Why::Rows { command, count } => Cause::Rows { command, count },
+        Why::Unwritten { command, why } => Cause::Unwritten { command, why },
+        Why::RolledBack => Cause::RolledBack,
+        Why::Unexpected | Why::Lost => Cause::Unexpected,
+    }
+}

@@ -1,0 +1,133 @@
+-- What each message does to what goes on: the rules of `session`, with a copy of what they give.
+
+from Prim.Native.Nat use ℕ
+from Rattle.pg_client.types use
+    cause-Cause as Cause, talk-Outcome as Outcome, talk-Talk as Talk, talk-Turn as Turn
+from Rattle.pg_codec.types use answer-Message as Message, report-Report as Report
+from Rattle.session.specs.Saving use hear
+from Rattle.session.specs.Steps use hear_entry, hear_prepared, hear_row
+from Rattle.session.types use
+    entering-Entering as Entering, entering-Entry as Entry, preparing-Prepared as Prepared,
+    preparing-Preparing as Preparing, reading-Got as Got, reading-Reading as Reading,
+    saving-End as End, saving-Heard as Heard, saving-Saving as Saving, saving-Stage as Stage,
+    saving-Why as Why
+from RattleGenerated.Prelude use None, Option, Some
+from RattleOwnership.References use RefValue
+from std.Bool use false
+from std.List use List, [], map, ◌++◌, ◌∷◌
+
+-- ---- Reasons
+
+-- What PostgreSQL said, in a copy.
+abbrev pub server : Report → Cause
+server report =
+    Cause.Server
+      (record {
+        severity = report.severity.now;
+        code = report.code.now;
+        text = report.text.now;
+      })
+
+-- The reason of the session.
+abbrev pub cause_of : Why → Cause
+cause_of (Why.Server report) = server report
+cause_of (Why.Rows command count) = Cause.Rows command count
+cause_of (Why.Unwritten command why) = Cause.Unwritten command why
+cause_of Why.RolledBack = Cause.RolledBack
+cause_of Why.Unexpected = Cause.Unexpected
+cause_of Why.Lost = Cause.Unexpected
+
+-- ---- How it ends when the connection breaks
+
+-- A transaction, by where it is. Once COMMIT was handed over to be sent, nobody knows, and after
+-- its answer it is saved.
+abbrev pub broke_at : Stage → Cause → Outcome
+broke_at (Stage.Begin _) why = Outcome.NotSaved why
+broke_at (Stage.Commands _) why = Outcome.NotSaved why
+broke_at (Stage.Commit _) why = Outcome.NotKnown why
+broke_at Stage.Committed _ = Outcome.Saved false
+
+-- Anything else just stops.
+abbrev pub broke : Talk → Cause → Outcome
+broke (Talk.Enter _) why = Outcome.Stopped why
+broke (Talk.Prepare _) why = Outcome.Stopped why
+broke (Talk.Read _ _) why = Outcome.Stopped why
+broke (Talk.Save saving) why = broke_at saving.stage why
+
+-- ---- What a message does
+
+-- It goes on, with nothing to send.
+abbrev pub on : Talk → Turn
+on talk = Turn.On talk []
+
+-- It ended, and not well.
+abbrev pub stop : Cause → Turn
+stop why = Turn.Ended (Outcome.Stopped why)
+
+-- A value of a row: its bytes, or none for NULL.
+abbrev pub copy : Option (RefValue (List ℕ)) → Option (List ℕ)
+copy None = None
+copy (Some bytes) = Some bytes.now
+
+-- A row.
+abbrev pub copied : List (Option (RefValue (List ℕ))) → List (Option (List ℕ))
+copied = map copy
+
+-- The rows so far, with the one of this message, if it is one.
+abbrev pub with_row : List (List (Option (List ℕ))) → Message → List (List (Option (List ℕ)))
+with_row rows (Message.Row values) = rows ++ [ copied values ]
+with_row rows _ = rows
+
+-- What the session says while the connection waits to be let in.
+abbrev pub entry_turn : Entry → Turn
+entry_turn (Entry.Wait entering) = on (Talk.Enter entering)
+entry_turn Entry.Entered = Turn.Ended Outcome.Done
+entry_turn (Entry.Password code) = stop (Cause.Password code)
+entry_turn (Entry.Refused report) = stop (server report)
+entry_turn Entry.Unexpected = stop Cause.Unexpected
+
+-- A message there.
+abbrev pub hear_enter : Entering → Message → Turn
+hear_enter entering message = entry_turn (hear_entry entering message)
+
+-- What it says of the commands that are being prepared.
+abbrev pub prepared_turn : Prepared → Turn
+prepared_turn (Prepared.Wait preparing) = on (Talk.Prepare preparing)
+prepared_turn Prepared.Done = Turn.Ended Outcome.Done
+prepared_turn (Prepared.Refused report) = stop (server report)
+prepared_turn Prepared.Unexpected = stop Cause.Unexpected
+
+-- A message there.
+abbrev pub hear_prepare : Preparing → Message → Turn
+hear_prepare preparing message = prepared_turn (hear_prepared preparing message)
+
+-- What it says of an answer. `longer` are the rows with the one that just came.
+abbrev pub got_turn : (rows longer : List (List (Option (List ℕ)))) → Got → Turn
+got_turn rows longer (Got.Wait reading) = on (Talk.Read reading rows)
+got_turn rows longer (Got.Row reading) = on (Talk.Read reading longer)
+got_turn rows longer (Got.Done _) = Turn.Ended (Outcome.Rows rows)
+got_turn rows longer (Got.Refused report) = stop (server report)
+got_turn rows longer Got.Unexpected = stop Cause.Unexpected
+
+-- A message there.
+abbrev pub hear_read : Reading → List (List (Option (List ℕ))) → Message → Turn
+hear_read reading rows message = got_turn rows (with_row rows message) (hear_row reading message)
+
+-- How a transaction ended.
+abbrev pub outcome_of : End → Outcome
+outcome_of (End.Saved reuse) = Outcome.Saved reuse
+outcome_of (End.NotSaved why) = Outcome.NotSaved (cause_of why)
+outcome_of (End.NotKnown why) = Outcome.NotKnown (cause_of why)
+
+-- What the session says of a transaction.
+abbrev pub save_turn : Heard → Turn
+save_turn (Heard.Wait saving) = on (Talk.Save saving)
+save_turn (Heard.Send saving bytes) = Turn.On (Talk.Save saving) bytes
+save_turn (Heard.Ended end) = Turn.Ended (outcome_of end)
+
+-- Any message, whatever goes on.
+abbrev pub heard : Talk → Message → Turn
+heard (Talk.Enter entering) message = hear_enter entering message
+heard (Talk.Prepare preparing) message = hear_prepare preparing message
+heard (Talk.Read reading rows) message = hear_read reading rows message
+heard (Talk.Save saving) message = save_turn (hear saving message)

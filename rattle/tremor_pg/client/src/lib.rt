@@ -1,0 +1,20 @@
+//! The PostgreSQL client: it opens a connection to a port of this computer, reads the offset, and
+//! saves a batch in one transaction, each under one time limit.
+//!
+//! What to say and when is decided by `session`, and how the bytes move by `line`. Here the two
+//! meet: `converse` sends what the session says, hears one message, and asks it again.
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod cause;
+mod chat;
+mod connection;
+mod talk;
+
+pub use cause::{Cause, Problem};
+pub use connection::{Connection, Save, Who, close, open, read, save};
+pub use line::Broken;
+pub use pg_codec::Value;
+pub use session::{Command, Rows, Statement};
+pub use talk::Row;
