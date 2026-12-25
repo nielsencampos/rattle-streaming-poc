@@ -11,6 +11,7 @@ from alembic.config import Config
 from psycopg import errors
 
 from conftest import Connect
+from tremor_consumer.statements import LINK
 
 VERSION = """
 INSERT INTO earthquakes
@@ -24,30 +25,6 @@ SET updated_at = excluded.updated_at, magnitude = excluded.magnitude
 WHERE excluded.updated_at > earthquakes.updated_at
 """
 )
-
-# The rule of ADR 43, run after the UPSERT of each event. `ids` has its id and the other ones.
-LINK = """
-WITH mentioned AS (
-    SELECT unnest(%(ids)s::text[]) AS event_id
-), heads AS (
-    SELECT event_id FROM mentioned
-    UNION
-    SELECT superseded_by FROM earthquakes JOIN mentioned USING (event_id)
-    WHERE superseded_by IS NOT NULL
-), members AS (
-    SELECT event_id, updated_at FROM earthquakes JOIN heads USING (event_id)
-    UNION
-    SELECT earthquakes.event_id, updated_at
-    FROM earthquakes JOIN heads ON superseded_by = heads.event_id
-), winner AS (
-    SELECT event_id FROM members ORDER BY updated_at DESC, event_id COLLATE "C" LIMIT 1
-)
-UPDATE earthquakes
-SET superseded_by = nullif(winner.event_id, earthquakes.event_id)
-FROM members, winner
-WHERE earthquakes.event_id = members.event_id
-    AND superseded_by IS DISTINCT FROM nullif(winner.event_id, earthquakes.event_id)
-"""
 
 
 def test_postgresql_19(connect: Connect) -> None:

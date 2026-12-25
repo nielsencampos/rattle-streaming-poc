@@ -124,3 +124,21 @@ The last three need `check_log.py`, which does not run in the CI, since the CI h
 **Is the file able to see a mistake?** Each limit was moved by one, to each side, one at a time: 22 changes, and the examples failed in all of them. Then 300,000 messages, made by changing bytes of the examples at random, gave a reason, an event or a stop, and never another error.
 
 **Time:** about 3 minutes for the code and its tests.
+
+### Saving in PostgreSQL
+
+2026-12-25. `tremor_consumer/store.py` saves the records in parts, by the rules of the decisions 5, 41, 42, 43 and 47. [Decision 48](../adr/0048-how-python-sees-time-and-errors.md) says where Python differs from Rattle. The tables of the examples came out as expected, in parts of 1, 7 and 1,000 records.
+
+**The `COMMIT` that nobody heard** was made for real: PostgreSQL waited for a second server that does not exist, the time ended, and the next try arrived while the first transaction was still open. With and without refused records, in the first part and in a later one, nothing was saved twice, and there was no `23505`.
+
+**The shared examples had two holes.** The code was broken on purpose, one place at a time, 17 times. Without the rule that an older version does not replace a newer one, no table changed: a later record hid the mistake. The same happened with a consumer that forgets the IDs that pointed to a replaced one. `testdata/records-v1.json` now has 4 more records, 96 in all, and the offsets after 20 moved. A consumer in Go or Rattle with those mistakes would have passed too.
+
+**One hole was in the tests of this part:** a refusal that was already there had to be forgotten after the offset was read, and nothing failed without that. Now a test does. One of the 17 breaks, a connection that is never closed, did not fail: the tests stood still, waiting for the tables that it held.
+
+**A test that failed 2 times in 12.** PostgreSQL starts to wait for the second server some time after it reads the setting, so some `COMMIT` did not wait. The test now waits until one does. It then passed 12 times in 12.
+
+**What almost went to the log:** the error of PostgreSQL for a refused row has the whole row in its detail. Only the main message goes out now.
+
+**Not tried yet:** PostgreSQL stopped or killed in the middle of a part, and Kafka. Both come with the program.
+
+**Time:** about 20 minutes, with the breaks and the texts.
