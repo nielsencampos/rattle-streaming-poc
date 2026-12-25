@@ -20,6 +20,7 @@ Qué se intentó, qué se trabó, cómo se resolvió y cuánto tiempo tomó.
 - [Fase 2](../docs/journal/phase-2.es-419.md): los mensajes de Kafka, con prueba formal en Rattle y tests con un broker real, y los dos puntos ciegos de las pruebas formales que encontró la revisión.
 - [Fase 3](../docs/journal/phase-3.es-419.md): el cliente de Kafka, con prueba formal en Rattle y tests con un Kafka real que se detiene, muere y vuelve, lo que la revisión logró que la prueba aceptara, y el defecto que los tests encontraron en nuestro producer.
 - [Fase 4](../docs/journal/phase-4.es-419.md): el cliente de PostgreSQL, demostrado en Rattle, la entrada con contraseña, solo en un servidor que firma, las muertes en medio de lotes con un PostgreSQL real, y qué hacer cuando nadie sabe si un lote se guardó.
+- [Fase 5](../docs/journal/phase-5.es-419.md): el consumer de terremotos, en curso. Por ahora, las decisiones, y lo que un PostgreSQL real mostró antes de cualquier código.
 
 ## Qué es
 
@@ -27,7 +28,7 @@ El USGS publica los terremotos de todo el mundo. Un producer, en Python, los lee
 
 ## En qué punto está
 
-Las Fases 0 a 4 están listas, y el [plan](../docs/plan.es-419.md) las describe todas. La próxima es la del consumer de terremotos.
+Las Fases 0 a 4 están listas, y el [plan](../docs/plan.es-419.md) las describe todas. La Fase 5, el consumer de terremotos, está en curso.
 
 | Fase | Qué trae | Situación |
 |---|---|---|
@@ -36,7 +37,7 @@ Las Fases 0 a 4 están listas, y el [plan](../docs/plan.es-419.md) las describe 
 | 2 | Los mensajes de Kafka, en Rattle | Lista |
 | 3 | Cliente de Kafka, en Rattle | Lista |
 | 4 | Cliente de PostgreSQL, en Rattle | Lista |
-| 5 | Consumer de terremotos, en Rattle | Sin empezar |
+| 5 | Consumer de terremotos, en Rattle | En curso |
 | 6 | Servidores MCP, para preguntar sobre los terremotos | Sin empezar |
 | 7 | Informe y revisión final | Solo este sitio |
 

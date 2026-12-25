@@ -194,7 +194,7 @@ El [modelo de datos](data-model.es-419.md) describe cada tabla, columna y permis
 | Los mensajes de PostgreSQL, en bytes | Rattle | 4 | Demostrados, y puestos a prueba con los bytes de libpq y de un servidor real |
 | Las reglas de una sesión con PostgreSQL, sin IO | Rattle | 4 | Demostradas, y puestas a prueba con las respuestas de un servidor real |
 | Cliente de PostgreSQL | Rattle | 4 | Demostrado, y puesto a prueba con un servidor real que se detiene y muere |
-| Consumer | Rattle | 5 | Planeada |
+| Consumer | Rattle | 5 | En curso |
 | Servidores MCP | Rattle, Go y Python | 6 | Planeada |
 
 Los motivos de cada elección están en las [decisiones](adr/README.es-419.md), y el orden del trabajo está en el [plan](plan.es-419.md).

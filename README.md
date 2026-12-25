@@ -44,7 +44,7 @@ Solid lines work today. Dotted ones are still to come. Of the consumer, which wi
 | 2 | The messages of Kafka, in Rattle | ✅ Done, [journal](docs/journal/phase-2.md) |
 | 3 | The Kafka client, in Rattle | ✅ Done, [journal](docs/journal/phase-3.md) |
 | 4 | The PostgreSQL client, in Rattle | ✅ Done, [journal](docs/journal/phase-4.md) |
-| 5 | The earthquake consumer, in Rattle | ⏳ To do |
+| 5 | The earthquake consumer, in Rattle | 🚧 In progress, [journal](docs/journal/phase-5.md) |
 | 6 | The MCP servers, for AI assistants | ⏳ To do |
 | 7 | Final report and delivery | ⏳ To do |
 
@@ -118,7 +118,7 @@ To start again from nothing, `docker compose --env-file .env -f docker/docker-co
 |---|---|
 | Why this project exists | [The bet](docs/why.md) |
 | What Kafka is, without knowing IT | [Kafka on a vinyl record](docs/kafka-on-vinyl.md) |
-| What happened, with times and mistakes | Journal of phases [0](docs/journal/phase-0.md), [1](docs/journal/phase-1.md), [2](docs/journal/phase-2.md), [3](docs/journal/phase-3.md) and [4](docs/journal/phase-4.md) |
+| What happened, with times and mistakes | Journal of phases [0](docs/journal/phase-0.md), [1](docs/journal/phase-1.md), [2](docs/journal/phase-2.md), [3](docs/journal/phase-3.md), [4](docs/journal/phase-4.md) and [5](docs/journal/phase-5.md) |
 | What comes next | [Plan](docs/plan.md) |
 | How the parts fit together | [Architecture](docs/architecture.md) |
 | What each table and column means | [Data model](docs/data-model.md) |
