@@ -238,6 +238,13 @@ def read_request(client: socket.socket, is_first: bool) -> bytes:
             return request
 
 
+def hold(case: Case, step: str) -> None:
+    """Waits before the answer to a step, and says so to who sends the signal."""
+    if step == case.silent or step in case.late:
+        case.held.set()
+    time.sleep(case.late.get(step, 0))
+
+
 def talk(client: socket.socket, case: Case) -> None:
     """Answers each step, until the client leaves or the server has to."""
     said = answers(0, case.count) | case.says
@@ -249,7 +256,7 @@ def talk(client: socket.socket, case: Case) -> None:
         case.got.append(request)
         if request[:1] == b"X" and step != "enter":
             return
-        time.sleep(case.late.get(step, 0))
+        hold(case, step)
         if step == case.silent:
             client.recv(1)
             return
@@ -354,8 +361,8 @@ def check(program: str, case: Case) -> str:
         check_connect.check_calls(case, calls)
         if not case.inject:
             check_waits(case, calls)
-        last = [call for call in calls if call.startswith("recvfrom(")][-1:]
-        if case.header_only and not re.search(r", 5, .* = 5$", last[0]):
+        last = "".join([call for call in calls if call.startswith("recvfrom(")][-1:])
+        if case.header_only and not re.search(r", 5, .* = 5$", last):
             case.problems.append(f"it asked for more after a wrong size: {last}")
     return f"{said}, {seconds:.3f} s"
 

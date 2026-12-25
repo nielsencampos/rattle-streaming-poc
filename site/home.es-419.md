@@ -19,7 +19,7 @@ Qué se intentó, qué se trabó, cómo se resolvió y cuánto tiempo tomó.
 - [Fase 1](../docs/journal/phase-1.es-419.md): Kafka, PostgreSQL y el producer que lee los terremotos.
 - [Fase 2](../docs/journal/phase-2.es-419.md): los mensajes de Kafka, con prueba formal en Rattle y tests con un broker real, y los dos puntos ciegos de las pruebas formales que encontró la revisión.
 - [Fase 3](../docs/journal/phase-3.es-419.md): el cliente de Kafka, con prueba formal en Rattle y tests con un Kafka real que se detiene, muere y vuelve, lo que la revisión logró que la prueba aceptara, y el defecto que los tests encontraron en nuestro producer.
-- [Fase 4](../docs/journal/phase-4.es-419.md), en curso: el cliente de PostgreSQL, demostrado en Rattle, matado en medio de lotes con un PostgreSQL real, y qué hacer cuando nadie sabe si un lote se guardó.
+- [Fase 4](../docs/journal/phase-4.es-419.md): el cliente de PostgreSQL, demostrado en Rattle, la entrada con contraseña, solo en un servidor que firma, las muertes en medio de lotes con un PostgreSQL real, y qué hacer cuando nadie sabe si un lote se guardó.
 
 ## Qué es
 
@@ -27,7 +27,7 @@ El USGS publica los terremotos de todo el mundo. Un producer, en Python, los lee
 
 ## En qué punto está
 
-Las Fases 0 a 3 están listas. A la Fase 4, el cliente de PostgreSQL, solo le falta la contraseña, y el [plan](../docs/plan.es-419.md) las describe todas.
+Las Fases 0 a 4 están listas, y el [plan](../docs/plan.es-419.md) las describe todas. La próxima es la del consumer de terremotos.
 
 | Fase | Qué trae | Situación |
 |---|---|---|
@@ -35,7 +35,7 @@ Las Fases 0 a 3 están listas. A la Fase 4, el cliente de PostgreSQL, solo le fa
 | 1 | Kafka, PostgreSQL, el mensaje y el producer | Lista |
 | 2 | Los mensajes de Kafka, en Rattle | Lista |
 | 3 | Cliente de Kafka, en Rattle | Lista |
-| 4 | Cliente de PostgreSQL, en Rattle | Lista, menos la contraseña |
+| 4 | Cliente de PostgreSQL, en Rattle | Lista |
 | 5 | Consumer de terremotos, en Rattle | Sin empezar |
 | 6 | Servidores MCP, para preguntar sobre los terremotos | Sin empezar |
 | 7 | Informe y revisión final | Solo este sitio |
@@ -62,6 +62,7 @@ Las Fases 0 a 3 están listas. A la Fase 4, el cliente de PostgreSQL, solo le fa
 
 - El `COMMIT` va solo y como máximo una vez, solo después de que cada comando fue respondido, sin error y con el número de filas que tenía que cambiar.
 - Solo dice "guardado" si PostgreSQL respondió `COMMIT`. Si nadie puede saberlo, lo dice, y nunca "guardado" ni "no guardado". Nunca entra en pánico.
+- Con una contraseña, ningún comando va al servidor antes de la firma correcta de este. Que nadie haga esa firma sin saber la contraseña es una suposición, y no está probado.
 
 **Con tests, pero sin prueba formal:**
 

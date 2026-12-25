@@ -40,7 +40,7 @@ SALTS = 40
 
 
 def environment(user: str = "postgres", password: str | None = PASSWORD) -> dict[str, str]:
-    """Gives the variables of the program."""
+    """Gives the variables of the program: the password never goes in the arguments."""
     mine = {"SAVER_USER": user} | ({} if password is None else {"SAVER_PASSWORD": password})
     return {name: text for name, text in os.environ.items() if "SAVER_" not in name} | mine
 
@@ -99,7 +99,10 @@ def listening(port: int, heard: bytearray) -> Iterator[int]:
 
         def carry() -> None:
             """Carries the bytes between both, until one of them leaves."""
-            client, _ = listener.accept()
+            try:
+                client, _ = listener.accept()
+            except OSError:
+                return
             # A client that leaves with something still to read gives an error, and not an end.
             with (
                 client,
@@ -116,8 +119,12 @@ def listening(port: int, heard: bytearray) -> Iterator[int]:
 
         thread = threading.Thread(target=carry)
         thread.start()
-        yield listener.getsockname()[1]
-        thread.join()
+        try:
+            yield listener.getsockname()[1]
+        finally:
+            # The program has ended. If it never connected, this ends the wait for it.
+            listener.shutdown(socket.SHUT_RDWR)
+            thread.join()
 
 
 def create(admin: Admin, user: str, password: str, iterations: int = 4096) -> None:

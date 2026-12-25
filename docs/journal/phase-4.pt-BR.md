@@ -461,3 +461,74 @@ As verificações da primeira parte da fase, sem senha, também passaram de novo
 **Quebrado de propósito, 5 vezes, e recusado em todas,** no cliente em Python que toma o lugar do nosso nos testes: um que conecta de novo depois de um erro, um que não precisa de assinatura, um que responde a um pedido de texto puro, um que aceita qualquer número de iterações, e um que mostra a senha.
 
 **Não coberto:** outras versões do PostgreSQL, TLS, e um servidor que não esteja neste computador.
+
+### Pull request 8: o fim da Fase 4b
+
+25/12/2026. O cliente sabe entrar com senha, e a Fase 4 está pronta.
+
+**A auditoria.** O `/ponytail-audit` comparou de novo o código, os textos e as decisões do projeto inteiro. Não achou nenhum erro no cliente, e achou oito outras coisas, todas corrigidas aqui:
+
+1. Um erro de tipo em um teste novo, que entrou em um commit antes de a verificação ser lida.
+2. Os comentários de um erro do servidor não diziam que um servidor que mente pode pôr nele um texto do SCRAM. A primeira correção era só deixar a mensagem fora do log. Uma segunda leitura viu que o servidor também escolhe a gravidade e o código, e que nada os confere.
+3. O README e a página inicial não diziam o que está provado sobre a senha.
+4. Eles ainda diziam que faltava a senha.
+5. O plano ainda mostrava a Fase 4b em aberto. O mantenedor concordou em marcá-la como pronta.
+6. As métricas tinham contas erradas do `session` e do `pg_client`, e nenhum total desta parte.
+7. Com um cliente que nunca se conecta, o `check_save.py` quebrava em vez de dizer quais casos estavam errados.
+8. Dois scripts preparavam as variáveis do programa de teste, cada um do seu jeito.
+
+**Uma verificação que esperava para sempre.** Antes da auditoria, um cliente que nunca se conecta mostrou que o `check_postgres.py` não terminava: o servidor falso dele esperava uma conexão que não vinha. O `check_kills.py` tinha o mesmo erro. Agora a espera termina quando o programa termina, e um teste cuida disso. Durante a auditoria, o `check_run.py`, da Fase 3, também não terminou, e no começo pareceu só lento. A pilha de chamadas mostrou o motivo: ele mata o cliente várias vezes até o arquivo ficar completo, e com um cliente que não salva nada isso nunca acontece. Agora 30 s sem nada novo contam como erro, também com um teste.
+
+**O alerta do pull request 7.** O CodeQL, que procura problemas de segurança, disse que o `check_postgres.py` podia mostrar uma senha, na linha que escreve cada caso. A primeira ideia foi a linha ao lado, que teria escrito uma senha dos testes se o log do PostgreSQL tivesse uma. Esse risco era real, e agora ela só escreve quantas achou. Mas o alerta voltou. Ele sumiu quando duas funções com `passwords` no nome ganharam outros nomes, então o alerta em si era, muito provavelmente, falso. Nada tinha vazado, e essas senhas são inventadas. Nenhuma revisão tinha visto a linha com o risco real.
+
+**Os testes do CI, ao mesmo tempo.** O mantenedor perguntou se dava. No CI, o `test` levava uns 6 minutos, quase a metade deles no `test_check_kafka.py`, que quase só espera.
+
+- Com quatro processos, pelo `pytest-xdist`, as três execuções falharam. Um teste cria um processo com `fork`, o que o Python recusa ali, e os que medem tempo ou matam programas precisam do processador só para eles.
+- Agora esse arquivo roda ao lado de todos os outros, que continuam em fila, sem nenhum pacote novo. No mini PC, com 4 das suas threads, três execuções passaram, em 3 min 18 s a 3 min 28 s.
+- No CI, a primeira execução falhou. Uma verificação mandava o SIGTERM um segundo depois de iniciar o cliente em Python. A máquina estava mais ocupada, o cliente demorou mais para iniciar, e o sinal o matou. A segunda execução passou, por sorte, e o job levou 4 min 45 s, contra 6 min 10 s antes.
+- As verificações esperavam um tempo, e não um evento. Agora o sinal só vai depois que o programa chegou ao seu passo, ou tentou se conectar, em todas as verificações que o mandam em um passo escolhido. Três testes novos usam um cliente lento de propósito, e falham sem isso. Depois, mais três execuções passaram, uma delas com só 2 threads.
+
+**A luz caiu,** e a internet também, às 16h35 no horário do mantenedor, no meio de uma primeira execução com quatro processos, que teve de ser refeita. O computador voltou a ligar em menos de um minuto, e a verificação do disco o recuperou. Nenhum commit se perdeu, o `git fsck` não achou nada errado, e só foi preciso apagar os contêineres dos testes. Isso não testa uma queda de luz para o cliente: ele não estava salvando um lote que alguém pudesse comparar depois. Isso continua sem teste.
+
+**Com caches vazios,** com 4 processos, tudo o que há em `rattle/` levou 7 min 33 s para provar, e 2 s para testar. As duas pastas ocuparam 17 GiB. No fim da primeira parte foram 7 min 24 s e 3 s. Desta vez, outras verificações usaram a máquina em parte do tempo.
+
+## A Fase 4b inteira
+
+Do merge anterior a cada pull request até o último commit dele, tudo em 25/12/2026. A primeira linha começa com o reconhecimento. O tempo inclui a espera pela aprovação de cada especificação pelo mantenedor.
+
+| # | O quê | Início, UTC | Último commit | Tempo |
+|---|---|---|---|---|
+| 1 | O reconhecimento e as decisões | 15:37 | 16:07 | 30 min |
+| 2 | SHA-256 | 16:15 | 16:27 | 12 min |
+| 3 | HMAC e PBKDF2 | 16:36 | 16:49 | 13 min |
+| 4 | Base64 | 16:55 | 17:05 | 10 min |
+| 5 | Os textos do SCRAM | 17:14 | 17:36 | 22 min |
+| 5, segunda parte | A sessão entra com senha | 17:44 | 18:00 | 16 min |
+| 6 | O cliente no socket, com senha | 18:08 | 18:27 | 19 min |
+| 7 | Um PostgreSQL real com senha | 18:36 | 18:52 | 16 min |
+| 8 | O fim da fase | 18:59 | | |
+
+No total, umas 2 h 20 min, sem a última linha e sem as esperas por cada merge.
+
+| | Fase 4b, além da primeira parte |
+|---|---|
+| Programa | 1.014 |
+| Testes em Rattle, e o programa para os testes | 736 |
+| Especificação | 622 |
+| Prova | 1.767 |
+| Quebras de propósito em Rattle, e recusadas | 101 |
+| Quebras de propósito no cliente dos testes, em Python, e recusadas | 5 |
+
+**O que as provas não pegaram**, e quem pegou:
+
+- **Uma definição que punha os comandos na primeira mensagem.** A prova passava com ela. Quebrar o programa e a definição juntos mostrou isso, e um teorema novo agora a recusa.
+- **Uma senha vazia, nenhuma verificação, ou menos bytes ao acaso,** quando a definição também está errada. O servidor falso recusa.
+- **Um "pronto" logo depois da assinatura.** Nenhum teorema o proíbe. Um teste, sim.
+
+**O que é suposto:** que ninguém faz a assinatura sem a senha, e que ninguém adivinha os bytes do Linux. Sem TLS, alguém no meio pode repassar as mensagens, então a conexão fica dentro deste computador.
+
+**Fica para a Fase 5,** além da lista da primeira parte:
+
+- O consumer nunca põe no log a mensagem de um erro do servidor. Ele registra o código só se forem exatamente 5 dígitos ou letras maiúsculas, e a gravidade só se for uma das palavras do PostgreSQL. Qualquer outra coisa é registrada como "desconhecido".
+- O consumer sempre exige uma senha, e para antes de conectar se não houver uma.
+- O jeito como o Docker inicia o consumer de novo não pode desfazer o "uma senha errada para o consumer". Com `restart: always`, ele tentaria a senha errada sem fim. A Fase 5 escolhe o jeito, e o testa.

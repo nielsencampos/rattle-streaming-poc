@@ -33,7 +33,7 @@ flowchart LR
     postgres -.-> mcp["Servidores MCP<br/>Rattle, Go e Python"] -.-> assistant["Assistente de IA"]
 ```
 
-As linhas cheias já funcionam. As pontilhadas ainda vão chegar. Do consumer, que será todo em Rattle, o cliente Kafka está pronto, e ao cliente PostgreSQL só falta a senha.
+As linhas cheias já funcionam. As pontilhadas ainda vão chegar. Do consumer, que será todo em Rattle, o cliente Kafka e o cliente PostgreSQL estão prontos.
 
 ## Em que pé está
 
@@ -43,7 +43,7 @@ As linhas cheias já funcionam. As pontilhadas ainda vão chegar. Do consumer, q
 | 1 | Kafka, PostgreSQL e o producer | ✅ Pronta, [diário](docs/journal/phase-1.pt-BR.md) |
 | 2 | As mensagens do Kafka, em Rattle | ✅ Pronta, [diário](docs/journal/phase-2.pt-BR.md) |
 | 3 | O cliente Kafka, em Rattle | ✅ Pronta, [diário](docs/journal/phase-3.pt-BR.md) |
-| 4 | O cliente PostgreSQL, em Rattle | 🚧 Pronta, menos a senha, [diário](docs/journal/phase-4.pt-BR.md) |
+| 4 | O cliente PostgreSQL, em Rattle | ✅ Pronta, [diário](docs/journal/phase-4.pt-BR.md) |
 | 5 | O consumer de terremotos, em Rattle | ⏳ A fazer |
 | 6 | Os servidores MCP, para assistentes de IA | ⏳ A fazer |
 | 7 | Relatório final e entrega | ⏳ A fazer |
@@ -84,6 +84,7 @@ A Fase 4 escreveu o cliente que lê o offset e salva um lote em um PostgreSQL no
 
 - O `COMMIT` vai sozinho e no máximo uma vez, só depois que cada comando foi respondido, sem erro e com o número de linhas que tinha de mudar.
 - Ele só diz "salvo" se o PostgreSQL respondeu `COMMIT`, e só diz "não salvo" se o `COMMIT` não saiu ou se o PostgreSQL o recusou.
+- Com uma senha, por SCRAM-SHA-256, nenhum comando vai para o servidor antes da assinatura certa dele. Que ninguém faz essa assinatura sem saber a senha é uma suposição, e não está provado.
 - Ele nunca entra em pânico, e fecha cada conexão uma vez.
 
 Que o PostgreSQL guarda o que confirmou não está provado. Em uma execução com um PostgreSQL 19 real, o cliente foi morto ou avisado para sair mais de 600 vezes, e o servidor caiu 12 vezes: nada se perdeu nem se repetiu. O servidor pedia uma senha, com SCRAM. O [diário](docs/journal/phase-4.pt-BR.md) conta tudo.

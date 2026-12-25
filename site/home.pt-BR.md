@@ -19,7 +19,7 @@ O que foi tentado, o que travou, como foi resolvido e quanto tempo levou.
 - [Fase 1](../docs/journal/phase-1.pt-BR.md): o Kafka, o PostgreSQL e o producer que lê os terremotos.
 - [Fase 2](../docs/journal/phase-2.pt-BR.md): as mensagens do Kafka, provadas em Rattle e testadas com um broker real, e os dois pontos cegos das provas que a revisão achou.
 - [Fase 3](../docs/journal/phase-3.pt-BR.md): o cliente Kafka, provado em Rattle e testado com um Kafka real que para, morre e volta, o que a revisão conseguiu fazer a prova aceitar, e o defeito que os testes acharam no nosso producer.
-- [Fase 4](../docs/journal/phase-4.pt-BR.md), em andamento: o cliente PostgreSQL, provado em Rattle, morto no meio de lotes com um PostgreSQL real, e o que fazer quando ninguém sabe se um lote foi salvo.
+- [Fase 4](../docs/journal/phase-4.pt-BR.md): o cliente PostgreSQL, provado em Rattle, a entrada com senha, só em um servidor que assina, as mortes no meio de lotes com um PostgreSQL real, e o que fazer quando ninguém sabe se um lote foi salvo.
 
 ## O que é
 
@@ -27,7 +27,7 @@ A USGS publica os terremotos do mundo todo. Um producer, em Python, lê esses da
 
 ## Em que ponto está
 
-As Fases 0 a 3 estão prontas. À Fase 4, o cliente PostgreSQL, só falta a senha, e o [plano](../docs/plan.pt-BR.md) descreve todas.
+As Fases 0 a 4 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas. A próxima é a do consumer de terremotos.
 
 | Fase | O que traz | Situação |
 |---|---|---|
@@ -35,7 +35,7 @@ As Fases 0 a 3 estão prontas. À Fase 4, o cliente PostgreSQL, só falta a senh
 | 1 | O Kafka, o PostgreSQL, a mensagem e o producer | Pronta |
 | 2 | As mensagens do Kafka, em Rattle | Pronta |
 | 3 | Cliente Kafka, em Rattle | Pronta |
-| 4 | Cliente PostgreSQL, em Rattle | Pronta, menos a senha |
+| 4 | Cliente PostgreSQL, em Rattle | Pronta |
 | 5 | Consumer de terremotos, em Rattle | Não começou |
 | 6 | Servidores MCP, para perguntar sobre os terremotos | Não começou |
 | 7 | Relatório e revisão final | Só este site |
@@ -62,6 +62,7 @@ As Fases 0 a 3 estão prontas. À Fase 4, o cliente PostgreSQL, só falta a senh
 
 - O `COMMIT` vai sozinho e no máximo uma vez, só depois que cada comando foi respondido, sem erro e com o número de linhas que tinha de mudar.
 - Ele só diz "salvo" se o PostgreSQL respondeu `COMMIT`. Se ninguém tem como saber, ele diz isso, e nunca "salvo" ou "não salvo". Nunca entra em pânico.
+- Com uma senha, nenhum comando vai para o servidor antes da assinatura certa dele. Que ninguém faz essa assinatura sem saber a senha é uma suposição, e não está provado.
 
 **Testado, mas não provado:**
 

@@ -202,7 +202,6 @@ def use_cases(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
             broker=replace(case.broker, asked=[]),
             seconds=(0, 20),
             times=min(case.times, 3),
-            signal_after=case.signal_after and 1.0,
             problems=[],
         )
         for case in check_connect.CASES

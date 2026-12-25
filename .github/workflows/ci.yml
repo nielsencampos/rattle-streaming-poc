@@ -66,8 +66,18 @@ jobs:
       - name: Install the browser
         run: uv run playwright install --only-shell chromium
 
+      # test_check_kafka.py takes almost half of the time, most of it waiting, so it runs beside the
+      # others. Not more than that at once: other tests need the processor for themselves.
       - name: Run tests with coverage
-        run: uv run pytest --cov
+        run: |
+          part() { COVERAGE_FILE=".coverage.$1" uv run pytest --cov --cov-report= --cov-fail-under=0 "${@:2}"; }
+          part kafka tests/test_check_kafka.py > kafka.log 2>&1 &
+          part others --ignore=tests/test_check_kafka.py || failed=1
+          wait $! || failed=1
+          cat kafka.log
+          uv run coverage combine
+          uv run coverage report
+          [ -z "${failed:-}" ]
 
   text:
     runs-on: ubuntu-24.04

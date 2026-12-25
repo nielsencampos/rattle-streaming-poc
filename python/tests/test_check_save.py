@@ -9,12 +9,14 @@ CI may not have.
 
 import re
 import sys
+import threading
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+import check_kills
 import check_postgres
 import check_save
 from doc_files import ROOT
@@ -70,8 +72,7 @@ def use_cases(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
             case,
             seconds=(0, 20),
             times=min(case.times, 3),
-            signal_after=case.signal_after and 1.0,
-            late={step: 2.4 if case.signal_after else 0.35 for step in case.late},
+            late=dict.fromkeys(case.late, 1.5 if case.signal_after else 0.35),
             sockets=1,
             header_only=False,
         )
@@ -98,6 +99,24 @@ def test_the_right_client_passes_every_case(
 
     said = capsys.readouterr().out
     assert (code, "WRONG" in said) == (0, False), said
+
+
+def test_a_slow_client_gets_the_signal_when_it_is_ready(
+    client: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    The signal waits for the request of its step. A busy computer once started the client so slowly
+    that the signal came first, and killed it.
+
+    Args:
+        client (Path): The right client, made slow here.
+        monkeypatch (pytest.MonkeyPatch): Leaves one case.
+        capsys (pytest.CaptureFixture[str]): Reads what the check says.
+    """
+    write(client, START + "import time\ntime.sleep(2)\n" + FAKE)
+    use_cases(monkeypatch, "SIGTERM in the opening")
+
+    assert (check_save.main(), "1 of 1 cases" in capsys.readouterr().out) == (0, True)
 
 
 @pytest.mark.parametrize(
@@ -275,3 +294,15 @@ def test_a_wrong_entry_is_refused_with_a_real_postgres(
 
     assert check_postgres.main() == 1
     assert re.search(f"WRONG: .*{problem}", capsys.readouterr().out)
+
+
+def test_a_client_that_never_connects_ends_the_wait() -> None:
+    """
+    The two proxies end with the program, also when it left before it connected. Without that, a
+    broken client would hold the check forever, and not be refused.
+    """
+    heard, before = bytearray(), threading.active_count()
+    with check_postgres.listening(1, heard), check_kills.cutting(1, "it arrived"):
+        pass
+
+    assert (bytes(heard), threading.active_count()) == (b"", before)

@@ -113,6 +113,25 @@ def test_the_right_client_passes(
     assert (code, "WRONG" in said) == (0, False), said
 
 
+def test_a_slow_client_gets_the_signal_when_it_is_ready(
+    client: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The signal in the connect waits until the client tries to connect.
+
+    Args:
+        client (Path): The right client, made slow here.
+        monkeypatch (pytest.MonkeyPatch): Leaves one case.
+    """
+    first, rest = PROGRAM.split("\n", 1)
+    write(client, f"{first}\nimport time; time.sleep(2)\n{rest}")
+    use_cases(monkeypatch, "SIGTERM in the connect")
+
+    said = check_run.check(str(client), check_run.CASES[0])
+
+    assert check_run.CASES[0].problems == [], said
+
+
 GROWS = "a good Fetch starts the waits again, also with nothing in it"
 SAME = "the same offset again after a lost connection"
 MEMORY = "SIGTERM in the wait of the function, with records in memory"
@@ -229,6 +248,24 @@ def test_a_client_that_goes_back_is_refused(client: Path) -> None:
     problems = check_run.killed_at_random(str(client), 1, time.monotonic() + 5)[1]
 
     assert problems
+
+
+def test_a_client_that_saves_nothing_ends_the_kills(
+    client: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    A client that leaves at once is refused, and does not hold the check.
+
+    Args:
+        client (Path): Where the wrong client is written.
+        monkeypatch (pytest.MonkeyPatch): Gives a short patience.
+    """
+    write(client, "#!/bin/sh\n")
+    monkeypatch.setattr(check_run, "STUCK_AFTER_S", 1.0)
+
+    problems = check_run.killed_at_random(str(client), 1, time.monotonic() + 1)[1]
+
+    assert problems == [f"it stayed at {check_run.FIRST}"]
 
 
 def test_a_file_with_no_offset_is_refused(tmp_path: Path) -> None:

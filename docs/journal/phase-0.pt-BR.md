@@ -41,6 +41,8 @@ Os logs estão aqui como saíram, só com a pasta pessoal trocada por `~`: o bui
 
 O mesmo build foi medido duas vezes: em uma máquina mediana e em uma com poucos recursos, abaixo do que o README pede. Não é uma comparação limpa, já que o processador, a memória e o número de processos mudam todos juntos. Ela mostra o que um desenvolvedor pode esperar de cada uma.
 
+**No papel, o contêiner não daria conta.** O README pede 12 núcleos e 32 GiB de memória. O contêiner tinha 4 núcleos e 15 GiB, e rodou só 2 processos por vez na maior parte da compilação. Mesmo assim, terminou em 5 h 42 min, dentro das 4 a 6 horas que o README dá para a máquina maior. O maior uso de memória visto foi de 6,8 GiB. É uma compilação só, em uma máquina só, então mostra que dá para fazer, e não que sempre dá certo.
+
 A diferença depende da etapa. Os nomes vão um módulo por vez, então mais núcleos ajudam pouco: 43 minutos contra 52. Os pedaços do primeiro executável rodam lado a lado: cerca de 22 por minuto contra 8, em leituras curtas. No stage 2, a máquina menor foi a mais rápida: 40 minutos contra 54. O Cargo demorou mais nela, 17 min 50 s contra 12 min 54 s, então ela ganhou nos módulos, com cerca de 22 minutos contra 41. O motivo não foi medido. Duas olhadas no mini PC durante o stage 3, com cinco minutos entre elas, deixam a questão aberta. O processador estava com cerca de 30% de uso, a 4,14 e depois a 3,90 GHz, o que indica um trabalho que roda quase todo em fila. Mas a temperatura ficou parada entre 84 e 85 °C enquanto a carga subia e descia, como ficaria se a máquina se segurasse em um limite. Então o calor também pode contar.
 
 O contêiner é temporário e só serviu ao reconhecimento. O mini PC guarda o compilador para as Fases 2 a 5.

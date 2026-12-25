@@ -19,7 +19,7 @@ What was tried, what got stuck, how it was solved and how long it took.
 - [Phase 1](../docs/journal/phase-1.md): Kafka, PostgreSQL, and the producer that reads the earthquakes.
 - [Phase 2](../docs/journal/phase-2.md): the messages of Kafka, proved in Rattle and tested with a real broker, and the two blind spots of the proofs that review found.
 - [Phase 3](../docs/journal/phase-3.md): the Kafka client, proved in Rattle and tested with a real Kafka that stops, dies and comes back, what the review could make the proof accept, and the defect that the tests found in our producer.
-- [Phase 4](../docs/journal/phase-4.md), in progress: the PostgreSQL client, proved in Rattle, killed in the middle of batches with a real PostgreSQL, and what to do when nobody knows if a batch was saved.
+- [Phase 4](../docs/journal/phase-4.md): the PostgreSQL client, proved in Rattle, the entry with a password, only in a server that signs, the kills in the middle of batches with a real PostgreSQL, and what to do when nobody knows if a batch was saved.
 
 ## What it is
 
@@ -27,7 +27,7 @@ The USGS publishes the earthquakes of the whole world. A producer, in Python, re
 
 ## Where it is now
 
-Phases 0 to 3 are done. Phase 4, the PostgreSQL client, only lacks the password, and the [plan](../docs/plan.md) describes them all.
+Phases 0 to 4 are done, and the [plan](../docs/plan.md) describes them all. Next is the one of the earthquake consumer.
 
 | Phase | What it brings | State |
 |---|---|---|
@@ -35,7 +35,7 @@ Phases 0 to 3 are done. Phase 4, the PostgreSQL client, only lacks the password,
 | 1 | Kafka, PostgreSQL, the message and the producer | Done |
 | 2 | The messages of Kafka, in Rattle | Done |
 | 3 | Kafka client, in Rattle | Done |
-| 4 | PostgreSQL client, in Rattle | Done, except for the password |
+| 4 | PostgreSQL client, in Rattle | Done |
 | 5 | Earthquake consumer, in Rattle | Not started |
 | 6 | MCP servers, to ask about the earthquakes | Not started |
 | 7 | Report and final review | Only this site |
@@ -62,6 +62,7 @@ Phases 0 to 3 are done. Phase 4, the PostgreSQL client, only lacks the password,
 
 - `COMMIT` goes alone and at most once, only after every command was answered, with no error and with the number of rows that it had to change.
 - It says "saved" only if PostgreSQL answered `COMMIT`. If nobody can know, it says so, and never "saved" or "not saved". It never panics.
+- With a password, no command goes to the server before its right signature. That nobody makes this signature without knowing the password is supposed, and not proved.
 
 **Tested, but not proved:**
 
