@@ -117,7 +117,7 @@ flowchart TD
     saved --> send
 ```
 
-O cliente ainda não sabe dar uma senha: o `tremor_pg/scram`, que vai fazer o login, por enquanto só tem os cálculos: SHA-256, HMAC, PBKDF2 e Base64. Ele só entra em um servidor que não pede nenhuma ([decisão 32](adr/0032-no-password-in-the-tests-until-scram.pt-BR.md)). O SIGTERM interrompe a abertura e a pergunta na hora, mas não uma transação, que termina por si ou pelo seu tempo limite. As decisões [28](adr/0028-commit-goes-alone.pt-BR.md) a [35](adr/0035-a-signal-does-not-stop-a-save.pt-BR.md) têm os motivos.
+O cliente ainda não sabe dar uma senha: o `tremor_pg/scram`, que vai fazer o login, já tem os cálculos e os textos, mas nada o usa ainda. Ele só entra em um servidor que não pede nenhuma ([decisão 32](adr/0032-no-password-in-the-tests-until-scram.pt-BR.md)). O SIGTERM interrompe a abertura e a pergunta na hora, mas não uma transação, que termina por si ou pelo seu tempo limite. As decisões [28](adr/0028-commit-goes-alone.pt-BR.md) a [35](adr/0035-a-signal-does-not-stop-a-save.pt-BR.md) têm os motivos.
 
 ### Quando ninguém sabe
 

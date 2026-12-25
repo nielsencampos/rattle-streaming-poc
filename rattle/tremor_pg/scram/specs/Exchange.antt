@@ -1,0 +1,137 @@
+-- What the client says in SCRAM-SHA-256, and what it accepts, from RFC 5802 and RFC 7677. The
+-- server's first message is `r=…,s=…,i=…`, and nothing more: PostgreSQL sends no extension.
+
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Traits.Cmp use list_eq
+from Rattle.pg_codec.specs.Tag use number
+from Rattle.scram.specs.Base64 use decode, encode
+from Rattle.scram.specs.Hmac use hmac
+from Rattle.scram.specs.Pbkdf2 use pbkdf2, xored
+from Rattle.scram.specs.Sha256 use sha256
+from Rattle.scram.types use exchange-Problem as Problem
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from native.Bool use eqb, leb, ltb
+from native.List use drop, length, take
+from std.Bool use Bool, cond, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+
+-- ---- Texts
+
+-- What comes before the first comma, which is 44, or the whole text.
+abbrev pub before : List ℕ → List ℕ
+before [] = []
+before (byte ∷ rest) = cond (eqb byte 44) [] (byte ∷ before rest)
+
+-- What comes after the first comma, or nothing.
+abbrev pub after : List ℕ → List ℕ
+after [] = []
+after (byte ∷ rest) = cond (eqb byte 44) rest (after rest)
+
+-- Whether a text starts with this one.
+abbrev pub starts : (word text : List ℕ) → Bool
+starts word text = leb (length word) (length text) && list_eq eqb (take (length word) text) word
+
+-- What follows a word, if the text starts with it.
+abbrev pub following : (word text : List ℕ) → Option (List ℕ)
+following word text = cond (starts word text) (Some (drop (length word) text)) None
+
+-- ---- What the client says first
+
+-- `n=`, the name, `,r=` and the random text of the client.
+abbrev pub bare : (name nonce : List ℕ) → List ℕ
+bare name nonce = [ 110, 61 ] ++ name ++ [ 44, 114, 61 ] ++ nonce
+
+-- `n,,` says that there is no channel binding. The name is empty: PostgreSQL takes the one of the
+-- first message of the connection.
+abbrev pub first_message : (nonce : List ℕ) → List ℕ
+first_message nonce = [ 110, 44, 44 ] ++ bare [] nonce
+
+-- ---- What the server answers
+
+-- The random text of both: the one of the client, and something more.
+abbrev pub both_of : (nonce theirs : List ℕ) → Result (List ℕ) Problem
+both_of nonce theirs =
+    cond (starts nonce theirs && ltb (length nonce) (length theirs)) (Ok theirs)
+      (Err Problem.Nonce)
+
+-- The salt, in Base64, which is not empty.
+abbrev pub salt_of : List ℕ → Result (List ℕ) Problem
+salt_of text = elim (decode text) [
+    None ↦ Err Problem.Salt
+  | Some bytes ↦ cond (ltb 0 (length bytes)) (Ok bytes) (Err Problem.Salt)
+  ]
+
+-- The iterations: a number that starts with no zero, from 4,096 to 100,000 (ADR 37).
+abbrev pub iterations_of : List ℕ → Result ℕ Problem
+iterations_of digits =
+    cond (starts [ 48 ] digits) (Err Problem.Shape) (elim (number digits) [
+        None ↦ Err Problem.Shape
+      | Some count ↦
+          cond (leb 4096 count && leb count 100000) (Ok count) (Err (Problem.Iterations count))
+      ])
+
+-- ---- The proof of the password, and the signature
+
+-- What both sides sign: the first message of each, and the last one of the client with no proof.
+abbrev pub signed_text : (first server without : List ℕ) → List ℕ
+signed_text first server without = first ++ 44 ∷ server ++ 44 ∷ without
+
+-- The last message of the client with no proof: `c=biws,r=`, where `biws` is `n,,` in Base64.
+abbrev pub without_proof : (both : List ℕ) → List ℕ
+without_proof both = [ 99, 61, 98, 105, 119, 115, 44, 114, 61 ] ++ both
+
+-- "Client Key", in ASCII.
+abbrev pub client_word : List ℕ
+client_word = [ 67, 108, 105, 101, 110, 116, 32, 75, 101, 121 ]
+
+-- "Server Key", in ASCII.
+abbrev pub server_word : List ℕ
+server_word = [ 83, 101, 114, 118, 101, 114, 32, 75, 101, 121 ]
+
+-- The proof, from the salted password (RFC 5802, section 3).
+abbrev pub proof : (salted text : List ℕ) → List ℕ
+proof salted text =
+    let key = hmac salted client_word in
+    xored key (hmac (sha256 key) text)
+
+-- The last message of the client, and the one that a server that knows the password answers.
+abbrev pub last_messages : (salted first server both : List ℕ) → List ℕ × List ℕ
+last_messages salted first server both =
+    let without = without_proof both in
+    let text = signed_text first server without in
+    ( without ++ [ 44, 112, 61 ] ++ encode (proof salted text)
+    , [ 118, 61 ] ++ encode (hmac (hmac salted server_word) text) )
+
+-- ---- All of it
+
+-- The three parts of the server's first message, each after its letter.
+abbrev pub fields : List ℕ → Result (List ℕ × List ℕ × List ℕ) Problem
+fields text = elim (following [ 114, 61 ] (before text)) [
+    None ↦ Err Problem.Shape
+  | Some both ↦ elim (following [ 115, 61 ] (before (after text))) [
+        None ↦ Err Problem.Shape
+      | Some salt ↦ elim (following [ 105, 61 ] (after (after text))) [
+            None ↦ Err Problem.Shape
+          | Some digits ↦ Ok (both, salt, digits)
+          ]
+      ]
+  ]
+
+-- The last message of the client and the signature to wait for, or why the server's first message
+-- is refused.
+abbrev pub answer :
+    (name password nonce server : List ℕ) → Result (List ℕ × List ℕ) Problem
+answer name password nonce server = elim (fields server) [
+    Err problem ↦ Err problem
+  | Ok parts ↦ elim (both_of nonce parts.0) [
+        Err problem ↦ Err problem
+      | Ok both ↦ elim (salt_of parts.1) [
+            Err problem ↦ Err problem
+          | Ok salt ↦ elim (iterations_of parts.2) [
+                Err problem ↦ Err problem
+              | Ok count ↦
+                  Ok (last_messages (pbkdf2 password salt count) (bare name nonce) server both)
+              ]
+          ]
+      ]
+  ]

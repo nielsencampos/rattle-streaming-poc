@@ -1,5 +1,4 @@
-"""What the client needs to enter with a password, in SCRAM-SHA-256. For now, SHA-256, HMAC,
-PBKDF2 and Base64."""
+"""What the client needs to enter with a password, in SCRAM-SHA-256. It has no IO."""
 
 load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 
@@ -7,6 +6,7 @@ rattle_library(
     name = "scram",
     visibility = ["//visibility:public"],
     deps = [
+        "//tremor_pg/codec:pg_codec",
         "//wire",
         "@rattle//library/std",
     ],

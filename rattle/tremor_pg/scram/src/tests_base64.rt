@@ -9,7 +9,7 @@ use super::*;
 fn base64_examples() {
     assert!(encode(b"")[..] == *b"");
     assert!(encode(b"f")[..] == *b"Zg==");
-    assert!(encode(b"fo")[..] == *b"Zm8=");
+    assert!(encode(b"fo")[..] == *b"Zm8="); // codespell:ignore fo
     assert!(encode(b"foo")[..] == *b"Zm9v");
     assert!(encode(b"foob")[..] == *b"Zm9vYg==");
     assert!(encode(b"fooba")[..] == *b"Zm9vYmE=");

@@ -24,4 +24,4 @@ pub use request::{
     Refused, Value, write_bind, write_execute, write_parse, write_startup, write_sync,
     write_terminate,
 };
-pub use tag::Tag;
+pub use tag::{Tag, number};

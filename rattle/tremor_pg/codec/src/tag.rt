@@ -19,8 +19,13 @@ pub enum Tag {
     Other,
 }
 
-/// A number in decimal digits, if there is at least one digit and it fits in 64 bits.
-fn number(digits: &[u8]) -> Option<u64>
+/// A number in decimal digits.
+///
+/// - Takes: `digits`, the whole text of the number.
+/// - Gives: the number. Zeros at the start change nothing.
+/// - Errors: `None` with no digit, with any byte that is not a digit, such as a sign or a space, or
+///   if the number does not fit in 64 bits. It always ends and never panics.
+pub fn number(digits: &[u8]) -> Option<u64>
     ensures { result ≡ rules.number digits.now }
 {
     if digits.len() == 0 {

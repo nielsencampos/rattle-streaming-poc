@@ -3,15 +3,17 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌
+from Prim.Native.Nat use ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
 from Rattle.scram.crate.given use
+    exchange-split-given, exchange-xored-given,
     base64-encode-given, base64-rough-given,
     hmac-key_block-given, hmac-mixed-given, pbkdf2-pbkdf2-given,
     sha256-absorb-given, sha256-bytes_of-given, sha256-compress-given,
     sha256-last_blocks-given, sha256-words_of-given
 from Rattle.scram.specs.Base64 use encode, rough
 from Rattle.scram.specs.Hmac use key_block, mixed
-from Rattle.scram.specs.Pbkdf2 use pbkdf2, turns
+from Rattle.scram.specs.Exchange use after, before
+from Rattle.scram.specs.Pbkdf2 use pbkdf2, turns, xored
 from Rattle.scram.specs.Sha256 use all_rounds, blocks, bytes_of, constants, words_of
 from native.List use drop, length, replicate, take
 from std.List use ◌++◌, ◌∷◌
@@ -91,4 +93,21 @@ abbrev pub base64-rough {𝓁} : base64-rough-given {𝓁, _}
 base64-rough = record {
   loop-left = λ now. now.out ++ rough now.left.now ≡ rough now.text.now;
   loop-left-measure = λ now. length now.left;
+}
+
+-- No comma so far: the bytes that were seen come before it, and what is after it is still ahead.
+abbrev pub exchange-split {𝓁} : exchange-split-given {𝓁, _}
+exchange-split = record {
+  loop-at = λ now.
+    (before now.text.now ≡ take now.at now.text.now ++ before (drop now.at now.text.now))
+    × (after now.text.now ≡ after (drop now.at now.text.now))
+    × (now.at ≤ length now.text.now);
+  loop-at-measure = λ now. length now.text - now.at;
+}
+
+-- The bytes that are mixed, and the ones that are left.
+abbrev pub exchange-xored {𝓁} : exchange-xored-given {𝓁, _}
+exchange-xored = record {
+  loop-a = λ now. now.out ++ xored now.left.now now.other.now ≡ xored now.x.now now.y.now;
+  loop-a-measure = λ now. length now.left;
 }

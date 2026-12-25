@@ -19,7 +19,7 @@ import socket
 import struct
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Final, NamedTuple
 
@@ -70,6 +70,7 @@ def message(kind: bytes, body: bytes) -> bytes:
 
 
 SYNC: Final[bytes] = message(b"S", b"")
+SCRAM_STEPS: Final[tuple[bytes, ...]] = (struct.pack(">i", 10), struct.pack(">i", 11))
 
 
 def parse(name: bytes, sql: bytes, types: tuple[int, ...]) -> bytes:
@@ -128,15 +129,16 @@ class Client:
 
     def answer(self) -> bytes:
         """
-        Read until PostgreSQL is ready again, or until it closes the connection.
+        Read until PostgreSQL is ready again, waits for a step of SCRAM, or closes the connection.
 
         Returns:
             bytes: Every message, whole.
         """
         read = b""
         while head := self.answers.read(5):
-            read += head + self.answers.read(int.from_bytes(head[1:]) - 4)
-            if head[:1] == b"Z":
+            body = self.answers.read(int.from_bytes(head[1:]) - 4)
+            read += head + body
+            if head[:1] == b"Z" or (head[:1] == b"R" and body[:4] in SCRAM_STEPS):
                 break
         return read
 
@@ -324,6 +326,27 @@ def exchanges(port: int) -> Iterator[Exchange]:
         yield from stopped(port, admin)
 
 
+def keep(exchanges: Iterable[Exchange], out: Path) -> None:
+    """
+    Write each exchange to a file of its own.
+
+    Args:
+        exchanges (Iterable[Exchange]): What went each way.
+        out (Path): The folder of the JSON files, made if it is not there.
+    """
+    out.mkdir(parents=True, exist_ok=True)
+    for one in exchanges:
+        record = {
+            "what": one.what,
+            "postgres": image().split("@")[0],
+            "request": one.request.hex(),
+            "response": one.response.hex(),
+        }
+        path = out / f"{one.name}.json"
+        path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+        print(path)
+
+
 def main(arguments: list[str] | None = None) -> int:
     """
     Capture every exchange with a new PostgreSQL, into the folder given.
@@ -337,18 +360,8 @@ def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[1])
     parser.add_argument("--out", type=Path, default=OUT, help="the folder of the JSON files")
     options = parser.parse_args(arguments)
-    options.out.mkdir(parents=True, exist_ok=True)
     with server() as port:
-        for one in exchanges(port):
-            record = {
-                "what": one.what,
-                "postgres": image().split("@")[0],
-                "request": one.request.hex(),
-                "response": one.response.hex(),
-            }
-            path = options.out / f"{one.name}.json"
-            path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-            print(path)
+        keep(exchanges(port), options.out)
     return 0
 
 

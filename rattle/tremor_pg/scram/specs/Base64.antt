@@ -1,11 +1,9 @@
 -- What Base64 is, from RFC 4648, section 4: the common alphabet, with `=` at the end.
---
--- There is no definition of reading: `decode` promises the bytes whose text this is, and nothing
--- only when no bytes have it.
 
 from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌
-from RattleGenerated.Prelude use ⊤
+from RattleGenerated.Prelude use None, Option, Some, ⊤
 from native.Bool use eqb, ltb
+from Rattle.core.specs.Traits.Cmp use list_eq
 from std.Bool use cond
 from std.List use List, [], ◌∷◌
 
@@ -52,7 +50,7 @@ abbrev pub Bytes : List ℕ → Type 0
 Bytes [] = ⊤
 Bytes (first ∷ rest) = (first < 256) × Bytes rest
 
--- ---- Only for the proof: a reading that checks nothing
+-- ---- Reading
 
 -- The 6 bits of a letter. For any other byte it is some number.
 abbrev pub value : ℕ → ℕ
@@ -73,3 +71,8 @@ rough (a ∷ b ∷ c ∷ d ∷ rest) =
     cond (eqb c 61) [ first ]
       (cond (eqb d 61) [ first, second ] (first ∷ second ∷ all % 256 ∷ rough rest))
 rough _ = []
+
+-- The bytes of a text: what a reading that checks nothing gives, if writing it gives the same text.
+-- `lemmas/RoundTrip.antt` says why no right text is refused.
+abbrev pub decode : List ℕ → Option (List ℕ)
+decode text = cond (list_eq eqb (encode (rough text)) text) (Some (rough text)) None

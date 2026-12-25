@@ -4,12 +4,16 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones
 from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.scram.crate.needs use
-    base64-decode-returns-then-not-eq-goal,
+    exchange-last_messages-returns-goal, exchange-split-loop-at-preserved-goal,
+    exchange-split-returns-clause-before-goal,
+    exchange-split-returns-then-text-eq44-clause-after-goal,
+    exchange-split-returns-then-text-eq44-clause-before-goal,
+    base64-decode-returns-then-not-eq-clause-only-goal,
     hmac-after-returns-goal, hmac-hmac-returns-goal, hmac-key_block-loop-_zero-preserved-goal,
     hmac-key_of-returns-clause-inner-goal, hmac-key_of-returns-clause-outer-goal,
     pbkdf2-pbkdf2-loop-_turn-init-goal, pbkdf2-pbkdf2-loop-_turn-preserved-goal,
@@ -26,14 +30,20 @@ from Rattle.scram.specs.Sha256 use blocks, bytes_of, compress, finish, padding, 
 from Rattle.scram.specs.Lemmas.RoundTrip use again
 from Rattle.scram.specs.Pbkdf2 use first_value, turns, xored
 from Rattle.scram.specs.Base64 use encode, rough
+from Rattle.scram.crate.proofs.Texts use at_comma, at_other, seen_one
+from Rattle.scram.specs.Exchange use proof, server_word, signed_text, without_proof
 from Rattle.scram.specs.Hmac use hmac, key_block, mixed
-from native.List use drop, length, lengths, take
+from native.Bool use eqb
+from native.List use
+    drop, drop-length, get_elem?-eq-get_or, get_or, length, lengths, take, take-length
+from std.Bool use false
 from std.List use append-nil, append_assoc, [], ◌++◌, ◌∷◌
 from std.Path use ap, ap₂, sym, ◌∙◌, ◌≡◌
 
 pub mod Blocks
 pub mod Keys
 pub mod Rotations
+pub mod Texts
 
 pub ruleset default_tactic = (auto, with_elements, append-nil, append_assoc)
 
@@ -187,9 +197,68 @@ pbkdf2-pbkdf2-loop-_turn-init known =
     ap (λ it. turns (known.args.iterations - 1) password it it) first
 
 -- A text that some bytes have is read as these bytes, which give it again. So it is never refused.
-pub base64-decode-returns-then-not-eq {𝓁} : base64-decode-returns-then-not-eq-goal {𝓁}
-base64-decode-returns-then-not-eq known = λ bytes are_bytes same.
+pub base64-decode-returns-then-not-eq-clause-only {𝓁} :
+    base64-decode-returns-then-not-eq-clause-only-goal {𝓁}
+base64-decode-returns-then-not-eq-clause-only known = λ bytes are_bytes same.
     let text = known.args.text.now in
     let back : rough text ≡ bytes = ap rough (sym same) ∙ again bytes are_bytes in
     let written : encode (rough text) ≡ text = ap encode back ∙ same in
     grind (with_elements)
+
+-- A comma: what was seen comes before it, and the rest after it.
+pub exchange-split-returns-then-text-eq44-clause-before {𝓁} :
+    exchange-split-returns-then-text-eq44-clause-before-goal {𝓁}
+exchange-split-returns-then-text-eq44-clause-before known =
+    let text = known.args.text.now in
+    let at = known.loop-at.at in
+    let inside : at < length text = grind only (known.len, known.loop-at-test) in
+    let here : get_or text at 0 ≡ 44 =
+        grind only (known.element-text, known.if-text-eq44, get_elem?-eq-get_or text 0 inside) in
+    grind only (
+      known.index, known.loop-at.invariant.0, at_comma text at inside here, append-nil)
+
+pub exchange-split-returns-then-text-eq44-clause-after {𝓁} :
+    exchange-split-returns-then-text-eq44-clause-after-goal {𝓁}
+exchange-split-returns-then-text-eq44-clause-after known =
+    let text = known.args.text.now in
+    let at = known.loop-at.at in
+    let inside : at < length text = grind only (known.len, known.loop-at-test) in
+    let here : get_or text at 0 ≡ 44 =
+        grind only (known.element-text, known.if-text-eq44, get_elem?-eq-get_or text 0 inside) in
+    grind only (
+      known.index-then-text-eq44, known.loop-at.invariant.1, at_comma text at inside here)
+
+-- Any other byte is one more that was seen.
+pub exchange-split-loop-at-preserved {𝓁} : exchange-split-loop-at-preserved-goal {𝓁}
+exchange-split-loop-at-preserved known =
+    let text = known.args.text.now in
+    let at = known.loop-at.at in
+    let inside : at < length text = grind only (known.len, known.loop-at-test) in
+    let other : eqb (get_or text at 0) 44 ≡ false =
+        grind only (known.element-text, known.if-text-eq44, get_elem?-eq-get_or text 0 inside) in
+    grind (at_other text at inside other, seen_one text at inside, append_assoc)
+
+-- No comma at all.
+pub exchange-split-returns-clause-before {𝓁} : exchange-split-returns-clause-before-goal {𝓁}
+exchange-split-returns-clause-before known =
+    let text = known.args.text.now in
+    let all : known.loop-at.at ≡ length text = omega (known.loop-at.invariant.1) in
+    grind (take-length text, drop-length text, append-nil)
+
+-- The two messages, from what each part is.
+pub exchange-last_messages-returns {𝓁} : exchange-last_messages-returns-goal {𝓁}
+exchange-last_messages-returns known =
+    let salted = known.args.salted.now in
+    let without = without_proof known.args.both.now in
+    let text = signed_text known.args.first.now known.args.server.now without in
+    let is_without : known.borrow-extend_from_slice.new ≡ without =
+        grind only (known.to_vec-without, known.extend_from_slice, equal_clones) in
+    let is_text : known.signed_text-text.result ≡ text =
+        grind only (known.signed_text-text, known.deref, is_without) in
+    let is_proof : known.proof.result ≡ proof salted text =
+        grind only (known.proof, known.deref-5, is_text) in
+    let is_signature : known.hmac-signature.result ≡ hmac (hmac salted server_word) text =
+        grind only (known.hmac-signature, known.hmac, known.deref-2, known.deref-3, is_text) in
+    grind only (
+      known.with_base64, known.with_base64-2, known.deref-4, known.deref-6, known.deref-7,
+      is_without, is_proof, is_signature)

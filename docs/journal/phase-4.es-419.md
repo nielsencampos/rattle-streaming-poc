@@ -354,3 +354,31 @@ Y los tests también se equivocaron, al menos tres veces: un script que buscaba 
 **Roto a propósito, 15 veces, y rechazado en todas.** Doce en el programa: dos letras intercambiadas, el alfabeto con `-` y `_`, dos límites equivocados por uno, un `=` de menos, un `=` de más, el orden de los bits, un `decode` que acepta todo, uno que rechaza todo, uno que solo comprueba el tamaño, uno que sigue después del `=`, y una letra equivocada en la lectura. Tres en el programa y en la definición a la vez: `+` y `/`, las letras minúsculas primero, y `-` en lugar de `=`. Cuatro tuvieron que plantarse de nuevo. En una, un nombre había cambiado. En las otras, la lectura seguía correcta, así que el error no era el mismo de los dos lados.
 
 **No se afirma:** que PostgreSQL siempre escriba la única forma que `decode` acepta. Un servidor real lo muestra en el pull request 7.
+
+### Pull request 5, primera parte: los textos del intercambio
+
+25/12/2026. El responsable del proyecto aprobó la especificación antes, y también que el pull request 5 se divida en dos. Este tiene lo que el cliente dice y lo que acepta, en `tremor_pg/scram`, sin red. Nada lo usa todavía.
+
+**Lo que está probado,** para cualquier cantidad de bytes que lleguen:
+
+- Los mensajes del cliente son los de la definición, y también la firma que espera.
+- Una respuesta fuera de las reglas da un error y ninguna prueba de la contraseña. El texto aleatorio tiene que empezar con el nuestro y agregar algo, la sal tiene que ser Base64 y no estar vacía, y las iteraciones van de 4.096 a 100.000.
+- Todo siempre termina y nunca entra en pánico.
+
+Los errores tienen solo el tipo del problema y el número de iteraciones, y nunca un texto del intercambio.
+
+**Cómo sabemos que la definición es correcta:**
+
+- El verificador de pruebas calcula el ejemplo público de la RFC 7677 a partir de la contraseña ya con la sal, porque 4.096 iteraciones son demasiadas para él. También calcula los dos lados de cada límite.
+- El programa compilado hace el ejemplo entero. También da los mismos bytes que un cliente en Python que entró en un PostgreSQL 19 real para esto, con una contraseña inventada y que dice que es un ejemplo.
+
+**Cómo fue.** Las cuatro funciones más grandes se cerraron solas, porque cada definición tiene los mismos pasos que su función. Lo que dio trabajo fue la búsqueda de la coma, y el último mensaje, donde una función hacía demasiado. Dividida en una función para cada definición, se cerró. El número de iteraciones lo lee una función que la biblioteca de los mensajes ya tenía.
+
+**Una revisión encontró dos puntos débiles en lo que ya estaba en el proyecto,** y los dos están corregidos aquí:
+
+- El límite de 64 bytes de la clave de HMAC se apoyaba solo en una comparación con Python. Dos ejemplos de Python, con 64 y 65 bytes, ahora hacen que el verificador de pruebas rechace el límite equivocado de 60.
+- Una excepción en la revisión de ortografía valía para el proyecto entero, y escondería errores reales. Ahora está en las dos líneas que la necesitan.
+
+**Roto a propósito, 18 veces, y rechazado en todas.** Doce en el programa: cada límite de las iteraciones equivocado por uno, un texto aleatorio que no agrega nada, cualquier texto aleatorio, una sal vacía, un cero al principio del número, las dos claves intercambiadas, una clave en lugar de su resumen, siempre 4.096 iteraciones, un corte equivocado en la coma, una firma de otro texto, y un número que da la vuelta, donde 4.294.971.392 se volvería 4.096. Seis en el programa y en la definición a la vez. Tres de estas pasaron la prueba al principio, y solo una ejecución las rechazó. Por eso los límites fueron también al verificador de pruebas, y ahora él las rechaza. Otras dos tuvieron que plantarse de nuevo, porque un nombre había cambiado.
+
+**No se afirma:** que nadie pueda hacer la firma sin la contraseña, ni nada sobre el tiempo. Que el texto aleatorio sea nuevo cada vez depende de quien llama a la función.

@@ -1,6 +1,7 @@
--- From `add32` to `next`, copied without changes from Rattle's
--- `logic/semantics/denotation/src/Sha256.antt`: Copyright 2026 Anthropic PBC, under Apache-2.0,
--- whose text is in `.claude/skills/rattle/LICENSE`. The rest is of this project, under MIT.
+-- From `add32` to `next`, copied from `logic/semantics/denotation/src/Sha256.antt` of Rattle. What
+-- is here did not change, and `rounds`, which nothing here uses, was left out. Copyright 2026
+-- Anthropic PBC, under Apache-2.0, whose text is in `.claude/skills/rattle/LICENSE`. The rest is
+-- of this project, under MIT.
 
 -- What SHA-256 is, from its standard, FIPS 180-4. The numbers of the sections are the ones of it.
 -- Words are numbers below 2 ^ 32, and a state is 8 words, from a to h.

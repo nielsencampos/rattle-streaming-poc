@@ -20,6 +20,9 @@ from rattle_testdata import (
     POSTGRES_HEADER,
     POSTGRES_TARGET,
     ROOT,
+    SCRAM,
+    SCRAM_HEADER,
+    SCRAM_TARGET,
     SESSION,
     SESSION_HEADER,
     SESSION_TARGET,
@@ -43,6 +46,7 @@ def test_the_copy_of_postgres_is_up_to_date() -> None:
     """The `captured.rt` of the PostgreSQL codec is what the script writes today."""
     assert POSTGRES_TARGET.read_text(encoding="utf-8") == generate(POSTGRES, POSTGRES_HEADER)
     assert SESSION_TARGET.read_text(encoding="utf-8") == generate(SESSION, SESSION_HEADER)
+    assert SCRAM_TARGET.read_text(encoding="utf-8") == generate(SCRAM, SCRAM_HEADER)
 
 
 def digests(name: str) -> bytes:
@@ -128,9 +132,11 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     lemmas = tmp_path / "rattle" / "CapturedBytes.antt"
     postgres = tmp_path / "rattle" / "captured_postgres.rt"
     session = tmp_path / "rattle" / "captured_session.rt"
+    scram = tmp_path / "rattle" / "captured_scram.rt"
     target.parent.mkdir()
     monkeypatch.setattr("rattle_testdata.POSTGRES_TARGET", postgres)
     monkeypatch.setattr("rattle_testdata.SESSION_TARGET", session)
+    monkeypatch.setattr("rattle_testdata.SCRAM_TARGET", scram)
     monkeypatch.setattr("rattle_testdata.TARGET", target)
     monkeypatch.setattr("rattle_testdata.LEMMAS", lemmas)
     monkeypatch.setattr("rattle_testdata.ROOT", tmp_path)
@@ -139,3 +145,4 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert lemmas.read_text(encoding="utf-8") == generate_lemmas()
     assert postgres.read_text(encoding="utf-8") == generate(POSTGRES, POSTGRES_HEADER)
     assert session.read_text(encoding="utf-8") == generate(SESSION, SESSION_HEADER)
+    assert scram.read_text(encoding="utf-8") == generate(SCRAM, SCRAM_HEADER)
