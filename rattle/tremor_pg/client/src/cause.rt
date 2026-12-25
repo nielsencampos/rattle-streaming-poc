@@ -6,14 +6,15 @@ use session::{NotPrepared, Why};
 
 ghost { use Rattle.pg_client.specs.Talk as rules };
 
-/// What PostgreSQL said of an error.
+/// What PostgreSQL said of an error. The server wrote the three fields, and nothing here checks
+/// them: one that lies may repeat in any of them what the client sent, also a text of SCRAM.
 #[derive(Drop)]
 pub struct Problem {
-    /// How bad it is: `ERROR`, `FATAL` or `PANIC`.
+    /// How bad it is: PostgreSQL sends `ERROR`, `FATAL` or `PANIC`.
     pub severity: Vec<u8>,
-    /// The SQLSTATE, 5 characters: `passes` says whether it passes by itself.
+    /// The SQLSTATE: PostgreSQL sends 5 characters. `passes` says whether it passes by itself.
     pub code: Vec<u8>,
-    /// The text for a person. It may have values of the command.
+    /// The text for a person. It may have values of the command, so it never goes to a log.
     pub text: Vec<u8>,
 }
 
