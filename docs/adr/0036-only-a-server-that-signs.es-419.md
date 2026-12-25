@@ -42,6 +42,7 @@ Una contraseña vacía, o con algo fuera del ASCII imprimible, se rechaza antes 
 ## Consecuencias
 
 - El cliente es más estricto que `libpq`. Un servidor configurado con `trust` es rechazado si el programa da una contraseña.
+- El consumer de la Fase 5 siempre exige una contraseña. Si falta o está vacía en la configuración, el consumer se detiene con un error claro antes de abrir una conexión, y nunca intenta entrar sin ella.
 - El error no puede decir si lo equivocado es la contraseña o el usuario. El log del servidor sí puede.
 - Por demostrar: que un cliente con contraseña nunca dice que entró sin una firma correcta, para cualquier mensaje que llegue. Se supone: que nadie hace esa firma sin saber la contraseña, o lo que PostgreSQL guarda de ella.
 - Los tests tienen el ejemplo público de la RFC 7677, y un intercambio con un servidor real. Ese pone en Git la prueba de una contraseña, así que la contraseña es inventada, y dice que es un ejemplo.

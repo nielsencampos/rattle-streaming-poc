@@ -42,6 +42,7 @@ An empty password, or one with anything outside printable ASCII, is refused befo
 ## Consequences
 
 - The client is stricter than `libpq`. A server set to `trust` is refused if the program gives a password.
+- The consumer of Phase 5 always requires a password. If it is missing or empty in the configuration, the consumer stops with a clear error before it opens a connection, and never tries to enter without one.
 - The error cannot say whether the password or the user is wrong. The log of the server can.
 - To be proved: that a client with a password never says that it entered without a right signature, for any messages that come. Assumed: that nobody makes that signature without knowing the password, or what PostgreSQL keeps of it.
 - The tests have the public example of RFC 7677, and one exchange with a real server. That one puts in Git the proof of a password, so the password is made up, and says that it is an example.
