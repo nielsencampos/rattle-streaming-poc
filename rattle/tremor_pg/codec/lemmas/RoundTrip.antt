@@ -1,0 +1,248 @@
+-- Reading what was written, as PostgreSQL would read it, gives the same back. Nothing in a value
+-- can end it, or become a part of the SQL, whatever its bytes are.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.pg_codec.specs.Parts use
+    and_then, later, null_size, repeat, text, text_until, value, wired, zero_at
+from Rattle.pg_codec.specs.Request use
+    bind, bind_body, formats, found, largest, parse, parse_body, raw, raw_bytes, sized,
+    text_bytes, types_bytes, values_bytes
+from Rattle.pg_codec.types use parts-Why as Why, request-Refused as Refused, request-Value as Value
+from Rattle.wire.specs.Lemmas.RoundTrip use bytes_again, u16_again, u32_again
+from Rattle.wire.specs.Wire use bytes, unsigned
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from native.Bool use eqb, leb, ltb
+from native.List use drop, drop_left, length, length-append, lengths, take_left
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌, append-nil, append_assoc, map
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+-- ---- How the server reads them
+
+-- The four fields of a Bind, before the formats of the answer: the name of the portal, the name of
+-- the command, the formats of the values and the values, each with its size.
+abbrev pub BindRead : Type 0
+BindRead = List ℕ × List ℕ × List ℕ × List (Option (List ℕ))
+
+-- The inside of a Bind, read from the front, and what is left: the formats of the answer.
+abbrev pub bind_read : List ℕ → Result (BindRead × List ℕ) Why
+bind_read input =
+    and_then (text input) λ portal after_portal.
+      and_then (text after_portal) λ statement after_statement.
+        and_then (wired (unsigned 2 after_statement)) λ how_many after_how_many.
+          and_then (repeat (λ here. wired (unsigned 2 here)) how_many after_how_many)
+            λ kinds after_kinds.
+              and_then (wired (unsigned 2 after_kinds)) λ count after_count.
+                and_then (repeat value count after_count) λ values rest.
+                  Ok ((portal, statement, kinds, values), rest)
+
+-- The inside of a Parse: the name, the SQL and the types.
+abbrev pub parse_read : List ℕ → Result ((List ℕ × List ℕ × List ℕ) × List ℕ) Why
+parse_read input =
+    and_then (text input) λ statement after_statement.
+      and_then (text after_statement) λ sql after_sql.
+        and_then (wired (unsigned 2 after_sql)) λ count after_count.
+          and_then (repeat (λ here. wired (unsigned 4 here)) count after_count) λ types rest.
+            Ok ((statement, sql, types), rest)
+
+-- ---- The pieces
+
+-- No zero byte later is no zero byte in the rest.
+none_after : (place : Option ℕ) → later 1 place ≡ None → place ≡ None
+none_after None _ = refl
+none_after (Some at) never = absurd (cc never)
+
+-- The first zero byte is the one after a text that has none.
+pub text_end : (words rest : List ℕ) → zero_at words ≡ None
+    → zero_at (text_bytes words ++ rest) ≡ Some (length words)
+text_end [] rest _ = refl
+text_end (zero ∷ words) rest none = absurd (cc none)
+text_end (suc byte ∷ words) rest none =
+    let before = none_after (zero_at words) (grind only none) in
+    grind only (ap (later 1) (text_end words rest before))
+
+-- A text.
+pub text_again : (words rest : List ℕ) → zero_at words ≡ None
+    → text (text_bytes words ++ rest) ≡ Ok (words, rest)
+text_again words rest none =
+    ap (λ place. text_until place (text_bytes words ++ rest)) (text_end words rest none)
+    ∙ grind only (
+        take_left words ([ 0 ] ++ rest), drop_left (words ++ [ 0 ]) rest,
+        length-append words [ 0 ], append_assoc words [ 0 ] rest)
+
+-- A value of the usual size, or NULL.
+pub value_again : (one : Option (List ℕ)) (rest : List ℕ) → length (raw_bytes one) ≤ largest
+    → value (raw_bytes one ++ rest) ≡ Ok (one, rest)
+value_again None rest _ = grind only (u32_again null_size rest omega)
+value_again (Some words) rest small =
+    let fits : length words + 4 ≤ largest = omega (small, lengths) in
+    let differs : eqb (length words) null_size ≡ false = grind only (fits) in
+    ap value (append_assoc (big_endian 4 (length words)) words rest)
+    ∙ ap (λ read. and_then (wired read) λ size after.
+          cond (eqb size null_size) (Ok (None, after))
+            (and_then (wired (bytes size after)) λ found left. Ok (Some found, left)))
+        (u32_again (length words) (words ++ rest) omega)
+    ∙ rw (differs, bytes_again words rest) refl
+
+-- ---- The lists
+
+-- The format of each value: 1, which is binary.
+abbrev pub ones : List Value → List ℕ
+ones values = map (λ _. 1) values
+
+-- The formats.
+pub formats_again : (values : List Value) (rest : List ℕ)
+    → repeat (λ here. wired (unsigned 2 here)) (length values) (formats values ++ rest)
+      ≡ Ok (ones values, rest)
+formats_again [] rest = refl
+formats_again (one ∷ others) rest =
+    ap (repeat (λ here. wired (unsigned 2 here)) (suc (length others)))
+      (append_assoc (big_endian 2 1) (formats others) rest)
+    ∙ ap (λ read. and_then (wired read) λ first after.
+          and_then (repeat (λ here. wired (unsigned 2 here)) (length others) after)
+            λ more left. Ok (first ∷ more, left))
+        (u16_again 1 (formats others ++ rest) omega)
+    ∙ ap (λ read. and_then read λ more left. Ok (1 ∷ more, left)) (formats_again others rest)
+
+-- The values.
+pub values_again : (values : List Value) (rest : List ℕ) → length (values_bytes values) ≤ largest
+    → repeat value (length values) (values_bytes values ++ rest) ≡ Ok (map raw values, rest)
+values_again [] rest _ = refl
+values_again (one ∷ others) rest small =
+    let both = length-append (raw_bytes (raw one)) (values_bytes others) in
+    ap (repeat value (suc (length others)))
+      (append_assoc (raw_bytes (raw one)) (values_bytes others) rest)
+    ∙ ap (λ read. and_then read λ first after.
+          and_then (repeat value (length others) after) λ more left. Ok (first ∷ more, left))
+        (value_again (raw one) (values_bytes others ++ rest) (omega (small, both)))
+    ∙ ap (λ read. and_then read λ more left. Ok (raw one ∷ more, left))
+        (values_again others rest (omega (small, both)))
+
+-- Every number of a type fits in its 4 bytes.
+abbrev pub AllFit : List ℕ → Type 0
+AllFit [] = Unit {0}
+AllFit (number ∷ others) = (number < 2 ^ 32) × AllFit others
+
+-- The numbers of the types.
+pub types_again : (types rest : List ℕ) → AllFit types
+    → repeat (λ here. wired (unsigned 4 here)) (length types) (types_bytes types ++ rest)
+      ≡ Ok (types, rest)
+types_again [] rest _ = refl
+types_again (number ∷ others) rest fit =
+    ap (repeat (λ here. wired (unsigned 4 here)) (suc (length others)))
+      (append_assoc (big_endian 4 number) (types_bytes others) rest)
+    ∙ ap (λ read. and_then (wired read) λ first after.
+          and_then (repeat (λ here. wired (unsigned 4 here)) (length others) after)
+            λ more left. Ok (first ∷ more, left))
+        (u32_again number (types_bytes others ++ rest) fit.0)
+    ∙ ap (λ read. and_then read λ more left. Ok (number ∷ more, left))
+        (types_again others rest fit.1)
+
+-- ---- The messages
+
+-- What `sized` says of a message that was written: what it is, and that it is not too large.
+sized_gave : (kind : ℕ) (body message : List ℕ) → sized kind body ≡ Ok message
+    → (message ≡ kind ∷ big_endian 4 (length body + 4) ++ body) × (length body + 4 ≤ largest)
+sized_gave kind body message is = go (leb (length body + 4) largest) refl is
+  where
+    go : (fits : Bool) → leb (length body + 4) largest ≡ fits
+        → cond fits (Ok (kind ∷ big_endian 4 (length body + 4) ++ body)) (Err Refused.TooLarge)
+          ≡ Ok message
+        → (message ≡ kind ∷ big_endian 4 (length body + 4) ++ body) × (length body + 4 ≤ largest)
+    go false _ never = absurd (cc never)
+    go true fits same = (grind only same, grind only fits)
+
+-- What a Bind that was written says of its parts.
+bind_gave : (statement : List ℕ) (values : List Value) (message : List ℕ)
+    → bind statement values ≡ Ok message
+    → (zero_at statement ≡ None) × (length values < 2 ^ 16)
+      × (sized 66 (bind_body statement values) ≡ Ok message)
+bind_gave statement values message is =
+    go (zero_at statement) (ltb 65535 (length values)) refl refl is
+  where
+    go : (place : Option ℕ) (many : Bool) → zero_at statement ≡ place
+        → ltb 65535 (length values) ≡ many
+        → cond (found place) (Err Refused.Zero)
+            (cond many (Err Refused.TooMany) (sized 66 (bind_body statement values))) ≡ Ok message
+        → (zero_at statement ≡ None) × (length values < 2 ^ 16)
+          × (sized 66 (bind_body statement values) ≡ Ok message)
+    go (Some _) _ _ _ never = absurd (cc never)
+    go None true _ _ never = absurd (cc never)
+    go None false none few same = (none, grind only few, same)
+
+-- The inside of a Bind, grouped as a reader takes it.
+bind_grouped : (statement : List ℕ) (values : List Value) → bind_body statement values
+    ≡ text_bytes [] ++ (text_bytes statement ++ (big_endian 2 (length values)
+      ++ (formats values ++ (big_endian 2 (length values)
+      ++ (values_bytes values ++ (big_endian 2 1 ++ big_endian 2 1))))))
+bind_grouped statement values = simp (append_assoc)
+
+-- The inside of a Bind.
+bind_body_again : (statement : List ℕ) (values : List Value) → zero_at statement ≡ None
+    → length values < 2 ^ 16 → length (values_bytes values) ≤ largest
+    → bind_read (bind_body statement values)
+      ≡ Ok (([], statement, ones values, map raw values), big_endian 2 1 ++ big_endian 2 1)
+bind_body_again statement values none few small =
+    let last = big_endian 2 1 ++ big_endian 2 1 in
+    let from_values = values_bytes values ++ last in
+    let from_count = big_endian 2 (length values) ++ from_values in
+    let from_formats = formats values ++ from_count in
+    let from_first = big_endian 2 (length values) ++ from_formats in
+    ap bind_read (bind_grouped statement values)
+    ∙ rw (
+        text_again statement from_first none, u16_again (length values) from_formats few,
+        formats_again values from_count, u16_again (length values) from_values few,
+        values_again values last small) refl
+
+-- The server reads from a Bind the name and the very same values, one for each, whatever bytes they
+-- have: nothing in a value ends it, moves the next one or gets anywhere else. After them come the
+-- formats of the answer: one, which is binary.
+pub bind_again : (statement : List ℕ) (values : List Value) (message : List ℕ)
+    → bind statement values ≡ Ok message
+    → bind_read (drop 5 message)
+      ≡ Ok (([], statement, ones values, map raw values), big_endian 2 1 ++ big_endian 2 1)
+bind_again statement values message is =
+    let parts = bind_gave statement values message is in
+    let body = bind_body statement values in
+    let whole = sized_gave 66 body message parts.2 in
+    ap (λ all. bind_read (drop 5 all)) whole.0
+    ∙ bind_body_again statement values parts.0 parts.1 (omega (whole.1, lengths))
+
+-- What a Parse that was written says of its parts.
+parse_gave : (statement sql types message : List ℕ) → parse statement sql types ≡ Ok message
+    → (zero_at statement ≡ None) × (zero_at sql ≡ None) × (length types < 2 ^ 16)
+      × (sized 80 (parse_body statement sql types) ≡ Ok message)
+parse_gave statement sql types message is =
+    go (zero_at statement) (zero_at sql) (ltb 65535 (length types)) refl refl refl is
+  where
+    go : (one two : Option ℕ) (many : Bool) → zero_at statement ≡ one → zero_at sql ≡ two
+        → ltb 65535 (length types) ≡ many
+        → cond (found one || found two) (Err Refused.Zero)
+            (cond many (Err Refused.TooMany) (sized 80 (parse_body statement sql types)))
+          ≡ Ok message
+        → (zero_at statement ≡ None) × (zero_at sql ≡ None) × (length types < 2 ^ 16)
+          × (sized 80 (parse_body statement sql types) ≡ Ok message)
+    go (Some _) _ _ _ _ _ never = absurd (cc never)
+    go None (Some _) _ _ _ _ never = absurd (cc never)
+    go None None true _ _ _ never = absurd (cc never)
+    go None None false none none_too few same = (none, none_too, grind only few, same)
+
+-- The server reads from a Parse the name, the whole SQL and the types, and nothing is left.
+pub parse_again : (statement sql types message : List ℕ) → AllFit types
+    → parse statement sql types ≡ Ok message
+    → parse_read (drop 5 message) ≡ Ok ((statement, sql, types), [])
+parse_again statement sql types message fit is =
+    let parts = parse_gave statement sql types message is in
+    let whole = sized_gave 80 (parse_body statement sql types) message parts.3 in
+    let from_types = types_bytes types ++ [] in
+    let from_count = big_endian 2 (length types) ++ from_types in
+    let grouped : parse_body statement sql types
+          ≡ text_bytes statement ++ (text_bytes sql ++ from_count) =
+        simp (append_assoc, append-nil) in
+    ap (λ all. parse_read (drop 5 all)) whole.0
+    ∙ ap parse_read grouped
+    ∙ rw (
+        text_again statement (text_bytes sql ++ from_count) parts.0,
+        text_again sql from_count parts.1, u16_again (length types) from_types parts.2,
+        types_again types [] fit) refl

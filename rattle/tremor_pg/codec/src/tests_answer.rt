@@ -1,0 +1,257 @@
+//! The messages that the client reads, from the bytes that a real PostgreSQL 19 sent, and the wrong
+//! ones that it never sends, with bytes made here.
+
+use super::*;
+use crate::captured::{
+    BEGIN_AGAIN_RESPONSE, BEGIN_RESPONSE, COMMIT_FAILED_RESPONSE, COMMIT_RESPONSE, INSERT_RESPONSE,
+    PARSE_RESPONSE, PASSWORD_RESPONSE, REPEATED_RESPONSE, SELECT_RESPONSE, STARTUP_RESPONSE,
+    UPDATE_NONE_RESPONSE,
+};
+
+/// The largest message of these tests.
+const LIMIT: u32 = 1_000;
+
+/// The next message, which has to be there.
+#[partial]
+fn take<'a>(input: &mut &'a [u8]) -> Message<'a> {
+    let Ok(Some(message)) = next(input, LIMIT) else {
+        panic!();
+    };
+    message
+}
+
+/// Passes a message of this kind, which this client never asks for: libpq did. It has to be
+/// refused first.
+#[partial]
+fn refused(input: &mut &[u8], expected: u8) {
+    let all = *input;
+    let Err(
+        Error::Body {
+            kind,
+            why: Why::Unknown,
+        },
+    ) = next(input, LIMIT)
+    else {
+        panic!();
+    };
+    assert!(kind == expected);
+    *input = &all[1 + all[4] as usize..];
+}
+
+/// What a command did, and the state after it. Nothing may follow.
+#[partial]
+fn done(mut input: &[u8]) -> (Tag, Status) {
+    let Message::Complete { tag } = take(&mut input) else {
+        panic!();
+    };
+    let Message::Ready { status } = take(&mut input) else {
+        panic!();
+    };
+    assert!(input.len() == 0);
+    (tag, status)
+}
+
+/// What follows the Parse, the Bind and the Describe of libpq, for a command with no rows.
+#[partial]
+fn after_bind(mut input: &[u8]) -> &[u8] {
+    assert!(matches!(take(&mut input), Message::ParseComplete));
+    assert!(matches!(take(&mut input), Message::BindComplete));
+    refused(&mut input, b'n');
+    input
+}
+
+/// The error of a message that is wrong.
+#[partial]
+fn wrong(mut input: &[u8]) -> Option<Error> {
+    match next(&mut input, LIMIT) {
+        Ok(_) => None,
+        Err(error) => Some(error),
+    }
+}
+
+/// The start of a connection: let in, 15 settings, the key and the state.
+#[test]
+#[partial]
+fn real_startup() {
+    let mut input = &STARTUP_RESPONSE[..];
+    let Message::Authentication { code, extra } = take(&mut input) else {
+        panic!();
+    };
+    assert!(code == 0 && extra.len() == 0);
+    let mut encoded = false;
+    for _setting in 0..15 {
+        let Message::Parameter { name, value } = take(&mut input) else {
+            panic!();
+        };
+        encoded = encoded || (*name == b"client_encoding"[..] && *value == b"UTF8"[..]);
+    }
+    assert!(encoded);
+    let Message::BackendKey { process: _, key } = take(&mut input) else {
+        panic!();
+    };
+    assert!(key.len() == 4);
+    assert!(matches!(take(&mut input), Message::Ready { status: Status::Idle }));
+    assert!(input.len() == 0);
+}
+
+/// A server that asks for a password: 10, SASL.
+#[test]
+#[partial]
+fn real_password() {
+    let mut input = &PASSWORD_RESPONSE[..];
+    let Message::Authentication { code, extra } = take(&mut input) else {
+        panic!();
+    };
+    assert!(code == 10 && *extra == b"SCRAM-SHA-256\0\0"[..]);
+    assert!(input.len() == 0);
+}
+
+/// A command that is prepared, and an INSERT of one row.
+#[test]
+#[partial]
+fn real_insert() {
+    let mut input = &PARSE_RESPONSE[..];
+    assert!(matches!(take(&mut input), Message::ParseComplete));
+    assert!(matches!(take(&mut input), Message::Ready { status: Status::Idle }));
+    assert!(input.len() == 0);
+    let mut input = &INSERT_RESPONSE[..];
+    assert!(matches!(take(&mut input), Message::BindComplete));
+    refused(&mut input, b'n');
+    assert!(done(input) == (Tag::Rows { count: 1 }, Status::Idle));
+}
+
+/// The row that was inserted comes back the same: NULL is not the same as no bytes.
+#[test]
+#[partial]
+fn real_row() {
+    let mut input = &SELECT_RESPONSE[..];
+    assert!(matches!(take(&mut input), Message::ParseComplete));
+    assert!(matches!(take(&mut input), Message::BindComplete));
+    refused(&mut input, b'T');
+    let Message::Row { values } = take(&mut input) else {
+        panic!();
+    };
+    let [Some(id), Some(large), None, Some(small), Some(empty)] = *values.as_slice() else {
+        panic!();
+    };
+    assert!(*id == b"a';--"[..]);
+    assert!(*large == [0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfb][..]);
+    assert!(*small == [0, 0, 0, 7][..]);
+    assert!(empty.len() == 0);
+    assert!(done(input) == (Tag::Rows { count: 1 }, Status::Idle));
+}
+
+/// Transactions: the state follows them, and a COMMIT that did not save says ROLLBACK.
+#[test]
+#[partial]
+fn real_transactions() {
+    assert!(done(after_bind(&BEGIN_RESPONSE)) == (Tag::Begin, Status::Open));
+    assert!(done(after_bind(&COMMIT_RESPONSE)) == (Tag::Commit, Status::Idle));
+    assert!(done(after_bind(&COMMIT_FAILED_RESPONSE)) == (Tag::Rollback, Status::Idle));
+    let none = (Tag::Rows { count: 0 }, Status::Idle);
+    assert!(done(after_bind(&UPDATE_NONE_RESPONSE)) == none);
+}
+
+/// A notice comes before the end of the command, and the command goes on.
+#[test]
+#[partial]
+fn real_notice() {
+    let mut input = after_bind(&BEGIN_AGAIN_RESPONSE);
+    let Message::Notice { report } = take(&mut input) else {
+        panic!();
+    };
+    assert!(*report.severity == b"WARNING"[..] && *report.code == b"25001"[..]);
+    assert!(done(input) == (Tag::Begin, Status::Open));
+}
+
+/// An error in a transaction: the code, and the state that says that it failed.
+#[test]
+#[partial]
+fn real_error() {
+    let mut input = &REPEATED_RESPONSE[..];
+    assert!(matches!(take(&mut input), Message::BindComplete));
+    refused(&mut input, b'n');
+    let Message::Error { report } = take(&mut input) else {
+        panic!();
+    };
+    assert!(*report.severity == b"ERROR"[..] && *report.code == b"23505"[..]);
+    let text = b"duplicate key value violates unique constraint \"e_pkey\"";
+    assert!(*report.text == text[..]);
+    assert!(matches!(take(&mut input), Message::Ready { status: Status::Failed }));
+    assert!(input.len() == 0);
+}
+
+/// Bytes that come a few at a time: no message and no error until the last one, and the input stays
+/// as it was.
+#[test]
+#[partial]
+fn every_cut() {
+    for end in 0..24 {
+        let mut input = &PASSWORD_RESPONSE[..end];
+        assert!(matches!(next(&mut input, LIMIT), Ok(None)));
+        assert!(input.len() == end);
+    }
+}
+
+/// Sizes that no message has. The limit counts the 4 bytes of the size, and is refused before the
+/// message comes.
+#[test]
+#[partial]
+fn wrong_sizes() {
+    assert!(wrong(b"Z\0\0\0\x03") == Some(Error::Size { kind: b'Z', size: 3 }));
+    let above = Error::TooLarge {
+        kind: b'D',
+        size: 1_001,
+        limit: LIMIT,
+    };
+    assert!(wrong(b"D\0\0\x03\xe9") == Some(above));
+    assert!(wrong(b"D\0\0\x03\xe8") == None);
+}
+
+/// The reason why the inside of a message is wrong.
+#[partial]
+fn reason(input: &[u8]) -> Option<Why> {
+    match wrong(input) {
+        Some(Error::Body { kind: _, why }) => Some(why),
+        _ => None,
+    }
+}
+
+/// Insides that are wrong, one for each reason.
+#[test]
+#[partial]
+fn wrong_insides() {
+    assert!(reason(b"Z\0\0\0\x05X") == Some(Why::Status { byte: b'X' }));
+    assert!(reason(b"Z\0\0\0\x06II") == Some(Why::Trailing { left: 1 }));
+    let empty = wire::Error::Short { needed: 1, left: 0 };
+    assert!(reason(b"Z\0\0\0\x04") == Some(Why::Wire { error: empty }));
+    assert!(reason(b"1\0\0\0\x051") == Some(Why::Trailing { left: 1 }));
+    assert!(reason(b"R\0\0\0\x09\0\0\0\0x") == Some(Why::Trailing { left: 1 }));
+    assert!(reason(b"C\0\0\0\x09BEGIN") == Some(Why::Unterminated));
+    assert!(reason(b"C\0\0\0\x0cUPDATE \0") == Some(Why::Count));
+    assert!(reason(b"C\0\0\0\x0eUPDATE 1x\0") == Some(Why::Count));
+    assert!(reason(b"E\0\0\0\x05\0") == Some(Why::Missing { field: b'V' }));
+    assert!(reason(b"E\0\0\0\x0aVA\0CB\0") == Some(Why::Wire { error: empty }));
+    assert!(reason(b"E\0\0\0\x0bVA\0MB\0\0") == Some(Why::Missing { field: b'C' }));
+    assert!(reason(b"N\0\0\0\x0bVA\0CB\0\0") == Some(Why::Missing { field: b'M' }));
+    let short = wire::Error::Short { needed: 2, left: 1 };
+    assert!(reason(b"D\0\0\0\x0b\0\x01\0\0\0\x02x") == Some(Why::Wire { error: short }));
+    assert!(reason(b"G\0\0\0\x07\0\0\0") == Some(Why::Unknown));
+}
+
+/// A number of rows up to the largest of 64 bits, and not one more.
+#[test]
+#[partial]
+fn largest_count() {
+    let mut input = &b"C\0\0\0\x20SELECT 18446744073709551615\0"[..];
+    let Message::Complete {
+        tag: Tag::Rows { count },
+    } = take(&mut input)
+    else {
+        panic!();
+    };
+    assert!(count == u64::MAX);
+    assert!(reason(b"C\0\0\0\x20SELECT 18446744073709551616\0") == Some(Why::Count));
+    let mut input = &b"C\0\0\0\x0bLISTEN\0"[..];
+    assert!(matches!(take(&mut input), Message::Complete { tag: Tag::Other }));
+}

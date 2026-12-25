@@ -1,0 +1,76 @@
+-- What the text of a CommandComplete means.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌^◌
+from Rattle.core.specs.Traits.Cmp use list_eq
+from Rattle.pg_codec.types use parts-Why as Why, tag-Tag as Tag
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from native.Bool use eqb, leb, ltb
+from native.List use drop, length, take
+from std.Bool use Bool, cond, ◌&&◌
+from std.List use List, [], ◌∷◌
+
+-- More digits after a number, as long as it fits in 64 bits.
+abbrev pub digits_after : (so_far : ℕ) → List ℕ → Option ℕ
+digits_after so_far [] = Some so_far
+digits_after so_far (byte ∷ rest) =
+    cond (leb 48 byte && leb byte 57 && ltb (so_far * 10 + (byte - 48)) (2 ^ 64))
+      (digits_after (so_far * 10 + (byte - 48)) rest) None
+
+-- A number in decimal digits: at least one, and nothing else.
+abbrev pub number : List ℕ → Option ℕ
+number [] = None
+number (byte ∷ rest) = digits_after 0 (byte ∷ rest)
+
+-- A command that says how many rows it had.
+abbrev pub rows : List ℕ → Result Tag Why
+rows digits = elim (number digits) [
+    None ↦ Err Why.Count
+  | Some count ↦ Ok (Tag.Rows count)
+  ]
+
+-- Whether two texts are the same.
+abbrev pub same : (a b : List ℕ) → Bool
+same a b = list_eq eqb a b
+
+-- Whether a text starts with this one.
+abbrev pub starts : (word text : List ℕ) → Bool
+starts word text = leb (length word) (length text) && same (take (length word) text) word
+
+-- BEGIN, in ASCII.
+abbrev pub begin : List ℕ
+begin = [ 66, 69, 71, 73, 78 ]
+
+-- COMMIT, in ASCII.
+abbrev pub commit : List ℕ
+commit = [ 67, 79, 77, 77, 73, 84 ]
+
+-- ROLLBACK, in ASCII.
+abbrev pub rollback : List ℕ
+rollback = [ 82, 79, 76, 76, 66, 65, 67, 75 ]
+
+-- INSERT 0, in ASCII. The 0 before the rows is of something that PostgreSQL no longer has.
+abbrev pub insert : List ℕ
+insert = [ 73, 78, 83, 69, 82, 84, 32, 48, 32 ]
+
+-- UPDATE, in ASCII, and a space.
+abbrev pub update : List ℕ
+update = [ 85, 80, 68, 65, 84, 69, 32 ]
+
+-- DELETE, in ASCII, and a space.
+abbrev pub delete : List ℕ
+delete = [ 68, 69, 76, 69, 84, 69, 32 ]
+
+-- SELECT, in ASCII, and a space.
+abbrev pub select : List ℕ
+select = [ 83, 69, 76, 69, 67, 84, 32 ]
+
+-- The whole text: BEGIN, COMMIT or ROLLBACK alone, a command with its rows, or any other.
+abbrev pub tag : List ℕ → Result Tag Why
+tag text =
+    cond (same text begin) (Ok Tag.Begin) (
+    cond (same text commit) (Ok Tag.Commit) (
+    cond (same text rollback) (Ok Tag.Rollback) (
+    cond (starts insert text) (rows (drop 9 text)) (
+    cond (starts update text) (rows (drop 7 text)) (
+    cond (starts delete text) (rows (drop 7 text)) (
+    cond (starts select text) (rows (drop 7 text)) (Ok Tag.Other)))))))

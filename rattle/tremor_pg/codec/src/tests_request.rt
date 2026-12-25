@@ -1,0 +1,123 @@
+//! The messages that the client writes, against the bytes that libpq 18 sent to a real PostgreSQL
+//! 19, and the ones that are refused.
+
+use super::*;
+use crate::captured::{
+    BEGIN_REQUEST, INSERT_REQUEST, PARSE_REQUEST, STARTUP_REQUEST, TERMINATE_REQUEST,
+};
+
+/// The first message is the one of libpq.
+#[test]
+#[partial]
+fn startup_as_libpq() {
+    let mut out = Vec::new();
+    assert!(write_startup(&mut out, b"postgres", b"postgres", b"tremor") == Ok(()));
+    assert!(*out.as_slice() == STARTUP_REQUEST[..]);
+}
+
+/// A Parse with types, and its Sync.
+#[test]
+#[partial]
+fn parse_as_libpq() {
+    let sql = b"insert into e values($1,$2,$3,$4,$5)";
+    let mut out = Vec::new();
+    assert!(write_parse(&mut out, b"s1", sql, &[25, 20, 17, 23, 17]) == Ok(()));
+    write_sync(&mut out);
+    assert!(*out.as_slice() == PARSE_REQUEST[..]);
+}
+
+/// A Bind with a value of each kind. libpq puts a Describe of 7 bytes after it, which this client
+/// does not send, and then the same Execute and Sync.
+#[test]
+#[partial]
+fn bind_as_libpq() {
+    let values = [
+        Value::Bytes { bytes: b"a';--" },
+        Value::Int8 { value: -5 },
+        Value::Null,
+        Value::Int4 { value: 7 },
+        Value::Bytes { bytes: b"" },
+    ];
+    let mut out = Vec::new();
+    assert!(write_bind(&mut out, b"s1", &values) == Ok(()));
+    assert!(*out.as_slice() == INSERT_REQUEST[..64]);
+    let mut end = Vec::new();
+    write_execute(&mut end);
+    write_sync(&mut end);
+    assert!(*end.as_slice() == INSERT_REQUEST[71..]);
+}
+
+/// A command with no name, no types and no values.
+#[test]
+#[partial]
+fn no_values_as_libpq() {
+    let mut out = Vec::new();
+    assert!(write_parse(&mut out, b"", b"begin", &[]) == Ok(()));
+    assert!(write_bind(&mut out, b"", &[]) == Ok(()));
+    assert!(*out.as_slice() == BEGIN_REQUEST[..29]);
+}
+
+/// The last message.
+#[test]
+#[partial]
+fn terminate_as_libpq() {
+    let mut out = Vec::new();
+    write_terminate(&mut out);
+    assert!(*out.as_slice() == TERMINATE_REQUEST[..]);
+}
+
+/// A zero byte in a name or in the SQL is refused, and nothing is written. In a value it is a byte
+/// like any other.
+#[test]
+#[partial]
+fn zero_bytes() {
+    let mut out = Vec::new();
+    write_sync(&mut out);
+    assert!(write_startup(&mut out, b"a\0b", b"d", b"t") == Err(Refused::Zero));
+    assert!(write_startup(&mut out, b"a", b"d\0", b"t") == Err(Refused::Zero));
+    assert!(write_startup(&mut out, b"a", b"d", b"\0") == Err(Refused::Zero));
+    assert!(write_parse(&mut out, b"\0", b"begin", &[]) == Err(Refused::Zero));
+    assert!(write_parse(&mut out, b"", b"beg\0in", &[]) == Err(Refused::Zero));
+    assert!(write_bind(&mut out, b"s\0", &[]) == Err(Refused::Zero));
+    assert!(out.len() == 5);
+    assert!(write_bind(&mut out, b"s", &[Value::Bytes { bytes: b"\0" }]) == Ok(()));
+}
+
+/// 65,535 values are the most, and 65,536 are refused, as many types are.
+#[test]
+#[partial]
+fn too_many() {
+    let mut out = Vec::new();
+    let mut values = Vec::new();
+    let mut types = Vec::new();
+    for _turn in 0..65_535 {
+        values.push(Value::Null);
+        types.push(25);
+    }
+    assert!(write_bind(&mut out, b"", &values) == Ok(()));
+    assert!(write_parse(&mut out, b"", b"", &types) == Ok(()));
+    let written = out.len();
+    values.push(Value::Null);
+    types.push(25);
+    assert!(write_bind(&mut out, b"", &values) == Err(Refused::TooMany));
+    assert!(write_parse(&mut out, b"", b"", &types) == Err(Refused::TooMany));
+    assert!(out.len() == written);
+}
+
+/// The first message may have 10,000 bytes, and not one more.
+#[test]
+#[partial]
+fn startup_too_large() {
+    let mut empty = Vec::new();
+    assert!(write_startup(&mut empty, b"", b"d", b"t") == Ok(()));
+    let mut user = Vec::new();
+    while empty.len() + user.len() < 10_000 {
+        user.push(b'u');
+    }
+    let mut out = Vec::new();
+    assert!(write_startup(&mut out, &user, b"d", b"t") == Ok(()));
+    assert!(out.len() == 10_000);
+    user.push(b'u');
+    assert!(write_startup(&mut out, &user, b"d", b"t") == Err(Refused::TooLarge));
+    assert!(out.len() == 10_000);
+}

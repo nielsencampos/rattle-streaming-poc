@@ -1,0 +1,246 @@
+//! The messages that the client reads. Each has one byte for its kind, its size, and its fields.
+
+use crate::parts::{Why, end, read_text, read_value};
+use crate::report::{Report, read_report};
+use crate::tag::{Tag, read_tag};
+
+ghost { use Rattle.pg_codec.specs.Answer as rules };
+
+/// The state of the transaction, which comes at the end of each group.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Status {
+    /// `I`: no transaction is open.
+    Idle,
+    /// `T`: a transaction is open.
+    Open,
+    /// `E`: a transaction is open and failed, so PostgreSQL refuses everything until it ends.
+    Failed,
+}
+
+/// A message of PostgreSQL. The bytes in it are a part of the input: nothing is copied.
+#[derive(Drop)]
+pub enum Message<'a> {
+    /// What PostgreSQL asks for before it lets the client in: 0 is nothing more, and any other
+    /// number is a kind of password, with bytes of its own.
+    Authentication { code: u32, extra: &'a [u8] },
+    /// A setting of the server, such as its version.
+    Parameter { name: &'a [u8], value: &'a [u8] },
+    /// The number of the server's process, and the key to cancel a command, which is not used here.
+    BackendKey { process: u32, key: &'a [u8] },
+    /// The end of a group, with the state of the transaction.
+    Ready { status: Status },
+    /// A command was prepared.
+    ParseComplete,
+    /// The values of a command were taken.
+    BindComplete,
+    /// One row: its values in binary, and none where it has NULL.
+    Row { values: Vec<Option<&'a [u8]>> },
+    /// A command ended.
+    Complete { tag: Tag },
+    /// A command failed, or the connection did, if the severity is `FATAL` or `PANIC`.
+    Error { report: Report<'a> },
+    /// A warning. The command goes on.
+    Notice { report: Report<'a> },
+}
+
+/// Why there is no message, and never will be: the client has to close the connection.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Error {
+    /// The size of a message is below 4, and it counts its own 4 bytes.
+    Size { kind: u8, size: u32 },
+    /// The size of a message is above the limit.
+    TooLarge { kind: u8, size: u32, limit: u32 },
+    /// The inside of a message is wrong, for this reason.
+    Body { kind: u8, why: Why },
+}
+
+/// The values of a row: how many, as an int16, and each one.
+fn read_row<'a>(input: &mut &'a [u8]) -> Result<Vec<Option<&'a [u8]>>, Why>
+    ensures { rules.RowRead (rules.row input.old.now) result input.new.now }
+{
+    let count = match wire::read_u16(input) {
+        Ok(count) => count,
+        Err(error) => return Err(Why::Wire { error }),
+    };
+    let first = *input;
+    let mut values = Vec::new();
+    let mut left = count;
+    'values: while left > 0 {
+        let value = read_value(input)?;
+        values.push(value);
+        left -= 1;
+    }
+    Ok(values)
+}
+
+/// The state of the transaction, from its letter.
+fn read_status(byte: u8) -> Result<Status, Why>
+    ensures { result ≡ rules.status byte }
+{
+    match byte {
+        b'I' => Ok(Status::Idle),
+        b'T' => Ok(Status::Open),
+        b'E' => Ok(Status::Failed),
+        _ => Err(Why::Status { byte }),
+    }
+}
+
+/// A number of 4 bytes.
+fn read_number(input: &mut &[u8]) -> Result<u32, Why>
+    ensures { rules.NumberRead (rules.number input.old.now) result input.new.now }
+{
+    match wire::read_u32(input) {
+        Ok(number) => Ok(number),
+        Err(error) => Err(Why::Wire { error }),
+    }
+}
+
+/// What PostgreSQL asks for to let the client in.
+fn read_authentication(body: &[u8]) -> Result<Message, Why>
+    ensures { rules.seen result ≡ rules.authentication body.now }
+{
+    let mut input = body;
+    let code = read_number(&mut input)?;
+    if code == 0 {
+        end(input)?;
+    }
+    Ok(Message::Authentication { code, extra: input })
+}
+
+/// A setting of the server.
+fn read_parameter(body: &[u8]) -> Result<Message, Why>
+    ensures { rules.seen result ≡ rules.parameter body.now }
+{
+    let mut input = body;
+    let name = read_text(&mut input)?;
+    let value = read_text(&mut input)?;
+    end(input)?;
+    Ok(Message::Parameter { name, value })
+}
+
+/// The key to cancel a command.
+fn read_backend_key(body: &[u8]) -> Result<Message, Why>
+    ensures { rules.seen result ≡ rules.backend_key body.now }
+{
+    let mut input = body;
+    let process = read_number(&mut input)?;
+    Ok(Message::BackendKey {
+        process,
+        key: input,
+    })
+}
+
+/// The end of a group.
+fn read_ready(body: &[u8]) -> Result<Message, Why>
+    ensures { rules.seen result ≡ rules.ready body.now }
+{
+    let mut input = body;
+    let byte = match wire::read_u8(&mut input) {
+        Ok(byte) => byte,
+        Err(error) => return Err(Why::Wire { error }),
+    };
+    end(input)?;
+    let status = read_status(byte)?;
+    Ok(Message::Ready { status })
+}
+
+/// The end of a command.
+fn read_complete(body: &[u8]) -> Result<Message, Why>
+    ensures { rules.seen result ≡ rules.complete body.now }
+{
+    let mut input = body;
+    let text = read_text(&mut input)?;
+    end(input)?;
+    let tag = read_tag(text)?;
+    Ok(Message::Complete { tag })
+}
+
+/// One row.
+fn read_data_row(body: &[u8]) -> Result<Message, Why>
+    ensures { rules.seen result ≡ rules.data_row body.now }
+{
+    let mut input = body;
+    let values = read_row(&mut input)?;
+    end(input)?;
+    Ok(Message::Row { values })
+}
+
+/// An error, or a notice.
+fn read_whole_report(body: &[u8]) -> Result<Report, Why>
+    ensures { rules.report_seen result ≡ rules.whole_report body.now }
+{
+    let mut input = body;
+    let report = read_report(&mut input)?;
+    end(input)?;
+    Ok(report)
+}
+
+/// What the bytes of a message mean, from its kind.
+fn decode(kind: u8, body: &[u8]) -> Result<Message, Why>
+    ensures { rules.seen result ≡ rules.decode kind body.now }
+{
+    match kind {
+        b'R' => read_authentication(body),
+        b'S' => read_parameter(body),
+        b'K' => read_backend_key(body),
+        b'Z' => read_ready(body),
+        b'1' => {
+            end(body)?;
+            Ok(Message::ParseComplete)
+        }
+        b'2' => {
+            end(body)?;
+            Ok(Message::BindComplete)
+        }
+        b'D' => read_data_row(body),
+        b'C' => read_complete(body),
+        b'E' => {
+            let report = read_whole_report(body)?;
+            Ok(Message::Error { report })
+        }
+        b'N' => {
+            let report = read_whole_report(body)?;
+            Ok(Message::Notice { report })
+        }
+        _ => Err(Why::Unknown),
+    }
+}
+
+/// Takes the next message from the front of the bytes that came so far.
+///
+/// - Takes: `input`, those bytes; and `limit`, the largest size of a message, as PostgreSQL writes
+///   it: with its own 4 bytes, and without the byte of the kind.
+/// - Gives: the message, or none if it is not whole yet: read more bytes, and try again with these
+///   in front.
+/// - Errors: `Size` if the size is below 4; `TooLarge` if it is above `limit`, before the message
+///   comes; and `Body` if the inside is wrong: cut short, with bytes after its end, or of a kind
+///   that this client never asks for.
+/// - `input`: moves past the message. If there is none yet, it is as it was. After an error,
+///   nothing is promised about it: close the connection.
+/// - Never panics, loops forever or reads out of bounds: that is proved.
+pub fn next<'a>(input: &mut &'a [u8], limit: u32) -> Result<Option<Message<'a>>, Error>
+    ensures { rules.NextRead (rules.next limit input.old.now) result input.new.now }
+{
+    let whole = *input;
+    let Some((head, rest)) = whole.split_first_chunk::<5>() else {
+        return Ok(None);
+    };
+    let [kind, a, b, c, d] = *head;
+    let size = u32::from_be_bytes([a, b, c, d]);
+    if size < 4 {
+        return Err(Error::Size { kind, size });
+    }
+    if size > limit {
+        return Err(Error::TooLarge { kind, size, limit });
+    }
+    let Some((body, after)) = rest.split_at_checked(size as usize - 4) else {
+        return Ok(None);
+    };
+    match decode(kind, body) {
+        Ok(message) => {
+            *input = after;
+            Ok(Some(message))
+        }
+        Err(why) => Err(Error::Body { kind, why }),
+    }
+}

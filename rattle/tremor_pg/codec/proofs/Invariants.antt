@@ -1,0 +1,79 @@
+-- The invariants and the measures of the loops of `pg_codec`.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌+◌, ◌≤◌
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.pg_codec.crate.given use
+    answer-read_row-given, parts-zero_at-given, report-read_report-given, request-write_bind-given,
+    request-write_parse-given, request-write_values-given, tag-number-given
+from Rattle.pg_codec.specs.Answer use after_all
+from Rattle.pg_codec.specs.Parts use later, repeat, value, value_seen, zero_at
+from Rattle.pg_codec.specs.Report use fields, going
+from Rattle.pg_codec.specs.Request use
+    formats, parse_body, text_bytes, types_bytes, values_bytes
+from Rattle.pg_codec.specs.Tag use digits_after
+from RattleGenerated.Prelude use None
+from native.List use length
+from std.List use [], ◌++◌, ◌∷◌, map
+from std.Path use ◌≡◌
+
+-- No zero byte until here: what is left has the first one, so many bytes later.
+abbrev pub parts-zero_at {𝓁} : parts-zero_at-given {𝓁, _}
+parts-zero_at = record {
+  loop-byte = λ now.
+    (later now.at (zero_at now.byte-iterator) ≡ zero_at now.text.now)
+    × (now.at + length now.byte-iterator ≡ length now.text.now);
+}
+
+-- The number so far, with the digits that are left, is the whole number.
+abbrev pub tag-number {𝓁} : tag-number-given {𝓁, _}
+tag-number = record {
+  loop-byte = λ now. digits_after now.value now.byte-iterator ≡ digits_after 0 now.digits.now;
+}
+
+-- What is written, with the types that are left, is the whole inside of the message.
+abbrev pub request-write_parse {𝓁} : request-write_parse-given {𝓁, _}
+request-write_parse = record {
+  loop-number = λ now.
+    now.body ++ types_bytes now.number-iterator
+    ≡ parse_body now.statement.now now.sql.now now.types.now;
+}
+
+-- The same for the formats of the values.
+abbrev pub request-write_bind {𝓁} : request-write_bind-given {𝓁, _}
+request-write_bind = record {
+  loop-_value = λ now.
+    now.body ++ formats now._value-iterator
+    ≡ [ 0 ] ++ text_bytes now.statement.now ++ big_endian 2 (length now.values.now)
+      ++ formats now.values.now;
+}
+
+-- The same for the values. Nothing that was there before is gone.
+abbrev pub request-write_values {𝓁} : request-write_values-given {𝓁, _}
+request-write_values = record {
+  loop-value = λ now.
+    (now.out.old ++ values_bytes now.value-iterator
+      ≡ now.args.out.old ++ values_bytes now.values.now)
+    × (length now.args.out.old ≤ length now.out.old);
+}
+
+-- The values read so far, then those that are left, are all of them. Each turn reads one fewer.
+abbrev pub answer-read_row {𝓁} : answer-read_row-given {𝓁, _}
+answer-read_row = record {
+  values = λ now.
+    after_all (map value_seen now.values) (repeat value now.left now.input.old.now)
+    ≡ repeat value now.count now.first.now;
+  values-measure = λ now. now.left;
+}
+
+-- The fields found so far, then those that are left, are all of them. Each turn reads one fewer.
+abbrev pub report-read_report {𝓁} : report-read_report-given {𝓁, _}
+report-read_report = record {
+  fields = λ now.
+    going now.ended now.left
+      (value_seen now.severity, value_seen now.code, value_seen now.text) now.input.old.now
+    ≡ fields (length now.args.input.old.now) (None, None, None) now.args.input.old.now;
+  fields-measure = λ now. now.left;
+}

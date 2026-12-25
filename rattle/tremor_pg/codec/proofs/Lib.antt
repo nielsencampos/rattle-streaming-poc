@@ -1,0 +1,46 @@
+-- The proofs of `pg_codec`. The default tactic knows Rattle's `auto`, two laws of lists and what
+-- the loops need.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.pg_codec.crate.needs use
+    answer-read_row-values-preserved-goal, request-write_bind-returns-in_err-write_values-goal
+from Rattle.pg_codec.crate.proofs.Loops use
+    bind_large, later_again, later_none, number_is, turn, value_gave, zero_inside
+from Rattle.pg_codec.specs.Answer use after_all
+from Rattle.pg_codec.specs.Parts use repeat, value, value_seen
+from RattleGenerated.Prelude use Ok
+from std.List use append-nil, append_assoc, map
+from std.Path use ap, ◌∙◌, ◌≡◌
+
+pub mod Loops
+
+pub ruleset default_tactic =
+    (auto, append-nil, append_assoc, later_again, later_none, number_is, zero_inside)
+
+-- One more value of a row: what was read and what is left are still all of them.
+pub answer-read_row-values-preserved {𝓁} : answer-read_row-values-preserved-goal {𝓁}
+answer-read_row-values-preserved known =
+    let here = known.values.input.now in
+    let next = known.borrow-read_value.new.now in
+    let one = known.in_ok-value.field-0 in
+    let fewer = known.left.result in
+    let read : value here ≡ Ok (value_seen one, next) =
+        value_gave (value here) one known.read_value-value.result next
+          known.read_value-value.ensures.value known.in_ok-value.is in
+    let count : suc fewer ≡ known.values.left = omega (known.values-test.is, known.left.is) in
+    ap (λ all. after_all (map value_seen all) (repeat value fewer next)) known.push.ensures.value
+    ∙ turn value_seen value known.values.values one fewer here next read
+    ∙ ap (λ left. after_all (map value_seen known.values.values) (repeat value left here)) count
+    ∙ known.values.invariant
+
+-- The values did not fit, so the whole message does not fit either, and nothing was written.
+pub request-write_bind-returns-in_err-write_values {𝓁} :
+    request-write_bind-returns-in_err-write_values-goal {𝓁}
+request-write_bind-returns-in_err-write_values known =
+    grind (
+      known.write_values.ensures.value, known.in_err-write_values.is,
+      bind_large known.args.statement.now known.args.values.now)

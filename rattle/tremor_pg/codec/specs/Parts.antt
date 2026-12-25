@@ -1,0 +1,109 @@
+-- The pieces of the messages: a text that ends with a zero byte, and a value with its size.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌^◌
+from Rattle.pg_codec.types use parts-Why as Why
+from Rattle.wire.specs.Wire use bytes, unsigned
+from Rattle.wire.types use Error as WireError
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ⊤
+from RattleOwnership.References use RefValue
+from native.Bool use eqb
+from native.List use drop, length, take
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- ---- Reading, one piece after the other
+
+-- What a reader in `src/` means: what it returned, and what it left in its input. An error says
+-- nothing about what was left.
+infix 60 ◌leaving◌
+abbrev pub ◌leaving◌ : {A E : Type 0} → Result A E → List ℕ → Result (A × List ℕ) E
+Err e leaving _ = Err e
+Ok x leaving rest = Ok (x, rest)
+
+-- A value, then what the rest of the message does with it.
+abbrev pub and_then : {A B : Type 0} → Result (A × List ℕ) Why
+    → (A → List ℕ → Result (B × List ℕ) Why) → Result (B × List ℕ) Why
+and_then (Err e) _ = Err e
+and_then (Ok found) next = next found.0 found.1
+
+-- What `wire` read, with its error as one of ours.
+abbrev pub wired : {A : Type 0} → Result (A × List ℕ) WireError → Result (A × List ℕ) Why
+wired (Ok found) = Ok found
+wired (Err e) = Err (Why.Wire e)
+
+-- Nothing may follow the last field.
+abbrev pub nothing_left : List ℕ → Result ⊤ Why
+nothing_left [] = Ok tt
+nothing_left (byte ∷ rest) = Err (Why.Trailing (length (byte ∷ rest)))
+
+-- The whole inside of a message: its fields, and no byte after them.
+abbrev pub ended : {A : Type 0} → Result (A × List ℕ) Why → Result A Why
+ended (Err e) = Err e
+ended (Ok (value, [])) = Ok value
+ended (Ok (_, byte ∷ rest)) = Err (Why.Trailing (length (byte ∷ rest)))
+
+-- ---- A text
+
+-- A place that is so many bytes later.
+abbrev pub later : (by : ℕ) → Option ℕ → Option ℕ
+later _ None = None
+later by (Some at) = Some (by + at)
+
+-- Where the first zero byte is, if there is one.
+abbrev pub zero_at : List ℕ → Option ℕ
+zero_at [] = None
+zero_at (byte ∷ rest) = cond (eqb byte 0) (Some 0) (later 1 (zero_at rest))
+
+-- What comes before a zero byte at this place, and what comes after it.
+abbrev pub text_until : Option ℕ → List ℕ → Result (List ℕ × List ℕ) Why
+text_until None _ = Err Why.Unterminated
+text_until (Some end) input = Ok (take end input, drop (end + 1) input)
+
+-- A String of the protocol: its bytes, and a zero byte that is not a part of it.
+abbrev pub text : List ℕ → Result (List ℕ × List ℕ) Why
+text input = text_until (zero_at input) input
+
+-- ---- A value
+
+-- The size that means NULL: -1, as an int32.
+abbrev pub null_size : ℕ
+null_size = 2 ^ 32 - 1
+
+-- A value: its size as an int32, and so many bytes. NULL has no bytes, and is not an empty value.
+-- A negative size other than -1 is read as a large one, and there are never so many bytes.
+abbrev pub value : List ℕ → Result (Option (List ℕ) × List ℕ) Why
+value input =
+    and_then (wired (unsigned 4 input)) λ size rest.
+      cond (eqb size null_size) (Ok (None, rest))
+        (and_then (wired (bytes size rest)) λ found after. Ok (Some found, after))
+
+-- `count` items, one after the other.
+abbrev pub repeat : {A : Type 0} → (List ℕ → Result (A × List ℕ) Why) → (count : ℕ) → List ℕ
+    → Result (List A × List ℕ) Why
+repeat _ zero input = Ok ([], input)
+repeat item (suc count) input =
+    and_then (item input) λ first after_first.
+      and_then (repeat item count after_first) λ others rest. Ok (first ∷ others, rest)
+
+-- ---- How the results of the code are seen
+
+-- A part of the input, as the code gives it.
+abbrev pub Part : Type 0
+Part = RefValue (List ℕ)
+
+-- What a reader of a text gave, and what it left.
+abbrev pub TextRead : Result (List ℕ × List ℕ) Why → Result Part Why → (rest : List ℕ) → Type 0
+TextRead rule (Err why) _ = rule ≡ Err why
+TextRead rule (Ok found) rest = rule ≡ Ok (found.now, rest)
+
+-- A value of the code: its bytes, or none for NULL.
+abbrev pub value_seen : Option Part → Option (List ℕ)
+value_seen None = None
+value_seen (Some found) = Some found.now
+
+-- What the reader of a value gave, and what it left.
+abbrev pub ValueRead : Result (Option (List ℕ) × List ℕ) Why → Result (Option Part) Why
+    → (rest : List ℕ) → Type 0
+ValueRead rule (Err why) _ = rule ≡ Err why
+ValueRead rule (Ok found) rest = rule ≡ Ok (value_seen found, rest)

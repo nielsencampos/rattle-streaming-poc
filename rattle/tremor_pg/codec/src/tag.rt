@@ -1,0 +1,79 @@
+//! What PostgreSQL says that a command did: a word, and for some commands a number of rows.
+
+use crate::parts::Why;
+
+ghost { use Rattle.pg_codec.specs.Tag as rules };
+
+/// What a command did.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Tag {
+    /// `BEGIN`. PostgreSQL says it also if a transaction was open already, with a notice.
+    Begin,
+    /// `COMMIT`. PostgreSQL says it also if no transaction was open, with a notice.
+    Commit,
+    /// `ROLLBACK`: also the answer to COMMIT in a transaction that failed.
+    Rollback,
+    /// How many rows an INSERT, UPDATE, DELETE or SELECT had. It may be 0, which is no error.
+    Rows { count: u64 },
+    /// Any other command.
+    Other,
+}
+
+/// A number in decimal digits, if there is at least one digit and it fits in 64 bits.
+fn number(digits: &[u8]) -> Option<u64>
+    ensures { result ≡ rules.number digits.now }
+{
+    if digits.len() == 0 {
+        return None;
+    }
+    let mut value: u64 = 0;
+    for &byte in digits {
+        if byte < b'0' || byte > b'9' {
+            return None;
+        }
+        let digit = (byte - b'0') as u64;
+        if value > (u64::MAX - digit) / 10 {
+            return None;
+        }
+        value = value * 10 + digit;
+    }
+    Some(value)
+}
+
+/// The rows of a command, from the digits after its word.
+fn rows(digits: &[u8]) -> Result<Tag, Why>
+    ensures { result ≡ rules.rows digits.now }
+{
+    match number(digits) {
+        Some(count) => Ok(Tag::Rows { count }),
+        None => Err(Why::Count),
+    }
+}
+
+/// What the text of a CommandComplete says.
+pub(crate) fn read_tag(text: &[u8]) -> Result<Tag, Why>
+    ensures { result ≡ rules.tag text.now }
+{
+    if *text == b"BEGIN"[..] {
+        return Ok(Tag::Begin);
+    }
+    if *text == b"COMMIT"[..] {
+        return Ok(Tag::Commit);
+    }
+    if *text == b"ROLLBACK"[..] {
+        return Ok(Tag::Rollback);
+    }
+    if let Some(digits) = text.strip_prefix(b"INSERT 0 ") {
+        return rows(digits);
+    }
+    if let Some(digits) = text.strip_prefix(b"UPDATE ") {
+        return rows(digits);
+    }
+    if let Some(digits) = text.strip_prefix(b"DELETE ") {
+        return rows(digits);
+    }
+    if let Some(digits) = text.strip_prefix(b"SELECT ") {
+        return rows(digits);
+    }
+    Ok(Tag::Other)
+}

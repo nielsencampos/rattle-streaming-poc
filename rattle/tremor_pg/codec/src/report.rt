@@ -1,0 +1,65 @@
+//! An error or a notice of PostgreSQL.
+
+use crate::parts::{Why, read_text};
+
+ghost { use Rattle.pg_codec.specs.Report as rules };
+
+/// What an error or a notice says. The texts are bytes, and nothing checks that they are UTF-8.
+#[derive(Clone, Copy)]
+pub struct Report<'a> {
+    /// `ERROR`, `FATAL`, `PANIC`, or a kind of notice, never translated.
+    pub severity: &'a [u8],
+    /// The SQLSTATE, such as `40P01`.
+    pub code: &'a [u8],
+    /// The message, which may have values of the row in it.
+    pub text: &'a [u8],
+}
+
+/// The fields of a report, until the zero byte that ends them. One that comes twice counts as the
+/// last, and the others are skipped.
+pub(crate) fn read_report<'a>(input: &mut &'a [u8]) -> Result<Report<'a>, Why>
+    ensures { rules.ReportRead (rules.report input.old.now) result input.new.now }
+{
+    let mut severity: Option<&'a [u8]> = None;
+    let mut code: Option<&'a [u8]> = None;
+    let mut text: Option<&'a [u8]> = None;
+    // Each field takes at least 2 bytes, so there are never as many as the bytes.
+    let mut left = input.len();
+    let mut ended = false;
+    'fields: while !ended {
+        if left == 0 {
+            return Err(Why::Unterminated);
+        }
+        left -= 1;
+        let kind = match wire::read_u8(input) {
+            Ok(kind) => kind,
+            Err(error) => return Err(Why::Wire { error }),
+        };
+        if kind == 0 {
+            ended = true;
+        } else {
+            let found = read_text(input)?;
+            if kind == b'V' {
+                severity = Some(found);
+            } else if kind == b'C' {
+                code = Some(found);
+            } else if kind == b'M' {
+                text = Some(found);
+            }
+        }
+    }
+    let Some(severity) = severity else {
+        return Err(Why::Missing { field: b'V' });
+    };
+    let Some(code) = code else {
+        return Err(Why::Missing { field: b'C' });
+    };
+    let Some(text) = text else {
+        return Err(Why::Missing { field: b'M' });
+    };
+    Ok(Report {
+        severity,
+        code,
+        text,
+    })
+}

@@ -1,0 +1,27 @@
+//! The PostgreSQL messages that the client sends and reads, as bytes: version 3.0 of its protocol.
+//! Nothing here does IO: bytes in, bytes out (ADR 1). Values go beside the SQL and never inside it.
+//! A message that this client never asks for is an error (ADR 33).
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod answer;
+#[cfg(test)]
+mod captured;
+mod parts;
+mod report;
+mod request;
+mod tag;
+#[cfg(test)]
+mod tests_answer;
+#[cfg(test)]
+mod tests_request;
+
+pub use answer::{Error, Message, Status, next};
+pub use parts::Why;
+pub use report::Report;
+pub use request::{
+    Refused, Value, write_bind, write_execute, write_parse, write_startup, write_sync,
+    write_terminate,
+};
+pub use tag::Tag;
