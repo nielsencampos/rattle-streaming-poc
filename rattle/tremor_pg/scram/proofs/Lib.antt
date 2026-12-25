@@ -9,6 +9,7 @@ from Rattle.core.specs.Lemmas.Auto use auto, with_elements
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones
 from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.scram.crate.needs use
+    base64-decode-returns-then-not-eq-goal,
     hmac-after-returns-goal, hmac-hmac-returns-goal, hmac-key_block-loop-_zero-preserved-goal,
     hmac-key_of-returns-clause-inner-goal, hmac-key_of-returns-clause-outer-goal,
     pbkdf2-pbkdf2-loop-_turn-init-goal, pbkdf2-pbkdf2-loop-_turn-preserved-goal,
@@ -22,7 +23,9 @@ from Rattle.scram.crate.proofs.Keys use
 from Rattle.scram.crate.proofs.Rotations use
     by_11, by_13, by_17, by_18, by_19, by_2, by_22, by_25, by_6, by_7
 from Rattle.scram.specs.Sha256 use blocks, bytes_of, compress, finish, padding, words_of
+from Rattle.scram.specs.Lemmas.RoundTrip use again
 from Rattle.scram.specs.Pbkdf2 use first_value, turns, xored
+from Rattle.scram.specs.Base64 use encode, rough
 from Rattle.scram.specs.Hmac use hmac, key_block, mixed
 from native.List use drop, length, lengths, take
 from std.List use append-nil, append_assoc, [], ◌++◌, ◌∷◌
@@ -182,3 +185,11 @@ pbkdf2-pbkdf2-loop-_turn-init known =
     let first : bytes_of known.hmac_of-last.result ≡ first_value password salt =
         states ∙ ap (hmac password) message in
     ap (λ it. turns (known.args.iterations - 1) password it it) first
+
+-- A text that some bytes have is read as these bytes, which give it again. So it is never refused.
+pub base64-decode-returns-then-not-eq {𝓁} : base64-decode-returns-then-not-eq-goal {𝓁}
+base64-decode-returns-then-not-eq known = λ bytes are_bytes same.
+    let text = known.args.text.now in
+    let back : rough text ≡ bytes = ap rough (sym same) ∙ again bytes are_bytes in
+    let written : encode (rough text) ≡ text = ap encode back ∙ same in
+    grind (with_elements)

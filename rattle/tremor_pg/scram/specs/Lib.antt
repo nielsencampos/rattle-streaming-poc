@@ -1,6 +1,7 @@
--- What `scram` claims: `Sha256`, `Hmac` and `Pbkdf2` define each part from its standard, and
--- `Lemmas` checks them against the official examples.
+-- What `scram` claims: `Sha256`, `Hmac`, `Pbkdf2` and `Base64` define each part from
+-- its standard, and `Lemmas` checks them against the official examples.
 
+pub mod Base64
 pub mod Hmac
 pub mod Lemmas
 pub mod Pbkdf2

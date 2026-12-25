@@ -6,14 +6,18 @@
 #![targets("x86_64-linux")]
 #![total]
 
+mod base64;
 mod hmac;
 mod pbkdf2;
 mod sha256;
+#[cfg(test)]
+mod tests_base64;
 #[cfg(test)]
 mod tests_keys;
 #[cfg(test)]
 mod tests_sha256;
 
+pub use base64::{decode, encode};
 pub use hmac::hmac;
 pub use pbkdf2::pbkdf2;
 pub use sha256::sha256;

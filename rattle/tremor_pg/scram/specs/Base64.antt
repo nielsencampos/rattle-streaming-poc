@@ -1,0 +1,75 @@
+-- What Base64 is, from RFC 4648, section 4: the common alphabet, with `=` at the end.
+--
+-- There is no definition of reading: `decode` promises the bytes whose text this is, and nothing
+-- only when no bytes have it.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌
+from RattleGenerated.Prelude use ⊤
+from native.Bool use eqb, ltb
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+
+-- The letter of 6 bits: A to Z, a to z, 0 to 9, + and /.
+abbrev pub letter : ℕ → ℕ
+letter bits =
+    cond (ltb bits 26) (bits + 65)
+      (cond (ltb bits 52) (bits + 71)
+        (cond (ltb bits 62) (bits - 4) (cond (eqb bits 62) 43 47)))
+
+-- 3 bytes as one number of 24 bits, the first byte on top.
+abbrev pub group : (a b c : ℕ) → ℕ
+group a b c = a * 65536 + b * 256 + c
+
+-- The first, second, third and fourth 6 bits of those 24.
+abbrev pub bits1 : ℕ → ℕ
+bits1 all = all / 262144
+
+abbrev pub bits2 : ℕ → ℕ
+bits2 all = all / 4096 % 64
+
+abbrev pub bits3 : ℕ → ℕ
+bits3 all = all / 64 % 64
+
+abbrev pub bits4 : ℕ → ℕ
+bits4 all = all % 64
+
+-- Each 3 bytes are 4 letters. When 1 or 2 are left, zeros complete them, and each letter that
+-- would have only zeros of these is a `=`, which is 61.
+abbrev pub encode : List ℕ → List ℕ
+encode (a ∷ b ∷ c ∷ rest) =
+    let all = group a b c in
+    letter (bits1 all) ∷ letter (bits2 all) ∷ letter (bits3 all) ∷ letter (bits4 all) ∷ encode rest
+encode (a ∷ b ∷ []) =
+    let all = group a b 0 in
+    [ letter (bits1 all), letter (bits2 all), letter (bits3 all), 61 ]
+encode (a ∷ []) =
+    let all = group a 0 0 in
+    [ letter (bits1 all), letter (bits2 all), 61, 61 ]
+encode [] = []
+
+-- Each number of the list is a byte.
+abbrev pub Bytes : List ℕ → Type 0
+Bytes [] = ⊤
+Bytes (first ∷ rest) = (first < 256) × Bytes rest
+
+-- ---- Only for the proof: a reading that checks nothing
+
+-- The 6 bits of a letter. For any other byte it is some number.
+abbrev pub value : ℕ → ℕ
+value byte =
+    cond (ltb byte 48) (cond (eqb byte 43) 62 63)
+      (cond (ltb byte 65) (byte + 4) (cond (ltb byte 97) (byte - 65) (byte - 71)))
+
+-- 4 letters as one number.
+abbrev pub joined : (a b c d : ℕ) → ℕ
+joined a b c d = value a * 262144 + value b * 4096 + value c * 64 + value d
+
+-- The bytes that a text would have, if it were Base64. It stops at the first `=` in its place.
+abbrev pub rough : List ℕ → List ℕ
+rough (a ∷ b ∷ c ∷ d ∷ rest) =
+    let all = joined a b c d in
+    let first = all / 65536 % 256 in
+    let second = all / 256 % 256 in
+    cond (eqb c 61) [ first ]
+      (cond (eqb d 61) [ first, second ] (first ∷ second ∷ all % 256 ∷ rough rest))
+rough _ = []

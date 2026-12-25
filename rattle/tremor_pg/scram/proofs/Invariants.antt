@@ -5,9 +5,11 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌
 from Rattle.scram.crate.given use
+    base64-encode-given, base64-rough-given,
     hmac-key_block-given, hmac-mixed-given, pbkdf2-pbkdf2-given,
     sha256-absorb-given, sha256-bytes_of-given, sha256-compress-given,
     sha256-last_blocks-given, sha256-words_of-given
+from Rattle.scram.specs.Base64 use encode, rough
 from Rattle.scram.specs.Hmac use key_block, mixed
 from Rattle.scram.specs.Pbkdf2 use pbkdf2, turns
 from Rattle.scram.specs.Sha256 use all_rounds, blocks, bytes_of, constants, words_of
@@ -75,4 +77,18 @@ pbkdf2-pbkdf2 = record {
   loop-_turn = λ now.
     turns (now.iterations - now._turn) now.password.now (bytes_of now.last) (bytes_of now.sum)
     ≡ pbkdf2 now.password.now now.salt.now now.iterations;
+}
+
+-- The text that is written, and the bytes that are left.
+abbrev pub base64-encode {𝓁} : base64-encode-given {𝓁, _}
+base64-encode = record {
+  loop-left = λ now. now.out ++ encode now.left.now ≡ encode now.bytes.now;
+  loop-left-measure = λ now. length now.left;
+}
+
+-- The bytes that are read, and the letters that are left.
+abbrev pub base64-rough {𝓁} : base64-rough-given {𝓁, _}
+base64-rough = record {
+  loop-left = λ now. now.out ++ rough now.left.now ≡ rough now.text.now;
+  loop-left-measure = λ now. length now.left;
 }
