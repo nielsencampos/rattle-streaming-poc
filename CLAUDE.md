@@ -74,6 +74,7 @@ cd ../python && uv run python ../scripts/check_kafka.py ../rattle/bazel-bin/trem
 bazel build //tremor_pg/client/saver                    # a program that saves batches in PostgreSQL, for the next lines
 cd ../python && uv run python ../scripts/check_save.py ../rattle/bazel-bin/tremor_pg/client/saver/saver    # a fake server that cuts it at each byte; needs strace
 cd ../python && uv run python ../scripts/check_postgres.py ../rattle/bazel-bin/tremor_pg/client/saver/saver    # a real PostgreSQL of its own; needs Docker
+cd ../python && uv run python ../scripts/check_kills.py ../rattle/bazel-bin/tremor_pg/client/saver/saver    # the program and a real PostgreSQL killed in the middle of batches; needs Docker and strace
 ../scripts/check_rattle.sh                              # proves everything, prints the summary for the PR
 bazel run @rattle//tools/format/cli:rattle_format -- "$PWD"/wire/src/*.rt    # lay out .rt files in place
 RATTLE/build/cargo/release/antt fmt wire/specs/Lib.antt  # lay out a .antt; RATTLE is local.bazelrc's folder

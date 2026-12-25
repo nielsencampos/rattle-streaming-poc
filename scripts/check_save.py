@@ -30,7 +30,9 @@ BROKE = r"(closed|lost 104|lost 32)"
 LIMIT = 65_536
 TEXT, BIGINT = 25, 20
 STEPS = ("enter", "prepare", "question", "begin", "group", "commit", "again")
+EVENT = b"INSERT INTO event VALUES ($1, $2)"
 QUESTION = b"select next from progress where topic = $1"
+MOVES = b"update progress set next = $1 where topic = $2 and next = $3"
 READY, OPEN, FAILED = (message(b"Z", one) for one in (b"I", b"T", b"E"))
 PARSED, BOUND = message(b"1", b""), message(b"2", b"")
 NOTICE = message(b"N", b"SNOTICE\0VNOTICE\0C00000\0Mhello\0\0")
@@ -55,25 +57,26 @@ def refusal(severity: str, code: str) -> bytes:
     return message(b"E", fields.encode())
 
 
+def prepared(event: bytes = EVENT, question: bytes = QUESTION, moves: bytes = MOVES) -> bytes:
+    """Writes the messages that prepare the two commands and the question."""
+    return (
+        parse(b"event", event, (TEXT, BIGINT))
+        + parse(b"offset", moves, (BIGINT, TEXT, BIGINT))
+        + parse(b"question", question, (TEXT,))
+        + SYNC
+    )
+
+
 def requests(first: int, count: int) -> list[bytes]:
     """Writes what the client has to send in each step, and its goodbye."""
     names = (
         b"user\0postgres\0database\0postgres\0application_name\0saver\0client_encoding\0UTF8\0\0"
     )
-    commands = (
-        parse(b"event", b"INSERT INTO event VALUES ($1, $2)", (TEXT, BIGINT))
-        + parse(
-            b"offset",
-            b"update progress set next = $1 where topic = $2 and next = $3",
-            (BIGINT, TEXT, BIGINT),
-        )
-        + parse(b"question", QUESTION, (TEXT,))
-    )
     events = b"".join(run(b"event", str(at).encode(), at) for at in range(first, first + count))
     group = events + run(b"offset", first + count, b"quakes", first) + SYNC
     question = run(b"question", b"quakes") + SYNC
     enter = message(b"", struct.pack(">i", 3 << 16) + names)
-    return [enter, commands + SYNC, question, BEGIN, group, COMMIT, question, message(b"X", b"")]
+    return [enter, prepared(), question, BEGIN, group, COMMIT, question, message(b"X", b"")]
 
 
 def answers(first: int, count: int) -> dict[str, bytes]:

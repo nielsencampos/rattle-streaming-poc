@@ -1,8 +1,9 @@
 """Runs the proved PostgreSQL client against a real PostgreSQL 19 of its own, and checks what stays.
 
 What PostgreSQL does is not proved: that a connection that closes undoes a transaction with no
-COMMIT, that "not known" may be saved later, and that a SELECT may write, through a function. This
-sees each of them happen, for the version that the project pins. The container goes away at the end.
+COMMIT, that "not known" may be saved later, that a SELECT may write, through a function, and what a
+session gets when another one has the same key. This sees each of them happen, for the version that
+the project pins, and compares the last one with psycopg. The container goes away at the end.
 Needs Docker, and takes a few seconds.
 """
 
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from typing import LiteralString
 
 import psycopg
@@ -104,19 +106,31 @@ def cut(admin: Admin, run: Program, address: str) -> Iterator[tuple[str, object,
     yield "what stayed after it", state(admin), (2503, 2503)
 
 
-def unknown(admin: Admin, run: Program) -> Iterator[tuple[str, object, object]]:
-    """Lets the time end while COMMIT waits: nobody knows, and then PostgreSQL saves it."""
+def stall(admin: Admin, run: Program, first: int) -> tuple[int, str]:
+    """Saves batches of one event until a COMMIT waits for a standby server that does not exist, and
+    its time ends. Gives the number of that event, and what the program said.
+    """
     admin.execute("alter system set synchronous_standby_names = 'nobody'")
     admin.execute("select pg_reload_conf()")
-    waits(admin, "select current_setting('synchronous_standby_names') = 'nobody'")
-    said, first = "", 2503
     # The first ones may still be saved, until every process reads the new setting.
-    while first < 2600 and "not known" not in (said := run(first, 1, save_ms=400)):
-        first += 1
-    yield "the time ends after COMMIT", said, f"offset {first}; not known: timed out"
-    yield "the offset, while PostgreSQL still waits", state(admin), (first, first)
+    for number in range(first, first + 100):
+        if "timed out" in (said := run(number, 1, save_ms=400)):
+            return number, said
+    raise TimeoutError("no COMMIT waited for a standby")
+
+
+def let_go(admin: Admin) -> None:
+    """Lets the COMMIT that waits end."""
     admin.execute("alter system reset synchronous_standby_names")
     admin.execute("select pg_reload_conf()")
+
+
+def unknown(admin: Admin, run: Program) -> Iterator[tuple[str, object, object]]:
+    """Lets the time end while COMMIT waits: nobody knows, and then PostgreSQL saves it."""
+    first, said = stall(admin, run, int(str(one(admin, "select next from progress"))))
+    yield "the time ends after COMMIT", said, f"offset {first}; not known: timed out"
+    yield "the offset, while PostgreSQL still waits", state(admin), (first, first)
+    let_go(admin)
     yield "the connection of that COMMIT", waits(admin, NOBODY), True
     yield "what stayed: it was saved after all", state(admin), (first + 1, first + 1)
     yield (
@@ -140,6 +154,64 @@ def gap(admin: Admin, run: Program) -> Iterator[tuple[str, object, object]]:
     yield "what it left: the gap that ADR 35 tells", left, 7
 
 
+TAKE = "insert into event values ($1, $2)"
+OVER = TAKE + " on conflict (id) do update set n = excluded.n"
+MOVE = "update progress set next = $1 where topic = $2 and next = $3"
+LOCKED = "select exists(select from pg_stat_activity where wait_event_type = 'Lock')"
+
+
+def in_python(address: str, event: LiteralString) -> str:
+    """Saves the event 0 and moves the offset as our client does, with psycopg, and says the same
+    words.
+    """
+    with psycopg.connect(address, cursor_factory=psycopg.RawCursor) as ours:
+        try:
+            ours.execute(event, ("0", 0))
+            moved = ours.execute(MOVE, (1, "quakes", 0)).rowcount
+        except psycopg.Error as error:
+            ours.rollback()
+            return f"not saved: ERROR {error.sqlstate}"
+        if moved != 1:
+            ours.rollback()
+            return f"not saved: command 1 changed {moved} rows"
+    return "saved"
+
+
+def same_key(admin: Admin, run: Program, address: str) -> Iterator[tuple[str, object, object]]:
+    """Two sessions insert the same key. The first one holds it, and the second, which is our client
+    or psycopg, waits until the first one ends.
+    """
+    empty: LiteralString = "delete from event where true"
+    gone: LiteralString = "delete from event where id = '0'"
+    moves: LiteralString = "update progress set next = 1"
+    endings: tuple[tuple[str, tuple[LiteralString, ...], LiteralString, str], ...] = (
+        ("saves it", ("commit",), TAKE, "not saved: ERROR 23505"),
+        ("deletes it, and saves", (gone, "commit"), TAKE, "saved"),
+        ("undoes it", ("rollback",), TAKE, "saved"),
+        ("saves it and the offset, and ours writes over it", (moves, "commit"), OVER,
+         "not saved: command 1 changed 0 rows"),
+    )  # fmt: skip
+    for name, end, event, wanted in endings:
+        for who in ("Rattle", "Python"):
+            admin.execute(empty)
+            admin.execute("update progress set next = 0")
+            with psycopg.connect(address, autocommit=True) as first, ThreadPoolExecutor(1) as pool:
+                first.execute("begin")
+                first.execute("insert into event values ('0', -1)")
+                if who == "Rattle":
+                    second = pool.submit(run, 0, 1, event)
+                else:
+                    second = pool.submit(in_python, address, event)
+                yield f"the first one {name}: {who} waits", waits(admin, LOCKED), True
+                for command in end:
+                    first.execute(command)
+                said = second.result()
+            said = said.removeprefix("offset 0; ").removesuffix("; offset 1")
+            yield f"    {who} says", said, wanted
+            n = one(admin, "select n from event where id = '0'")
+            yield f"    whose event stayed, after {who}", n, 0 if wanted == "saved" else -1
+
+
 def main() -> int:
     """Runs every case, and returns 1 if any went wrong."""
     path = os.path.abspath(sys.argv[1])
@@ -150,8 +222,10 @@ def main() -> int:
             for table in TABLES:
                 admin.execute(table.encode())
             run = program(path, port)
-            for part in (plain(admin, run), refused(admin, run), cut(admin, run, address),
-                         unknown(admin, run), gap(admin, run)):  # fmt: skip
+            parts = (plain(admin, run), refused(admin, run), cut(admin, run, address),
+                     unknown(admin, run), gap(admin, run),
+                     same_key(admin, run, address))  # fmt: skip
+            for part in parts:
                 for name, found, wanted in part:
                     cases += 1
                     failures += found != wanted

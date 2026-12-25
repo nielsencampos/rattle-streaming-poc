@@ -78,6 +78,56 @@ def image() -> str:
 
 
 @contextmanager
+def container() -> Iterator[str]:
+    """
+    Run a PostgreSQL that goes away at the end, and that may be stopped and started before it.
+
+    Yields:
+        str: The name of its container.
+    """
+    trust = "POSTGRES_HOST_AUTH_METHOD=trust"
+    name = docker("run", "--detach", "--env", trust, "--publish", "127.0.0.1::5432", image())
+    try:
+        wait_for(name)
+        rule = 'sed -i "1i host all asks all scram-sha-256" "$PGDATA/pg_hba.conf"'
+        docker("exec", "--user", "postgres", name, "sh", "-c", f"{rule} && pg_ctl reload")
+        yield name
+    finally:
+        docker("rm", "--force", "--volumes", name)
+
+
+def wait_for(name: str) -> None:
+    """
+    Wait until a PostgreSQL accepts connections.
+
+    Args:
+        name (str): The name of its container.
+
+    Raises:
+        TimeoutError: It took more than 60 seconds.
+    """
+    ready = ["docker", "exec", name, "pg_isready", "--quiet", "--host", "127.0.0.1"]
+    deadline = time.monotonic() + 60
+    while subprocess.run(ready, capture_output=True).returncode != 0:
+        if time.monotonic() > deadline:
+            raise TimeoutError("PostgreSQL did not start in 60 seconds")
+        time.sleep(0.2)
+
+
+def port_of(name: str) -> int:
+    """
+    Find the port of a PostgreSQL, which changes each time that its container starts.
+
+    Args:
+        name (str): The name of its container.
+
+    Returns:
+        int: Its port on 127.0.0.1.
+    """
+    return int(docker("port", name, "5432/tcp").rsplit(":", 1)[1])
+
+
+@contextmanager
 def server() -> Iterator[int]:
     """
     Run a PostgreSQL that goes away at the end.
@@ -85,22 +135,8 @@ def server() -> Iterator[int]:
     Yields:
         int: Its port on 127.0.0.1.
     """
-    trust = "POSTGRES_HOST_AUTH_METHOD=trust"
-    name = docker(
-        "run", "--detach", "--rm", "--env", trust, "--publish", "127.0.0.1::5432", image()
-    )
-    try:
-        ready = ["docker", "exec", name, "pg_isready", "--quiet", "--host", "127.0.0.1"]
-        deadline = time.monotonic() + 60
-        while subprocess.run(ready, capture_output=True).returncode != 0:
-            if time.monotonic() > deadline:
-                raise TimeoutError("PostgreSQL did not start in 60 seconds")
-            time.sleep(0.2)
-        rule = 'sed -i "1i host all asks all scram-sha-256" "$PGDATA/pg_hba.conf"'
-        docker("exec", "--user", "postgres", name, "sh", "-c", f"{rule} && pg_ctl reload")
-        yield int(docker("port", name, "5432/tcp").rsplit(":", 1)[1])
-    finally:
-        docker("rm", "--force", "--volumes", name)
+    with container() as name:
+        yield port_of(name)
 
 
 def pump(source: socket.socket, target: socket.socket, log: Callable[[bytes], None]) -> None:

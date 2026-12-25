@@ -193,7 +193,7 @@ The [data model](data-model.md) describes each table, column and permission.
 | The library for the socket of both clients: it opens, waits with a time limit and closes | Rattle | 4 | Proved, and tested through the Kafka client |
 | The PostgreSQL messages, as bytes | Rattle | 4 | Proved, and tested with the bytes of libpq and of a real server |
 | The rules of a PostgreSQL session, with no IO | Rattle | 4 | Proved, and tested with the answers of a real server |
-| PostgreSQL client | Rattle | 4 | Proved, and tested with a real server. Tests with stops and kills are next |
+| PostgreSQL client | Rattle | 4 | Proved, and tested with a real server that stops and dies |
 | Consumer | Rattle | 5 | Planned |
 | MCP server | Python | 6 | Planned |
 

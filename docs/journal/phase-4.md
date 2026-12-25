@@ -175,3 +175,40 @@ There are about 250 events a day, so the simple way stays.
 - Three lines were over 100 characters, and `check_rattle.sh` refused them.
 
 **Broken on purpose, 29 times, and refused each time.** Twenty-six in the code, such as: a size below 4 accepted, no largest size, a deadline that starts again at each turn, a broken `COMMIT` as "not saved", a socket that is not closed, or closed twice, a `save` or a goodbye that hears signals, a bad connection given back, a question that is not checked, and a goodbye with no bytes. Three in the rules themselves, where the theorems have to refuse: a broken `COMMIT` as "not saved", an end with no reason from the session, and signals that count. The tests in Python also break a client 8 times and its calls 5 times, and the two scripts see each one.
+
+## Pull request 6: killed in the middle of a batch
+
+2026-12-25. The client and its proofs did not change. The new script `check_kills.py` runs it against a real PostgreSQL 19.0 and kills one or the other. The test program got a second way to run: it reads the offset, saves a batch from it, and goes on. When it ends, for any reason, the script starts it again.
+
+**The rule after each end:** every event before the offset is in the table exactly once, and what the program said of its last batch is true. The table has no primary key on purpose. With one, PostgreSQL would refuse a repeated batch and hide an error of the offset.
+
+**What was seen, in one run of 24 seconds.** Nothing was lost or repeated:
+
+| Test | What happened |
+|---|---|
+| The client killed before each system call | 188 kills. In 35 of them the batch was already saved |
+| The client killed at random, or told to leave | 280 kills and 138 SIGTERM, at 253 offsets, over 103,569 events |
+| PostgreSQL restarted, killed, or with one process killed | 12 times, with 27,860 events saved between them. Five ended in "not known" |
+| The connection cut before, in the middle of and after `COMMIT` | "Not known" each time. The batch was there only in the last one |
+| Two programs with the same offset | 300 batches, each one saved by only one of them |
+
+The numbers of the kills change at each run. The script prints its seed.
+
+**The second try, now a permanent test.** The first `COMMIT` waits, its client gives up with "not known", and a second one tries the same batch. It waits, changes 0 rows and is not saved. The same test without the `WHERE next = …` leaves the event in the table **twice**. So the script also shows, at each run, what that condition is for.
+
+**The same key in two sessions,** the two tests that the maintainer asked for, in `check_postgres.py`. The first session holds the key, and ours waits for it. Then:
+
+| The first session | Our client | Python, with `psycopg` |
+|---|---|---|
+| Saves | Not saved, `23505` | The same |
+| Deletes its row, then saves | Saved | The same |
+| Undoes it | Saved | The same |
+| Saves it with the offset, and ours has `ON CONFLICT DO UPDATE` | Not saved: the offset changed 0 rows | The same |
+
+**What stays an assumption:** a power cut was not tested. Killing PostgreSQL keeps what Linux had not written to the disk yet, and a power cut does not. In the CI, the client is the one in Python that takes the place of ours.
+
+**What surprised:** the first race between two programs was no race. One of them won all the 300 batches: it kept its connection, and the other had to open a new one after each refusal, and was always late. Now both open one for each batch.
+
+**What went wrong:** when a planted bug took "not known" away, two tests waited for words that never came. They now wait for the end of the time. One of them, from pull request 5, had passed for the wrong reason: it started from an offset that was not in its table, and never got to `COMMIT`. It now asks for the exact words.
+
+**Broken on purpose, 3 times in the program, and seen each time:** an offset that may change 0 rows, an offset saved in a transaction of its own, before the events, and "not saved" in the place of "not known". The tests in Python also break their own client in two of these ways.
