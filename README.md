@@ -30,7 +30,7 @@ A proof of concept: Kafka and PostgreSQL clients written in [Rattle](https://git
 flowchart LR
     usgs["USGS feeds"] --> producer["Producer<br/>Python"] --> kafka[("Kafka")]
     kafka -.-> consumer["Consumer<br/>Rattle"] -.-> postgres[("PostgreSQL")]
-    postgres -.-> mcp["MCP servers<br/>Rattle and Python"] -.-> assistant["AI assistant"]
+    postgres -.-> mcp["MCP servers<br/>Rattle, Go and Python"] -.-> assistant["AI assistant"]
 ```
 
 Solid lines work today. Dotted ones are still to come. Of the consumer, which will be all in Rattle, the Kafka client is ready, and the PostgreSQL client only lacks the password.

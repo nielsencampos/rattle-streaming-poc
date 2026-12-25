@@ -30,7 +30,7 @@ Una prueba de concepto: clientes de Kafka y PostgreSQL escritos en [Rattle](http
 flowchart LR
     usgs["Feeds del USGS"] --> producer["Producer<br/>Python"] --> kafka[("Kafka")]
     kafka -.-> consumer["Consumer<br/>Rattle"] -.-> postgres[("PostgreSQL")]
-    postgres -.-> mcp["Servidores MCP<br/>Rattle y Python"] -.-> assistant["Asistente de IA"]
+    postgres -.-> mcp["Servidores MCP<br/>Rattle, Go y Python"] -.-> assistant["Asistente de IA"]
 ```
 
 Las líneas continuas ya funcionan. Las punteadas están por llegar. Del consumer, que va a estar todo en Rattle, el cliente de Kafka está listo, y al de PostgreSQL solo le falta la contraseña.
