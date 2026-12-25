@@ -196,7 +196,7 @@ O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permiss�
 | Cliente PostgreSQL | Rattle | 4 | Provado, e testado com um servidor real que para e morre |
 | As linhas de log dos programas | Rattle | 5 | Provado, e testado com um pipe cheio, um fechado e um disco cheio |
 | Consumer | Rattle | 5 | Em andamento |
-| Os outros dois consumers, que o conferem | Python e Go | 5 | Planejada |
+| Os outros dois consumers, que o conferem | Python e Go | 5 | Em andamento |
 | Servidores MCP | Rattle, Go e Python | 6 | Planejada |
 
 Os motivos de cada escolha estão nas [decisões](adr/README.pt-BR.md), e a ordem do trabalho está no [plano](plan.pt-BR.md).

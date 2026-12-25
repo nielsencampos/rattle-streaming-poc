@@ -51,3 +51,4 @@ The reason is one of a fixed list of texts. It never has a part of the message.
 - An earthquake whose record has no time is not in `earthquakes`. Our producer always sends one, so it would be a defect to look at.
 - The IDs of the USGS seen so far have about 10 characters. The limit of 255 is ours, and far below what the index takes.
 - To be proved: only an event inside all these limits becomes a command that writes in `earthquakes`.
+- [Decision 46](0046-the-first-defect-gives-the-reason.md) has the list of the reasons, and which one counts when there are two.

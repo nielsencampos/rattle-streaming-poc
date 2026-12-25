@@ -51,3 +51,4 @@ O motivo é um de uma lista fixa de textos. Ele nunca tem uma parte da mensagem.
 - Um terremoto cujo record não tem horário não fica em `earthquakes`. O nosso producer sempre envia um, então seria um defeito para investigar.
 - Os IDs da USGS vistos até agora têm uns 10 caracteres. O limite de 255 é nosso, e fica bem abaixo do que o índice aceita.
 - A provar: só um evento dentro de todos esses limites vira um comando que escreve em `earthquakes`.
+- A [decisão 46](0046-the-first-defect-gives-the-reason.pt-BR.md) tem a lista dos motivos, e diz qual vale quando há dois.

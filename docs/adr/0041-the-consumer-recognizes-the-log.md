@@ -32,3 +32,4 @@ When the consumer starts and there is a saved offset, it asks Kafka from that la
 - If the last record is no longer in the log, the consumer stops, even with nothing lost. Our topic keeps everything and has no compaction, so that does not happen here.
 - Two different records with the same offset, time and key would not be told apart.
 - The producer remembers in memory what Kafka confirmed. After Kafka loses records, it has to be started again.
+- [Decision 47](0047-a-row-that-is-already-there.md) changes how it stops at a refusal that is already there: with an error of its own, and not with `23505`.
