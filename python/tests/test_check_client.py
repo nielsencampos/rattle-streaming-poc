@@ -218,3 +218,21 @@ def test_a_wrong_call_is_refused(
 
     assert check_client.main() == 1
     assert problem in capsys.readouterr().out
+
+
+def test_a_slow_client_gets_the_signal_when_it_is_ready(
+    client: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    The signal waits until the client connects.
+
+    Args:
+        client (Path): The right client, made slow here.
+        monkeypatch (pytest.MonkeyPatch): Leaves one case.
+        capsys (pytest.CaptureFixture[str]): Reads what the check says.
+    """
+    first, rest = PROGRAM.split("\n", 1)
+    write(client, f"{first}\nimport time; time.sleep(1)\n{rest}")
+    use_cases(monkeypatch, "SIGTERM in a receive")
+
+    assert (check_client.main(), "1 of 1 cases" in capsys.readouterr().out) == (0, True)

@@ -49,7 +49,6 @@ def use_cases(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
             case,
             seconds=(0, 20),
             times=min(case.times, 3) if case.sockets else 2,
-            signal_after=case.signal_after and 1.0,
             randoms=1,
         )
         for case in check_login.cases()

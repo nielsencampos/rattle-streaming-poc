@@ -113,6 +113,25 @@ def test_the_right_client_passes(
     assert (code, "WRONG" in said) == (0, False), said
 
 
+def test_a_slow_client_gets_the_signal_when_it_is_ready(
+    client: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The signal in the connect waits until the client tries to connect.
+
+    Args:
+        client (Path): The right client, made slow here.
+        monkeypatch (pytest.MonkeyPatch): Leaves one case.
+    """
+    first, rest = PROGRAM.split("\n", 1)
+    write(client, f"{first}\nimport time; time.sleep(2)\n{rest}")
+    use_cases(monkeypatch, "SIGTERM in the connect")
+
+    said = check_run.check(str(client), check_run.CASES[0])
+
+    assert check_run.CASES[0].problems == [], said
+
+
 GROWS = "a good Fetch starts the waits again, also with nothing in it"
 SAME = "the same offset again after a lost connection"
 MEMORY = "SIGTERM in the wait of the function, with records in memory"

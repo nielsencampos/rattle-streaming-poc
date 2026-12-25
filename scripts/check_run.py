@@ -596,11 +596,7 @@ def serving(fake: Fake, listens: str = "yes") -> Iterator[int]:
         listener = stack.enter_context(socket.create_server(("127.0.0.1", 0), backlog=0))
         port = listener.getsockname()[1]
         if listens == "full":
-            for _ in range(4):
-                waiting = stack.enter_context(socket.socket())
-                waiting.setblocking(False)
-                waiting.connect_ex(("127.0.0.1", port))
-            fake.story.tell("> full")
+            stack.enter_context(check_connect.full(port, lambda: fake.story.tell("> full")))
         else:
             listener.listen(8)
             server = threading.Thread(target=fake.serve, args=(listener,))

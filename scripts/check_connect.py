@@ -18,7 +18,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,6 +26,8 @@ from pathlib import Path
 CALLS = "socket,connect,poll,getsockopt,getsockname,setsockopt,sendto,recvfrom,close"
 FEW_DESCRIPTORS = 32
 HUNG_AFTER_S = 60.0
+# How long a program may take to get to the step where the signal comes.
+HELD_WITHIN_S = 20.0
 TOPIC = "quakes"
 OPEN = "open, port 9092"
 START, PLACE = 1, 2
@@ -71,6 +73,8 @@ class Case:
     sockets: int = 1
     left_open: bool = False
     problems: list[str] = field(default_factory=list)
+    # Set when the program gets to the step where the signal has to come.
+    held: threading.Event = field(default_factory=threading.Event, init=False)
 
 
 TWO = (1, 2)
@@ -281,6 +285,38 @@ def serve(listener: socket.socket, broker: Broker) -> None:
                 talk(client, broker)
 
 
+def connecting(port: int) -> int:
+    """Counts the sockets of this computer that wait for an answer from this port."""
+    lines = Path("/proc/net/tcp").read_text().splitlines()[1:]
+    return sum(line.split()[2:4] == [f"0100007F:{port:04X}", "02"] for line in lines)
+
+
+@contextlib.contextmanager
+def full(port: int, came: Callable[[], None]) -> Iterator[None]:
+    """Fills the queue of a listener, so that nobody else gets in, and tells when one more tries."""
+    with contextlib.ExitStack() as stack:
+        for _ in range(4):
+            waiting = stack.enter_context(socket.socket())
+            waiting.setblocking(False)
+            waiting.connect_ex(("127.0.0.1", port))
+        before, over = connecting(port), threading.Event()
+
+        def watch() -> None:
+            """Looks until one more tries, or nobody needs to know."""
+            while not over.wait(0.01):
+                if connecting(port) > before:
+                    came()
+                    return
+
+        watcher = threading.Thread(target=watch)
+        watcher.start()
+        try:
+            yield
+        finally:
+            over.set()
+            watcher.join()
+
+
 @contextlib.contextmanager
 def place_to_connect(case: Case) -> Iterator[int]:
     """Gives a port where a broker answers, where nobody listens, or where nobody accepts."""
@@ -294,10 +330,7 @@ def place_to_connect(case: Case) -> Iterator[int]:
         listener = stack.enter_context(socket.create_server(("127.0.0.1", 0), backlog=0))
         port: int = listener.getsockname()[1]
         if case.listens == "full":
-            for _ in range(4):
-                waiting = stack.enter_context(socket.socket())
-                waiting.setblocking(False)
-                waiting.connect_ex(("127.0.0.1", port))
+            stack.enter_context(full(port, case.held.set))
         else:
             listener.listen(64)
             server = threading.Thread(target=serve, args=(listener, case.broker))
@@ -349,6 +382,8 @@ def check_calls(case: Case, calls: list[str]) -> None:
 def ended(process: subprocess.Popen[bytes], case: Case) -> tuple[int, str]:
     """Waits for the end, perhaps after a signal, and gives the exit code and what it said."""
     if case.signal_after is not None:
+        # Not only after some time: a slow program would get the signal before it is ready for it.
+        case.held.wait(HELD_WITHIN_S)
         time.sleep(case.signal_after)
         children = Path(f"/proc/{process.pid}/task/{process.pid}/children").read_text().split()
         for child in children[:1]:  # none, if it ended before its time

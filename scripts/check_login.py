@@ -200,6 +200,7 @@ def enter(client: socket.socket, case: Case) -> bool:
         if step == "last":
             signature = check_proof(case, nonce, given, request)
         if step == case.silent:
+            case.held.set()
             client.recv(1)
             return False
         whole = filled(said[step], nonce, signature)

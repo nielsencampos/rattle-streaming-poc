@@ -45,6 +45,8 @@ class Case:
     socket_number: int = 0
     received: bytes = b""
     ended: threading.Event = field(default_factory=threading.Event)
+    # Set when the program connected, so it is ready for a signal.
+    held: threading.Event = field(default_factory=threading.Event, init=False)
     problems: list[str] = field(default_factory=list)
 
 
@@ -250,6 +252,7 @@ def accept(listener: socket.socket, case: Case) -> None:
     """Takes one client and serves it. A client that leaves early is what some cases want."""
     with contextlib.suppress(OSError):
         client, _ = listener.accept()
+        case.held.set()
         with client:
             case.serve(client, case)
 
@@ -305,6 +308,7 @@ def run(program: str, case: Case) -> str:
         start = time.time()
         process = started(program, listener.getsockname()[1], case, str(log), (out, err))
         if case.signal_after is not None:
+            case.held.wait(HUNG_AFTER_S)
             time.sleep(case.signal_after)
             process.send_signal(signal.SIGTERM)
         code = ending(process)
