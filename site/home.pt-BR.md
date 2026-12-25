@@ -20,7 +20,7 @@ O que foi tentado, o que travou, como foi resolvido e quanto tempo levou.
 - [Fase 2](../docs/journal/phase-2.pt-BR.md): as mensagens do Kafka, provadas em Rattle e testadas com um broker real, e os dois pontos cegos das provas que a revisão achou.
 - [Fase 3](../docs/journal/phase-3.pt-BR.md): o cliente Kafka, provado em Rattle e testado com um Kafka real que para, morre e volta, o que a revisão conseguiu fazer a prova aceitar, e o defeito que os testes acharam no nosso producer.
 - [Fase 4](../docs/journal/phase-4.pt-BR.md): o cliente PostgreSQL, provado em Rattle, a entrada com senha, só em um servidor que assina, as mortes no meio de lotes com um PostgreSQL real, e o que fazer quando ninguém sabe se um lote foi salvo.
-- [Fase 5](../docs/journal/phase-5.pt-BR.md): o consumer de terremotos, em andamento. Por enquanto, as decisões, e o que um PostgreSQL real mostrou antes de qualquer código.
+- [Fase 5](../docs/journal/phase-5.pt-BR.md): o consumer de terremotos, em andamento. Por enquanto, as decisões, o que um PostgreSQL real mostrou antes de qualquer código, e a migration que prepara as tabelas.
 
 ## O que é
 

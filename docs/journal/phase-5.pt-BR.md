@@ -49,3 +49,5 @@ O mantenedor aprovou as decisões: são os ADRs 39 a 44.
 | Os IDs seguem a ordem de um idioma, `en-x-icu`, e não byte a byte | 45 |
 
 **O que o teste não consegue ver aqui:** tirar o `COLLATE "C"` não mudou nada. A imagem do PostgreSQL é Alpine, cuja ordem é byte a byte mesmo com `en_US.utf8`. A regra mantém o `COLLATE "C"`, já que outra imagem pode ter outra ordem.
+
+**O modelo de dados** foi relido contra os ADRs 39 a 44. Ele ainda dizia que um ID antigo pode apontar para uma linha que ainda não existe, e a decisão 43 não permite mais isso.

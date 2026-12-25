@@ -49,3 +49,5 @@ The maintainer approved the decisions, which are the ADRs 39 to 44.
 | The IDs are in the order of a language, `en-x-icu`, and not byte by byte | 45 |
 
 **What the test cannot see here:** taking `COLLATE "C"` away changed nothing. The image of PostgreSQL is Alpine, whose order is byte by byte even with `en_US.utf8`. The rule keeps it, since another image may have another order.
+
+**The data model** was read again against the ADRs 39 to 44. It still said that an old ID may point to a row that is not there yet, which decision 43 no longer allows.
