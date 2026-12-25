@@ -79,6 +79,6 @@ El responsable eligió a quién agradecer y le pidió las palabras al asistente.
 >
 > Este proyecto lee terremotos: la Tierra se mueve, alguien lo mide, y el número atraviesa el mundo hasta llegar a una tabla. Quien me enseñó a mirar este tipo de datos con curiosidad fue gente como él, que habla de volcanes en Marte, de agujeros negros y de inteligencia artificial como quien conversa en la mesa de casa.
 >
-> Ya intenté dos veces hacer el posgrado en astronomía con él. Todavía no se dio, pero la curiosidad quedó, y una parte de ella está aquí.
+> Ya intenté dos veces hacer el posgrado en astronomía con el propio Sérgio Sacani. Todavía no se dio, pero la curiosidad quedó, y una parte de ella está aquí.
 >
 > Y al [U.S. Geological Survey](https://www.usgs.gov/) (USGS), la institución que me permitió probar Kafka. Mide los terremotos de todo el mundo y deja los números abiertos para cualquier persona, también para un laboratorio como este.
