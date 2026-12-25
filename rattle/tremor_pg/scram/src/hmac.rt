@@ -1,0 +1,96 @@
+//! HMAC with SHA-256 (RFC 2104). The key is the first block of two SHA-256, so what it does to each
+//! of them is done once, and serves for many messages (ADR 37).
+
+use crate::sha256::{START, absorb, bytes_of, compress, finish, sha256};
+
+ghost { use Rattle.scram.specs.Hmac as rules };
+ghost { use Rattle.scram.specs.Sha256 as sha };
+
+/// The states of the two SHA-256 after the key.
+#[derive(Clone, Copy)]
+pub(crate) struct Key {
+    /// The one that takes the message.
+    pub(crate) inner: [u32; 8],
+    /// The one that takes the result of the other.
+    pub(crate) outer: [u32; 8],
+}
+
+/// The key as a whole block of 64 bytes.
+fn key_block(key: &[u8]) -> Vec<u8>
+    ensures { result ≡ rules.key_block key.now }
+{
+    let mut block = if key.len() > 64 {
+        sha256(key)
+    } else {
+        key.to_vec()
+    };
+    for _zero in block.len()..64 {
+        block.push(0);
+    }
+    block
+}
+
+/// Each byte, xor the same one.
+fn mixed(mask: u8, bytes: &[u8]) -> Vec<u8>
+    ensures { result ≡ rules.mixed mask bytes.now }
+{
+    let mut out = Vec::new();
+    for &byte in bytes {
+        out.push(byte ^ mask);
+    }
+    out
+}
+
+/// What the key does to the two SHA-256.
+pub(crate) fn key_of(key: &[u8]) -> Key
+    ensures inner { result.inner ≡ rules.key_state 0x36 key.now }
+    ensures outer { result.outer ≡ rules.key_state 0x5c key.now }
+{
+    let block = key_block(key);
+    let (inner, _) = absorb(START, &mixed(0x36, &block));
+    let (outer, _) = absorb(START, &mixed(0x5c, &block));
+    Key { inner, outer }
+}
+
+/// The end of a SHA-256 that took one block, and now takes the 32 bytes of these words. With their
+/// padding they are one more block, so nothing is copied or reserved.
+fn after(state: [u32; 8], words: [u32; 8]) -> [u32; 8]
+    ensures { result ≡ sha.finish state 64 (sha.bytes_of words) }
+{
+    let [a, b, c, d, e, f, g, h] = words;
+    compress(
+        state,
+        [a, b, c, d, e, f, g, h, 0x8000_0000, 0, 0, 0, 0, 0, 0, 768],
+    )
+}
+
+/// The HMAC of a message, as words.
+pub(crate) fn hmac_of(key: Key, message: &[u8]) -> [u32; 8]
+    ensures {
+        result ≡ sha.finish key.outer 64 (sha.bytes_of (sha.finish key.inner 64 message.now))
+    }
+{
+    after(key.outer, finish(key.inner, 64, message))
+}
+
+/// The HMAC of the 32 bytes of these words, as words.
+pub(crate) fn hmac_again(key: Key, words: [u32; 8]) -> [u32; 8]
+    ensures {
+        result
+        ≡ sha.finish key.outer 64 (sha.bytes_of (sha.finish key.inner 64 (sha.bytes_of words)))
+    }
+{
+    after(key.outer, after(key.inner, words))
+}
+
+/// The HMAC of a message, with SHA-256.
+///
+/// - Takes: `key` and `message`, any number of bytes each.
+/// - Gives: 32 bytes, as RFC 2104 defines them: what `specs/Hmac.antt` gives, for any bytes. A key
+///   of more than 64 bytes counts as its SHA-256, which is what the standard says.
+/// - Errors: none. It always ends and never panics.
+pub fn hmac(key: &[u8], message: &[u8]) -> Vec<u8>
+    ensures { result ≡ rules.hmac key.now message.now }
+{
+    bytes_of(hmac_of(key_of(key), message))
+}

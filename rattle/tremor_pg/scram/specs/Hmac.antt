@@ -1,0 +1,27 @@
+-- What HMAC with SHA-256 is, from RFC 2104, with blocks of 64 bytes: `B` there.
+
+from Prim.Native.Nat use bit_xor, ℕ, ◌-◌
+from Rattle.scram.specs.Sha256 use blocks, sha256, start
+from native.Bool use ltb
+from native.List use length, replicate
+from std.Bool use cond
+from std.List use List, ◌++◌, map
+
+-- The key as a whole block: a longer one is first made short with SHA-256, and zeros fill the rest.
+abbrev pub key_block : List ℕ → List ℕ
+key_block key =
+    let short = cond (ltb 64 (length key)) (sha256 key) key in
+    short ++ replicate (64 - length short) 0
+
+-- Each byte, xor the same one: 0x36 for the inner SHA-256, and 0x5c for the outer one.
+abbrev pub mixed : (mask : ℕ) → List ℕ → List ℕ
+mixed mask bytes = map (λ byte. bit_xor byte mask) bytes
+
+-- The HMAC of the message: 32 bytes.
+abbrev pub hmac : (key message : List ℕ) → List ℕ
+hmac key message =
+    sha256 (mixed 0x5c (key_block key) ++ sha256 (mixed 0x36 (key_block key) ++ message))
+
+-- The state of SHA-256 after the key, which is the first block of each of the two.
+abbrev pub key_state : (mask : ℕ) → List ℕ → List ℕ
+key_state mask key = blocks 1 start (mixed mask (key_block key))

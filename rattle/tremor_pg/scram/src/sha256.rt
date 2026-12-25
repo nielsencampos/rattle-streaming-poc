@@ -15,7 +15,7 @@ const K: [u32; 64] = [
 ];
 
 /// The state before the first block (section 5.3.3).
-const START: [u32; 8] = [
+pub(crate) const START: [u32; 8] = [
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
 ];
 
@@ -67,7 +67,7 @@ fn slide(words: [u32; 16]) -> [u32; 16]
 }
 
 /// The state after a block of 16 words.
-fn compress(state: [u32; 8], block: [u32; 16]) -> [u32; 8]
+pub(crate) fn compress(state: [u32; 8], block: [u32; 16]) -> [u32; 8]
     ensures { result ≡ rules.compress state block }
 {
     let mut now = state;
@@ -107,7 +107,7 @@ fn words_of(block: &[u8; 64]) -> [u32; 16]
 }
 
 /// The state after all the whole blocks, and the bytes that are left, fewer than 64.
-fn absorb<'a>(state: [u32; 8], bytes: &'a [u8]) -> ([u32; 8], &'a [u8])
+pub(crate) fn absorb<'a>(state: [u32; 8], bytes: &'a [u8]) -> ([u32; 8], &'a [u8])
     ensures state { result.0 ≡ rules.blocks (length bytes.now / 64) state bytes.now }
     ensures rest { result.1.now ≡ drop (length bytes.now / 64 * 64) bytes.now }
 {
@@ -121,7 +121,7 @@ fn absorb<'a>(state: [u32; 8], bytes: &'a [u8]) -> ([u32; 8], &'a [u8])
 }
 
 /// The words of a state, as bytes.
-fn bytes_of(state: [u32; 8]) -> Vec<u8>
+pub(crate) fn bytes_of(state: [u32; 8]) -> Vec<u8>
     ensures { result ≡ rules.bytes_of state }
 {
     let mut out = Vec::new();
@@ -145,6 +145,18 @@ fn last_blocks(rest: &[u8], size: usize) -> Vec<u8>
     last
 }
 
+/// The state after the last bytes of a message and its padding, when `state` is the one after the
+/// first `before` bytes, which are whole blocks.
+pub(crate) fn finish(state: [u32; 8], before: usize, bytes: &[u8]) -> [u32; 8]
+    requires whole { before % 64 ≡ 0 }
+    requires small { before ≤ 64 }
+    ensures { result ≡ rules.finish state before bytes.now }
+{
+    let (state, rest) = absorb(state, bytes);
+    let (state, _) = absorb(state, &last_blocks(rest, before + bytes.len()));
+    state
+}
+
 /// The SHA-256 of the bytes.
 ///
 /// - Takes: `bytes`, any number of them.
@@ -155,7 +167,5 @@ fn last_blocks(rest: &[u8], size: usize) -> Vec<u8>
 pub fn sha256(bytes: &[u8]) -> Vec<u8>
     ensures { result ≡ rules.sha256 bytes.now }
 {
-    let (state, rest) = absorb(START, bytes);
-    let (state, _) = absorb(state, &last_blocks(rest, bytes.len()));
-    bytes_of(state)
+    bytes_of(finish(START, 0, bytes))
 }

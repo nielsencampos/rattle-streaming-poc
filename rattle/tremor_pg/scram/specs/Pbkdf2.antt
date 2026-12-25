@@ -1,0 +1,29 @@
+-- What PBKDF2 with HMAC and SHA-256 is, from RFC 8018, section 5.2, for 32 bytes: its first block.
+-- RFC 5802, of SCRAM, calls it `Hi`.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌-◌
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.scram.specs.Hmac use hmac
+from std.List use List, [], ◌++◌, ◌∷◌
+
+-- Two texts of the same size, byte xor byte.
+abbrev pub xored : List ℕ → List ℕ → List ℕ
+xored (a ∷ more) (b ∷ others) = bit_xor a b ∷ xored more others
+xored _ _ = []
+
+-- `count` more values. Each is the HMAC of the one before it, `last`, and they are all mixed in
+-- `sum`.
+abbrev pub turns : (count : ℕ) → (password last sum : List ℕ) → List ℕ
+turns zero _ _ sum = sum
+turns (suc count) password last sum =
+    turns count password (hmac password last) (xored sum (hmac password last))
+
+-- The first value has the salt and the number of the block, which is 1, in 4 bytes.
+abbrev pub first_value : (password salt : List ℕ) → List ℕ
+first_value password salt = hmac password (salt ++ big_endian 4 1)
+
+-- 32 bytes, from `iterations` values. With 0, which the standard does not have, it is as with 1.
+abbrev pub pbkdf2 : (password salt : List ℕ) → (iterations : ℕ) → List ℕ
+pbkdf2 password salt iterations =
+    let first = first_value password salt in
+    turns (iterations - 1) password first first

@@ -131,6 +131,13 @@ abbrev pub bytes_of : List ℕ → List ℕ
 bytes_of [] = []
 bytes_of (first ∷ rest) = big_endian 4 first ++ bytes_of rest
 
+-- The state at the end of a message, from the one after its first `before` bytes, which are whole
+-- blocks, and the bytes that follow them.
+abbrev pub finish : List ℕ → (before : ℕ) → List ℕ → List ℕ
+finish state before bytes =
+    let padded = bytes ++ padding (before + length bytes) in
+    blocks (length padded / 64) state padded
+
 -- The SHA-256 of the bytes: 32 bytes.
 abbrev pub sha256 : List ℕ → List ℕ
 sha256 bytes =

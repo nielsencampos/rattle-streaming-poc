@@ -5,8 +5,11 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌
 from Rattle.scram.crate.given use
+    hmac-key_block-given, hmac-mixed-given, pbkdf2-pbkdf2-given,
     sha256-absorb-given, sha256-bytes_of-given, sha256-compress-given,
     sha256-last_blocks-given, sha256-words_of-given
+from Rattle.scram.specs.Hmac use key_block, mixed
+from Rattle.scram.specs.Pbkdf2 use pbkdf2, turns
 from Rattle.scram.specs.Sha256 use all_rounds, blocks, bytes_of, constants, words_of
 from native.List use drop, length, replicate, take
 from std.List use ◌++◌, ◌∷◌
@@ -52,4 +55,24 @@ sha256-last_blocks = record {
   loop-_zero = λ now.
     now.last ++ replicate (now._zero-end - now._zero) 0
     ≡ now.rest.now ++ 0x80 ∷ replicate ((119 - length now.rest.now) % 64) 0;
+}
+
+-- The zeros that are written, and the ones that are left.
+abbrev pub hmac-key_block {𝓁} : hmac-key_block-given {𝓁, _}
+hmac-key_block = record {
+  loop-_zero = λ now. now.block ++ replicate (64 - now._zero) 0 ≡ key_block now.key.now;
+}
+
+-- The bytes that are mixed, and the ones that are left.
+abbrev pub hmac-mixed {𝓁} : hmac-mixed-given {𝓁, _}
+hmac-mixed = record {
+  loop-byte = λ now. now.out ++ mixed now.mask now.byte-iterator ≡ mixed now.mask now.bytes.now;
+}
+
+-- The iterations that are left give the same as them all.
+abbrev pub pbkdf2-pbkdf2 {𝓁} : pbkdf2-pbkdf2-given {𝓁, _}
+pbkdf2-pbkdf2 = record {
+  loop-_turn = λ now.
+    turns (now.iterations - now._turn) now.password.now (bytes_of now.last) (bytes_of now.sum)
+    ≡ pbkdf2 now.password.now now.salt.now now.iterations;
 }

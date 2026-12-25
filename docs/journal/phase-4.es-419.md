@@ -310,3 +310,27 @@ Y los tests también se equivocaron, al menos tres veces: un script que buscaba 
 **Roto a propósito, 16 veces, y rechazado en todas.** Once en el programa: una rotación, una constante, el primer estado, el orden de los bytes, el byte `0x80`, el tamaño en bytes, la falta del segundo bloque, la última suma, un `not` que falta, una palabra equivocada de la secuencia, y el relleno nunca leído. Cinco en el programa y en la definición a la vez, donde la prueba no tiene con qué comparar, y los ejemplos oficiales los rechazaron.
 
 **No se afirma:** que SHA-256 sea seguro, ni nada sobre el tiempo.
+
+### Pull request 3: HMAC y PBKDF2
+
+25/12/2026. El responsable del proyecto aprobó la especificación antes. La biblioteca tiene dos funciones públicas más, `hmac` y `pbkdf2`, y nada las usa todavía.
+
+**Lo que está probado,** para cualquier cantidad de bytes: las dos dan exactamente lo que dan sus definiciones, siempre terminan y nunca entran en pánico. También que preparar la clave una sola vez da lo mismo que el texto del estándar, que la prepara de nuevo en cada mensaje. `pbkdf2` pide al menos 1 iteración, y el compilador lo comprueba donde se la llama.
+
+**Cómo sabemos que las definiciones son correctas:**
+
+- El verificador de pruebas calcula, solo a partir de las definiciones, tres ejemplos oficiales de HMAC y el de PBKDF2 con 1 iteración. Otro, con 2 iteraciones, no es oficial: viene de Python.
+- El programa compilado da el oficial con 80.000 iteraciones, y lo mismo que Python con 4.096 iteraciones y con claves de cada tamaño de 0 a 130 bytes.
+
+**Cómo fue.** Dos funciones se cerraron solas, y ocho necesitaron una prueba. El paso principal dice que un SHA-256 puede parar después de su primer bloque y seguir desde ahí más tarde. En el bucle, un valor de 32 bytes y su relleno son siempre un bloque, así que el programa escribe ese bloque como 16 palabras y no copia bytes. Hicieron falta 7 ejecuciones hasta que pasó la mirada rápida, en unos 4 minutos.
+
+**Lo que salió mal:**
+
+- La táctica automática paró en su propio límite en tres lugares. Decir los hechos que cada paso necesita lo resolvió.
+- La primera prueba de los tamaños cortaba pedazos de una lista, y el compilador quería una prueba de que cabían. Una clave que crece un byte por vez no necesita ninguna.
+
+**Roto a propósito, 17 veces, y rechazado en todas.** Trece en el programa: la misma máscara dos veces, los dos estados intercambiados, una clave larga dejada como está, el límite de 64 bytes equivocado por uno en las dos direcciones, una iteración de más, una de menos, solo el último valor, un número de bloque equivocado, un tamaño equivocado en dos lugares, un byte de relleno equivocado, y el mismo estado dos veces. Cuatro en el programa y en la definición a la vez: los ejemplos oficiales rechazaron tres.
+
+**La sorpresa es la cuarta.** Con un límite de 60 bytes en lugar de 64, de los dos lados, la prueba pasa, y los ejemplos oficiales también: ninguna clave de ellos tiene de 61 a 64 bytes. Solo la comparación con Python lo rechazó. Entonces, para ese límite, la definición se apoya en esa comparación, y no en una prueba.
+
+**No se afirma:** nada sobre el tiempo, ni que la contraseña salga de la memoria.

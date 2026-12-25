@@ -310,3 +310,27 @@ E os testes também erraram, pelo menos três vezes: um script que procurava pal
 **Quebrado de propósito, 16 vezes, e recusado em todas.** Onze no programa: uma rotação, uma constante, o primeiro estado, a ordem dos bytes, o byte `0x80`, o tamanho em bytes, a falta do segundo bloco, a última soma, um `not` que falta, uma palavra errada da sequência, e o preenchimento nunca lido. Cinco no programa e na definição ao mesmo tempo, em que a prova não tem com o que comparar, e os exemplos oficiais recusaram.
 
 **Não se afirma:** que o SHA-256 é seguro, nem nada sobre tempo.
+
+### Pull request 3: HMAC e PBKDF2
+
+25/12/2026. O mantenedor aprovou a especificação antes. A biblioteca tem mais duas funções públicas, `hmac` e `pbkdf2`, e nada as usa ainda.
+
+**O que está provado,** para quaisquer bytes: as duas dão exatamente o que as suas definições dão, sempre terminam e nunca entram em pânico. Também que preparar a chave uma vez só dá o mesmo que o texto do padrão, que a prepara de novo a cada mensagem. O `pbkdf2` pede pelo menos 1 iteração, e o compilador confere isso onde ele é chamado.
+
+**Como sabemos que as definições estão certas:**
+
+- O verificador de provas calcula, só a partir das definições, três exemplos oficiais do HMAC e o do PBKDF2 com 1 iteração. Outro, com 2 iterações, não é oficial: vem do Python.
+- O programa compilado dá o oficial com 80.000 iterações, e o mesmo que o Python com 4.096 iterações e com chaves de cada tamanho de 0 a 130 bytes.
+
+**Como foi.** Duas funções fecharam sozinhas, e oito precisaram de uma prova. O passo principal diz que um SHA-256 pode parar depois do primeiro bloco e continuar dali mais tarde. No laço, um valor de 32 bytes e o seu preenchimento são sempre um bloco, então o programa escreve esse bloco como 16 palavras e não copia bytes. Foram 7 execuções até a olhada rápida passar, em uns 4 minutos.
+
+**O que deu errado:**
+
+- A tática automática parou no próprio limite em três lugares. Dizer os fatos de que cada passo precisa resolveu.
+- O primeiro teste dos tamanhos cortava pedaços de uma lista, e o compilador queria uma prova de que eles cabiam. Uma chave que cresce um byte por vez não precisa de nenhuma.
+
+**Quebrado de propósito, 17 vezes, e recusado em todas.** Treze no programa: a mesma máscara duas vezes, os dois estados trocados, uma chave longa deixada como está, o limite de 64 errado por um nas duas direções, uma iteração a mais, uma a menos, só o último valor, um número de bloco errado, um tamanho errado em dois lugares, um byte de preenchimento errado, e o mesmo estado duas vezes. Quatro no programa e na definição ao mesmo tempo: os exemplos oficiais recusaram três.
+
+**A surpresa é a quarta.** Com um limite de 60 bytes no lugar de 64, dos dois lados, a prova passa, e os exemplos oficiais também: nenhuma chave deles tem de 61 a 64 bytes. Só a comparação com o Python recusou. Então, para esse limite, a definição se apoia nesse teste, e não em uma prova.
+
+**Não se afirma:** nada sobre tempo, nem que a senha sai da memória.
