@@ -383,10 +383,10 @@ def main() -> int:
                     failures += found != wanted
                     print(f"{'ok' if found == wanted else 'WRONG'}: {about}: {found}", flush=True)
             told = logs(name)
-            said = [one for one in (PASSWORD, WRONG, PRINTABLE) if one in told]
+            shown = sum(one in told for one in (PASSWORD, WRONG, PRINTABLE))
             cases += 1
-            failures += bool(said)
-            print(f"{'WRONG' if said else 'ok'}: the passwords in the log of PostgreSQL: {said}")
+            failures += shown > 0
+            print(f"{'WRONG' if shown else 'ok'}: how many passwords PostgreSQL wrote: {shown}")
     print(f"{cases - failures} of {cases} cases")
     return 1 if failures else 0
 
