@@ -39,7 +39,7 @@ Dicen: para salir con 0, se hicieron cuatro llamadas, y los bytes que leyó la �
 - **El mundo queda afuera.** Ninguna prueba cubre la red, el disco, Kafka o PostgreSQL. Cubre lo que nuestro código hace con lo que ellos responden.
 - **El costo puede ser demasiado alto.** Construir el compilador lleva horas, y una prueba puede ser mucho más larga que el código. Este proyecto mide las dos cosas.
 
-Esto es un laboratorio. No hay acierto ni error, hay experimento y observación. Por eso, el proyecto no intenta mostrar que la apuesta es correcta. Construye algo real, con un flujo de datos reales, y registra lo que las pruebas dieron y cuánto costaron. El [diario](journal/phase-0.es-419.md) cuenta la historia de cada fase, y el [plan](plan-1.0.es-419.md) dice lo que las pruebas dirán y lo que no.
+Esto es un laboratorio. No hay acierto ni error, hay experimento y observación. Por eso, el proyecto no intenta mostrar que la apuesta es correcta. Construye algo real, con un flujo de datos reales, y registra lo que las pruebas dieron y cuánto costaron. El [diario](journal/phase-0.es-419.md) cuenta la historia de cada fase, y el [plan](plan.es-419.md) dice lo que las pruebas dirán y lo que no.
 
 ## El lema
 

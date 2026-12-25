@@ -10,7 +10,7 @@
 
 [![CI](https://github.com/nielsencampos/rattle-streaming-poc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nielsencampos/rattle-streaming-poc/actions/workflows/ci.yml)
 [![Rattle](https://img.shields.io/badge/Rattle-3237c14-c8102e)](https://github.com/anthropics/rattle)
-[![Python 3.13](https://img.shields.io/badge/Python-3.13-3776ab?logo=python&logoColor=white)](python/pyproject.toml)
+[![Python 3.15](https://img.shields.io/badge/Python-3.15-3776ab?logo=python&logoColor=white)](python/pyproject.toml)
 [![Kafka 4.4.0](https://img.shields.io/badge/Kafka-4.4.0-231f20?logo=apachekafka&logoColor=white)](docker/docker-compose.yml)
 [![PostgreSQL 19](https://img.shields.io/badge/PostgreSQL-19-4169e1?logo=postgresql&logoColor=white)](docker/docker-compose.yml)
 [![Licencia: MIT](https://img.shields.io/badge/license-MIT-f2b705)](LICENSE)
@@ -43,7 +43,7 @@ Las líneas continuas ya funcionan. Las punteadas están por llegar. Del consume
 | 1 | Kafka, PostgreSQL y el producer | ✅ Lista, [diario](docs/journal/phase-1.es-419.md) |
 | 2 | Los mensajes de Kafka, en Rattle | ✅ Lista, [diario](docs/journal/phase-2.es-419.md) |
 | 3 | El cliente de Kafka, en Rattle | ✅ Lista, [diario](docs/journal/phase-3.es-419.md) |
-| 4 | El cliente de PostgreSQL, en Rattle | ⏳ Por hacer |
+| 4 | El cliente de PostgreSQL, en Rattle | 🚧 En curso, [diario](docs/journal/phase-4.es-419.md) |
 | 5 | El consumer de terremotos, en Rattle | ⏳ Por hacer |
 | 6 | El servidor MCP, para asistentes de IA | ⏳ Por hacer |
 | 7 | Informe final y entrega | ⏳ Por hacer |
@@ -102,7 +102,7 @@ Para empezar de cero, `docker compose --env-file .env -f docker/docker-compose.y
 | El motivo de este proyecto | [La apuesta](docs/why.es-419.md) |
 | Qué es Kafka, sin saber TI | [Kafka en un disco de vinilo](docs/kafka-on-vinyl.es-419.md) |
 | Qué pasó, con tiempos y errores | Diario de las fases [0](docs/journal/phase-0.es-419.md), [1](docs/journal/phase-1.es-419.md), [2](docs/journal/phase-2.es-419.md) y [3](docs/journal/phase-3.es-419.md) |
-| Qué viene después | [Plan](docs/plan-1.0.es-419.md) |
+| Qué viene después | [Plan](docs/plan.es-419.md) |
 | Cómo encajan las partes | [Arquitectura](docs/architecture.es-419.md) |
 | Qué significa cada tabla y columna | [Modelo de datos](docs/data-model.es-419.md) |
 | Qué pasa por Kafka, byte por byte | [Formato del mensaje](docs/message-format.es-419.md) |

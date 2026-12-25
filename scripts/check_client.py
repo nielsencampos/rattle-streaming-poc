@@ -32,7 +32,7 @@ class Case:
     """One request, what the server does with it, and how it must end."""
 
     name: str
-    serve: Callable[[socket.socket, "Case"], None]
+    serve: Callable[[socket.socket, Case], None]
     outcome: str
     request: int = 100
     limit_ms: int = 5000

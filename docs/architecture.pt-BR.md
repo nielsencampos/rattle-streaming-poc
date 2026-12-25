@@ -141,8 +141,8 @@ O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permiss�
 | Producer | Python | 1 | Pronta |
 | Site | Astro e Starlight | 7, adiantada | Pronta |
 | Cliente Kafka | Rattle | 3 | Provada, e testada com um broker real |
-| Cliente PostgreSQL | Rattle | 4 | Planejada |
+| Cliente PostgreSQL | Rattle | 4 | Em andamento |
 | Consumer | Rattle | 5 | Planejada |
 | Servidor MCP | Python | 6 | Planejada |
 
-Os motivos de cada escolha estão nas [decisões](adr/README.pt-BR.md), e a ordem do trabalho está no [plano](plan-1.0.pt-BR.md).
+Os motivos de cada escolha estão nas [decisões](adr/README.pt-BR.md), e a ordem do trabalho está no [plano](plan.pt-BR.md).

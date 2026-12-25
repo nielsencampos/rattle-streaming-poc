@@ -141,8 +141,8 @@ The [data model](data-model.md) describes each table, column and permission.
 | Producer | Python | 1 | Ready |
 | Site | Astro and Starlight | 7, started early | Ready |
 | Kafka client | Rattle | 3 | Proved, and tested with a real broker |
-| PostgreSQL client | Rattle | 4 | Planned |
+| PostgreSQL client | Rattle | 4 | In progress |
 | Consumer | Rattle | 5 | Planned |
 | MCP server | Python | 6 | Planned |
 
-The reasons for each choice are in the [decisions](adr/README.md), and the order of the work is in the [plan](plan-1.0.md).
+The reasons for each choice are in the [decisions](adr/README.md), and the order of the work is in the [plan](plan.md).

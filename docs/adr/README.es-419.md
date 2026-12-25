@@ -33,3 +33,8 @@ Un ADR (registro de decisión de arquitectura) es una nota corta sobre una decis
 | 25 | [Cómo una conexión se abre, falla y se cierra](0025-how-a-connection-opens-and-closes.es-419.md) |
 | 26 | [El bucle intenta de nuevo, cuenta lo que pasa y termina](0026-the-loop-tries-again-tells-and-ends.es-419.md) |
 | 27 | [Los `records` de transacciones abortadas y abiertas también vienen](0027-records-of-aborted-transactions-come-too.es-419.md) |
+| 28 | [El COMMIT va solo, después de todas las respuestas](0028-commit-goes-alone.es-419.md) |
+| 29 | [Un comando por fila, enviados en grupos](0029-one-command-per-row-in-groups.es-419.md) |
+| 30 | [Qué errores de PostgreSQL pasan solos](0030-which-errors-of-postgresql-pass.es-419.md) |
+| 31 | [Una sola biblioteca para el socket de los dos clientes](0031-one-library-for-the-socket.es-419.md) |
+| 32 | [Sin contraseña en los tests, hasta SCRAM](0032-no-password-in-the-tests-until-scram.es-419.md) |

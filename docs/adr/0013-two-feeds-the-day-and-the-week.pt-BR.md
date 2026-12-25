@@ -23,7 +23,7 @@ Uma requisição diz qual versão já temos, e a USGS responde 304 se nada mudou
 
 ## Consequências
 
-- Uma alteração que vem mais de 7 dias depois do evento se perde. Na v1.0, isso é aceito.
+- Uma alteração que vem mais de 7 dias depois do evento se perde. Na versão final, isso é aceito.
 - A semana vai primeiro quando o programa começa, já que tem as versões mais antigas.
 - Se o programa parar por menos de uma semana, nenhum evento se perde, mas as versões intermediárias podem se perder.
 - Um evento com problema é registrado no log, contado e deixado de fora, e os outros seguem. Um feed que não pode ser lido é um erro e é pedido de novo.

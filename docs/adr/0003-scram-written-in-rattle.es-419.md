@@ -24,4 +24,4 @@ La nuestra, en una fase propia (4b), después del resto del cliente PostgreSQL. 
 - No se afirma nada sobre el tiempo de ejecución. Este código no es para una red hostil.
 - Las contraseñas se limitan a ASCII imprimible, donde el paso SASLprep no cambia nada. Cualquier otra contraseña se rechaza con un mensaje claro.
 - El cliente también verifica la firma del servidor, así que un servidor que no conoce la contraseña es rechazado.
-- No hay TLS en la v1.0, así que no hay channel binding.
+- No hay TLS en la versión final, así que no hay channel binding.

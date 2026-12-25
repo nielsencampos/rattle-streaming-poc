@@ -2,7 +2,7 @@
 name = "rattle-streaming-poc"
 version = "0.1.0"
 description = "The Python side of rattle-streaming-poc: the earthquake producer, the migrations and the MCP server."
-requires-python = "==3.13.*"
+requires-python = "==3.15.*"
 dependencies = [
     "alembic==1.20.1",
     "confluent-kafka==2.16.2",
@@ -59,7 +59,7 @@ files = ["src", "migrations", "tests", "../scripts"]
 mypy_path = ["../scripts"]
 
 [tool.ruff]
-target-version = "py313"
+target-version = "py315"
 line-length = 100
 src = ["src", "migrations", "tests", "../scripts"]
 
@@ -76,7 +76,7 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# The comments of the database are whole sentences, equal to the ones in docs/plan-1.0.md.
+# The comments of the database are whole sentences, equal to the ones in docs/plan.md.
 "migrations/versions/*" = ["E501"]
 
 [tool.ruff.lint.mccabe]

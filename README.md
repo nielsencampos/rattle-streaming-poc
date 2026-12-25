@@ -10,7 +10,7 @@
 
 [![CI](https://github.com/nielsencampos/rattle-streaming-poc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nielsencampos/rattle-streaming-poc/actions/workflows/ci.yml)
 [![Rattle](https://img.shields.io/badge/Rattle-3237c14-c8102e)](https://github.com/anthropics/rattle)
-[![Python 3.13](https://img.shields.io/badge/Python-3.13-3776ab?logo=python&logoColor=white)](python/pyproject.toml)
+[![Python 3.15](https://img.shields.io/badge/Python-3.15-3776ab?logo=python&logoColor=white)](python/pyproject.toml)
 [![Kafka 4.4.0](https://img.shields.io/badge/Kafka-4.4.0-231f20?logo=apachekafka&logoColor=white)](docker/docker-compose.yml)
 [![PostgreSQL 19](https://img.shields.io/badge/PostgreSQL-19-4169e1?logo=postgresql&logoColor=white)](docker/docker-compose.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-f2b705)](LICENSE)
@@ -43,7 +43,7 @@ Solid lines work today. Dotted ones are still to come. Of the consumer, which wi
 | 1 | Kafka, PostgreSQL and the producer | ✅ Done, [journal](docs/journal/phase-1.md) |
 | 2 | The messages of Kafka, in Rattle | ✅ Done, [journal](docs/journal/phase-2.md) |
 | 3 | The Kafka client, in Rattle | ✅ Done, [journal](docs/journal/phase-3.md) |
-| 4 | The PostgreSQL client, in Rattle | ⏳ To do |
+| 4 | The PostgreSQL client, in Rattle | 🚧 In progress, [journal](docs/journal/phase-4.md) |
 | 5 | The earthquake consumer, in Rattle | ⏳ To do |
 | 6 | The MCP server, for AI assistants | ⏳ To do |
 | 7 | Final report and delivery | ⏳ To do |
@@ -102,7 +102,7 @@ To start again from nothing, `docker compose --env-file .env -f docker/docker-co
 | Why this project exists | [The bet](docs/why.md) |
 | What Kafka is, without knowing IT | [Kafka on a vinyl record](docs/kafka-on-vinyl.md) |
 | What happened, with times and mistakes | Journal of phases [0](docs/journal/phase-0.md), [1](docs/journal/phase-1.md), [2](docs/journal/phase-2.md) and [3](docs/journal/phase-3.md) |
-| What comes next | [Plan](docs/plan-1.0.md) |
+| What comes next | [Plan](docs/plan.md) |
 | How the parts fit together | [Architecture](docs/architecture.md) |
 | What each table and column means | [Data model](docs/data-model.md) |
 | What goes through Kafka, byte by byte | [Message format](docs/message-format.md) |
