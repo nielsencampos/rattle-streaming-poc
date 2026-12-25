@@ -117,7 +117,7 @@ flowchart TD
     saved --> send
 ```
 
-The client can enter with a password, by `tremor_pg/scram`. It is proved that no command then goes to the server before its right signature ([decision 36](adr/0036-only-a-server-that-signs.md)). A real server with a password was not tried yet. SIGTERM stops the opening and the question at once, but not a transaction, which ends by itself or by its time limit. The decisions [28](adr/0028-commit-goes-alone.md) to [35](adr/0035-a-signal-does-not-stop-a-save.md) have the reasons.
+The client can enter with a password, by `tremor_pg/scram`. It is proved that no command then goes to the server before its right signature ([decision 36](adr/0036-only-a-server-that-signs.md)). With a real PostgreSQL 19, a wrong password stops the client after one try, and the client sends no proof to a server that does not ask for SCRAM. SIGTERM stops the opening and the question at once, but not a transaction, which ends by itself or by its time limit. The decisions [28](adr/0028-commit-goes-alone.md) to [35](adr/0035-a-signal-does-not-stop-a-save.md) have the reasons.
 
 ### When nobody knows
 

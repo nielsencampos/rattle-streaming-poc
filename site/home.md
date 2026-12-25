@@ -74,7 +74,6 @@ Phases 0 to 3 are done. Phase 4, the PostgreSQL client, only lacks the password,
 **Not proved:**
 
 - The consumer. It does not exist yet, so the tables of PostgreSQL are empty.
-- The PostgreSQL client with a password. It can give one now, but [the tests with a real server](../docs/adr/0032-no-password-in-the-tests-until-scram.md) still use none.
 - What the Kafka client cannot see: if the topic is made again, or Kafka loses the end of the log, and the log then grows past the saved offset, [records are missed with no warning](../docs/adr/0022-where-the-client-connects-and-starts.md).
 - The compiler. The one built here comes with no proof about itself, and we trust it.
 - The world outside: the network, Kafka and PostgreSQL. A proof covers what our code does with what they answer.

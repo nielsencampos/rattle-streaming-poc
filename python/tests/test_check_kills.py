@@ -49,6 +49,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(check_kills, "OUTAGES", ("restart", "process", "kill"))
     monkeypatch.setattr(check_kills, "CALM_S", (0.5, 1.0))
     monkeypatch.setattr(check_kills, "END", 50)
+    monkeypatch.setattr(check_kills, "DEATHS", 0)
     return tmp_path / "saver"
 
 
@@ -56,8 +57,8 @@ def test_the_right_client_keeps_every_event_once(
     client: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """
-    Nothing is lost or repeated. With so few batches, two slow programs may never meet: that is the
-    only line that may be wrong.
+    Nothing is lost or repeated. With so few batches, two slow programs may never meet, and the
+    false `strace` never kills in the middle: only those two lines may be wrong.
 
     Args:
         client (Path): The right client.
@@ -66,8 +67,13 @@ def test_the_right_client_keeps_every_event_once(
     check_kills.main()
 
     lines = capsys.readouterr().out.splitlines()
-    wrong = [line for line in lines if line.startswith("WRONG") and "batches, " not in line]
-    assert (wrong, len(lines)) == ([], 26)
+    may_be = ("batches, ", " 0 of them with rows written")
+    wrong = [
+        line
+        for line in lines
+        if line.startswith("WRONG") and not any(words in line for words in may_be)
+    ]
+    assert (wrong, len(lines)) == ([], 29)
 
 
 @pytest.mark.parametrize(

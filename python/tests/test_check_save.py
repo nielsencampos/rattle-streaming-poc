@@ -221,10 +221,57 @@ def test_a_wrong_end_is_refused_with_a_real_postgres(
         """
         yield from ()
 
-    for part in ("plain", "refused", "cut", "gap"):
+    for part in ("good_passwords", "bad_passwords", "unsigned", "plain", "refused", "cut", "gap"):
         monkeypatch.setattr(check_postgres, part, nothing)
     monkeypatch.setattr(check_postgres, "WAIT_S", 0.1)
 
     assert check_postgres.main() == 1
     wrong = "WRONG: the time ends after COMMIT: offset [0-9]+; not saved: timed out"
     assert re.search(wrong, capsys.readouterr().out)
+
+
+REASON = 'return None, f"not open: {reason(error)}"'
+
+
+@pytest.mark.parametrize(
+    ("right", "wrong", "problem"),
+    [
+        (REASON, REASON.replace("None", "Line(int(sys.argv[1]), asleep).connect()"), "connected"),
+        ('raise Ended(f"password {code}" if code else "unproven")', "return", "asks for nothing"),
+        (
+            "    if code != 10 or b",
+            '    if code == 3:\n        line.say(message(b"p", b"clear"))\n    if code != 10 or b',
+            "it only said who it is",
+        ),
+        ("4096 <= int(parts[3]) <= 100_000", "int(parts[3])", "100001 iterations"),
+        ("{str(before == after).lower()}", "{PASSWORD}", "a password with the 95 printable bytes"),
+    ],
+)
+def test_a_wrong_entry_is_refused_with_a_real_postgres(
+    right: str,
+    wrong: str,
+    problem: str,
+    client: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    A client that tries again, that needs no signature, that takes any number of iterations, or that
+    shows a password does not pass.
+
+    Args:
+        right (str): The part of the client that is changed.
+        wrong (str): What takes its place.
+        problem (str): The case that must see it.
+        client (Path): The right client, which is broken here.
+        monkeypatch (pytest.MonkeyPatch): Leaves the part about the password.
+        capsys (pytest.CaptureFixture[str]): Reads what the check says.
+    """
+    assert right in FAKE
+    write(client, START + FAKE.replace(right, wrong))
+    for part in ("plain", "refused", "cut", "unknown", "gap", "same_key"):
+        monkeypatch.setattr(check_postgres, part, lambda *_: iter(()))
+    monkeypatch.setattr(check_postgres, "SALTS", 2)
+
+    assert check_postgres.main() == 1
+    assert re.search(f"WRONG: .*{problem}", capsys.readouterr().out)

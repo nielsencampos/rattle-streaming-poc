@@ -4,8 +4,9 @@ The program reads the offset and saves batches from it, and this starts it again
 ends. The table has no key on purpose: with one, PostgreSQL would refuse a batch that comes twice,
 and hide it. So only the offset keeps each event there once, with `UPDATE … WHERE next = <the value
 read>`. After each end, the table must have exactly the events before the offset, and what the
-program said of its last batch must be true. The containers go away at the end. Needs Docker and
-strace, and takes about half a minute.
+program said of its last batch must be true. Each start enters with a password, which takes a part
+of its life, so the log of PostgreSQL says how many of the programs died with rows written and no
+COMMIT. The containers go away at the end. Needs Docker and strace, and takes about half a minute.
 """
 
 import os
@@ -30,13 +31,27 @@ import psycopg
 
 from capture_postgres import container, docker, port_of, wait_for
 from capture_session import COMMIT
-from check_postgres import LOCKED, NOBODY, WAIT_S, Admin, let_go, one, program, stall, waits
+from check_postgres import (
+    LOCKED,
+    NOBODY,
+    PASSWORD,
+    WAIT_S,
+    Admin,
+    environment,
+    let_go,
+    logs,
+    one,
+    program,
+    stall,
+    waits,
+)
 
 type Found = Iterator[tuple[str, object, object]]
 CALLS = "socket,connect,poll,sendto,recvfrom,close,write"
 ROUNDS_S = 20.0
 # How long a program lives at most, before it is killed at random.
 LIVES_S = (0.005, 0.02, 0.1)
+DEATHS = 10  # how many of them, at least, have to die in the middle of a batch
 OUTAGES = ("restart", "kill", "process") * 4
 # How long the clients work before each outage, in seconds.
 CALM_S = (0.1, 0.6)
@@ -60,7 +75,7 @@ class Place:
             try:
                 port = port_of(self.name)
                 return psycopg.connect(
-                    f"host=127.0.0.1 port={port} user=postgres dbname=postgres",
+                    f"host=127.0.0.1 port={port} user=postgres dbname=postgres password={PASSWORD}",
                     autocommit=True,
                     connect_timeout=2,
                 )
@@ -136,7 +151,28 @@ def after(place: Place, said: str, start: int, count: int) -> tuple[int, str]:
 
 def run(command: list[str]) -> str:
     """Runs a program to its end, and gives what it said."""
-    return subprocess.run(command, capture_output=True, text=True, timeout=60).stderr
+    return subprocess.run(
+        command, capture_output=True, text=True, timeout=60, env=environment()
+    ).stderr
+
+
+def tell_more(admin: Admin) -> None:
+    """Asks PostgreSQL to write who enters, and before each line the number of the transaction. It
+    is 0 until the transaction writes a row.
+    """
+    admin.execute("alter system set log_connections = 'on'")
+    admin.execute("alter system set log_line_prefix = '%x '")
+    admin.execute("select pg_reload_conf()")
+
+
+def deaths(name: str) -> tuple[int, int]:
+    """Gives how many programs entered, and how many left with rows written and no COMMIT. One that
+    died after it sent COMMIT is not in the second number.
+    """
+    told = logs(name)
+    lost = r"^[1-9]\d* LOG:  unexpected EOF on client connection with an open transaction$"
+    entered = re.findall(r"connection authorized: .*application_name=saver", told)
+    return len(entered), len(re.findall(lost, told, re.MULTILINE))
 
 
 # ---- Killed before each system call
@@ -166,6 +202,8 @@ def killed_at_calls(place: Place) -> Found:
     yield "killed before each system call: what went wrong", problems, []
     about = f"killed before {saved.total()} calls, and the batch was saved in {saved[True]} of them"
     yield about, saved[True] > 0 and saved[False] > 0, True
+    entered, writing = deaths(place.name)
+    yield f"    {writing} of them with rows written and no COMMIT", writing > 0, True
 
 
 # ---- The connection cut at COMMIT
@@ -295,7 +333,10 @@ def killed_at_random(place: Place, admin: Admin, seed: int) -> Found:
     sent, problems, offsets = Counter[str](), list[str](), {0}
     while time.monotonic() < until and not problems:
         process = subprocess.Popen(
-            place.command(FAR, chance.choice((1, 7, 40))), stderr=subprocess.PIPE, text=True
+            place.command(FAR, chance.choice((1, 7, 40))),
+            stderr=subprocess.PIPE,
+            text=True,
+            env=environment(),
         )
         time.sleep(chance.choice(LIVES_S) * chance.random())
         how = chance.choice((signal.SIGKILL, signal.SIGKILL, signal.SIGTERM))
@@ -314,6 +355,10 @@ def killed_at_random(place: Place, admin: Admin, seed: int) -> Found:
     yield "killed at random: what went wrong", problems, []
     about = f"    {sent['SIGKILL']} kills and {sent['SIGTERM']} SIGTERM, at {len(offsets)} offsets"
     yield f"{about}, over {max(offsets)} events", len(offsets) > 3, True
+    yield "    the connection of the last one", waits(admin, NOBODY), True
+    entered, writing = deaths(place.name)
+    about = f"    {entered} entered, and {writing} died with rows written and no COMMIT"
+    yield about, writing >= DEATHS, True
 
 
 def outage(place: Place, how: str) -> None:
@@ -341,7 +386,7 @@ def work(place: Place, stop: threading.Event) -> list[str]:
         except subprocess.CalledProcessError, IndexError:
             time.sleep(0.05)
             continue
-        process = subprocess.Popen(command, stderr=subprocess.PIPE, text=True)
+        process = subprocess.Popen(command, stderr=subprocess.PIPE, text=True, env=environment())
         while process.poll() is None and not stop.wait(0.01):
             pass
         process.terminate()
@@ -381,10 +426,11 @@ def outages(place: Place, seed: int) -> Found:
 
 def in_order(path: str, seed: int) -> list[tuple[str, object, object]]:
     """Runs the groups where each step is chosen."""
-    with container() as name:
+    with container(PASSWORD) as name:
         place = Place(path, name)
         with place.connect() as admin:
             empty(admin)
+            tell_more(admin)
             found = list(killed_at_calls(place))
             for group in (cut_at_commit, second_try, together):
                 found += group(place, admin)
@@ -393,15 +439,16 @@ def in_order(path: str, seed: int) -> list[tuple[str, object, object]]:
 
 def by_chance(path: str, seed: int) -> list[tuple[str, object, object]]:
     """Runs the kills at random."""
-    with container() as name:
+    with container(PASSWORD) as name:
         place = Place(path, name)
         with place.connect() as admin:
+            tell_more(admin)
             return list(killed_at_random(place, admin, seed))
 
 
 def without_server(path: str, seed: int) -> list[tuple[str, object, object]]:
     """Runs the outages."""
-    with container() as name:
+    with container(PASSWORD) as name:
         return list(outages(Place(path, name), seed))
 
 

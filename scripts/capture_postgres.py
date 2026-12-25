@@ -78,18 +78,26 @@ def image() -> str:
 
 
 @contextmanager
-def container() -> Iterator[str]:
+def container(password: str | None = None, *rules: str) -> Iterator[str]:
     """
     Run a PostgreSQL that goes away at the end, and that may be stopped and started before it.
+
+    Args:
+        password (str | None): The one of `postgres`. With it, every user needs one, with SCRAM.
+            Without it, nobody does, but the user `asks`.
+        *rules (str): Lines of `pg_hba.conf` that come first.
 
     Yields:
         str: The name of its container.
     """
-    trust = "POSTGRES_HOST_AUTH_METHOD=trust"
-    name = docker("run", "--detach", "--env", trust, "--publish", "127.0.0.1::5432", image())
+    method = "trust" if password is None else "scram-sha-256"
+    settings = [f"POSTGRES_HOST_AUTH_METHOD={method}", f"POSTGRES_PASSWORD={password or ''}"]
+    given = [part for setting in settings for part in ("--env", setting)]
+    name = docker("run", "--detach", *given, "--publish", "127.0.0.1::5432", image())
     try:
         wait_for(name)
-        rule = 'sed -i "1i host all asks all scram-sha-256" "$PGDATA/pg_hba.conf"'
+        first = "\\n".join(("host all asks all scram-sha-256", *rules))
+        rule = f'sed -i "1i {first}" "$PGDATA/pg_hba.conf"'
         docker("exec", "--user", "postgres", name, "sh", "-c", f"{rule} && pg_ctl reload")
         yield name
     finally:

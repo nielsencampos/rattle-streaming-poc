@@ -440,3 +440,24 @@ Las revisiones de la primera parte de la fase, sin contraseña, también pasaron
 - La propia revisión nueva tenía dos errores. Miraba el primer texto del cliente demasiado tarde, y con un programa que terminaba antes de una señal esperaba para siempre en vez de rechazarlo. Los programas rotos a propósito mostraron los dos.
 
 **No se afirma:** que los bytes de Linux sean de verdad aleatorios, ni nada sobre un servidor real con contraseña. Eso es el pull request 7.
+
+### Pull request 7: un PostgreSQL real que pide contraseña
+
+2026-12-25. El mantenedor aprobó la especificación antes, con cuatro ajustes: el usuario en una variable, cuántas muertes caen en medio de un lote, una contraseña con todos los caracteres imprimibles, y servidores reales que no firman. Nada cambió en el cliente. Solo el programa de los ensayos ahora puede elegir su usuario.
+
+**Ninguna decisión fue contradicha** por PostgreSQL 19. Todo esto viene de ensayos, y nada aquí está probado:
+
+- El cliente entró como 40 usuarios, cada uno con su sal, con 4.096 y con 100.000 iteraciones, y con una contraseña que tiene todos los 95 caracteres imprimibles. Rechazó 4.095 y 100.001 iteraciones.
+- Una contraseña equivocada, y un usuario que no existe, dan el mismo error, `28P01`. Según el registro de PostgreSQL hubo una conexión para cada uno, y nada cambió en las tablas.
+- Sin contraseña, el cliente se detiene y dice qué tipo pidió el servidor.
+- Con contraseña, rechaza un servidor que no pide nada y uno que pide texto claro. Un intermediario entre los dos guardó lo que el cliente envió: solo el mensaje que dice quién es.
+- La contraseña no está en lo que dice el programa, ni en el registro de PostgreSQL. En un inicio de sesión que termina bien, el intermediario vio la prueba de la contraseña, y no la contraseña.
+- Todos los casos de la primera parte de la fase pasaron de nuevo, ahora con contraseña: `check_postgres.py` tiene 69 casos, y `check_kills.py`, 27.
+
+**Cuántas muertes cayeron en medio de un lote.** Entrar con contraseña toma una parte de la vida corta de un programa, así que las muertes podían haber caído todas ahí. El registro de PostgreSQL responde: antes de cada línea puede escribir el número de la transacción, que es 0 hasta que hay una fila escrita. En una corrida, a 313 programas se los mató al azar y 136 recibieron el aviso de salir. De esos 449, 228 habían entrado, y 36 murieron con filas escritas y sin `COMMIT`. En otra corrida fueron 51. La revisión ahora rechaza una corrida con menos de 10. De las 204 muertes antes de cada llamada al sistema, 30 fueron así. Nada se perdió ni se repitió.
+
+**El Base64 canónico.** El pull request 4 dejó abierto si PostgreSQL siempre escribe la única forma que nuestro `decode` acepta. Las 40 sales se aceptaron todas. Es lo que 40 casos pueden mostrar.
+
+**Roto a propósito, 5 veces, y rechazado en todas,** en el cliente en Python que toma el lugar del nuestro en los ensayos: uno que conecta de nuevo después de un error, uno que no necesita firma, uno que responde a un pedido de texto claro, uno que acepta cualquier número de iteraciones, y uno que muestra la contraseña.
+
+**No cubierto:** otras versiones de PostgreSQL, TLS, y un servidor que no esté en esta computadora.

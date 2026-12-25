@@ -3,35 +3,62 @@
 What PostgreSQL does is not proved: that a connection that closes undoes a transaction with no
 COMMIT, that "not known" may be saved later, that a SELECT may write, through a function, and what a
 session gets when another one has the same key. This sees each of them happen, for the version that
-the project pins, and compares the last one with psycopg. The container goes away at the end.
-Needs Docker, and takes a few seconds.
+the project pins, and compares the last one with psycopg. The server asks for a password with SCRAM,
+and the first part tries good and wrong ones, and servers that do not sign. The passwords are made
+up. The container goes away at the end. Needs Docker, and takes a few seconds.
 """
 
+import contextlib
 import os
+import re
+import select
+import socket
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from typing import LiteralString
 
 import psycopg
+from psycopg.sql import SQL, Identifier, Literal
 
-from capture_postgres import server
-from capture_session import TABLES
+from capture_postgres import container, port_of
+from capture_session import TABLES, message
+from check_save import requests
 
 type Admin = psycopg.Connection
 type Program = Callable[..., str]
 WAIT_S = 20
+PASSWORD = "made-up-for-these-tests"
+WRONG = "not-the-one-of-anybody"
+PRINTABLE = "".join(map(chr, range(32, 127)))
+# Who enters in another way: with no question, and with the password in clear text.
+RULES = ("host all trusted all trust", "host all in_clear all password")
+SALTS = 40
 
 
-def program(path: str, port: int) -> Program:
-    """Gives a function that runs the program, and says what it said."""
+def environment(user: str = "postgres", password: str | None = PASSWORD) -> dict[str, str]:
+    """Gives the variables of the program."""
+    mine = {"SAVER_USER": user} | ({} if password is None else {"SAVER_PASSWORD": password})
+    return {name: text for name, text in os.environ.items() if "SAVER_" not in name} | mine
+
+
+def program(
+    path: str, port: int, user: str = "postgres", password: str | None = PASSWORD
+) -> Program:
+    """Gives a function that runs the program, and says what it said. It never says a password."""
+    variables = environment(user, password)
 
     def run(first: int, count: int, *more: str, times: int = 1, save_ms: int = 5000) -> str:
         """Runs the program with these arguments."""
         numbers = map(str, (port, 5000, save_ms, first, count, times))
-        done = subprocess.run([path, *numbers, *more], capture_output=True, text=True, timeout=60)
+        done = subprocess.run(
+            [path, *numbers, *more], capture_output=True, text=True, timeout=60, env=variables
+        )
+        if password is not None and password in done.stdout + done.stderr:
+            return "it said the password"
         said, same = done.stderr.rsplit("; ", 1)
         return said if same == "same descriptors: true" else done.stderr
 
@@ -57,6 +84,128 @@ def waits(admin: Admin, question: LiteralString) -> bool:
             return True
         time.sleep(0.05)
     return False
+
+
+def logs(name: str) -> str:
+    """Gives all that PostgreSQL wrote until now."""
+    done = subprocess.run(["docker", "logs", name], check=True, capture_output=True, text=True)
+    return done.stdout + done.stderr
+
+
+@contextlib.contextmanager
+def listening(port: int, heard: bytearray) -> Iterator[int]:
+    """Gives the port of a proxy that carries one connection, and keeps what the client sends."""
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+
+        def carry() -> None:
+            """Carries the bytes between both, until one of them leaves."""
+            client, _ = listener.accept()
+            # A client that leaves with something still to read gives an error, and not an end.
+            with (
+                client,
+                socket.create_connection(("127.0.0.1", port)) as server,
+                contextlib.suppress(ConnectionError),
+            ):
+                while True:
+                    for ready in select.select([client, server], [], [])[0]:
+                        if not (data := ready.recv(65_536)):
+                            return
+                        if ready is client:
+                            heard.extend(data)
+                        (server if ready is client else client).sendall(data)
+
+        thread = threading.Thread(target=carry)
+        thread.start()
+        yield listener.getsockname()[1]
+        thread.join()
+
+
+def create(admin: Admin, user: str, password: str, iterations: int = 4096) -> None:
+    """Creates a user that may do what the program does."""
+    admin.execute(SQL("set scram_iterations = {}").format(Literal(iterations)))
+    made = SQL("create role {} login password {} in role savers")
+    admin.execute(made.format(Identifier(user), Literal(password)))
+
+
+def good_passwords(admin: Admin, path: str, port: int) -> Iterator[tuple[str, object, object]]:
+    """Enters with many salts, with every printable byte, and with the two limits of ADR 37."""
+    admin.execute("create role savers")
+    admin.execute("grant select, insert, update on event, progress to savers")
+    users = [f"salt_{number}" for number in range(SALTS)]
+    for user in users:
+        create(admin, user, PASSWORD)
+    said = {user: program(path, port, user)(0, 0) for user in users}
+    yield f"{SALTS} users, each with its salt", set(said.values()), {"offset 0"}
+    create(admin, "every_byte", PRINTABLE)
+    enters = program(path, port, "every_byte", PRINTABLE)
+    yield "a password with the 95 printable bytes", enters(0, 0), "offset 0"
+    for iterations, wanted in (
+        (4096, "offset 0"),
+        (100_000, "offset 0"),
+        (4095, "not open: exchange: 4095 iterations"),
+        (100_001, "not open: exchange: 100001 iterations"),
+    ):
+        create(admin, f"with_{iterations}", PASSWORD, iterations)
+        enters = program(path, port, f"with_{iterations}")
+        yield f"{iterations} iterations", enters(0, 0), wanted
+
+
+def bad_passwords(
+    admin: Admin, path: str, port: int, name: str
+) -> Iterator[tuple[str, object, object]]:
+    """Tries wrong ones, each only once by the log of PostgreSQL, and nothing changes."""
+    admin.execute("alter system set log_connections = 'on'")
+    admin.execute("select pg_reload_conf()")
+    enters = program(path, port)
+    waits_for_log(name, "connection authorized: user=postgres", lambda: enters(0, 0))
+    refusal = "not open: FATAL 28P01"
+    for about, user, password, wanted in (
+        ("a wrong password", "postgres", WRONG, refusal),
+        ("a user that is not there", "nobody_here", PASSWORD, refusal),
+        ("no password", "postgres", None, "not open: password 10"),
+    ):
+        before = logs(name).count("connection received")
+        yield about, program(path, port, user, password)(0, 3), wanted
+        # One more connection, which is ours. Each has a process of its own, so the line of a
+        # second try could come a little after this one.
+        waits_for_log(name, "connection received", lambda: enters(0, 0), before + 2)
+        time.sleep(0.2)
+        yield "    how many times it connected", logs(name).count("connection received"), before + 2
+    failed = 'password authentication failed for user "postgres"'
+    yield "    the tries that PostgreSQL counted", logs(name).count(f"FATAL:  {failed}"), 1
+    yield "what stayed after them", state(admin), (0, 0)
+    admin.execute("alter system reset log_connections")
+    admin.execute("select pg_reload_conf()")
+
+
+def waits_for_log(name: str, words: str, act: Callable[[], object], count: int = 1) -> None:
+    """Does something, until PostgreSQL wrote some words so many times."""
+    deadline = time.monotonic() + WAIT_S
+    act()
+    while logs(name).count(words) < count:
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"no {words!r} in the log")
+        time.sleep(0.05)
+
+
+def unsigned(admin: Admin, path: str, port: int) -> Iterator[tuple[str, object, object]]:
+    """Meets servers that do not sign: the client says nothing but who it is."""
+    for user, about, wanted in (
+        ("trusted", "a server that asks for nothing", "not open: unproven"),
+        ("in_clear", "a server that asks for clear text", "not open: password 3"),
+    ):
+        create(admin, user, PASSWORD)
+        heard = bytearray()
+        with listening(port, heard) as proxy:
+            yield about, program(path, proxy, user)(0, 3), wanted
+        body = requests(0, 0)[0][4:].replace(b"user\0postgres", b"user\0" + user.encode())
+        yield "    it only said who it is", bytes(heard) == message(b"", body), True
+    yield "nothing, with no password", program(path, port, "trusted", None)(0, 0), "offset 0"
+    heard = bytearray()
+    with listening(port, heard) as proxy:
+        yield "a server that signs", program(path, proxy)(0, 0), "offset 0"
+    yield "    the proof was there", len(re.findall(rb",p=[A-Za-z0-9+/]{43}=", heard)), 1
+    yield "    and the password was not", PASSWORD.encode() in heard, False
 
 
 NOBODY = "select not exists(select from pg_stat_activity where application_name = 'saver')"
@@ -216,20 +365,28 @@ def main() -> int:
     """Runs every case, and returns 1 if any went wrong."""
     path = os.path.abspath(sys.argv[1])
     cases = failures = 0
-    with server() as port:
-        address = f"host=127.0.0.1 port={port} user=postgres dbname=postgres"
+    with container(PASSWORD, *RULES) as name:
+        port = port_of(name)
+        address = f"host=127.0.0.1 port={port} user=postgres dbname=postgres password={PASSWORD}"
         with psycopg.connect(address, autocommit=True) as admin:
             for table in TABLES:
                 admin.execute(table.encode())
             run = program(path, port)
-            parts = (plain(admin, run), refused(admin, run), cut(admin, run, address),
+            parts = (good_passwords(admin, path, port), bad_passwords(admin, path, port, name),
+                     unsigned(admin, path, port),
+                     plain(admin, run), refused(admin, run), cut(admin, run, address),
                      unknown(admin, run), gap(admin, run),
                      same_key(admin, run, address))  # fmt: skip
             for part in parts:
-                for name, found, wanted in part:
+                for about, found, wanted in part:
                     cases += 1
                     failures += found != wanted
-                    print(f"{'ok' if found == wanted else 'WRONG'}: {name}: {found}", flush=True)
+                    print(f"{'ok' if found == wanted else 'WRONG'}: {about}: {found}", flush=True)
+            told = logs(name)
+            said = [one for one in (PASSWORD, WRONG, PRINTABLE) if one in told]
+            cases += 1
+            failures += bool(said)
+            print(f"{'WRONG' if said else 'ok'}: the passwords in the log of PostgreSQL: {said}")
     print(f"{cases - failures} of {cases} cases")
     return 1 if failures else 0
 

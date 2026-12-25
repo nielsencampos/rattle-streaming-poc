@@ -440,3 +440,24 @@ The checks of Phase 4a, without a password, also passed again: 318 cases with th
 - The new check itself had two mistakes. It looked at the first text of the client too late, and with a program that ended before a signal it waited forever instead of refusing it. The programs broken on purpose showed both.
 
 **Not claimed:** that the bytes of Linux are really random, and anything about a real server with a password. That is pull request 7.
+
+### Pull request 7: a real PostgreSQL that asks for a password
+
+2026-12-25. The maintainer approved the specification first, with four adjustments: the user in a variable, how many kills fall in the middle of a batch, a password with every printable character, and real servers that do not sign. Nothing changed in the client. Only the program of the tests can now choose its user.
+
+**No decision was contradicted** by PostgreSQL 19. This is all from tests, and nothing here is proved:
+
+- The client entered as 40 users, each with its own salt, with 4,096 and with 100,000 iterations, and with a password that has all the 95 printable characters. It refused 4,095 and 100,001 iterations.
+- A wrong password, and a user that does not exist, give the same error, `28P01`. By the log of PostgreSQL there was one connection for each, and nothing changed in the tables.
+- With no password, the client stops and says which kind the server asked for.
+- With a password, it refuses a server that asks for nothing and one that asks for clear text. A proxy between both kept what the client sent: only the message that says who it is.
+- The password is not in what the program says, nor in the log of PostgreSQL. In a login that ends well, the proxy saw the proof of the password and not the password.
+- All the cases of Phase 4a passed again, now with a password: `check_postgres.py` has 69 cases, and `check_kills.py` 27.
+
+**How many kills fell in the middle of a batch.** To enter with a password takes a part of the short life of a program, so the kills could all have fallen there. The log of PostgreSQL answers this: before each line it can write the number of the transaction, which is 0 until there is a row. In one run, 313 programs were killed at random and 136 were told to leave. Of these 449, 228 had entered, and 36 died with rows written and no `COMMIT`. In another run they were 51. The check now refuses a run with fewer than 10. Of the 204 kills before each system call, 30 were like that. Nothing was lost or repeated.
+
+**The canonical Base64.** Pull request 4 left open whether PostgreSQL always writes the only form that our `decode` accepts. The 40 salts were all accepted. That is what 40 cases can show.
+
+**Broken on purpose, 5 times, and refused each time,** in the client in Python that takes the place of ours in the tests: one that connects again after an error, one that needs no signature, one that answers a request for clear text, one that takes any number of iterations, and one that shows the password.
+
+**Not covered:** other versions of PostgreSQL, TLS, and a server that is not on this computer.
