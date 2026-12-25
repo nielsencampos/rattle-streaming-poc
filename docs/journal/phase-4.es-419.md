@@ -212,3 +212,61 @@ Los números de las muertes cambian en cada ejecución. El script muestra su sem
 **Lo que salió mal:** cuando una rotura a propósito quitaba el "no se sabe", dos tests esperaban palabras que nunca llegaban. Ahora esperan el fin del tiempo. Uno de ellos, del pull request 5, había pasado por el motivo equivocado: partía de un offset que no estaba en su tabla, y nunca llegaba al `COMMIT`. Ahora exige las palabras exactas.
 
 **Roto a propósito, 3 veces en el programa, y visto en todas:** un offset que puede cambiar 0 filas, un offset guardado en una transacción propia, antes de los eventos, y "no guardado" en lugar de "no se sabe". Los tests en Python también rompen su propio cliente de dos de estas maneras.
+
+## Pull request 7: el fin de la Fase 4a
+
+25/12/2026. El cliente está listo, y todavía sin contraseña: esa es la Fase 4b.
+
+**La auditoría.** `/ponytail-audit` leyó de nuevo el codec, la sesión, el cliente y sus reglas, línea por línea, y los comparó con las decisiones. No encontró ningún error en el cliente, y sí otras seis cosas, todas arregladas aquí:
+
+1. La [decisión 30](../adr/0030-which-errors-of-postgresql-pass.es-419.md) dice que la biblioteca informa qué errores pasan por sí solos. Solo `session` tenía esa función, y `pg_client`, que es la que usará el consumer, no la ofrecía. Ahora la ofrece.
+2. El README y la página de inicio no decían qué tiene prueba formal en este cliente, ni que todavía no sabe dar una contraseña.
+3. Las métricas dejaban afuera el programa de prueba del cliente: 334 líneas, y 5 de prueba formal.
+4. Cuarenta y seis nombres importados en las especificaciones y en las pruebas formales no se usaban, 13 de ellos de antes de esta fase. Sin ellos, todo sigue probado.
+5. Dos constantes de `check_run.py` no las usaba nadie.
+6. Una fecha de esta página, en inglés, no estaba escrita como las otras.
+
+**Queda como está:** `write_i8`, en `wire`, no lo usa nadie. Es el par de `read_i8`, que sí se usa, y tiene prueba formal.
+
+**Con cachés vacíos,** con 4 procesos, todo lo que hay en `rattle/` tardó 7 min 24 s en probarse, y 3 s en los tests. Las dos carpetas ocuparon 17 GiB. Al final de la Fase 3 fueron 6 min 19 s y 2 s, sin PostgreSQL.
+
+## La Fase 4a entera
+
+Desde el merge anterior a cada pull request hasta su último commit, todo el 25/12/2026. La primera línea empieza con el reconocimiento. El tiempo incluye la espera de la aprobación de cada especificación por el mantenedor.
+
+| # | Qué | Inicio, UTC | Último commit | Tiempo |
+|---|---|---|---|---|
+| 1 | El reconocimiento y las decisiones, con Python 3.15 | 12:13 | 12:29 | 16 min |
+| 2 | Una biblioteca para el socket | 12:39 | 12:57 | 18 min |
+| 3 | Los mensajes, en bytes | 13:02 | 13:27 | 25 min |
+| 4 | Las reglas de una sesión | 13:33 | 14:01 | 28 min |
+| 5 | El cliente en un socket real | 14:09 | 14:46 | 37 min |
+| 6 | Matado en medio de un lote | 14:52 | 15:07 | 15 min |
+| 7 | El fin de la fase | 15:13 | | |
+
+En total, unas 2 h 20 min en las seis primeras líneas, contra 7 h 15 min en la Fase 3. La biblioteca del socket, la forma de los bucles y los lemas ya estaban listos.
+
+| | Fase 4a |
+|---|---|
+| Programa | 2.813, de las cuales 581 son `line`, que vino de la Fase 3 |
+| Tests en Rattle, y el programa para los tests | 1.695 |
+| Especificación | 2.110 |
+| Prueba formal | 4.972 |
+| Roturas a propósito, rechazadas por la prueba formal | 72 |
+| Roturas a propósito en el programa de prueba, donde no hay prueba formal, vistas por los tests | 3 |
+
+**Lo que las pruebas formales no vieron**, y quién lo vio:
+
+- **Un teorema que decía poco.** El "no guardado" estaba probado a partir de lo que la sesión creía de sí misma, y no de los bytes que se enviaron. Leer los teoremas de nuevo lo mostró.
+- **Un comando que escribe, enviado como pregunta.** Se guardaría sin un `COMMIT` nuestro. La revisión lo mostró con un servidor real, y ahora el cliente solo acepta un `SELECT`. Uno que llama a una función que escribe todavía pasa.
+- **Un offset viejo después del "no se sabe".** Una conexión nueva puede leer el offset de antes de un `COMMIT` que todavía está en curso. El PostgreSQL real lo mostró, y ningún contrato podría: es sobre el servidor, y no sobre nuestro código.
+
+Y los tests también se equivocaron, al menos tres veces: un script que buscaba palabras que `strace` escribe de otra manera, un test que nunca llegaba al `COMMIT` y pasaba, y una carrera que uno de los dos programas siempre ganaba.
+
+**Queda para la Fase 4b:** la contraseña, con SCRAM, y los mismos casos de nuevo con un servidor que pide una.
+
+**Queda para la Fase 5:**
+
+- El offset se tiene que cambiar con `WHERE next = <el valor leído>`, y exigir exactamente 1 fila. Un test de allí debe quitar esa condición a propósito, y ver el evento dos veces.
+- El tiempo límite de `save` tiene que quedar por debajo de los 10 segundos de `docker stop`.
+- Un error que pasa, según `passes`, se intenta de nuevo. Cualquier otro detiene al consumer.

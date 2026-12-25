@@ -117,7 +117,7 @@ flowchart TD
     saved --> send
 ```
 
-SIGTERM interrumpe la apertura y la pregunta en el momento, pero no una transacción, que termina por sí sola o por su tiempo límite. Las decisiones [28](adr/0028-commit-goes-alone.es-419.md) a [35](adr/0035-a-signal-does-not-stop-a-save.es-419.md) tienen los motivos.
+El cliente todavía no sabe dar una contraseña, así que solo entra en un servidor que no pide ninguna ([decisión 32](adr/0032-no-password-in-the-tests-until-scram.es-419.md)). SIGTERM interrumpe la apertura y la pregunta en el momento, pero no una transacción, que termina por sí sola o por su tiempo límite. Las decisiones [28](adr/0028-commit-goes-alone.es-419.md) a [35](adr/0035-a-signal-does-not-stop-a-save.es-419.md) tienen los motivos.
 
 ### Cuando nadie sabe
 

@@ -27,7 +27,7 @@ El USGS publica los terremotos de todo el mundo. Un producer, en Python, los lee
 
 ## En qué punto está
 
-Las Fases 0 a 3 están listas. La Fase 4, el cliente de PostgreSQL, está en curso, y el [plan](../docs/plan.es-419.md) las describe todas.
+Las Fases 0 a 3 están listas. A la Fase 4, el cliente de PostgreSQL, solo le falta la contraseña, y el [plan](../docs/plan.es-419.md) las describe todas.
 
 | Fase | Qué trae | Situación |
 |---|---|---|
@@ -35,7 +35,7 @@ Las Fases 0 a 3 están listas. La Fase 4, el cliente de PostgreSQL, está en cur
 | 1 | Kafka, PostgreSQL, el mensaje y el producer | Lista |
 | 2 | Los mensajes de Kafka, en Rattle | Lista |
 | 3 | Cliente de Kafka, en Rattle | Lista |
-| 4 | Cliente de PostgreSQL, en Rattle | En curso |
+| 4 | Cliente de PostgreSQL, en Rattle | Lista, menos la contraseña |
 | 5 | Consumer de terremotos, en Rattle | Sin empezar |
 | 6 | Servidor MCP, para preguntar sobre los terremotos | Sin empezar |
 | 7 | Informe y revisión final | Solo este sitio |
@@ -58,9 +58,15 @@ Las Fases 0 a 3 están listas. La Fase 4, el cliente de PostgreSQL, está en cur
 - Cada llamada tiene exactamente los `records` que daría una respuesta bien formada desde ese offset, en orden. Ninguno se salta entre lo guardado y el próximo pedido.
 - El offset que devuelve es aquel hasta donde la función dijo que guardó. Nunca entra en pánico.
 
+**Con prueba formal:** el cliente de PostgreSQL, en [`rattle/tremor_pg`](../rattle/tremor_pg), que guarda un lote y su offset en una sola transacción, sea cual sea la respuesta del servidor y donde sea que se corte la conexión.
+
+- El `COMMIT` va solo y como máximo una vez, solo después de que cada comando fue respondido, sin error y con el número de filas que tenía que cambiar.
+- Solo dice "guardado" si PostgreSQL respondió `COMMIT`. Si nadie puede saberlo, lo dice, y nunca "guardado" ni "no guardado". Nunca entra en pánico.
+
 **Con tests, pero sin prueba formal:**
 
 - Que esas respuestas son las que mandó Kafka. Un Kafka real se detuvo, se mató y se limitó, y el cliente se mató 689 veces en una ejecución: nada se perdió, se repitió ni salió de orden.
+- Que PostgreSQL conserva lo que confirmó y deshace una transacción cuya conexión se cerró antes del `COMMIT`. En una ejecución con uno real, al cliente se lo mató o se le avisó que saliera más de 600 veces, y el servidor se cayó 12 veces: nada se perdió ni se repitió.
 - El producer, que está en Python. Su primera ejecución real publicó 1.812 terremotos en Kafka.
 - Que un decodificador mantiene la misma pila y no reserva memoria antes de sus revisiones, con cuantos elementos sean. Tests con un millón de elementos lo muestran, y el código usa bucles, sin recursión.
 - Qué quieren decir los valores de Kafka, como un offset −1 con error. Las especificaciones dicen qué bytes vienen, no qué quiere decir Kafka con ellos.
@@ -68,6 +74,7 @@ Las Fases 0 a 3 están listas. La Fase 4, el cliente de PostgreSQL, está en cur
 **Sin prueba formal:**
 
 - El consumer. Todavía no existe, así que las tablas de PostgreSQL están vacías.
+- El cliente de PostgreSQL con contraseña. Todavía no sabe dar una, así que [solo entra en un servidor que no pide ninguna](../docs/adr/0032-no-password-in-the-tests-until-scram.es-419.md).
 - Lo que el cliente de Kafka no puede ver: si el tópico se hace de nuevo, o si Kafka pierde el final del log, y el log después crece más allá del offset guardado, [se pierden `records` sin aviso](../docs/adr/0022-where-the-client-connects-and-starts.es-419.md).
 - El compilador. El que se compiló aquí viene sin una prueba sobre sí mismo, y confiamos en él.
 - El mundo de afuera: la red, Kafka y PostgreSQL. Una prueba cubre lo que nuestro código hace con lo que ellos responden.

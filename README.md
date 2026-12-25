@@ -33,7 +33,7 @@ flowchart LR
     postgres -.-> mcp["MCP server<br/>Python"] -.-> assistant["AI assistant"]
 ```
 
-Solid lines work today. Dotted ones are still to come. Of the consumer, which will be all in Rattle, the Kafka client is ready.
+Solid lines work today. Dotted ones are still to come. Of the consumer, which will be all in Rattle, the Kafka client is ready, and the PostgreSQL client only lacks the password.
 
 ## Where it is
 
@@ -43,7 +43,7 @@ Solid lines work today. Dotted ones are still to come. Of the consumer, which wi
 | 1 | Kafka, PostgreSQL and the producer | ✅ Done, [journal](docs/journal/phase-1.md) |
 | 2 | The messages of Kafka, in Rattle | ✅ Done, [journal](docs/journal/phase-2.md) |
 | 3 | The Kafka client, in Rattle | ✅ Done, [journal](docs/journal/phase-3.md) |
-| 4 | The PostgreSQL client, in Rattle | 🚧 In progress, [journal](docs/journal/phase-4.md) |
+| 4 | The PostgreSQL client, in Rattle | 🚧 Done, except for the password, [journal](docs/journal/phase-4.md) |
 | 5 | The earthquake consumer, in Rattle | ⏳ To do |
 | 6 | The MCP server, for AI assistants | ⏳ To do |
 | 7 | Final report and delivery | ⏳ To do |
@@ -78,6 +78,16 @@ Phase 3 wrote the client that reads one partition of a Kafka on the same compute
 
 That the responses came from Kafka is not proved, only tested. A real Kafka 4.4.0 was stopped, killed and limited, and the client was killed hundreds of times: nothing was lost, repeated or out of order. The client has a blind spot: if the topic is made again, or Kafka loses the end of the log, and the log then grows past the saved offset, [records are missed with no warning](docs/adr/0022-where-the-client-connects-and-starts.md). The [journal](docs/journal/phase-3.md) tells it all, also the defect that these tests found in the producer.
 
+## The PostgreSQL client, proved
+
+Phase 4 wrote the client that reads the offset and saves a batch in a PostgreSQL on the same computer, the events and the offset in one transaction. The compiler proves that, whatever the server answers and wherever the connection breaks:
+
+- `COMMIT` goes alone and at most once, only after every command was answered, with no error and with the number of rows that it had to change.
+- It says "saved" only if PostgreSQL answered `COMMIT`, and "not saved" only if `COMMIT` did not go out or PostgreSQL refused it.
+- It never panics, and it closes each connection once.
+
+That PostgreSQL keeps what it confirmed is not proved. In one run with a real PostgreSQL 19, the client was killed or told to leave more than 600 times, and the server went away 12 times: nothing was lost or repeated. The client cannot give a password yet, so it only enters a server that asks for none. That is the next part of the phase. The [journal](docs/journal/phase-4.md) tells it all.
+
 ## When nobody knows if it was saved
 
 If the connection breaks while `COMMIT` is on its way, no client can tell whether the batch was saved. Ours has an answer of its own for that, "not known", and the compiler proves that it never says "saved" or "not saved" in its place.
@@ -107,7 +117,7 @@ To start again from nothing, `docker compose --env-file .env -f docker/docker-co
 |---|---|
 | Why this project exists | [The bet](docs/why.md) |
 | What Kafka is, without knowing IT | [Kafka on a vinyl record](docs/kafka-on-vinyl.md) |
-| What happened, with times and mistakes | Journal of phases [0](docs/journal/phase-0.md), [1](docs/journal/phase-1.md), [2](docs/journal/phase-2.md) and [3](docs/journal/phase-3.md) |
+| What happened, with times and mistakes | Journal of phases [0](docs/journal/phase-0.md), [1](docs/journal/phase-1.md), [2](docs/journal/phase-2.md), [3](docs/journal/phase-3.md) and [4](docs/journal/phase-4.md) |
 | What comes next | [Plan](docs/plan.md) |
 | How the parts fit together | [Architecture](docs/architecture.md) |
 | What each table and column means | [Data model](docs/data-model.md) |
