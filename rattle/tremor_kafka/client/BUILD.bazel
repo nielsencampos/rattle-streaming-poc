@@ -6,6 +6,7 @@ rattle_library(
     name = "client",
     visibility = ["//visibility:public"],
     deps = [
+        "//line",
         "//tremor_kafka/codec",
         "@rattle//library/std",
     ],

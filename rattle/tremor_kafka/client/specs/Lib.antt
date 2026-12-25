@@ -1,14 +1,13 @@
 -- What `client` claims: `Answer` says what a response to Fetch is, `Choice` which records reach the
 -- application, with which time, and `Rules` has the error codes, the waits, the settings and the
--- place of a discarded offset. `Line` says which system calls move the bytes of a message, and
--- `Message` how a request gets its response. `Connection` says how a socket opens and closes, and
--- `Questions` what the client asks before the first record, and how it reads each answer.
+-- place of a discarded offset. `Message` says how a request gets its response, on a `Line` of the
+-- library `line`. `Connection` says how the connection is used and closes, and `Questions` what the
+-- client asks before the first record, and how it reads each answer.
 
 pub mod Answer
 pub mod Choice
 pub mod Connection
 pub mod Lemmas
-pub mod Line
 pub mod Message
 pub mod Questions
 pub mod Loop

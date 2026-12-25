@@ -1,0 +1,251 @@
+//! A socket to a port of this computer: it opens without waiting forever, and closes exactly once.
+
+use crate::line::{Broken, Line, POLLOUT, Ready, deadline_in, look, number, reason};
+use std::os::linux;
+
+ghost { use Rattle.line.specs.Socket as rules };
+ghost { from Rattle.std.specs.System.Io use Own };
+ghost { from Rattle.std.specs.System.Linux use Appends };
+
+/// A socket that is connected.
+///
+/// It has no `Drop`, no `Copy` and no `Clone`, so the compiler refuses a program that forgets one,
+/// which would leave the descriptor open, and one that uses or closes it twice.
+pub struct Socket {
+    /// The socket and the signals.
+    line: Line,
+}
+
+impl Socket {
+    /// The line to send and receive on. It is a copy, and nothing refuses one that is used after
+    /// the socket closed: whoever keeps it takes care of that.
+    pub fn line(&self) -> Line
+        ensures { result ≡ self.now.line }
+    {
+        self.line
+    }
+}
+
+/// Why there is no connection. The descriptor, if Linux gave one, is closed.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Unopened {
+    /// It did not connect: the error of Linux, such as 111 if it was refused, the time limit if
+    /// nobody answered, or a signal.
+    Refused { why: Broken },
+    /// Nobody listens at the port, and Linux connected the socket to itself.
+    Itself,
+}
+
+/// 127.0.0.1 and the port, as Linux takes them.
+fn address(port: u16) -> [u8; 16]
+    ensures { result ≡ rules.address port }
+{
+    let [high, low] = port.to_be_bytes();
+    [2, 0, high, low, 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+}
+
+/// Asks Linux for a socket that never waits.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn new_socket() -> Result<u32, Unopened>
+    always io { Own (Appends rules.opens io.old) io.log }
+    ensures io { rules.SocketGiven io.old io.new result }
+{
+    let answer = linux::socket(2, 0x8_0801, 0);
+    if answer < 0 {
+        return Err(Unopened::Refused {
+            why: reason(number(answer)),
+        });
+    }
+    Ok(answer as u32)
+}
+
+/// Starts to connect: one call, which does not wait.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn start(line: Line, port: u16) -> Result<(), Unopened>
+    always io { Own (Appends (rules.connects line.socket port) io.old) io.log }
+    ensures io {
+        rules.Answered (rules.connects line.socket port) rules.after_connect rules.going
+            io.old io.new result
+    }
+{
+    let answer = linux::connect(line.socket, Some(&address(port)), 16);
+    if answer >= 0 {
+        return Ok(());
+    }
+    let errno = number(answer);
+    if errno == 115 || errno == 4 {
+        return Ok(());
+    }
+    Err(Unopened::Refused { why: reason(errno) })
+}
+
+/// Waits until the socket has news: room to send, or an error. It moves no bytes.
+///
+/// - Takes: the line, and `deadline`, the moment of `deadline_in` when it gives up.
+/// - Gives: nothing. It does not say whether the news is good: a socket whose `connect` failed has
+///   news too.
+/// - Errors: `TimedOut` at the deadline, `Signal` if a signal came, `Descriptor` if Linux does not
+///   know the descriptor, and `Lost` or `Defect` with the number of any other error. The socket
+///   stays open.
+/// - System calls: the clock and `poll`, in turns, all with the same deadline. This holds at any
+///   moment, also if it never ends.
+/// - Not proved: that it ends, since that needs a clock that moves.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn wait_for_it(line: Line, deadline: u64) -> Result<(), Broken>
+    always io { Own (λ now. (at : _) × rules.Waits line deadline io.old now at) io.log }
+    ensures io { rules.Waited line deadline io.old io.new result }
+{
+    'turns: loop {
+        if let Ready::Move { sure: _ } = look(line, POLLOUT, deadline)? {
+            return Ok(());
+        }
+    }
+}
+
+/// Asks how `connect` ended: SO_ERROR.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn ask_error(line: Line) -> Result<(), Unopened>
+    always io { Own (Appends (rules.asks_error line.socket) io.old) io.log }
+    ensures io {
+        rules.Answered (rules.asks_error line.socket) rules.after_error_asked rules.going
+            io.old io.new result
+    }
+{
+    let mut bytes = [0; 128];
+    let answer = linux::getsockopt_error(line.socket, 1, 4, &mut bytes, &mut [128, 0, 0, 0]);
+    let errno = if answer < 0 {
+        number(answer)
+    } else {
+        u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
+    };
+    if errno == 0 {
+        return Ok(());
+    }
+    Err(Unopened::Refused { why: reason(errno) })
+}
+
+/// Asks for the address of this side, and refuses a socket that is connected to itself.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn ask_name(line: Line, port: u16) -> Result<(), Unopened>
+    always io { Own (Appends (rules.asks_name line.socket) io.old) io.log }
+    ensures io {
+        rules.Answered (rules.asks_name line.socket) (rules.after_name_asked port) rules.ready
+            io.old io.new result
+    }
+{
+    let mut bytes = [0; 128];
+    let answer = linux::getsockname(line.socket, &mut bytes, &mut [128, 0, 0, 0]);
+    if answer < 0 {
+        return Err(Unopened::Refused {
+            why: reason(number(answer)),
+        });
+    }
+    if bytes[..8] == address(port)[..8] {
+        return Err(Unopened::Itself);
+    }
+    Ok(())
+}
+
+/// Takes a socket to a connection: the deadline, one `connect`, the wait, and the two questions.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn reach(line: Line, port: u16, limit_ms: u32) -> Result<(), Unopened>
+    always io { Own (λ now. (at : _) × rules.Reaches line port limit_ms io.old now at) io.log }
+    ensures io {
+        rules.Reaches line port limit_ms io.old io.new (rules.status_of rules.ready result)
+    }
+{
+    let deadline = match deadline_in(limit_ms) {
+        Ok(deadline) => deadline,
+        Err(why) => return Err(Unopened::Refused { why }),
+    };
+    start(line, port)?;
+    if let Err(why) = wait_for_it(line, deadline) {
+        return Err(Unopened::Refused { why });
+    }
+    ask_error(line)?;
+    ask_name(line, port)
+}
+
+/// Closes a socket that has no more use. Linux frees the descriptor also if `close` gives an error.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn shut(socket: u32)
+    always io { Own (Appends (rules.closes socket) io.old) io.log }
+    ensures io { Appends (rules.closes socket) io.old io.new }
+{
+    unsafe { linux::close(socket) };
+}
+
+/// Closes a socket that did not connect. One connected to itself frees the port at once.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn give_up(socket: u32, why: Unopened)
+    always io { Own (rules.Shutting socket why io.old) io.log }
+    ensures io { rules.Shuts socket why io.old io.new }
+{
+    if let Unopened::Itself = why {
+        linux::setsockopt_linger(socket, 1, 13, &[1, 0, 0, 0, 0, 0, 0, 0], 8);
+    }
+    shut(socket);
+}
+
+/// Connects to 127.0.0.1.
+///
+/// - Takes: `port`, which is not 0; `signals`, the descriptor of the program's `Signals`; and
+///   `limit_ms`, how long it may take.
+/// - Gives: a socket whose connection Linux says is made, and not to itself.
+/// - Errors: `Refused` with the reason: Linux refused one of the calls or the connection, the time
+///   passed, or a signal came; and `Itself` if the socket connected to itself. After any error the
+///   socket is closed, once, by the last call. After `Itself` it asks first that the port be free
+///   at once.
+/// - System calls: the socket, the clock, `connect` once and never again, the turns of the clock
+///   and `poll`, SO_ERROR and the name of the socket. This holds at any moment, also if it never
+///   ends.
+/// - Not proved: that it ends, since that needs a clock that moves; and what Linux does in each
+///   call.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn connect(port: u16, signals: u32, limit_ms: u32) -> Result<Socket, Unopened>
+    requires { 0 < port }
+    always io { Own (rules.Connecting port signals limit_ms io.old) io.log }
+    ensures io { rules.Opened port signals limit_ms io.old io.new result }
+{
+    let socket = new_socket()?;
+    let line = Line { socket, signals };
+    if let Err(why) = reach(line, port, limit_ms) {
+        give_up(socket, why);
+        return Err(why);
+    }
+    Ok(Socket { line })
+}
+
+/// Closes the socket.
+///
+/// - Takes: the socket, which is no more.
+/// - System calls: one `close`. Linux frees the descriptor also if that gives an error, which is
+///   what Linux says and is not proved.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn close(socket: Socket)
+    always io { Own (Appends (rules.closes socket.line.socket) io.old) io.log }
+    ensures io { Appends (rules.closes socket.line.socket) io.old io.new }
+{
+    let Socket { line } = socket;
+    shut(line.socket);
+}

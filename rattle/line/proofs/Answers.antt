@@ -5,10 +5,10 @@ from RattleGenerated.Prelude use ThisTarget
 mod Answers ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use suc, ℕ
-from Rattle.client.specs.Connection use
+from Rattle.line.specs.Socket use
     after_connect, after_error_asked, after_name_asked, address, failed, filled, going, ready,
     refused, worked
-from Rattle.client.types use connection-Fault as Fault
+from Rattle.line.types use socket-Unopened as Unopened
 from Rattle.core.specs.Numbers.Bits use of_little_endian
 from Rattle.core.specs.Traits.Cmp use list_eq
 from Rattle.std.specs.System.Io use Exchange
@@ -102,7 +102,7 @@ mod _ (call : Exchange) where
   pub itself : (port : ℕ) (result : ℤ) → call.result ≡ result
       → pos 0 ≤ℤ result
       → list_eq eqb (take 8 (filled call)) (take 8 (address port)) ≡ true
-      → after_name_asked port call ≡ failed Fault.Itself
+      → after_name_asked port call ≡ failed Unopened.Itself
   itself port (pos n) is _ fact = rw (is, fact) refl
   itself port (negsuc n) _ above _ = absurd (omega only (above))
 

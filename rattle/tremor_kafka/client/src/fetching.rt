@@ -8,7 +8,7 @@ use crate::questions::FETCH;
 use crate::run::Settings;
 use codec::{decode_fetch_response, fetch_request};
 
-ghost { use Rattle.client.specs.Line as line_rules };
+ghost { use Rattle.line.specs.Line as line_rules };
 ghost { use Rattle.client.specs.Connection as rules };
 ghost { use Rattle.client.specs.Loop as loops };
 ghost { from Rattle.std.specs.System.Io use Own };

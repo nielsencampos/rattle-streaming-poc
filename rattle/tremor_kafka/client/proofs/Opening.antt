@@ -5,15 +5,16 @@ from RattleGenerated.Prelude use ThisTarget
 mod Opening {𝓁} ⦃this_target : ThisTarget⦄ where
 
 use Rattle.client.crate.needs {𝓁} as needs
-from Rattle.client.specs.Line use Did
 from Prim.Native.Nat use ℕ
 from Rattle.client.specs.Connection use
-    Kept, QueriedIn, QueryingIn, Talked, Talking, closes, moved_on
+    Connected, Kept, Queried, QueriedIn, QueryingIn, Talked, Talking, moved_on
 from Rattle.client.specs.Questions use
-    OffsetAsked, announced, asks_offset, asks_place, asks_versions, opened, read_offset, read_place,
-    read_versions
+    OffsetAsked, Opened, announced, asks_offset, asks_place, asks_versions, opened, read_offset,
+    read_place, read_versions
 from Rattle.client.types use
     connection-Connection as Connection, connection-Fault as Fault, questions-Announced as Announced
+from Rattle.line.specs.Line use Did
+from Rattle.line.specs.Socket use closes
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends
 from RattleGenerated.Prelude use Err, Ok, Result
@@ -37,7 +38,7 @@ pub while_kept : {A : Type 0} {wait_ms : ℕ} (it : Connection) (api : ℤ) (sen
     (limit : ℕ) (read : List ℕ → Result A Fault) (before middle now : List Exchange)
     (response : List ℕ) (next_one : Connection) (why : Fault) → sent ≡ asked
     → Talked it api sent wait_ms limit before middle (Ok (response, next_one))
-    → read response ≡ Err why → Appends (closes next_one.line.socket) middle now
+    → read response ≡ Err why → Appends (closes next_one.socket.line.socket) middle now
     → QueriedIn wait_ms it api asked limit read before now (Err why)
 while_kept {wait_ms = wait_ms} it api sent asked limit read before middle now response next_one
     why same talked wrong closed =
@@ -45,7 +46,7 @@ while_kept {wait_ms = wait_ms} it api sent asked limit read before middle now re
       subst (λ bytes. Talked it api bytes wait_ms limit before middle (Ok (response, next_one)))
         same talked,
       wrong,
-      subst (λ one. Appends (closes one.line.socket) middle now) talked.3 closed)
+      subst (λ one. Appends (closes one.socket.line.socket) middle now) talked.3 closed)
 
 -- After the request: what came of keeping the connection is what came of the question.
 pub kept : {A : Type 0} {wait_ms : ℕ} (it : Connection) (api : ℤ) (sent asked : List ℕ)
@@ -300,5 +301,33 @@ opening-locate-io-close-always known =
     let end = rw known.in-Ok-offset_at.is at known.offset_at-end.ensures.io in
     own_steps λ now it. inr (inr (_, _, known.in-Ok.field-0.0, known.in-Ok-offset_at.field-0.0,
       known.in-Ok.field-0.1, known.in-Ok-offset_at.field-0.1, start, end,
-      subst (λ line. Appends (closes line.socket) known.offset_at-end.io now)
-        (ap (λ one. one.line) (end.1.3 ∙ ap moved_on start.1.3)) it))
+      subst (λ one. Appends (closes one.line.socket) known.offset_at-end.io now)
+        (ap (λ one. one.socket) (end.1.3 ∙ ap moved_on start.1.3)) it))
+
+-- The third step decides: with its answer the connection is open, and with its fault it is closed.
+ended : (port signals : ℕ) (topic : List ℕ) (partition : ℤ) (limit : ℕ)
+    (before one two after : List Exchange) (first second : Connection)
+    (result : Result ((List ℕ × ℤ) × Connection) Fault)
+    → Connected port signals 10000 before one (Ok first)
+    → Queried first (pos 18) (asks_versions first) limit read_versions one two (Ok (tt, second))
+    → Queried second (pos 3) (asks_place topic second) limit (read_place topic partition) two after
+        result
+    → Opened port signals topic partition limit before after result
+ended _ _ _ _ _ _ one two _ first second (Ok _) made spoken found =
+    (one, two, first, second, made, spoken, found)
+ended _ _ _ _ _ _ one two _ first second (Err _) made spoken found =
+    inr (inr (one, two, first, second, made, spoken, found))
+
+-- What came of the three steps is what came of the last one.
+pub opening-open-io-returns : needs.opening-open-io-returns-goal
+opening-open-io-returns known =
+    let args = known.args in
+    record {
+      plain = tt;
+      io = ended args.port args.signals args.topic.now args.partition args.limit _ _ _ _
+        known.in_ok-connection.field-0 known.in_ok-connection-2.field-0.1
+        (opened known.find_place.result)
+        (rw known.in_ok-connection.is at known.connect-connection.ensures.io)
+        (rw known.in_ok-connection-2.is at known.check_versions-connection.ensures.io)
+        known.find_place.ensures.io;
+    }

@@ -3,15 +3,15 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Receiving {𝓁} ⦃this_target : ThisTarget⦄ where
 
-use Rattle.client.crate.needs {𝓁} as needs
+use Rattle.line.crate.needs {𝓁} as needs
 from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌
-from Rattle.client.crate.proofs.Look {𝓁} use below_zero, ok_same
-from Rattle.client.crate.proofs.Talk use
+from Rattle.line.crate.proofs.Look {𝓁} use below_zero, ok_same
+from Rattle.line.crate.proofs.Talk use
     looked, move_failed, moved_none, nothing_moved, some_moved, then_moved
-from Rattle.client.specs.Line use
+from Rattle.line.specs.Line use
     Asks, Did, Got, Looked, SomeGot, Turns, after_error, begun, getting, look, moved, moved_by,
     next, start
-from Rattle.client.types use line-Line as Line, line-Ready as Ready
+from Rattle.line.types use line-Line as Line, line-Ready as Ready
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_appends
 from Rattle.std.specs.Lemmas.Io use append_assoc, filled_with, take_front
 from Rattle.std.specs.System.Io use Exchange

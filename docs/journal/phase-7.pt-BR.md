@@ -69,6 +69,8 @@ A prova diz que o código faz o que está escrito. Alguém ainda teve que notar 
 
 O tempo ainda precisa de um limite. Cinco minutos para cada pull request está bom. Vinte fariam as pessoas pular essa etapa.
 
+**"Provado que funciona, não que é à prova de falhas."** O mantenedor disse isso no fim da Fase 3, quando o cliente já tinha lido de um Kafka real que foi parado, morto e limitado. O relatório precisa manter as duas metades. As provas cobrem o que as especificações delas dizem, os testes cobrem o que eles tentaram, e a decisão 22 descreve um caso em que o cliente perde records sem nenhum aviso.
+
 **O que ainda vem,** e pode mudar o laudo: o login do PostgreSQL e um consumer que roda por dias.
 
 ## O agradecimento, um rascunho

@@ -1,10 +1,10 @@
 -- A request and its response, under one deadline, from decisions 20 and 21.
 
 from Prim.Native.Nat use suc, ℕ
-from Rattle.client.specs.Line use
+from Rattle.line.specs.Line use
     Going, Got, Sent, clock, deadline_after, getting, reason, sending
-from Rattle.client.types use
-    line-Broken as Broken, line-Line as Line, message-Unheard as Unheard
+from Rattle.client.types use message-Unheard as Unheard
+from Rattle.line.types use line-Broken as Broken, line-Line as Line
 from Rattle.core.specs.Numbers.Bits use of_big_endian
 from Rattle.core.specs.Numbers.Int use signed
 from Rattle.std.specs.System.Io use Exchange

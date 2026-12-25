@@ -1,7 +1,7 @@
 //! When to try again: the waits, the 60 seconds, and the pause between two tries (ADR 26).
 
-use crate::connection::{Fault, wait_for_it};
-use crate::line::{Broken, Line, deadline_in, read_clock};
+use crate::connection::Fault;
+use line::{Broken, Line, deadline_in, read_clock, wait_for_it};
 use crate::rules::{After, after_code, longer, quota_wait};
 use crate::run::{Cause, Pace, Step};
 

@@ -8,7 +8,7 @@ from Prim.Native.Nat use ℕ, ◌+◌
 from Rattle.client.crate.proofs.Opening {𝓁} use did_ask, kept, while_asked, while_kept
 from Rattle.client.specs.Connection use Kept, Talked, Talking
 from Rattle.client.specs.Choice use handed_seen
-from Rattle.client.specs.Line use Did
+from Rattle.line.specs.Line use Did
 from Rattle.client.specs.Loop use
     FetchAsked, asks_fetch, fetch_ms, fetch_seen, found_seen, gave, out_of_range, read_fetch
 from Rattle.client.specs.Rules use count

@@ -36,3 +36,23 @@ Two other changes that the maintainer asked for came in the same pull request:
 
 - **Python 3.15.3,** in place of 3.13.18. The packages are the same, all with files ready for it. All the tests passed at the first run. Ruff asked for one change, the quotes around a type, which Python no longer needs.
 - **The plan no longer has a version number.** The project will probably end below v1.0. The file is now `docs/plan.md`, so its address on the site changed too. The first migration still names the old file in its text, since a migration that is on `main` never changes.
+
+## Pull request 2: one library for the socket
+
+25/12/2026. The part of the Kafka client that says nothing about Kafka is now the library `line`, as [decision 31](../adr/0031-one-library-for-the-socket.md) says: the clock, the waits, the bytes, and how a connection opens and closes. The maintainer approved the specification first.
+
+**The doubt came first.** A contract of the client now has to talk about a field that is private in another library. A throwaway pair of small libraries showed that it can, and that the compiler still refuses a program that forgets the socket or closes it twice. Code from outside cannot read the field, so `Socket` has a function that gives a copy of its line.
+
+**What moved, and what changed:**
+
+- `specs/Line.antt` is the same file, with one import changed. The rules of opening and closing are the same too, but their error is now called `Unopened`, since `Fault` has errors of Kafka.
+- The public functions of the client promise the same as before, with the same errors.
+- `connect` of the client only gives a name of its own to each error, and starts at request 1.
+
+**How it went.** The new library was proved at the first run. The client needed five runs. Three places had to follow the new names, and one goal more had been closed by the automatic tactic until then: what `open` gives after its three steps. The rule of `connect` has one more layer now, and the tactic no longer finds the way. The answer is a lemma of a few lines.
+
+**Broken on purpose, ten times, and refused each time:** the `close` forgotten after a failed connection, the `close` made twice, a second call to `connect`, a socket connected to itself accepted, the same case with the wrong error, a new time limit at each turn, a first request with number 2, the two errors swapped in the client, and the socket forgotten, or closed twice, in the client.
+
+**All the checks of Phase 3 passed again,** with no change in their scripts: 34 cases of messages and 51 of connections with a fake server, 40 of the loop, and 14 with a real Kafka. They only test: what Linux and Kafka do is still an assumption of the proofs.
+
+**What nothing refuses:** a program that keeps the copy of the line and uses it after the socket closed. The Kafka client only asks for it to make a request, while the connection is open. This gap is not new: the numbers of the descriptors were already public in `Line`.

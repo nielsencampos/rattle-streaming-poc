@@ -5,11 +5,11 @@ mod Pausing {𝓁} ⦃this_target : ThisTarget⦄ where
 
 use Rattle.client.crate.needs {𝓁} as needs
 from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌^◌
-from Rattle.client.specs.Connection use Waits
-from Rattle.client.specs.Line use TimeRead, clock, deadline_after
+from Rattle.line.specs.Socket use Waits
+from Rattle.line.specs.Line use TimeRead, clock, deadline_after
 from Rattle.client.specs.Loop use
     Paused, Pausing, cut_short, no_clock, nobody, still_waits, strange_news, waited_out
-from Rattle.client.types use line-Broken as Broken
+from Rattle.line.types use line-Broken as Broken
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends
 from RattleGenerated.Prelude use Ok, Result

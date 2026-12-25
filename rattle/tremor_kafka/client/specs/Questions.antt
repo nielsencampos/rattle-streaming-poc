@@ -2,7 +2,7 @@
 -- and 22. The error codes of Kafka come before any rule of ours.
 
 from Prim.Native.Nat use ℕ
-from Rattle.client.specs.Connection use Connected, Connecting, Queried, Querying, closes
+from Rattle.client.specs.Connection use Connected, Queried, Querying
 from Rattle.client.specs.Rules use place
 from Rattle.client.types use
     answer-NotAsked as NotAsked, connection-Connection as Connection, connection-Fault as Fault,
@@ -14,6 +14,7 @@ use Rattle.codec.specs.Metadata as metadata
 use Rattle.codec.specs.Refusal as refused
 from Rattle.codec.types use compact-Error as Error
 from Rattle.core.specs.Traits.Cmp use list_eq
+from Rattle.line.specs.Socket use Connecting, closes
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, eqb, ⊤, ◌⊎◌
@@ -256,7 +257,7 @@ Located it topic partition offset limit before after (Some found) =
     (one two : List Exchange) × (second third : Connection)
     × OffsetAsked it topic partition earliest limit before one (Ok (found.0, second))
     × OffsetAsked second topic partition latest limit one two (Ok (found.1, third))
-    × Appends (closes it.line.socket) two after × (found.2 ≡ place found.0 found.1 offset)
+    × Appends (closes it.socket.line.socket) two after × (found.2 ≡ place found.0 found.1 offset)
 Located it topic partition _ limit before after None =
     ((why : Fault) × OffsetAsked it topic partition earliest limit before after (Err why))
     ⊎ ((one : List Exchange) × (start : ℤ) × (second : Connection) × (why : Fault)
@@ -276,4 +277,4 @@ Locating it topic partition limit before now =
     ⊎ ((one two : List Exchange) × (start end : ℤ) × (second third : Connection)
        × OffsetAsked it topic partition earliest limit before one (Ok (start, second))
        × OffsetAsked second topic partition latest limit one two (Ok (end, third))
-       × Appends (closes it.line.socket) two now)
+       × Appends (closes it.socket.line.socket) two now)

@@ -3,14 +3,14 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Sending {𝓁} ⦃this_target : ThisTarget⦄ where
 
-use Rattle.client.crate.needs {𝓁} as needs
+use Rattle.line.crate.needs {𝓁} as needs
 from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
-from Rattle.client.crate.proofs.Look {𝓁} use below_zero
-from Rattle.client.crate.proofs.Talk use looked, move_failed, nothing_moved, some_moved, then_moved
-from Rattle.client.specs.Line use
+from Rattle.line.crate.proofs.Look {𝓁} use below_zero
+from Rattle.line.crate.proofs.Talk use looked, move_failed, nothing_moved, some_moved, then_moved
+from Rattle.line.specs.Line use
     Asks, Did, Looked, Sent, SomeSent, after_error, begun, look, moved, moved_by, next, sending,
     start
-from Rattle.client.types use line-Line as Line, line-Ready as Ready
+from Rattle.line.types use line-Line as Line, line-Ready as Ready
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends, Made, request
 from RattleGenerated.Prelude use Ok, ◌≤ℤ◌, ◌⊎◌

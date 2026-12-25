@@ -1,0 +1,52 @@
+-- The invariants of the loops of `line`.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌≤◌
+from Rattle.line.crate.given use
+    line-receive-given, line-receive-io-given, line-send-given, line-send-io-given,
+    socket-wait_for_it-io-given
+from Rattle.line.specs.Line use Did, Moment, SomeGot, SomeSent, look, next
+from Rattle.line.specs.Socket use Waits
+from native.List use length
+from RattleGenerated.Prelude use ◌≡◌
+
+-- It is time to look again.
+abbrev pub socket-wait_for_it-io {𝓁} : socket-wait_for_it-io-given {𝓁, _}
+socket-wait_for_it-io = record {
+  turns = λ now.
+    (at : Moment) × Waits now.line now.deadline now.io.old now.io.now at
+    × (next now.line 4 now.deadline at ≡ look);
+}
+
+-- It is time to look again, and what went out so far, with what is left, is the message. This is
+-- also so for a caller that keeps no log.
+abbrev pub line-send {𝓁} : line-send-given {𝓁, _}
+line-send = record {
+  loop-left = λ now. Did (SomeSent now.line now.deadline now.message.now now.left.now);
+}
+
+-- The same with the log.
+abbrev pub line-send-io {𝓁} : line-send-io-given {𝓁, _}
+line-send-io = record {
+  loop-left = λ now.
+    SomeSent now.line now.deadline now.message.now now.left.now now.io.old now.io.now
+    × Did (SomeSent now.line now.deadline now.message.now now.left.now);
+}
+
+-- It is time to look again, what came so far is what Linux gave, and it is not more than was asked
+-- for. This is also so for a caller that keeps no log.
+abbrev pub line-receive {𝓁} : line-receive-given {𝓁, _}
+line-receive = record {
+  loop-done = λ now.
+    Did (SomeGot now.line now.deadline now.count now.done) × (length now.done ≤ now.count);
+}
+
+-- The same with the log.
+abbrev pub line-receive-io {𝓁} : line-receive-io-given {𝓁, _}
+line-receive-io = record {
+  loop-done = λ now.
+    (SomeGot now.line now.deadline now.count now.done now.io.old now.io.now
+      × (length now.done ≤ now.count))
+    × Did (SomeGot now.line now.deadline now.count now.done);
+}

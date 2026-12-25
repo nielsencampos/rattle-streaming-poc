@@ -1,8 +1,8 @@
 //! A whole message: a request, and then its response, whose first 4 bytes are its size.
 
-use crate::line::{Broken, Line, deadline_in, receive, send};
+use line::{Broken, Line, deadline_in, receive, send};
 
-ghost { use Rattle.client.specs.Line as line_rules };
+ghost { use Rattle.line.specs.Line as line_rules };
 ghost { use Rattle.client.specs.Message as message_rules };
 ghost { from Rattle.std.specs.System.Io use Own };
 
