@@ -41,6 +41,8 @@ LEAVES_IN_S = 0.1
 # How long a client that has to stop by itself may take.
 ENDS_IN_S = 20.0
 LIMIT_S = 60.0
+# How long a producer may take to send what is left, once Kafka is back.
+FLUSH_S = 30
 # The faults of an outage that decision 21 says to try again.
 PASSES = re.compile(
     r"(connect|request \d+) (closed|timed out|lost \d+|code (-1|3|5|6|9|56|74|75|78))"
@@ -254,13 +256,31 @@ def end_to_end(case: Case) -> None:
 # ---- 2. Kafka goes away and comes back
 
 
+def write_after(case: Case, topic: str, producer: Producer, errors: Sequence[str]) -> bytes:
+    """Ends what a producer was writing, writes a few more records, and gives the last value.
+
+    After an outage, `librdkafka` may never connect again (decision 11). That is not a fault of the
+    client that is checked, so another producer takes its place, and the case says so.
+    """
+    if left := producer.flush(FLUSH_S):
+        producer.purge()
+        case.notes.append(
+            f"{topic}: the producer stopped with {left} records left, after {list(errors[-3:])}, "
+            "and a new one took its place"
+        )
+        producer = case.kafka.producer()
+    values = [case.value("after") for _ in range(5)]
+    sent(producer, topic, values)
+    return values[-1]
+
+
 def outage(case: Case, how: str, reading: bool) -> None:
     """The broker goes away and comes back, with a producer that never stops."""
     kafka, topic = case.kafka, f"{how}-{'reading' if reading else 'parked'}"
     kafka.topic(topic)
     errors: list[str] = []
     # A request that gets lost in the outage is sent again after 10 seconds, and not after the 60
-    # that `librdkafka` waits, which is as long as this case does.
+    # that `librdkafka` waits, which is longer than this case does.
     producer = kafka.producer(
         message_timeout_ms=120_000,
         socket_timeout_ms=10_000,
@@ -296,15 +316,15 @@ def outage(case: Case, how: str, reading: bool) -> None:
     kafka.wait_ready()
     over.set()
     writer.join()
-    left = producer.flush(60)
-    case.expect(left == 0, f"{topic}: the producer did not send {left}, after {errors[-3:]}")
+    last = write_after(case, topic, producer, errors)
     truth = kafka.truth(topic)
     case.expect(client.reach(truth.high), f"{topic}: it did not get to {truth.high}")
     time.sleep(0.2)
     client.leave()
     case.same(client, truth)
     case.ended(client, f"end saved {truth.high} asked {truth.high}: {PARKED_END}")
-    case.expect(truth.high > backlog, f"{topic}: nothing was written after the outage")
+    after = bool(truth.lines) and last.hex() in truth.lines[-1][1]
+    case.expect(after, f"{topic}: the log does not end with what was written after the outage")
     faults = [line.split(": ", 1)[1] for line in client.lines() if line.startswith("retry")]
     case.expect(bool(faults), f"{topic}: it never noticed")
     for fault in faults:

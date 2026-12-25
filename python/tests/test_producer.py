@@ -1,5 +1,6 @@
 """
-Tests of the producer: a small server in the place of the USGS, and the real Kafka.
+Tests of the producer: a small server in the place of the USGS, and the real Kafka or, for
+what it cannot be asked to do, a fake one.
 """
 
 import json
@@ -18,6 +19,7 @@ from confluent_kafka import KafkaError, KafkaException, Producer
 from confluent_kafka.admin import AdminClient
 
 from conftest import Stack
+from fake_broker import FakeBroker
 from tremor_producer import main, show, source
 from tremor_producer.feed import parse
 from tremor_producer.publisher import IPV4, TOPIC, Publisher
@@ -93,6 +95,17 @@ def usgs() -> Iterator[FakeUsgs]:
         Thread(target=server.serve_forever).start()
         yield server
         server.release.set()
+        server.shutdown()
+
+
+@pytest.fixture
+def broker() -> Iterator[FakeBroker]:
+    """
+    Start a broker that does what a test asks, and stop it after the test.
+    """
+    with FakeBroker(TOPIC) as server:
+        Thread(target=server.serve_forever).start()
+        yield server
         server.shutdown()
 
 
@@ -227,24 +240,84 @@ def test_nothing_counts_as_sent_without_kafka(
 
     assert not main.read_once(feed, publisher)
     assert not main.read_once(feed, publisher)
-    assert publisher.confirmed == publisher.pending == set()
+    assert publisher.confirmed == set()
     assert usgs.asked == [None, None]
     assert "6 message(s) not delivered" in caplog.text
 
 
-def test_a_version_on_its_way_is_not_sent_again(monkeypatch: pytest.MonkeyPatch) -> None:
+def values_in(batches: list[bytes]) -> list[int]:
     """
-    While Kafka may still confirm a message, another copy of it does not go.
+    Count how many times each message of the feed is in what a broker got.
     """
-    monkeypatch.setattr("tremor_producer.publisher.FLUSH_SECONDS", 0.1)
-    publisher = Publisher("127.0.0.1:1")
+    return [b"".join(batches).count(record.value) for record in RECORDS]
+
+
+def test_a_producer_that_went_mute_is_replaced(
+    broker: FakeBroker, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    After Kafka says that it has no brokers, the producer may never connect again, so another one
+    takes its place. That it goes mute is a race, so here the broker refuses all until there is
+    another producer.
+    """
+    made = []
+
+    def make(settings: dict[str, Any]) -> Producer:
+        """
+        Make a producer. The broker comes back with the second one.
+        """
+        made.append(broker.is_open.is_set())
+
+        if len(made) == 2:
+            broker.is_open.set()
+
+        return Producer(settings)
+
+    monkeypatch.setattr("tremor_producer.publisher.Producer", make)
+    monkeypatch.setattr("tremor_producer.publisher.FLUSH_SECONDS", 3)
+    broker.stopping = True
+    publisher = Publisher(broker.address)
 
     assert publisher.publish(RECORDS) == 6
-    assert publisher.publish(RECORDS) == 0
-    assert not publisher.has_all(RECORDS)
+    assert publisher.confirmed == set()
+    assert broker.batches == []
 
-    publisher.producer.purge()
-    publisher.producer.flush(1)
+    monkeypatch.setattr("tremor_producer.publisher.FLUSH_SECONDS", 30)
+
+    # Twice the same message in a feed goes once.
+    assert publisher.publish([*RECORDS, RECORDS[0]]) == 6
+    assert publisher.has_all(RECORDS)
+    assert values_in(broker.batches) == [1] * 6
+    assert made == [True, False]
+    assert "6 message(s) with no answer from Kafka: using a new producer" in caplog.text
+
+
+def test_an_answer_to_the_old_producer_changes_nothing(
+    broker: FakeBroker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    A confirmation that comes after the producer was replaced does not count, and the messages go
+    again: twice in Kafka is fine, since the consumer ignores the second.
+    """
+    monkeypatch.setattr("tremor_producer.publisher.FLUSH_SECONDS", 3)
+    publisher = Publisher(broker.address)
+    broker.answers.clear()
+
+    assert publisher.publish(RECORDS) == 6
+    assert values_in(broker.batches) == [1] * 6
+
+    broker.answers.set()
+    sleep(0.5)
+    publisher.producer.poll(0)
+
+    assert publisher.confirmed == set()
+
+    monkeypatch.setattr("tremor_producer.publisher.FLUSH_SECONDS", 30)
+
+    assert publisher.publish(RECORDS) == 6
+    assert publisher.has_all(RECORDS)
+    assert values_in(broker.batches) == [2] * 6
+    assert publisher.publish(RECORDS) == 0
 
 
 def test_a_fatal_error_stops_the_program() -> None:

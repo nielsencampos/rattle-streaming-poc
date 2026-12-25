@@ -67,7 +67,7 @@ flowchart TD
     confirmed -->|"no"| again --> wait
 ```
 
-What was sent lives only in memory. After a restart, everything in the feeds goes again, and the consumer ignores what it already has. The [message format](message-format.md) describes the bytes, and the decisions [11](adr/0011-confluent-kafka-for-the-producer.md), [12](adr/0012-a-binary-message-of-our-own.md) and [13](adr/0013-two-feeds-the-day-and-the-week.md) say why it is like this.
+What was sent lives only in memory. If Kafka does not confirm in 30 seconds, the program gives up on that producer and makes another, since the library may never connect again. After a restart, everything in the feeds goes again, and the consumer ignores what it already has. The [message format](message-format.md) describes the bytes, and the decisions [11](adr/0011-confluent-kafka-for-the-producer.md), [12](adr/0012-a-binary-message-of-our-own.md) and [13](adr/0013-two-feeds-the-day-and-the-week.md) say why it is like this.
 
 ## The database
 

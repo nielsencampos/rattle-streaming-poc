@@ -325,6 +325,33 @@ La hipótesis era correcta. Un cliente en la misma máquina que Kafka, sin un co
 
 **Un cambio en la especificación.** Decía que `strace` confirmaría que el Fetch había salido y que nada había vuelto. Lo hace un intermediario: un programa pequeño entre el cliente y Kafka, que no cambia nada y guarda los bytes de cada lado. No retrasa al cliente, muestra los batches cortados, y funciona en la CI.
 
-**Qué se trabó.** La primera ejecución en la CI falló en el caso de las caídas, por el `proxy`, después de una parada limpia. El cliente había guardado exactamente lo que estaba en el log. El que no mandó todos sus `records` en 60 segundos fue el producer del test. No volvió a pasar en 24 caídas en el mini PC, 14 de ellas con poca CPU, así que la causa no se conoce. `librdkafka` espera 60 segundos por un pedido perdido, tanto como el test, así que ahora espera 10. Si falla de nuevo, el test dice cuántos `records` quedaron, y los errores.
+**Qué se trabó.** La primera ejecución en la CI falló en el caso de las caídas, por el `proxy`, después de una parada limpia. El cliente había guardado exactamente lo que estaba en el log. El que no mandó todos sus `records` en 60 segundos fue el producer del test. No volvió a pasar en 24 caídas en el mini PC, 14 de ellas con poca CPU, así que la causa todavía no se conocía: está en la próxima sección. `librdkafka` espera 60 segundos por un pedido perdido, tanto como el test, así que ahora espera 10. Si falla de nuevo, el test dice cuántos `records` quedaron, y los errores.
 
 **Lo que esto no muestra.** Es un test, no una prueba formal. No se probó: un corte de energía, en el cliente o en el broker, que puede perder `records` que el cliente ya leyó y dar sus `offsets` a otros; otras versiones de Kafka; más de un broker; una red de verdad; un disco lleno; y días de ejecución.
+
+## Después del pull request 6: el producer que quedó mudo
+
+2026-12-24. **El test de nuestro cliente encontró un defecto en nuestro producer.** La CI de `main` falló justo después del merge del pull request 6, en el mismo caso de la primera vez: Kafka detenido de forma limpia, 302 `records` en el log, y 324 que el producer del test nunca mandó.
+
+**La hipótesis estaba mal.** En el pull request 6 culpamos a un pedido perdido en el `proxy` de Docker, por el que `librdkafka` espera 60 segundos. Esta vez no había `proxy`, porque el caso estaba en la red del host, y la espera ya era de 10 segundos. La lista de errores estaba vacía.
+
+**La causa.** Un Kafka que se está deteniendo puede responder Metadata sin ningún broker, y sin nadie que lidere el tópico. `librdkafka` 2.16.0 toma eso como una respuesta buena y quita el único broker que conoce. Después, según una carrera, nunca más se conecta. Su log interno repite `no usable brokers`, y el programa no se entera de nada. Es la [issue 5301](https://github.com/confluentinc/librdkafka/issues/5301) de la biblioteca, todavía abierta.
+
+**Lo que se vio**, en dos máquinas:
+
+| Dónde | Cuántos quedaron mudos |
+|---|---|
+| Otra máquina, un Kafka real | 1 de cerca de 680 |
+| Otra máquina, un broker falso que da esa respuesta, CPU ocupada | 17 de 80, y ninguno volvió en unos 6 minutos |
+| El mini PC, un broker falso, CPU ocupada | 23 de 24, sin ninguna conexión en 75 segundos |
+| El mini PC, lo mismo, CPU libre | 0 de 24 |
+
+El primer broker falso del mini PC se iba en la primera pregunta de un producer nuevo, y no mostró nada, 0 de 80. El producer tenía que estar escribiendo ya, y recibir antes el error 6, como con un Kafka real. La opción de la biblioteca para este caso, `metadata.recovery.rebootstrap.trigger.ms`, no ayudó. Un `Producer` nuevo en el mismo proceso siempre ayudó.
+
+**Lo que esto quería decir para el proyecto.** El producer de los terremotos podía quedar mudo después de un reinicio de Kafka hasta que alguien lo reiniciara, solo con una línea en su log que decía que Kafka todavía no tenía todos los eventos. Ahora cambia a un `Producer` nuevo cuando pasan 30 segundos sin respuesta ([decisión 11](../adr/0011-confluent-kafka-for-the-producer.es-419.md)). En el mini PC, en la misma carrera, 20 de 24 quedaron mudos. Los 20 mandaron todo en la lectura siguiente, cada mensaje una vez.
+
+Eso deshace una elección de la [Fase 1](phase-1.es-419.md): un mensaje sin respuesta seguía en camino, para no ir dos veces. Ahora puede ir dos veces, y el consumer tiene que ignorar el segundo, como ya tenía que hacerlo después de un reinicio.
+
+**Los tests.** Quedar mudo es una carrera, así que ningún test espera por ella. Un broker falso rechaza todo hasta que haya un segundo producer, y otro guarda su respuesta hasta que el primero se haya ido. Los dos tests fallan con el código de antes. En `check_kafka.py`, si el producer del test queda mudo, uno nuevo escribe y el caso lo dice. El log todavía tiene que terminar con un `record` escrito después de la caída, y el cliente todavía tiene que tener exactamente lo que está en el log.
+
+**Lo que no está probado.** La CI no guarda el log interno de la biblioteca. Allí las señales son las mismas, pero nadie vio la causa. Nada sobre el producer tiene una prueba formal, y la carrera solo se vio en tests.

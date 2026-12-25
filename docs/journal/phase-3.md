@@ -325,6 +325,33 @@ The hypothesis was right. A client on the same machine as Kafka, with no contain
 
 **A change from the spec.** The spec said that `strace` would confirm that the Fetch had gone out and nothing had come back. A relay does it: a small program between the client and Kafka, which changes nothing and keeps the bytes of each way. It does not slow the client down, it shows the batches that were cut, and it works in the CI.
 
-**What got stuck.** The first run in the CI failed in the case of the outages, through the proxy, after a clean stop. The client had saved exactly what was in the log. It was the producer of the test that did not send all of its records in 60 seconds. It did not happen again in 24 outages on the mini PC, 14 of them with little CPU, so the cause is not known. `librdkafka` waits 60 seconds for a lost request, as long as the test did, so now it waits 10. If it fails again, the test says how many records were left, and the errors.
+**What got stuck.** The first run in the CI failed in the case of the outages, through the proxy, after a clean stop. The client had saved exactly what was in the log. It was the producer of the test that did not send all of its records in 60 seconds. It did not happen again in 24 outages on the mini PC, 14 of them with little CPU, so the cause was not known then: the next section has it. `librdkafka` waits 60 seconds for a lost request, as long as the test did, so now it waits 10. If it fails again, the test says how many records were left, and the errors.
 
 **What this does not show.** It is a test, not a proof. Not tested: a power cut, in the client or in the broker, which may lose records that the client already read and give their offsets to others; other versions of Kafka; more than one broker; a real network; a full disk; and days of running.
+
+## After pull request 6: the producer that went mute
+
+2026-12-24. **The test of our client found a defect in our producer.** The CI of `main` failed right after the merge of pull request 6, in the same case as the first time: Kafka stopped cleanly, 302 records in the log, and 324 that the producer of the test never sent.
+
+**The hypothesis was wrong.** In pull request 6 we blamed a request lost in the proxy of Docker, for which `librdkafka` waits 60 seconds. This time there was no proxy, since the case was on the network of the host, and the wait was already 10 seconds. The list of errors was empty.
+
+**The cause.** A Kafka that is stopping may answer Metadata with no brokers, and with nobody leading the topic. `librdkafka` 2.16.0 takes that as a good answer and removes the only broker that it knows. Then, depending on a race, it never connects again. Its internal log repeats `no usable brokers`, and the program is told nothing. It is [issue 5301](https://github.com/confluentinc/librdkafka/issues/5301) of the library, still open.
+
+**What was seen**, on two machines:
+
+| Where | How many went mute |
+|---|---|
+| Another machine, a real Kafka | 1 of about 680 |
+| Another machine, a fake broker that gives that answer, busy CPU | 17 of 80, and none came back in about 6 minutes |
+| The mini PC, a fake broker, busy CPU | 23 of 24, with no connection in 75 seconds |
+| The mini PC, the same, idle CPU | 0 of 24 |
+
+The first fake broker of the mini PC left at the first question of a new producer, and showed nothing, 0 of 80. The producer had to be writing already, and to get error 6 first, as with a real Kafka. The option of the library for this case, `metadata.recovery.rebootstrap.trigger.ms`, did not help. A new `Producer` in the same process always did.
+
+**What it meant for the project.** The producer of the earthquakes could go mute after a restart of Kafka until somebody restarted it, with only a line in its log that Kafka did not have every event yet. Now it changes to a new `Producer` when 30 seconds pass with no answer ([decision 11](../adr/0011-confluent-kafka-for-the-producer.md)). On the mini PC, in the same race, 20 of 24 went mute. All 20 sent everything at the next reading, each message once.
+
+That undoes a choice of [Phase 1](phase-1.md): a message with no answer stayed on its way, so as not to go twice. Now it may go twice, and the consumer has to ignore the second, as it already had to after a restart.
+
+**The tests.** That it goes mute is a race, so no test waits for it. A fake broker refuses everything until there is a second producer, and another keeps its answer until the first one is gone. Both tests fail with the code of before. In `check_kafka.py`, if the producer of the test goes mute, a new one writes and the case says so. The log still has to end with a record written after the outage, and the client still has to have exactly what is in the log.
+
+**What is not proved.** The CI does not keep the internal log of the library. There the signs are the same, but nobody saw the cause. Nothing about the producer has a proof, and the race was only seen in tests.

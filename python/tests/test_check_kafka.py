@@ -9,11 +9,16 @@ compiler of Rattle.
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from random import Random
+from threading import Thread
 
 import pytest
+from confluent_kafka import Producer
+from confluent_kafka.admin import AdminClient
 
 import check_kafka
 import real_kafka
+from fake_broker import FakeBroker
 
 PROGRAM = f"#!{sys.executable}\n" + (Path(__file__).parent / "fake_reader.py").read_text()
 
@@ -107,6 +112,37 @@ MISTAKES = {
         "            after = base + last + 1\n            continue",
     ),
 }
+
+
+def test_a_producer_that_went_mute_does_not_fail_the_case(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    If the producer of the test never writes again, a new one writes, and the case says so.
+
+    Args:
+        tmp_path (Path): The folder of the case.
+        monkeypatch (pytest.MonkeyPatch): Makes the wait shorter.
+    """
+    monkeypatch.setattr(check_kafka, "FLUSH_S", 1)
+    mute = Producer({"bootstrap.servers": "127.0.0.1:1", "log_level": 0})
+    mute.produce("topic", b"lost")
+    with FakeBroker("topic") as server:
+        Thread(target=server.serve_forever).start()
+        port = server.server_address[1]
+        kafka = real_kafka.Broker("fake", port, AdminClient({"bootstrap.servers": server.address}))
+        case = check_kafka.Case("2", "", kafka, tmp_path, Random(1))
+
+        last = check_kafka.write_after(case, "topic", mute, ["refused"])
+
+        server.shutdown()
+    assert case.problems == []
+    assert case.notes == [
+        "topic: the producer stopped with 1 records left, after ['refused'], and a new one took "
+        "its place"
+    ]
+    written = b"".join(server.batches)
+    assert (last in written, b"lost" in written) == (True, False)
 
 
 def test_a_wrong_client_is_refused(tmp_path: Path) -> None:

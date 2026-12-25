@@ -67,7 +67,7 @@ flowchart TD
     confirmed -->|"no"| again --> wait
 ```
 
-Lo que se envió está solo en la memoria. Después de un reinicio, todo lo que está en los feeds va otra vez, y el consumer ignora lo que ya tiene. El [formato del mensaje](message-format.es-419.md) describe los bytes, y las decisiones [11](adr/0011-confluent-kafka-for-the-producer.es-419.md), [12](adr/0012-a-binary-message-of-our-own.es-419.md) y [13](adr/0013-two-feeds-the-day-and-the-week.es-419.md) dicen por qué es así.
+Lo que se envió está solo en la memoria. Si Kafka no confirma en 30 segundos, el programa abandona ese producer y crea otro, porque la biblioteca puede no conectarse nunca más. Después de un reinicio, todo lo que está en los feeds va otra vez, y el consumer ignora lo que ya tiene. El [formato del mensaje](message-format.es-419.md) describe los bytes, y las decisiones [11](adr/0011-confluent-kafka-for-the-producer.es-419.md), [12](adr/0012-a-binary-message-of-our-own.es-419.md) y [13](adr/0013-two-feeds-the-day-and-the-week.es-419.md) dicen por qué es así.
 
 ## La base de datos
 
