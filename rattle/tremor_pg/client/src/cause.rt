@@ -30,8 +30,14 @@ pub enum Cause {
     Unreadable { error: Error },
     /// PostgreSQL gave this error.
     Server { problem: Problem },
-    /// PostgreSQL asks for a password, of the kind with this number, and this client has none.
+    /// PostgreSQL asks for a password in a way, with this number, that this client does not give:
+    /// it has no password, or the way is not SCRAM-SHA-256.
     Password { code: u32 },
+    /// What the server said in SCRAM is refused, and no proof of the password was sent.
+    Exchange { problem: scram::Problem },
+    /// The server did not prove that it knows the password. A wrong password is not this: it is
+    /// `Server`, with the code `28P01`.
+    Unproven,
     /// A message that does not belong where it came, or a transaction that is not open.
     Unexpected,
     /// The name of the user, of the database or of the program does not fit in a message.

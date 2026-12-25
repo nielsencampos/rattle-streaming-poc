@@ -1,73 +1,166 @@
-//! The start of a connection: from the first message until PostgreSQL is ready.
+//! The start of a connection: from the first message until PostgreSQL is ready, with a password or
+//! without one (ADR 36).
 
-use pg_codec::{Message, Report, Status};
+use pg_codec::{Message, Report, Status, offers_scram, write_scram_first, write_scram_last};
+use scram::{Problem, answer, first_message};
 
-ghost { use Rattle.session.specs.Steps as rules };
+ghost { use Rattle.session.specs.Entry as rules };
 
-/// A connection that waits to be let in.
-#[derive(Clone, Copy, PartialEq)]
-pub struct Entering {
+/// What the client needs to give a password.
+#[derive(Clone, Copy)]
+pub struct Login<'a> {
+    /// The password: at least one byte, all in printable ASCII. Nothing here checks that.
+    pub password: &'a [u8],
+    /// A random text, new in each connection, with no comma. Nothing here checks that.
+    pub nonce: &'a [u8],
+}
+
+/// Where the entry is.
+#[derive(Drop)]
+pub enum Entering<'a> {
+    /// Only the first message was sent. Without a `login`, only a server that asks for nothing
+    /// lets this client in.
+    Start { login: Option<Login<'a>> },
+    /// The first text of SCRAM was sent.
+    Began { login: Login<'a> },
+    /// The proof of the password was sent. A server that knows it answers exactly `expected`.
+    Proved { expected: Vec<u8> },
+    /// The signature of the server was right.
+    Signed,
     /// PostgreSQL said that it asks for nothing more.
-    pub let_in: bool,
+    LetIn,
 }
 
 /// What a message means for a connection that waits to be let in.
-#[derive(Clone, Copy)]
-pub enum Entry<'a> {
+#[derive(Drop)]
+pub enum Entry<'a, 'b> {
     /// Read one more message.
-    Wait { entering: Entering },
+    Wait { entering: Entering<'a> },
+    /// Send these bytes, and then read one more message.
+    Send {
+        entering: Entering<'a>,
+        bytes: Vec<u8>,
+    },
     /// PostgreSQL is ready, with no transaction open.
     Entered,
-    /// PostgreSQL asks for a password, of the kind with this number, and this client has none.
+    /// PostgreSQL asks for a password in a way, with this number, that this client does not give:
+    /// it has no password, or the way is not SCRAM-SHA-256.
     Password { code: u32 },
-    /// PostgreSQL refused the connection.
-    Refused { report: Report<'a> },
+    /// What the server said in SCRAM is refused, and no proof of the password was sent.
+    Exchange { problem: Problem },
+    /// The server did not prove that it knows the password: its signature is wrong, or it never
+    /// came. This is not a wrong password, which is an error of PostgreSQL.
+    Unproven,
+    /// PostgreSQL refused the connection. For a wrong password, the code is `28P01`.
+    Refused { report: Report<'b> },
     /// A message that does not belong here.
     Unexpected,
 }
 
 /// The state of a connection that just sent its first message.
 ///
-/// - Takes: nothing.
+/// - Takes: `login`, the password and the random text, or `None` to enter without a password.
 /// - Gives: the state for `hear_entry`. It never fails.
-pub fn enter() -> Entering
-    ensures { result ≡ rules.entering }
+pub fn enter<'a>(login: Option<Login<'a>>) -> Entering<'a>
+    ensures { result ≡ rules.entering login }
 {
-    Entering { let_in: false }
+    Entering::Start { login }
+}
+
+/// The first text of SCRAM, in its message.
+fn begin_scram<'a, 'b>(login: Login<'a>) -> Entry<'a, 'b>
+    ensures { result ≡ rules.began login }
+{
+    let mut bytes = Vec::new();
+    match write_scram_first(&mut bytes, &first_message(login.nonce)) {
+        Ok(()) => Entry::Send {
+            entering: Entering::Began { login },
+            bytes,
+        },
+        Err(_) => Entry::Unexpected,
+    }
+}
+
+/// The proof of the password, in its message, if the first text of the server is right.
+fn prove<'a, 'b>(login: Login<'a>, server: &[u8]) -> Entry<'a, 'b>
+    ensures { result ≡ rules.prove login server.now }
+{
+    let reply = match answer(login.password, login.nonce, server) {
+        Ok(reply) => reply,
+        Err(problem) => return Entry::Exchange { problem },
+    };
+    let mut bytes = Vec::new();
+    match write_scram_last(&mut bytes, &reply.message) {
+        Ok(()) => Entry::Send {
+            entering: Entering::Proved {
+                expected: reply.expected,
+            },
+            bytes,
+        },
+        Err(_) => Entry::Unexpected,
+    }
+}
+
+/// An Authentication, by where the entry is.
+fn authentication<'a, 'b>(entering: Entering<'a>, code: u32, extra: &[u8]) -> Entry<'a, 'b>
+    ensures { result ≡ rules.authentication entering code extra.now }
+{
+    match entering {
+        Entering::Start { login: Some(login) } => match code {
+            0 => Entry::Unproven,
+            10 if offers_scram(extra) => begin_scram(login),
+            _ => Entry::Password { code },
+        },
+        Entering::Began { login } => match code {
+            0 => Entry::Unproven,
+            11 => prove(login, extra),
+            _ => Entry::Unexpected,
+        },
+        Entering::Proved { expected } => match code {
+            0 => Entry::Unproven,
+            12 if *extra == expected[..] => Entry::Wait {
+                entering: Entering::Signed,
+            },
+            12 => Entry::Unproven,
+            _ => Entry::Unexpected,
+        },
+        Entering::Signed if code != 0 => Entry::Unexpected,
+        Entering::Start { login: None } | Entering::LetIn if code != 0 => Entry::Password { code },
+        _ => Entry::Wait {
+            entering: Entering::LetIn,
+        },
+    }
 }
 
 /// What to do after a message, while the connection waits to be let in.
 ///
-/// - Takes: `entering`, from `enter` or from the last `Wait`; and `message`, the next one.
-/// - Gives: `Wait` for a setting, a notice, the key of the process or the word that nothing more is
-///   asked for; `Entered` when PostgreSQL is ready after that word; `Password` if it asks for one;
-///   `Refused` after an error; and `Unexpected` for the rest. It never fails.
-/// - After anything but `Wait` and `Entered`, close the connection.
-pub fn hear_entry<'a>(entering: Entering, message: &Message<'a>) -> Entry<'a>
+/// - Takes: `entering`, from `enter` or from the last `Wait` or `Send`; and `message`, the next
+///   one.
+/// - Gives: `Wait` for a setting, a notice, the key of the process, a right signature or the word
+///   that nothing more is asked for; `Send`, with the bytes, for each of the two texts of SCRAM;
+///   `Entered` when PostgreSQL is ready after that word; `Password` if it asks for a password in a
+///   way that this client does not give; `Exchange` if its first text is refused; `Unproven` if it
+///   lets in a client that has a password before a right signature, or if the signature is wrong;
+///   `Refused` after an error; and `Unexpected` for the rest, or if a text of SCRAM does not fit in
+///   a message. It never fails.
+/// - With a password, `Entered` only comes after a right signature, whatever messages came:
+///   `lemmas/Entries.antt` proves it. That nobody makes it without knowing the password is
+///   supposed, and not proved.
+/// - After anything but `Wait`, `Send` and `Entered`, close the connection, and send nothing more.
+pub fn hear_entry<'a, 'b>(entering: Entering<'a>, message: &Message<'b>) -> Entry<'a, 'b>
     ensures { result ≡ rules.hear_entry entering message.now }
 {
     match *message {
         Message::Parameter { .. } | Message::Notice { .. } | Message::BackendKey { .. } => {
             Entry::Wait { entering }
         }
-        Message::Authentication { code, .. } => {
-            if code == 0 {
-                Entry::Wait {
-                    entering: Entering { let_in: true },
-                }
-            } else {
-                Entry::Password { code }
-            }
-        }
+        Message::Authentication { code, extra } => authentication(entering, code, extra),
         Message::Ready {
             status: Status::Idle,
-        } => {
-            if entering.let_in {
-                Entry::Entered
-            } else {
-                Entry::Unexpected
-            }
-        }
+        } => match entering {
+            Entering::LetIn => Entry::Entered,
+            _ => Entry::Unexpected,
+        },
         Message::Error { report } => Entry::Refused { report },
         _ => Entry::Unexpected,
     }

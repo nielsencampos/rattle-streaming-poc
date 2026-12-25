@@ -1,0 +1,81 @@
+-- The start of a connection, with a password or without one (ADR 36). The numbers are the codes of
+-- an Authentication: 0 lets the client in, 10 asks for a password and offers the ways to give it,
+-- 11 has the first text of the server in SCRAM, and 12 has the last one, with its signature.
+
+from Prim.Native.Nat use ℕ
+from Rattle.pg_codec.specs.Mechanisms use offers_scram
+from Rattle.pg_codec.specs.Request use scram_first, scram_last
+from Rattle.pg_codec.specs.Tag use same
+from Rattle.pg_codec.types use
+    answer-Message as Message, answer-Status as Status, request-Refused as Refused
+from Rattle.scram.specs.Exchange use answer, first_message
+from Rattle.scram.types use exchange-Problem as Problem
+from Rattle.session.types use
+    entering-Entering as Entering, entering-Entry as Entry, entering-Login as Login
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from native.Bool use eqb
+from std.Bool use cond
+from std.List use List, []
+
+-- Only the first message was sent.
+abbrev pub entering : Option Login → Entering
+entering = Entering.Start
+
+-- A message to send, if it was written. One that is too large has no error of its own: it takes a
+-- random text of about 1,000,000,000 bytes.
+abbrev pub sending : Entering → Result (List ℕ) Refused → Entry
+sending next (Ok bytes) = Entry.Send next bytes
+sending _ (Err _) = Entry.Unexpected
+
+-- The first text of the client.
+abbrev pub began : Login → Entry
+began login = sending (Entering.Began login) (scram_first (first_message login.nonce.now))
+
+-- The proof of the password, or what is wrong in the first text of the server.
+abbrev pub proved : Result (List ℕ × List ℕ) Problem → Entry
+proved (Ok reply) = sending (Entering.Proved reply.1) (scram_last reply.0)
+proved (Err problem) = Entry.Exchange problem
+
+-- The same, from that text.
+abbrev pub prove : Login → (server : List ℕ) → Entry
+prove login server = proved (answer [] login.password.now login.nonce.now server)
+
+-- An Authentication, by where the entry is.
+abbrev pub authentication : Entering → (code : ℕ) (extra : List ℕ) → Entry
+authentication (Entering.Start None) code _ =
+    cond (eqb code 0) (Entry.Wait Entering.LetIn) (Entry.Password code)
+authentication (Entering.Start (Some login)) code extra = cond (eqb code 0) Entry.Unproven (
+    cond (eqb code 10) (cond (offers_scram extra) (began login) (Entry.Password code))
+      (Entry.Password code))
+authentication (Entering.Began login) code extra =
+    cond (eqb code 0) Entry.Unproven (cond (eqb code 11) (prove login extra) Entry.Unexpected)
+authentication (Entering.Proved expected) code extra = cond (eqb code 0) Entry.Unproven (
+    cond (eqb code 12) (cond (same extra expected) (Entry.Wait Entering.Signed) Entry.Unproven)
+      Entry.Unexpected)
+authentication Entering.Signed code _ =
+    cond (eqb code 0) (Entry.Wait Entering.LetIn) Entry.Unexpected
+authentication Entering.LetIn code _ =
+    cond (eqb code 0) (Entry.Wait Entering.LetIn) (Entry.Password code)
+
+-- PostgreSQL is ready, which only counts after the word that lets the client in.
+abbrev pub ready : Entering → Entry
+ready Entering.LetIn = Entry.Entered
+ready (Entering.Start _) = Entry.Unexpected
+ready (Entering.Began _) = Entry.Unexpected
+ready (Entering.Proved _) = Entry.Unexpected
+ready Entering.Signed = Entry.Unexpected
+
+-- What each message means.
+abbrev pub hear_entry : Entering → Message → Entry
+hear_entry state (Message.Parameter _ _) = Entry.Wait state
+hear_entry state (Message.Notice _) = Entry.Wait state
+hear_entry state (Message.BackendKey _ _) = Entry.Wait state
+hear_entry state (Message.Authentication code extra) = authentication state code extra.now
+hear_entry state (Message.Ready Status.Idle) = ready state
+hear_entry state (Message.Error report) = Entry.Refused report
+hear_entry state (Message.Ready Status.Open) = Entry.Unexpected
+hear_entry state (Message.Ready Status.Failed) = Entry.Unexpected
+hear_entry state Message.ParseComplete = Entry.Unexpected
+hear_entry state Message.BindComplete = Entry.Unexpected
+hear_entry state (Message.Row _) = Entry.Unexpected
+hear_entry state (Message.Complete _) = Entry.Unexpected

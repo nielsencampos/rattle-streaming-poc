@@ -49,17 +49,15 @@ const STATEMENTS: [Statement; 4] = [
 #[partial]
 fn real_enter() {
     let mut input = &ENTER_RESPONSE[..];
-    let mut entering = enter();
-    while let Entry::Wait { entering: after } = hear_entry(entering, &take(&mut input)) {
-        entering = after;
-        assert!(input.len() > 0);
+    let mut last = hear_entry(enter(None), &take(&mut input));
+    while let Entry::Wait { entering: after } = last {
+        last = hear_entry(after, &take(&mut input));
     }
-    assert!(input.len() == 0 && entering.let_in);
+    assert!(matches!(last, Entry::Entered) && input.len() == 0);
     let ready = Message::Ready {
         status: Status::Idle,
     };
-    assert!(matches!(hear_entry(entering, &ready), Entry::Entered));
-    assert!(matches!(hear_entry(enter(), &ready), Entry::Unexpected));
+    assert!(matches!(hear_entry(enter(None), &ready), Entry::Unexpected));
 }
 
 /// A password of any kind ends the entry, and it is not an error of the server.
@@ -70,7 +68,7 @@ fn a_password_ends_the_entry() {
         code: 10,
         extra: b"SCRAM-SHA-256\0\0",
     };
-    assert!(matches!(hear_entry(enter(), &asks), Entry::Password { code: 10 }));
+    assert!(matches!(hear_entry(enter(None), &asks), Entry::Password { code: 10 }));
 }
 
 /// The four commands go as Python wrote them, and each one is answered.

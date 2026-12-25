@@ -1,0 +1,30 @@
+//! The ways to give a password that PostgreSQL offers.
+
+ghost { use Rattle.pg_codec.specs.Mechanisms as rules };
+
+/// Whether PostgreSQL offers SCRAM-SHA-256.
+///
+/// - Takes: `extra`, what follows the code 10 in an Authentication: names, each with a zero byte at
+///   its end, and then one more zero byte.
+/// - Gives: whether one of the names is exactly `SCRAM-SHA-256`. `SCRAM-SHA-256-PLUS`, which needs
+///   TLS, is another one. What follows an empty name does not count, and neither does a name with
+///   no zero byte at its end. It always ends and never panics.
+pub fn offers_scram(extra: &[u8]) -> bool
+    ensures { result ≡ rules.offers_scram extra.now }
+{
+    let mut name = Vec::new();
+    for &byte in extra {
+        if byte != 0 {
+            name.push(byte);
+            continue;
+        }
+        if name.len() == 0 {
+            return false;
+        }
+        if name[..] == *b"SCRAM-SHA-256" {
+            return true;
+        }
+        name = Vec::new();
+    }
+    false
+}

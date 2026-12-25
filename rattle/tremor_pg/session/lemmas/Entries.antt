@@ -1,0 +1,280 @@
+-- With a password, for all the messages that came, whatever they are: the client only says that it
+-- entered after the right signature, and sends the two texts of SCRAM and nothing more. `Entry` has
+-- the words that these theorems are said with. That nobody makes the signature without knowing the
+-- password is not proved: it is supposed (ADR 36).
+
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Lemmas.Traits.CmpLists use same_if_list_eq
+from Rattle.pg_codec.specs.Mechanisms use offers_scram
+from Rattle.pg_codec.specs.Request use scram_first, scram_last
+from Rattle.pg_codec.specs.Tag use same
+from Rattle.pg_codec.types use
+    answer-Message as Message, answer-Status as Status, request-Refused as Refused
+from Rattle.scram.specs.Exchange use answer, first_message
+from Rattle.scram.types use exchange-Problem as Problem
+from Rattle.session.specs.Entry use
+    authentication, began, hear_entry, prove, proved, ready, sending
+from Rattle.session.specs.Lemmas.Entry use
+    Came, Reached, SentBoth, SentFirst, Signed, sent_more, started, waited
+from Rattle.session.types use
+    entering-Entering as Entering, entering-Entry as Entry, entering-Login as Login
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleOwnership.References use RefValue
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌≡◌
+
+-- What holds at each place of the entry.
+abbrev Holds : Login → List Message → List (List ℕ) → Entering → Type 0
+Holds login history sent (Entering.Start this) = (this ≡ Some login) × (sent ≡ [])
+Holds login history sent (Entering.Began this) = (this ≡ login) × SentFirst login sent
+Holds login history sent (Entering.Proved expected) = SentBoth login history sent expected
+Holds login history sent Entering.Signed = Signed login history sent
+Holds login history sent Entering.LetIn = Signed login history sent
+
+-- What has to hold after a message.
+abbrev Good : Login → List Message → List (List ℕ) → Entry → Type 0
+Good login history sent (Entry.Wait after) = Holds login history sent after
+Good login history sent (Entry.Send after bytes) = Holds login history (bytes ∷ sent) after
+Good login history sent Entry.Entered = Signed login history sent
+Good _ _ _ _ = Unit {0}
+
+-- One more message changes nothing of what came before.
+later_both : (login : Login) (history : List Message) (sent : List (List ℕ)) (expected : List ℕ)
+    (newest : Message) → SentBoth login history sent expected
+    → SentBoth login (newest ∷ history) sent expected
+later_both login history sent expected newest both =
+    (both.0, both.1, both.2, both.3, inr both.4, both.5, both.6, both.7, both.8)
+
+-- The same, with the signature.
+later_signed : (login : Login) (history : List Message) (sent : List (List ℕ))
+    (newest : Message) → Signed login history sent → Signed login (newest ∷ history) sent
+later_signed login history sent newest signed =
+    ( signed.0
+    , later_both login history sent signed.0 newest signed.1
+    , inr signed.2 )
+
+-- And at any place.
+later : (login : Login) (history : List Message) (sent : List (List ℕ)) (newest : Message)
+    (state : Entering) → Holds login history sent state → Holds login (newest ∷ history) sent state
+later login history sent newest (Entering.Start _) holds = holds
+later login history sent newest (Entering.Began _) holds = holds
+later login history sent newest (Entering.Proved expected) holds =
+    later_both login history sent expected newest holds
+later login history sent newest Entering.Signed holds =
+    later_signed login history sent newest holds
+later login history sent newest Entering.LetIn holds =
+    later_signed login history sent newest holds
+
+-- ---- One step
+
+-- What is there is there once.
+some_same : {A : Type 0} {a b : A} → ◌≡◌ {A = Option A} (Some a) (Some b) → a ≡ b
+some_same same = cc same
+
+-- Two texts that are the same are equal.
+same_is : (one other : List ℕ) → same one other ≡ true → one ≡ other
+same_is one other is = same_if_list_eq eqb one other is (λ x y same. grind only same)
+
+-- The first text of the client goes.
+first_good : (login : Login) (history : List Message) (written : Result (List ℕ) Refused)
+    → scram_first (first_message login.nonce.now) ≡ written
+    → Good login history [] (sending (Entering.Began login) written)
+first_good login history (Ok bytes) is = (refl, (bytes, is, refl))
+first_good login history (Err _) _ = tt
+
+-- The proof of the password goes.
+last_good : (login : Login) (history : List Message) (sent : List (List ℕ)) (server text : List ℕ)
+    (expected : List ℕ) (written : Result (List ℕ) Refused) → SentFirst login sent
+    → Came 11 server history
+    → answer [] login.password.now login.nonce.now server ≡ Ok (text, expected)
+    → scram_last text ≡ written
+    → Good login history sent (sending (Entering.Proved expected) written)
+last_good login history sent server text expected (Ok bytes) first came is wrote =
+    ( server, text, first.0, bytes, came, is, first.1, wrote
+    , ap (λ before. bytes ∷ before) first.2 )
+last_good login history sent server text expected (Err _) _ _ _ _ = tt
+
+-- The first text of the server, right or not.
+prove_good : (login : Login) (history : List Message) (sent : List (List ℕ)) (server : List ℕ)
+    (reply : Result (List ℕ × List ℕ) Problem) → SentFirst login sent → Came 11 server history
+    → answer [] login.password.now login.nonce.now server ≡ reply
+    → Good login history sent (proved reply)
+prove_good login history sent server (Ok (text, expected)) first came is =
+    last_good login history sent server text expected (scram_last text) first came is refl
+prove_good login history sent server (Err _) _ _ _ = tt
+
+-- An Authentication.
+code_good : (login : Login) (history : List Message) (sent : List (List ℕ)) (state : Entering)
+    (code : ℕ) (extra : RefValue (List ℕ)) → Holds login history sent state
+    → Good login (Message.Authentication code extra ∷ history) sent
+        (authentication state code extra.now)
+code_good login history sent (Entering.Start None) code extra holds = absurd (cc holds.0)
+code_good login history sent (Entering.Start (Some this)) code extra holds =
+    go (eqb code 0) (eqb code 10) (offers_scram extra.now)
+  where
+    now : List Message
+    now = Message.Authentication code extra ∷ history
+    go : (zero ten offers : Bool)
+        → Good login now sent
+            (cond zero Entry.Unproven
+              (cond ten (cond offers (began this) (Entry.Password code)) (Entry.Password code)))
+    go true _ _ = tt
+    go false false _ = tt
+    go false true false = tt
+    go false true true =
+        subst (λ all. Good login now all (began this)) (sym holds.1)
+          (subst (λ it. Good login now [] (began it)) (sym (some_same holds.0))
+            (first_good login now (scram_first (first_message login.nonce.now)) refl))
+code_good login history sent (Entering.Began this) code extra holds =
+    go (eqb code 0) (eqb code 11) refl
+  where
+    now : List Message
+    now = Message.Authentication code extra ∷ history
+    go : (zero eleven : Bool) → eqb code 11 ≡ eleven
+        → Good login now sent
+            (cond zero Entry.Unproven (cond eleven (prove this extra.now) Entry.Unexpected))
+    go true _ _ = tt
+    go false false _ = tt
+    go false true is =
+        let came : Came 11 extra.now now = inl (grind only is, refl) in
+        subst (λ it. Good login now sent (prove it extra.now)) (sym holds.0)
+          (prove_good login now sent extra.now
+            (answer [] login.password.now login.nonce.now extra.now) holds.1 came refl)
+code_good login history sent (Entering.Proved expected) code extra holds =
+    go (eqb code 0) (eqb code 12) (same extra.now expected) refl refl
+  where
+    newest : Message
+    newest = Message.Authentication code extra
+    go : (zero twelve right : Bool) → eqb code 12 ≡ twelve → same extra.now expected ≡ right
+        → Good login (newest ∷ history) sent
+            (cond zero Entry.Unproven
+              (cond twelve (cond right (Entry.Wait Entering.Signed) Entry.Unproven)
+                Entry.Unexpected))
+    go true _ _ _ _ = tt
+    go false false _ _ _ = tt
+    go false true false _ _ = tt
+    go false true true is equal =
+        ( expected
+        , later_both login history sent expected newest holds
+        , inl (grind only is, same_is extra.now expected equal) )
+code_good login history sent Entering.Signed code extra holds = go (eqb code 0)
+  where
+    newest : Message
+    newest = Message.Authentication code extra
+    go : (zero : Bool)
+        → Good login (newest ∷ history) sent
+            (cond zero (Entry.Wait Entering.LetIn) Entry.Unexpected)
+    go true = later_signed login history sent newest holds
+    go false = tt
+code_good login history sent Entering.LetIn code extra holds = go (eqb code 0)
+  where
+    newest : Message
+    newest = Message.Authentication code extra
+    go : (zero : Bool)
+        → Good login (newest ∷ history) sent
+            (cond zero (Entry.Wait Entering.LetIn) (Entry.Password code))
+    go true = later_signed login history sent newest holds
+    go false = tt
+
+-- PostgreSQL is ready.
+ready_good : (login : Login) (history : List Message) (sent : List (List ℕ)) (state : Entering)
+    → Holds login history sent state
+    → Good login (Message.Ready Status.Idle ∷ history) sent (ready state)
+ready_good login history sent Entering.LetIn holds =
+    later_signed login history sent (Message.Ready Status.Idle) holds
+ready_good login history sent Entering.Signed _ = tt
+ready_good login history sent (Entering.Start _) _ = tt
+ready_good login history sent (Entering.Began _) _ = tt
+ready_good login history sent (Entering.Proved _) _ = tt
+
+-- Any message.
+hear_good : (login : Login) (history : List Message) (sent : List (List ℕ)) (state : Entering)
+    (newest : Message) → Holds login history sent state
+    → Good login (newest ∷ history) sent (hear_entry state newest)
+hear_good login history sent state (Message.Parameter name value) holds =
+    later login history sent (Message.Parameter name value) state holds
+hear_good login history sent state (Message.Notice report) holds =
+    later login history sent (Message.Notice report) state holds
+hear_good login history sent state (Message.BackendKey process secret) holds =
+    later login history sent (Message.BackendKey process secret) state holds
+hear_good login history sent state (Message.Authentication code extra) holds =
+    code_good login history sent state code extra holds
+hear_good login history sent state (Message.Ready Status.Idle) holds =
+    ready_good login history sent state holds
+hear_good login history sent state (Message.Error _) _ = tt
+hear_good login history sent state (Message.Ready Status.Open) _ = tt
+hear_good login history sent state (Message.Ready Status.Failed) _ = tt
+hear_good login history sent state Message.ParseComplete _ = tt
+hear_good login history sent state Message.BindComplete _ = tt
+hear_good login history sent state (Message.Row _) _ = tt
+hear_good login history sent state (Message.Complete _) _ = tt
+
+-- It holds at every state that the entry can reach.
+reached_holds : (login : Login) (history : List Message) (sent : List (List ℕ))
+    (state : Entering) → Reached login history sent state → Holds login history sent state
+reached_holds login _ _ _ started = (refl, refl)
+reached_holds login _ _ _ (waited history sent before after newest so is) =
+    subst (Good login (newest ∷ history) sent) is
+      (hear_good login history sent before newest
+        (reached_holds login history sent before so))
+reached_holds login _ _ _ (sent_more history sent before after newest bytes so is) =
+    subst (Good login (newest ∷ history) sent) is
+      (hear_good login history sent before newest
+        (reached_holds login history sent before so))
+
+-- ---- What it means
+
+-- The client only says that it entered after the right signature, and by then it sent the two texts
+-- of SCRAM and nothing more.
+pub entered_is_signed : (login : Login) (history : List Message) (sent : List (List ℕ))
+    (before : Entering) (newest : Message) → Reached login history sent before
+    → hear_entry before newest ≡ Entry.Entered → Signed login (newest ∷ history) sent
+entered_is_signed login history sent before newest so is =
+    subst (Good login (newest ∷ history) sent) is
+      (hear_good login history sent before newest
+        (reached_holds login history sent before so))
+
+-- At any moment, what was sent is nothing, the first text, or the two. The second one, which has
+-- the proof of the password, only goes after a first text of the server that `answer` accepts.
+pub only_scram : (login : Login) (history : List Message) (sent : List (List ℕ))
+    (state : Entering) → Reached login history sent state
+    → (sent ≡ []) ⊎ SentFirst login sent
+      ⊎ ((expected : List ℕ) × SentBoth login history sent expected)
+only_scram login history sent state so = go state (reached_holds login history sent state so)
+  where
+    go : (state : Entering) → Holds login history sent state
+        → (sent ≡ []) ⊎ SentFirst login sent
+          ⊎ ((expected : List ℕ) × SentBoth login history sent expected)
+    go (Entering.Start _) holds = inl holds.1
+    go (Entering.Began _) holds = inr (inl holds.1)
+    go (Entering.Proved expected) holds = inr (inr (expected, holds))
+    go Entering.Signed holds = inr (inr (holds.0, holds.1))
+    go Entering.LetIn holds = inr (inr (holds.0, holds.1))
+
+-- A wrong signature ends the entry, with an error of its own: nothing more is sent.
+pub wrong_signature : (expected : List ℕ) (extra : RefValue (List ℕ))
+    → same extra.now expected ≡ false
+    → hear_entry (Entering.Proved expected) (Message.Authentication 12 extra) ≡ Entry.Unproven
+wrong_signature expected extra is =
+    ap (λ right. cond right (Entry.Wait Entering.Signed) Entry.Unproven) is
+
+-- And so does a server that lets the client in with no signature.
+pub no_signature : (login : Login) (history : List Message) (sent : List (List ℕ))
+    (state : Entering) (extra : RefValue (List ℕ)) → Reached login history sent state
+    → (hear_entry state (Message.Authentication 0 extra) ≡ Entry.Unproven)
+      ⊎ Signed login history sent
+no_signature login history sent state extra so =
+    go state (reached_holds login history sent state so)
+  where
+    go : (state : Entering) → Holds login history sent state
+        → (hear_entry state (Message.Authentication 0 extra) ≡ Entry.Unproven)
+          ⊎ Signed login history sent
+    go (Entering.Start None) holds = absurd (cc holds.0)
+    go (Entering.Start (Some _)) _ = inl refl
+    go (Entering.Began _) _ = inl refl
+    go (Entering.Proved _) _ = inl refl
+    go Entering.Signed holds = inr holds
+    go Entering.LetIn holds = inr holds

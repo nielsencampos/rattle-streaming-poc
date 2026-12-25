@@ -1,0 +1,149 @@
+//! The start of a connection with a password: a login in a real PostgreSQL 19, and servers that
+//! lie.
+
+use super::*;
+use crate::captured_login::{
+    FIRST_REQUEST, FIRST_RESPONSE, LAST_REQUEST, LAST_RESPONSE, START_RESPONSE,
+};
+use pg_codec::{Message, Status, next};
+
+/// The login of the capture. The password is an example, made up.
+const LOGIN: Login = Login {
+    password: b"made-up-example",
+    nonce: b"YW4gZXhhbXBsZSBub25jZSE/",
+};
+/// PostgreSQL offers the only way that this client knows.
+const OFFER: &[u8] = b"SCRAM-SHA-256\0\0";
+
+/// The next message, which has to be there.
+#[partial]
+fn take<'a>(input: &mut &'a [u8]) -> Message<'a> {
+    let Ok(Some(message)) = next(input, 1_000) else {
+        panic!();
+    };
+    message
+}
+
+/// What an Authentication means at a place of the entry.
+fn says<'a, 'b>(entering: Entering<'a>, code: u32, extra: &'b [u8]) -> Entry<'a, 'b> {
+    hear_entry(entering, &Message::Authentication { code, extra })
+}
+
+/// The place after a message that asks for bytes, and these bytes.
+#[partial]
+fn sent<'a>(entry: Entry<'a, '_>) -> (Entering<'a>, Vec<u8>) {
+    let Entry::Send { entering, bytes } = entry else {
+        panic!();
+    };
+    (entering, bytes)
+}
+
+/// The place after a message that asks for nothing.
+#[partial]
+fn waited<'a>(entry: Entry<'a, '_>) -> Entering<'a> {
+    let Entry::Wait { entering } = entry else {
+        panic!();
+    };
+    entering
+}
+
+/// After the first text of the client.
+#[partial]
+fn began<'a>() -> Entering<'a> {
+    sent(says(enter(Some(LOGIN)), 10, OFFER)).0
+}
+
+/// After the proof of the password.
+#[partial]
+fn proved<'a>() -> Entering<'a> {
+    sent(hear_entry(began(), &take(&mut &FIRST_RESPONSE[..]))).0
+}
+
+/// The whole login: the two messages are the ones that Python sent, and PostgreSQL accepted.
+#[test]
+#[partial]
+fn real_login() {
+    let (entering, bytes) = sent(hear_entry(enter(Some(LOGIN)), &take(&mut &START_RESPONSE[..])));
+    assert!(bytes[..] == FIRST_REQUEST[..]);
+    let (entering, bytes) = sent(hear_entry(entering, &take(&mut &FIRST_RESPONSE[..])));
+    assert!(bytes[..] == LAST_REQUEST[..]);
+    let mut input = &LAST_RESPONSE[..];
+    let entering = waited(hear_entry(entering, &take(&mut input)));
+    assert!(matches!(&entering, Entering::Signed));
+    let mut last = hear_entry(entering, &take(&mut input));
+    while let Entry::Wait { entering: after } = last {
+        last = hear_entry(after, &take(&mut input));
+    }
+    assert!(matches!(last, Entry::Entered) && input.len() == 0);
+}
+
+/// PostgreSQL is ready before the word that lets this client in.
+#[test]
+#[partial]
+fn ready_too_early() {
+    let ready = Message::Ready {
+        status: Status::Idle,
+    };
+    assert!(matches!(hear_entry(enter(Some(LOGIN)), &ready), Entry::Unexpected));
+    assert!(matches!(hear_entry(began(), &ready), Entry::Unexpected));
+    assert!(matches!(hear_entry(proved(), &ready), Entry::Unexpected));
+    let signed = waited(says(proved(), 12, &LAST_RESPONSE[9..55]));
+    assert!(matches!(hear_entry(signed, &ready), Entry::Unexpected));
+}
+
+/// A server that asks for nothing, or that lets the client in at any moment before it signs.
+#[test]
+#[partial]
+fn no_signature() {
+    assert!(matches!(says(enter(Some(LOGIN)), 0, b""), Entry::Unproven));
+    assert!(matches!(says(began(), 0, b""), Entry::Unproven));
+    assert!(matches!(says(proved(), 0, b""), Entry::Unproven));
+}
+
+/// Another signature, a part of the right one, the right one with more after it, and none.
+#[test]
+#[partial]
+fn wrong_signature() {
+    let mut right = LAST_RESPONSE[9..55].to_vec();
+    assert!(matches!(says(proved(), 12, &right), Entry::Wait { .. }));
+    assert!(matches!(says(proved(), 12, &LAST_RESPONSE[9..54]), Entry::Unproven));
+    assert!(matches!(says(proved(), 12, &LAST_RESPONSE[9..56]), Entry::Unproven));
+    assert!(matches!(says(proved(), 12, b""), Entry::Unproven));
+    assert!(matches!(says(proved(), 12, b"e=invalid-proof"), Entry::Unproven));
+    right[45] = b'A';
+    assert!(matches!(says(proved(), 12, &right), Entry::Unproven));
+}
+
+/// A password in clear text (3), in MD5 (5), and SASL without the only way that this client knows.
+#[test]
+#[partial]
+fn other_ways() {
+    assert!(matches!(says(enter(Some(LOGIN)), 3, b""), Entry::Password { code: 3 }));
+    assert!(matches!(says(enter(Some(LOGIN)), 5, b"salt"), Entry::Password { code: 5 }));
+    let plus = b"SCRAM-SHA-256-PLUS\0\0";
+    assert!(matches!(says(enter(Some(LOGIN)), 10, plus), Entry::Password { code: 10 }));
+}
+
+/// Each step in the place of another one.
+#[test]
+#[partial]
+fn out_of_order() {
+    let first = &FIRST_RESPONSE[9..];
+    let last = &LAST_RESPONSE[9..55];
+    assert!(matches!(says(enter(Some(LOGIN)), 11, first), Entry::Password { code: 11 }));
+    assert!(matches!(says(enter(Some(LOGIN)), 12, last), Entry::Password { code: 12 }));
+    assert!(matches!(says(began(), 10, OFFER), Entry::Unexpected));
+    assert!(matches!(says(began(), 12, last), Entry::Unexpected));
+    assert!(matches!(says(proved(), 10, OFFER), Entry::Unexpected));
+    assert!(matches!(says(proved(), 11, first), Entry::Unexpected));
+    let signed = waited(says(proved(), 12, last));
+    assert!(matches!(says(signed, 12, last), Entry::Unexpected));
+}
+
+/// A first text that is refused gives no proof of the password.
+#[test]
+#[partial]
+fn refused_text() {
+    let other = says(began(), 11, b"r=other,s=W22Z,i=4096");
+    assert!(matches!(other, Entry::Exchange { problem: scram::Problem::Nonce }));
+}

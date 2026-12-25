@@ -4,8 +4,9 @@ from Prim.Native.Nat use ℕ
 from Rattle.pg_client.types use
     cause-Cause as Cause, talk-Outcome as Outcome, talk-Talk as Talk, talk-Turn as Turn
 from Rattle.pg_codec.types use answer-Message as Message, report-Report as Report
+from Rattle.session.specs.Entry use hear_entry
 from Rattle.session.specs.Saving use hear
-from Rattle.session.specs.Steps use hear_entry, hear_prepared, hear_row
+from Rattle.session.specs.Steps use hear_prepared, hear_row
 from Rattle.session.types use
     entering-Entering as Entering, entering-Entry as Entry, preparing-Prepared as Prepared,
     preparing-Preparing as Preparing, reading-Got as Got, reading-Reading as Reading,
@@ -81,8 +82,11 @@ with_row rows _ = rows
 -- What the session says while the connection waits to be let in.
 abbrev pub entry_turn : Entry → Turn
 entry_turn (Entry.Wait entering) = on (Talk.Enter entering)
+entry_turn (Entry.Send entering bytes) = Turn.On (Talk.Enter entering) bytes
 entry_turn Entry.Entered = Turn.Ended Outcome.Done
 entry_turn (Entry.Password code) = stop (Cause.Password code)
+entry_turn (Entry.Exchange problem) = stop (Cause.Exchange problem)
+entry_turn Entry.Unproven = stop Cause.Unproven
 entry_turn (Entry.Refused report) = stop (server report)
 entry_turn Entry.Unexpected = stop Cause.Unexpected
 

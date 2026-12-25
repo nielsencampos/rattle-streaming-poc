@@ -165,7 +165,9 @@ pub fn open(
         Err(Unopened::Refused { why }) => return Err(Cause::Line { why }),
         Err(Unopened::Itself) => return Err(Cause::Itself),
     };
-    let entering = Talk::Enter { entering: enter() };
+    let entering = Talk::Enter {
+        entering: enter(None),
+    };
     let socket = step(socket, deadline, limit, entering, startup)?;
     let socket = step(
         socket,

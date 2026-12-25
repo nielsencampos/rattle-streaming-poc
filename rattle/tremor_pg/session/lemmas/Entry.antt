@@ -1,0 +1,59 @@
+-- What a client with a password sent and heard, and the states that its entry can reach. These
+-- words are what the theorems of `Entries` are said with, so read them first. A history is the list
+-- of the messages that came, the newest first, and what was sent goes the same way. Nothing here is
+-- a proof.
+
+from Prim.Native.Nat use ℕ
+from Rattle.pg_codec.specs.Request use scram_first, scram_last
+from Rattle.pg_codec.types use answer-Message as Message
+from Rattle.scram.specs.Exchange use answer, first_message
+from Rattle.session.specs.Entry use entering, hear_entry
+from Rattle.session.types use
+    entering-Entering as Entering, entering-Entry as Entry, entering-Login as Login
+from RattleGenerated.Prelude use Ok, Some
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- Whether a message is an Authentication with this code and these bytes.
+abbrev pub Says : (code : ℕ) → (extra : List ℕ) → Message → Type 0
+Says code extra (Message.Authentication this bytes) = (this ≡ code) × (bytes.now ≡ extra)
+Says _ _ _ = ⊥
+
+-- Whether one came.
+abbrev pub Came : (code : ℕ) → (extra : List ℕ) → List Message → Type 0
+Came _ _ [] = ⊥
+Came code extra (newest ∷ before) = Says code extra newest ⊎ Came code extra before
+
+-- The states that the entry can reach, with the messages that took it there and the bytes that
+-- were sent on the way, after the first message of the connection.
+pub data Reached (login : Login) : List Message → (sent : List (List ℕ)) → Entering → Type 0 where
+  started : Reached login [] [] (entering (Some login))
+  waited : (history : List Message) (sent : List (List ℕ)) (before after : Entering)
+      (newest : Message)
+    → Reached login history sent before → hear_entry before newest ≡ Entry.Wait after
+    → Reached login (newest ∷ history) sent after
+  sent_more : (history : List Message) (sent : List (List ℕ)) (before after : Entering)
+      (newest : Message) (bytes : List ℕ)
+    → Reached login history sent before → hear_entry before newest ≡ Entry.Send after bytes
+    → Reached login (newest ∷ history) (bytes ∷ sent) after
+
+-- Only the first text of SCRAM was sent.
+abbrev pub SentFirst : Login → List (List ℕ) → Type 0
+SentFirst login sent =
+    (first : List ℕ) × (scram_first (first_message login.nonce.now) ≡ Ok first)
+    × (sent ≡ (first ∷ []))
+
+-- The two texts of SCRAM were sent, and nothing more. The server said `server` first, and
+-- `expected` is the signature that only somebody who knows the password makes for that.
+abbrev pub SentBoth : Login → List Message → List (List ℕ) → (expected : List ℕ) → Type 0
+SentBoth login history sent expected =
+    (server text first last : List ℕ) × Came 11 server history
+    × (answer [] login.password.now login.nonce.now server ≡ Ok (text, expected))
+    × (scram_first (first_message login.nonce.now) ≡ Ok first) × (scram_last text ≡ Ok last)
+    × (sent ≡ (last ∷ first ∷ []))
+
+-- The server proved that it knows the password: the right signature came.
+abbrev pub Signed : Login → List Message → List (List ℕ) → Type 0
+Signed login history sent =
+    (expected : List ℕ) × SentBoth login history sent expected × Came 12 expected history

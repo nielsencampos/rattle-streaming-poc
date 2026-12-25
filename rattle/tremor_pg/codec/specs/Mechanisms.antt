@@ -1,0 +1,25 @@
+-- The names of the ways to give a password, in the list that PostgreSQL sends.
+
+from Prim.Native.Nat use ℕ
+from Rattle.pg_codec.specs.Tag use same
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+
+-- "SCRAM-SHA-256", in ASCII.
+abbrev pub scram : List ℕ
+scram = [ 83, 67, 82, 65, 77, 45, 83, 72, 65, 45, 50, 53, 54 ]
+
+-- Whether the name is in the list, after the bytes of a name that has not ended yet. An empty name
+-- ends the list.
+abbrev pub offered : (name list : List ℕ) → Bool
+offered name [] = false
+offered name (byte ∷ rest) =
+    cond (eqb byte 0)
+      (cond (eqb (length name) 0) false (cond (same name scram) true (offered [] rest)))
+      (offered (name ++ [ byte ]) rest)
+
+-- Whether the list has it.
+abbrev pub offers_scram : List ℕ → Bool
+offers_scram = offered []

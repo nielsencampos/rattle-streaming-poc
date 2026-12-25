@@ -8,6 +8,7 @@ rattle_library(
     deps = [
         "//line",
         "//tremor_pg/codec:pg_codec",
+        "//tremor_pg/scram",
         "//tremor_pg/session",
         "@rattle//library/std",
     ],

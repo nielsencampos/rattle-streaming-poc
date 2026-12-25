@@ -26,6 +26,7 @@ SESSION: Final[Path] = POSTGRES / "session"
 SESSION_TARGET: Final[Path] = ROOT / "rattle" / "tremor_pg" / "session" / "src" / "captured.rt"
 SCRAM: Final[Path] = POSTGRES / "scram"
 SCRAM_TARGET: Final[Path] = ROOT / "rattle" / "tremor_pg" / "scram" / "src" / "captured.rt"
+LOGIN_TARGET: Final[Path] = SESSION_TARGET.with_name("captured_login.rt")
 WIDTH: Final[int] = 100
 
 HEADER: Final[
@@ -190,7 +191,7 @@ def generate_lemmas(captured: Path = CAPTURED) -> str:
 
 def main() -> int:
     """
-    Write the five files.
+    Write the six files. The login goes to two libraries: the tests of each one read their own.
 
     Returns:
         int: 0.
@@ -201,6 +202,7 @@ def main() -> int:
         POSTGRES_TARGET: generate(POSTGRES, POSTGRES_HEADER),
         SESSION_TARGET: generate(SESSION, SESSION_HEADER),
         SCRAM_TARGET: generate(SCRAM, SCRAM_HEADER),
+        LOGIN_TARGET: generate(SCRAM, SCRAM_HEADER),
     }
     for path, text in files.items():
         path.write_text(text, encoding="utf-8")
