@@ -404,3 +404,39 @@ The bytes of the two messages are the ones of the definition. Without a password
 **The surprise:** three of these seven were refused only because the proof repeats a part of the definition, which shows nothing. With the proof changed too, the theorem itself refused them. A fourth one, "ready" right after the signature, is something that the theorem does not forbid, since the server had signed. A new test refuses it. The wrong letter in a message is also refused only by a test, against the real bytes.
 
 **Not claimed:** that nobody makes the signature without the password. The client on the socket comes in pull request 6, and a real server with a password in pull request 7.
+
+### Pull request 6: the client on the socket with a password
+
+2026-12-25. The maintainer approved the specification first, with four adjustments: a test that the random text changes, the limit of the time during the calculation, the limit of what an error may show, and how the test program reads the password. Now `open` takes an optional password. Without one, everything is as in Phase 4a.
+
+**What is proved,** for any answer of Linux and any bytes of the server:
+
+- With a password, the commands only go after the entry ended well, which means after the right signature of the server. Until then, Linux only got the opening message and the two texts of SCRAM. The opening message has no command.
+- An empty password, or one with anything outside printable ASCII, gives an error of its own, and Linux is not called at all.
+- The random text is the 18 bytes that Linux gave, in Base64. It is asked for once, and before the socket. If Linux does not give the 18, there is an error and no socket.
+- The socket still closes exactly once if the opening fails, and one deadline counts for the entry too.
+
+**What is only tested,** by the new `scripts/check_login.py`, against a fake server whose side of SCRAM is in Python. All its 240 cases pass:
+
+- The server leaves after each of the 205 bytes of a whole entry.
+- It lies in each step: no signature, a wrong one, another random text, too few or too many iterations, a password in clear text. After a wrong password it gets no command.
+- In each case it counts the connections, and there is never a second try.
+- In 200 logins in a row, no random text came twice.
+- The three cases of the variable: missing, empty and outside ASCII.
+
+The checks of Phase 4a, without a password, also passed again: 318 cases with the fake server, 46 with a real PostgreSQL 19 and 24 with programs that are killed.
+
+**Two limits, written in the comment of `open`:**
+
+- Nothing stops the calculation of the password in the middle. With 100,000 iterations and a limit of 20 ms, the error came after 0.12 s.
+- No error that the client writes has the password or a text of SCRAM, which is seen in the code and not proved. But an error of the server is a copy of what it wrote, and a server that lies may repeat what the client sent.
+
+**Broken on purpose, 17 times, and refused each time.** Twelve in the program: the password not checked, an empty one or one with a DEL accepted, any number of random bytes, the answer of Linux not read, a fixed text, a call that may wait, no login, the password in the place of the random text, no entry, random bytes with no password, and the commands glued to the opening message. Five in the program and the definition at once. There the proof passes with four of them, and the fake server refuses them: an empty password, no check, 17 bytes and no login.
+
+**The surprises:**
+
+- The theorem spoke of "the first message", and nothing said that this message has no command. A program and a definition that put the commands in it would pass the proof. A new theorem says what the message is, and it refuses the fifth one.
+- Three of the twelve were refused because a goal of the proof had disappeared, which shows less than a false goal.
+- The new check itself had two mistakes. It looked at the first text of the client too late, and with a program that ended before a signal it waited forever instead of refusing it. The programs broken on purpose showed both.
+
+**Not claimed:** that the bytes of Linux are really random, and anything about a real server with a password. That is pull request 7.

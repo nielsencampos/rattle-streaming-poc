@@ -117,7 +117,7 @@ flowchart TD
     saved --> send
 ```
 
-The session already knows how to enter with a password, by `tremor_pg/scram`, and it is proved that it then only enters after a right signature of the server. The client does not give it a password yet, so it only enters a server that asks for none ([decision 32](adr/0032-no-password-in-the-tests-until-scram.md)). SIGTERM stops the opening and the question at once, but not a transaction, which ends by itself or by its time limit. The decisions [28](adr/0028-commit-goes-alone.md) to [35](adr/0035-a-signal-does-not-stop-a-save.md) have the reasons.
+The client can enter with a password, by `tremor_pg/scram`. It is proved that no command then goes to the server before its right signature ([decision 36](adr/0036-only-a-server-that-signs.md)). A real server with a password was not tried yet. SIGTERM stops the opening and the question at once, but not a transaction, which ends by itself or by its time limit. The decisions [28](adr/0028-commit-goes-alone.md) to [35](adr/0035-a-signal-does-not-stop-a-save.md) have the reasons.
 
 ### When nobody knows
 

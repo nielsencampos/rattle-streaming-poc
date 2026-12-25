@@ -404,3 +404,39 @@ Os bytes das duas mensagens são os da definição. Sem senha, as regras de ante
 **A surpresa:** três destas sete foram recusadas só porque a prova repete uma parte da definição, o que não mostra nada. Com a prova mudada também, o próprio teorema as recusou. Uma quarta, "pronto" logo depois da assinatura, é algo que o teorema não proíbe, porque o servidor já tinha assinado. Um teste novo a recusa. A letra errada em uma mensagem também só é recusada por um teste, contra os bytes reais.
 
 **Não se afirma:** que ninguém faz a assinatura sem a senha. O cliente no socket vem no pull request 6, e um servidor real com senha no pull request 7.
+
+### Pull request 6: o cliente no socket com uma senha
+
+2026-12-25. O mantenedor aprovou a especificação antes, com quatro ajustes: um teste de que o texto aleatório muda, o limite do tempo durante o cálculo, o limite do que um erro pode mostrar, e como o programa de teste lê a senha. Agora `open` recebe uma senha opcional. Sem ela, tudo é como na primeira parte da fase.
+
+**O que está provado,** para qualquer resposta do Linux e quaisquer bytes do servidor:
+
+- Com uma senha, os comandos só vão depois que a entrada terminou bem, ou seja, depois da assinatura certa do servidor. Até ali, o Linux só recebeu a mensagem de abertura e os dois textos do SCRAM. A mensagem de abertura não tem nenhum comando.
+- Uma senha vazia, ou com algo fora do ASCII imprimível, dá um erro próprio, e o Linux nem é chamado.
+- O texto aleatório são os 18 bytes que o Linux deu, em Base64. Ele é pedido uma vez, e antes do socket. Se o Linux não der os 18, há um erro e nenhum socket.
+- O socket continua fechando exatamente uma vez se a abertura falha, e um só prazo vale também para a entrada.
+
+**O que só foi testado,** pelo novo `scripts/check_login.py`, contra um servidor falso cujo lado do SCRAM é em Python. Todos os seus 240 casos passam:
+
+- O servidor vai embora depois de cada um dos 205 bytes de uma entrada inteira.
+- Ele mente em cada passo: nenhuma assinatura, uma errada, outro texto aleatório, iterações de menos ou de mais, uma senha em texto puro. Depois de uma senha errada, ele não recebe nenhum comando.
+- Em cada caso ele conta as conexões, e nunca há uma segunda tentativa.
+- Em 200 logins seguidos, nenhum texto aleatório veio duas vezes.
+- Os três casos da variável: ausente, vazia e fora do ASCII.
+
+As verificações da primeira parte da fase, sem senha, também passaram de novo: 318 casos com o servidor falso, 46 com um PostgreSQL 19 real e 24 com programas mortos no meio.
+
+**Dois limites, escritos no comentário de `open`:**
+
+- Nada interrompe o cálculo da senha no meio. Com 100.000 iterações e um limite de 20 ms, o erro veio depois de 0,12 s.
+- Nenhum erro que o cliente escreve tem a senha ou um texto do SCRAM, o que se vê no código e não está provado. Mas um erro do servidor é uma cópia do que ele escreveu, e um servidor que mente pode repetir o que o cliente enviou.
+
+**Quebrado de propósito, 17 vezes, e recusado em todas.** Doze no programa: a senha sem verificação, uma vazia ou uma com um DEL aceita, qualquer número de bytes aleatórios, a resposta do Linux sem leitura, um texto fixo, uma chamada que pode esperar, nenhum login, a senha no lugar do texto aleatório, nenhuma entrada, bytes aleatórios sem senha, e os comandos colados na mensagem de abertura. Cinco no programa e na definição ao mesmo tempo. Nesse caso a prova passa com quatro delas, e o servidor falso as recusa: uma senha vazia, nenhuma verificação, 17 bytes e nenhum login.
+
+**As surpresas:**
+
+- O teorema falava da "primeira mensagem", e nada dizia que essa mensagem não tem nenhum comando. Um programa e uma definição que colocassem os comandos nela passariam pela prova. Um teorema novo diz o que é a mensagem, e ele recusa a quinta.
+- Três das doze foram recusadas porque um objetivo da prova tinha sumido, o que mostra menos do que um objetivo falso.
+- A própria verificação nova tinha dois erros. Ela olhava o primeiro texto do cliente tarde demais, e com um programa que terminava antes de um sinal ela esperava para sempre em vez de recusar. Os programas quebrados de propósito mostraram os dois.
+
+**Não se afirma:** que os bytes do Linux são mesmo aleatórios, nem nada sobre um servidor real com senha. Isso é o pull request 7.

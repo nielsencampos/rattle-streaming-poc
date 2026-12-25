@@ -10,11 +10,13 @@
 mod cause;
 mod chat;
 mod connection;
+mod secret;
 mod talk;
 
 pub use cause::{Cause, Problem};
 pub use connection::{Connection, Save, Who, close, open, read, save};
 pub use line::Broken;
 pub use pg_codec::Value;
+pub use scram::Problem as WrongExchange;
 pub use session::{Command, Rows, Statement, passes};
 pub use talk::Row;

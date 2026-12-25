@@ -3,8 +3,9 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.pg_client.crate.given use chat-converse-io-given, talk-copied-given
+from Rattle.pg_client.crate.given use chat-converse-io-given, secret-typed-given, talk-copied-given
 from Rattle.pg_client.specs.Chat use Went
+from Rattle.pg_client.specs.Secret use printable
 from Rattle.pg_client.specs.Talk use copied
 from Rattle.pg_codec.types use answer-Message as Message
 from Prim.Native.Nat use ℕ
@@ -15,6 +16,12 @@ from std.List use List, ◌++◌
 abbrev pub talk-copied {𝓁} : talk-copied-given {𝓁, _}
 talk-copied = record {
   loop-value = λ now. now.row ++ copied now.value-iterator ≡ copied now.values.now;
+}
+
+-- All the bytes so far are printable.
+abbrev pub secret-typed {𝓁} : secret-typed-given {𝓁, _}
+secret-typed = record {
+  loop-byte = λ now. printable now.byte-iterator ≡ printable now.password.now;
 }
 
 -- All the turns so far ended as they should, and what goes on now and its bytes come from them.

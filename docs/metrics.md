@@ -27,7 +27,7 @@ How much each module of `rattle/` took to write and to prove. Each pull request 
 | `line` | 4 | 581 | 533 | 2,163 | 4 s | 2, and 6 broken on purpose |
 | `pg_codec` | 4 | 793, and 634 of tests | 640 | 513 | 7 s | about 25, and 15 broken on purpose |
 | `session` | 4 | 917, and 984 of tests | 506 | 1,506 | 9 s | about 34, and 40 broken on purpose |
-| `pg_client` | 4 | 701, and 336 of tests | 542 | 1,132 | 5 s | about 21, and 29 broken on purpose |
+| `pg_client` | 4 | 821, and 351 of tests | 629 | 1,437 | 5 s | about 40, and 46 broken on purpose |
 | Phase 4a, in all | 4 | 2,813, and 1,695 of tests | 2,110 | 4,972 | 7 min 24 s from empty caches, with 4 jobs, and with Phases 2 and 3 | about 70, and 72 broken on purpose |
 | `scram`, so far | 4 | 712, and 461 of tests | 430 | 1,115 | 12 s | about 37, and 66 broken on purpose |
 

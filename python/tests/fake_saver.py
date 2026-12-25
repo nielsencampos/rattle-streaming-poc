@@ -4,7 +4,9 @@ the offset again, or goes on batch after batch. The tests of the checks run it i
 real one, which needs the compiler of Rattle, and break it to see that the checks notice.
 """
 
+import base64
 import os
+import re
 import select
 import signal
 import socket
@@ -12,11 +14,13 @@ import struct
 import sys
 import time
 
-from capture_session import BEGIN, COMMIT
+from capture_scram import answer
+from capture_session import BEGIN, COMMIT, message
 from check_save import EVENT, MOVES, QUESTION, prepared, requests
 
 LIMIT = 65_536
 GOODBYE = b"X\0\0\0\4"
+PASSWORD = os.environ.get("SAVER_PASSWORD")
 
 
 class Ended(Exception):  # noqa: N818 (it is how a step ends, and not always an error)
@@ -143,19 +147,81 @@ class Line:
                 raise Ended("unexpected")
 
 
-def enter(line: Line, sent: list[bytes]) -> None:
+def prove(line: Line, password: str, nonce: bytes) -> None:
+    """
+    Enter with a password, and check the signature of the server.
+
+    Args:
+        line (Line): The connection.
+        password (str): The password.
+        nonce (bytes): The random text of this connection.
+    """
+    code, offer = authentication(line)
+    if code != 10 or b"SCRAM-SHA-256" not in offer.split(b"\0"):
+        raise Ended(f"password {code}" if code else "unproven")
+    bare = b"n=,r=" + nonce
+    line.say(message(b"p", b"SCRAM-SHA-256\0" + struct.pack(">i", 32) + b"n,," + bare))
+    code, given = authentication(line)
+    if code != 11:
+        raise Ended("unproven")
+    check_given(given, nonce)
+    proof, signature = answer(password, bare, given)
+    line.say(message(b"p", proof))
+    if authentication(line) != (12, signature) or authentication(line)[0]:
+        raise Ended("unproven")
+
+
+def authentication(line: Line) -> tuple[int, bytes]:
+    """
+    Read one message about the entry.
+
+    Args:
+        line (Line): The connection.
+
+    Returns:
+        tuple[int, bytes]: Its number, and what comes after it.
+    """
+    kind, body = line.hear()
+    if kind != b"R":
+        raise Ended("unexpected")
+    return int.from_bytes(body[:4]), body[4:]
+
+
+def check_given(given: bytes, nonce: bytes) -> None:
+    """
+    Refuse a first text of the server that is not good.
+
+    Args:
+        given (bytes): The text.
+        nonce (bytes): The random text of this connection.
+    """
+    parts = re.fullmatch(rb"r=([^,]+),s=([^,]*),i=([1-9][0-9]*)", given)
+    if not parts:
+        raise Ended("exchange: shape")
+    if not parts[1].startswith(nonce) or parts[1] == nonce:
+        raise Ended("exchange: nonce")
+    if not parts[2]:
+        raise Ended("exchange: salt")
+    if not 4096 <= int(parts[3]) <= 100_000:
+        raise Ended(f"exchange: {int(parts[3])} iterations")
+
+
+def enter(line: Line, sent: list[bytes], nonce: bytes) -> None:
     """
     Enter and prepare the commands.
 
     Args:
         line (Line): The connection.
         sent (list[bytes]): What to send in each step.
+        nonce (bytes): The random text of this connection.
     """
     line.connect()
     line.say(sent[0])
-    while (message := line.hear())[0] != b"Z":
-        code = int.from_bytes(message[1][:4])
-        if message[0] == b"R" and code:
+    if PASSWORD is not None:
+        prove(line, PASSWORD, nonce)
+    while (heard := line.hear())[0] != b"Z":
+        code = int.from_bytes(heard[1][:4])
+        if heard[0] == b"R" and code:
             raise Ended(f"password {code}")
     line.say(sent[1])
     line.hears(b"1", b"1", b"1", b"ZI")
@@ -294,10 +360,13 @@ def start(asleep: int) -> tuple[Line | None, str]:
         return None, "not open: not a question"
     if not event.lower().startswith(b"insert"):
         return None, "not open: not prepared"
+    if PASSWORD is not None and not re.fullmatch(r"[ -~]+", PASSWORD):
+        return None, "not open: bad password"
+    nonce = base64.b64encode(os.getrandom(18))
     line = Line(int(sys.argv[1]), asleep)
     line.limit(int(sys.argv[2]))
     try:
-        enter(line, [requests(0, 0)[0], prepared(event, question, moves)])
+        enter(line, [requests(0, 0)[0], prepared(event, question, moves)], nonce)
     except (Ended, OSError) as error:
         line.socket.close()
         return None, f"not open: {reason(error)}"
