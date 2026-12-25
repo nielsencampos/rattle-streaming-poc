@@ -33,7 +33,7 @@ flowchart LR
     postgres -.-> mcp["Servidores MCP<br/>Rattle, Go y Python"] -.-> assistant["Asistente de IA"]
 ```
 
-Las líneas continuas ya funcionan. Las punteadas están por llegar. Del consumer, que va a estar todo en Rattle, el cliente de Kafka está listo, y al de PostgreSQL solo le falta la contraseña.
+Las líneas continuas ya funcionan. Las punteadas están por llegar. Del consumer, que va a estar todo en Rattle, el cliente de Kafka y el de PostgreSQL están listos.
 
 ## En qué está
 
@@ -43,7 +43,7 @@ Las líneas continuas ya funcionan. Las punteadas están por llegar. Del consume
 | 1 | Kafka, PostgreSQL y el producer | ✅ Lista, [diario](docs/journal/phase-1.es-419.md) |
 | 2 | Los mensajes de Kafka, en Rattle | ✅ Lista, [diario](docs/journal/phase-2.es-419.md) |
 | 3 | El cliente de Kafka, en Rattle | ✅ Lista, [diario](docs/journal/phase-3.es-419.md) |
-| 4 | El cliente de PostgreSQL, en Rattle | 🚧 Lista, menos la contraseña, [diario](docs/journal/phase-4.es-419.md) |
+| 4 | El cliente de PostgreSQL, en Rattle | ✅ Lista, [diario](docs/journal/phase-4.es-419.md) |
 | 5 | El consumer de terremotos, en Rattle | ⏳ Por hacer |
 | 6 | Los servidores MCP, para asistentes de IA | ⏳ Por hacer |
 | 7 | Informe final y entrega | ⏳ Por hacer |
@@ -84,6 +84,7 @@ La Fase 4 escribió el cliente que lee el offset y guarda un lote en un PostgreS
 
 - El `COMMIT` va solo y como máximo una vez, solo después de que cada comando fue respondido, sin error y con el número de filas que tenía que cambiar.
 - Solo dice "guardado" si PostgreSQL respondió `COMMIT`, y solo dice "no guardado" si el `COMMIT` no salió o si PostgreSQL lo rechazó.
+- Con una contraseña, por SCRAM-SHA-256, ningún comando va al servidor antes de la firma correcta de este. Que nadie haga esa firma sin saber la contraseña es una suposición, y no está probado.
 - Nunca entra en pánico, y cierra cada conexión una vez.
 
 Que PostgreSQL conserva lo que confirmó no tiene prueba formal. En una ejecución con un PostgreSQL 19 real, al cliente se lo mató o se le avisó que saliera más de 600 veces, y el servidor se cayó 12 veces: nada se perdió ni se repitió. El servidor pedía una contraseña, con SCRAM. El [diario](docs/journal/phase-4.es-419.md) lo cuenta todo.

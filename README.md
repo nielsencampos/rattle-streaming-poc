@@ -33,7 +33,7 @@ flowchart LR
     postgres -.-> mcp["MCP servers<br/>Rattle, Go and Python"] -.-> assistant["AI assistant"]
 ```
 
-Solid lines work today. Dotted ones are still to come. Of the consumer, which will be all in Rattle, the Kafka client is ready, and the PostgreSQL client only lacks the password.
+Solid lines work today. Dotted ones are still to come. Of the consumer, which will be all in Rattle, the Kafka client and the PostgreSQL client are ready.
 
 ## Where it is
 
@@ -43,7 +43,7 @@ Solid lines work today. Dotted ones are still to come. Of the consumer, which wi
 | 1 | Kafka, PostgreSQL and the producer | ✅ Done, [journal](docs/journal/phase-1.md) |
 | 2 | The messages of Kafka, in Rattle | ✅ Done, [journal](docs/journal/phase-2.md) |
 | 3 | The Kafka client, in Rattle | ✅ Done, [journal](docs/journal/phase-3.md) |
-| 4 | The PostgreSQL client, in Rattle | 🚧 Done, except for the password, [journal](docs/journal/phase-4.md) |
+| 4 | The PostgreSQL client, in Rattle | ✅ Done, [journal](docs/journal/phase-4.md) |
 | 5 | The earthquake consumer, in Rattle | ⏳ To do |
 | 6 | The MCP servers, for AI assistants | ⏳ To do |
 | 7 | Final report and delivery | ⏳ To do |
@@ -84,6 +84,7 @@ Phase 4 wrote the client that reads the offset and saves a batch in a PostgreSQL
 
 - `COMMIT` goes alone and at most once, only after every command was answered, with no error and with the number of rows that it had to change.
 - It says "saved" only if PostgreSQL answered `COMMIT`, and "not saved" only if `COMMIT` did not go out or PostgreSQL refused it.
+- With a password, by SCRAM-SHA-256, no command goes to the server before its right signature. That nobody makes this signature without knowing the password is supposed, and not proved.
 - It never panics, and it closes each connection once.
 
 That PostgreSQL keeps what it confirmed is not proved. In one run with a real PostgreSQL 19, the client was killed or told to leave more than 600 times, and the server went away 12 times: nothing was lost or repeated. The server asked for a password, with SCRAM. The [journal](docs/journal/phase-4.md) tells it all.

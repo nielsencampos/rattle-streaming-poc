@@ -461,3 +461,65 @@ The checks of Phase 4a, without a password, also passed again: 318 cases with th
 **Broken on purpose, 5 times, and refused each time,** in the client in Python that takes the place of ours in the tests: one that connects again after an error, one that needs no signature, one that answers a request for clear text, one that takes any number of iterations, and one that shows the password.
 
 **Not covered:** other versions of PostgreSQL, TLS, and a server that is not on this computer.
+
+### Pull request 8: the end of Phase 4b
+
+2026-12-25. The client can enter with a password, and Phase 4 is done.
+
+**The audit.** `/ponytail-audit` compared the code, the texts and the decisions of the whole project again. It found no bug in the client, and eight other things, all fixed here:
+
+1. A type error in a new test, committed before its check was read.
+2. The comments of an error of the server did not say that a server that lies may put a text of SCRAM in it. The first fix was only to keep the message out of the log. A second reading saw that the server also chooses the severity and the code, and nothing checks them.
+3. The README and the home page did not say what is proved about the password.
+4. They still said that the password was missing.
+5. The plan still had Phase 4b open. The maintainer agreed to mark it as done.
+6. The metrics had wrong counts for `session` and `pg_client`, and no total of this part.
+7. With a client that never connects, `check_save.py` broke instead of saying which cases were wrong.
+8. Two scripts prepared the variables of the test program, each in its own way.
+
+**A check that waited forever.** Before the audit, a client that never connects showed that `check_postgres.py` never ended: its fake server waited for a connection that did not come. `check_kills.py` had the same mistake. Now the wait ends with the program, and a test guards it. During the audit, `check_run.py`, of Phase 3, did not end either, and it was first taken for slow. A stack trace showed why: it kills the client again and again until the file is whole, and with a client that saves nothing it never is. Now 30 s with nothing new count as an error, with a test too.
+
+**The alert of pull request 7.** CodeQL, which looks for security problems, said that `check_postgres.py` could show a password, in the line that prints each case. The first idea was the line next to it, which would have printed a password of the tests if the log of PostgreSQL had one. That was a real risk, and now it only prints how many it found. But the alert came back. It went away when two functions with `passwords` in their names got other names, so the alert itself was most likely a false one. Nothing had leaked, and those passwords are made up. No review had seen the line with the real risk.
+
+**From empty caches,** with 4 jobs, everything in `rattle/` took 7 min 33 s to prove, and 2 s to test. The two folders took 17 GiB. At the end of Phase 4a it was 7 min 24 s and 3 s. This time other checks used the machine for a part of it.
+
+## The whole of Phase 4b
+
+From the merge before each pull request to its last commit, all on 2026-12-25. The first line starts with the recon. The time includes the wait for the maintainer to approve each specification.
+
+| # | What | Start, UTC | Last commit | Time |
+|---|---|---|---|---|
+| 1 | The recon and the decisions | 15:37 | 16:07 | 30 min |
+| 2 | SHA-256 | 16:15 | 16:27 | 12 min |
+| 3 | HMAC and PBKDF2 | 16:36 | 16:49 | 13 min |
+| 4 | Base64 | 16:55 | 17:05 | 10 min |
+| 5 | The texts of SCRAM | 17:14 | 17:36 | 22 min |
+| 5, second part | The session enters with a password | 17:44 | 18:00 | 16 min |
+| 6 | The client on the socket with a password | 18:08 | 18:27 | 19 min |
+| 7 | A real PostgreSQL with a password | 18:36 | 18:52 | 16 min |
+| 8 | The end of the phase | 18:59 | | |
+
+In all, about 2 h 20 min, without the last line and the waits for each merge.
+
+| | Phase 4b, more than 4a |
+|---|---|
+| Program | 1,014 |
+| Tests in Rattle, and the program for the tests | 736 |
+| Specification | 622 |
+| Proof | 1,767 |
+| Broken on purpose in Rattle, and refused | 101 |
+| Broken on purpose in the client of the tests, in Python, and refused | 5 |
+
+**What the proofs did not catch**, and who did:
+
+- **A definition that put the commands in the first message.** The proof passed with it. Breaking the program and the definition together showed it, and a new theorem now refuses it.
+- **An empty password, no check, or fewer random bytes,** when the definition is wrong too. The fake server refuses them.
+- **"Ready" right after the signature.** No theorem forbids it. A test does.
+
+**What is assumed:** that nobody makes the signature without the password, and that nobody can guess the bytes of Linux. Without TLS, somebody in the middle can pass the messages on, so the connection stays inside this computer.
+
+**Left for Phase 5,** together with the list of Phase 4a:
+
+- The consumer never logs the message of an error of the server. It logs the code only if it is exactly 5 digits or capital letters, and the severity only if it is one of the words of PostgreSQL. Anything else is logged as "unknown".
+- The consumer always requires a password, and stops before it connects if there is none.
+- The way that Docker starts the consumer again must not undo "a wrong password stops the consumer". With `restart: always`, it would try the wrong password without end. Phase 5 chooses the way, and tests it.

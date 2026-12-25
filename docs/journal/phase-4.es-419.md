@@ -461,3 +461,65 @@ Las revisiones de la primera parte de la fase, sin contraseña, también pasaron
 **Roto a propósito, 5 veces, y rechazado en todas,** en el cliente en Python que toma el lugar del nuestro en los ensayos: uno que conecta de nuevo después de un error, uno que no necesita firma, uno que responde a un pedido de texto claro, uno que acepta cualquier número de iteraciones, y uno que muestra la contraseña.
 
 **No cubierto:** otras versiones de PostgreSQL, TLS, y un servidor que no esté en esta computadora.
+
+### Pull request 8: el fin de la Fase 4b
+
+25/12/2026. El cliente sabe entrar con contraseña, y la Fase 4 está lista.
+
+**La auditoría.** `/ponytail-audit` comparó de nuevo el código, los textos y las decisiones de todo el proyecto. No encontró ningún error en el cliente, y sí otras ocho cosas, todas arregladas aquí:
+
+1. Un error de tipo en un test nuevo, que entró en un commit antes de leer su revisión.
+2. Los comentarios de un error del servidor no decían que un servidor que miente puede poner en él un texto de SCRAM. El primer arreglo era solo dejar el mensaje fuera del registro. Una segunda lectura vio que el servidor también elige la gravedad y el código, y que nada los revisa.
+3. El README y la página de inicio no decían qué está probado sobre la contraseña.
+4. Todavía decían que faltaba la contraseña.
+5. El plan todavía mostraba abierta la Fase 4b. El mantenedor aceptó marcarla como lista.
+6. Las métricas tenían cuentas equivocadas de `session` y de `pg_client`, y ningún total de esta parte.
+7. Con un cliente que nunca se conecta, `check_save.py` se rompía en lugar de decir qué casos estaban mal.
+8. Dos scripts preparaban las variables del programa de prueba, cada uno a su manera.
+
+**Una revisión que esperaba para siempre.** Antes de la auditoría, un cliente que nunca se conecta mostró que `check_postgres.py` no terminaba: su servidor falso esperaba una conexión que no llegaba. `check_kills.py` tenía el mismo error. Ahora la espera termina junto con el programa, y un test lo cuida. Durante la auditoría, `check_run.py`, de la Fase 3, tampoco terminó, y al principio pareció solo lento. La pila de llamadas mostró el motivo: mata al cliente una y otra vez hasta que el archivo está completo, y con un cliente que no guarda nada eso nunca pasa. Ahora 30 s sin nada nuevo cuentan como error, también con un test.
+
+**La alerta del pull request 7.** CodeQL, que busca problemas de seguridad, dijo que `check_postgres.py` podía mostrar una contraseña, en la línea que escribe cada caso. La primera idea fue la línea de al lado, que habría escrito una contraseña de los tests si el registro de PostgreSQL tuviera una. Ese riesgo era real, y ahora solo escribe cuántas encontró. Pero la alerta volvió. Desapareció cuando dos funciones con `passwords` en el nombre recibieron otros nombres, así que la alerta en sí era, muy probablemente, falsa. Nada se había filtrado, y esas contraseñas son inventadas. Ninguna revisión había visto la línea con el riesgo real.
+
+**Con cachés vacíos,** con 4 procesos, todo lo que hay en `rattle/` tardó 7 min 33 s en probarse, y 2 s en los tests. Las dos carpetas ocuparon 17 GiB. Al final de la Fase 4a fueron 7 min 24 s y 3 s. Esta vez, otras revisiones usaron la máquina en parte del tiempo.
+
+## La Fase 4b entera
+
+Desde el merge anterior a cada pull request hasta su último commit, todo el 25/12/2026. La primera línea empieza con el reconocimiento. El tiempo incluye la espera de la aprobación de cada especificación por el mantenedor.
+
+| # | Qué | Inicio, UTC | Último commit | Tiempo |
+|---|---|---|---|---|
+| 1 | El reconocimiento y las decisiones | 15:37 | 16:07 | 30 min |
+| 2 | SHA-256 | 16:15 | 16:27 | 12 min |
+| 3 | HMAC y PBKDF2 | 16:36 | 16:49 | 13 min |
+| 4 | Base64 | 16:55 | 17:05 | 10 min |
+| 5 | Los textos de SCRAM | 17:14 | 17:36 | 22 min |
+| 5, segunda parte | La sesión entra con contraseña | 17:44 | 18:00 | 16 min |
+| 6 | El cliente en el socket, con contraseña | 18:08 | 18:27 | 19 min |
+| 7 | Un PostgreSQL real con contraseña | 18:36 | 18:52 | 16 min |
+| 8 | El fin de la fase | 18:59 | | |
+
+En total, unas 2 h 20 min, sin la última línea y sin las esperas por cada merge.
+
+| | Fase 4b, además de la 4a |
+|---|---|
+| Programa | 1.014 |
+| Tests en Rattle, y el programa para los tests | 736 |
+| Especificación | 622 |
+| Prueba formal | 1.767 |
+| Roturas a propósito en Rattle, y rechazadas | 101 |
+| Roturas a propósito en el cliente de los tests, en Python, y rechazadas | 5 |
+
+**Lo que las pruebas formales no vieron**, y quién lo vio:
+
+- **Una definición que ponía los comandos en el primer mensaje.** La prueba formal pasaba con ella. Romper juntos el programa y la definición lo mostró, y un teorema nuevo ahora la rechaza.
+- **Una contraseña vacía, ninguna revisión, o menos bytes al azar,** cuando la definición también está mal. El servidor falso los rechaza.
+- **Un "listo" justo después de la firma.** Ningún teorema lo prohíbe. Un test, sí.
+
+**Lo que se supone:** que nadie hace la firma sin la contraseña, y que nadie adivina los bytes de Linux. Sin TLS, alguien en el medio puede reenviar los mensajes, así que la conexión queda dentro de esta computadora.
+
+**Queda para la Fase 5,** junto con la lista de la Fase 4a:
+
+- El consumer nunca pone en el registro el mensaje de un error del servidor. Registra el código solo si son exactamente 5 dígitos o letras mayúsculas, y la gravedad solo si es una de las palabras de PostgreSQL. Cualquier otra cosa se registra como "desconocido".
+- El consumer siempre exige una contraseña, y se detiene antes de conectar si no hay una.
+- La forma en que Docker inicia de nuevo el consumer no puede deshacer lo de "una contraseña equivocada detiene al consumer". Con `restart: always`, probaría la contraseña equivocada sin fin. La Fase 5 elige la forma, y la prueba.
