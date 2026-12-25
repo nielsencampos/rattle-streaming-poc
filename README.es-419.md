@@ -30,7 +30,7 @@ Una prueba de concepto: clientes de Kafka y PostgreSQL escritos en [Rattle](http
 flowchart LR
     usgs["Feeds del USGS"] --> producer["Producer<br/>Python"] --> kafka[("Kafka")]
     kafka -.-> consumer["Consumer<br/>Rattle"] -.-> postgres[("PostgreSQL")]
-    postgres -.-> mcp["Servidor MCP<br/>Python"] -.-> assistant["Asistente de IA"]
+    postgres -.-> mcp["Servidores MCP<br/>Rattle, Go y Python"] -.-> assistant["Asistente de IA"]
 ```
 
 Las líneas continuas ya funcionan. Las punteadas están por llegar. Del consumer, que va a estar todo en Rattle, el cliente de Kafka está listo, y al de PostgreSQL solo le falta la contraseña.
@@ -45,7 +45,7 @@ Las líneas continuas ya funcionan. Las punteadas están por llegar. Del consume
 | 3 | El cliente de Kafka, en Rattle | ✅ Lista, [diario](docs/journal/phase-3.es-419.md) |
 | 4 | El cliente de PostgreSQL, en Rattle | 🚧 Lista, menos la contraseña, [diario](docs/journal/phase-4.es-419.md) |
 | 5 | El consumer de terremotos, en Rattle | ⏳ Por hacer |
-| 6 | El servidor MCP, para asistentes de IA | ⏳ Por hacer |
+| 6 | Los servidores MCP, para asistentes de IA | ⏳ Por hacer |
 | 7 | Informe final y entrega | ⏳ Por hacer |
 
 ## La primera prueba formal

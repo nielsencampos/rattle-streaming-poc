@@ -30,7 +30,7 @@ A proof of concept: Kafka and PostgreSQL clients written in [Rattle](https://git
 flowchart LR
     usgs["USGS feeds"] --> producer["Producer<br/>Python"] --> kafka[("Kafka")]
     kafka -.-> consumer["Consumer<br/>Rattle"] -.-> postgres[("PostgreSQL")]
-    postgres -.-> mcp["MCP server<br/>Python"] -.-> assistant["AI assistant"]
+    postgres -.-> mcp["MCP servers<br/>Rattle, Go and Python"] -.-> assistant["AI assistant"]
 ```
 
 Solid lines work today. Dotted ones are still to come. Of the consumer, which will be all in Rattle, the Kafka client is ready, and the PostgreSQL client only lacks the password.
@@ -45,7 +45,7 @@ Solid lines work today. Dotted ones are still to come. Of the consumer, which wi
 | 3 | The Kafka client, in Rattle | ✅ Done, [journal](docs/journal/phase-3.md) |
 | 4 | The PostgreSQL client, in Rattle | 🚧 Done, except for the password, [journal](docs/journal/phase-4.md) |
 | 5 | The earthquake consumer, in Rattle | ⏳ To do |
-| 6 | The MCP server, for AI assistants | ⏳ To do |
+| 6 | The MCP servers, for AI assistants | ⏳ To do |
 | 7 | Final report and delivery | ⏳ To do |
 
 ## The first proof
