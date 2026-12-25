@@ -21,6 +21,7 @@ Rules for AI assistants, and people, who work on this project. Read [docs/plan.m
 - Add to `scripts/text_check.toml` only what LanguageTool gets wrong, never a real error.
 - `site/` shows the texts where they are. A doc never gets anything only for the site: what does not work there is fixed in `site/prepare.mjs`. The home page, `site/home.md`, says what is done and what is proved: update it at the end of each phase. In `site/package.json`, `overrides` forces the `css-select` and `css-what` that have security fixes: it leaves when `svgo` asks for them by itself.
 - A new CI job goes in the `needs` of `ci-ok`.
+- New tests, checks and CI steps run in parallel as much as they can, from the start: each with its own container, port and folder, and waiting for an event, not for a fixed time. The specification says which cannot, and why. Those that measure time run alone.
 
 ## Commands
 
