@@ -235,14 +235,21 @@ def cutting(port: int, how: str) -> Iterator[int]:
 
         def serve() -> None:
             """Takes one client."""
-            client, _ = listener.accept()
+            try:
+                client, _ = listener.accept()
+            except OSError:
+                return
             with client, socket.create_connection(("127.0.0.1", port)) as server:
                 carry(client, server, how)
 
         thread = threading.Thread(target=serve)
         thread.start()
-        yield listener.getsockname()[1]
-        thread.join()
+        try:
+            yield listener.getsockname()[1]
+        finally:
+            # The program has ended. If it never connected, this ends the wait for it.
+            listener.shutdown(socket.SHUT_RDWR)
+            thread.join()
 
 
 def cut_at_commit(place: Place, admin: Admin) -> Found:

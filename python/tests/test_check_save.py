@@ -9,12 +9,14 @@ CI may not have.
 
 import re
 import sys
+import threading
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+import check_kills
 import check_postgres
 import check_save
 from doc_files import ROOT
@@ -275,3 +277,15 @@ def test_a_wrong_entry_is_refused_with_a_real_postgres(
 
     assert check_postgres.main() == 1
     assert re.search(f"WRONG: .*{problem}", capsys.readouterr().out)
+
+
+def test_a_client_that_never_connects_ends_the_wait() -> None:
+    """
+    The two proxies end with the program, also when it left before it connected. Without that, a
+    broken client would hold the check forever, and not be refused.
+    """
+    heard = bytearray()
+    with check_postgres.listening(1, heard), check_kills.cutting(1, "it arrived"):
+        pass
+
+    assert (heard, threading.active_count()) == (b"", 1)
