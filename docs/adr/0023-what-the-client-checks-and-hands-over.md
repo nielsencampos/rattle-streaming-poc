@@ -49,5 +49,5 @@ A repeated offset is not only a theory. For a batch v2 that is not compressed, K
 - The cost of stopping is that one such batch holds the whole partition, and a new run stops at the same place. The way out is by hand: look at the batch with `kafka-dump-log.sh`, decide what to do with its records, and start the client from the offset after it. In the test, that was offset 3, and it went on.
 - If the decoder refuses a batch, as with a compressed one, the offset in the error is the one that was asked for, and good batches may come between it and the bad one.
 - The good records before a fault wait too, up to a whole response of them.
-- `published_at` may not be null in the plan, and a record may come with no time. Our producer always sends one. Phase 5 decides what to do with the other case.
+- `published_at` may not be null in the plan, and a record may come with no time. Our producer always sends one. [Decision 39](0039-what-is-refused-and-what-stops.md) refuses the other case.
 - It is proved that `choose` gives exactly this, for any response, and that the records come in order, that none that is wanted is missing, and that the next offset moves on if any batch came. That the broker sent all that it has is an assumption.

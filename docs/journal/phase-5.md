@@ -1,0 +1,31 @@
+# Journal of Phase 5: the consumer
+
+**English** · [Português (Brasil)](phase-5.pt-BR.md) · [Español (Latinoamérica)](phase-5.es-419.md)
+
+What was tried, what got stuck, how it was solved and how long it took. An AI assistant does the work. The experiments of this page were throwaway programs outside the project: what matters of them is here.
+
+## Before the first pull request: the recon
+
+2026-12-25. This part was not done on the maintainer's mini PC, but in a container in the cloud with 4 cores and 15 GiB. It has Docker and no Rattle compiler, so nothing here was proved. Programs in Python asked a real PostgreSQL 19.0, and Docker 29.10.2. Each case ran once, unless the text says more.
+
+**What surprised:**
+
+- **A valid message could stop the consumer forever.** The format allows an ID of up to 32,767 bytes, and PostgreSQL refuses one of 2,800 in the index. It also refuses extreme times. This is [decision 39](../adr/0039-what-is-refused-and-what-stops.md).
+- **A large batch could never be saved.** 10,000 events in one transaction took 10.02 s, above any limit that `docker stop` allows. This is [decision 40](../adr/0040-a-large-response-is-saved-in-parts.md).
+- **An index was missing.** Without it, each 1,000 events took longer than the 1,000 before. This and an ID that comes back alone are [decision 43](../adr/0043-an-old-id-points-to-the-current-one.md).
+
+**The rule of the IDs** was compared with a model of about 10 lines, in 150 random histories. None was different.
+
+**What went wrong:** the assistant told the maintainer, from memory, that `on-failure` does not start a program again after Docker itself restarts. The test showed that it does. This is in [decision 44](../adr/0044-when-docker-starts-it-again.md).
+
+**The question about `libpq`.** Phase 4 saw that it enters a server that does not sign. Before that goes into the report, the maintainer asked to check whether PostgreSQL has to be told. It does not: the source of `libpq` already describes it, and there is a setting that refuses such a server. [Decision 36](../adr/0036-only-a-server-that-signs.md) now says so.
+
+| The false server | `libpq` 18.7, by default | With `require_auth=scram-sha-256` |
+|---|---|---|
+| Asks for SCRAM, and leaves the signature out | Enters | Refuses |
+| Sends a wrong signature | Refuses | Refuses |
+| Asks for nothing | Enters | Refuses |
+
+**Not tried:** a computer that really restarts, the speed of the program in Rattle, and how often the USGS sends an ID without the others.
+
+The maintainer approved the decisions, which are the ADRs 39 to 44.

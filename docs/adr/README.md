@@ -44,3 +44,9 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 36 | [With a password, only a server that signs](0036-only-a-server-that-signs.md) |
 | 37 | [A limit on the iterations, and the key done once](0037-a-limit-on-the-iterations.md) |
 | 38 | [Linux gives the random number of each login](0038-linux-gives-the-random-number.md) |
+| 39 | [What is refused, and what stops the consumer](0039-what-is-refused-and-what-stops.md) |
+| 40 | [A large response is saved in parts](0040-a-large-response-is-saved-in-parts.md) |
+| 41 | [The consumer recognizes the log where it stopped](0041-the-consumer-recognizes-the-log.md) |
+| 42 | [After "not known", the offset is read first](0042-after-not-known-read-the-offset.md) |
+| 43 | [An old ID always points to the current one](0043-an-old-id-points-to-the-current-one.md) |
+| 44 | [When Docker starts the consumer again](0044-when-docker-starts-it-again.md) |

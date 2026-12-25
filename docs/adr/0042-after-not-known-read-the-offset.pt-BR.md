@@ -1,0 +1,38 @@
+# 42. Depois de "não se sabe", o offset é lido primeiro
+
+[English](0042-after-not-known-read-the-offset.md) · **Português (Brasil)** · [Español (Latinoamérica)](0042-after-not-known-read-the-offset.es-419.md)
+
+**Aceita**, em 25/12/2026 · [Todas as decisões](README.pt-BR.md)
+
+## Contexto
+
+O `save` pode terminar em "não se sabe": o `COMMIT` pode ter saído, e nenhuma resposta veio. A [decisão 35](0035-a-signal-does-not-stop-a-save.pt-BR.md) diz o que protege os dados, que é o `WHERE` com o offset já lido. Ela não diz o que a função responde ao cliente do Kafka, que só conhece `Saved`, `TryAgain` e `Stop`.
+
+Há mais um caso. O primeiro `COMMIT` ainda pode estar esperando. A conexão nova lê o offset antigo, tenta a mesma parte de novo, e então muda 0 linhas, porque a primeira terminou nesse meio-tempo. Isso não é um erro, e não há mais ninguém ali.
+
+## Opções
+
+- **Parar, e deixar o próximo início ler o offset.** Cada conexão perdida em um mau momento pararia o serviço.
+- **Tentar a parte de novo na hora.** O `WHERE` protege os dados, mas a função nunca saberia que a parte está salva.
+- **Ler o offset, e decidir por ele.**
+
+## Decisão
+
+Depois de "não se sabe", e também quando o comando do offset muda 0 linhas, a função abre uma conexão nova e lê o offset antes de qualquer outra coisa:
+
+| O offset no banco | O que quer dizer | O que a função faz |
+|---|---|---|
+| O de depois da parte | A parte está salva | Segue |
+| O de antes da parte | Não está salva, ou ainda não | Tenta de novo |
+| Qualquer outro | Outro programa muda o offset | Para, com um erro |
+
+Se não consegue ler, ela responde `TryAgain`, e a próxima chamada começa por essa mesma leitura. Para a primeira parte de todas, "antes" é não haver nenhuma linha ali.
+
+Os outros fins seguem a [decisão 30](0030-which-errors-of-postgresql-pass.pt-BR.md): uma conexão perdida, um limite de tempo ou um erro que passa dá `TryAgain`, e qualquer outro dá `Stop`.
+
+## Consequências
+
+- Se outro consumer salvou a mesma parte, a função diz que ela está salva. É verdade: os records estão lá, uma vez.
+- Se dois consumers rodam juntos, cada um pode fazer o outro parar. É melhor do que dois que seguem sem saber.
+- A provar: a função só diz que uma parte está salva depois de uma resposta do PostgreSQL que diz isso, ao `COMMIT` ou à leitura do offset.
+- Um teste tira o `WHERE` de propósito, e tem de ver o mesmo evento duas vezes.
