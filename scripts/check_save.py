@@ -354,8 +354,8 @@ def check(program: str, case: Case) -> str:
         check_connect.check_calls(case, calls)
         if not case.inject:
             check_waits(case, calls)
-        last = [call for call in calls if call.startswith("recvfrom(")][-1:]
-        if case.header_only and not re.search(r", 5, .* = 5$", last[0]):
+        last = "".join([call for call in calls if call.startswith("recvfrom(")][-1:])
+        if case.header_only and not re.search(r", 5, .* = 5$", last):
             case.problems.append(f"it asked for more after a wrong size: {last}")
     return f"{said}, {seconds:.3f} s"
 

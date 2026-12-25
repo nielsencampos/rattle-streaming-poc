@@ -284,8 +284,8 @@ def test_a_client_that_never_connects_ends_the_wait() -> None:
     The two proxies end with the program, also when it left before it connected. Without that, a
     broken client would hold the check forever, and not be refused.
     """
-    heard = bytearray()
+    heard, before = bytearray(), threading.active_count()
     with check_postgres.listening(1, heard), check_kills.cutting(1, "it arrived"):
         pass
 
-    assert (heard, threading.active_count()) == (b"", 1)
+    assert (bytes(heard), threading.active_count()) == (b"", before)

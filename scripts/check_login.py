@@ -29,6 +29,7 @@ import check_connect
 import check_save
 from capture_scram import answer
 from capture_session import message
+from check_postgres import environment
 from check_save import BROKE, READY, SETTING, answers, refusal, requests
 
 PASSWORD = "made up, ~ and long"
@@ -262,12 +263,6 @@ def command(program: str, port: int, case: Case, folder: Path) -> list[str]:
     return ["strace", "-qq", "-o", str(folder / "calls"), "-e", trace, *inject, *plain]
 
 
-def environment(case: Case) -> dict[str, str]:
-    """Gives the variables of the program: the password never goes in the arguments."""
-    plain = {name: value for name, value in os.environ.items() if name != "SAVER_PASSWORD"}
-    return plain if case.password is None else plain | {"SAVER_PASSWORD": case.password}
-
-
 def check_sent(case: Case, said: str) -> None:
     """Checks the messages after the login, the random texts, and what the program said."""
     startup, commands, question, *_, goodbye = requests(0, 0)
@@ -294,7 +289,7 @@ def check(program: str, case: Case) -> str:
         start = time.monotonic()
         process = subprocess.Popen(
             command(program, port, case, folder),
-            env=environment(case),
+            env=environment("postgres", case.password),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,

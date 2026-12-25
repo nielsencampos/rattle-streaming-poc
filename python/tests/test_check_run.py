@@ -231,6 +231,24 @@ def test_a_client_that_goes_back_is_refused(client: Path) -> None:
     assert problems
 
 
+def test_a_client_that_saves_nothing_ends_the_kills(
+    client: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    A client that leaves at once is refused, and does not hold the check.
+
+    Args:
+        client (Path): Where the wrong client is written.
+        monkeypatch (pytest.MonkeyPatch): Gives a short patience.
+    """
+    write(client, "#!/bin/sh\n")
+    monkeypatch.setattr(check_run, "STUCK_AFTER_S", 1.0)
+
+    problems = check_run.killed_at_random(str(client), 1, time.monotonic() + 1)[1]
+
+    assert problems == [f"it stayed at {check_run.FIRST}"]
+
+
 def test_a_file_with_no_offset_is_refused(tmp_path: Path) -> None:
     """
     An empty file is what is left of a program that was killed while it wrote over the only one.

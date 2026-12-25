@@ -40,7 +40,7 @@ SALTS = 40
 
 
 def environment(user: str = "postgres", password: str | None = PASSWORD) -> dict[str, str]:
-    """Gives the variables of the program."""
+    """Gives the variables of the program: the password never goes in the arguments."""
     mine = {"SAVER_USER": user} | ({} if password is None else {"SAVER_PASSWORD": password})
     return {name: text for name, text in os.environ.items() if "SAVER_" not in name} | mine
 

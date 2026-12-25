@@ -35,6 +35,9 @@ FIRST, BATCHES = 7, 24
 FULL_WAIT_MS = 5000
 # How long after its time a run is stopped.
 HUNG_AFTER_S = 8.0
+# How long the kills at random may go on with nothing new in the file. A right client may lose many
+# times in a row, so it is much more than it needs.
+STUCK_AFTER_S = 30.0
 LATE_S = 1.0
 LINES = re.compile(r"(connected|retry|again|stopping|save|end) ?.*")
 # The calls that `strace` writes: enough to pair each connection with its event.
@@ -789,7 +792,7 @@ def killed_at_random(program: str, seed: int, until: float) -> tuple[str, list[s
         faults = random_faults(chance)
         fake = Fake(log, story, Broker(offsets=((0, FIRST),)), faults, most=3)
         with serving(fake) as port, tempfile.TemporaryDirectory() as name:
-            file, offset = Path(name) / "kept", FIRST
+            file, offset, moved = Path(name) / "kept", FIRST, time.monotonic()
             while offset < log.whole and not problems:
                 plan = "".join(chance.choices("sssstza", k=9))
                 process = subprocess.Popen(
@@ -805,6 +808,10 @@ def killed_at_random(program: str, seed: int, until: float) -> tuple[str, list[s
                 problems += [wrong] if wrong else []
                 if offset < before:
                     problems.append(f"the offset went back from {before} to {offset}")
+                if offset != before:
+                    moved = time.monotonic()
+                elif time.monotonic() > moved + STUCK_AFTER_S:
+                    problems.append(f"it stayed at {offset}")
         drops += len(story.of_broker("> accept"))
         logs += 1
     said = f"seed {seed}: {logs} logs whole, {kills} kills, {drops} connections"
