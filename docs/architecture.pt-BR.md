@@ -193,7 +193,7 @@ O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permiss√
 | A biblioteca do socket dos dois clientes: abre, espera com limite de tempo e fecha | Rattle | 4 | Provado, e testado pelo cliente Kafka |
 | As mensagens do PostgreSQL, em bytes | Rattle | 4 | Provadas, e testadas com os bytes da libpq e de um servidor real |
 | As regras de uma sess√£o com o PostgreSQL, sem IO | Rattle | 4 | Provadas, e testadas com as respostas de um servidor real |
-| Cliente PostgreSQL | Rattle | 4 | Provado, e testado com um servidor real. Faltam os testes com paradas e mortes |
+| Cliente PostgreSQL | Rattle | 4 | Provado, e testado com um servidor real que para e morre |
 | Consumer | Rattle | 5 | Planejada |
 | Servidor MCP | Python | 6 | Planejada |
 

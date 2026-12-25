@@ -175,3 +175,40 @@ São uns 250 eventos por dia, então o jeito simples fica.
 - Três linhas passavam de 100 caracteres, e o `check_rattle.sh` as recusou.
 
 **Quebrado de propósito, 29 vezes, e recusado em todas.** Vinte e seis no código, como: um tamanho abaixo de 4 aceito, nenhum tamanho máximo, um prazo que recomeça a cada volta, um `COMMIT` quebrado como "não salvo", um socket que não é fechado, ou é fechado duas vezes, um `save` ou uma despedida que ouve sinais, uma conexão ruim devolvida, uma pergunta não conferida, e uma despedida sem bytes. Três nas próprias regras, onde quem tem de recusar são os teoremas: um `COMMIT` quebrado como "não salvo", um fim sem o motivo da sessão, e sinais que contam. Os testes em Python também quebram um cliente 8 vezes e as chamadas dele 5 vezes, e os dois scripts veem cada uma.
+
+## Pull request 6: morto no meio de um lote
+
+25/12/2026. O cliente e as suas provas não mudaram. O script novo `check_kills.py` o roda com um PostgreSQL 19.0 real e mata um ou o outro. O programa de teste ganhou um segundo jeito de rodar: lê o offset, salva um lote a partir dele, e continua. Quando ele termina, por qualquer motivo, o script o inicia de novo.
+
+**O que tem de valer depois de cada fim:** cada evento antes do offset está na tabela exatamente uma vez, e o que o programa disse do seu último lote é verdade. A tabela não tem chave primária de propósito. Com uma, o PostgreSQL recusaria um lote repetido e esconderia um erro do offset.
+
+**O que se viu, em uma execução de 24 segundos.** Nada se perdeu nem se repetiu:
+
+| Teste | O que aconteceu |
+|---|---|
+| O cliente morto antes de cada chamada de sistema | 188 mortes. Em 35 delas o lote já estava salvo |
+| O cliente morto ao acaso, ou avisado para sair | 280 mortes e 138 SIGTERM, em 253 offsets, ao longo de 103.569 eventos |
+| O PostgreSQL reiniciado, morto, ou com um processo morto | 12 vezes, com 27.860 eventos salvos entre elas. Cinco terminaram em "não se sabe" |
+| A conexão cortada antes, no meio e depois do `COMMIT` | "Não se sabe" em todas. O lote só estava lá na última |
+| Dois programas com o mesmo offset | 300 lotes, cada um salvo por só um deles |
+
+Os números das mortes mudam a cada execução. O script mostra a sua semente.
+
+**A segunda tentativa, agora um teste permanente.** O primeiro `COMMIT` espera, o cliente dele desiste com "não se sabe", e um segundo tenta o mesmo lote. Ele espera, muda 0 linhas e não é salvo. O mesmo teste sem o `WHERE next = …` deixa o evento na tabela **duas vezes**. Então o script também mostra, a cada execução, para que serve essa condição.
+
+**A mesma chave em duas sessões,** os dois testes que o mantenedor pediu, no `check_postgres.py`. A primeira sessão segura a chave. A nossa espera, e depois:
+
+| A primeira sessão | O nosso cliente | Python, com o `psycopg` |
+|---|---|---|
+| Salva | Não salvo, `23505` | Igual |
+| Apaga a linha dela, e depois salva | Salvo | Igual |
+| Desfaz | Salvo | Igual |
+| Salva com o offset, e a nossa tem `ON CONFLICT DO UPDATE` | Não salvo: o offset mudou 0 linhas | Igual |
+
+**O que continua suposto:** uma queda de energia não foi testada. Matar o PostgreSQL preserva o que o Linux ainda não tinha gravado no disco, e uma queda de energia não. No CI, o cliente é o de Python, que toma o lugar do nosso.
+
+**O que surpreendeu:** a primeira disputa entre dois programas não era disputa. Um deles ganhou todos os 300 lotes: ele mantinha a sua conexão, e o outro tinha de abrir uma nova depois de cada recusa, e sempre chegava tarde. Agora os dois abrem uma a cada lote.
+
+**O que deu errado:** quando uma quebra de propósito tirava o "não se sabe", dois testes esperavam palavras que nunca vinham. Agora eles esperam o fim do tempo. Um deles, do pull request 5, tinha passado pelo motivo errado: ele partia de um offset que não estava na sua tabela, e nunca chegava ao `COMMIT`. Agora ele exige as palavras exatas.
+
+**Quebrado de propósito, 3 vezes no programa, e visto em todas:** um offset que pode mudar 0 linhas, um offset salvo em uma transação só dele, antes dos eventos, e "não salvo" no lugar de "não se sabe". Os testes em Python também quebram o próprio cliente de duas dessas maneiras.

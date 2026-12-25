@@ -19,6 +19,7 @@ What was tried, what got stuck, how it was solved and how long it took.
 - [Phase 1](../docs/journal/phase-1.md): Kafka, PostgreSQL, and the producer that reads the earthquakes.
 - [Phase 2](../docs/journal/phase-2.md): the messages of Kafka, proved in Rattle and tested with a real broker, and the two blind spots of the proofs that review found.
 - [Phase 3](../docs/journal/phase-3.md): the Kafka client, proved in Rattle and tested with a real Kafka that stops, dies and comes back, what the review could make the proof accept, and the defect that the tests found in our producer.
+- [Phase 4](../docs/journal/phase-4.md), in progress: the PostgreSQL client, proved in Rattle, killed in the middle of batches with a real PostgreSQL, and what to do when nobody knows if a batch was saved.
 
 ## What it is
 

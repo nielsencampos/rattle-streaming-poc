@@ -175,3 +175,40 @@ Son unos 250 eventos por día, así que la manera simple se queda.
 - Tres líneas pasaban de 100 caracteres, y `check_rattle.sh` las rechazó.
 
 **Roto a propósito, 29 veces, y rechazado en todas.** Veintiséis en el código, como: aceptar un tamaño menor que 4, ningún tamaño máximo, un plazo que empieza otra vez en cada vuelta, un `COMMIT` roto como "no guardado", un socket que no se cierra, o se cierra dos veces, un `save` o una despedida que escucha señales, una conexión mala devuelta, una pregunta sin revisar, y una despedida sin bytes. Tres en las propias reglas, donde los que tienen que rechazar son los teoremas: un `COMMIT` roto como "no guardado", un final sin el motivo de la sesión, y señales que cuentan. Los tests en Python también rompen un cliente 8 veces y sus llamadas 5 veces, y los dos scripts ven cada una.
+
+## Pull request 6: matado en medio de un lote
+
+25/12/2026. El cliente y sus pruebas no cambiaron. El script nuevo `check_kills.py` lo corre con un PostgreSQL 19.0 real y mata a uno o al otro. El programa de prueba ganó una segunda manera de correr: lee el offset, guarda un lote desde él, y sigue. Cuando termina, por cualquier motivo, el script lo inicia otra vez.
+
+**Lo que tiene que cumplirse después de cada final:** cada evento antes del offset está en la tabla exactamente una vez, y lo que el programa dijo de su último lote es verdad. La tabla no tiene clave primaria a propósito. Con una, PostgreSQL rechazaría un lote repetido y escondería un error del offset.
+
+**Lo que se vio, en una ejecución de 24 segundos.** Nada se perdió ni se repitió:
+
+| Test | Qué pasó |
+|---|---|
+| El cliente matado antes de cada llamada al sistema | 188 muertes. En 35 de ellas el lote ya estaba guardado |
+| El cliente matado al azar, o avisado para salir | 280 muertes y 138 SIGTERM, en 253 puntos distintos, a lo largo de 103.569 eventos |
+| PostgreSQL reiniciado, matado, o con un proceso matado | 12 veces, con 27.860 eventos guardados entre ellas. Cinco terminaron en "no se sabe" |
+| La conexión cortada antes, en medio y después del `COMMIT` | "No se sabe" en todas. El lote solo estaba allí en la última |
+| Dos programas con el mismo offset | 300 lotes, cada uno guardado por solo uno de ellos |
+
+Los números de las muertes cambian en cada ejecución. El script muestra su semilla.
+
+**El segundo intento, ahora un test permanente.** El primer `COMMIT` espera, su cliente se rinde con "no se sabe", y un segundo intenta el mismo lote. Espera, cambia 0 filas y no se guarda. El mismo test sin el `WHERE next = …` deja el evento en la tabla **dos veces**. Así, el script también muestra, en cada ejecución, para qué sirve esa condición.
+
+**La misma clave en dos sesiones,** los dos tests que pidió el mantenedor, en `check_postgres.py`. La primera sesión retiene la clave. La nuestra espera, y después:
+
+| La primera sesión | Nuestro cliente | Python, con `psycopg` |
+|---|---|---|
+| Guarda | No guardado, `23505` | Igual |
+| Borra su fila, y después guarda | Guardado | Igual |
+| Deshace | Guardado | Igual |
+| Guarda con el offset, y la nuestra tiene `ON CONFLICT DO UPDATE` | No guardado: el offset cambió 0 filas | Igual |
+
+**Lo que sigue siendo un supuesto:** un corte de energía no se puso a prueba. Matar a PostgreSQL conserva lo que Linux todavía no había escrito en el disco, y un corte de energía no. En el CI, el cliente es el de Python, que toma el lugar del nuestro.
+
+**Lo que sorprendió:** la primera carrera entre dos programas no era una carrera. Uno de ellos ganó los 300 lotes: mantenía su conexión, y el otro tenía que abrir una nueva después de cada rechazo, y siempre llegaba tarde. Ahora los dos abren una en cada lote.
+
+**Lo que salió mal:** cuando una rotura a propósito quitaba el "no se sabe", dos tests esperaban palabras que nunca llegaban. Ahora esperan el fin del tiempo. Uno de ellos, del pull request 5, había pasado por el motivo equivocado: partía de un offset que no estaba en su tabla, y nunca llegaba al `COMMIT`. Ahora exige las palabras exactas.
+
+**Roto a propósito, 3 veces en el programa, y visto en todas:** un offset que puede cambiar 0 filas, un offset guardado en una transacción propia, antes de los eventos, y "no guardado" en lugar de "no se sabe". Los tests en Python también rompen su propio cliente de dos de estas maneras.
