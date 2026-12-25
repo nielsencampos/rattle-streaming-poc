@@ -1,10 +1,10 @@
 """
 Rattle Testdata
 
-Write the bytes captured from Kafka 4.4.0 for the Rattle codec, in two copies: as constants for its
-tests in `src/captured.rt`, since Rattle has no `include_bytes!`, and as lists for the lemmas that
-check its specs against them in `lemmas/CapturedBytes.antt`. A test in Python fails if a copy and
-`testdata/kafka-4.4.0/` differ. In `python/`:
+Write the bytes captured from Kafka 4.4.0 and from PostgreSQL 19.0 for the Rattle codecs: as
+constants for their tests in `src/captured.rt`, since Rattle has no `include_bytes!`, and those of
+Kafka also as lists for the lemmas that check its specs against them in `lemmas/CapturedBytes.antt`.
+A test in Python fails if a copy and `testdata/` differ. In `python/`:
 
     uv run python ../scripts/rattle_testdata.py
 """
@@ -20,12 +20,21 @@ CAPTURED: Final[Path] = ROOT / "testdata" / "kafka-4.4.0"
 CODEC: Final[Path] = ROOT / "rattle" / "tremor_kafka" / "codec"
 TARGET: Final[Path] = CODEC / "src" / "captured.rt"
 LEMMAS: Final[Path] = CODEC / "lemmas" / "CapturedBytes.antt"
+POSTGRES: Final[Path] = ROOT / "testdata" / "postgres-19.0"
+POSTGRES_TARGET: Final[Path] = ROOT / "rattle" / "tremor_pg" / "codec" / "src" / "captured.rt"
 WIDTH: Final[int] = 100
 
 HEADER: Final[
     str
 ] = """//! The bytes of a real Kafka 4.4.0, captured by `scripts/capture_kafka.py`: written by
 //! `scripts/rattle_testdata.py` from `testdata/kafka-4.4.0/`. Do not edit: run the script.
+"""
+
+POSTGRES_HEADER: Final[
+    str
+] = """//! The bytes of libpq 18 and of a real PostgreSQL 19.0, captured by
+//! `scripts/capture_postgres.py`: written by `scripts/rattle_testdata.py` from
+//! `testdata/postgres-19.0/`. Do not edit: run the script.
 """
 
 
@@ -47,7 +56,8 @@ def comment(mark: str, doc: str) -> str:
 
 def array(name: str, doc: str, data: bytes) -> str:
     """
-    Write one constant: an array of bytes, packed in lines of at most WIDTH characters.
+    Write one constant, as `rattle_format` lays it out: an array of bytes in one line if it fits, or
+    packed in lines of at most WIDTH characters.
 
     Args:
         name (str): The name of the constant.
@@ -57,6 +67,10 @@ def array(name: str, doc: str, data: bytes) -> str:
     Returns:
         str: The Rattle text.
     """
+    start = f"pub const {name}: [u8; {len(data)}] = ["
+    whole = f"{start}{', '.join(f'0x{byte:02x}' for byte in data)}];"
+    if len(whole) <= WIDTH:
+        return f"{comment('///', doc)}\n{whole}\n"
     lines, line = [], "   "
     for byte in data:
         item = f" 0x{byte:02x},"
@@ -66,20 +80,21 @@ def array(name: str, doc: str, data: bytes) -> str:
         line += item
     lines.append(line)
     body = "\n".join(lines)
-    return f"{comment('///', doc)}\npub const {name}: [u8; {len(data)}] = [\n{body}\n];\n"
+    return f"{comment('///', doc)}\n{start}\n{body}\n];\n"
 
 
-def generate(captured: Path = CAPTURED) -> str:
+def generate(captured: Path = CAPTURED, header: str = HEADER) -> str:
     """
     Write the Rattle file for every capture.
 
     Args:
         captured (Path): The folder of the JSON files.
+        header (str): The first lines of the file.
 
     Returns:
         str: The text of `captured.rt`.
     """
-    parts = [HEADER]
+    parts = [header]
     for path in sorted(captured.glob("*.json")):
         record = json.loads(path.read_text(encoding="utf-8"))
         stem = path.stem.upper()
@@ -155,15 +170,19 @@ def generate_lemmas(captured: Path = CAPTURED) -> str:
 
 def main() -> int:
     """
-    Write `captured.rt`.
+    Write the three files.
 
     Returns:
         int: 0.
     """
-    TARGET.write_text(generate(), encoding="utf-8")
-    LEMMAS.write_text(generate_lemmas(), encoding="utf-8")
-    print(TARGET.relative_to(ROOT))
-    print(LEMMAS.relative_to(ROOT))
+    files = {
+        TARGET: generate(),
+        LEMMAS: generate_lemmas(),
+        POSTGRES_TARGET: generate(POSTGRES, POSTGRES_HEADER),
+    }
+    for path, text in files.items():
+        path.write_text(text, encoding="utf-8")
+        print(path.relative_to(ROOT))
     return 0
 
 
