@@ -334,3 +334,23 @@ E os testes também erraram, pelo menos três vezes: um script que procurava pal
 **A surpresa é a quarta.** Com um limite de 60 bytes no lugar de 64, dos dois lados, a prova passa, e os exemplos oficiais também: nenhuma chave deles tem de 61 a 64 bytes. Só a comparação com o Python recusou. Então, para esse limite, a definição se apoia nesse teste, e não em uma prova.
 
 **Não se afirma:** nada sobre tempo, nem que a senha sai da memória.
+
+### Pull request 4: Base64
+
+25/12/2026. O mantenedor aprovou a especificação antes. A biblioteca agora escreve bytes como texto e os lê de volta, com `encode` e `decode`. Nada as usa ainda.
+
+**O que está provado:**
+
+- Para quaisquer bytes, o `encode` dá exatamente o que a definição dá.
+- O `decode` dá os únicos bytes que têm esse texto, e só recusa um texto quando nenhum byte o tem. Então ler desfaz o escrever, e espaços, um `=` que falta ou bits que sobram são recusados.
+- As duas sempre terminam e nunca entram em pânico.
+
+**Como ficou simples.** Não há uma definição do que é um texto certo. O `decode` lê sem conferir nada, escreve de novo o que leu, e só aceita se o texto for o mesmo. Então a promessa tem duas linhas, e só é preciso provar que cada letra devolve os seus 6 bits. Foram 8 execuções até a olhada rápida passar, em menos de 3 minutos.
+
+**A lição do pull request anterior rendeu.** Os exemplos oficiais do HMAC não chegavam perto de um limite. Por isso, desta vez o verificador de provas também calcula um texto com o alfabeto inteiro, as 64 letras em ordem. Com `+` e `/` trocados no programa e na definição, a prova passa, e os sete exemplos oficiais também, porque não têm nenhuma dessas duas letras. Só o alfabeto inteiro recusou.
+
+**Também conferido, só por testes:** o programa compilado dá os sete exemplos oficiais, o mesmo que o Python em cada tamanho de 0 a 256 bytes, e recusa 15 textos que são quase Base64.
+
+**Quebrado de propósito, 15 vezes, e recusado em todas.** Doze no programa: duas letras trocadas, o alfabeto com `-` e `_`, dois limites errados por um, um `=` a menos, um `=` a mais, a ordem dos bits, um `decode` que aceita tudo, um que recusa tudo, um que só confere o tamanho, um que continua depois do `=`, e uma letra errada na leitura. Três no programa e na definição ao mesmo tempo: o `+` e o `/`, as letras minúsculas primeiro, e `-` no lugar de `=`. Quatro precisaram ser plantadas de novo. Em uma, um nome tinha mudado. Nas outras, a leitura continuava certa, então o erro não era o mesmo dos dois lados.
+
+**Não se afirma:** que o PostgreSQL sempre escreve a única forma que o `decode` aceita. Um servidor real mostra isso no pull request 7.

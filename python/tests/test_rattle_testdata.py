@@ -6,6 +6,7 @@ use the first and the captures write the second. The digests in the tests of `sc
 the ones of Python.
 """
 
+import base64
 import hashlib
 import hmac
 import re
@@ -75,6 +76,12 @@ def test_the_keys_of_scram_are_the_ones_of_python() -> None:
         hashlib.pbkdf2_hmac("sha256", b"passwd", b"salt", 4096),
     )
     assert digests("tests_keys.rt") == b"".join(expected)
+
+
+def test_the_base64_of_scram_is_the_one_of_python() -> None:
+    """The Rattle tests of Base64 expect the texts that Python writes, for each size to 256."""
+    each_size = b"".join(base64.b64encode(bytes(range(size))) for size in range(257))
+    assert digests("tests_base64.rt") == hashlib.sha256(each_size).digest()
 
 
 def test_the_antt_copy_is_up_to_date() -> None:

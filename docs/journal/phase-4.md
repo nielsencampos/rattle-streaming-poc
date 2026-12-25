@@ -334,3 +334,23 @@ And the tests were wrong too, at least three times: a script that looked for wor
 **The surprise is the fourth.** With a limit of 60 bytes in place of 64, on both sides, the proof passes, and so do the official examples: no key of theirs has from 61 to 64 bytes. Only the comparison with Python refused it. So for this limit the definition rests on that test, and not on a proof.
 
 **Not claimed:** anything about time, nor that the password leaves the memory.
+
+### Pull request 4: Base64
+
+2026-12-25. The maintainer approved the specification first. The library now writes bytes as text and reads them back, with `encode` and `decode`. Nothing uses them yet.
+
+**What is proved:**
+
+- For any bytes, `encode` gives exactly what the definition gives.
+- `decode` gives the only bytes that have this text, and it refuses a text only when no bytes have it. So reading undoes writing, and spaces, a missing `=` or bits that are left over are refused.
+- Both always end and never panic.
+
+**How it was made simple.** There is no definition of what a right text is. `decode` reads without checking anything, writes again what it read, and accepts only if the text is the same. So the promise has two lines, and the only thing to prove is that each letter gives its 6 bits back. It took 8 runs until the quick look passed, in under 3 minutes.
+
+**The lesson of the last pull request paid off.** The official examples of HMAC did not come near one limit. So this time the checker of proofs also computes a text with the whole alphabet, the 64 letters in order. With `+` and `/` swapped in the program and in the definition, the proof passes, and so do the seven official examples, which have none of these two letters. Only the whole alphabet refused it.
+
+**Also checked, by tests only:** the compiled program gives the seven official examples, the same as Python in each size from 0 to 256 bytes, and refuses 15 texts that are almost Base64.
+
+**Broken on purpose, 15 times, and refused each time.** Twelve in the program: two letters swapped, the alphabet with `-` and `_`, two limits wrong by one, a `=` less, a `=` more, the order of the bits, a `decode` that accepts everything, one that refuses everything, one that checks only the size, one that goes on after the `=`, and a wrong letter in the reading. Three in the program and the definition at once: `+` and `/`, the small letters first, and `-` in place of `=`. Four had to be planted again. In one, a name had changed. In the others, the reading was still right, so the mistake was not the same on both sides.
+
+**Not claimed:** that PostgreSQL always writes the only form that `decode` accepts. A real server shows that in pull request 7.

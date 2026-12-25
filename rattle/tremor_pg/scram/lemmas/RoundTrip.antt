@@ -1,0 +1,60 @@
+-- Why Base64 can be read back: each letter gives its 6 bits again, and none of them is `=`.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌/◌, ◌<◌
+from Rattle.scram.specs.Base64 use
+    Bytes, bits1, bits2, bits3, bits4, encode, group, joined, letter, rough, value
+from native.Bool use eqb
+from std.Bool use false
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- A letter gives its 6 bits.
+letter_again : (bits : ℕ) → bits < 64 → value (letter bits) ≡ bits
+letter_again bits small = grind
+
+-- No letter is `=`.
+not_equals : (bits : ℕ) → bits < 64 → eqb (letter bits) 61 ≡ false
+not_equals bits small = grind
+
+-- The 24 bits, from their 4 letters.
+joined_again : (all : ℕ) → all < 16777216
+    → joined (letter (bits1 all)) (letter (bits2 all)) (letter (bits3 all)) (letter (bits4 all))
+      ≡ all
+joined_again all small =
+    omega (
+      letter_again (bits1 all) omega, letter_again (bits2 all) omega,
+      letter_again (bits3 all) omega, letter_again (bits4 all) omega)
+
+-- What was written, read again, gives the same bytes.
+pub again : (bytes : List ℕ) → Bytes bytes → rough (encode bytes) ≡ bytes
+again [] _ = refl
+again (a ∷ []) (in_a, _) =
+    let all = group a 0 0 in
+    let first : joined (letter (bits1 all)) (letter (bits2 all)) 61 61 / 65536 % 256 ≡ a =
+        omega (letter_again (bits1 all) omega, letter_again (bits2 all) omega) in
+    ap (λ it. [ it ]) first
+again (a ∷ b ∷ []) (in_a, (in_b, _)) =
+    let all = group a b 0 in
+    let read = joined (letter (bits1 all)) (letter (bits2 all)) (letter (bits3 all)) 61 in
+    let bits :
+          (value (letter (bits1 all)) ≡ bits1 all) × (value (letter (bits2 all)) ≡ bits2 all)
+          × (value (letter (bits3 all)) ≡ bits3 all) =
+        (letter_again _ omega, letter_again _ omega, letter_again _ omega) in
+    let first : read / 65536 % 256 ≡ a = omega bits in
+    let second : read / 256 % 256 ≡ b = omega bits in
+    rw (not_equals (bits3 all) omega, first, second) refl
+again (a ∷ b ∷ c ∷ rest) (in_a, (in_b, (in_c, in_rest))) =
+    let all = group a b c in
+    let small : all < 16777216 = omega in
+    let first : all / 65536 % 256 ≡ a = omega in
+    let second : all / 256 % 256 ≡ b = omega in
+    let third : all % 256 ≡ c = omega in
+    rw (
+      not_equals (bits3 all) omega, not_equals (bits4 all) omega, joined_again all small, first,
+      second, third, again rest in_rest) refl
+
+-- So two different lists of bytes never have the same text.
+pub only_one : (first second : List ℕ) → Bytes first → Bytes second
+    → encode first ≡ encode second → first ≡ second
+only_one first second in_first in_second same =
+    sym (again first in_first) ∙ ap rough same ∙ again second in_second

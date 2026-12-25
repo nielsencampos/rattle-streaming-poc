@@ -1,0 +1,82 @@
+//! The official examples of Base64, run on the compiled code, a comparison with Python, and texts
+//! that are not Base64. A test in Python checks the bytes that are expected here.
+
+use super::*;
+
+/// RFC 4648, section 10: each size of the end.
+#[test]
+#[partial]
+fn base64_examples() {
+    assert!(encode(b"")[..] == *b"");
+    assert!(encode(b"f")[..] == *b"Zg==");
+    assert!(encode(b"fo")[..] == *b"Zm8=");
+    assert!(encode(b"foo")[..] == *b"Zm9v");
+    assert!(encode(b"foob")[..] == *b"Zm9vYg==");
+    assert!(encode(b"fooba")[..] == *b"Zm9vYmE=");
+    assert!(encode(b"foobar")[..] == *b"Zm9vYmFy");
+}
+
+/// The bytes 0, 1, 2 …, in each size from 0 to 256. The texts, one after the other, have the
+/// SHA-256 that Python gives for its own, and each one is read back.
+#[test]
+#[partial]
+fn each_size_as_python() {
+    let mut bytes = Vec::new();
+    let mut all = Vec::new();
+    for size in 0..257 {
+        let text = encode(&bytes);
+        let Some(back) = decode(&text) else {
+            panic!("refused its own text");
+        };
+        assert!(back[..] == bytes[..]);
+        all.extend_from_slice(&text);
+        bytes.push((size % 256) as u8);
+    }
+    let expected = [
+        0x5A, 0x60, 0xFA, 0xD7, 0x63, 0x8A, 0x5E, 0x44, 0xA1, 0xA6, 0x12, 0x7B, 0x29, 0x7F, 0xD5,
+        0x02, 0x52, 0xD4, 0x57, 0xB3, 0x41, 0x82, 0x03, 0x8F, 0x8A, 0x40, 0xFA, 0xFE, 0x20, 0x7B,
+        0xB4, 0xDC,
+    ];
+    assert!(sha256(&all)[..] == expected[..]);
+}
+
+/// The text has no bytes.
+fn refused(text: &[u8]) -> bool {
+    decode(text).is_none()
+}
+
+/// What is almost Base64 is refused.
+#[test]
+#[partial]
+fn wrong_texts() {
+    // Nothing at the end.
+    assert!(refused(b"Zg"));
+    // One `=` less.
+    assert!(refused(b"Zg="));
+    // One `=` more.
+    assert!(refused(b"Zg==="));
+    // Bits left over, with two `=`.
+    assert!(refused(b"Zh=="));
+    // Bits left over, with one `=`.
+    assert!(refused(b"Zm9="));
+    // Only one letter.
+    assert!(refused(b"Z==="));
+    // No letter.
+    assert!(refused(b"===="));
+    // Text after the end.
+    assert!(refused(b"Zg==Zg=="));
+    // A `=` in the middle.
+    assert!(refused(b"Zg=v"));
+    // A `=` at the start.
+    assert!(refused(b"=m9v"));
+    // A size that is not a multiple of 4.
+    assert!(refused(b"Zm9vY"));
+    // A space.
+    assert!(refused(b"Zm v"));
+    // A line break at the end.
+    assert!(refused(b"Zm9v\n"));
+    // The other alphabet.
+    assert!(refused(b"Zm-_"));
+    // A byte outside ASCII.
+    assert!(refused(b"Zm9\xFF"));
+}

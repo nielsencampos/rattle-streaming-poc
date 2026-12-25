@@ -1,0 +1,129 @@
+//! Base64 (RFC 4648), the text in which SCRAM sends bytes.
+
+ghost { use Rattle.scram.specs.Base64 as rules };
+
+/// The letter of 6 bits.
+fn letter(bits: u32) -> u8
+    requires { bits < 64 }
+    ensures { result ≡ rules.letter bits }
+{
+    let bits = bits as u8;
+    if bits < 26 {
+        bits + b'A'
+    } else if bits < 52 {
+        bits - 26 + b'a'
+    } else if bits < 62 {
+        bits - 52 + b'0'
+    } else if bits == 62 {
+        b'+'
+    } else {
+        b'/'
+    }
+}
+
+/// The 4 letters of 3 bytes.
+fn letters(a: u8, b: u8, c: u8) -> [u8; 4]
+    ensures {
+        let all = rules.group a b c in
+        result
+        ≡ [
+            rules.letter (rules.bits1 all), rules.letter (rules.bits2 all),
+            rules.letter (rules.bits3 all), rules.letter (rules.bits4 all)
+        ]
+    }
+{
+    let all = a as u32 * 65536 + b as u32 * 256 + c as u32;
+    [
+        letter(all / 262_144),
+        letter(all / 4096 % 64),
+        letter(all / 64 % 64),
+        letter(all % 64),
+    ]
+}
+
+/// The bytes as text, in Base64.
+///
+/// - Takes: `bytes`, any number of them.
+/// - Gives: their Base64, as RFC 4648 defines it with the common alphabet, and `=` at the end where
+///   bytes are missing: what `specs/Base64.antt` gives. There are no spaces and no line breaks.
+/// - Errors: none. It always ends and never panics.
+pub fn encode(bytes: &[u8]) -> Vec<u8>
+    ensures { result ≡ rules.encode bytes.now }
+{
+    let mut out = Vec::new();
+    let mut left = bytes;
+    while let Some((three, rest)) = left.split_first_chunk::<3>() {
+        out.extend_from_slice(&letters(three[0], three[1], three[2]));
+        left = rest;
+    }
+    if left.len() == 2 {
+        let [a, b, c, _] = letters(left[0], left[1], 0);
+        out.extend_from_slice(&[a, b, c, b'=']);
+    } else if left.len() == 1 {
+        let [a, b, _, _] = letters(left[0], 0, 0);
+        out.extend_from_slice(&[a, b, b'=', b'=']);
+    }
+    out
+}
+
+/// The 6 bits of a letter. For any other byte it is some number.
+fn value(byte: u8) -> u32
+    ensures value { result ≡ rules.value byte }
+    ensures small { result < 256 }
+{
+    let bits = if byte < 48 {
+        if byte == b'+' { 62 } else { 63 }
+    } else if byte < b'A' {
+        byte + 4
+    } else if byte < b'a' {
+        byte - b'A'
+    } else {
+        byte - 71
+    };
+    bits as u32
+}
+
+/// The bytes that a text would have, if it were Base64. It checks nothing: `decode` does.
+fn rough(text: &[u8]) -> Vec<u8>
+    ensures { result ≡ rules.rough text.now }
+{
+    let mut out = Vec::new();
+    let mut left = text;
+    while let Some((four, rest)) = left.split_first_chunk::<4>() {
+        let [a, b, c, d] = *four;
+        let all = value(a) * 262_144 + value(b) * 4096 + value(c) * 64 + value(d);
+        out.push((all / 65536 % 256) as u8);
+        if c == b'=' {
+            return out;
+        }
+        out.push((all / 256 % 256) as u8);
+        if d == b'=' {
+            return out;
+        }
+        out.push((all % 256) as u8);
+        left = rest;
+    }
+    out
+}
+
+/// The bytes of a text in Base64.
+///
+/// - Takes: `text`, any bytes.
+/// - Gives: the only bytes for which `encode` gives exactly this text.
+/// - Errors: `None` when no bytes have this text: a wrong letter, a space or a line break, a size
+///   that is not a multiple of 4, a `=` that is missing or out of place, or bits that are left over
+///   and are not zero. It always ends and never panics.
+pub fn decode(text: &[u8]) -> Option<Vec<u8>>
+    ensures {
+        elim result [
+          | Some bytes ↦ rules.encode bytes ≡ text.now
+          | None ↦ (bytes : List ℕ) → rules.Bytes bytes → rules.encode bytes ≢ text.now
+        ]
+    }
+{
+    let bytes = rough(text);
+    if encode(&bytes)[..] != *text {
+        return None;
+    }
+    Some(bytes)
+}
