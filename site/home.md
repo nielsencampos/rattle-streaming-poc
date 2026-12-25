@@ -37,7 +37,7 @@ Phases 0 to 3 are done. Phase 4, the PostgreSQL client, only lacks the password,
 | 3 | Kafka client, in Rattle | Done |
 | 4 | PostgreSQL client, in Rattle | Done, except for the password |
 | 5 | Earthquake consumer, in Rattle | Not started |
-| 6 | MCP server, to ask about the earthquakes | Not started |
+| 6 | MCP servers, to ask about the earthquakes | Not started |
 | 7 | Report and final review | Only this site |
 
 ## What is proved, and what is not
