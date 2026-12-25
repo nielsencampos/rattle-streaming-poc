@@ -11,9 +11,9 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
+from typing import LiteralString
 
 import psycopg
-from psycopg.abc import Query
 
 from capture_postgres import server
 from capture_session import TABLES
@@ -36,7 +36,7 @@ def program(path: str, port: int) -> Program:
     return run
 
 
-def one(admin: Admin, question: Query, *values: object) -> object:
+def one(admin: Admin, question: LiteralString, *values: object) -> object:
     """Gives the only value of the only row, or nothing."""
     found = admin.execute(question, values).fetchone()
     return found[0] if found else None
@@ -47,7 +47,7 @@ def state(admin: Admin) -> tuple[object, object]:
     return one(admin, "select count(*) from event"), one(admin, "select next from progress")
 
 
-def waits(admin: Admin, question: Query) -> bool:
+def waits(admin: Admin, question: LiteralString) -> bool:
     """Waits until the answer to a question is yes."""
     deadline = time.monotonic() + WAIT_S
     while time.monotonic() < deadline:
@@ -65,8 +65,10 @@ def plain(admin: Admin, run: Program) -> Iterator[tuple[str, object, object]]:
     yield "the offset", run(0, 0), "offset 0"
     yield "a batch", run(0, 3), "offset 0; saved; offset 3"
     yield "the same batch again", run(0, 3), "offset 3; not saved: ERROR 23505"
-    yield "a batch from an offset that is not there", run(9, 1), (
-        "offset 3; not saved: command 1 changed 0 rows"
+    yield (
+        "a batch from an offset that is not there",
+        run(9, 1),
+        ("offset 3; not saved: command 1 changed 0 rows"),
     )
     yield "what stayed", state(admin), (3, 3)
     yield "2,500 events, in three groups", run(3, 2500), "offset 3; saved; offset 2503"
@@ -80,8 +82,10 @@ def refused(admin: Admin, run: Program) -> Iterator[tuple[str, object, object]]:
     writes = "insert into event values ('q', $1::text::bigint) returning n"
     event = "INSERT INTO event VALUES ($1, $2)"
     yield "a question that writes", run(0, 0, event, writes), "not open: not a question"
-    yield "a table that is not there", run(0, 0, event, "select next from nowhere where t = $1"), (
-        "not open: ERROR 42P01"
+    yield (
+        "a table that is not there",
+        run(0, 0, event, "select next from nowhere where t = $1"),
+        ("not open: ERROR 42P01"),
     )
     yield "what stayed after the questions", state(admin), (2503, 2503)
 
@@ -91,8 +95,10 @@ def cut(admin: Admin, run: Program, address: str) -> Iterator[tuple[str, object,
     with psycopg.connect(address) as other:
         other.execute("select from progress for update")
         # The event is in, and the offset waits for the lock of the other connection.
-        yield "the time ends before COMMIT", run(2503, 1, save_ms=400), (
-            "offset 2503; not saved: timed out"
+        yield (
+            "the time ends before COMMIT",
+            run(2503, 1, save_ms=400),
+            ("offset 2503; not saved: timed out"),
         )
     yield "the connection of that batch", waits(admin, NOBODY), True
     yield "what stayed after it", state(admin), (2503, 2503)
@@ -113,8 +119,10 @@ def unknown(admin: Admin, run: Program) -> Iterator[tuple[str, object, object]]:
     admin.execute("select pg_reload_conf()")
     yield "the connection of that COMMIT", waits(admin, NOBODY), True
     yield "what stayed: it was saved after all", state(admin), (first + 1, first + 1)
-    yield "the same batch, after not known", run(first, 1), (
-        f"offset {first + 1}; not saved: ERROR 23505"
+    yield (
+        "the same batch, after not known",
+        run(first, 1),
+        (f"offset {first + 1}; not saved: ERROR 23505"),
     )
 
 

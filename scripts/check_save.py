@@ -57,7 +57,9 @@ def refusal(severity: str, code: str) -> bytes:
 
 def requests(first: int, count: int) -> list[bytes]:
     """Writes what the client has to send in each step, and its goodbye."""
-    names = b"user\0postgres\0database\0postgres\0application_name\0saver\0client_encoding\0UTF8\0\0"
+    names = (
+        b"user\0postgres\0database\0postgres\0application_name\0saver\0client_encoding\0UTF8\0\0"
+    )
     commands = (
         parse(b"event", b"INSERT INTO event VALUES ($1, $2)", (TEXT, BIGINT))
         + parse(
