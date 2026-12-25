@@ -29,7 +29,7 @@ flowchart LR
     kafka[("Kafka 4.4.0<br/>tópico earthquakes")]
     consumer["Consumer<br/>Rattle, planeado"]
     postgres[("PostgreSQL 19.0<br/>base de datos tremor")]
-    mcp["Servidor MCP<br/>Python, planeado"]
+    mcp["Servidores MCP<br/>Rattle y Python, planeado"]
     migrations["Migrations<br/>Alembic"]
 
     usgs --> producer --> kafka --> consumer --> postgres
@@ -195,6 +195,6 @@ El [modelo de datos](data-model.es-419.md) describe cada tabla, columna y permis
 | Las reglas de una sesión con PostgreSQL, sin IO | Rattle | 4 | Demostradas, y puestas a prueba con las respuestas de un servidor real |
 | Cliente de PostgreSQL | Rattle | 4 | Demostrado, y puesto a prueba con un servidor real que se detiene y muere |
 | Consumer | Rattle | 5 | Planeada |
-| Servidor MCP | Python | 6 | Planeada |
+| Servidores MCP | Rattle y Python | 6 | Planeada |
 
 Los motivos de cada elección están en las [decisiones](adr/README.es-419.md), y el orden del trabajo está en el [plan](plan.es-419.md).

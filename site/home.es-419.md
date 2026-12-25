@@ -37,7 +37,7 @@ Las Fases 0 a 3 están listas. A la Fase 4, el cliente de PostgreSQL, solo le fa
 | 3 | Cliente de Kafka, en Rattle | Lista |
 | 4 | Cliente de PostgreSQL, en Rattle | Lista, menos la contraseña |
 | 5 | Consumer de terremotos, en Rattle | Sin empezar |
-| 6 | Servidor MCP, para preguntar sobre los terremotos | Sin empezar |
+| 6 | Servidores MCP, para preguntar sobre los terremotos | Sin empezar |
 | 7 | Informe y revisión final | Solo este sitio |
 
 ## Qué está probado y qué no

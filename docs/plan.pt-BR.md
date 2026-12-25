@@ -2,7 +2,7 @@
 
 [English](plan.md) · **Português (Brasil)** · [Español (Latinoamérica)](plan.es-419.md)
 
-Situação: **aprovado** pelo mantenedor em 23/12/2026. As Fases 0 e 1 estão prontas, na release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), e as Fases 2 e 3 também estão prontas. A próxima é a Fase 4, em duas partes.
+Situação: **aprovado** pelo mantenedor em 23/12/2026. As Fases 0 e 1 estão prontas, na release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), e as Fases 2 e 3 também estão prontas. Da Fase 4, que tem duas partes, a primeira está pronta, e a segunda é a próxima.
 A versão final ainda não tem número, e deve ficar abaixo da v1.0.
 Toda sessão de execução lê este arquivo antes de começar.
 
@@ -24,10 +24,10 @@ Toda sessão de execução lê este arquivo antes de começar.
 - [x] **1. Infra e producer.** Compose, migrations, producer, formato da mensagem em Python, catálogo de dados. Pronta em 23/12/2026 ([diário](journal/phase-1.pt-BR.md)).
 - [x] **2. Codec do Kafka** (Rattle). Primitivos, cabeçalhos, as quatro APIs, record batch v2, CRC32C. Pronta em 24/12/2026 ([diário](journal/phase-2.pt-BR.md)).
 - [x] **3. Cliente Kafka** (Rattle). Camada de sockets, uma partição, offset manual, teste de integração. Conecta em `127.0.0.1`, por IPv4, porque o Docker não abre a porta em `::1`. Quem usa a biblioteca nunca escreve o loop: entrega o que fazer com um lote, e a biblioteca busca, espera, reconecta e para direito. As regras dele estão [abaixo](#regras-do-cliente-kafka). Pronta em 24/12/2026 ([diário](journal/phase-3.pt-BR.md)).
-- [ ] **4a. Codec e sessão do PostgreSQL** (Rattle). Mensagens, protocolo estendido, estados da transação, erros.
+- [x] **4a. Codec, sessão e cliente do PostgreSQL** (Rattle). Mensagens, protocolo estendido, estados da transação, erros, e o cliente em um socket real, ainda sem senha. Pronta em 25/12/2026 ([diário](journal/phase-4.pt-BR.md)).
 - [ ] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, a troca de mensagens, teste de integração. Com uma senha errada, o cliente para e não tenta de novo.
-- [ ] **5. Consumer de terremotos** (Rattle). Validador, que também recusa um texto com o caractere zero (U+0000), porque o PostgreSQL não o aceita, uma transação por lote, teste de queda, consultas SQL e uma migration com as [horas de chegada](#horas-de-chegada). Roda como serviço: sobe com um comando, fica no ar e, ao receber SIGTERM, termina o lote e sai. Mais dois testes: um record sem hora, enviado de propósito, porque o nosso producer sempre envia uma, e quantos eventos por segundo ele salva nas tabelas de verdade, com terremotos reais, para preparar a comparação da Fase 7.
-- [ ] **6. Servidor MCP** (Python, só leitura).
+- [ ] **5. Consumer de terremotos** (Rattle). Primeiro, uma biblioteca pequena para as [linhas de log](#decisões). Depois, o validador, que também recusa um texto com o caractere zero (U+0000), porque o PostgreSQL não o aceita, uma transação por lote, teste de queda, consultas SQL e uma migration com as [horas de chegada](#horas-de-chegada). Roda como serviço: sobe com um comando, fica no ar e, ao receber SIGTERM, termina o lote e sai. Mais dois testes: um record sem hora, enviado de propósito, porque o nosso producer sempre envia uma, e quantos eventos por segundo ele salva nas tabelas de verdade, com terremotos reais, para preparar a comparação da Fase 7.
+- [ ] **6. Servidores MCP** (Rattle e Python, só leitura). Dois servidores com as mesmas tools. O de Rattle conversa pela entrada e pela saída padrão, e precisa de um leitor e de um escritor de JSON nossos, com provas e sem recursão, e de um cliente PostgreSQL que aceite mais de uma pergunta por conexão. A provar: seja o que for que o assistente mandar, ele só envia ao PostgreSQL as consultas que estão escritas nele. O de Python usa a biblioteca oficial, e também atende os consumers em Go e em Python na [comparação](#o-relatório-final).
 - [ ] **7. Entrega.** [Relatório](#o-relatório-final), comparação com Go e Python, notebook, READMEs, notas da versão, revisão final do catálogo de dados. O site foi adiantado, logo depois da Fase 0 ([diário](journal/phase-7.pt-BR.md)).
 
 ## O que o reconhecimento encontrou
@@ -78,19 +78,19 @@ Toda sessão de execução lê este arquivo antes de começar.
 3. **Versões do Kafka:** ApiVersions v3, Metadata v4, ListOffsets v1, Fetch v4.
 4. **Autenticação:** SCRAM-SHA-256, em uma fase própria (4b). Senhas em ASCII imprimível, em que o SASLprep não muda nada.
 5. **Escopo do PostgreSQL:** como no briefing, sem COPY, que não tem `ON CONFLICT`. Inteiros e horários vão em formato binário.
-6. **MCP:** `mcp` 2.4.1, tools escolhidas, nenhuma tool de SQL livre.
+6. **MCP:** tools escolhidas, nenhuma tool de SQL livre, as mesmas nos dois servidores. O de Python usa `mcp` 2.4.1. A Fase 6 escreve as decisões do de Rattle.
 7. **Biblioteca do producer:** `confluent-kafka` 2.16.2, `compression.type=none`, e `compression.type=uncompressed` no tópico.
 8. **Feed:** `all_day` a cada minuto e `all_week` a cada hora. O producer pula um par (`id`, `updated`) que já enviou.
 9. **IDs trocados:** a linha com o ID antigo é marcada com `superseded_by`, na mesma transação.
 10. **Limites:** latitude ±90, longitude ±180, profundidade de -10 a 1.000 km, magnitude de -3 a 10. Um evento sem magnitude é rejeitado, com o motivo.
-11. **CI:** Python, docs e site no GitHub. As provas em Rattle rodam onde o compilador foi compilado, e a saída entra no pull request. A Fase 2 traz um comando único, `scripts/check_rattle.sh`, que compila e prova tudo o que é em Rattle no mini PC e escreve o resumo para colar ali: o resultado, o tempo, o commit do Rattle e o SHA-256 do compilador. Uma medida no fim da Fase 2 manteve isso ([ADR 8](adr/0008-proofs-run-outside-github.pt-BR.md)).
-12. **Logs:** as bibliotecas não escrevem nenhum. Cada falha é um erro com o seu próprio caso e os seus valores, e o cliente avisa o que acontece, como uma conexão perdida. Só o consumer da Fase 5 escreve linhas de log. Nenhum log traz uma senha ou uma mensagem do SCRAM, e um log que falha não para o consumer nem perde um evento.
+11. **CI:** Python, docs e site no GitHub. As provas em Rattle rodam onde o compilador foi compilado, e a saída entra no pull request. A Fase 2 traz um comando único, `scripts/check_rattle.sh`, que compila e prova tudo o que é em Rattle no mini PC e escreve o resumo para colar ali: o resultado, o tempo, o commit do Rattle e o SHA-256 do compilador. Uma medida no fim da Fase 2 manteve isso ([ADR 8](adr/0008-proofs-run-outside-github.pt-BR.md)). Quando a imagem com os programas em Rattle compilados estiver publicada, o CI também os roda contra um Kafka e um PostgreSQL reais, e falha se a imagem não foi feita daquele código. As provas continuam no mini PC.
+12. **Logs:** as bibliotecas não escrevem nenhum. Cada falha é um erro com o seu próprio caso e os seus valores, e o cliente avisa o que acontece, como uma conexão perdida. Só os programas escrevem linhas de log: o consumer da Fase 5 e o servidor MCP em Rattle, com uma biblioteca pequena, `rattle/log`. Cada linha tem a hora, um nível, como informação, aviso ou erro, e o que aconteceu: um lote salvo, uma conexão perdida, um evento recusado. Um texto que vem de fora nunca consegue começar outra linha. As linhas vão para a saída de erro, porque a saída padrão de um servidor MCP é do protocolo dele, e o Docker as guarda em arquivos. Nenhum log traz uma senha ou uma mensagem do SCRAM, e um log que falha não para o consumer nem perde um evento.
 
 ### Regras do cliente Kafka
 
 - **Nenhum loop para quem usa.** A biblioteca cuida dele. Quem usa entrega uma função, que recebe os records e responde se os salvou. O cliente só segue em frente depois de um sim. Como isso fica em Rattle está no [ADR 17](adr/0017-the-function-says-how-far-it-saved.pt-BR.md).
 - **Checkpoints por tempo ou tamanho.** Quem usa escolhe quanto esperar e quantos bytes juntar, por exemplo, 5 segundos ou 1 MB, e o que vier primeiro dispara o salvamento. O próprio Kafka faz isso, com o `max_wait_ms` e o `min_bytes` do Fetch. Os records e o próximo offset são salvos juntos, nunca o offset sozinho pelo relógio. Os valores recomendados estão no [ADR 19](adr/0019-checkpoints-that-kafka-waits-for.pt-BR.md).
-- **"Salvei" quer dizer salvo.** A pior falha aqui é um offset que avança sem os dados terem sido gravados. O cliente acredita na resposta da função, então o consumer da Fase 5 se protege de três formas. Ele lê a resposta ao `COMMIT`, porque o PostgreSQL responde `ROLLBACK`, sem nenhum erro, quando algo na transação tinha falhado. Ele grava o novo offset só se o do banco ainda for o último que ele confirmou, e para se não for. E, se a conexão cair antes da resposta ao `COMMIT`, ele lê de novo o offset do banco antes de dizer qualquer coisa ao cliente.
+- **"Salvei" quer dizer salvo.** A pior falha aqui é um offset que avança sem os dados terem sido gravados. O cliente acredita na resposta da função, então o consumer da Fase 5 se protege de três formas. Ele lê a resposta ao `COMMIT`, porque o PostgreSQL responde `ROLLBACK`, sem nenhum erro, quando algo na transação tinha falhado. Ele grava o novo offset só se o do banco ainda for o último que ele confirmou, e para se não for. E, se a conexão cair antes da resposta ao `COMMIT`, ele lê de novo o offset do banco antes de dizer qualquer coisa ao cliente. Só essa leitura não basta, porque ela ainda pode dar o offset antigo: o que protege os dados é a segunda forma ([ADR 35](adr/0035-a-signal-does-not-stop-a-save.pt-BR.md)).
 - **Só o que o cliente pediu.** O Kafka manda lotes inteiros, então o cliente pula os records antes do offset que pediu e esconde os lotes de controle. O próximo offset sai do lote, e não do seu último record ([ADR 16](adr/0016-the-codec-reads-all-the-client-chooses.pt-BR.md)).
 - **Parar e avisar, nunca pular em silêncio.** O cliente para com um erro se o offset salvo aponta para uma parte do log que o Kafka já descartou, se um lote está corrompido ou se só chega um lote cortado. Ele não salta para outro offset por conta própria nem repete o mesmo pedido para sempre.
 - **A rede é outra história.** Quando a conexão cai ou o broker está fora do ar, ele reconecta, esperando mais a cada vez, e continua do mesmo offset.
@@ -245,8 +245,10 @@ rattle/            módulo Bazel
   tremor_kafka/    codec/  crc32c/  client/
   tremor_pg/       codec/  session/  scram/  client/
   event/           formato da mensagem e validador
+  log/             as linhas de log
   consumer/        o programa
-python/            producer, servidor MCP, migrations, testes
+  mcp/             o servidor MCP, com o seu JSON
+python/            producer, o outro servidor MCP, migrations, testes
 docker/            arquivos do Compose
 docs/              adr/  journal/  arquitetura, métricas, relatório, este plano
 site/              Starlight, gerado a partir de docs/
@@ -265,6 +267,7 @@ A Fase 7 escreve o `docs/poc-report.md`, com:
   - **O que é medido:** mensagens salvas por segundo, tempo de CPU por milhão de mensagens, o pico de memória, e os bytes gravados no disco e o espaço que as tabelas ocupam. O tempo de cada lote e o tempo total saem do log.
   - **A comparação e os seus relatórios são em Python:** ele lê o PostgreSQL de cada execução para as mensagens, e o Docker, durante a execução, para memória, disco e CPU. Ele mede cada consumer separado do seu PostgreSQL e guarda os números brutos.
   - **Um log nos três,** no mesmo formato: uma linha para cada lote salvo, com a hora, quantas mensagens e quanto demorou, e nada mais, para que o log não pese na execução. Ninguém o lê antes do fim, e o Docker não pode jogar fora as primeiras linhas. O relatório compara a contagem dele com a do PostgreSQL.
+  - **Os servidores MCP também,** depois das nove execuções, com os bancos ainda lá. Primeiro sem IA: um script faz as mesmas perguntas aos dois servidores, no mesmo banco, e as respostas têm de ser iguais, e iguais às de uma consulta SQL. Depois com um assistente de IA, cada pergunta algumas vezes: qual foi o maior terremoto da semana, quantos teve ontem, se um deles mudou de magnitude. E algumas perguntas erradas de propósito, como um terremoto que não existe, ou um pedido para apagar a tabela: o servidor tem de responder com um erro claro ou uma lista vazia, e não mudar nada.
   - **Qualquer pessoa pode repetir:** as três imagens são publicadas no registro do GitHub, com uma tag fixa, e o relatório traz os digests delas. A do Rattle leva o programa já compilado, então ninguém precisa compilar o compilador. O repositório tem o `Dockerfile` de cada uma, o que preenche o tópico e um comando que roda tudo. As imagens são para x86-64, e outra máquina dá outros números.
   - **Dito no relatório:** qual biblioteca cada um usa. A de Kafka para Python é escrita em C por baixo.
 - **A linguagem, vista deste projeto:** o que ajudou no Rattle, o que atrapalhou e o que ainda falta nele, cada ponto com um exemplo dos diários: aprender a linguagem, escrever as provas, o tempo de compilação, os erros do compilador, as bibliotecas que ainda não existem e a velocidade.
