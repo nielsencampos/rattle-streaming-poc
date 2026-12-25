@@ -22,6 +22,8 @@ TARGET: Final[Path] = CODEC / "src" / "captured.rt"
 LEMMAS: Final[Path] = CODEC / "lemmas" / "CapturedBytes.antt"
 POSTGRES: Final[Path] = ROOT / "testdata" / "postgres-19.0"
 POSTGRES_TARGET: Final[Path] = ROOT / "rattle" / "tremor_pg" / "codec" / "src" / "captured.rt"
+SESSION: Final[Path] = POSTGRES / "session"
+SESSION_TARGET: Final[Path] = ROOT / "rattle" / "tremor_pg" / "session" / "src" / "captured.rt"
 WIDTH: Final[int] = 100
 
 HEADER: Final[
@@ -35,6 +37,14 @@ POSTGRES_HEADER: Final[
 ] = """//! The bytes of libpq 18 and of a real PostgreSQL 19.0, captured by
 //! `scripts/capture_postgres.py`: written by `scripts/rattle_testdata.py` from
 //! `testdata/postgres-19.0/`. Do not edit: run the script.
+"""
+
+
+SESSION_HEADER: Final[
+    str
+] = """//! What a real PostgreSQL 19.0 answered to the messages of a session, written in Python by
+//! `scripts/capture_session.py`: made by `scripts/rattle_testdata.py` from
+//! `testdata/postgres-19.0/session/`. Do not edit: run the script.
 """
 
 
@@ -170,7 +180,7 @@ def generate_lemmas(captured: Path = CAPTURED) -> str:
 
 def main() -> int:
     """
-    Write the three files.
+    Write the four files.
 
     Returns:
         int: 0.
@@ -179,6 +189,7 @@ def main() -> int:
         TARGET: generate(),
         LEMMAS: generate_lemmas(),
         POSTGRES_TARGET: generate(POSTGRES, POSTGRES_HEADER),
+        SESSION_TARGET: generate(SESSION, SESSION_HEADER),
     }
     for path, text in files.items():
         path.write_text(text, encoding="utf-8")
