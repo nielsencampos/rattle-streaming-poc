@@ -119,6 +119,30 @@ flowchart TD
 
 SIGTERM stops the opening and the question at once, but not a transaction, which ends by itself or by its time limit. The decisions [28](adr/0028-commit-goes-alone.md) to [35](adr/0035-a-signal-does-not-stop-a-save.md) have the reasons.
 
+### When nobody knows
+
+If anything breaks while `COMMIT` is being sent, or before its answer, the client says "not known". It is proved that it never says "saved" or "not saved" then. What comes next was seen with a real PostgreSQL 19:
+
+```mermaid
+sequenceDiagram
+    participant A as First connection
+    participant P as PostgreSQL
+    participant B as New connection
+
+    A->>P: The batch, and next from 0 to 3
+    A->>P: COMMIT
+    Note over A,P: The connection breaks: not known
+    B->>P: What is the offset?
+    P->>B: 0
+    B->>P: UPDATE … SET next = 3 WHERE next = 0
+    Note over P,B: It waits for the first one
+    P->>P: The first COMMIT ends: next is 3
+    P->>B: UPDATE 0
+    Note over P,B: No row had 0: not saved again
+```
+
+The new connection read an old offset, so reading it again does not say how the first attempt ended. The `WHERE` does the work: the second attempt finds another number, changes 0 rows, and the client does not send its `COMMIT`. If the first attempt had not been saved, the second one would have gone through. In both cases the batch is there once. The client refuses the wrong number of rows, and that is proved. The `WHERE` is in the SQL of the program, so the consumer of Phase 5 has to write it.
+
 ## The database
 
 ```mermaid

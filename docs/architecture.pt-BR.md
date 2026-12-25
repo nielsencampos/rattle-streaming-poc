@@ -119,6 +119,30 @@ flowchart TD
 
 O SIGTERM interrompe a abertura e a pergunta na hora, mas não uma transação, que termina por si ou pelo seu tempo limite. As decisões [28](adr/0028-commit-goes-alone.pt-BR.md) a [35](adr/0035-a-signal-does-not-stop-a-save.pt-BR.md) têm os motivos.
 
+### Quando ninguém sabe
+
+Se algo quebra entre o envio do `COMMIT` e a resposta dele, o cliente diz "não se sabe". Está provado que ele nunca diz "salvo" ou "não salvo" nesse caso. O que vem depois foi visto com um PostgreSQL 19 real:
+
+```mermaid
+sequenceDiagram
+    participant A as Primeira conexão
+    participant P as PostgreSQL
+    participant B as Conexão nova
+
+    A->>P: O lote, e next de 0 para 3
+    A->>P: COMMIT
+    Note over A,P: A conexão quebra: não se sabe
+    B->>P: Qual é o offset?
+    P->>B: 0
+    B->>P: UPDATE … SET next = 3 WHERE next = 0
+    Note over P,B: Espera a primeira
+    P->>P: O primeiro COMMIT termina: next é 3
+    P->>B: UPDATE 0
+    Note over P,B: Nenhuma linha tinha 0: não salva de novo
+```
+
+A conexão nova leu um offset antigo, então ler de novo não diz como a primeira tentativa terminou. Quem resolve é o `WHERE`: a segunda tentativa encontra outro número, muda 0 linhas, e o cliente não envia o `COMMIT` dela. Se a primeira tentativa não tivesse sido salva, a segunda teria passado. Nos dois casos, o lote fica lá uma vez. O cliente recusa o número errado de linhas, e isso está provado. O `WHERE` fica no SQL do programa, então o consumer da Fase 5 tem de escrevê-lo.
+
 ## O banco de dados
 
 ```mermaid

@@ -78,6 +78,12 @@ La Fase 3 escribió el cliente que lee una partición de un Kafka en la misma co
 
 Que las respuestas vinieron de Kafka no tiene prueba formal, solo tests. Un Kafka 4.4.0 real se detuvo, se mató y se limitó, y el cliente se mató cientos de veces: nada se perdió, se repitió ni salió de orden. El cliente tiene un punto ciego: si el tópico se hace de nuevo, o si Kafka pierde el final del log, y el log después crece más allá del offset guardado, [se pierden `records` sin aviso](docs/adr/0022-where-the-client-connects-and-starts.es-419.md). El [diario](docs/journal/phase-3.es-419.md) lo cuenta todo, también el defecto que esos tests encontraron en el producer.
 
+## Cuando nadie sabe si se guardó
+
+Si la conexión se rompe mientras el `COMMIT` está en camino, ningún cliente puede decir si el lote se guardó. El nuestro tiene una respuesta propia para eso, "no se sabe", y el compilador demuestra que nunca dice "guardado" o "no guardado" en su lugar.
+
+Leer el offset otra vez no basta para averiguarlo: un PostgreSQL 19 real todavía dio el viejo, y guardó el lote después. Lo que protege los datos es una condición: el offset solo cambia desde el valor que se leyó, con `UPDATE … WHERE next = <el valor leído>`. PostgreSQL deja pasar entonces solo uno de los dos intentos. La [arquitectura](docs/architecture.es-419.md#cuando-nadie-sabe) lo muestra paso a paso, y la [decisión 35](docs/adr/0035-a-signal-does-not-stop-a-save.es-419.md) tiene los motivos.
+
 ## Cómo correrlo
 
 Con Docker y [uv](https://docs.astral.sh/uv/), en la raíz del proyecto:
