@@ -180,8 +180,6 @@ C = "connected 9092"
 LOST = "(closed|lost 104)"
 FIRST_SAVE, SECOND_SAVE = "save 7 11: 4 records", "save 11 15: 4 records"
 ALL = [C, FIRST_SAVE, SECOND_SAVE]
-IN_WAIT = ["stopping: signal in a wait"]
-IN_FETCH = ["stopping: signal in request 1 signal"]
 PARKED = ("> parked", 1, 0.05)
 # Error 3 until it has been 60 seconds: 17 waits, the last 11 of 5 seconds.
 GONE = "request 3 code 3"
