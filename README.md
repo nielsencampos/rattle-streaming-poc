@@ -33,7 +33,7 @@ flowchart LR
     postgres -.-> mcp["MCP server<br/>Python"] -.-> assistant["AI assistant"]
 ```
 
-Solid lines work today. Dotted ones are still to come: the consumer, with its own Kafka and PostgreSQL clients, is what Rattle will prove.
+Solid lines work today. Dotted ones are still to come. Of the consumer, which will be all in Rattle, the Kafka client is ready.
 
 ## Where it is
 
@@ -42,7 +42,7 @@ Solid lines work today. Dotted ones are still to come: the consumer, with its ow
 | 0 | Rattle built from source, and the first proof | ✅ Done, [journal](docs/journal/phase-0.md) |
 | 1 | Kafka, PostgreSQL and the producer | ✅ Done, [journal](docs/journal/phase-1.md) |
 | 2 | The messages of Kafka, in Rattle | ✅ Done, [journal](docs/journal/phase-2.md) |
-| 3 | The Kafka client, in Rattle | 🚧 In progress, [journal](docs/journal/phase-3.md) |
+| 3 | The Kafka client, in Rattle | ✅ Done, [journal](docs/journal/phase-3.md) |
 | 4 | The PostgreSQL client, in Rattle | ⏳ To do |
 | 5 | The earthquake consumer, in Rattle | ⏳ To do |
 | 6 | The MCP server, for AI assistants | ⏳ To do |
@@ -60,13 +60,23 @@ A program broken on purpose, in three ways, was refused each time. A green CI do
 
 ## The Kafka codec, proved
 
-Phase 2 wrote in Rattle the bytes that the Kafka client of Phase 3 will send and read: ApiVersions v3, Metadata v4, ListOffsets v1 and Fetch v4, with record batches v2 and their CRC32C. For each message, the compiler proves that:
+Phase 2 wrote in Rattle the bytes that the Kafka client sends and reads: ApiVersions v3, Metadata v4, ListOffsets v1 and Fetch v4, with record batches v2 and their CRC32C. For each message, the compiler proves that:
 
 - Decoding gives exactly what the spec gives, for any bytes: the value, or an error that says which field, at which byte. The specs follow the code of Kafka 4.4.0.
 - It never panics and never reads past the end. A count above the bytes that are left is refused.
 - Decoding what was encoded gives the same value back, and a batch with a wrong CRC32C is always refused.
 
 Each message is also tested with the bytes of a real Kafka 4.4.0, and with a million items. Review found two things that the proofs do not see. The first is memory: the real decoder reserved nothing for a huge count, but when it was changed on purpose to ask for about 24 GiB, neither the proof nor the tests noticed. The second is the stack: a decoder that read by recursion ran out of it, which a test then showed. The [journal](docs/journal/phase-2.md) tells both.
+
+## The Kafka client, proved
+
+Phase 3 wrote the client that reads one partition of a Kafka on the same computer. A program gives it a function that saves records, and the client does the rest: it connects, reads, waits, tries again and leaves on SIGTERM. The compiler proves that:
+
+- It never panics, and it closes each connection once.
+- Each call gives the function exactly the records that a well-formed response would give from that offset on, in order, and none is skipped between what is saved and the next request.
+- The offset that it gives back at the end is the one up to which the function said that it saved.
+
+That the responses came from Kafka is not proved, only tested. A real Kafka 4.4.0 was stopped, killed and limited, and the client was killed hundreds of times: nothing was lost, repeated or out of order. The client has a blind spot: if the topic is made again, or Kafka loses the end of the log, and the log then grows past the saved offset, [records are missed with no warning](docs/adr/0022-where-the-client-connects-and-starts.md). The [journal](docs/journal/phase-3.md) tells it all, also the defect that these tests found in the producer.
 
 ## Run it
 

@@ -24,3 +24,6 @@ Metadata gives the address that the broker announces, and a usual client goes on
 
 - A cluster with more than one broker needs a new decision.
 - **A blind spot:** if the topic is deleted and made again, and grows past the saved offset, the client goes on from there and misses what came before. Metadata v4 has no identity of the topic, so nothing shows it. If the new topic is still shorter, error 1 stops the client.
+- **The same happens if Kafka loses the end of the log,** as in a power cut, and the log then grows past the saved offset. The records that came in place of the lost ones are never handed over.
+- A real Kafka 4.4.0 showed both, three times each. A topic made again, with the saved offset at 5 and 8 new records: only those at 5, 6 and 7 came, with no warning. A log cut from 10 records to 8, and then 4 more: the client went on from 10, and the new ones at 8 and 9 never came. While the log was shorter than the saved offset, error 1 stopped the client. The log was cut by hand, with Kafka killed. It was not a real power cut.
+- **For Phase 5:** the offset lives in PostgreSQL ([decision 5](0005-the-offset-lives-with-the-data.md)), so it may outlive a Kafka that was made again. The consumer has to decide what to do about this.

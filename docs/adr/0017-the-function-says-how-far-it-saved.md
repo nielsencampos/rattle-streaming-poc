@@ -38,7 +38,7 @@ A `saved_to` out of those limits is refused by the proof, so nothing checks it w
 
 ## Consequences
 
-- The loop never ends, so no contract says what it gives at the end. The guarantee reaches the user through what the client proves at each call.
+- The guarantee reaches the user through what the client proves at each call. Since [decision 26](0026-the-loop-tries-again-tells-and-ends.md), the loop also has an end, and its contract says what is saved there. That it ends is not proved.
 - That the records are really in the database is the word of the function. The client cannot see it.
 - A program built without proofs has no guarantee, not even about `saved_to`.
 - That no record is missing also depends on Kafka sending every record that it has. That is an assumption.

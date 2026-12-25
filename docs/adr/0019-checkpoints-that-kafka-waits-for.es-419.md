@@ -23,7 +23,7 @@ Un Kafka 4.4.0 real lo mostró, con 1,5 MB listos para leer y 3 segundos de espe
 
 ## Decisión
 
-Kafka junta. Quien usa puede elegir los valores, y estos son los de omisión:
+Kafka junta. Quien usa elige los valores. El cliente no tiene ninguno por omisión: los pide todos, y rechaza los que se contradicen. Estos son los que recomendamos, y que el consumer de la Fase 5 va a pasar:
 
 - `max_wait_ms`: 5.000.
 - `min_bytes`: 1 MiB, que son 1.048.576 bytes.

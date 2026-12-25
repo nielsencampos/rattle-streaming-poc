@@ -348,10 +348,76 @@ A hipótese estava certa. Um cliente na mesma máquina que o Kafka, sem o Docker
 
 O primeiro broker falso do mini PC saía na primeira pergunta de um producer novo, e não mostrou nada, 0 de 80. O producer tinha que já estar escrevendo, e receber antes o erro 6, como com um Kafka real. A opção da biblioteca para esse caso, `metadata.recovery.rebootstrap.trigger.ms`, não ajudou. Um `Producer` novo no mesmo processo sempre ajudou.
 
-**O que isso queria dizer para o projeto.** O producer dos terremotos podia ficar mudo depois de um reinício do Kafka até alguém o reiniciar, só com uma linha no log dizendo que o Kafka ainda não tinha todos os eventos. Agora ele troca para um `Producer` novo quando passam 30 segundos sem resposta ([decisão 11](../adr/0011-confluent-kafka-for-the-producer.pt-BR.md)). No mini PC, na mesma corrida, 20 de 24 ficaram mudos. Os 20 mandaram tudo na leitura seguinte, cada mensagem uma vez.
+**O que isso queria dizer para o projeto.** O producer dos terremotos podia ficar mudo depois de um reinício do Kafka até alguém o reiniciar, só com uma linha no log dizendo que o Kafka ainda não tinha todos os eventos. Agora ele troca para um `Producer` novo quando passam 30 segundos sem resposta ([decisão 11](../adr/0011-confluent-kafka-for-the-producer.pt-BR.md)). No mini PC, na mesma corrida, 20 de 24 ficaram mudos. Os 20 mandaram tudo na leitura seguinte, cada mensagem uma vez. A revisão do mantenedor fez o mesmo em outra máquina: 16 de 80 ficaram mudos, e os 16 mandaram tudo na leitura seguinte.
 
 Isso desfaz uma escolha da [Fase 1](phase-1.pt-BR.md): uma mensagem sem resposta continuava a caminho, para não ir duas vezes. Agora ela pode ir duas vezes, e o consumer tem que ignorar a segunda, como já tinha depois de um reinício.
 
 **Os testes.** Ficar mudo é uma corrida, então nenhum teste espera por ela. Um broker falso recusa tudo até haver um segundo producer, e outro guarda a resposta até o primeiro ter ido embora. Os dois testes falham com o código de antes. No `check_kafka.py`, se o producer do teste fica mudo, um novo escreve e o caso diz isso. O log ainda tem que terminar com um record escrito depois da queda, e o cliente ainda tem que ter exatamente o que está no log.
 
 **O que não está provado.** A CI não guarda o log interno da biblioteca. Lá os sinais são os mesmos, mas ninguém viu a causa. Nada sobre o producer tem prova, e a corrida só foi vista em testes.
+
+## Pull request 7: o fim da fase
+
+2026-12-24. Notas de laboratório, em ordem.
+
+**O ponto cego é maior do que escrevemos.** A [decisão 22](../adr/0022-where-the-client-connects-and-starts.pt-BR.md) falava de um tópico apagado e refeito. A revisão do mantenedor no pull request 6 viu o mesmo quando o Kafka perde o fim do log. Os dois foram repetidos aqui antes de escrever qualquer palavra, três vezes cada, sempre com o mesmo resultado:
+
+| | Enquanto o log é menor que o offset salvo | Depois que ele cresce além |
+|---|---|---|
+| Tópico refeito, offset salvo 5 | 3 records: erro 1, `out of range 0 to 3` | 8 records: só vieram os do 5, do 6 e do 7, sem aviso |
+| Log cortado de 10 records para 8, offset salvo 10 | Erro 1, `out of range 0 to 8` | Mais 4: vieram os do 10 e do 11. Os novos do 8 e do 9 nunca vieram |
+
+O log foi cortado à mão, com o Kafka morto, e o Kafka aceitou o arquivo. Parece uma queda de energia, mas não é uma.
+
+**Fica para a Fase 5.** O consumer tem de decidir o que faz com esse ponto cego, já que o offset dele fica no PostgreSQL e pode sobreviver a um Kafka que foi refeito. O producer também tem uma parte nisso: ele lembra, na memória, do que o Kafka confirmou. Se o Kafka depois perde o fim do log, o producer não manda esses eventos de novo até ser reiniciado. Isso vem da leitura do código dele. Ninguém testou.
+
+**A auditoria.** A `/ponytail-audit` do projeto inteiro não achou nenhum bug no cliente, e achou outras oito coisas, todas corrigidas aqui:
+
+1. As decisões 19 e 20 falavam em valores padrão. O cliente não tem nenhum: quem usa escreve todos. As decisões agora os chamam de recomendados. O código não mudou.
+2. A decisão 17 dizia que o loop nunca termina. Desde a decisão 26, ele termina.
+3. Os READMEs, a página inicial e a arquitetura diziam que ainda não havia cliente.
+4. O texto de `ask` esperava por um tipo que existe desde o pull request 4.
+5. Trinta e um nomes importados nas provas da Fase 2 não eram usados. Sem eles, tudo continua provado.
+6. Cinco definições do codec não tinham um comentário próprio.
+7. As métricas tinham 10 linhas a menos nas provas do cliente, e uma soma de erros plantados que não fechava. Agora ela é a soma das listas desta página.
+8. O `check_kafka.py` dizia que leva dois minutos. Ele leva uns 80 segundos.
+
+**Um teste que deixou passar um erro.** A revisão da correção do producer plantou mais um: um segundo `Producer` criado só com o endereço, sem idempotência. Os testes passaram. Agora o teste compara as configurações dos dois, e o recusa.
+
+**Com caches vazios,** com 4 processos, tudo o que há em `rattle/` levou 6 min 19 s para provar, e 2 s para testar. As duas pastas ocuparam 16 GiB. Na Fase 2 foram 5 min 46 s e 2 s, sem o cliente.
+
+## A fase inteira
+
+Do merge anterior a cada pull request até o último commit dele. O tempo inclui a espera pela aprovação de cada especificação pelo mantenedor.
+
+| # | O quê | Início, UTC | Último commit | Tempo |
+|---|---|---|---|---|
+| 1 | O reconhecimento e as decisões | 16:11 | 17:05 | 54 min |
+| 2 | As regras, sem IO | 17:09 | 17:46 | 37 min |
+| 3 | Uma mensagem inteira, de ida e volta | 17:50 | 18:42 | 52 min |
+| 4 | Conectar, e as primeiras perguntas | 18:49 | 19:44 | 55 min |
+| 5 | O loop | 20:03 | 22:06 | 2 h 04 min |
+| 6 | Um Kafka real | 22:17 | 23:23 | 1 h 06 min |
+| | O producer que ficou mudo | 00:55 | 01:43 | 48 min |
+| 7 | O fim da fase | 01:46 | | |
+
+No total, umas 7 h 15 min nas sete primeiras linhas.
+
+| | `client` |
+|---|---|
+| Programa | 2.538 |
+| Testes em Rattle, e os três programas para os testes | 968 |
+| Especificação | 1.670 |
+| Prova | 4.979 |
+| Quebras de propósito, recusadas pela prova | 164 |
+| Quebras de propósito onde a prova não diz nada, pegas pelos testes | 18 |
+
+**O que as provas não pegaram**, e quem pegou:
+
+- **Records pulados depois de um `TryAgain`.** O primeiro contrato do protótipo só pedia offsets dentro dos limites. Um erro plantado mostrou isso.
+- **Um pedido enviado para sempre.** O contrato de `ask` só falava do fim, e um corpo que nunca termina passou. Quem achou foi a revisão.
+- **Uma resposta que nunca existiu.** O contrato do loop aceita uma que a prova inventou, e duas leis partiam de algo falso, então não provavam nada. Quem achou foi a revisão do mantenedor. As leis foram corrigidas, e o limite do contrato fica, por escrito.
+- **Um tópico refeito, ou um log cortado.** O cliente não consegue ver isso, e nenhum contrato conseguiria: é sobre o Kafka, e não sobre o nosso código. O reconhecimento leu o primeiro no protocolo, e a revisão achou o segundo.
+- **Um producer que fica mudo.** Ele é em Python e não tem prova. Os testes do cliente o acharam, ao falhar pelo motivo errado.
+
+E os testes também erraram, pelo menos cinco vezes: uma morte antes de cada chamada que não era antes de todas, uma espera arredondada para baixo que ninguém via, um cliente parado quando deveria estar lendo, mortes antes de algo ser salvo, e configurações que ninguém comparava. Quem os mostrou foi um erro plantado contra o teste, a revisão, ou um tempo que não fazia sentido.

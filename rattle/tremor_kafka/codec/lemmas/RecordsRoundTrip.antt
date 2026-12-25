@@ -3,14 +3,14 @@
 -- groups its bytes to the right, as the readers take them.
 
 from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.codec.specs.Classic use items_bytes, length_of, repeat
+from Rattle.codec.specs.Classic use items_bytes, repeat
 from Rattle.codec.specs.Compact use and_then, at, named
 from Rattle.codec.specs.Lemmas.ClassicRoundTrip use Each, items_length, repeat_again
 from Rattle.codec.specs.Records use
     BatchView, a_record, ahead, batch, batch_records, batch_w, batches, bit, covered_w, fields_w,
     flags_w, header, header_w, record_fields, record_set, record_w, var_bytes, var_bytes_w,
     varint_count, varint_w, varlong_w
-from Rattle.codec.types use compact-Error as Error, compact-Field as Field
+from Rattle.codec.types use compact-Field as Field
 from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.core.specs.Numbers.Int use Fits, unsigned as twos_complement
 from Rattle.crc32c.specs.Crc32c use crc32c, feed, feed_all, generator, step, steps

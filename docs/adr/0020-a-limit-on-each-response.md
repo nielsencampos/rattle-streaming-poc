@@ -16,7 +16,7 @@ A response starts with its size, in 4 bytes. If the client believed it, one wron
 
 ## Decision
 
-The limit is 100 MiB and 1 KiB, 104,858,624 bytes, and the user may change it. By default, Kafka takes requests of at most 100 MiB (`socket.request.max.bytes`), so no batch from a producer is larger. The 1 KiB is for what comes around the records. By default, a batch may have only about 1 MiB (`max.message.bytes`), but each topic may change that.
+The limit is a setting that the user has to write, with no default in the client. We recommend 100 MiB and 1 KiB, 104,858,624 bytes. By default, Kafka takes requests of at most 100 MiB (`socket.request.max.bytes`), so no batch from a producer is larger. The 1 KiB is for what comes around the records. By default, a batch may have only about 1 MiB (`max.message.bytes`), but each topic may change that.
 
 The size is checked before any memory is reserved. Above the limit, or negative, the client stops with an error that has both numbers. It does not try again, since the same response would come.
 

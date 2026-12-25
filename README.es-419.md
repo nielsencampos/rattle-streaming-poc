@@ -33,7 +33,7 @@ flowchart LR
     postgres -.-> mcp["Servidor MCP<br/>Python"] -.-> assistant["Asistente de IA"]
 ```
 
-Las líneas continuas ya funcionan. Las punteadas están por llegar: el consumer, con sus propios clientes de Kafka y PostgreSQL, es lo que Rattle va a probar.
+Las líneas continuas ya funcionan. Las punteadas están por llegar. Del consumer, que va a estar todo en Rattle, el cliente de Kafka está listo.
 
 ## En qué está
 
@@ -42,7 +42,7 @@ Las líneas continuas ya funcionan. Las punteadas están por llegar: el consumer
 | 0 | Rattle compilado desde el código, y la primera prueba formal | ✅ Lista, [diario](docs/journal/phase-0.es-419.md) |
 | 1 | Kafka, PostgreSQL y el producer | ✅ Lista, [diario](docs/journal/phase-1.es-419.md) |
 | 2 | Los mensajes de Kafka, en Rattle | ✅ Lista, [diario](docs/journal/phase-2.es-419.md) |
-| 3 | El cliente de Kafka, en Rattle | 🚧 En curso, [diario](docs/journal/phase-3.es-419.md) |
+| 3 | El cliente de Kafka, en Rattle | ✅ Lista, [diario](docs/journal/phase-3.es-419.md) |
 | 4 | El cliente de PostgreSQL, en Rattle | ⏳ Por hacer |
 | 5 | El consumer de terremotos, en Rattle | ⏳ Por hacer |
 | 6 | El servidor MCP, para asistentes de IA | ⏳ Por hacer |
@@ -60,13 +60,23 @@ Roto a propósito, de tres maneras, el programa fue rechazado todas las veces. U
 
 ## El codec de Kafka, con prueba formal
 
-La Fase 2 escribió en Rattle los bytes que el cliente de Kafka de la Fase 3 va a mandar y leer: ApiVersions v3, Metadata v4, ListOffsets v1 y Fetch v4, con los record batches v2 y su CRC32C. Para cada mensaje, el compilador prueba que:
+La Fase 2 escribió en Rattle los bytes que el cliente de Kafka manda y lee: ApiVersions v3, Metadata v4, ListOffsets v1 y Fetch v4, con los record batches v2 y su CRC32C. Para cada mensaje, el compilador prueba que:
 
 - Decodificar da exactamente lo que da la especificación, para cualesquiera bytes: el valor, o un error que dice qué campo, en qué byte. Las especificaciones siguen el código de Kafka 4.4.0.
 - Nunca entra en pánico ni lee más allá del fin. Una cuenta mayor que los bytes que quedan se rechaza.
 - Decodificar lo que se codificó devuelve el mismo valor, y un batch con el CRC32C equivocado siempre se rechaza.
 
 Cada mensaje también tiene tests con los bytes de un Kafka 4.4.0 real, y con un millón de elementos. La revisión encontró dos cosas que las pruebas formales no ven. La primera es la memoria: el decodificador real no reservaba nada para una cuenta enorme, pero, cuando se cambió a propósito para pedir unos 24 GiB, ni la prueba ni los tests lo notaron. La segunda es la pila: un decodificador que leía por recursión la agotaba, lo que después mostró un test. El [diario](docs/journal/phase-2.es-419.md) cuenta los dos.
+
+## El cliente de Kafka, con prueba formal
+
+La Fase 3 escribió el cliente que lee una partición de un Kafka en la misma computadora. Un programa le da una función que guarda `records`, y el cliente hace el resto: se conecta, lee, espera, intenta de nuevo y sale con SIGTERM. El compilador prueba que:
+
+- Nunca entra en pánico, y cierra cada conexión una vez.
+- Cada llamada le da a la función exactamente los `records` que daría una respuesta bien formada desde ese offset, en orden, y ninguno se salta entre lo guardado y el próximo pedido.
+- El offset que devuelve al final es aquel hasta donde la función dijo que guardó.
+
+Que las respuestas vinieron de Kafka no tiene prueba formal, solo tests. Un Kafka 4.4.0 real se detuvo, se mató y se limitó, y el cliente se mató cientos de veces: nada se perdió, se repitió ni salió de orden. El cliente tiene un punto ciego: si el tópico se hace de nuevo, o si Kafka pierde el final del log, y el log después crece más allá del offset guardado, [se pierden `records` sin aviso](docs/adr/0022-where-the-client-connects-and-starts.es-419.md). El [diario](docs/journal/phase-3.es-419.md) lo cuenta todo, también el defecto que esos tests encontraron en el producer.
 
 ## Cómo correrlo
 

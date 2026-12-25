@@ -34,7 +34,7 @@ from Rattle.codec.specs.Metadata use
     broker, broker_read, broker_seen, partition, partition_read, partition_seen, topic, topic_read,
     topic_seen
 from Rattle.codec.specs.ApiVersions use after, entries, entry, range, ranged
-from Rattle.codec.specs.Compact use and_then, at, named, rising, tagged, tags, ◌leaving◌
+from Rattle.codec.specs.Compact use and_then, at, named, rising, tags, ◌leaving◌
 from Rattle.codec.types use compact-Error as Error, compact-Field as Field
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.wire.specs.Wire use bytes

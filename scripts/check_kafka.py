@@ -4,7 +4,7 @@ The contract of the loop does not say that the responses came from Kafka: this i
 seen. Each value has a number made up in this run, and what the client saved is compared, record by
 record, with what `librdkafka` reads from the same log: offset, time, key, value and headers. The
 brokers are only for this. It needs Docker and `kafka-dump-log.sh`, which comes in the image. It
-takes about two minutes, since the quotas and the 60 seconds are real. It shows nothing of a power
+takes about 80 seconds, since the quotas and the 60 seconds are real. It shows nothing of a power
 cut, of many brokers, of another version of Kafka, or of days of running.
 """
 

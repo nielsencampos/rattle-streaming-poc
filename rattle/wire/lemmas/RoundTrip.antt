@@ -12,11 +12,11 @@ from Rattle.wire.specs.Wire use
     varint_bytes, varlong, zigzag
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from native.List use drop_left, length, length-append, take_left
-from native.Nat use pow-suc, pow-zero
+from native.Nat use pow-suc
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from RattleGenerated.Prelude use Err, Ok, Result
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleGenerated.Prelude use Ok
+from std.Path use ap, ◌∙◌, ◌≡◌
 
 -- The bytes as they are.
 pub bytes_again : (part rest : List ℕ) → bytes (length part) (part ++ rest) ≡ Ok (part, rest)

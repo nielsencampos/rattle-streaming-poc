@@ -260,13 +260,13 @@ def test_a_producer_that_went_mute_is_replaced(
     takes its place. That it goes mute is a race, so here the broker refuses all until there is
     another producer.
     """
-    made = []
+    made: list[tuple[bool, dict[str, Any]]] = []
 
     def make(settings: dict[str, Any]) -> Producer:
         """
         Make a producer. The broker comes back with the second one.
         """
-        made.append(broker.is_open.is_set())
+        made.append((broker.is_open.is_set(), dict(settings)))
 
         if len(made) == 2:
             broker.is_open.set()
@@ -288,7 +288,9 @@ def test_a_producer_that_went_mute_is_replaced(
     assert publisher.publish([*RECORDS, RECORDS[0]]) == 6
     assert publisher.has_all(RECORDS)
     assert values_in(broker.batches) == [1] * 6
-    assert made == [True, False]
+    (was_open, first), (is_open, second) = made
+    assert (was_open, is_open) == (True, False)
+    assert first == second
     assert "6 message(s) with no answer from Kafka: using a new producer" in caplog.text
 
 

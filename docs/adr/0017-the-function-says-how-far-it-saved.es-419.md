@@ -38,7 +38,7 @@ La prueba formal rechaza un `saved_to` fuera de esos límites, así que nada lo 
 
 ## Consecuencias
 
-- El loop nunca termina, así que ningún contrato dice qué entrega al final. La garantía llega a quien usa por lo que el cliente prueba en cada llamada.
+- La garantía llega a quien usa por lo que el cliente prueba en cada llamada. Desde la [decisión 26](0026-the-loop-tries-again-tells-and-ends.es-419.md), el loop también tiene un final, y su contrato dice qué está guardado ahí. Que termina no tiene prueba formal.
 - Que los `records` estén de verdad en la base es la palabra de la función. El cliente no puede verlo.
 - Un programa compilado sin las pruebas formales no tiene ninguna garantía, ni siquiera sobre `saved_to`.
 - Que no falte ningún record también depende de que Kafka mande todos los que tiene. Eso es una suposición.

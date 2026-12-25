@@ -3,7 +3,7 @@
 -- bytes of a value at the end.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
-from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
+from Rattle.core.specs.Numbers.Bits use of_big_endian
 from Rattle.core.specs.Numbers.Int use signed as of_twos_complement
 from native.Bool use eqb, leb, ltb
 from native.List use drop, length, take

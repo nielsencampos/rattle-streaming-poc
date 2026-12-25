@@ -102,6 +102,7 @@ ended _ (Err e) = Err e
 ended total (Ok (value, [])) = Ok value
 ended total (Ok (_, left)) = Err (Error.Trailing (at total left) (length left))
 
+-- What the decoder has to give for these bytes: the fields, or the first error.
 abbrev pub response : List ℕ → Result (ℤ × ℤ × List (ℤ × ℤ × ℤ) × ℤ) Error
 response message = ended (length message) (response_fields (length message) message)
 

@@ -18,7 +18,7 @@ from RattleGenerated.Prelude use Ok, Option
 from RattleIntegers.Integer use ℤ
 from native.List use length
 from std.Bool use Bool
-from std.List use List, [], ◌++◌, append-nil, append_assoc
+from std.List use List, [], ◌++◌, append-nil
 from std.Path use ap, sym, ◌∙◌, ◌≡◌
 from Rattle.codec.specs.Lemmas.Regroup use regroup4, regroup5, regroup6
 
@@ -100,10 +100,11 @@ topic_again total (code, name, internal, partitions) rest fits =
         array_back total Field.Partitions (partition total) partition_bytes PartitionFits
           (partition_again total) partition_some partitions rest fits.2 fits.3)
 
--- A broker and a topic take at least one byte.
+-- A broker takes at least one byte.
 broker_some : (value : ℤ × List ℕ × ℤ × Option (List ℕ)) → 1 ≤ length (broker_bytes value)
 broker_some value = grind
 
+-- So does a topic.
 topic_some : (value : ℤ × List ℕ × Bool × List (ℤ × ℤ × ℤ × List ℤ × List ℤ))
     → 1 ≤ length (topic_bytes value)
 topic_some value = grind

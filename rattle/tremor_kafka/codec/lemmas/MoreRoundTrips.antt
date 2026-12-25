@@ -2,9 +2,9 @@
 -- broker reads back the requests of Metadata v4 and ListOffsets v1 that the client writes. Every
 -- statement groups its bytes to the right, as the readers take them.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.codec.specs.ApiVersions use ended, got, short_string, short_string_read, then_got
-from Rattle.codec.specs.Classic use array_bytes, items_bytes, repeat_got
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.codec.specs.ApiVersions use ended, short_string
+from Rattle.codec.specs.Classic use array_bytes
 from Rattle.codec.specs.Lemmas.ClassicRoundTrip use Each, array_back, short_again
 from Rattle.codec.specs.Lemmas.RoundTrip use short_again as short_read_again
 from Rattle.codec.specs.Metadata use request_header_read, request_header_v1
@@ -14,11 +14,11 @@ from Rattle.codec.types use compact-Field as Field
 from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.core.specs.Numbers.Int use Fits, unsigned as twos_complement
 from Rattle.wire.specs.Lemmas.RoundTrip use i16_again, i32_again, i64_again, u32_again, u8_again
-from RattleGenerated.Prelude use Ok, Option, Some
+from RattleGenerated.Prelude use Ok, Some
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from native.List use length
-from std.List use List, [], ◌++◌, ◌∷◌, append-nil, append_assoc
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.List use List, [], ◌++◌, ◌∷◌, append-nil
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
 from Rattle.codec.specs.Lemmas.Regroup use regroup2, regroup4, regroup7
 
 

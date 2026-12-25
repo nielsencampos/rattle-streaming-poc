@@ -69,6 +69,31 @@ flowchart TD
 
 O que foi enviado fica só na memória. Se o Kafka não confirma em 30 segundos, o programa desiste daquele producer e cria outro, porque a biblioteca pode nunca mais conectar. Depois de reiniciar, tudo o que está nos feeds vai de novo, e o consumer ignora o que já tem. O [formato da mensagem](message-format.pt-BR.md) descreve os bytes, e as decisões [11](adr/0011-confluent-kafka-for-the-producer.pt-BR.md), [12](adr/0012-a-binary-message-of-our-own.pt-BR.md) e [13](adr/0013-two-feeds-the-day-and-the-week.pt-BR.md) dizem por que é assim.
 
+## O cliente Kafka
+
+Uma biblioteca em Rattle, que lê uma partição do Kafka em 127.0.0.1. O programa que a usa entrega uma função que salva records e outra que ouve o que acontece, e nunca escreve o loop.
+
+```mermaid
+flowchart TD
+    open["Conecta, e pergunta as versões,<br/>o líder e, na primeira vez,<br/>o começo do log"]
+    ask["Pede records a partir de um offset"]
+    save["A função do programa os salva"]
+    wait["Conta o que houve, e espera:<br/>100 ms, até 5 s"]
+    stop["Fecha, e devolve<br/>o offset que está salvo"]
+
+    open --> ask
+    ask -->|"records, conferidos"| save
+    save -->|"salvos"| ask
+    save -->|"tentar de novo, após uma espera"| save
+    save -->|"parar"| stop
+    open -->|"um erro que passa"| wait
+    ask -->|"um erro que passa"| wait
+    wait --> open
+    ask -->|"um erro que não passa"| stop
+```
+
+O SIGTERM encerra qualquer espera na hora. Enquanto a função trabalha, o cliente espera a resposta dela. O offset só anda quando a função diz que salvou, então depois de uma queda os mesmos records vêm de novo, e a função tem de salvar os records e o offset juntos. É o próprio Kafka que espera para juntar records, então o cliente não guarda nada entre dois pedidos. As decisões [17](adr/0017-the-function-says-how-far-it-saved.pt-BR.md) a [27](adr/0027-records-of-aborted-transactions-come-too.pt-BR.md) têm os motivos, e a [22](adr/0022-where-the-client-connects-and-starts.pt-BR.md) tem o ponto cego dele.
+
 ## O banco de dados
 
 ```mermaid
@@ -115,7 +140,7 @@ O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permiss�
 | Kafka, PostgreSQL e as tabelas | Docker e SQL | 1 | Pronta |
 | Producer | Python | 1 | Pronta |
 | Site | Astro e Starlight | 7, adiantada | Pronta |
-| Cliente Kafka | Rattle | 3 | Em andamento |
+| Cliente Kafka | Rattle | 3 | Provada, e testada com um broker real |
 | Cliente PostgreSQL | Rattle | 4 | Planejada |
 | Consumer | Rattle | 5 | Planejada |
 | Servidor MCP | Python | 6 | Planejada |

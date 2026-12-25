@@ -36,11 +36,12 @@ cond_ok : {A : Type 0} (test : Bool) (chosen : Result A Error) (e : Error) (foun
 cond_ok true chosen e found gave = (refl, gave)
 cond_ok false chosen e found gave = absurd (grind only (gave))
 
--- A number that `wire` read leaves the bytes after it.
+-- A number with a sign that `wire` read leaves the bytes after it.
 signed_rest : (count : ℕ) (input rest : List ℕ) (value : _)
     → signed count input ≡ Ok (value, rest) → rest ≡ drop count input
 signed_rest count input rest value read = grind (read)
 
+-- So does one with no sign.
 unsigned_rest : (count : ℕ) (input rest : List ℕ) (value : ℕ)
     → unsigned count input ≡ Ok (value, rest) → rest ≡ drop count input
 unsigned_rest count input rest value read = grind (read)
