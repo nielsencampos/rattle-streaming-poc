@@ -280,3 +280,51 @@ Um erro plantado pergunta se esta prova ainda serve para outro programa. Ele nã
 - Um cliente que esquece a conexão não pôde ser plantado: ele não compila.
 - Com a máquina muito ocupada, um caso com uma porta em que ninguém escuta falhou: outro programa pegou a porta entre dois passos do teste. Agora é um passo só.
 - Depois de um log que termina em um batch de controle, o teste esperava para sempre: a função nunca recebe esse batch, então o offset do arquivo fica antes dele, como diz a decisão 17.
+
+## Pull request 6: um Kafka real
+
+24/12/2026. Nenhuma prova diz que as respostas vieram do Kafka: o contrato do loop não promete isso. É neste pull request que isso é visto. O `scripts/check_kafka.py` sobe cinco brokers do Kafka 4.4.0 só dele, roda o programa de teste contra eles, e compara o que ele salvou com o que outro leu: o `librdkafka`, o cliente em C por trás do pacote Python. Offset, hora, chave, valor e cabeçalhos têm que ser iguais, e cada valor tem um número sorteado naquela execução. A biblioteca do cliente não mudou, só dois dos seus textos.
+
+**Um reconhecimento veio antes da especificação**, com um Kafka descartável. Ele mudou a especificação em três pontos: um batch maior que a janela da cota nunca vem; um broker real aceita um batch com a diferença 0 em todos os records; e os records de uma transação abortada são entregues, o que nenhuma decisão dizia. O mantenedor aprovou a especificação com cinco acréscimos. A [decisão 27](../adr/0027-records-of-aborted-transactions-come-too.pt-BR.md) é nova, e as decisões [21](../adr/0021-how-long-to-wait-and-when-to-stop.pt-BR.md) e [23](../adr/0023-what-the-client-checks-and-hands-over.pt-BR.md) agora dizem o que foi testado onde diziam o que foi lido no código. O Kafka real não contrariou nenhuma decisão.
+
+**O que foi visto**, em 14 casos e uns 80 segundos:
+
+| Caso | Resultado |
+|---|---|
+| Um tópico inteiro de 3.000 records, e um de 600 com a hora do log | Iguais, com um batch acima de `partition_max_bytes` em cada um. 5 de 7 respostas, e 1 de 3, acabaram no meio de um batch |
+| O Kafka parado ou morto, com o cliente lendo ou esperando | Iguais depois de oito quedas, com um producer que nunca parou |
+| O cliente morto ao acaso enquanto o log cresce | 689 mortes, em 461 offsets, sobre 20.613 records: nada perdido, repetido ou fora de ordem |
+| Uma cota de 10 kB por segundo | 300 kB em batches pequenos chegaram em 47 segundos. Um batch de 200 kB não veio em 60, e veio depois que a cota aumentou |
+| Uma mensagem de versão 2 | Os bytes vêm como são, a função para nela, e uma nova execução para no mesmo offset |
+| Todo `offset_delta` em 0 | O cliente para, e segue do próximo offset à mão |
+| Um offset apagado, um que a retenção levou, e um depois do fim | Erro 1, com os números certos. O próprio fim não é erro |
+| Um tópico que não existe | É lido se nascer depois de 20 segundos. Se não, o cliente para depois de 61, e não cria nenhum tópico, em um broker que cria um para quem pedir |
+| Transações, e um tópico compactado | Records abortados e abertos vêm, batches de controle não. Buracos e um batch vazio não mudam nada |
+| SIGTERM com o Fetch no broker, 20 vezes | O programa termina em no máximo 4 ms, com o offset certo |
+| `gzip`, `snappy`, `lz4` e `zstd` | O cliente para e diz que o batch é comprimido. Com `compression.type=uncompressed` no tópico, o broker descomprime, e tudo chega |
+
+**De quem é o erro?** Depois de uma queda, o cliente vê o erro 104, uma conexão que é derrubada. O mantenedor achou que ele vinha do proxy do Docker, que aceita a conexão antes de o Kafka estar de pé. Então cada queda rodou duas vezes, uma pelo proxy e uma na rede do host:
+
+| | Pelo proxy | No host |
+|---|---|---|
+| Primeiro erro, depois de uma parada limpa | Código 6 no Fetch, ou conexão fechada, do Kafka | o mesmo |
+| Primeiro erro, depois do `kill -9` | Conexão fechada, porque o Kafka morreu | o mesmo |
+| Enquanto o Kafka está fora e voltando | 111 com o broker parado, depois 104 ou fechada, do proxy | só 111 |
+
+A hipótese estava certa. Um cliente na mesma máquina que o Kafka, sem o Docker entre os dois, não veria o 104 enquanto o Kafka volta. No momento da morte, uma conexão ainda pode ser derrubada pelo próprio Kafka. Todos esses erros são tentados de novo, como diz a decisão 21.
+
+**Em um batch comprimido, qual é o offset certo?** Se os records bons antes dele já estavam salvos, o cliente para exatamente no batch. Se veio tudo em uma resposta só, nada dela é entregue, e o erro tem o offset do pedido, não o do batch ruim. É a regra da decisão 23, "um defeito, nenhum record", e nada se perde. Quem procura o batch tem que olhar daquele offset em diante.
+
+**Os records de uma resposta vêm juntos.** Com as mensagens de versões 1, 2 e 1 em três batches, a função ainda recebeu as três em uma chamada, porque vieram em uma resposta. Ela para na segunda, não salva nada da terceira, e não é chamada de novo.
+
+**O teste estava errado, mais uma vez.** A primeira versão dizia que o Kafka caía com o cliente lendo, e passava. Ele não estava lendo: os 300 records tinham saído em um batch só, então o cliente já tinha todos. Quem entregou foi o tempo, 173 segundos no lugar de 60, à espera de chamadas que nunca vinham. Agora os records vão em batches de 5, e o próprio caso confere que o cliente estava no meio deles.
+
+**Quebrado de propósito.** Quatro erros no programa de teste, que a prova aceita, e todos foram pegos: um record perdido, um repetido, um byte trocado na chave de um cabeçalho, e o offset gravado antes dos dados. O formato do arquivo mudou, então o `check_run.py` rodou de novo: 40 de 40 casos, e os sete programas quebrados do pull request 5 continuam sendo pegos. A CI não consegue compilar o cliente. Ela roda os mesmos 14 casos, com brokers reais e um cliente pequeno em Python, e 11 cópias erradas desse cliente, que têm que ser recusadas uma a uma.
+
+**A revisão.** O `/ponytail-review` achou que o caso das mortes podia passar sem mostrar nada: com um cliente que levava 1,4 segundo para abrir, quase metade das mortes vinha antes de ele salvar algo. Agora o teste conta os offsets em que o cliente morreu, e não as mortes. A revisão também achou que o script deixava os seus brokers rodando quando recebia um SIGTERM.
+
+**Uma mudança na especificação.** Ela dizia que o `strace` confirmaria que o Fetch tinha saído e que nada tinha voltado. Quem faz isso é um intermediário: um programa pequeno entre o cliente e o Kafka, que não muda nada e guarda os bytes de cada lado. Ele não atrasa o cliente, mostra os batches cortados, e funciona na CI.
+
+**O que travou.** A primeira execução na CI falhou no caso das quedas, pelo proxy, depois de uma parada limpa. O cliente tinha salvado exatamente o que estava no log. Quem não mandou todos os records em 60 segundos foi o producer do teste. Isso não aconteceu de novo em 24 quedas no mini PC, 14 delas com pouca CPU, então a causa não é conhecida. O `librdkafka` espera 60 segundos por um pedido perdido, o mesmo tempo que o teste, então agora ele espera 10. Se falhar de novo, o teste diz quantos records sobraram, e os erros.
+
+**O que isto não mostra.** É um teste, não uma prova. Não foi testado: uma queda de energia, no cliente ou no broker, que pode perder records que o cliente já leu e dar os offsets deles a outros; outras versões do Kafka; mais de um broker; uma rede de verdade; um disco cheio; e dias de execução.

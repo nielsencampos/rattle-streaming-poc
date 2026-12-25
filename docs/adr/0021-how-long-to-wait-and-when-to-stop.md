@@ -8,7 +8,7 @@
 
 The client has to tell a problem that passes from one that does not. The code of Kafka 4.4.0 has two answers. Each error has a class that may be "retriable", and the consumer has its own list, in `FetchCollector`. They differ: a corrupt message is "retriable" by class, and the consumer stops at it.
 
-A real Kafka 4.4.0 showed what happens when it goes away. Stopped cleanly, it first answered 6 to Fetch and 5 in Metadata. It took about 3 seconds to come back after a restart, and 12.5 after being killed. During the restart, the port of Docker took connections and dropped them. So a connection does not mean that Kafka is back.
+A real Kafka 4.4.0 showed what happens when it goes away. Stopped cleanly, it first answered 6 to Fetch and 5 in Metadata. It took about 3 seconds to come back after a restart, and 12.5 after being killed. During the restart, the port of Docker took connections and dropped them. On the network of the host, with no proxy of Docker, they were refused until Kafka was back. So a connection does not mean that Kafka is back.
 
 ## Options
 
@@ -51,7 +51,8 @@ If that question fails, for any reason, the client stops all the same, with no n
 ## Consequences
 
 - A broker that never comes back is tried forever, once every 5 seconds, and each try is reported.
-- With a quota, the client should still move on: the broker lowers each Fetch to what fits in the window of the quota. But the first batch comes whole, so one that is larger than that window may be held forever, and the events would show it. This is from reading the code of Kafka, and pull request 6 tests it with a real quota.
+- With a quota, the client should still move on: the broker lowers each Fetch to what fits in the window of the quota. Tested with a real Kafka and 10 kB a second: 300 kB in batches of 5 kB all came, in about 47 seconds that were almost only waits.
+- But the first batch comes whole, so one that is larger than the window, by default about 10 seconds of the quota, never comes. Tested too: a batch of 200 kB did not come in 60 seconds, neither for this client nor for `librdkafka`. Who runs it sees only events of quota, without end, and no records. The way out is to raise the quota: the client goes on by itself, from the same offset.
 - A wrong name of a topic takes a minute to stop the client. In exchange, a topic that is still being created does not stop it.
 - The offsets that are gone are not a count of records: compaction and control batches leave gaps.
 - With one client and one broker, the wait needs no random part, which Kafka's own client has.

@@ -8,7 +8,7 @@
 
 El cliente tiene que separar un problema que pasa de uno que no pasa. El código de Kafka 4.4.0 tiene dos respuestas. Cada error tiene una clase que dice si se puede intentar de nuevo, y el consumidor tiene su propia lista, en `FetchCollector`. No coinciden: según la clase, un mensaje corrupto se puede pedir de nuevo, y el consumidor se detiene en él.
 
-Un Kafka 4.4.0 real mostró qué pasa cuando deja de estar. Detenido normalmente, primero respondió 6 a Fetch y 5 en Metadata. Tardó unos 3 segundos en volver después de un reinicio, y 12,5 después de que lo mataran. Durante el reinicio, el puerto de Docker aceptaba conexiones y las cortaba. Así que una conexión no quiere decir que Kafka volvió.
+Un Kafka 4.4.0 real mostró qué pasa cuando deja de estar. Detenido normalmente, primero respondió 6 a Fetch y 5 en Metadata. Tardó unos 3 segundos en volver después de un reinicio, y 12,5 después de que lo mataran. Durante el reinicio, el puerto de Docker aceptaba conexiones y las cortaba. En la red del host, sin el `docker-proxy`, se rechazaron hasta que Kafka volvió. Así que una conexión no quiere decir que Kafka volvió.
 
 ## Opciones
 
@@ -51,7 +51,8 @@ Si esa pregunta falla, por cualquier motivo, el cliente se detiene igual, sin lo
 ## Consecuencias
 
 - Un broker que nunca vuelve se intenta para siempre, una vez cada 5 segundos, y cada intento se avisa.
-- Con una cuota, el cliente igual debe avanzar: el broker reduce cada Fetch a lo que cabe en la ventana de la cuota. Pero el primer batch viene entero, así que uno mayor que esa ventana puede quedar retenido para siempre, y los eventos lo mostrarían. Esto sale de leer el código de Kafka, y el pull request 6 lo prueba con una cuota de verdad.
+- Con una cuota, el cliente igual debe avanzar: el broker reduce cada Fetch a lo que cabe en la ventana de la cuota. Se vio con un Kafka real y 10 kB por segundo: 300 kB en batches de 5 kB llegaron todos, en unos 47 segundos que fueron casi solo esperas.
+- Pero el primer batch viene entero, así que uno mayor que la ventana, que por omisión son unos 10 segundos de la cuota, nunca viene. También se vio: un batch de 200 kB no vino en 60 segundos, ni para este cliente ni para `librdkafka`. Quien lo opera ve solo eventos de cuota, sin fin, y ningún record. La salida es aumentar la cuota: el cliente sigue solo, desde el mismo offset.
 - Un nombre de tópico equivocado tarda un minuto en detener al cliente. A cambio, un tópico que todavía se está creando no lo detiene.
 - Los `offsets` que se fueron no son una cuenta de `records`: la compactación y los batches de control dejan huecos.
 - Con un cliente y un broker, la espera no necesita una parte aleatoria, que el cliente del propio Kafka tiene.

@@ -7,7 +7,7 @@ from Prim.Native.Nat use ◌<◌
 from Rattle.client.specs.Choice use HandedView, Rising
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.reader.crate.needs use
-    impl-Handler-for-Keeper-save-half-count-requires-goal,
+    impl-Handler-for-Keeper-save-first-count-requires-goal,
     impl-Handler-for-Keeper-save-returns-goal,
     impl-Handler-for-Keeper-save-returns-then-not-keep-goal
 from RattleIntegers.Integer use ℤ, ◌≤ℤ◌
@@ -23,10 +23,10 @@ goes_up : (start next : ℤ) (all : List HandedView) → 0 < length all → Risi
 goes_up _ _ [] none _ = absurd (omega only (none))
 goes_up _ _ (_ ∷ _) _ (low, high, _) = omega only (low, high)
 
--- Half of the records may be asked for.
-pub impl-Handler-for-Keeper-save-half-count-requires {𝓁} :
-    impl-Handler-for-Keeper-save-half-count-requires-goal {𝓁}
-impl-Handler-for-Keeper-save-half-count-requires known =
+-- Only the first records may be asked for.
+pub impl-Handler-for-Keeper-save-first-count-requires {𝓁} :
+    impl-Handler-for-Keeper-save-first-count-requires-goal {𝓁}
+impl-Handler-for-Keeper-save-first-count-requires known =
     goes_up _ _ _ known.requires.records.1 known.requires.records.2
 
 -- The file could not be written: nothing new is saved.

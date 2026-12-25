@@ -6,6 +6,7 @@ rattle_binary(
     name = "reader",
     deps = [
         "//tremor_kafka/client",
+        "//tremor_kafka/codec",
         "@rattle//library/std",
     ],
 )

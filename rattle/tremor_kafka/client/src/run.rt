@@ -154,7 +154,8 @@ pub trait Handler {
     ///   read after them. They are exactly what a well-formed response, to a request from `start`
     ///   or before it, would give from `start` on. Between what is saved and `start`, such
     ///   responses would give none.
-    /// - Not proved, only tested: that those responses are the ones that Kafka sent.
+    /// - Not proved, only tested: that those responses are the ones that Kafka sent. They may have
+    ///   records of transactions that were aborted, or that are still open: see `run`.
     /// - Gives: how far it saved. `saved_to` is the next offset to read, from `start` to `next`.
     /// - It may take as long as it needs. A signal meanwhile waits for the answer, and then
     ///   there is no other call.

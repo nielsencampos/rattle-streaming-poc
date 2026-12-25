@@ -8,7 +8,7 @@
 
 O cliente tem de separar um problema que passa de um que não passa. O código do Kafka 4.4.0 tem duas respostas. Cada erro tem uma classe que diz se dá para tentar de novo, e o consumidor tem a sua própria lista, no `FetchCollector`. Elas não concordam: pela classe, uma mensagem corrompida pode ser pedida de novo, e o consumidor para nela.
 
-Um Kafka 4.4.0 real mostrou o que acontece quando ele sai do ar. Parado normalmente, primeiro respondeu 6 ao Fetch e 5 no Metadata. Levou cerca de 3 segundos para voltar depois de um restart, e 12,5 depois de ser morto. Durante o restart, a porta do Docker aceitava conexões e as derrubava. Então uma conexão não quer dizer que o Kafka voltou.
+Um Kafka 4.4.0 real mostrou o que acontece quando ele sai do ar. Parado normalmente, primeiro respondeu 6 ao Fetch e 5 no Metadata. Levou cerca de 3 segundos para voltar depois de um restart, e 12,5 depois de ser morto. Durante o restart, a porta do Docker aceitava conexões e as derrubava. Na rede do host, sem o proxy do Docker, elas foram recusadas até o Kafka voltar. Então uma conexão não quer dizer que o Kafka voltou.
 
 ## Opções
 
@@ -51,7 +51,8 @@ Se essa pergunta falhar, por qualquer motivo, o cliente para do mesmo jeito, sem
 ## Consequências
 
 - Um broker que nunca volta é tentado para sempre, uma vez a cada 5 segundos, e cada tentativa é avisada.
-- Com uma cota, o cliente ainda deve avançar: o broker reduz cada Fetch ao que cabe na janela da cota. Mas o primeiro batch vem inteiro, então um maior que essa janela pode ficar preso para sempre, e os eventos mostrariam isso. Isso vem da leitura do código do Kafka, e o pull request 6 testa com uma cota de verdade.
+- Com uma cota, o cliente ainda deve avançar: o broker reduz cada Fetch ao que cabe na janela da cota. Testado com um Kafka real e 10 kB por segundo: 300 kB em batches de 5 kB chegaram todos, em uns 47 segundos que foram quase só esperas.
+- Mas o primeiro batch vem inteiro, então um maior que a janela, que por padrão são uns 10 segundos da cota, nunca vem. Também testado: um batch de 200 kB não veio em 60 segundos, e para o `librdkafka` também não. Quem opera vê só eventos de cota, sem fim, e nenhum record. A saída é aumentar a cota: o cliente segue sozinho, do mesmo offset.
 - Um nome de tópico errado leva um minuto para parar o cliente. Em troca, um tópico em criação não o para.
 - Os offsets que se foram não são uma contagem de records: a compactação e os batches de controle deixam buracos.
 - Com um cliente e um broker, a espera não precisa de uma parte aleatória, que o cliente do próprio Kafka tem.
