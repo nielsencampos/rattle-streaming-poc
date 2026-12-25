@@ -66,7 +66,7 @@ Phases 0 to 3 are done. Phase 4, the PostgreSQL client, is in progress, and the 
 
 **Not proved:**
 
-- The PostgreSQL client and the consumer. They do not exist yet, so the tables of PostgreSQL are empty.
+- The consumer. It does not exist yet, so the tables of PostgreSQL are empty.
 - What the Kafka client cannot see: if the topic is made again, or Kafka loses the end of the log, and the log then grows past the saved offset, [records are missed with no warning](../docs/adr/0022-where-the-client-connects-and-starts.md).
 - The compiler. The one built here comes with no proof about itself, and we trust it.
 - The world outside: the network, Kafka and PostgreSQL. A proof covers what our code does with what they answer.

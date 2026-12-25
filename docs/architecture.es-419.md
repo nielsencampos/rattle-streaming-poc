@@ -94,6 +94,31 @@ flowchart TD
 
 SIGTERM termina cualquier espera al instante. Mientras la función trabaja, el cliente espera su respuesta. El offset solo avanza cuando la función dice que guardó, así que después de una caída vienen otra vez los mismos `records`, y la función tiene que guardar los `records` y el offset juntos. Es Kafka el que espera para juntar `records`, así que el cliente no guarda nada entre dos pedidos. Las decisiones [17](adr/0017-the-function-says-how-far-it-saved.es-419.md) a [27](adr/0027-records-of-aborted-transactions-come-too.es-419.md) tienen los motivos, y la [22](adr/0022-where-the-client-connects-and-starts.es-419.md) tiene su punto ciego.
 
+## El cliente de PostgreSQL
+
+Una biblioteca en Rattle, con una conexión al PostgreSQL en 127.0.0.1 y un lote a la vez. El programa le da todos los comandos cuando se abre, y cada `save` es una transacción.
+
+```mermaid
+flowchart TD
+    open["Se conecta, entra y prepara<br/>los comandos y la pregunta"]
+    read["Pregunta el offset"]
+    send["BEGIN, y después los comandos<br/>en grupos de hasta 1.000"]
+    commit["COMMIT, solo"]
+    saved["Guardado"]
+    undone["No guardado: cierra"]
+    unknown["No se sabe: cierra, y<br/>lee el offset otra vez"]
+
+    open --> read --> send
+    send -->|"todas las respuestas correctas"| commit
+    send -->|"un error, un número equivocado de filas,<br/>o la conexión se rompe"| undone
+    commit -->|"COMMIT"| saved
+    commit -->|"ROLLBACK, o un ERROR"| undone
+    commit -->|"cualquier otra cosa"| unknown
+    saved --> send
+```
+
+SIGTERM interrumpe la apertura y la pregunta en el momento, pero no una transacción, que termina por sí sola o por su tiempo límite. Las decisiones [28](adr/0028-commit-goes-alone.es-419.md) a [35](adr/0035-a-signal-does-not-stop-a-save.es-419.md) tienen los motivos.
+
 ## La base de datos
 
 ```mermaid
@@ -144,7 +169,7 @@ El [modelo de datos](data-model.es-419.md) describe cada tabla, columna y permis
 | La biblioteca del socket de los dos clientes: abre, espera con límite de tiempo y cierra | Rattle | 4 | Probado, y puesto a prueba con el cliente de Kafka |
 | Los mensajes de PostgreSQL, en bytes | Rattle | 4 | Demostrados, y puestos a prueba con los bytes de libpq y de un servidor real |
 | Las reglas de una sesión con PostgreSQL, sin IO | Rattle | 4 | Demostradas, y puestas a prueba con las respuestas de un servidor real |
-| Cliente de PostgreSQL | Rattle | 4 | En curso |
+| Cliente de PostgreSQL | Rattle | 4 | Demostrado, y puesto a prueba con un servidor real. Faltan los tests con paradas y muertes |
 | Consumer | Rattle | 5 | Planeada |
 | Servidor MCP | Python | 6 | Planeada |
 

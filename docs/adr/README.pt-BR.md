@@ -40,3 +40,4 @@ Um ADR (registro de decisão de arquitetura) é uma nota curta sobre uma decisã
 | 32 | [Sem senha nos testes, até o SCRAM](0032-no-password-in-the-tests-until-scram.pt-BR.md) |
 | 33 | [Uma mensagem que não conhecemos para o cliente](0033-a-message-we-do-not-know-stops-the-client.pt-BR.md) |
 | 34 | [Só o nosso COMMIT termina a transação](0034-only-our-commit-ends-the-transaction.pt-BR.md) |
+| 35 | [Um sinal não interrompe a transação, e uma pergunta é um SELECT](0035-a-signal-does-not-stop-a-save.pt-BR.md) |

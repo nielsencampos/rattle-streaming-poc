@@ -94,6 +94,31 @@ flowchart TD
 
 SIGTERM ends any wait at once. While the function works, the client waits for its answer. The offset only moves when the function says that it saved, so after a crash the same records come again, and the function has to save the records and the offset together. Kafka itself waits to gather records, so the client keeps nothing between two requests. The decisions [17](adr/0017-the-function-says-how-far-it-saved.md) to [27](adr/0027-records-of-aborted-transactions-come-too.md) have the reasons, and [22](adr/0022-where-the-client-connects-and-starts.md) has its blind spot.
 
+## The PostgreSQL client
+
+A library in Rattle, with one connection to the PostgreSQL on 127.0.0.1 and one batch at a time. The program gives it all the commands when it opens, and each `save` is one transaction.
+
+```mermaid
+flowchart TD
+    open["Connect, enter and prepare<br/>the commands and the question"]
+    read["Ask for the offset"]
+    send["BEGIN, then the commands<br/>in groups of up to 1,000"]
+    commit["COMMIT, alone"]
+    saved["Saved"]
+    undone["Not saved: close"]
+    unknown["Not known: close, and<br/>read the offset again"]
+
+    open --> read --> send
+    send -->|"every answer is right"| commit
+    send -->|"an error, a wrong number of rows,<br/>or the connection breaks"| undone
+    commit -->|"COMMIT"| saved
+    commit -->|"ROLLBACK, or an ERROR"| undone
+    commit -->|"anything else"| unknown
+    saved --> send
+```
+
+SIGTERM stops the opening and the question at once, but not a transaction, which ends by itself or by its time limit. The decisions [28](adr/0028-commit-goes-alone.md) to [35](adr/0035-a-signal-does-not-stop-a-save.md) have the reasons.
+
 ## The database
 
 ```mermaid
@@ -144,7 +169,7 @@ The [data model](data-model.md) describes each table, column and permission.
 | The library for the socket of both clients: it opens, waits with a time limit and closes | Rattle | 4 | Proved, and tested through the Kafka client |
 | The PostgreSQL messages, as bytes | Rattle | 4 | Proved, and tested with the bytes of libpq and of a real server |
 | The rules of a PostgreSQL session, with no IO | Rattle | 4 | Proved, and tested with the answers of a real server |
-| PostgreSQL client | Rattle | 4 | In progress |
+| PostgreSQL client | Rattle | 4 | Proved, and tested with a real server. Tests with stops and kills are next |
 | Consumer | Rattle | 5 | Planned |
 | MCP server | Python | 6 | Planned |
 
