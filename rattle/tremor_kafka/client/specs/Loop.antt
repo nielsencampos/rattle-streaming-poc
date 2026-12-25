@@ -4,18 +4,20 @@
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌
 from Rattle.client.specs.Answer use Seen, answer, failed, quota, records
 from Rattle.client.specs.Choice use HandedView, Rising, chosen, handed_seen
-from Rattle.client.specs.Connection use QueriedIn, QueryingIn, Waits
-from Rattle.client.specs.Line use
-    Did, Moment, TimeRead, clock, deadline_after, ends, move, next, reason
+from Rattle.client.specs.Connection use QueriedIn, QueryingIn
 from Rattle.client.specs.Questions use OffsetAsked, client, earliest
 from Rattle.client.specs.Rules use after_code, count, longer, quota_wait, refused
 from Rattle.client.types use
     connection-Connection as Connection, connection-Fault as Fault, fetching-Found as Code,
-    line-Broken as Broken, line-Line as Line, pace-Course as CodeCourse, rules-After as After,
+    pace-Course as CodeCourse, rules-After as After,
     rules-Refused as Refused, run-Cause as Cause, run-Event as Event, run-Pace as Pace,
     run-Settings as Settings, run-Start as Start, run-Step as Step, run-Verdict as Verdict
 from Rattle.codec.specs.ApiVersions use framed
 use Rattle.codec.specs.Fetch as fetch
+from Rattle.line.specs.Line use
+    Did, Moment, TimeRead, clock, deadline_after, ends, move, next, reason
+from Rattle.line.specs.Socket use Waits
+from Rattle.line.types use line-Broken as Broken, line-Line as Line
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, min, ⊤, ◌⊎◌

@@ -1,0 +1,9 @@
+"""One connection to a port of this computer: it opens, moves bytes and closes, and never hangs."""
+
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "line",
+    visibility = ["//visibility:public"],
+    deps = ["@rattle//library/std"],
+)

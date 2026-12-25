@@ -3,50 +3,19 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-pub mod Answers
-pub mod Connecting
 pub mod Fetching
 pub mod Handing
-pub mod Look
 pub mod Only
 pub mod Opening
 pub mod Asking
 pub mod Pausing
 pub mod Reading
-pub mod Receiving
-pub mod Sending
-pub mod Talk
 pub mod Turns
 
 from Rattle.client.crate.needs use
     answer-read_answer-returns-else-pop-2-goal, answer-read_answer-returns-goal,
     answer-read_answer-returns-then-not-eq-goal, choice-pick-returns-goal,
     choice-take_batch-records-preserved-goal
-pub from Rattle.client.crate.proofs.Connecting use
-    connection-ask_error-io-returns,
-    connection-ask_error-io-returns-then-errno-eq0,
-    connection-ask_name-io-returns,
-    connection-ask_name-io-returns-then-eq,
-    connection-connect-io-give_up-always,
-    connection-connect-io-reach-always,
-    connection-reach-io-ask_error-always,
-    connection-reach-io-ask_name-always,
-    connection-reach-io-deadline_in-always,
-    connection-reach-io-returns,
-    connection-reach-io-returns-in-Err,
-    connection-reach-io-returns-in-Err-2,
-    connection-reach-io-returns-in_err-ask_error,
-    connection-reach-io-returns-in_err-start,
-    connection-reach-io-start-always,
-    connection-reach-io-wait_for_it-always,
-    connection-start-io-returns,
-    connection-start-io-returns-then-answer-ge0,
-    connection-start-io-returns-then-errno-eq4,
-    connection-wait_for_it-io-look-always,
-    connection-wait_for_it-io-returns-in-Move,
-    connection-wait_for_it-io-returns-in_err-look,
-    connection-wait_for_it-io-turns-init,
-    connection-wait_for_it-io-turns-preserved
 pub from Rattle.client.crate.proofs.Fetching use
     fetching-fetch_at-io-ask-response-always,
     fetching-fetch_at-io-keep-always,
@@ -70,26 +39,6 @@ pub from Rattle.client.crate.proofs.Handing use
     reading-run-returns-in-Some,
     reading-run-tries-init,
     reading-serve-read_on-in-Ok-requires-clause-unnamed-3
-pub from Rattle.client.crate.proofs.Look use
-    line-deadline_in-io-returns,
-    line-deadline_in-io-returns-then-now-limit_ms,
-    line-deadline_in-returns-clause-made,
-    line-deadline_in-returns-then-now-limit_ms-clause-made,
-    line-look-io-poll-found-always,
-    line-look-io-poll-found-requires,
-    line-look-io-read_clock-now-always,
-    line-look-io-returns,
-    line-look-io-returns-in_err-after_error,
-    line-look-io-returns-in_err-now,
-    line-look-io-returns-then-found-eq0,
-    line-look-io-returns-then-found-lt0,
-    line-look-io-returns-then-now-deadline,
-    line-look-poll-found-requires-clause-buffer_1_form,
-    line-look-returns-clause-made,
-    line-look-returns-then-found-eq0-clause-made,
-    line-look-returns-then-found-lt0-clause-made,
-    line-read_clock-io-returns,
-    line-read_clock-returns-clause-made
 pub from Rattle.client.crate.proofs.Opening use
     opening-check_versions-io-ask-response-always,
     opening-check_versions-io-keep-always,
@@ -103,7 +52,7 @@ pub from Rattle.client.crate.proofs.Opening use
     opening-offset_at-io-returns,
     opening-locate-io-close-always,
     opening-locate-io-offset_at-end-always,
-    opening-locate-io-returns-else-offset_at-2
+    opening-locate-io-returns-else-offset_at-2, opening-open-io-returns
 pub from Rattle.client.crate.proofs.Reading use
     questions-read_offset-returns,
     questions-read_place-returns,
@@ -114,30 +63,6 @@ pub from Rattle.client.crate.proofs.Reading use
     questions-read_place-returns-then-error_code-ne0,
     questions-read_place-returns-then-node_id-leader,
     questions-read_place-returns-then-not-eq
-pub from Rattle.client.crate.proofs.Receiving use
-    line-receive-io-look-always,
-    line-receive-loop-done-init,
-    line-receive-loop-done-preserved,
-    line-receive-returns-clause-made,
-    line-receive-io-loop-done-init,
-    line-receive-io-loop-done-preserved,
-    line-receive-io-recvfrom_no_address-answer-always,
-    line-receive-io-returns,
-    line-receive-io-returns-in_err-after_error,
-    line-receive-io-returns-in_err-look,
-    line-receive-io-returns-then-answer-eq0
-pub from Rattle.client.crate.proofs.Sending use
-    line-send-io-look-always,
-    line-send-io-loop-left-init,
-    line-send-loop-left-init,
-    line-send-loop-left-preserved,
-    line-send-returns-clause-made,
-    line-send-io-loop-left-preserved,
-    line-send-io-returns,
-    line-send-io-returns-in_err-after_error,
-    line-send-io-returns-in_err-look,
-    line-send-io-returns-then-answer-eq0,
-    line-send-io-sendto-answer-always
 pub from Rattle.client.crate.proofs.Asking use
     message-ask-io-receive-2-always,
     message-ask-io-receive-always,

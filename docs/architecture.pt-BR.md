@@ -141,6 +141,7 @@ O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permiss√
 | Producer | Python | 1 | Pronta |
 | Site | Astro e Starlight | 7, adiantada | Pronta |
 | Cliente Kafka | Rattle | 3 | Provada, e testada com um broker real |
+| A biblioteca do socket dos dois clientes: abre, espera com limite de tempo e fecha | Rattle | 4 | Provado, e testado pelo cliente Kafka |
 | Cliente PostgreSQL | Rattle | 4 | Em andamento |
 | Consumer | Rattle | 5 | Planejada |
 | Servidor MCP | Python | 6 | Planejada |

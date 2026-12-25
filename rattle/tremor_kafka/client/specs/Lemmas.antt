@@ -4,7 +4,5 @@ pub mod ConnectionExamples
 pub mod ConnectionLaws
 pub mod Examples
 pub mod Laws
-pub mod LineExamples
-pub mod LineLaws
 pub mod LoopExamples
 pub mod LoopLaws

@@ -1,0 +1,14 @@
+//! The socket of the clients: one connection to a port of this computer, whose every wait ends, by
+//! the time limit or by SIGTERM.
+//!
+//! `connect` gives a `Socket`, `send` and `receive` move bytes on its `Line`, and `close` ends it.
+//! Nothing here knows what the bytes mean: that is the work of the client of each server.
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod line;
+mod socket;
+
+pub use line::{Broken, Line, deadline_in, read_clock, receive, send};
+pub use socket::{Socket, Unopened, close, connect, wait_for_it};

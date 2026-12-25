@@ -1,0 +1,6 @@
+-- What `line` claims: `Line` says which system calls move the bytes of a message, and how each wait
+-- ends. `Socket` says how a connection opens and closes.
+
+pub mod Lemmas
+pub mod Line
+pub mod Socket

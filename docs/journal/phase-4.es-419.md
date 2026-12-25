@@ -36,3 +36,23 @@ Otros dos cambios que pidió el responsable del proyecto vinieron en el mismo pu
 
 - **Python 3.15.3,** en lugar de 3.13.18. Los paquetes son los mismos, todos con archivos listos para él. Todos los tests pasaron la primera vez. Ruff pidió un cambio, quitar las comillas alrededor de un tipo, que Python ya no necesita.
 - **El plan ya no tiene número de versión.** El proyecto debe terminar por debajo de la v1.0. El archivo ahora es `docs/plan.md`, así que su dirección en el sitio también cambió. La primera migration todavía nombra el archivo viejo en su texto, ya que una migration que está en `main` nunca cambia.
+
+## Pull request 2: una biblioteca para el socket
+
+25/12/2026. La parte del cliente de Kafka que no dice nada sobre Kafka ahora es la biblioteca `line`, como dice la [decisión 31](../adr/0031-one-library-for-the-socket.es-419.md): el reloj, las esperas, los bytes, y cómo se abre y se cierra una conexión. El responsable del proyecto aprobó la especificación antes.
+
+**La duda vino primero.** Un contrato del cliente ahora tiene que hablar de un campo que es privado en otra biblioteca. Un par descartable de bibliotecas pequeñas mostró que puede, y que el compilador sigue rechazando un programa que olvida el socket o que lo cierra dos veces. El código de afuera no puede leer el campo, así que `Socket` tiene una función que da una copia de su línea.
+
+**Qué se movió, y qué cambió:**
+
+- `specs/Line.antt` es el mismo archivo, con una línea `use` cambiada. Las reglas de abrir y cerrar también son las mismas, pero su error ahora se llama `Unopened`, ya que `Fault` tiene errores de Kafka.
+- Las funciones públicas del cliente prometen lo mismo que antes, con los mismos errores.
+- El `connect` del cliente solo le da un nombre propio a cada error, y empieza en el pedido 1.
+
+**Cómo fue.** La biblioteca nueva se probó en la primera ejecución. El cliente necesitó cinco. Tres lugares tuvieron que seguir los nombres nuevos, y un objetivo más lo cerraba la táctica automática hasta entonces: lo que da `open` después de sus tres pasos. La regla de `connect` ahora tiene una capa más, y la táctica ya no encuentra el camino. La respuesta es un lema de pocas líneas.
+
+**Roto a propósito, diez veces, y rechazado en todas:** el `close` olvidado después de una conexión que falló, el `close` hecho dos veces, una segunda llamada a `connect`, un socket conectado a sí mismo aceptado, el mismo caso con el error equivocado, un límite de tiempo nuevo en cada vuelta, un primer pedido con el número 2, los dos errores cambiados entre sí en el cliente, y el socket olvidado, o cerrado dos veces, en el cliente.
+
+**Todas las comprobaciones de la Fase 3 pasaron de nuevo,** sin ningún cambio en sus scripts: 34 casos de mensajes y 51 de conexiones con un servidor falso, 40 del loop, y 14 con un Kafka real. Solo ponen a prueba: lo que hacen Linux y Kafka sigue siendo una suposición de las pruebas.
+
+**Lo que nada rechaza:** un programa que guarda la copia de la línea y la usa después de que el socket se cerró. El cliente de Kafka solo pide esa copia para hacer un pedido, con la conexión abierta. Este hueco no es nuevo: los números de los descriptores ya eran públicos en `Line`.

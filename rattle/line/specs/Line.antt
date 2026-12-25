@@ -2,7 +2,7 @@
 -- answer of Linux leads to. Every turn reads the clock, then waits, then moves bytes.
 
 from Prim.Native.Nat use bit_and, min, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
-from Rattle.client.types use line-Broken as Broken, line-Line as Line, line-Ready as Ready
+from Rattle.line.types use line-Broken as Broken, line-Line as Line, line-Ready as Ready
 from Rattle.core.specs.Numbers.Bits use little_endian, of_little_endian
 from Rattle.std.specs.System.Io use Exchange, count_of
 from Rattle.std.specs.System.Linux use Appends, request

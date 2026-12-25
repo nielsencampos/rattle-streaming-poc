@@ -3,19 +3,19 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Connecting {𝓁} ⦃this_target : ThisTarget⦄ where
 
-use Rattle.client.crate.needs {𝓁} as needs
+use Rattle.line.crate.needs {𝓁} as needs
 from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌^◌
-from Rattle.client.crate.proofs.Answers use
+from Rattle.line.crate.proofs.Answers use
     an_error, another, at_once, first_four, goes_on, itself, no_connect, no_error, no_error_given,
     no_zero
-from Rattle.client.specs.Connection use
+from Rattle.line.specs.Socket use
     Answered, Reaches, Settles, Status, Waited, Waits, address, after_connect, after_wait,
     asks_error, asks_how, asks_who, begun, closing, connects, failed, going, looks, reaching,
     resetting, settles, times, tries, waits, waits_for_it, worked
-from Rattle.client.specs.Line use
+from Rattle.line.specs.Line use
     Looking, Moment, TimeRead, clock, deadline_after, has_clock, has_waited, look, next, reason
-from Rattle.client.types use
-    connection-Fault as Fault, line-Broken as Broken, line-Line as Line
+from Rattle.line.types use
+    socket-Unopened as Unopened, line-Broken as Broken, line-Line as Line
 from Rattle.core.specs.Numbers.Bits use of_little_endian
 from Rattle.core.specs.Traits.Cmp use list_eq
 from Rattle.std.specs.Lemmas.Io use filled_with
@@ -50,9 +50,9 @@ same_call {socket} same new at leads = subst
       × (after_connect it.call ≡ at)) same (new, leads)
 
 -- It connected at once.
-pub connection-start-io-returns-then-answer-ge0 :
-    needs.connection-start-io-returns-then-answer-ge0-goal
-connection-start-io-returns-then-answer-ge0 known =
+pub socket-start-io-returns-then-answer-ge0 :
+    needs.socket-start-io-returns-then-answer-ge0-goal
+socket-start-io-returns-then-answer-ge0 known =
     let (new, (same, _)) = known.connect-answer.ensures.io in
     record {
       plain = tt;
@@ -61,9 +61,9 @@ connection-start-io-returns-then-answer-ge0 known =
     }
 
 -- It goes on by itself.
-pub connection-start-io-returns-then-errno-eq4 :
-    needs.connection-start-io-returns-then-errno-eq4-goal
-connection-start-io-returns-then-errno-eq4 known =
+pub socket-start-io-returns-then-errno-eq4 :
+    needs.socket-start-io-returns-then-errno-eq4-goal
+socket-start-io-returns-then-errno-eq4 known =
     let (new, (same, _)) = known.connect-answer.ensures.io in
     let errno = known.number-errno.result in
     let either : (eqb errno 115 || eqb errno 4) ≡ true =
@@ -79,8 +79,8 @@ connection-start-io-returns-then-errno-eq4 known =
     }
 
 -- Linux refused it.
-pub connection-start-io-returns : needs.connection-start-io-returns-goal
-connection-start-io-returns known =
+pub socket-start-io-returns : needs.socket-start-io-returns-goal
+socket-start-io-returns known =
     let (new, (same, _)) = known.connect-answer.ensures.io in
     let errno = known.number-errno.result in
     let neither : (eqb errno 115 || eqb errno 4) ≡ false =
@@ -90,13 +90,13 @@ connection-start-io-returns known =
       io = same_call known.address.ensures.value new _
         (no_connect new.call errno _ (sym same) known.if-answer-ge0.is
           known.number-errno.ensures.value neither
-          ∙ ap (λ why. failed (Fault.Connect why)) (sym known.reason.ensures.value));
+          ∙ ap (λ why. failed (Unopened.Refused why)) (sym known.reason.ensures.value));
     }
 
 -- SO_ERROR is 0: an answer below 0 would have a number.
-pub connection-ask_error-io-returns-then-errno-eq0 :
-    needs.connection-ask_error-io-returns-then-errno-eq0-goal
-connection-ask_error-io-returns-then-errno-eq0 known =
+pub socket-ask_error-io-returns-then-errno-eq0 :
+    needs.socket-ask_error-io-returns-then-errno-eq0-goal
+socket-ask_error-io-returns-then-errno-eq0 known =
     let (new, (same, gave)) = known.getsockopt_error-answer.ensures.io in
     record {
       plain = tt;
@@ -113,10 +113,10 @@ connection-ask_error-io-returns-then-errno-eq0 known =
     }
 
 -- SO_ERROR is an error, or Linux did not give it.
-pub connection-ask_error-io-returns : needs.connection-ask_error-io-returns-goal
-connection-ask_error-io-returns known =
+pub socket-ask_error-io-returns : needs.socket-ask_error-io-returns-goal
+socket-ask_error-io-returns known =
     let (new, (same, gave)) = known.getsockopt_error-answer.ensures.io in
-    let told = ap (λ why. failed (Fault.Connect why)) (sym known.reason.ensures.value) in
+    let told = ap (λ why. failed (Unopened.Refused why)) (sym known.reason.ensures.value) in
     record {
       plain = tt;
       io = (new, elim known.if-answer-lt0.branch [
@@ -140,8 +140,8 @@ compared is name_is other_is ours_is got bytes_is =
     rw (name_is, other_is, ours_is, bytes_is) at is
 
 -- The socket is connected to itself.
-pub connection-ask_name-io-returns-then-eq : needs.connection-ask_name-io-returns-then-eq-goal
-connection-ask_name-io-returns-then-eq known =
+pub socket-ask_name-io-returns-then-eq : needs.socket-ask_name-io-returns-then-eq-goal
+socket-ask_name-io-returns-then-eq known =
     let (new, (same, gave)) = known.getsockname-answer.ensures.io in
     let alike : list_eq eqb known.index.result.now known.index-2.result.now ≡ true =
         grind_qf (known.eq.ensures.value, known.if-eq.is) in
@@ -153,8 +153,8 @@ connection-ask_name-io-returns-then-eq known =
     }
 
 -- It is not.
-pub connection-ask_name-io-returns : needs.connection-ask_name-io-returns-goal
-connection-ask_name-io-returns known =
+pub socket-ask_name-io-returns : needs.socket-ask_name-io-returns-goal
+socket-ask_name-io-returns known =
     let (new, (same, gave)) = known.getsockname-answer.ensures.io in
     let alike : list_eq eqb known.index.result.now known.index-2.result.now ≡ false =
         grind_qf (known.eq.ensures.value, known.if-eq.is) in
@@ -177,33 +177,33 @@ waited_on {now} {after} {at} so_far is_look (has_waited middle first is_wait sec
     waits middle after first.call (looks now middle at so_far is_look first) is_wait second
 
 -- Before the first turn.
-pub connection-wait_for_it-io-turns-init : needs.connection-wait_for_it-io-turns-init-goal
-connection-wait_for_it-io-turns-init known = (_, begun, refl)
+pub socket-wait_for_it-io-turns-init : needs.socket-wait_for_it-io-turns-init-goal
+socket-wait_for_it-io-turns-init known = (_, begun, refl)
 
 -- During a look.
-pub connection-wait_for_it-io-look-always : needs.connection-wait_for_it-io-look-always-goal
-connection-wait_for_it-io-look-always known = let (_, so_far, is_look) = known.turns.invariant in
+pub socket-wait_for_it-io-look-always : needs.socket-wait_for_it-io-look-always-goal
+socket-wait_for_it-io-look-always known = let (_, so_far, is_look) = known.turns.invariant in
     own_steps λ _ it. (_, waited_on so_far is_look it.1)
 
 -- Nothing yet: look again.
-pub connection-wait_for_it-io-turns-preserved : needs.connection-wait_for_it-io-turns-preserved-goal
-connection-wait_for_it-io-turns-preserved known =
+pub socket-wait_for_it-io-turns-preserved : needs.socket-wait_for_it-io-turns-preserved-goal
+socket-wait_for_it-io-turns-preserved known =
     let (_, so_far, is_look) = known.turns.invariant in
     let (_, looking, leads) =
           rw (known.in_ok-look.is, known.in-Again.is) at known.look.ensures.io in
     (_, waited_on so_far is_look looking, leads)
 
 -- The look ended it.
-pub connection-wait_for_it-io-returns-in_err-look :
-    needs.connection-wait_for_it-io-returns-in_err-look-goal
-connection-wait_for_it-io-returns-in_err-look known =
+pub socket-wait_for_it-io-returns-in_err-look :
+    needs.socket-wait_for_it-io-returns-in_err-look-goal
+socket-wait_for_it-io-returns-in_err-look known =
     let (_, so_far, is_look) = known.turns.invariant in
     let (_, looking, leads) = rw known.in_err-look.is at known.look.ensures.io in
     record { plain = tt; io = (_, waited_on so_far is_look looking, leads) }
 
 -- The socket has news.
-pub connection-wait_for_it-io-returns-in-Move : needs.connection-wait_for_it-io-returns-in-Move-goal
-connection-wait_for_it-io-returns-in-Move known =
+pub socket-wait_for_it-io-returns-in-Move : needs.socket-wait_for_it-io-returns-in-Move-goal
+socket-wait_for_it-io-returns-in-Move known =
     let (_, so_far, is_look) = known.turns.invariant in
     let (_, looking, leads) =
           rw (known.in_ok-look.is, known.in-Move.is) at known.look.ensures.io in
@@ -221,26 +221,26 @@ clock_worked read is = let (it, _, positive, same) = rw is at read in
     (it, rw positive refl, same)
 
 -- While the deadline is made.
-pub connection-reach-io-deadline_in-always : needs.connection-reach-io-deadline_in-always-goal
-connection-reach-io-deadline_in-always _ = own_steps λ now it. (_, times now it)
+pub socket-reach-io-deadline_in-always : needs.socket-reach-io-deadline_in-always-goal
+socket-reach-io-deadline_in-always _ = own_steps λ now it. (_, times now it)
 
 -- Linux refused the clock.
-pub connection-reach-io-returns-in-Err : needs.connection-reach-io-returns-in-Err-goal
-connection-reach-io-returns-in-Err known =
+pub socket-reach-io-returns-in-Err : needs.socket-reach-io-returns-in-Err-goal
+socket-reach-io-returns-in-Err known =
     let (it, _, negative, why) = rw known.in-Err.is at known.deadline_in.ensures.io in
-    let leads : worked it.call ≡ failed (Fault.Connect known.in-Err.field-0) =
+    let leads : worked it.call ≡ failed (Unopened.Refused known.in-Err.field-0) =
         rw (negative, why) refl in
     record { plain = tt; io = subst (Reaches _ _ _ _ _) leads (times _ it) }
 
 -- During `connect`.
-pub connection-reach-io-start-always : needs.connection-reach-io-start-always-goal
-connection-reach-io-start-always known =
+pub socket-reach-io-start-always : needs.socket-reach-io-start-always-goal
+socket-reach-io-start-always known =
     let (first, fine, _) = clock_worked known.deadline_in.ensures.io known.in-Ok.is in
     own_steps λ now it. (_, tries _ now first fine it)
 
 -- Linux refused it.
-pub connection-reach-io-returns-in_err-start : needs.connection-reach-io-returns-in_err-start-goal
-connection-reach-io-returns-in_err-start known =
+pub socket-reach-io-returns-in_err-start : needs.socket-reach-io-returns-in_err-start-goal
+socket-reach-io-returns-in_err-start known =
     let (first, fine, _) = clock_worked known.deadline_in.ensures.io known.in-Ok.is in
     let (second, leads) = rw known.in_err-start.is at known.start.ensures.io in
     record {
@@ -249,16 +249,16 @@ connection-reach-io-returns-in_err-start known =
     }
 
 -- During the wait.
-pub connection-reach-io-wait_for_it-always : needs.connection-reach-io-wait_for_it-always-goal
-connection-reach-io-wait_for_it-always known =
+pub socket-reach-io-wait_for_it-always : needs.socket-reach-io-wait_for_it-always-goal
+socket-reach-io-wait_for_it-always known =
     let (first, fine, same) = clock_worked known.deadline_in.ensures.io known.in-Ok.is in
     let (second, on) = rw known.in_ok-start.is at known.start.ensures.io in
     own_steps λ now it. (_, waits_for_it _ _ now first second _ fine on
       (subst (λ d. Waits known.args.line d known.start.io now it.0) same it.1))
 
 -- The wait ended it.
-pub connection-reach-io-returns-in-Err-2 : needs.connection-reach-io-returns-in-Err-2-goal
-connection-reach-io-returns-in-Err-2 known =
+pub socket-reach-io-returns-in-Err-2 : needs.socket-reach-io-returns-in-Err-2-goal
+socket-reach-io-returns-in-Err-2 known =
     let (first, fine, same) = clock_worked known.deadline_in.ensures.io known.in-Ok.is in
     let (second, on) = rw known.in_ok-start.is at known.start.ensures.io in
     let (_, waited, leads) =
@@ -271,7 +271,7 @@ connection-reach-io-returns-in-Err-2 known =
 
 -- The wait found the socket with news, and SO_ERROR came next.
 settled : {line : Line} {port limit deadline : ℕ} {one two three four now : List Exchange}
-    {clocked_at : Result ℕ Broken} {started : Result ⊤ Fault} {waited : Result ⊤ Broken}
+    {clocked_at : Result ℕ Broken} {started : Result ⊤ Unopened} {waited : Result ⊤ Broken}
     → TimeRead (λ time. min (2 ^ 64 - 1) (time + limit)) one two clocked_at
     → clocked_at ≡ Ok deadline
     → Answered (connects line.socket port) after_connect going two three started
@@ -286,16 +286,16 @@ settled {line} {three} {four} clock_is is start_is on wait_is ready_is last =
     settles _ _ _ first second at sure fine going_on waited leads last refl
 
 -- While SO_ERROR is asked.
-pub connection-reach-io-ask_error-always : needs.connection-reach-io-ask_error-always-goal
-connection-reach-io-ask_error-always known =
+pub socket-reach-io-ask_error-always : needs.socket-reach-io-ask_error-always-goal
+socket-reach-io-ask_error-always known =
     own_steps λ now last. (_, asks_how now _ (settled known.deadline_in.ensures.io known.in-Ok.is
       known.start.ensures.io known.in_ok-start.is known.wait_for_it.ensures.io
       known.in-Ok-wait_for_it.is last))
 
 -- SO_ERROR has an error.
-pub connection-reach-io-returns-in_err-ask_error :
-    needs.connection-reach-io-returns-in_err-ask_error-goal
-connection-reach-io-returns-in_err-ask_error known =
+pub socket-reach-io-returns-in_err-ask_error :
+    needs.socket-reach-io-returns-in_err-ask_error-goal
+socket-reach-io-returns-in_err-ask_error known =
     let (last, leads) = rw known.in_err-ask_error.is at known.ask_error.ensures.io in
     record {
       plain = tt;
@@ -305,16 +305,16 @@ connection-reach-io-returns-in_err-ask_error known =
     }
 
 -- While the name is asked.
-pub connection-reach-io-ask_name-always : needs.connection-reach-io-ask_name-always-goal
-connection-reach-io-ask_name-always known =
+pub socket-reach-io-ask_name-always : needs.socket-reach-io-ask_name-always-goal
+socket-reach-io-ask_name-always known =
     let (last, fine) = rw known.in_ok-ask_error.is at known.ask_error.ensures.io in
     own_steps λ now name. (_, asks_who _ now _ (settled known.deadline_in.ensures.io known.in-Ok.is
       known.start.ensures.io known.in_ok-start.is known.wait_for_it.ensures.io
       known.in-Ok-wait_for_it.is last) fine name)
 
 -- The name says whether it is a connection.
-pub connection-reach-io-returns : needs.connection-reach-io-returns-goal
-connection-reach-io-returns known =
+pub socket-reach-io-returns : needs.socket-reach-io-returns-goal
+socket-reach-io-returns known =
     let (last, fine) = rw known.in_ok-ask_error.is at known.ask_error.ensures.io in
     let (name, leads) = known.ask_name.ensures.io in
     record {
@@ -327,21 +327,21 @@ connection-reach-io-returns known =
 -- ---- `connect`
 
 -- While the socket becomes a connection.
-pub connection-connect-io-reach-always : needs.connection-connect-io-reach-always-goal
-connection-connect-io-reach-always known =
+pub socket-connect-io-reach-always : needs.socket-connect-io-reach-always-goal
+socket-connect-io-reach-always known =
     let (first, given) = rw known.in_ok-socket.is at known.new_socket-socket.ensures.io in
     own_steps λ now it. reaching _ first _ it.0 given it.1
 
 -- It failed for this reason: it is connected to itself.
-to_itself : {line : Line} {port limit : ℕ} {before now : List Exchange} {why : Fault}
-    → why ≡ Fault.Itself → Reaches line port limit before now (failed why)
-    → Reaches line port limit before now (failed Fault.Itself)
+to_itself : {line : Line} {port limit : ℕ} {before now : List Exchange} {why : Unopened}
+    → why ≡ Unopened.Itself → Reaches line port limit before now (failed why)
+    → Reaches line port limit before now (failed Unopened.Itself)
 to_itself {line} {port} {limit} {before} {now} =
     subst (λ it. Reaches line port limit before now (failed it))
 
 -- While a socket that failed closes.
-pub connection-connect-io-give_up-always : needs.connection-connect-io-give_up-always-goal
-connection-connect-io-give_up-always known =
+pub socket-connect-io-give_up-always : needs.socket-connect-io-give_up-always-goal
+socket-connect-io-give_up-always known =
     let (first, given) = rw known.in_ok-socket.is at known.new_socket-socket.ensures.io in
     let way = rw known.in-Err.is at known.reach.ensures.io in
     own_steps λ now it. elim it [

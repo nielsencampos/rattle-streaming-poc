@@ -1,0 +1,64 @@
+-- What each answer leads to when a connection opens, computed by the checker. The answers of Linux
+-- 7.0 here are real ones.
+
+from Prim.Native.Nat use ℕ
+from Rattle.line.specs.Socket use
+    address, after_connect, after_error_asked, after_name_asked, asks_error, asks_name, connects,
+    failed, going, opens, ready, refused, resets
+from Rattle.line.types use line-Broken as Broken, socket-Unopened as Unopened
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use may_pass, may_start
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from std.Bool use true
+from std.List use [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- Port 9092 is 0x2384.
+pub address_of : address 9092 ≡ [ 2, 0, 35, 132, 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0 ]
+address_of = refl
+
+-- Rattle's table of system calls lets these arguments pass.
+pub allowed : (may_pass "socket" opens.arguments ≡ true)
+    × (may_pass "getsockopt_error" (asks_error 3).arguments ≡ true)
+    × (may_pass "getsockname" (asks_name 3).arguments ≡ true)
+    × (may_pass "setsockopt_linger" (resets 3).arguments ≡ true)
+    × (may_start "setsockopt_linger" (resets 3).sent ≡ true)
+allowed = (refl, refl, refl, refl, refl)
+
+-- The answer of `connect`.
+abbrev connected : ℤ → Exchange
+connected result = record { request = connects 3 9092; received = []; result = result }
+
+-- EINPROGRESS goes on, and so does an interruption. ECONNREFUSED is a lost connection, and so is
+-- EADDRNOTAVAIL. EACCES is a defect.
+pub after_a_connect : (after_connect (connected (negsuc 114)) ≡ going)
+    × (after_connect (connected (negsuc 3)) ≡ going)
+    × (after_connect (connected (pos 0)) ≡ going)
+    × (after_connect (connected (negsuc 110)) ≡ failed (Unopened.Refused (Broken.Lost 111)))
+    × (after_connect (connected (negsuc 98)) ≡ failed (Unopened.Refused (Broken.Lost 99)))
+    × (after_connect (connected (negsuc 12)) ≡ failed (Unopened.Refused (Broken.Defect 13)))
+after_a_connect = (refl, refl, refl, refl, refl, refl)
+
+-- SO_ERROR, with this first byte.
+abbrev error_asked : ℕ → Exchange
+error_asked errno =
+    record { request = asks_error 3; received = [ [ errno, 0, 0, 0 ] ]; result = pos 0 }
+
+-- SO_ERROR 0 goes on, and 111 is a refused connection.
+pub after_so_error : (after_error_asked (error_asked 0) ≡ going)
+    × (after_error_asked (error_asked 111) ≡ refused 111)
+after_so_error = (refl, refl)
+
+-- `getsockname`, with these two bytes of the port.
+abbrev named : (high low : ℕ) → Exchange
+named high low = record {
+  request = asks_name 3;
+  received = [ [ 2, 0, high, low, 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0 ], [ 16, 0, 0, 0 ] ];
+  result = pos 0;
+}
+
+-- What Linux gave: from port 35496 to port 44155 there is a server, and from 51726 to 51726 there
+-- is none.
+pub itself : (after_name_asked 44155 (named 138 168) ≡ ready)
+    × (after_name_asked 51726 (named 202 14) ≡ failed Unopened.Itself)
+itself = (refl, refl)

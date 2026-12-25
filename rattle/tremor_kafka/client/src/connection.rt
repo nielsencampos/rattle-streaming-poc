@@ -2,13 +2,13 @@
 
 use crate::answer::NotAsked;
 use crate::choice::Wrong;
-use crate::line::{Broken, Line, POLLOUT, Ready, deadline_in, look, number, reason};
 use crate::message::{self, Unheard};
 use codec::Error;
-use std::os::linux;
+use line::{Broken, Socket, Unopened};
 
-ghost { use Rattle.client.specs.Line as line_rules };
+ghost { use Rattle.line.specs.Line as line_rules };
 ghost { use Rattle.client.specs.Connection as rules };
+ghost { use Rattle.line.specs.Socket as socket_rules };
 ghost { from Rattle.std.specs.System.Io use Own };
 ghost { from Rattle.std.specs.System.Linux use Appends };
 
@@ -17,8 +17,8 @@ ghost { from Rattle.std.specs.System.Linux use Appends };
 /// It has no `Drop`, no `Copy` and no `Clone`, so the compiler refuses a program that forgets one,
 /// which would leave the descriptor open, and one that uses or closes it twice.
 pub struct Connection {
-    /// The socket and the signals.
-    line: Line,
+    /// The socket, which closes only once.
+    socket: Socket,
     /// The `correlation_id` of the next request.
     next_id: i32,
 }
@@ -81,161 +81,14 @@ pub enum Fault {
     Records { wrong: Wrong },
 }
 
-/// 127.0.0.1 and the port, as Linux takes them.
-fn address(port: u16) -> [u8; 16]
-    ensures { result ≡ rules.address port }
+/// The fault of a socket that did not open.
+fn fault_of(why: Unopened) -> Fault
+    ensures { result ≡ rules.fault_of why }
 {
-    let [high, low] = port.to_be_bytes();
-    [2, 0, high, low, 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]
-}
-
-/// Asks Linux for a socket that never waits.
-#[partial]
-#[never_panics]
-#[unconfined]
-fn new_socket() -> Result<u32, Fault>
-    always io { Own (Appends rules.opens io.old) io.log }
-    ensures io { rules.SocketGiven io.old io.new result }
-{
-    let answer = linux::socket(2, 0x8_0801, 0);
-    if answer < 0 {
-        return Err(Fault::Connect {
-            why: reason(number(answer)),
-        });
+    match why {
+        Unopened::Refused { why } => Fault::Connect { why },
+        Unopened::Itself => Fault::Itself,
     }
-    Ok(answer as u32)
-}
-
-/// Starts to connect: one call, which does not wait.
-#[partial]
-#[never_panics]
-#[unconfined]
-fn start(line: Line, port: u16) -> Result<(), Fault>
-    always io { Own (Appends (rules.connects line.socket port) io.old) io.log }
-    ensures io {
-        rules.Answered (rules.connects line.socket port) rules.after_connect rules.going
-            io.old io.new result
-    }
-{
-    let answer = linux::connect(line.socket, Some(&address(port)), 16);
-    if answer >= 0 {
-        return Ok(());
-    }
-    let errno = number(answer);
-    if errno == 115 || errno == 4 {
-        return Ok(());
-    }
-    Err(Fault::Connect { why: reason(errno) })
-}
-
-/// Waits until `connect` ended, well or not.
-#[partial]
-#[never_panics]
-#[unconfined]
-pub(crate) fn wait_for_it(line: Line, deadline: u64) -> Result<(), Broken>
-    always io { Own (λ now. (at : _) × rules.Waits line deadline io.old now at) io.log }
-    ensures io { rules.Waited line deadline io.old io.new result }
-{
-    'turns: loop {
-        if let Ready::Move { sure: _ } = look(line, POLLOUT, deadline)? {
-            return Ok(());
-        }
-    }
-}
-
-/// Asks how `connect` ended: SO_ERROR.
-#[partial]
-#[never_panics]
-#[unconfined]
-fn ask_error(line: Line) -> Result<(), Fault>
-    always io { Own (Appends (rules.asks_error line.socket) io.old) io.log }
-    ensures io {
-        rules.Answered (rules.asks_error line.socket) rules.after_error_asked rules.going
-            io.old io.new result
-    }
-{
-    let mut bytes = [0; 128];
-    let answer = linux::getsockopt_error(line.socket, 1, 4, &mut bytes, &mut [128, 0, 0, 0]);
-    let errno = if answer < 0 {
-        number(answer)
-    } else {
-        u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
-    };
-    if errno == 0 {
-        return Ok(());
-    }
-    Err(Fault::Connect { why: reason(errno) })
-}
-
-/// Asks for the address of this side, and refuses a socket that is connected to itself.
-#[partial]
-#[never_panics]
-#[unconfined]
-fn ask_name(line: Line, port: u16) -> Result<(), Fault>
-    always io { Own (Appends (rules.asks_name line.socket) io.old) io.log }
-    ensures io {
-        rules.Answered (rules.asks_name line.socket) (rules.after_name_asked port) rules.ready
-            io.old io.new result
-    }
-{
-    let mut bytes = [0; 128];
-    let answer = linux::getsockname(line.socket, &mut bytes, &mut [128, 0, 0, 0]);
-    if answer < 0 {
-        return Err(Fault::Connect {
-            why: reason(number(answer)),
-        });
-    }
-    if bytes[..8] == address(port)[..8] {
-        return Err(Fault::Itself);
-    }
-    Ok(())
-}
-
-/// Takes a socket to a connection: the deadline, one `connect`, the wait, and the two questions.
-#[partial]
-#[never_panics]
-#[unconfined]
-fn reach(line: Line, port: u16, limit_ms: u32) -> Result<(), Fault>
-    always io { Own (λ now. (at : _) × rules.Reaches line port limit_ms io.old now at) io.log }
-    ensures io {
-        rules.Reaches line port limit_ms io.old io.new (rules.status_of rules.ready result)
-    }
-{
-    let deadline = match deadline_in(limit_ms) {
-        Ok(deadline) => deadline,
-        Err(why) => return Err(Fault::Connect { why }),
-    };
-    start(line, port)?;
-    if let Err(why) = wait_for_it(line, deadline) {
-        return Err(Fault::Connect { why });
-    }
-    ask_error(line)?;
-    ask_name(line, port)
-}
-
-/// Closes a socket that has no more use. Linux frees the descriptor also if `close` gives an error.
-#[partial]
-#[never_panics]
-#[unconfined]
-fn shut(socket: u32)
-    always io { Own (Appends (rules.closes socket) io.old) io.log }
-    ensures io { Appends (rules.closes socket) io.old io.new }
-{
-    unsafe { linux::close(socket) };
-}
-
-/// Closes a socket that did not connect. One connected to itself frees the port at once.
-#[partial]
-#[never_panics]
-#[unconfined]
-fn give_up(socket: u32, why: Fault)
-    always io { Own (rules.Shutting socket why io.old) io.log }
-    ensures io { rules.Shuts socket why io.old io.new }
-{
-    if let Fault::Itself = why {
-        linux::setsockopt_linger(socket, 1, 13, &[1, 0, 0, 0, 0, 0, 0, 0], 8);
-    }
-    shut(socket);
 }
 
 /// Connects to 127.0.0.1.
@@ -245,28 +98,20 @@ fn give_up(socket: u32, why: Fault)
 /// - Gives: a connection that Linux says is made, and not to itself. Its first request is number 1.
 /// - Errors: `Connect` with the reason: Linux refused one of the calls or the connection, the time
 ///   passed, or a signal came; and `Itself` if the socket connected to itself. After any error the
-///   socket is closed, once, by the last call. After `Itself` it asks first that the port be free
-///   at once.
-/// - System calls: the socket, the clock, `connect` once and never again, the turns of the clock
-///   and `poll`, SO_ERROR and the name of the socket. This holds at any moment, also if it never
-///   ends.
-/// - Not proved: that it ends, since that needs a clock that moves; and what Linux does in each
-///   call.
+///   socket is closed, once, by the last call.
+/// - System calls: those of `line::connect`. This holds at any moment, also if it never ends.
 #[partial]
 #[never_panics]
 #[unconfined]
 pub(crate) fn connect(port: u16, signals: u32, limit_ms: u32) -> Result<Connection, Fault>
     requires { 0 < port }
-    always io { Own (rules.Connecting port signals limit_ms io.old) io.log }
+    always io { Own (socket_rules.Connecting port signals limit_ms io.old) io.log }
     ensures io { rules.Connected port signals limit_ms io.old io.new result }
 {
-    let socket = new_socket()?;
-    let line = Line { socket, signals };
-    if let Err(why) = reach(line, port, limit_ms) {
-        give_up(socket, why);
-        return Err(why);
+    match line::connect(port, signals, limit_ms) {
+        Ok(socket) => Ok(Connection { socket, next_id: 1 }),
+        Err(why) => Err(fault_of(why)),
     }
-    Ok(Connection { line, next_id: 1 })
 }
 
 /// The number of the request after this one. After the largest comes 1 again.
@@ -324,14 +169,18 @@ pub(crate) fn ask(
     always io { Own (rules.Talking connection api request.now limit_ms limit io.old) io.log }
     ensures io { rules.Talked connection api request.now limit_ms limit io.old io.new result }
 {
-    let Connection { line, next_id } = connection;
-    match heard(api, next_id, message::ask(line, request, limit_ms, limit)) {
+    let Connection { socket, next_id } = connection;
+    match heard(
+        api,
+        next_id,
+        message::ask(socket.line(), request, limit_ms, limit),
+    ) {
         Ok(response) => {
             let next_id = after(next_id);
-            Ok((response, Connection { line, next_id }))
+            Ok((response, Connection { socket, next_id }))
         }
         Err(why) => {
-            shut(line.socket);
+            line::close(socket);
             Err(why)
         }
     }
@@ -346,9 +195,9 @@ pub(crate) fn ask(
 #[never_panics]
 #[unconfined]
 pub fn close(connection: Connection)
-    always io { Own (Appends (rules.closes connection.line.socket) io.old) io.log }
-    ensures io { Appends (rules.closes connection.line.socket) io.old io.new }
+    always io { Own (Appends (socket_rules.closes connection.socket.line.socket) io.old) io.log }
+    ensures io { Appends (socket_rules.closes connection.socket.line.socket) io.old io.new }
 {
-    let Connection { line, next_id: _ } = connection;
-    shut(line.socket);
+    let Connection { socket, next_id: _ } = connection;
+    line::close(socket);
 }

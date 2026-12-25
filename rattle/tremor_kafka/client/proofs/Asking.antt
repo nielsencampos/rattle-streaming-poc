@@ -5,16 +5,15 @@ mod Asking {𝓁} ⦃this_target : ThisTarget⦄ where
 
 use Rattle.client.crate.needs {𝓁} as needs
 from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
-from Rattle.client.crate.proofs.Look {𝓁} use ok_same
 from Rattle.client.specs.Connection use Talked, heard, moved_on
-from Rattle.client.specs.Line use
+from Rattle.line.specs.Line use
     Did, Going, Got, Sent, TimeRead, clock, deadline_after, getting, sending
 from Rattle.client.specs.Message use
     Asked, checked, gets_rest, gets_size, no_clock, no_rest, no_size, not_sent, sends, size_in,
     whole, wrong_size
 from Rattle.client.types use
-    connection-Connection as Connection, line-Broken as Broken, line-Line as Line,
-    message-Unheard as Unheard
+    connection-Connection as Connection, message-Unheard as Unheard
+from Rattle.line.types use line-Broken as Broken, line-Line as Line
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends
 from RattleGenerated.Prelude use Err, Ok, Result
@@ -26,6 +25,10 @@ from native.List use length
 from RattleStatements.Proofs.OwnCalls use own_steps
 from std.List use List, []
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- What two good results hold is equal if they are.
+ok_same : {A E : Type 0} {a b : A} → ◌≡◌ {A = Result A E} (Ok a) (Ok b) → a ≡ b
+ok_same is = cc
 
 -- The deadline was made by one call to the clock.
 made : {before after : List Exchange} {result : Result ℕ Broken} {limit deadline : ℕ}
@@ -200,7 +203,7 @@ connection-ask-heard-requires known response is =
 did_talk : (it : Connection) (api : ℤ) (asked : List ℕ) (limit_ms limit : ℕ)
     (got : Result (List ℕ) Unheard) (response : List ℕ) (next_one : Connection)
     → ((came : List ℕ) → got ≡ Ok came
-      → Did (λ before after. Asked it.line asked limit_ms limit before after (Ok came)))
+      → Did (λ before after. Asked it.socket.line asked limit_ms limit before after (Ok came)))
     → heard api it.next_id got ≡ Ok response → next_one ≡ moved_on it
     → Did (λ before after.
         Talked it api asked limit_ms limit before after (Ok (response, next_one)))
@@ -221,12 +224,13 @@ connection-ask-returns-clause-made known found is =
               let same = ok_same (sym way.value-is ∙ is) in
               (sym known.heard.ensures.value ∙ way.in-Ok.is ∙ ap (λ it. Ok it.0) same,
                 ap (λ it. it.1) (sym same)
-                  ∙ ap (λ id. record { line = args.connection.line; next_id = id })
+                  ∙ ap (λ id. record { socket = args.connection.socket; next_id = id })
                       way.after-next_id.ensures.value)
           | inr way ↦ absurd (cc (way.value-is, is))
           ] in
     did_talk args.connection args.api args.request.now args.limit_ms args.limit
-      known.ask.result found.0 found.1 known.ask.ensures.made (fine found is).0 (fine found is).1
+      known.ask.result found.0 found.1 (rw known.line.ensures.value at known.ask.ensures.made)
+      (fine found is).0 (fine found is).1
 
 -- After it.
 pub connection-ask-io-returns : needs.connection-ask-io-returns-goal
@@ -240,25 +244,27 @@ connection-ask-io-returns known =
               let same = ok_same (sym way.value-is ∙ is) in
               (sym known.heard.ensures.value ∙ way.in-Ok.is ∙ ap (λ it. Ok it.0) same,
                 ap (λ it. it.1) (sym same)
-                  ∙ ap (λ id. record { line = args.connection.line; next_id = id })
+                  ∙ ap (λ id. record { socket = args.connection.socket; next_id = id })
                       way.after-next_id.ensures.value)
           | inr way ↦ absurd (cc (way.value-is, is))
           ] in
+    let asked = rw known.line.ensures.value at known.ask.ensures.io in
     record {
       plain = record {
         made = λ found is.
           did_talk args.connection args.api args.request.now args.limit_ms args.limit
-            known.ask.result found.0 found.1 known.ask.ensures.plain.made (fine found is).0
+            known.ask.result found.0 found.1
+            (rw known.line.ensures.value at known.ask.ensures.plain.made) (fine found is).0
             (fine found is).1;
       };
       io = elim known.match-heard.branch [
           inl way ↦
             rw (way.value-is, way.io-is)
-              (known.ask.result, known.ask.ensures.io, (fine _ way.value-is).0,
+              (known.ask.result, asked, (fine _ way.value-is).0,
                 (fine _ way.value-is).1)
         | inr way ↦
             rw way.value-is
-              (_, known.ask.result, known.ask.ensures.io,
-                sym known.heard.ensures.value ∙ way.in-Err.is, rw way.io-is way.shut.ensures.io)
+              (_, known.ask.result, asked,
+                sym known.heard.ensures.value ∙ way.in-Err.is, rw way.io-is way.close.ensures.io)
         ];
     }

@@ -1,0 +1,125 @@
+-- What the rules of `Socket` lead to, whatever Linux answers: the socket closes once if there is no
+-- connection at the end, and never if there is one.
+
+from Prim.Native.Nat use Ordering, suc, ℕ, ◌+◌
+from Prim.Native.String use compare
+from Rattle.line.specs.Line use
+    Asks, Moment, Task, Turns, begun, getting, looks, moves, sending, waits
+from Rattle.line.specs.Socket use
+    Opened, Reaches, Settles, Shuts, Status, Waits, asks_how, asks_who, begins, closes, failed,
+    opens, settles, times, tries, waits_for_it, worked
+use Rattle.line.specs.Socket as rules
+from Rattle.line.types use
+    line-Line as Line, socket-Socket as Socket, socket-Unopened as Unopened
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends
+from RattleDenotation.Platform use SystemRequest
+from RattleGenerated.Prelude use Err, Ok
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+-- ---- Counting
+
+-- Whether a request is a `close`, of any descriptor.
+abbrev pub is_close : SystemRequest → Bool
+is_close asked = elim (compare asked.name "close") [ Ordering.eq ↦ true | _ ↦ false ]
+
+-- How many calls of a log are a `close`.
+abbrev pub closings : List Exchange → ℕ
+closings [] = 0
+closings (call ∷ rest) = cond (is_close call.request) 1 0 + closings rest
+
+-- What a request adds to the count.
+abbrev count : SystemRequest → ℕ
+count asked = cond (is_close asked) 1 0
+
+-- One more call at the end of the log.
+one_more : (log : List Exchange) (call : Exchange)
+    → closings (log ++ [ call ]) ≡ closings log + cond (is_close call.request) 1 0
+one_more [] call = omega
+one_more (_ ∷ rest) call = omega only (one_more rest call)
+
+-- Any other call leaves the count as it is.
+pub quiet : {asked : SystemRequest} {before after : List Exchange} → is_close asked ≡ false
+    → Appends asked before after → closings after ≡ closings before
+quiet {asked} {before} other new =
+    let same : count new.call.request ≡ 0 = ap count new.is_call.0 ∙ rw other refl in
+    omega only (ap closings new.is_next, one_more before new.call, same)
+
+-- A `close` adds one.
+pub closed : {socket : ℕ} {before after : List Exchange} → Appends (closes socket) before after
+    → closings after ≡ suc (closings before)
+closed {before = before} new =
+    let same : count new.call.request ≡ 1 = ap count new.is_call.0 in
+    omega only (ap closings new.is_next, one_more before new.call, same)
+
+-- ---- Moving bytes never closes
+
+-- No turn that moves bytes has a `close`.
+moves_quiet : {line : Line} (task : Task) {done : List ℕ} {asked : SystemRequest}
+    → Asks line task done asked → is_close asked ≡ false
+moves_quiet (sending _) same = ap is_close same
+moves_quiet (getting _) same = ap is_close same
+
+-- So the turns of a message have none, whether all of it went out or came in, or not.
+pub turns_quiet : {line : Line} {deadline : ℕ} {task : Task} {before now : List Exchange}
+    {at : Moment} {done : List ℕ} → Turns line deadline task before now at done
+    → closings now ≡ closings before
+turns_quiet begun = refl
+turns_quiet (looks _ _ _ _ so_far _ new) = quiet refl new ∙ turns_quiet so_far
+turns_quiet (waits _ _ _ _ so_far _ new) = quiet refl new ∙ turns_quiet so_far
+turns_quiet {line} {task = task} (moves _ _ _ _ _ _ so_far _ asks new) =
+    quiet (moves_quiet {line = line} task asks) new ∙ turns_quiet so_far
+
+-- ---- Connecting
+
+-- The wait for the connection has no `close`.
+wait_quiet : {line : Line} {deadline : ℕ} {before now : List Exchange} {at : Moment}
+    → Waits line deadline before now at → closings now ≡ closings before
+wait_quiet rules.begun = refl
+wait_quiet (rules.looks _ _ _ so_far _ new) = quiet refl new ∙ wait_quiet so_far
+wait_quiet (rules.waits _ _ _ so_far _ new) = quiet refl new ∙ wait_quiet so_far
+
+-- Nor does what comes before SO_ERROR.
+settles_quiet : {line : Line} {port limit_ms : ℕ} {before now : List Exchange} {last : Exchange}
+    → Settles line port limit_ms before now last → closings now ≡ closings before
+settles_quiet (settles _ _ _ first second _ _ _ _ wait _ third _) =
+    quiet refl third ∙ wait_quiet wait ∙ quiet refl second ∙ quiet refl first
+
+-- Nor does the whole way to a connection, however it ends.
+reaches_quiet : {line : Line} {port limit_ms : ℕ} {before now : List Exchange} {at : Status}
+    → Reaches line port limit_ms before now at → closings now ≡ closings before
+reaches_quiet begins = refl
+reaches_quiet (times _ first) = quiet refl first
+reaches_quiet (tries _ _ first _ second) = quiet refl second ∙ quiet refl first
+reaches_quiet (waits_for_it _ _ _ first second _ _ _ wait) =
+    wait_quiet wait ∙ quiet refl second ∙ quiet refl first
+reaches_quiet (asks_how _ _ settled) = settles_quiet settled
+reaches_quiet (asks_who _ _ _ settled _ name) = quiet refl name ∙ settles_quiet settled
+
+-- A socket that failed closes once, also after it asked for the RST.
+shuts_once : {socket : ℕ} (why : Unopened) {before after : List Exchange}
+    → Shuts socket why before after → closings after ≡ suc (closings before)
+shuts_once Unopened.Itself (_, reset, shut) = closed shut ∙ ap suc (quiet refl reset)
+shuts_once (Unopened.Refused _) shut = closed shut
+
+-- Linux never gave a socket, so there was nothing to close.
+abbrev pub NoSocket : Unopened → (before after : List Exchange) → Type 0
+NoSocket why before after =
+    (first : Appends opens before after) × (worked first.call ≡ failed why)
+    × (closings after ≡ closings before)
+
+mod _ (port signals limit_ms : ℕ) (before after : List Exchange) where
+  -- A connection that was made is open.
+  pub made_is_open : (it : Socket) → Opened port signals limit_ms before after (Ok it)
+      → closings after ≡ closings before
+  made_is_open _ (_, first, _, _, way, _) = reaches_quiet way ∙ quiet refl first
+
+  -- One that failed closed its socket once, or Linux never gave it a socket.
+  pub failed_closes_once : (why : Unopened) → Opened port signals limit_ms before after (Err why)
+      → NoSocket why before after ⊎ (closings after ≡ suc (closings before))
+  failed_closes_once why (inl (first, refused)) = inl (first, refused, quiet refl first)
+  failed_closes_once why (inr (_, _, first, _, _, way, shut)) =
+      inr (shuts_once why shut ∙ ap suc (reaches_quiet way ∙ quiet refl first))

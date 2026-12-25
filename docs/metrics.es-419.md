@@ -22,5 +22,8 @@ Cuánto llevó escribir y probar cada módulo de `rattle/`. Cada pull request qu
 | `crc32c` | 2 | 69, y 55 de pruebas | 48 | 197 | 3 s | unos 20, y 11 roturas a propósito |
 | `codec` | 2 | 1.936, y 1.815 de pruebas | 1.389 | 2.500 | 17 s | unos 165, y 71 roturas a propósito |
 | Fase 2, en total | 2 | 2.406, y 2.041 de pruebas | 1.517 | 2.809 | 5 min 56 s con cachés vacíos, con 4 procesos | unos 200, y 95 roturas a propósito |
-| `client` | 3 | 2.538, y 968 de pruebas | 1.670 | 4.979 | 23 s | unos 160, y 182 roturas a propósito |
+| `client` | 3 | 2.074, y 968 de pruebas | 1.187 | 2.880 | 13 s | unos 165, y 186 roturas a propósito |
 | Fase 3, en total | 3 | 2.538, y 968 de pruebas | 1.670 | 4.979 | 6 min 21 s con cachés vacíos, con 4 procesos, y con la Fase 2 | unos 160, y 182 roturas a propósito |
+| `line` | 4 | 581 | 533 | 2.163 | 4 s | 2, y 6 roturas a propósito |
+
+Hasta la Fase 4, `line` era una parte de `client`, así que la línea de la Fase 3 cuenta los dos, como eran al final de ella. Los intentos que `line` necesitó entonces están en los de `client`.

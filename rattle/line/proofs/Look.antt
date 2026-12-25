@@ -3,14 +3,14 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Look {𝓁} ⦃this_target : ThisTarget⦄ where
 
-use Rattle.client.crate.needs {𝓁} as needs
+use Rattle.line.crate.needs {𝓁} as needs
 from Prim.Native.Nat use min, suc, ℕ, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
-from Rattle.client.crate.proofs.Talk use
+from Rattle.line.crate.proofs.Talk use
     clock_failed, in_time, nothing_yet, some_news, then_waited, too_late, wait_failed
-from Rattle.client.specs.Line use
+from Rattle.line.specs.Line use
     Did, Looked, Looking, TimeRead, clock, clocked, ends, entries, has_clock, millis, next,
     time_in, told, waited
-from Rattle.client.types use line-Broken as Broken, line-Line as Line, line-Ready as Ready
+from Rattle.line.types use line-Broken as Broken, line-Line as Line, line-Ready as Ready
 from Rattle.std.specs.Lemmas.Io use filled_with
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends, Gave, Made, request

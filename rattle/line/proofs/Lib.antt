@@ -1,0 +1,49 @@
+-- The proofs of `line`. The default tactic knows Rattle's `auto` and two laws of lists.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Answers
+pub mod Connecting
+pub mod Look
+pub mod Receiving
+pub mod Sending
+pub mod Talk
+from Rattle.core.specs.Lemmas.Auto use auto
+pub from Rattle.line.crate.proofs.Connecting use
+    socket-ask_error-io-returns, socket-ask_error-io-returns-then-errno-eq0,
+    socket-ask_name-io-returns, socket-ask_name-io-returns-then-eq,
+    socket-connect-io-give_up-always, socket-connect-io-reach-always,
+    socket-reach-io-ask_error-always, socket-reach-io-ask_name-always,
+    socket-reach-io-deadline_in-always, socket-reach-io-returns, socket-reach-io-returns-in-Err,
+    socket-reach-io-returns-in-Err-2, socket-reach-io-returns-in_err-ask_error,
+    socket-reach-io-returns-in_err-start, socket-reach-io-start-always,
+    socket-reach-io-wait_for_it-always, socket-start-io-returns,
+    socket-start-io-returns-then-answer-ge0, socket-start-io-returns-then-errno-eq4,
+    socket-wait_for_it-io-look-always, socket-wait_for_it-io-returns-in-Move,
+    socket-wait_for_it-io-returns-in_err-look, socket-wait_for_it-io-turns-init,
+    socket-wait_for_it-io-turns-preserved
+pub from Rattle.line.crate.proofs.Look use
+    line-deadline_in-io-returns, line-deadline_in-io-returns-then-now-limit_ms,
+    line-deadline_in-returns-clause-made, line-deadline_in-returns-then-now-limit_ms-clause-made,
+    line-look-io-poll-found-always, line-look-io-poll-found-requires,
+    line-look-io-read_clock-now-always, line-look-io-returns,
+    line-look-io-returns-in_err-after_error, line-look-io-returns-in_err-now,
+    line-look-io-returns-then-found-eq0, line-look-io-returns-then-found-lt0,
+    line-look-io-returns-then-now-deadline, line-look-poll-found-requires-clause-buffer_1_form,
+    line-look-returns-clause-made, line-look-returns-then-found-eq0-clause-made,
+    line-look-returns-then-found-lt0-clause-made, line-read_clock-io-returns,
+    line-read_clock-returns-clause-made
+pub from Rattle.line.crate.proofs.Receiving use
+    line-receive-io-look-always, line-receive-io-loop-done-init,
+    line-receive-io-loop-done-preserved, line-receive-io-recvfrom_no_address-answer-always,
+    line-receive-io-returns, line-receive-io-returns-in_err-after_error,
+    line-receive-io-returns-in_err-look, line-receive-io-returns-then-answer-eq0,
+    line-receive-loop-done-init, line-receive-loop-done-preserved, line-receive-returns-clause-made
+pub from Rattle.line.crate.proofs.Sending use
+    line-send-io-look-always, line-send-io-loop-left-init, line-send-io-loop-left-preserved,
+    line-send-io-returns, line-send-io-returns-in_err-after_error, line-send-io-returns-in_err-look,
+    line-send-io-returns-then-answer-eq0, line-send-io-sendto-answer-always,
+    line-send-loop-left-init, line-send-loop-left-preserved, line-send-returns-clause-made
+from std.List use append-nil, append_assoc
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc)

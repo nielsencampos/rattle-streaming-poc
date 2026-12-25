@@ -5,9 +5,10 @@ from Rattle.client.specs.Loop use
     after_fault, fresh, from_on, function_wait, settings_refused
 from Rattle.client.specs.Choice use HandedView
 from Rattle.client.types use
-    choice-Wrong as Wrong, connection-Fault as Fault, line-Broken as Broken,
+    choice-Wrong as Wrong, connection-Fault as Fault,
     rules-Refused as Refused, run-Cause as Cause, run-Pace as Pace, run-Settings as Settings,
     run-Start as Start, run-Step as Step
+from Rattle.line.types use line-Broken as Broken
 from RattleGenerated.Prelude use None, Some, false, true
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from std.List use List, [], ◌∷◌

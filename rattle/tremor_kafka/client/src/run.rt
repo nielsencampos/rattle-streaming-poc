@@ -3,7 +3,7 @@
 
 use crate::choice::Handed;
 use crate::connection::Fault;
-use crate::line::Broken;
+use line::Broken;
 use crate::questions::Announced;
 use crate::rules::{Place, Refused};
 
