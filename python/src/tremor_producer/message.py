@@ -2,7 +2,7 @@
 The message of the topic: one version of one earthquake, in bytes.
 
 docs/message-format.md describes each byte, and testdata/message-v1.json has examples that the
-Rattle code uses too. The decoder here serves the tests and the command that shows the topic.
+Rattle code uses too. The decoder here serves the consumer, the tests and `show-messages`.
 """
 
 import struct

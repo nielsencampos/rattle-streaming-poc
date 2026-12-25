@@ -82,3 +82,11 @@ El plan también recibió las columnas y el índice de la migration 0004.
 **Todavía sin probar:** un consumer real, ya que no existe ninguno.
 
 **Tiempo:** unos 7 minutos para leer, experimentar y proponer, y 15 para esta parte, sin la espera por las respuestas del responsable del proyecto.
+
+### Las verificaciones de un record
+
+25/12/2026. Una función sin IO, en `tremor_consumer/validate.py`, da el evento o el primer motivo de la lista. Usa el decoder del producer, que ya rechazaba todo lo que dice la página. Los 92 `records` y las otras 4 paradas dieron lo que espera el archivo, en la primera ejecución.
+
+**¿El archivo puede ver un error?** Cada límite se movió en uno, hacia cada lado, uno a la vez: 22 cambios, y los ejemplos fallaron en todos. Después, 300.000 mensajes, hechos al cambiar bytes de los ejemplos al azar, dieron un motivo, un evento o una parada, y nunca otro error.
+
+**Tiempo:** unos 3 minutos para el código y sus pruebas.

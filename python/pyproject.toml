@@ -1,7 +1,7 @@
 [project]
 name = "rattle-streaming-poc"
 version = "0.1.0"
-description = "The Python side of rattle-streaming-poc: the earthquake producer, the migrations and the MCP server."
+description = "The Python side of rattle-streaming-poc: the earthquake producer and consumer, the migrations and the MCP server."
 requires-python = "==3.15.*"
 dependencies = [
     "alembic==1.20.1",
@@ -29,7 +29,7 @@ requires = ["hatchling==1.33.0"] # exact: uv.lock does not cover it
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/tremor_producer"]
+packages = ["src/tremor_consumer", "src/tremor_producer"]
 
 [tool.codespell]
 # codespell only knows English. LanguageTool checks the other two languages.
