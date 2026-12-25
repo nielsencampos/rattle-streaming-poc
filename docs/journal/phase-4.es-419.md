@@ -56,3 +56,26 @@ Otros dos cambios que pidió el responsable del proyecto vinieron en el mismo pu
 **Todas las comprobaciones de la Fase 3 pasaron de nuevo,** sin ningún cambio en sus scripts: 34 casos de mensajes y 51 de conexiones con un servidor falso, 40 del loop, y 14 con un Kafka real. Solo ponen a prueba: lo que hacen Linux y Kafka sigue siendo una suposición de las pruebas.
 
 **Lo que nada rechaza:** un programa que guarda la copia de la línea y la usa después de que el socket se cerró. El cliente de Kafka solo pide esa copia para hacer un pedido, con la conexión abierta. Este hueco no es nuevo: los números de los descriptores ya eran públicos en `Line`.
+
+## Pull request 3: los mensajes de PostgreSQL en bytes
+
+25/12/2026. El codec nuevo, `tremor_pg/codec`, escribe los seis mensajes que el cliente envía y lee los diez que puede recibir. No hace IO. El responsable del proyecto aprobó la especificación antes, con la [decisión 33](../adr/0033-a-message-we-do-not-know-stops-the-client.es-419.md): cualquier otro mensaje es un error.
+
+**Lo que está demostrado:**
+
+- Los bytes que salen son exactamente los de la especificación. Si se rechaza un mensaje, no se escribe nada de él.
+- El lector acepta y rechaza exactamente lo que dice la especificación. Siempre termina, nunca entra en pánico y nunca lee más allá del final.
+- **Un valor nunca se convierte en SQL.** Leer un `Bind` de vuelta da los mismos valores, sean cuales sean sus bytes. Lo mismo vale para el SQL y los tipos de un `Parse`.
+- Un mensaje se toma solo, sin importar qué venga después. Uno que está cortado todavía no es un mensaje, y los bytes quedan como estaban.
+
+**Lo que solo se puso a prueba:** que la especificación es el protocolo del PostgreSQL real. Un script nuevo, `capture_postgres.py`, pone un intermediario entre libpq 18, la biblioteca del propio PostgreSQL, y un PostgreSQL 19.0 en un contenedor, y guarda 12 intercambios en `testdata/postgres-19.0/`. Nuestros mensajes tienen los mismos bytes que los de libpq. El lector entiende todas las respuestas, y rechaza los dos tipos que solo pide libpq. El codec todavía no habló con un servidor: eso es el pull request 5.
+
+**Cómo fue.** Mucho más rápido que el codec de Kafka, que dejó lista la forma de los loops y la de los lemas. Cuando la especificación compiló, solo faltaba demostrar las 7 funciones con un loop y la que encuentra el final de un texto, y la táctica automática hizo el resto. En total, unas 22 ejecuciones.
+
+**Lo que salió mal:**
+
+- El nombre del tipo de un segmento prestado en una especificación no está en los documentos que leí. Una definición equivocada a propósito hizo que el compilador lo dijera.
+- `grind`, el demostrador automático, abandonó el lema que separa los mensajes, por tener demasiados casos. Cortado en tres pasos, pasó.
+- Dos tests estaban mal, y no el codec. Uno podía leer más allá del final, y la prueba se negó a compilarlo. El otro tenía un tamaño mal contado a mano.
+
+**Roto a propósito, 11 veces, y rechazado en todas:** el tamaño sin sus propios 4 bytes, `NULL` leído como vacío, `NULL` escrito como vacío, aceptar un byte cero en el SQL, ignorar los bytes después del último campo, aceptar un tamaño menor que 4, ignorar el límite del tamaño, `UPDATE 0` leído como una fila, una transacción que falló leída como abierta, `ROLLBACK` leído como `COMMIT`, y una parte del mensaje escrita antes de rechazarlo.

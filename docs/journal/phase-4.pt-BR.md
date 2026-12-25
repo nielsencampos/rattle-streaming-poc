@@ -56,3 +56,26 @@ Outras duas mudanças que o mantenedor pediu vieram no mesmo pull request:
 **Todas as checagens da Fase 3 passaram de novo,** sem nenhuma mudança nos scripts delas: 34 casos de mensagens e 51 de conexões com um servidor falso, 40 do loop, e 14 com um Kafka real. Elas só testam: o que o Linux e o Kafka fazem continua sendo uma suposição das provas.
 
 **O que nada recusa:** um programa que guarda a cópia da linha e a usa depois que o socket fechou. O cliente Kafka só pede essa cópia para fazer um pedido, com a conexão aberta. Essa lacuna não é nova: os números dos descritores já eram públicos em `Line`.
+
+## Pull request 3: as mensagens do PostgreSQL em bytes
+
+25/12/2026. O `tremor_pg/codec` escreve as seis mensagens que o cliente envia e lê as dez que ele pode receber. Ele não faz IO. O mantenedor aprovou a especificação antes, com a [decisão 33](../adr/0033-a-message-we-do-not-know-stops-the-client.pt-BR.md): qualquer outra mensagem é um erro.
+
+**O que está provado:**
+
+- Os bytes que saem são exatamente os da especificação. Se uma mensagem é recusada, nada dela é escrito.
+- O leitor aceita e recusa exatamente o que a especificação diz. Ele sempre termina, nunca entra em pânico e nunca lê além do fim.
+- **Um valor nunca vira SQL.** Ler um `Bind` de volta dá os mesmos valores, com qualquer byte dentro deles. O mesmo vale para o SQL e os tipos de um `Parse`.
+- Uma mensagem sai sozinha, não importa o que vem depois dela. Uma que está cortada ainda não é uma mensagem, e os bytes ficam como estavam.
+
+**O que só foi testado:** que a especificação é o protocolo do PostgreSQL real. Um script novo, `capture_postgres.py`, põe um proxy entre a libpq 18, a biblioteca do próprio PostgreSQL, e um PostgreSQL 19.0 em um contêiner, e guarda 12 trocas em `testdata/postgres-19.0/`. As nossas mensagens têm os mesmos bytes que as da libpq. O leitor entende todas as respostas, e recusa os dois tipos que só a libpq pede. O codec em si ainda não falou com um servidor: isso é o pull request 5.
+
+**Como foi.** Muito mais rápido que o codec do Kafka, que deixou prontos o formato dos loops e o dos lemas. Quando a especificação compilou, só faltava provar as 7 funções com um loop e a que acha o fim de um texto, e a tática automática fez o resto. No total, umas 22 execuções.
+
+**O que deu errado:**
+
+- O nome do tipo de uma fatia emprestada em uma especificação não está nos documentos que li. Uma definição errada de propósito fez o compilador dizer.
+- O `grind`, o provador automático, desistiu do lema que separa as mensagens, por ter casos demais. Cortado em três passos, passou.
+- Dois testes estavam errados, e não o codec. Um podia ler além do fim, e a prova se recusou a compilar. O outro tinha um tamanho contado errado à mão.
+
+**Quebrado de propósito, 11 vezes, e recusado em todas:** o tamanho sem os seus próprios 4 bytes, `NULL` lido como vazio, `NULL` escrito como vazio, um byte zero aceito no SQL, bytes depois do último campo ignorados, um tamanho abaixo de 4 aceito, o limite do tamanho ignorado, `UPDATE 0` lido como uma linha, uma transação que falhou lida como aberta, `ROLLBACK` lido como `COMMIT`, e uma parte da mensagem escrita antes de ela ser recusada.

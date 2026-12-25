@@ -56,3 +56,26 @@ Two other changes that the maintainer asked for came in the same pull request:
 **All the checks of Phase 3 passed again,** with no change in their scripts: 34 cases of messages and 51 of connections with a fake server, 40 of the loop, and 14 with a real Kafka. They only test: what Linux and Kafka do is still an assumption of the proofs.
 
 **What nothing refuses:** a program that keeps the copy of the line and uses it after the socket closed. The Kafka client only asks for it to make a request, while the connection is open. This gap is not new: the numbers of the descriptors were already public in `Line`.
+
+## Pull request 3: the messages of PostgreSQL as bytes
+
+2026-12-25. The new codec, `tremor_pg/codec`, writes the six messages that the client sends and reads the ten that it can receive. It does no IO. The maintainer approved the specification first, with [decision 33](../adr/0033-a-message-we-do-not-know-stops-the-client.md): any other message is an error.
+
+**What is proved:**
+
+- The bytes that go out are exactly the ones of the specification. If a message is refused, nothing of it is written.
+- The reader accepts and refuses exactly what the specification says. It always ends, never panics and never reads past the end.
+- **A value never becomes SQL.** Reading a `Bind` back gives the same values, whatever their bytes are. The same holds for the SQL and the types of a `Parse`.
+- A message is taken alone, whatever follows it. One that is cut short is no message yet, and the bytes stay as they were.
+
+**What is only tested:** that the specification is the protocol of the real PostgreSQL. A new script, `capture_postgres.py`, puts a proxy between libpq 18, PostgreSQL's own library, and a PostgreSQL 19.0 in a container, and keeps 12 exchanges in `testdata/postgres-19.0/`. Our messages have the same bytes as the ones of libpq. The reader understands every answer, and refuses the two kinds that only libpq asks for. The codec itself did not talk to a server yet: that is pull request 5.
+
+**How it went.** It was much faster than the codec of Kafka, which left the shape of the loops and of the lemmas ready. Once the specification compiled, only the 7 functions with a loop and the one that finds the end of a text were left to prove, and the automatic tactic did the rest. In all, about 22 runs.
+
+**What went wrong:**
+
+- The name that a borrowed slice has in a specification is not in the documents that I read. A definition that was wrong on purpose made the compiler say it.
+- `grind`, the automatic tactic, gave up on the lemma that splits the messages, for having too many cases. Cut into three steps, it passed.
+- Two tests were wrong, and not the codec. One could read past the end, and the proof refused to build it. The other had a size counted wrong by hand.
+
+**Broken on purpose, 11 times, and refused each time:** the size without its own 4 bytes, `NULL` read as empty, `NULL` written as empty, a zero byte accepted in the SQL, bytes after the last field ignored, a size below 4 accepted, the limit of the size ignored, `UPDATE 0` read as one row, a failed transaction read as an open one, `ROLLBACK` read as `COMMIT`, and a part of a message written before it is refused.

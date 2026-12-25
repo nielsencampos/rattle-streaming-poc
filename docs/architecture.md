@@ -142,6 +142,7 @@ The [data model](data-model.md) describes each table, column and permission.
 | Site | Astro and Starlight | 7, started early | Ready |
 | Kafka client | Rattle | 3 | Proved, and tested with a real broker |
 | The library for the socket of both clients: it opens, waits with a time limit and closes | Rattle | 4 | Proved, and tested through the Kafka client |
+| The PostgreSQL messages, as bytes | Rattle | 4 | Proved, and tested with the bytes of libpq and of a real server |
 | PostgreSQL client | Rattle | 4 | In progress |
 | Consumer | Rattle | 5 | Planned |
 | MCP server | Python | 6 | Planned |

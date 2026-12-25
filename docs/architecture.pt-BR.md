@@ -142,6 +142,7 @@ O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permiss√
 | Site | Astro e Starlight | 7, adiantada | Pronta |
 | Cliente Kafka | Rattle | 3 | Provada, e testada com um broker real |
 | A biblioteca do socket dos dois clientes: abre, espera com limite de tempo e fecha | Rattle | 4 | Provado, e testado pelo cliente Kafka |
+| As mensagens do PostgreSQL, em bytes | Rattle | 4 | Provadas, e testadas com os bytes da libpq e de um servidor real |
 | Cliente PostgreSQL | Rattle | 4 | Em andamento |
 | Consumer | Rattle | 5 | Planejada |
 | Servidor MCP | Python | 6 | Planejada |
