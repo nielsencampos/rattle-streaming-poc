@@ -74,7 +74,7 @@ As Fases 0 a 3 estão prontas. À Fase 4, o cliente PostgreSQL, só falta a senh
 **Não provado:**
 
 - O consumer. Ele ainda não existe, então as tabelas do PostgreSQL estão vazias.
-- O cliente PostgreSQL com senha. Ele ainda não sabe dar uma, então [só entra em um servidor que não pede nenhuma](../docs/adr/0032-no-password-in-the-tests-until-scram.pt-BR.md).
+- O cliente PostgreSQL com senha. Ele agora sabe dar uma, mas [os testes com um servidor real](../docs/adr/0032-no-password-in-the-tests-until-scram.pt-BR.md) ainda não usam nenhuma.
 - O que o cliente Kafka não consegue ver: se o tópico é refeito, ou se o Kafka perde o fim do log, e o log depois cresce além do offset salvo, [records se perdem sem aviso](../docs/adr/0022-where-the-client-connects-and-starts.pt-BR.md).
 - O compilador. O que foi compilado aqui vem sem prova sobre ele mesmo, e nós confiamos nele.
 - O mundo lá fora: a rede, o Kafka e o PostgreSQL. Uma prova cobre o que o nosso código faz com o que eles respondem.

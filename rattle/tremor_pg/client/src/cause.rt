@@ -42,6 +42,10 @@ pub enum Cause {
     Unexpected,
     /// The name of the user, of the database or of the program does not fit in a message.
     Who { why: Refused },
+    /// The password is empty, or has a byte that is not printable ASCII. Nothing was opened.
+    BadPassword,
+    /// Linux did not give the random bytes for SCRAM. Nothing was opened.
+    NoRandom,
     /// The question does not start with SELECT. Nothing was sent.
     NotAQuestion,
     /// A command, or the question, which comes after them, may not be prepared. Nothing was sent.

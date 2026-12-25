@@ -16,6 +16,7 @@ from Rattle.pg_client.specs.Connection use
     not_known, not_prepared, not_saved, no_socket, plan, planned, prepares, reads_clock, ready,
     reason_in, saved, saved_only, says_goodbye, shuts, unplanned, unwritten, with_goodbye
 from Rattle.pg_client.specs.Connection use no_clock as clock_broke
+from Rattle.pg_client.specs.Secret use usable
 from Rattle.pg_client.specs.Talk use broke_at, outcome_of, save_turn
 from Rattle.pg_client.types use
     cause-Cause as Cause, connection-Who as Who, talk-Outcome as Outcome, talk-Talk as Talk,
@@ -53,9 +54,9 @@ not_wrote {read = Err _} (failed, _) is = cc (failed, is)
 -- With a good name and a SELECT, the plan is what `prepare` says.
 plan_is : (who : Who) (statements : List Statement) (question : Statement) (opening : List ℕ)
     → startup who.user.now who.database.now who.application.now ≡ Ok opening
-    → asks_only question.sql.now ≡ true
+    → usable who.password ≡ true → asks_only question.sql.now ≡ true
     → plan who statements question ≡ planned opening (prepare (statements ++ [ named question ]))
-plan_is who statements question opening fine select = rw (fine, select) refl
+plan_is who statements question opening fine may select = rw (fine, may, select) refl
 
 -- What to send to open.
 pub connection-plan-returns : needs.connection-plan-returns-goal
@@ -68,6 +69,7 @@ connection-plan-returns known =
     let is = plan_is args.who.now args.statements.now args.question known.borrow-write_startup.new
           (wrote (rw known.new-startup.ensures.value at known.write_startup.ensures.value)
             known.in-Ok.is)
+          (sym known.usable.ensures.value ∙ known.if-not-usable.is)
           (sym known.asks_only.ensures.value ∙ known.if-not-asks_only.is) in
     elim known.match-prepare.branch [
       inl way ↦
@@ -125,106 +127,91 @@ same_socket (good _) = refl
 
 -- ---- Opening
 
--- The names or the commands are wrong.
-pub connection-open-io-returns-in_err-startup : needs.connection-open-io-returns-in_err-startup-goal
-connection-open-io-returns-in_err-startup known =
-    record {
-      plain = tt;
-      io = unplanned _ (sym known.plan-startup.ensures.value ∙ known.in_err-startup.is);
-    }
-
 -- There is no clock.
-pub connection-open-io-returns-in-Err : needs.connection-open-io-returns-in-Err-goal
-connection-open-io-returns-in-Err known =
+pub connection-go_in-io-returns-in-Err : needs.connection-go_in-io-returns-in-Err-goal
+connection-go_in-io-returns-in-Err known =
     let (it, n, is, why) = rw known.in-Err.is at known.deadline_in.ensures.io in
     record {
       plain = tt;
-      io = rw why (clock_broke _ known.in_ok-startup.field-0 n it
-        (sym known.plan-startup.ensures.value ∙ known.in_ok-startup.is) is);
+      io = rw why (clock_broke _ n it is);
     }
 
 -- While the socket opens.
-pub connection-open-io-connect-always : needs.connection-open-io-connect-always-goal
-connection-open-io-connect-always known =
+pub connection-go_in-io-connect-always : needs.connection-go_in-io-connect-always-goal
+connection-go_in-io-connect-always known =
     let (it, _) = made known.deadline_in.ensures.io known.in-Ok.is in
     own_steps λ now going. connects _ it going
 
 -- Linux refused it.
-pub connection-open-io-returns-in-Refused : needs.connection-open-io-returns-in-Refused-goal
-connection-open-io-returns-in-Refused known =
+pub connection-go_in-io-returns-in-Refused : needs.connection-go_in-io-returns-in-Refused-goal
+connection-go_in-io-returns-in-Refused known =
     let (it, _) = made known.deadline_in.ensures.io known.in-Ok.is in
     record {
       plain = tt;
-      io = no_socket _ _ known.in_ok-startup.field-0 it _
-        (sym known.plan-startup.ensures.value ∙ known.in_ok-startup.is)
+      io = no_socket _ _ it _
         (rw (known.in-Err-connect.is, known.in-Refused.is) at known.connect.ensures.io);
     }
 
 -- It connected to itself.
-pub connection-open-io-returns-in-Itself : needs.connection-open-io-returns-in-Itself-goal
-connection-open-io-returns-in-Itself known =
+pub connection-go_in-io-returns-in-Itself : needs.connection-go_in-io-returns-in-Itself-goal
+connection-go_in-io-returns-in-Itself known =
     let (it, _) = made known.deadline_in.ensures.io known.in-Ok.is in
     record {
       plain = tt;
-      io = no_socket _ _ known.in_ok-startup.field-0 it _
-        (sym known.plan-startup.ensures.value ∙ known.in_ok-startup.is)
+      io = no_socket _ _ it _
         (rw (known.in-Err-connect.is, known.in-Itself.is) at known.connect.ensures.io);
     }
 
 -- While the client enters.
-pub connection-open-io-step-socket-always : needs.connection-open-io-step-socket-always-goal
-connection-open-io-step-socket-always known =
+pub connection-go_in-io-step-socket-always : needs.connection-go_in-io-step-socket-always-goal
+connection-go_in-io-step-socket-always known =
     let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
-    own_steps λ now going. gets_in _ _ known.in_ok-startup.field-0 it known.in-Ok-connect.field-0
-      (sym known.plan-startup.ensures.value ∙ known.in_ok-startup.is)
+    own_steps λ now going. gets_in _ _ it known.in-Ok-connect.field-0
       (rw known.in-Ok-connect.is at known.connect.ensures.io)
       (rw (same, known.enter.ensures.value) at going)
 
 -- It was not let in.
-pub connection-open-io-returns-in_err-socket : needs.connection-open-io-returns-in_err-socket-goal
-connection-open-io-returns-in_err-socket known =
+pub connection-go_in-io-returns-in_err-socket : needs.connection-go_in-io-returns-in_err-socket-goal
+connection-go_in-io-returns-in_err-socket known =
     let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
     record {
       plain = tt;
-      io = not_in _ _ _ known.in_ok-startup.field-0 it known.in-Ok-connect.field-0 _
-        (sym known.plan-startup.ensures.value ∙ known.in_ok-startup.is)
+      io = not_in _ _ _ it known.in-Ok-connect.field-0 _
         (rw known.in-Ok-connect.is at known.connect.ensures.io)
         (rw (same, known.enter.ensures.value, known.in_err-socket.is)
           at known.step-socket.ensures.io);
     }
 
 -- While the commands are prepared.
-pub connection-open-io-step-socket-2-always : needs.connection-open-io-step-socket-2-always-goal
-connection-open-io-step-socket-2-always known =
+pub connection-go_in-io-step-socket-2-always : needs.connection-go_in-io-step-socket-2-always-goal
+connection-go_in-io-step-socket-2-always known =
     let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
     let entered = rw (same, known.enter.ensures.value, known.in_ok-socket.is)
           at known.step-socket.ensures.io in
     let one = same_socket entered in
-    own_steps λ now going. prepares _ _ _ known.in_ok-startup.field-0 it
+    own_steps λ now going. prepares _ _ _ it
       known.in-Ok-connect.field-0
-      (sym known.plan-startup.ensures.value ∙ known.in_ok-startup.is)
       (rw known.in-Ok-connect.is at known.connect.ensures.io) (rw one at entered)
       (rw (same, one) at going)
 
 -- One of them was refused.
-pub connection-open-io-returns-in_err-socket-2
-    : needs.connection-open-io-returns-in_err-socket-2-goal
-connection-open-io-returns-in_err-socket-2 known =
+pub connection-go_in-io-returns-in_err-socket-2
+    : needs.connection-go_in-io-returns-in_err-socket-2-goal
+connection-go_in-io-returns-in_err-socket-2 known =
     let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
     let entered = rw (same, known.enter.ensures.value, known.in_ok-socket.is)
           at known.step-socket.ensures.io in
     let one = same_socket entered in
     record {
       plain = tt;
-      io = not_prepared _ _ _ _ known.in_ok-startup.field-0 it known.in-Ok-connect.field-0 _
-        (sym known.plan-startup.ensures.value ∙ known.in_ok-startup.is)
+      io = not_prepared _ _ _ _ it known.in-Ok-connect.field-0 _
         (rw known.in-Ok-connect.is at known.connect.ensures.io) (rw one at entered)
         (rw (same, one, known.in_err-socket-2.is) at known.step-socket-2.ensures.io);
     }
 
 -- The connection is ready.
-pub connection-open-io-returns : needs.connection-open-io-returns-goal
-connection-open-io-returns known =
+pub connection-go_in-io-returns : needs.connection-go_in-io-returns-goal
+connection-go_in-io-returns known =
     let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
     let entered = rw (same, known.enter.ensures.value, known.in_ok-socket.is)
           at known.step-socket.ensures.io in
@@ -233,11 +220,18 @@ connection-open-io-returns known =
     let two = same_socket done in
     record {
       plain = tt;
-      io = rw two (rw one (ready _ _ _ _ known.in_ok-startup.field-0 it
+      io = rw two (rw one (ready _ _ _ _ it
         known.in-Ok-connect.field-0
-        (sym known.plan-startup.ensures.value ∙ known.in_ok-startup.is)
         (rw known.in-Ok-connect.is at known.connect.ensures.io) (rw one at entered)
         (rw (two, one) at done)));
+    }
+
+-- The names, the password or the commands are wrong.
+pub connection-open-io-returns-in_err-startup : needs.connection-open-io-returns-in_err-startup-goal
+connection-open-io-returns-in_err-startup known =
+    record {
+      plain = tt;
+      io = unplanned _ (sym known.plan-startup.ensures.value ∙ known.in_err-startup.is);
     }
 
 -- ---- The question

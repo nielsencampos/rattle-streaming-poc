@@ -1,0 +1,202 @@
+-- What entering with a password says of the socket, whatever messages came. The theorems of
+-- `session` speak of the messages that it hears and the bytes that it gives. Here the messages are
+-- the ones that were read from the socket, and the bytes the ones that were handed to Linux.
+--
+-- `Connection.WentIn` and `Connection.GoingIn` only have the part that prepares the commands after
+-- one that entered well, and `first_has_no_command` says what the first message is. So by
+-- `signed_first` no command is handed over before the signature.
+
+from Prim.Native.Nat use ℕ
+from Rattle.line.types use line-Line as Line, socket-Socket as Socket
+from Rattle.pg_client.specs.Chat use
+    HeardOne, LastTurn, Reads, Went, begun, ended, ends, not_heard, not_sent, turned, unread
+from Rattle.pg_client.specs.Connection use
+    Stepped, enters, good, named, plan, planned
+from Rattle.pg_client.specs.Secret use usable
+from Rattle.pg_client.specs.Talk use broke, entry_turn
+from Rattle.pg_client.types use
+    cause-Cause as Cause, connection-Who as Who, talk-Outcome as Outcome, talk-Talk as Talk,
+    talk-Turn as Turn
+from Rattle.pg_codec.specs.Request use startup
+from Rattle.pg_codec.types use answer-Message as Message, request-Refused as Refused
+from Rattle.session.specs.Entry use entering, hear_entry
+from Rattle.session.specs.Lemmas.Entries use entered_is_signed, only_scram
+from Rattle.session.specs.Lemmas.Entry use
+    Reached, SentBoth, SentFirst, Signed, sent_more, started, waited
+from Rattle.session.specs.Rules use asks_only
+from Rattle.session.specs.Steps use prepare
+from Rattle.session.types use
+    entering-Entering as Entering, entering-Entry as Entry, entering-Login as Login,
+    preparing-NotPrepared as NotPrepared, preparing-Preparing as Preparing,
+    preparing-Statement as Statement
+from Rattle.std.specs.System.Io use Exchange
+from RattleGenerated.Prelude use Err, Ok, Result, Some
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- The words
+
+-- The bytes of many turns as one text, in the order that they went. The list has the last first.
+abbrev pub joined : List (List ℕ) → List ℕ
+joined [] = []
+joined (bytes ∷ before) = joined before ++ bytes
+
+-- All that was handed to Linux while the client enters: the first message of the connection, then
+-- texts of SCRAM, and nothing else. There are none, the first, or the two.
+abbrev pub OnlyScram : Login → (opening : List ℕ) → List Message → (handed : List (List ℕ)) → Type 0
+OnlyScram login opening came handed =
+    (texts : List (List ℕ)) × (joined handed ≡ opening ++ joined texts)
+    × ((texts ≡ []) ⊎ SentFirst login texts
+      ⊎ ((expected : List ℕ) × SentBoth login came texts expected))
+
+-- The right signature came, and all that was handed over is the first message and the two texts.
+abbrev pub SignedFirst : Login → (opening : List ℕ) → List Message → (handed : List (List ℕ))
+    → Type 0
+SignedFirst login opening came handed =
+    (texts : List (List ℕ)) × (joined handed ≡ opening ++ joined texts) × Signed login came texts
+
+-- ---- The turns are a history of the entry
+
+-- Where the entry is, with the messages that were read and the texts that were handed over.
+abbrev At : Login → (opening : List ℕ) → List Message → (handed : List (List ℕ)) → Talk → Type 0
+At login opening came handed talk =
+    (state : Entering) × (texts : List (List ℕ)) × (talk ≡ Talk.Enter state)
+    × Reached login came texts state × (joined handed ≡ opening ++ joined texts)
+
+-- One more turn is one more message for the session.
+one_more : (login : Login) (opening : List ℕ) (came : List Message) (handed : List (List ℕ))
+    (state : Entering) (texts : List (List ℕ)) (message : Message) (said : Entry) (more : Talk)
+    (bytes : List ℕ) → Reached login came texts state → joined handed ≡ opening ++ joined texts
+    → hear_entry state message ≡ said → entry_turn said ≡ Turn.On more bytes
+    → At login opening (message ∷ came) (bytes ∷ handed) more
+one_more login opening came handed state texts message (Entry.Wait after) more bytes went same heard
+    is =
+    let none : [] ≡ bytes = cc is in
+    ( after, texts, cc is, waited came texts state after message went heard
+    , ap (λ b. joined handed ++ b) (sym none) ∙ append-nil (joined handed) ∙ same )
+one_more login opening came handed state texts message (Entry.Send after given) more bytes went same
+    heard is =
+    let given_is : given ≡ bytes = cc is in
+    ( after, given ∷ texts, cc is, sent_more came texts state after message given went heard
+    , ap (λ b. joined handed ++ b) (sym given_is) ∙ ap (λ b. b ++ given) same
+      ∙ append_assoc opening (joined texts) given )
+one_more _ _ _ _ _ _ _ Entry.Entered _ _ _ _ _ is = absurd (cc is)
+one_more _ _ _ _ _ _ _ (Entry.Password _) _ _ _ _ _ is = absurd (cc is)
+one_more _ _ _ _ _ _ _ (Entry.Exchange _) _ _ _ _ _ is = absurd (cc is)
+one_more _ _ _ _ _ _ _ Entry.Unproven _ _ _ _ _ is = absurd (cc is)
+one_more _ _ _ _ _ _ _ (Entry.Refused _) _ _ _ _ _ is = absurd (cc is)
+one_more _ _ _ _ _ _ _ Entry.Unexpected _ _ _ _ _ is = absurd (cc is)
+
+-- So whatever goes on is a state that the entry reached with exactly these messages and texts.
+follows : {line : Line} {deadline limit : ℕ} {login : Login} {opening : List ℕ}
+    {before now : List Exchange} {talk : Talk} {bytes : List ℕ} {sent : List (List ℕ)}
+    {came : List Message}
+    → Went line deadline limit (enters (Some login)) opening before now talk bytes sent came
+    → At login opening came (bytes ∷ sent) talk
+follows {login} {opening} begun =
+    (entering (Some login), [], refl, started, sym (append-nil opening))
+follows {login} {opening} (turned _ _ _ talk more bytes bytes_after sent came _ message went _ _ _
+    is) =
+    let (state, texts, place, so_far, same) = follows went in
+    one_more login opening came (bytes ∷ sent) state texts message (hear_entry state message) more
+      bytes_after so_far same refl (rw place at is)
+
+-- ---- What it means
+
+-- At any moment of the entry, whatever came, nothing but SCRAM follows the first message.
+pub nothing_else : {line : Line} {deadline limit : ℕ} {login : Login} {opening : List ℕ}
+    {before now : List Exchange} {talk : Talk} {bytes : List ℕ} {sent : List (List ℕ)}
+    {came : List Message}
+    → Went line deadline limit (enters (Some login)) opening before now talk bytes sent came
+    → OnlyScram login opening came (bytes ∷ sent)
+nothing_else {login} {came} went =
+    let (state, texts, _, so_far, same) = follows went in
+    (texts, same, only_scram login came texts state so_far)
+
+-- What the session said, when the turn is a good end.
+the_end : (said : Entry) → entry_turn said ≡ Turn.Ended Outcome.Done → said ≡ Entry.Entered
+the_end Entry.Entered _ = refl
+the_end (Entry.Wait _) is = absurd (cc is)
+the_end (Entry.Send _ _) is = absurd (cc is)
+the_end (Entry.Password _) is = absurd (cc is)
+the_end (Entry.Exchange _) is = absurd (cc is)
+the_end Entry.Unproven is = absurd (cc is)
+the_end (Entry.Refused _) is = absurd (cc is)
+the_end Entry.Unexpected is = absurd (cc is)
+
+-- The last message was read from the socket, whole, and nothing followed it.
+abbrev pub LastRead : Line → (deadline limit : ℕ) → (after : List Exchange) → Message → Type 0
+LastRead line deadline limit after message =
+    (two : List Exchange) × (bytes : List ℕ) × HeardOne line deadline limit two after (Ok bytes)
+    × Reads limit bytes message
+
+-- When the connection breaks, the entry did not end well.
+not_done : (state : Entering) (talk : Talk) (why : Cause) → talk ≡ Talk.Enter state
+    → broke talk why ≡ Outcome.Done → ⊥
+not_done state talk why place done = cc (rw place at done)
+
+-- The last turn, if it ended well.
+last_signed : {line : Line} {deadline limit : ℕ} {login : Login} {opening bytes : List ℕ}
+    {sent : List (List ℕ)} {came : List Message} {one after : List Exchange} {talk : Talk}
+    {outcome : Outcome} → At login opening came (bytes ∷ sent) talk → outcome ≡ Outcome.Done
+    → LastTurn line deadline limit talk bytes one after outcome
+    → (message : Message) × LastRead line deadline limit after message
+      × SignedFirst login opening (message ∷ came) (bytes ∷ sent)
+last_signed {talk} (state, _, place, _, _) done (not_sent why _) =
+    absurd (not_done state talk _ place done)
+last_signed {talk} (state, _, place, _, _) done (not_heard _ why _ _) =
+    absurd (not_done state talk _ place done)
+last_signed {talk} (state, _, place, _, _) done (unread _ _ _ _ _ _) =
+    absurd (not_done state talk _ place done)
+last_signed {login} {came} (state, texts, place, so_far, same) done
+    (ended two one_message message outcome _ one reads is) =
+    let entered : hear_entry state message ≡ Entry.Entered =
+        the_end (hear_entry state message) (rw (place, done) at is) in
+    ( message, (two, one_message, one, reads)
+    , (texts, same, entered_is_signed login came texts state message so_far entered) )
+
+-- If the entry ended well, so that the commands may go, the right signature had come. What was
+-- handed over until then is the first message of the connection and the two texts of SCRAM. The
+-- turns are the ones that were made on the socket.
+pub signed_first : {socket found : Socket} {deadline limit : ℕ} {login : Login} {opening : List ℕ}
+    {before after : List Exchange}
+    → Stepped socket deadline limit (enters (Some login)) opening before after (Ok found)
+    → (one : List Exchange) × (talk : Talk) × (bytes : List ℕ) × (sent : List (List ℕ))
+      × (came : List Message) × (message : Message)
+      × Went socket.line deadline limit (enters (Some login)) opening before one talk bytes sent
+          came
+      × LastRead socket.line deadline limit after message
+      × SignedFirst login opening (message ∷ came) (bytes ∷ sent)
+signed_first (good (ends one talk bytes sent came went last)) =
+    let (message, read, signed) = last_signed {sent = sent} (follows went) refl last in
+    (one, talk, bytes, sent, came, message, went, read, signed)
+
+-- ---- The first message
+
+-- The steps of `plan`, with their answers in the place of the calls.
+only_opening : (first : Result (List ℕ) Refused) (may select : Bool)
+    (prepared : Result (Preparing × List ℕ) NotPrepared) (sent : List ℕ × Preparing × List ℕ)
+    → elim first [
+        Ok opening ↦
+          cond may (cond select (planned opening prepared) (Err Cause.NotAQuestion))
+            (Err Cause.BadPassword)
+      | Err why ↦ Err (Cause.Who why)
+      ] ≡ Ok sent
+    → first ≡ Ok sent.0
+only_opening (Ok _) true true (Ok (_, _)) _ is = cc is
+only_opening (Ok _) true true (Err _) _ is = absurd (cc is)
+only_opening (Ok _) true false _ _ is = absurd (cc is)
+only_opening (Ok _) false _ _ _ is = absurd (cc is)
+only_opening (Err _) _ _ _ _ is = absurd (cc is)
+
+-- The first message that `open` sends is the one that names the user, the database and the program,
+-- and nothing else: it has no command.
+pub first_has_no_command : (who : Who) (statements : List Statement) (question : Statement)
+    (sent : List ℕ × Preparing × List ℕ) → plan who statements question ≡ Ok sent
+    → startup who.user.now who.database.now who.application.now ≡ Ok sent.0
+first_has_no_command who statements question sent =
+    only_opening (startup who.user.now who.database.now who.application.now)
+      (usable who.password) (asks_only question.sql.now)
+      (prepare (statements ++ [ named question ])) sent

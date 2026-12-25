@@ -2,10 +2,11 @@
 
 use crate::cause::Cause;
 use crate::chat::{converse, converse_in};
+use crate::secret::{draw, login_with, usable};
 use crate::talk::{Outcome, Row, Talk};
 use line::{Line, Socket, Unopened, connect, deadline_in, send};
 use pg_codec::{Value, write_startup, write_terminate};
-use session::{Command, Preparing, Statement, ask, asks_only, begin, enter, prepare};
+use session::{Command, Login, Preparing, Statement, ask, asks_only, begin, enter, prepare};
 
 ghost { use Rattle.pg_client.specs.Connection as rules };
 ghost { from Rattle.std.specs.System.Io use Own };
@@ -35,6 +36,9 @@ pub struct Who<'a> {
     pub database: &'a [u8],
     /// The name that PostgreSQL shows for this program.
     pub application: &'a [u8],
+    /// The password, in printable ASCII and not empty. With `None`, only a server that asks for
+    /// nothing lets this client in. With one, only a server that proves that it knows it.
+    pub password: Option<&'a [u8]>,
 }
 
 /// How a transaction ended.
@@ -71,6 +75,9 @@ fn plan(
     let mut startup = Vec::new();
     if let Err(why) = write_startup(&mut startup, who.user, who.database, who.application) {
         return Err(Cause::Who { why });
+    }
+    if !usable(who.password) {
+        return Err(Cause::BadPassword);
     }
     if !asks_only(question.sql) {
         return Err(Cause::NotAQuestion);
@@ -120,19 +127,73 @@ fn step(
     }
 }
 
+/// Opens the socket, enters and prepares: all that has the time limit.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn go_in(
+    port: u16,
+    signals: u32,
+    limit_ms: u32,
+    limit: u32,
+    login: Option<Login>,
+    startup: Vec<u8>,
+    preparing: Preparing,
+    commands: Vec<u8>,
+) -> Result<Connection, Cause>
+    requires { 0 < port }
+    always io {
+        Own (rules.GoingIn port signals limit_ms limit login (startup, preparing, commands) io.old)
+            io.log
+    }
+    ensures io {
+        rules.WentIn port signals limit_ms limit login (startup, preparing, commands)
+            io.old io.new result
+    }
+{
+    let deadline = match deadline_in(limit_ms) {
+        Ok(deadline) => deadline,
+        Err(why) => return Err(Cause::Line { why }),
+    };
+    let socket = match connect(port, signals, limit_ms) {
+        Ok(socket) => socket,
+        Err(Unopened::Refused { why }) => return Err(Cause::Line { why }),
+        Err(Unopened::Itself) => return Err(Cause::Itself),
+    };
+    let entering = Talk::Enter {
+        entering: enter(login),
+    };
+    let socket = step(socket, deadline, limit, entering, startup)?;
+    let socket = step(
+        socket,
+        deadline,
+        limit,
+        Talk::Prepare { preparing },
+        commands,
+    )?;
+    Ok(Connection { socket, limit })
+}
+
 /// Opens a connection, enters, and prepares the commands and the question.
 ///
 /// - Takes: `port`, on this computer, and not 0; `signals`, the descriptor that says that a signal
 ///   came; `limit_ms`, how long all of it may take; `limit`, the largest message; `who`; the
 ///   `statements` that `save` will use; and `question`, the only one that `read` may ask. The name
 ///   of `question` is not used: it is always `question`, so no statement may have that name.
-/// - Gives: the connection, ready to use and with no transaction open.
-/// - Errors: `Who`, `NotAQuestion` and `NotPrepared` before anything is opened; `Line` and `Itself`
-///   if it did not open or broke; `Password`; `Server` for an error of PostgreSQL; and `Size`,
-///   `Unreadable` and `Unexpected` for a message that is wrong. The socket, if there was one, is
-///   closed exactly once.
+/// - Gives: the connection, ready to use and with no transaction open. If `who` has a password, the
+///   server signed before any command was sent.
+/// - Errors: `Who`, `BadPassword`, `NotAQuestion`, `NotPrepared` and `NoRandom` before anything is
+///   opened; `Line` and `Itself` if it did not open or broke; `Password`, `Exchange` and
+///   `Unproven`, after which no command was sent; `Server` for an error of PostgreSQL, which for a
+///   wrong password is `28P01`; and `Size`, `Unreadable` and `Unexpected` for a message that is
+///   wrong. The socket, if there was one, is closed exactly once.
+/// - No error that this client writes has the password or a text of SCRAM. `Server` is a copy of
+///   what the server wrote, and a server that lies may put there what the client sent it. That is
+///   seen in the code, and not proved.
 /// - The time is one for all the parts, and nothing renews it. The clock is read again to connect,
-///   so that part may end later than the rest by the time between the two readings.
+///   so that part may end later than the rest by the time between the two readings. Nothing stops
+///   the calculation of the password in the middle, which took up to about 0.1 s (ADR 37), so with
+///   a password the end may come that much later.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -147,36 +208,20 @@ pub fn open(
 ) -> Result<Connection, Cause>
     requires { 0 < port }
     always io {
-        Own (rules.Opening port signals limit_ms limit (rules.plan who.now statements.now question)
-            io.old) io.log
+        Own (rules.Opening port signals limit_ms limit who.now
+            (rules.plan who.now statements.now question) io.old) io.log
     }
     ensures io {
-        rules.Opened port signals limit_ms limit (rules.plan who.now statements.now question)
-            io.old io.new result
+        rules.Opened port signals limit_ms limit who.now
+            (rules.plan who.now statements.now question) io.old io.new result
     }
 {
     let (startup, preparing, commands) = plan(who, statements, question)?;
-    let deadline = match deadline_in(limit_ms) {
-        Ok(deadline) => deadline,
-        Err(why) => return Err(Cause::Line { why }),
-    };
-    let socket = match connect(port, signals, limit_ms) {
-        Ok(socket) => socket,
-        Err(Unopened::Refused { why }) => return Err(Cause::Line { why }),
-        Err(Unopened::Itself) => return Err(Cause::Itself),
-    };
-    let entering = Talk::Enter {
-        entering: enter(None),
-    };
-    let socket = step(socket, deadline, limit, entering, startup)?;
-    let socket = step(
-        socket,
-        deadline,
-        limit,
-        Talk::Prepare { preparing },
-        commands,
-    )?;
-    Ok(Connection { socket, limit })
+    let nonce = draw(who.password)?;
+    let login = login_with(who.password, &nonce);
+    go_in(
+        port, signals, limit_ms, limit, login, startup, preparing, commands,
+    )
 }
 
 /// Asks the question of `open`, outside a transaction.

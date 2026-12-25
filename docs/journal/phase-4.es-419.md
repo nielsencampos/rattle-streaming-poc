@@ -404,3 +404,39 @@ Los bytes de los dos mensajes son los de la definición. Sin contraseña, las re
 **La sorpresa:** tres de estas siete se rechazaron solo porque la prueba repite una parte de la definición, lo que no muestra nada. Con la prueba cambiada también, el propio teorema las rechazó. Una cuarta, "listo" justo después de la firma, es algo que el teorema no prohíbe, porque el servidor ya había firmado. Un ensayo nuevo la rechaza. La letra equivocada en un mensaje también la rechaza solo un ensayo, contra los bytes reales.
 
 **No se afirma:** que nadie haga la firma sin la contraseña. El cliente en el socket viene en el pull request 6, y un servidor real con contraseña en el pull request 7.
+
+### Pull request 6: el cliente en el socket con una contraseña
+
+2026-12-25. El mantenedor aprobó la especificación antes, con cuatro ajustes: un ensayo de que el texto aleatorio cambia, el límite del tiempo durante el cálculo, el límite de lo que un error puede mostrar, y cómo el programa de ensayo lee la contraseña. Ahora `open` recibe una contraseña opcional. Sin ella, todo es como en la primera parte de la fase.
+
+**Lo que está probado,** para cualquier respuesta de Linux y cualquier byte del servidor:
+
+- Con una contraseña, los comandos solo van después de que la entrada terminó bien, es decir, después de la firma correcta del servidor. Hasta ahí, Linux solo recibió el mensaje de apertura y los dos textos de SCRAM. El mensaje de apertura no tiene ningún comando.
+- Una contraseña vacía, o con algo fuera del ASCII imprimible, da un error propio, y a Linux ni se le llama.
+- El texto aleatorio son los 18 bytes que dio Linux, en Base64. Se pide una vez, y antes del socket. Si Linux no da los 18, hay un error y ningún socket.
+- El socket sigue cerrándose exactamente una vez si la apertura falla, y un solo plazo vale también para la entrada.
+
+**Lo que solo se ensayó,** con el nuevo `scripts/check_login.py`, contra un servidor falso cuyo lado de SCRAM está en Python. Todos sus 240 casos pasan:
+
+- El servidor se va después de cada uno de los 205 bytes de una entrada entera.
+- Miente en cada paso: ninguna firma, una equivocada, otro texto aleatorio, iteraciones de menos o de más, una contraseña en texto claro. Después de una contraseña equivocada, no recibe ningún comando.
+- En cada caso cuenta las conexiones, y nunca hay un segundo intento.
+- En 200 inicios de sesión seguidos, ningún texto aleatorio vino dos veces.
+- Los tres casos de la variable: ausente, vacía y fuera del ASCII.
+
+Las revisiones de la primera parte de la fase, sin contraseña, también pasaron de nuevo: 318 casos con el servidor falso, 46 con un PostgreSQL 19 real y 24 con programas a los que se mata.
+
+**Dos límites, escritos en el comentario de `open`:**
+
+- Nada interrumpe el cálculo de la contraseña a la mitad. Con 100.000 iteraciones y un límite de 20 ms, el error vino después de 0,12 s.
+- Ningún error que el cliente escribe tiene la contraseña o un texto de SCRAM, lo que se ve en el código y no está probado. Pero un error del servidor es una copia de lo que él escribió, y un servidor que miente puede repetir lo que el cliente envió.
+
+**Roto a propósito, 17 veces, y rechazado en todas.** Doce en el programa: la contraseña sin revisar, una vacía que se acepta, un DEL que se acepta, cualquier número de bytes aleatorios, la respuesta de Linux sin leer, un texto fijo, una llamada que puede esperar, ningún inicio de sesión, la contraseña en el lugar del texto aleatorio, ninguna entrada, bytes aleatorios sin contraseña, y los comandos pegados al mensaje de apertura. Cinco en el programa y en la definición a la vez. En ese caso la prueba pasa con cuatro de ellos, y el servidor falso los rechaza: una contraseña vacía, ninguna revisión, 17 bytes y ningún inicio de sesión.
+
+**Las sorpresas:**
+
+- El teorema hablaba del "primer mensaje", y nada decía que ese mensaje no tiene ningún comando. Un programa y una definición que pusieran los comandos en él pasarían la prueba. Un teorema nuevo dice qué es el mensaje, y rechaza el quinto.
+- Tres de los doce se rechazaron porque un objetivo de la prueba había desaparecido, lo que muestra menos que un objetivo falso.
+- La propia revisión nueva tenía dos errores. Miraba el primer texto del cliente demasiado tarde, y con un programa que terminaba antes de una señal esperaba para siempre en vez de rechazarlo. Los programas rotos a propósito mostraron los dos.
+
+**No se afirma:** que los bytes de Linux sean de verdad aleatorios, ni nada sobre un servidor real con contraseña. Eso es el pull request 7.

@@ -351,7 +351,8 @@ def ended(process: subprocess.Popen[bytes], case: Case) -> tuple[int, str]:
     if case.signal_after is not None:
         time.sleep(case.signal_after)
         children = Path(f"/proc/{process.pid}/task/{process.pid}/children").read_text().split()
-        os.kill(int(children[0]), signal.SIGTERM)
+        for child in children[:1]:  # none, if it ended before its time
+            os.kill(int(child), signal.SIGTERM)
     try:
         said = process.communicate(timeout=HUNG_AFTER_S)[1]
     except subprocess.TimeoutExpired:

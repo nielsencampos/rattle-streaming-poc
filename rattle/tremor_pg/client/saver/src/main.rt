@@ -9,8 +9,8 @@
 #![targets("x86_64-linux")]
 
 use pg_client::{
-    Broken, Cause, Command, Connection, Row, Rows, Save, Statement, Value, Who, close, open, read,
-    save,
+    Broken, Cause, Command, Connection, Row, Rows, Save, Statement, Value, Who, WrongExchange,
+    close, open, read, save,
 };
 use std::io;
 use std::os::fd::AsRawFd;
@@ -53,6 +53,16 @@ fn told_broken(why: Broken) -> String {
     }
 }
 
+/// Says what is wrong in the first text of the server in SCRAM, with no part of it.
+fn told_exchange(problem: WrongExchange) -> String {
+    match problem {
+        WrongExchange::Shape => format!("exchange: shape"),
+        WrongExchange::Nonce => format!("exchange: nonce"),
+        WrongExchange::Salt => format!("exchange: salt"),
+        WrongExchange::Iterations { count } => format!("exchange: {count} iterations"),
+    }
+}
+
 /// Says why something did not work.
 fn told(why: Cause) -> String {
     match why {
@@ -65,10 +75,12 @@ fn told(why: Cause) -> String {
             format!("{severity} {}", String::from_utf8_lossy(&problem.code))
         }
         Cause::Password { code } => format!("password {code}"),
-        Cause::Exchange { problem: _ } => format!("wrong exchange"),
+        Cause::Exchange { problem } => told_exchange(problem),
         Cause::Unproven => format!("unproven"),
         Cause::Unexpected => format!("unexpected"),
         Cause::Who { why: _ } => format!("wrong name"),
+        Cause::BadPassword => format!("bad password"),
+        Cause::NoRandom => format!("no random bytes"),
         Cause::NotAQuestion => format!("not a question"),
         Cause::NotPrepared { why: _ } => format!("not prepared"),
         Cause::Values { why: _ } => format!("wrong values"),
@@ -195,6 +207,7 @@ fn enter(port: u16, signals: u32) -> Result<Connection, Cause>
         user: b"postgres",
         database: b"postgres",
         application: b"saver",
+        password: std::env::var_bytes(b"SAVER_PASSWORD"),
     };
     let statements = [
         Statement {
@@ -323,6 +336,8 @@ fn run(signals: &Signals) -> u8
 /// Takes a port, the limits to open and read and to save, in milliseconds, the first number, how
 /// many events, how many times, and perhaps other commands for the events, the question and the
 /// offset. With 0 times, it saves batches of so many events until the offset gets to that number.
+/// The password is in the variable `SAVER_PASSWORD`, since anybody on the computer can read the
+/// arguments. Without the variable there is none, and an empty one is refused.
 fn main() -> u8
     always io { ⊤ }
 {
