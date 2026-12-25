@@ -485,6 +485,8 @@ Las revisiones de la primera parte de la fase, sin contraseña, también pasaron
 
 - Con cuatro procesos, con `pytest-xdist`, las tres ejecuciones fallaron. Un test crea un proceso con `fork`, algo que Python rechaza ahí, y los que miden tiempo o matan programas necesitan el procesador solo para ellos.
 - Ahora ese archivo corre al lado de todos los otros, que siguen en fila, sin ningún paquete nuevo. En el mini PC, con 4 de sus hilos, tres ejecuciones pasaron, en 3 min 18 s a 3 min 28 s.
+- En el CI, la primera ejecución falló. Una revisión mandaba el SIGTERM un segundo después de iniciar el cliente en Python. La máquina estaba más ocupada, el cliente tardó más en iniciar, y la señal lo mató. La segunda ejecución pasó, por suerte, y el job tardó 4 min 45 s, contra 6 min 10 s antes.
+- Las revisiones esperaban un tiempo, y no un evento. Ahora la señal solo va después de que el programa llegó a su paso, o intentó conectarse, en todas las revisiones que la mandan en un paso elegido. Tres tests nuevos usan un cliente lento a propósito, y fallan sin esto. Después, tres ejecuciones más pasaron, una de ellas con solo 2 hilos.
 
 **Se cortó la luz,** y también internet, a las 16:35 en el horario del mantenedor, en medio de una primera ejecución con cuatro procesos, que hubo que repetir. La computadora volvió a encender en menos de un minuto, y la revisión del disco la recuperó. No se perdió ningún commit, `git fsck` no encontró nada mal, y solo hubo que borrar los contenedores de los tests. Esto no prueba un corte de luz para el cliente: no estaba guardando un lote que alguien pudiera comparar después. Eso sigue sin probarse.
 

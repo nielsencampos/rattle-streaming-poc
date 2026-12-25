@@ -485,6 +485,8 @@ The checks of Phase 4a, without a password, also passed again: 318 cases with th
 
 - With four processes, by `pytest-xdist`, all three runs failed. One test makes a process with `fork`, which Python refuses there, and the ones that measure time or kill programs need the processor for themselves.
 - Now that one file runs beside all the others, which stay in line, with no new package. On the mini PC, with 4 of its threads, three runs passed, in 3 min 18 s to 3 min 28 s.
+- In the CI, the first run failed. A check sent SIGTERM one second after it started the client in Python. The machine was busier, the client took longer to start, and the signal killed it. The second run passed, by luck, and the job took 4 min 45 s, against 6 min 10 s before.
+- The checks waited for a time, and not for an event. Now the signal goes only after the program got to its step, or tried to connect, in all the checks that send it at a chosen step. Three new tests use a client that is slow on purpose, and fail without this. Then three more runs passed, one of them with only 2 threads.
 
 **The power went out,** and the internet too, at 16:35 of the maintainer's time, in the middle of a first run with four processes, which had to be made again. The computer started again in less than a minute, and the check of the disk recovered it. No commit was lost, `git fsck` found nothing wrong, and only the containers of the tests had to be removed. This does not test a power cut for the client: it was not saving a batch that somebody could compare after it. That is still not tested.
 
