@@ -125,3 +125,53 @@ With `DO UPDATE`, two consumers of the same data would write over each other and
 - The capture first sent `COMMIT` before PostgreSQL had read its new settings, so nothing waited. It now repeats the transaction until one really waits.
 
 **Broken on purpose, 22 times, and refused each time.** Eleven in the code: `COMMIT` together with the last group, `UPDATE 0` accepted, `ROLLBACK` as saved, `PANIC` as not saved, a connection lost after `COMMIT` as not saved, a group of 1,001, a group that does not wait, a closed transaction that goes on, `COMMIT` accepted in the SQL, the SQL not checked, and a wrong password as an error that passes. Eleven in the rules themselves, where the theorems have to refuse: five of the same ones, and an error ignored, the rows not looked at, a group with no limit, `COMMIT` before all the commands, `COMMIT` sent and not noted, and the SQL not checked.
+
+## Pull request 5: the client on a real socket
+
+2026-12-25. The new library, `tremor_pg/client`, puts the rules of the session on the socket: `open`, `read`, `save` and `close`. The maintainer approved the specification first, with the two choices of [decision 35](../adr/0035-a-signal-does-not-stop-a-save.md).
+
+**What is proved,** for any messages that come and any answers of Linux:
+
+- The bytes handed to Linux are the ones of the session, in its order, and nothing else.
+- "Saved" is only said if `COMMIT` went after every command was answered as it had to be, and PostgreSQL answered `COMMIT`.
+- "Not saved" is only said if no byte of `COMMIT` was handed to Linux, or if PostgreSQL said that it did nothing.
+- If anything breaks once `COMMIT` is being sent, even with none or only a part of it gone, the end is "not known".
+- The size of a message is checked before the rest of it is asked for.
+- The socket is closed exactly once after any error, and that is the last call. A program that forgets a connection does not compile: the first version of our own test program did, and was refused.
+- `save` gives `poll` a descriptor that no signal reaches, and a question starts with `SELECT`.
+
+**What is only tested:**
+
+| Test | What it does |
+|---|---|
+| `check_save.py` | A fake server, 318 cases. In 277 of them the answers are cut at each possible byte. `strace` sees the calls of all but the 3 that repeat hundreds of connections |
+| `check_postgres.py` | A real PostgreSQL 19.0 of its own, 22 cases: batches, a batch that comes twice, an offset that moved, 2,500 events in three groups, 300 connections |
+
+The real server also shows three things that the proofs suppose or leave out. When the time ends before `COMMIT`, the client closes and nothing stays. When it ends after `COMMIT`, the client says "not known", and PostgreSQL saves the batch later. And a `SELECT` that calls a function that writes does write, with no `COMMIT`: this is the gap that decision 35 leaves open.
+
+**What is assumed:** that Linux and PostgreSQL do what those tests saw, that each wait ends, and that a closed connection undoes its transaction.
+
+**What the real server showed before the code.** Small programs in Python, once each:
+
+- After "not known", a new connection still reads the old offset, while the first `COMMIT` waits. Its `INSERT` waits for the first one, and then its `UPDATE … WHERE next = 0` changes 0 rows. So only one batch is saved, and what protects it is the `WHERE`.
+- A client that leaves while its `INSERT` waits for a lock does not stop the server at once: it was still waiting 2 seconds later. Nothing was saved.
+
+**Reading the answers one by one.** Each message is two receives, and each receive asks for the time and waits first. The other way is to read all that came at once, which needs a buffer and its proof. With a client in Python, the median of 9:
+
+| Rows in the batch | One by one | All at once |
+|---|---|---|
+| 10 | 0.6 ms | 0.5 ms |
+| 250 | 4.6 ms | 2.1 ms |
+| 1,000 | 13.3 ms | 6.9 ms |
+
+There are about 250 events a day, so the simple way stays.
+
+**How it went.** The client saved in a real PostgreSQL in its first run. The proofs took about 20 runs. The long part was to join the turns on the socket with the history that the session already proves.
+
+**What went wrong:**
+
+- The automatic tactic reached its limit with the whole step of `save`, and passed when the step was split in lemmas.
+- The first version of `check_save.py` refused 187 of its 318 cases, and the client was right: the script looked for `fd=-1,` in the lines of `strace`, which writes `{fd=-1}`.
+- Three lines were over 100 characters, and `check_rattle.sh` refused them.
+
+**Broken on purpose, 29 times, and refused each time.** Twenty-six in the code, such as: a size below 4 accepted, no largest size, a deadline that starts again at each turn, a broken `COMMIT` as "not saved", a socket that is not closed, or closed twice, a `save` or a goodbye that hears signals, a bad connection given back, a question that is not checked, and a goodbye with no bytes. Three in the rules themselves, where the theorems have to refuse: a broken `COMMIT` as "not saved", an end with no reason from the session, and signals that count. The tests in Python also break a client 8 times and its calls 5 times, and the two scripts see each one.

@@ -44,7 +44,7 @@ Quando um erro ou o número de linhas impede de salvar, o cliente fecha a conex�
 ## Consequências
 
 - Isto deixa mais forte a promessa da decisão 5: o `COMMIT` espera pelas respostas, e não só pela vez dele.
-- "Não se sabe" não é um erro para esconder. O consumer da Fase 5 lê de novo o offset no banco, como diz o [plano](../plan.pt-BR.md).
+- "Não se sabe" não é um erro para esconder. O consumer da Fase 5 lê de novo o offset no banco, como diz o [plano](../plan.pt-BR.md). Só isso não basta, e a [decisão 35](0035-a-signal-does-not-stop-a-save.pt-BR.md) diz o que protege os dados.
 - Uma ida a mais leva menos de 1 ms nesta máquina.
 - Uma falha custa uma conexão nova. Com um lote de cada vez, isso é mais barato do que mais um estado para provar.
 - A provar: quando o `COMMIT` é enviado, e quando a biblioteca diz "salvo". Suposto: que o PostgreSQL guarda o que confirmou, e desfaz a transação de uma conexão fechada. Os testes vão mostrar os dois.

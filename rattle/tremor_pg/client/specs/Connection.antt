@@ -1,0 +1,238 @@
+-- A connection to PostgreSQL, from decision 35. Every way that ends without a connection has one
+-- `close` of its socket, if there was one, and it is the last call. No way that ends with one has
+-- any.
+
+from Prim.Native.Nat use suc, ℕ
+from Rattle.line.specs.Line use Going, Sent, clock, deadline_after, reason, sending
+from Rattle.line.specs.Socket use Connecting, closes
+from Rattle.line.specs.Socket use Opened as SocketOpened
+from Rattle.line.types use
+    line-Broken as Broken, line-Line as Line, socket-Socket as Socket, socket-Unopened as Unopened
+from Rattle.pg_client.specs.Chat use Chatting, ChattingIn, Ends, EndsIn
+from Rattle.pg_client.types use
+    cause-Cause as Cause, connection-Connection as Connection, connection-Save as Save,
+    connection-Who as Who, talk-Outcome as Outcome, talk-Talk as Talk
+from Rattle.pg_codec.specs.Request use startup, terminate
+from Rattle.pg_codec.types use request-Value as Value
+from Rattle.session.specs.Rules use asks_only
+from Rattle.session.specs.Saving use begin_bytes, start
+from Rattle.session.specs.Steps use ask, entering, prepare
+from Rattle.session.types use
+    preparing-NotPrepared as NotPrepared, preparing-Preparing as Preparing,
+    preparing-Statement as Statement, saving-Command as Command
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ◌≢◌, ◌⊎◌
+from RattleIntegers.Integer use negsuc
+from RattleOwnership.References use RefValue
+from std.Bool use cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- ---- What is sent to open
+
+-- The name of the question: `question`, in ASCII.
+abbrev pub question_name : List ℕ
+question_name = [ 113, 117, 101, 115, 116, 105, 111, 110 ]
+
+-- The question among the commands: its own name does not count.
+abbrev pub named : Statement → Statement
+named question = record question { name = record { now = question_name; }; }
+
+-- What `prepare` gave, after the message to enter.
+abbrev pub planned : (opening : List ℕ) → Result (Preparing × List ℕ) NotPrepared
+    → Result (List ℕ × Preparing × List ℕ) Cause
+planned opening (Ok (preparing, commands)) = Ok (opening, preparing, commands)
+planned opening (Err why) = Err (Cause.NotPrepared why)
+
+-- The message to enter, and those that prepare the commands and, after them, the question, which
+-- has to start with SELECT.
+abbrev pub plan : Who → List Statement → Statement → Result (List ℕ × Preparing × List ℕ) Cause
+plan who statements question =
+    elim (startup who.user.now who.database.now who.application.now) [
+        Ok opening ↦
+          cond (asks_only question.sql.now)
+            (planned opening (prepare (statements ++ [ named question ]))) (Err Cause.NotAQuestion)
+      | Err why ↦ Err (Cause.Who why)
+      ]
+
+-- ---- One part of the opening
+
+-- The reason in an end that is not a good one.
+abbrev pub reason_in : Outcome → Cause
+reason_in (Outcome.NotSaved why) = why
+reason_in (Outcome.NotKnown why) = why
+reason_in (Outcome.Stopped why) = why
+reason_in Outcome.Done = Cause.Unexpected
+reason_in (Outcome.Rows _) = Cause.Unexpected
+reason_in (Outcome.Saved _) = Cause.Unexpected
+
+-- The socket closed, once, and nothing followed.
+abbrev pub Shut : Socket → (before after : List Exchange) → Type 0
+Shut socket before after = Appends (closes socket.line.socket) before after
+
+-- What `step` did and gave.
+pub data Stepped (socket : Socket) (deadline limit : ℕ) (first : Talk) (opening : List ℕ)
+    (before after : List Exchange) : Result Socket Cause → Type 0 where
+  good : Ends socket.line deadline limit first opening before after Outcome.Done
+      → Stepped socket deadline limit first opening before after (Ok socket)
+  bad : (middle : List Exchange) (outcome : Outcome) → outcome ≢ Outcome.Done
+      → Ends socket.line deadline limit first opening before middle outcome
+      → Shut socket middle after
+      → Stepped socket deadline limit first opening before after (Err (reason_in outcome))
+
+-- The same at any moment.
+abbrev pub Stepping : Socket → (deadline limit : ℕ) → Talk → (opening : List ℕ)
+    → (before now : List Exchange) → Type 0
+Stepping socket deadline limit first opening before now =
+    Chatting socket.line deadline limit first opening before now
+    ⊎ ((why : Cause) × Stepped socket deadline limit first opening before now (Err why))
+
+-- ---- Opening
+
+-- A socket that did not open.
+abbrev pub not_open : Unopened → Cause
+not_open (Unopened.Refused why) = Cause.Line why
+not_open Unopened.Itself = Cause.Itself
+
+-- What goes on first.
+abbrev pub enters : Talk
+enters = Talk.Enter entering
+
+-- What `open` did and gave: nothing at all if the names or the commands are wrong, and then the
+-- clock, the socket, the entry and the commands, in this order. The last two have the deadline of
+-- that clock.
+pub data Opened (port signals wait limit : ℕ) (what : Result (List ℕ × Preparing × List ℕ) Cause)
+    (before : List Exchange) : (after : List Exchange) → Result Connection Cause → Type 0 where
+  unplanned : (why : Cause) → what ≡ Err why
+      → Opened port signals wait limit what before before (Err why)
+  no_clock : (after : List Exchange) (plan : _) (n : ℕ) (it : Appends clock before after)
+      → what ≡ Ok plan → it.call.result ≡ negsuc n
+      → Opened port signals wait limit what before after (Err (Cause.Line (reason (suc n))))
+  no_socket : (one after : List Exchange) (plan : _) (it : Appends clock before one)
+      (why : Unopened) → what ≡ Ok plan
+      → SocketOpened port signals wait one after (Err why)
+      → Opened port signals wait limit what before after (Err (not_open why))
+  not_in : (one two after : List Exchange) (plan : _) (it : Appends clock before one)
+      (socket : Socket) (why : Cause) → what ≡ Ok plan
+      → SocketOpened port signals wait one two (Ok socket)
+      → Stepped socket (deadline_after wait it.call) limit enters plan.0 two after (Err why)
+      → Opened port signals wait limit what before after (Err why)
+  not_prepared : (one two three after : List Exchange) (plan : _) (it : Appends clock before one)
+      (socket : Socket) (why : Cause) → what ≡ Ok plan
+      → SocketOpened port signals wait one two (Ok socket)
+      → Stepped socket (deadline_after wait it.call) limit enters plan.0 two three (Ok socket)
+      → Stepped socket (deadline_after wait it.call) limit (Talk.Prepare plan.1) plan.2 three after
+          (Err why)
+      → Opened port signals wait limit what before after (Err why)
+  ready : (one two three after : List Exchange) (plan : _) (it : Appends clock before one)
+      (socket : Socket) → what ≡ Ok plan
+      → SocketOpened port signals wait one two (Ok socket)
+      → Stepped socket (deadline_after wait it.call) limit enters plan.0 two three (Ok socket)
+      → Stepped socket (deadline_after wait it.call) limit (Talk.Prepare plan.1) plan.2 three after
+          (Ok socket)
+      → Opened port signals wait limit what before after
+          (Ok (record { socket = socket; limit = limit; }))
+
+-- The same at any moment.
+pub data Opening (port signals wait limit : ℕ) (what : Result (List ℕ × Preparing × List ℕ) Cause)
+    (before now : List Exchange) : Type 0 where
+  reads_clock : Appends clock before now → Opening port signals wait limit what before now
+  connects : (one : List Exchange) (it : Appends clock before one)
+      → Connecting port signals wait one now
+      → Opening port signals wait limit what before now
+  gets_in : (one two : List Exchange) (plan : _) (it : Appends clock before one)
+      (socket : Socket) → what ≡ Ok plan
+      → SocketOpened port signals wait one two (Ok socket)
+      → Stepping socket (deadline_after wait it.call) limit enters plan.0 two now
+      → Opening port signals wait limit what before now
+  prepares : (one two three : List Exchange) (plan : _) (it : Appends clock before one)
+      (socket : Socket) → what ≡ Ok plan
+      → SocketOpened port signals wait one two (Ok socket)
+      → Stepped socket (deadline_after wait it.call) limit enters plan.0 two three (Ok socket)
+      → Stepping socket (deadline_after wait it.call) limit (Talk.Prepare plan.1) plan.2 three now
+      → Opening port signals wait limit what before now
+
+-- ---- The question
+
+-- What `read` did and gave.
+pub data Asked (it : Connection) (values : List Value) (wait : ℕ) (before after : List Exchange)
+    : Result (List (List (Option (List ℕ))) × Connection) Cause → Type 0 where
+  unwritten : (why : _) → ask question_name values ≡ Err why → Shut it.socket before after
+      → Asked it values wait before after (Err (Cause.Values why))
+  answered : (asked : _) (rows : List (List (Option (List ℕ))))
+      → ask question_name values ≡ Ok asked
+      → EndsIn it.socket.line wait it.limit (Talk.Read asked.0 []) asked.1 before after
+          (Outcome.Rows rows)
+      → Asked it values wait before after (Ok (rows, it))
+  not_answered : (middle : List Exchange) (asked : _) (outcome : Outcome)
+      → ask question_name values ≡ Ok asked
+      → EndsIn it.socket.line wait it.limit (Talk.Read asked.0 []) asked.1 before middle outcome
+      → ((rows : _) → outcome ≢ Outcome.Rows rows)
+      → Shut it.socket middle after
+      → Asked it values wait before after (Err (reason_in outcome))
+
+-- The same at any moment.
+abbrev pub Asking : Connection → List Value → (wait : ℕ) → (before now : List Exchange) → Type 0
+Asking it values wait before now =
+    ((asked : _) × (ask question_name values ≡ Ok asked)
+      × ChattingIn it.socket.line wait it.limit (Talk.Read asked.0 []) asked.1 before now)
+    ⊎ ((why : Cause) × Asked it values wait before now (Err why))
+
+-- ---- A transaction
+
+-- The same socket, with -1 where the descriptor of the signals was: the largest number of 32 bits.
+abbrev pub deaf : Line → Line
+deaf line = record line { signals = 0xffff_ffff }
+
+-- What goes on, and its first bytes: `begin` of the session.
+abbrev pub starts : RefValue (List Command) → Talk
+starts commands = Talk.Save (start commands)
+
+-- What `save` did and gave.
+pub data Finished (it : Connection) (commands : RefValue (List Command)) (wait : ℕ)
+    (before after : List Exchange) : Save → Type 0 where
+  saved : EndsIn (deaf it.socket.line) wait it.limit (starts commands) begin_bytes before after
+          (Outcome.Saved true)
+      → Finished it commands wait before after (Save.Saved (Some it))
+  saved_only : (middle : List Exchange)
+      → EndsIn (deaf it.socket.line) wait it.limit (starts commands) begin_bytes before middle
+          (Outcome.Saved false)
+      → Shut it.socket middle after
+      → Finished it commands wait before after (Save.Saved None)
+  not_known : (middle : List Exchange) (why : Cause)
+      → EndsIn (deaf it.socket.line) wait it.limit (starts commands) begin_bytes before middle
+          (Outcome.NotKnown why)
+      → Shut it.socket middle after
+      → Finished it commands wait before after (Save.NotKnown why)
+  not_saved : (middle : List Exchange) (why : Cause)
+      → EndsIn (deaf it.socket.line) wait it.limit (starts commands) begin_bytes before middle
+          (Outcome.NotSaved why)
+      → Shut it.socket middle after
+      → Finished it commands wait before after (Save.NotSaved why)
+
+-- The same at any moment.
+abbrev pub Saving : Connection → RefValue (List Command) → (wait : ℕ) → (before now : List Exchange)
+    → Type 0
+Saving it commands wait before now =
+    ChattingIn (deaf it.socket.line) wait it.limit (starts commands) begin_bytes before now
+    ⊎ ((end : Save) × Finished it commands wait before now end)
+
+-- ---- The end
+
+-- What `close` did: a goodbye, if there is a clock for its deadline, and one `close`.
+pub data Closed (it : Connection) (before after : List Exchange) : Type 0 where
+  in_silence : (one : List Exchange) (n : ℕ) (first : Appends clock before one)
+      → first.call.result ≡ negsuc n → Shut it.socket one after → Closed it before after
+  with_goodbye : (one two : List Exchange) (first : Appends clock before one)
+      (result : Result (List ℕ) Broken)
+      → Sent (deaf it.socket.line) (deadline_after 1000 first.call) terminate one two result
+      → Shut it.socket two after → Closed it before after
+
+-- The same at any moment.
+pub data Closing (it : Connection) (before now : List Exchange) : Type 0 where
+  reads_clock : Appends clock before now → Closing it before now
+  says_goodbye : (one : List Exchange) (first : Appends clock before one)
+      → Going (deaf it.socket.line) (deadline_after 1000 first.call) (sending terminate) one now
+      → Closing it before now
+  shuts : Closed it before now → Closing it before now

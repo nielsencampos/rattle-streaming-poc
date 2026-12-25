@@ -59,3 +59,16 @@ pub fn allowed(sql: &[u8]) -> bool
         || starts(sql, b"select")
         || starts(sql, b"with")
 }
+
+/// Whether a command may be a question, which goes outside a transaction: only a SELECT, since
+/// anything that writes would be saved at once, with no COMMIT.
+///
+/// - Takes: `sql`, the command.
+/// - Gives: true if it starts with SELECT, in capitals or not, with nothing before. It never fails.
+/// - That a SELECT writes nothing is not proved, and is not always true: it may call a function
+///   that writes, and `SELECT … INTO` makes a table (ADR 35).
+pub fn asks_only(sql: &[u8]) -> bool
+    ensures { result ≡ rules.asks_only sql.now }
+{
+    starts(sql, b"select")
+}

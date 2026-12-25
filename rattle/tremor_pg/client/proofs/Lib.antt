@@ -1,0 +1,33 @@
+-- The proofs of `pg_client`.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Hearing
+pub mod Talking
+pub mod Using
+from Rattle.core.specs.Lemmas.Auto use auto
+pub from Rattle.pg_client.crate.proofs.Hearing use
+    chat-hear_one-io-receive-2-always, chat-hear_one-io-returns, chat-hear_one-io-returns-in-Err,
+    chat-hear_one-io-returns-in_err-size, chat-hear_one-size_in-size-requires
+pub from Rattle.pg_client.crate.proofs.Talking use
+    chat-converse-io-hear_one-always, chat-converse-io-returns-in-Ended,
+    chat-converse-io-returns-in-Err, chat-converse-io-returns-in-Err-2,
+    chat-converse-io-returns-in-Err-3, chat-converse-io-returns-in-None,
+    chat-converse-io-send-always, chat-converse-io-turns-init, chat-converse-io-turns-preserved,
+    chat-converse_in-io-converse-always, chat-converse_in-io-returns
+pub from Rattle.pg_client.crate.proofs.Using use
+    connection-close-io-close-always, connection-close-io-returns, connection-close-io-send-always,
+    connection-open-io-connect-always, connection-open-io-returns,
+    connection-open-io-returns-in-Err, connection-open-io-returns-in-Itself,
+    connection-open-io-returns-in-Refused, connection-open-io-returns-in_err-socket,
+    connection-open-io-returns-in_err-socket-2, connection-open-io-returns-in_err-startup,
+    connection-open-io-step-socket-2-always, connection-open-io-step-socket-always,
+    connection-plan-returns, connection-read-io-close-always,
+    connection-read-io-close-in_default-always, connection-read-io-returns,
+    connection-read-io-returns-in-Err, connection-save-io-close-always,
+    connection-save-io-close-in-NotKnown-always, connection-save-io-close-in_default-always,
+    connection-save-io-returns, connection-save-io-returns-then-reuse,
+    connection-step-io-close-always, connection-step-io-returns
+from std.List use append-nil, append_assoc
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc)

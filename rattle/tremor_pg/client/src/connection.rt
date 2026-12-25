@@ -1,0 +1,294 @@
+//! A connection to PostgreSQL: it opens ready to use, and closes exactly once.
+
+use crate::cause::Cause;
+use crate::chat::{converse, converse_in};
+use crate::talk::{Outcome, Row, Talk};
+use line::{Line, Socket, Unopened, connect, deadline_in, send};
+use pg_codec::{Value, write_startup, write_terminate};
+use session::{Command, Preparing, Statement, ask, asks_only, begin, enter, prepare};
+
+ghost { use Rattle.pg_client.specs.Connection as rules };
+ghost { from Rattle.std.specs.System.Io use Own };
+
+/// The name of the question among the commands that are prepared.
+const QUESTION: [u8; 8] = *b"question";
+/// How long the goodbye may take, in milliseconds.
+const GOODBYE_MS: u32 = 1_000;
+
+/// A connection that is ready to use, with no transaction open.
+///
+/// It has no `Drop`, no `Copy` and no `Clone`, so the compiler refuses a program that forgets one,
+/// which would leave the descriptor open, and one that uses or closes it twice.
+pub struct Connection {
+    /// The socket, which closes only once.
+    socket: Socket,
+    /// The largest message.
+    limit: u32,
+}
+
+/// Who enters, and where.
+#[derive(Clone, Copy)]
+pub struct Who<'a> {
+    /// The user of PostgreSQL.
+    pub user: &'a [u8],
+    /// The database.
+    pub database: &'a [u8],
+    /// The name that PostgreSQL shows for this program.
+    pub application: &'a [u8],
+}
+
+/// How a transaction ended.
+pub enum Save {
+    /// PostgreSQL said that it is saved. If the connection is still good, it is here.
+    Saved { connection: Option<Connection> },
+    /// It is not saved. The connection is closed.
+    NotSaved { why: Cause },
+    /// COMMIT may have gone out, and nobody knows. The connection is closed. Another one may still
+    /// read the old offset, since PostgreSQL may be saving it: so the next batch has to change the
+    /// offset only from the one that it read, and then PostgreSQL refuses one of the two.
+    NotKnown { why: Cause },
+}
+
+/// The same line, for which no signal counts: `poll` ignores a descriptor of -1, which is what
+/// Linux says and is not proved.
+fn deaf(line: Line) -> Line
+    ensures { result ≡ rules.deaf line }
+{
+    Line {
+        socket: line.socket,
+        signals: u32::MAX,
+    }
+}
+
+/// What to send to enter, and to prepare the commands and the question, or what is wrong in them.
+fn plan(
+    who: &Who,
+    statements: &[Statement],
+    question: Statement,
+) -> Result<(Vec<u8>, Preparing, Vec<u8>), Cause>
+    ensures { result ≡ rules.plan who.now statements.now question }
+{
+    let mut startup = Vec::new();
+    if let Err(why) = write_startup(&mut startup, who.user, who.database, who.application) {
+        return Err(Cause::Who { why });
+    }
+    if !asks_only(question.sql) {
+        return Err(Cause::NotAQuestion);
+    }
+    let mut all = statements.to_vec();
+    all.push(Statement {
+        name: &QUESTION,
+        sql: question.sql,
+        types: question.types,
+    });
+    match prepare(&all) {
+        Ok((preparing, commands)) => Ok((startup, preparing, commands)),
+        Err(why) => Err(Cause::NotPrepared { why }),
+    }
+}
+
+/// The reason in an end that is not a good one.
+fn reason_in(outcome: Outcome) -> Cause
+    ensures { result ≡ rules.reason_in outcome }
+{
+    match outcome {
+        Outcome::NotSaved { why } | Outcome::NotKnown { why } | Outcome::Stopped { why } => why,
+        Outcome::Done | Outcome::Rows { .. } | Outcome::Saved { .. } => Cause::Unexpected,
+    }
+}
+
+/// One part of the opening. It gives the socket back if it ended well, and closes it if not.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn step(
+    socket: Socket,
+    deadline: u64,
+    limit: u32,
+    first: Talk,
+    opening: Vec<u8>,
+) -> Result<Socket, Cause>
+    always io { Own (rules.Stepping socket deadline limit first opening io.old) io.log }
+    ensures io { rules.Stepped socket deadline limit first opening io.old io.new result }
+{
+    match converse(socket.line(), deadline, limit, first, opening) {
+        Outcome::Done => Ok(socket),
+        outcome => {
+            line::close(socket);
+            Err(reason_in(outcome))
+        }
+    }
+}
+
+/// Opens a connection, enters, and prepares the commands and the question.
+///
+/// - Takes: `port`, on this computer, and not 0; `signals`, the descriptor that says that a signal
+///   came; `limit_ms`, how long all of it may take; `limit`, the largest message; `who`; the
+///   `statements` that `save` will use; and `question`, the only one that `read` may ask. The name
+///   of `question` is not used: it is always `question`, so no statement may have that name.
+/// - Gives: the connection, ready to use and with no transaction open.
+/// - Errors: `Who`, `NotAQuestion` and `NotPrepared` before anything is opened; `Line` and `Itself`
+///   if it did not open or broke; `Password`; `Server` for an error of PostgreSQL; and `Size`,
+///   `Unreadable` and `Unexpected` for a message that is wrong. The socket, if there was one, is
+///   closed exactly once.
+/// - The time is one for all the parts, and nothing renews it. The clock is read again to connect,
+///   so that part may end later than the rest by the time between the two readings.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn open(
+    port: u16,
+    signals: u32,
+    limit_ms: u32,
+    limit: u32,
+    who: &Who,
+    statements: &[Statement],
+    question: Statement,
+) -> Result<Connection, Cause>
+    requires { 0 < port }
+    always io {
+        Own (rules.Opening port signals limit_ms limit (rules.plan who.now statements.now question)
+            io.old) io.log
+    }
+    ensures io {
+        rules.Opened port signals limit_ms limit (rules.plan who.now statements.now question)
+            io.old io.new result
+    }
+{
+    let (startup, preparing, commands) = plan(who, statements, question)?;
+    let deadline = match deadline_in(limit_ms) {
+        Ok(deadline) => deadline,
+        Err(why) => return Err(Cause::Line { why }),
+    };
+    let socket = match connect(port, signals, limit_ms) {
+        Ok(socket) => socket,
+        Err(Unopened::Refused { why }) => return Err(Cause::Line { why }),
+        Err(Unopened::Itself) => return Err(Cause::Itself),
+    };
+    let entering = Talk::Enter { entering: enter() };
+    let socket = step(socket, deadline, limit, entering, startup)?;
+    let socket = step(
+        socket,
+        deadline,
+        limit,
+        Talk::Prepare { preparing },
+        commands,
+    )?;
+    Ok(Connection { socket, limit })
+}
+
+/// Asks the question of `open`, outside a transaction.
+///
+/// - Takes: the `connection`; `values`, one for each `$` of the question; and `limit_ms`, how long
+///   it may take.
+/// - Gives: the rows, in order, and the connection, still good. PostgreSQL said the same number of
+///   rows that came.
+/// - Errors: `Values` if they do not fit in a message, and nothing was sent; `Line` if the
+///   connection broke, or if a signal came; `Server` for an error of PostgreSQL; and `Size`,
+///   `Unreadable` and `Unexpected` for a message that is wrong. After any of them the connection is
+///   closed, exactly once.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn read(
+    connection: Connection,
+    values: &[Value],
+    limit_ms: u32,
+) -> Result<(Vec<Row>, Connection), Cause>
+    always io { Own (rules.Asking connection values.now limit_ms io.old) io.log }
+    ensures io { rules.Asked connection values.now limit_ms io.old io.new result }
+{
+    let Connection { socket, limit } = connection;
+    let (reading, opening) = match ask(&QUESTION, values) {
+        Ok(asked) => asked,
+        Err(why) => {
+            line::close(socket);
+            return Err(Cause::Values { why });
+        }
+    };
+    let first = Talk::Read {
+        reading,
+        rows: Vec::new(),
+    };
+    match converse_in(socket.line(), limit_ms, limit, first, opening) {
+        Outcome::Rows { rows } => Ok((rows, Connection { socket, limit })),
+        outcome => {
+            line::close(socket);
+            Err(reason_in(outcome))
+        }
+    }
+}
+
+/// Runs the commands in one transaction.
+///
+/// - Takes: the `connection`; `commands`, in order, each with the name of a statement of `open`;
+///   and `limit_ms`, how long all of it may take, from BEGIN to the last answer.
+/// - Gives: `Saved` only if every command was answered with the rows that it had to change, COMMIT
+///   went out and PostgreSQL said that it is done; `NotSaved` if no byte of COMMIT was handed to
+///   Linux, or if PostgreSQL refused it; and `NotKnown` if COMMIT began to go out, also in part,
+///   and no answer said how it ended.
+/// - The connection comes back only with `Saved`, and only if PostgreSQL is ready for more. In any
+///   other end it is closed, exactly once.
+/// - A signal does not stop it: it ends by itself or by `limit_ms`. So `limit_ms` has to be below
+///   the time that `docker stop` waits, which is 10 seconds if nobody says otherwise.
+/// - Not proved: that closing the connection undoes a transaction with no COMMIT, which is what
+///   PostgreSQL does.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn save(connection: Connection, commands: &[Command], limit_ms: u32) -> Save
+    always io { Own (rules.Saving connection commands limit_ms io.old) io.log }
+    ensures io { rules.Finished connection commands limit_ms io.old io.new result }
+{
+    let Connection { socket, limit } = connection;
+    let (saving, opening) = begin(commands);
+    match converse_in(
+        deaf(socket.line()),
+        limit_ms,
+        limit,
+        Talk::Save { saving },
+        opening,
+    ) {
+        Outcome::Saved { reuse } => {
+            if reuse {
+                return Save::Saved {
+                    connection: Some(Connection { socket, limit }),
+                };
+            }
+            line::close(socket);
+            Save::Saved { connection: None }
+        }
+        Outcome::NotKnown { why } => {
+            line::close(socket);
+            Save::NotKnown { why }
+        }
+        outcome => {
+            line::close(socket);
+            Save::NotSaved {
+                why: reason_in(outcome),
+            }
+        }
+    }
+}
+
+/// Says goodbye and closes the connection.
+///
+/// - Takes: the `connection`.
+/// - Gives: nothing. It never fails: if the goodbye does not go out in 1 second, it closes all the
+///   same, exactly once. A signal does not stop the goodbye, since this is what a program does
+///   after one.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn close(connection: Connection)
+    always io { Own (rules.Closing connection io.old) io.log }
+    ensures io { rules.Closed connection io.old io.new }
+{
+    let Connection { socket, limit: _ } = connection;
+    let mut goodbye = Vec::new();
+    write_terminate(&mut goodbye);
+    if let Ok(deadline) = deadline_in(GOODBYE_MS) {
+        let _ = send(deaf(socket.line()), deadline, &goodbye);
+    }
+    line::close(socket);
+}

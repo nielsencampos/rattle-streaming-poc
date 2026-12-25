@@ -1,0 +1,155 @@
+-- How the bytes go and come, under one deadline: all that the session gave to send, then exactly
+-- one message, and so on until it ends.
+
+from Prim.Native.Nat use suc, ℕ, ◌-◌
+from Rattle.line.specs.Line use
+    Going, Got, Sent, clock, deadline_after, getting, reason, sending
+from Rattle.line.types use line-Broken as Broken, line-Line as Line
+from Rattle.pg_client.specs.Talk use broke, heard
+from Rattle.pg_client.types use
+    cause-Cause as Cause, talk-Outcome as Outcome, talk-Talk as Talk, talk-Turn as Turn
+from Rattle.pg_codec.specs.Answer use next, view
+from Rattle.pg_codec.types use answer-Error as Error, answer-Message as Message
+from Rattle.core.specs.Numbers.Bits use of_big_endian
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends
+from RattleGenerated.Prelude use Err, Ok, Result, Some
+from RattleIntegers.Integer use negsuc
+from native.Bool use ltb
+from native.List use drop, get_or
+from std.Bool use cond, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- ---- One message
+
+-- How many bytes follow the letter and the size, which counts its own 4 bytes.
+abbrev pub size_in : (limit : ℕ) → (header : List ℕ) → Result ℕ Cause
+size_in limit header =
+    let size = of_big_endian (drop 1 header) in
+    cond (ltb size 4 || ltb limit size) (Err (Cause.Size (get_or header 0 0) size limit))
+      (Ok (size - 4))
+
+-- What `hear_one` did: the first 5 bytes, and then the rest. Nothing after a size that is wrong is
+-- asked for.
+pub data HeardOne (line : Line) (deadline limit : ℕ) (before after : List Exchange)
+    : Result (List ℕ) Cause → Type 0 where
+  no_header : (why : Broken) → Got line deadline 5 before after (Err why)
+      → HeardOne line deadline limit before after (Err (Cause.Line why))
+  wrong_size : (header : List ℕ) (why : Cause)
+      → Got line deadline 5 before after (Ok header)
+      → size_in limit header ≡ Err why
+      → HeardOne line deadline limit before after (Err why)
+  no_rest : (middle : List Exchange) (header : List ℕ) (size : ℕ) (why : Broken)
+      → Got line deadline 5 before middle (Ok header)
+      → size_in limit header ≡ Ok size
+      → Got line deadline size middle after (Err why)
+      → HeardOne line deadline limit before after (Err (Cause.Line why))
+  whole : (middle : List Exchange) (header : List ℕ) (size : ℕ) (rest : List ℕ)
+      → Got line deadline 5 before middle (Ok header)
+      → size_in limit header ≡ Ok size
+      → Got line deadline size middle after (Ok rest)
+      → HeardOne line deadline limit before after (Ok (header ++ rest))
+
+-- The same at any moment.
+pub data Hearing (line : Line) (deadline limit : ℕ) (before now : List Exchange) : Type 0 where
+  gets_header : Going line deadline (getting 5) before now
+      → Hearing line deadline limit before now
+  gets_rest : (middle : List Exchange) (header : List ℕ) (size : ℕ)
+      → Got line deadline 5 before middle (Ok header)
+      → size_in limit header ≡ Ok size
+      → Going line deadline (getting size) middle now
+      → Hearing line deadline limit before now
+
+-- ---- The turns
+
+-- These bytes are exactly one message, and nothing is left of them.
+abbrev pub Reads : (limit : ℕ) → (bytes : List ℕ) → Message → Type 0
+Reads limit bytes message = next limit bytes ≡ Ok (Some (view message), [])
+
+-- The turns that ended: what goes on now, the bytes that it gave and that are to be sent now, what
+-- was sent before them, and the messages that came, each with the last one first. All of the bytes
+-- of a turn go before its message is read.
+pub data Went (line : Line) (deadline limit : ℕ) (first : Talk) (opening : List ℕ)
+    (before : List Exchange)
+    : (now : List Exchange) (talk : Talk) (bytes : List ℕ) (sent : List (List ℕ))
+      (came : List Message) → Type 0 where
+  begun : Went line deadline limit first opening before before first opening [] []
+  turned : (one two after : List Exchange) (talk more : Talk) (bytes bytes_after : List ℕ)
+      (sent : List (List ℕ)) (came : List Message) (one_message : List ℕ) (message : Message)
+      → Went line deadline limit first opening before one talk bytes sent came
+      → Sent line deadline bytes one two (Ok bytes)
+      → HeardOne line deadline limit two after (Ok one_message)
+      → Reads limit one_message message
+      → heard talk message ≡ Turn.On more bytes_after
+      → Went line deadline limit first opening before after more bytes_after (bytes ∷ sent)
+          (message ∷ came)
+
+-- How it ended, in the turn that follows those.
+pub data LastTurn (line : Line) (deadline limit : ℕ) (talk : Talk) (bytes : List ℕ)
+    (one after : List Exchange) : Outcome → Type 0 where
+  -- The bytes did not all go out.
+  not_sent : (why : Broken) → Sent line deadline bytes one after (Err why)
+      → LastTurn line deadline limit talk bytes one after (broke talk (Cause.Line why))
+  -- They did, and no whole message came.
+  not_heard : (two : List Exchange) (why : Cause)
+      → Sent line deadline bytes one two (Ok bytes)
+      → HeardOne line deadline limit two after (Err why)
+      → LastTurn line deadline limit talk bytes one after (broke talk why)
+  -- One came, and the codec refuses it.
+  unread : (two : List Exchange) (one_message : List ℕ) (error : Error)
+      → Sent line deadline bytes one two (Ok bytes)
+      → HeardOne line deadline limit two after (Ok one_message)
+      → next limit one_message ≡ Err error
+      → LastTurn line deadline limit talk bytes one after (broke talk (Cause.Unreadable error))
+  -- One came, and with it the session ended.
+  ended : (two : List Exchange) (one_message : List ℕ) (message : Message) (outcome : Outcome)
+      → Sent line deadline bytes one two (Ok bytes)
+      → HeardOne line deadline limit two after (Ok one_message)
+      → Reads limit one_message message
+      → heard talk message ≡ Turn.Ended outcome
+      → LastTurn line deadline limit talk bytes one after outcome
+
+-- What `converse` did and gave.
+pub data Ends (line : Line) (deadline limit : ℕ) (first : Talk) (opening : List ℕ)
+    (before after : List Exchange) (outcome : Outcome) : Type 0 where
+  ends : (one : List Exchange) (talk : Talk) (bytes : List ℕ) (sent : List (List ℕ))
+      (came : List Message)
+      → Went line deadline limit first opening before one talk bytes sent came
+      → LastTurn line deadline limit talk bytes one after outcome
+      → Ends line deadline limit first opening before after outcome
+
+-- The same at any moment: the bytes of this turn are going out, or its message is coming.
+pub data Chatting (line : Line) (deadline limit : ℕ) (first : Talk) (opening : List ℕ)
+    (before now : List Exchange) : Type 0 where
+  sends : (one : List Exchange) (talk : Talk) (bytes : List ℕ) (sent : List (List ℕ))
+      (came : List Message)
+      → Went line deadline limit first opening before one talk bytes sent came
+      → Going line deadline (sending bytes) one now
+      → Chatting line deadline limit first opening before now
+  hears : (one two : List Exchange) (talk : Talk) (bytes : List ℕ) (sent : List (List ℕ))
+      (came : List Message)
+      → Went line deadline limit first opening before one talk bytes sent came
+      → Sent line deadline bytes one two (Ok bytes)
+      → Hearing line deadline limit two now
+      → Chatting line deadline limit first opening before now
+
+-- ---- With a deadline of its own
+
+-- What `converse_in` did and gave: the clock is read once, and that deadline serves all the turns.
+pub data EndsIn (line : Line) (wait limit : ℕ) (first : Talk) (opening : List ℕ)
+    (before after : List Exchange) : Outcome → Type 0 where
+  no_clock : (n : ℕ) (it : Appends clock before after) → it.call.result ≡ negsuc n
+      → EndsIn line wait limit first opening before after
+          (broke first (Cause.Line (reason (suc n))))
+  timed : (one : List Exchange) (it : Appends clock before one) (outcome : Outcome)
+      → Ends line (deadline_after wait it.call) limit first opening one after outcome
+      → EndsIn line wait limit first opening before after outcome
+
+-- The same at any moment.
+pub data ChattingIn (line : Line) (wait limit : ℕ) (first : Talk) (opening : List ℕ)
+    (before now : List Exchange) : Type 0 where
+  reads_clock : Appends clock before now → ChattingIn line wait limit first opening before now
+  chats : (one : List Exchange) (it : Appends clock before one)
+      → Chatting line (deadline_after wait it.call) limit first opening one now
+      → ChattingIn line wait limit first opening before now

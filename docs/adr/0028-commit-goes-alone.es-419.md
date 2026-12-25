@@ -44,7 +44,7 @@ Cuando no se guarda por un error o por el número de filas, el cliente cierra la
 ## Consecuencias
 
 - Esto hace más fuerte la promesa de la decisión 5: el `COMMIT` espera las respuestas, y no solo su turno.
-- "No se sabe" no es un error para esconder. El consumer de la Fase 5 lee otra vez el offset en la base de datos, como dice el [plan](../plan.es-419.md).
+- "No se sabe" no es un error para esconder. El consumer de la Fase 5 lee otra vez el offset en la base de datos, como dice el [plan](../plan.es-419.md). Eso solo no basta, y la [decisión 35](0035-a-signal-does-not-stop-a-save.es-419.md) dice qué protege los datos.
 - Un viaje más tarda menos de 1 ms en esta máquina.
 - Una falla cuesta una conexión nueva. Con un lote a la vez, eso es más barato que un estado más para probar.
 - Por probar: cuándo se envía el `COMMIT`, y cuándo la biblioteca dice "guardado". Se supone: que PostgreSQL conserva lo que confirmó, y deshace la transacción de una conexión cerrada. Los tests van a mostrar los dos.

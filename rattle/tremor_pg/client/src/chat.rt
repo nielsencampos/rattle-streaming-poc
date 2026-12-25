@@ -1,0 +1,112 @@
+//! The loop: send what the session says, hear one message, and ask the session again.
+
+use crate::cause::Cause;
+use crate::talk::{Outcome, Talk, Turn, broke, heard};
+use line::{Line, deadline_in, receive, send};
+use pg_codec::next;
+
+ghost { use Rattle.pg_client.specs.Chat as rules };
+ghost { from Rattle.std.specs.System.Io use Own };
+
+/// How many bytes follow the first 5, which are the letter and the size. The size counts its own 4
+/// bytes, and is at most `limit`.
+fn size_in(header: &[u8], limit: u32) -> Result<usize, Cause>
+    requires { length header.now ≡ 5 }
+    ensures { result ≡ rules.size_in limit header.now }
+{
+    let kind = header[0];
+    let size = u32::from_be_bytes([header[1], header[2], header[3], header[4]]);
+    if size < 4 || size > limit {
+        return Err(Cause::Size { kind, size, limit });
+    }
+    Ok(size as usize - 4)
+}
+
+/// Receives one whole message. Nothing after its first 5 bytes is asked for if its size is wrong.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn hear_one(line: Line, deadline: u64, limit: u32) -> Result<Vec<u8>, Cause>
+    always io { Own (rules.Hearing line deadline limit io.old) io.log }
+    ensures io { rules.HeardOne line deadline limit io.old io.new result }
+{
+    let mut whole = match receive(line, deadline, 5) {
+        Ok(header) => header,
+        Err(why) => return Err(Cause::Line { why }),
+    };
+    let size = size_in(&whole, limit)?;
+    match receive(line, deadline, size) {
+        Ok(rest) => {
+            whole.extend_from_slice(&rest);
+            Ok(whole)
+        }
+        Err(why) => Err(Cause::Line { why }),
+    }
+}
+
+/// Sends `opening`, and goes on until it ends, under one deadline.
+///
+/// Each turn sends all of the bytes that the session gave, if it gave any, before it hears the next
+/// message, and hears exactly one. If anything breaks, the end is the one of what goes on then: so
+/// once COMMIT was handed over to be sent, also in part, it is not known.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub(crate) fn converse(
+    line: Line,
+    deadline: u64,
+    limit: u32,
+    first: Talk,
+    opening: Vec<u8>,
+) -> Outcome
+    always io { Own (rules.Chatting line deadline limit first opening io.old) io.log }
+    ensures io { rules.Ends line deadline limit first opening io.old io.new result }
+{
+    let mut talk = first;
+    let mut bytes = opening;
+    'turns: loop {
+        if let Err(why) = send(line, deadline, &bytes) {
+            return broke(talk, Cause::Line { why });
+        }
+        let whole = match hear_one(line, deadline, limit) {
+            Ok(whole) => whole,
+            Err(why) => return broke(talk, why),
+        };
+        let mut input = &whole[..];
+        let message = match next(&mut input, limit) {
+            Ok(Some(message)) => message,
+            Ok(None) => return broke(talk, Cause::Unexpected),
+            Err(error) => return broke(talk, Cause::Unreadable { error }),
+        };
+        match heard(talk, &message) {
+            Turn::On {
+                talk: after,
+                bytes: more,
+            } => {
+                talk = after;
+                bytes = more;
+            }
+            Turn::Ended { outcome } => return outcome,
+        }
+    }
+}
+
+/// The same, with a deadline of its own, `limit_ms` milliseconds from now.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub(crate) fn converse_in(
+    line: Line,
+    limit_ms: u32,
+    limit: u32,
+    first: Talk,
+    opening: Vec<u8>,
+) -> Outcome
+    always io { Own (rules.ChattingIn line limit_ms limit first opening io.old) io.log }
+    ensures io { rules.EndsIn line limit_ms limit first opening io.old io.new result }
+{
+    match deadline_in(limit_ms) {
+        Ok(deadline) => converse(line, deadline, limit, first, opening),
+        Err(why) => broke(first, Cause::Line { why }),
+    }
+}

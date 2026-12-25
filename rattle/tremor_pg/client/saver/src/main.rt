@@ -1,0 +1,255 @@
+//! Connects to a PostgreSQL on 127.0.0.1 with the proved client, reads the offset, saves a batch,
+//! reads the offset again, and says how each step ended.
+//!
+//! It is for `scripts/check_save.py`, which plays the server, and for `scripts/check_postgres.py`,
+//! which has a real one. Nothing here is proved: only what it calls of the client is.
+
+#![targets("x86_64-linux")]
+
+use pg_client::{
+    Broken, Cause, Command, Connection, Row, Rows, Save, Statement, Value, Who, close, open, read,
+    save,
+};
+use std::io;
+use std::os::fd::AsRawFd;
+use std::os::linux;
+use std::signal::{Signal, Signals};
+
+/// The topic whose offset is kept.
+const TOPIC: [u8; 6] = *b"quakes";
+/// The largest message.
+const LIMIT: u32 = 65_536;
+/// The numbers of the types TEXT and BIGINT.
+const TEXT: u32 = 25;
+const BIGINT: u32 = 20;
+
+/// Gives one of the arguments as a number, or 0.
+fn argument(place: usize) -> u32 {
+    match std::env::args().nth(place) {
+        Some(text) => text.parse().unwrap_or(0),
+        None => 0,
+    }
+}
+
+/// Gives one of the arguments as a text, or another one if it is not there.
+fn text_or(place: usize, other: &str) -> String {
+    match std::env::args().nth(place) {
+        Some(text) => text,
+        None => String::from(other),
+    }
+}
+
+/// Says why a connection broke.
+fn told_broken(why: Broken) -> String {
+    match why {
+        Broken::Signal => format!("signal"),
+        Broken::TimedOut => format!("timed out"),
+        Broken::Closed => format!("closed"),
+        Broken::Lost { errno } => format!("lost {errno}"),
+        Broken::Defect { errno } => format!("defect {errno}"),
+        Broken::Descriptor => format!("descriptor"),
+    }
+}
+
+/// Says why something did not work.
+fn told(why: Cause) -> String {
+    match why {
+        Cause::Line { why } => told_broken(why),
+        Cause::Itself => format!("itself"),
+        Cause::Size { kind, size, limit } => format!("size {size} of {limit} in {kind}"),
+        Cause::Unreadable { error: _ } => format!("unreadable"),
+        Cause::Server { problem } => {
+            let severity = String::from_utf8_lossy(&problem.severity);
+            format!("{severity} {}", String::from_utf8_lossy(&problem.code))
+        }
+        Cause::Password { code } => format!("password {code}"),
+        Cause::Unexpected => format!("unexpected"),
+        Cause::Who { why: _ } => format!("wrong name"),
+        Cause::NotAQuestion => format!("not a question"),
+        Cause::NotPrepared { why: _ } => format!("not prepared"),
+        Cause::Values { why: _ } => format!("wrong values"),
+        Cause::Rows { command, count } => format!("command {command} changed {count} rows"),
+        Cause::Unwritten { command, why: _ } => format!("command {command} does not fit"),
+        Cause::RolledBack => format!("rolled back"),
+    }
+}
+
+/// The number of 64 bits in the only value of the only row, or a text that says that it is not so.
+fn told_offset(rows: &[Row]) -> String {
+    if rows.len() != 1 || rows[0].len() != 1 {
+        return format!("{} rows", rows.len());
+    }
+    let Some(bytes) = &rows[0][0] else {
+        return format!("null");
+    };
+    match bytes[..].try_into() {
+        Ok(number) => format!("offset {}", i64::from_be_bytes(number)),
+        Err(_) => format!("{} bytes", bytes.len()),
+    }
+}
+
+/// Asks for the offset.
+fn ask(connection: Connection, limit_ms: u32, said: &mut String) -> Option<Connection>
+    always io { ⊤ }
+{
+    match read(connection, &[Value::Bytes { bytes: &TOPIC }], limit_ms) {
+        Ok((rows, connection)) => {
+            said.push_str(&told_offset(&rows));
+            Some(connection)
+        }
+        Err(why) => {
+            said.push_str(&told(why));
+            None
+        }
+    }
+}
+
+/// Saves events with the numbers `first`, `first + 1` and so on, and moves the offset past them.
+fn store(connection: Connection, limit_ms: u32, first: i64, count: u32, said: &mut String)
+    always io { ⊤ }
+{
+    let mut names: Vec<String> = Vec::new();
+    for at in 0..count {
+        names.push(format!("{}", first.wrapping_add(at as i64)));
+    }
+    let mut values: Vec<[Value; 2]> = Vec::new();
+    let mut number = first;
+    for name in &names {
+        let event = [
+            Value::Bytes {
+                bytes: name.as_bytes(),
+            },
+            Value::Int8 { value: number },
+        ];
+        values.push(event);
+        number = number.wrapping_add(1);
+    }
+    let moves = [
+        Value::Int8 { value: number },
+        Value::Bytes { bytes: &TOPIC },
+        Value::Int8 { value: first },
+    ];
+    let mut commands: Vec<Command> = Vec::new();
+    let rows = Rows::Exactly { count: 1 };
+    for event in &values {
+        commands.push(Command {
+            statement: b"event",
+            values: event,
+            rows,
+        });
+    }
+    commands.push(Command {
+        statement: b"offset",
+        values: &moves,
+        rows,
+    });
+    match save(connection, &commands, limit_ms) {
+        Save::Saved {
+            connection: Some(connection),
+        } => {
+            said.push_str("; saved; ");
+            if let Some(connection) = ask(connection, limit_ms, said) {
+                close(connection);
+            }
+        }
+        Save::Saved { connection: None } => said.push_str("; saved, and closed"),
+        Save::NotSaved { why } => said.push_str(&format!("; not saved: {}", told(why))),
+        Save::NotKnown { why } => said.push_str(&format!("; not known: {}", told(why))),
+    }
+}
+
+/// Goes through all the steps once.
+fn once(port: u16, signals: u32) -> String
+    requires { 0 < port }
+    always io { ⊤ }
+{
+    let event = text_or(7, "INSERT INTO event VALUES ($1, $2)");
+    let question = text_or(8, "select next from progress where topic = $1");
+    let who = Who {
+        user: b"postgres",
+        database: b"postgres",
+        application: b"saver",
+    };
+    let statements = [
+        Statement {
+            name: b"event",
+            sql: event.as_bytes(),
+            types: &[TEXT, BIGINT],
+        },
+        Statement {
+            name: b"offset",
+            sql: b"update progress set next = $1 where topic = $2 and next = $3",
+            types: &[BIGINT, TEXT, BIGINT],
+        },
+    ];
+    let asked = Statement {
+        name: b"",
+        sql: question.as_bytes(),
+        types: &[TEXT],
+    };
+    let mut said = String::new();
+    match open(port, signals, argument(2), LIMIT, &who, &statements, asked) {
+        Ok(connection) => {
+            let count = argument(5);
+            if let Some(connection) = ask(connection, argument(2), &mut said) {
+                if count == 0 {
+                    close(connection);
+                    return said;
+                }
+                store(
+                    connection,
+                    argument(3),
+                    argument(4) as i64,
+                    count,
+                    &mut said,
+                );
+            }
+        }
+        Err(why) => said.push_str(&format!("not open: {}", told(why))),
+    }
+    said
+}
+
+/// The number of the next descriptor, which grows if one was left open.
+fn next_descriptor() -> isize
+    always io { ⊤ }
+{
+    let answer = linux::socket(2, 1, 0);
+    if answer >= 0 {
+        unsafe { linux::close(answer as u32) };
+    }
+    answer
+}
+
+/// Goes through the steps as many times as the arguments say.
+fn run(signals: &Signals) -> u8
+    always io { ⊤ }
+{
+    let port = argument(1);
+    let descriptor = signals.as_raw_fd();
+    if port == 0 || port > 65535 || descriptor < 0 {
+        return 102;
+    }
+    let before = next_descriptor();
+    let mut last = String::new();
+    for _ in 0..argument(6) {
+        last = once(port as u16, descriptor as u32);
+    }
+    let same = next_descriptor() == before;
+    let _ = io::write(2, format!("{last}; same descriptors: {same}").as_bytes());
+    0
+}
+
+/// Takes a port, the limits to open and read and to save, in milliseconds, the first number, how
+/// many events, how many times, and perhaps another command for the events and another question.
+fn main() -> u8
+    always io { ⊤ }
+{
+    let signals = match Signals::new(&[Signal::Interrupt, Signal::Terminate]) {
+        Ok(signals) => signals,
+        Err(_error) => return 101,
+    };
+    let code = run(&signals);
+    let _ = signals.close();
+    code
+}

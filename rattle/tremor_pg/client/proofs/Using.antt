@@ -1,0 +1,496 @@
+-- The answers about a connection: it opens, asks, saves and closes, with one `close` of its socket.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Using {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.pg_client.crate.needs {𝓁} as needs
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.line.specs.Line use Going, Sent, deadline_after, sending
+from Rattle.line.types use line-Line as Line, socket-Socket as Socket
+from Rattle.pg_client.crate.proofs.Talking {𝓁} use made
+from Rattle.pg_client.specs.Chat use
+    Chatting, ChattingIn, Ends, EndsIn, LastTurn, Went, begun, ended, ends, no_clock, not_heard,
+    not_sent, timed, turned, unread
+from Rattle.pg_client.specs.Connection use
+    Opened, Stepped, Stepping, answered, bad, connects, deaf, enters, gets_in, good,
+    in_silence, named, not_answered, not_in, not_known, not_open, not_prepared, not_saved,
+    no_socket, plan, planned, prepares, reads_clock, ready, reason_in, saved, saved_only,
+    says_goodbye, shuts, starts, unplanned, unwritten, with_goodbye
+from Rattle.pg_client.specs.Connection use no_clock as clock_broke
+from Rattle.pg_client.specs.Connection use reads_clock as reads_a_clock
+from Rattle.pg_client.specs.Talk use broke_at, outcome_of, save_turn
+from Rattle.pg_client.types use
+    cause-Cause as Cause, connection-Who as Who, talk-Outcome as Outcome, talk-Talk as Talk,
+    talk-Turn as Turn
+from Rattle.pg_codec.specs.Request use Wrote, startup, terminate
+from Rattle.pg_codec.types use answer-Message as Message, request-Refused as Refused
+from Rattle.session.specs.Rules use asks_only
+from Rattle.session.specs.Saving use begin_bytes, hear
+from Rattle.session.specs.Steps use ask, entering, prepare
+from Rattle.session.types use
+    preparing-Preparing as Preparing, preparing-Statement as Statement, saving-End as End,
+    saving-Heard as Heard, saving-Saving as Saving, saving-Stage as Stage
+from Rattle.std.specs.System.Io use Exchange
+from RattleGenerated.Prelude use Err, None, Ok, Result, Some, ⊤, ◌≢◌, ◌⊎◌
+from RattleStatements.Proofs.OwnCalls use own_steps
+from std.Bool use Bool, false, true
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- What is sent to open
+
+-- What the writer of the first message did, when it worked,
+wrote : {read : Result (List ℕ) Refused} {new : List ℕ} {result : Result ⊤ Refused} {it : ⊤}
+    → Wrote read [] new result → result ≡ Ok it → read ≡ Ok new
+wrote {read = Ok _} (_, same) _ = ap Ok (sym same)
+wrote {read = Err _} (failed, _) is = absurd (cc (failed, is))
+
+-- and when it did not.
+not_wrote : {read : Result (List ℕ) Refused} {new : List ℕ} {result : Result ⊤ Refused}
+    {why : Refused} → Wrote read [] new result → result ≡ Err why → read ≡ Err why
+not_wrote {read = Ok _} (fine, _) is = absurd (cc (fine, is))
+not_wrote {read = Err _} (failed, _) is = cc (failed, is)
+
+-- With a good name and a SELECT, the plan is what `prepare` says.
+plan_is : (who : Who) (statements : List Statement) (question : Statement) (opening : List ℕ)
+    → startup who.user.now who.database.now who.application.now ≡ Ok opening
+    → asks_only question.sql.now ≡ true
+    → plan who statements question ≡ planned opening (prepare (statements ++ [ named question ]))
+plan_is who statements question opening fine select = rw (fine, select) refl
+
+-- What to send to open.
+pub connection-plan-returns : needs.connection-plan-returns-goal
+connection-plan-returns known =
+    let args = known.args in
+    let all : known.borrow-push.new ≡ args.statements.now ++ [ named args.question ] =
+        grind only (auto, known.to_vec-all.ensures.value, known.push.ensures.value) in
+    let given : known.prepare.result ≡ prepare (args.statements.now ++ [ named args.question ]) =
+        known.prepare.ensures.value ∙ ap prepare (known.deref.ensures.value ∙ all) in
+    let is = plan_is args.who.now args.statements.now args.question known.borrow-write_startup.new
+          (wrote (rw known.new-startup.ensures.value at known.write_startup.ensures.value)
+            known.in-Ok.is)
+          (sym known.asks_only.ensures.value ∙ known.if-not-asks_only.is) in
+    elim known.match-prepare.branch [
+      inl way ↦
+        way.value-2-is
+          ∙ ap (planned known.borrow-write_startup.new) (sym way.in-Ok-prepare.is ∙ given)
+          ∙ sym is
+    | inr way ↦
+        way.value-2-is
+          ∙ ap (planned known.borrow-write_startup.new) (sym way.in-Err-prepare.is ∙ given)
+          ∙ sym is
+    ]
+
+-- ---- One part of the opening
+
+-- While the socket closes.
+pub connection-step-io-close-always : needs.connection-step-io-close-always-goal
+connection-step-io-close-always known =
+    let args = known.args in
+    let other : known.converse.result ≢ Outcome.Done = λ is. grind_qf (is, known.in_default.is) in
+    own_steps λ now shut. inr (_, bad _ known.converse.result other
+      (subst (λ l. Ends l args.deadline args.limit args.first args.opening known.io.old
+          known.converse.io known.converse.result) known.line.ensures.value
+        known.converse.ensures.io) shut)
+
+-- When the part ended.
+pub connection-step-io-returns : needs.connection-step-io-returns-goal
+connection-step-io-returns known =
+    let args = known.args in
+    let talked : Ends args.socket.line args.deadline args.limit args.first args.opening
+          known.io.old known.converse.io known.converse.result =
+        subst (λ l. Ends l args.deadline args.limit args.first args.opening known.io.old
+            known.converse.io known.converse.result) known.line.ensures.value
+          known.converse.ensures.io in
+    elim known.match-converse.branch [
+      inl way ↦
+        record {
+          plain = tt;
+          io = rw (way.value-is, way.io-is) (good (rw way.in-Done.is at talked));
+        }
+    | inr way ↦
+        let other : known.converse.result ≢ Outcome.Done =
+            λ is. grind_qf (is, way.in_default.is) in
+        record {
+          plain = tt;
+          io = rw (way.value-is, way.io-is, way.reason_in.ensures.value)
+            (bad _ known.converse.result other talked way.close.ensures.io);
+        }
+    ]
+
+-- The socket that a part gives back is the same one.
+same_socket : {socket found : Socket} {deadline limit : ℕ} {first : Talk} {opening : List ℕ}
+    {before after : List Exchange}
+    → Stepped socket deadline limit first opening before after (Ok found) → found ≡ socket
+same_socket (good _) = refl
+
+-- ---- Opening
+
+-- The names or the commands are wrong.
+pub connection-open-io-returns-in_err-startup : needs.connection-open-io-returns-in_err-startup-goal
+connection-open-io-returns-in_err-startup known =
+    record {
+      plain = tt;
+      io = unplanned _ (sym known.plan-startup.ensures.value ∙ known.in_err-startup.is);
+    }
+
+-- There is no clock.
+pub connection-open-io-returns-in-Err : needs.connection-open-io-returns-in-Err-goal
+connection-open-io-returns-in-Err known =
+    let (it, n, is, why) = rw known.in-Err.is at known.deadline_in.ensures.io in
+    record {
+      plain = tt;
+      io = rw why (clock_broke _ known.in_ok-startup.field-0 n it
+        (sym known.plan-startup.ensures.value ∙ known.in_ok-startup.is) is);
+    }
+
+-- While the socket opens.
+pub connection-open-io-connect-always : needs.connection-open-io-connect-always-goal
+connection-open-io-connect-always known =
+    let (it, _) = made known.deadline_in.ensures.io known.in-Ok.is in
+    own_steps λ now going. connects _ it going
+
+-- Linux refused it.
+pub connection-open-io-returns-in-Refused : needs.connection-open-io-returns-in-Refused-goal
+connection-open-io-returns-in-Refused known =
+    let (it, _) = made known.deadline_in.ensures.io known.in-Ok.is in
+    record {
+      plain = tt;
+      io = no_socket _ _ known.in_ok-startup.field-0 it _
+        (sym known.plan-startup.ensures.value ∙ known.in_ok-startup.is)
+        (rw (known.in-Err-connect.is, known.in-Refused.is) at known.connect.ensures.io);
+    }
+
+-- It connected to itself.
+pub connection-open-io-returns-in-Itself : needs.connection-open-io-returns-in-Itself-goal
+connection-open-io-returns-in-Itself known =
+    let (it, _) = made known.deadline_in.ensures.io known.in-Ok.is in
+    record {
+      plain = tt;
+      io = no_socket _ _ known.in_ok-startup.field-0 it _
+        (sym known.plan-startup.ensures.value ∙ known.in_ok-startup.is)
+        (rw (known.in-Err-connect.is, known.in-Itself.is) at known.connect.ensures.io);
+    }
+
+-- While the client enters.
+pub connection-open-io-step-socket-always : needs.connection-open-io-step-socket-always-goal
+connection-open-io-step-socket-always known =
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    own_steps λ now going. gets_in _ _ known.in_ok-startup.field-0 it known.in-Ok-connect.field-0
+      (sym known.plan-startup.ensures.value ∙ known.in_ok-startup.is)
+      (rw known.in-Ok-connect.is at known.connect.ensures.io)
+      (rw (same, known.enter.ensures.value) at going)
+
+-- It was not let in.
+pub connection-open-io-returns-in_err-socket : needs.connection-open-io-returns-in_err-socket-goal
+connection-open-io-returns-in_err-socket known =
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    record {
+      plain = tt;
+      io = not_in _ _ _ known.in_ok-startup.field-0 it known.in-Ok-connect.field-0 _
+        (sym known.plan-startup.ensures.value ∙ known.in_ok-startup.is)
+        (rw known.in-Ok-connect.is at known.connect.ensures.io)
+        (rw (same, known.enter.ensures.value, known.in_err-socket.is)
+          at known.step-socket.ensures.io);
+    }
+
+-- While the commands are prepared.
+pub connection-open-io-step-socket-2-always : needs.connection-open-io-step-socket-2-always-goal
+connection-open-io-step-socket-2-always known =
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    let entered = rw (same, known.enter.ensures.value, known.in_ok-socket.is)
+          at known.step-socket.ensures.io in
+    let one = same_socket entered in
+    own_steps λ now going. prepares _ _ _ known.in_ok-startup.field-0 it
+      known.in-Ok-connect.field-0
+      (sym known.plan-startup.ensures.value ∙ known.in_ok-startup.is)
+      (rw known.in-Ok-connect.is at known.connect.ensures.io) (rw one at entered)
+      (rw (same, one) at going)
+
+-- One of them was refused.
+pub connection-open-io-returns-in_err-socket-2
+    : needs.connection-open-io-returns-in_err-socket-2-goal
+connection-open-io-returns-in_err-socket-2 known =
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    let entered = rw (same, known.enter.ensures.value, known.in_ok-socket.is)
+          at known.step-socket.ensures.io in
+    let one = same_socket entered in
+    record {
+      plain = tt;
+      io = not_prepared _ _ _ _ known.in_ok-startup.field-0 it known.in-Ok-connect.field-0 _
+        (sym known.plan-startup.ensures.value ∙ known.in_ok-startup.is)
+        (rw known.in-Ok-connect.is at known.connect.ensures.io) (rw one at entered)
+        (rw (same, one, known.in_err-socket-2.is) at known.step-socket-2.ensures.io);
+    }
+
+-- The connection is ready.
+pub connection-open-io-returns : needs.connection-open-io-returns-goal
+connection-open-io-returns known =
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    let entered = rw (same, known.enter.ensures.value, known.in_ok-socket.is)
+          at known.step-socket.ensures.io in
+    let one = same_socket entered in
+    let done = rw (same, known.in_ok-socket-2.is) at known.step-socket-2.ensures.io in
+    let two = same_socket done in
+    record {
+      plain = tt;
+      io = rw two (rw one (ready _ _ _ _ known.in_ok-startup.field-0 it
+        known.in-Ok-connect.field-0
+        (sym known.plan-startup.ensures.value ∙ known.in_ok-startup.is)
+        (rw known.in-Ok-connect.is at known.connect.ensures.io) (rw one at entered)
+        (rw (two, one) at done)));
+    }
+
+-- ---- The question
+
+-- The values do not fit, and the socket closes.
+pub connection-read-io-close-always : needs.connection-read-io-close-always-goal
+connection-read-io-close-always known =
+    own_steps λ now shut. inr (_, unwritten _
+      (sym known.ask.ensures.value ∙ known.in-Err.is) shut)
+
+-- It closed.
+pub connection-read-io-returns-in-Err : needs.connection-read-io-returns-in-Err-goal
+connection-read-io-returns-in-Err known =
+    record {
+      plain = tt;
+      io = unwritten _ (sym known.ask.ensures.value ∙ known.in-Err.is) known.close.ensures.io;
+    }
+
+-- While the socket closes, after a question that was not answered.
+pub connection-read-io-close-in_default-always
+    : needs.connection-read-io-close-in_default-always-goal
+connection-read-io-close-in_default-always known =
+    let other : (rows : _) → known.converse_in.result ≢ Outcome.Rows rows =
+        λ rows is. grind_qf (is, known.in_default.is) in
+    own_steps λ now shut. inr (_, not_answered _ known.in-Ok.field-0 _
+      (sym known.ask.ensures.value ∙ known.in-Ok.is)
+      (rw (known.line.ensures.value, known.new.ensures.value) at known.converse_in.ensures.io)
+      other shut)
+
+-- While the answer comes.
+pub connection-read-io-returns : needs.connection-read-io-returns-goal
+connection-read-io-returns known =
+    let asked = sym known.ask.ensures.value ∙ known.in-Ok.is in
+    let talked = rw (known.line.ensures.value, known.new.ensures.value)
+          at known.converse_in.ensures.io in
+    elim known.match-converse_in.branch [
+      inl way ↦
+        record {
+          plain = tt;
+          io = rw (way.value-is, way.io-is) (answered known.in-Ok.field-0 _ asked
+            (rw way.in-Rows.is at talked));
+        }
+    | inr way ↦
+        let other : (rows : _) → known.converse_in.result ≢ Outcome.Rows rows =
+            λ rows is. grind_qf (is, way.in_default.is) in
+        record {
+          plain = tt;
+          io = rw (way.value-is, way.io-is, way.reason_in.ensures.value)
+            (not_answered _ known.in-Ok.field-0 _ asked talked other
+              way.close-in_default.ensures.io);
+        }
+    ]
+
+-- ---- A transaction
+
+-- The ends that a transaction has.
+abbrev OfASave : Outcome → Type 0
+OfASave (Outcome.Saved _) = ⊤
+OfASave (Outcome.NotSaved _) = ⊤
+OfASave (Outcome.NotKnown _) = ⊤
+OfASave Outcome.Done = ⊥
+OfASave (Outcome.Rows _) = ⊥
+OfASave (Outcome.Stopped _) = ⊥
+
+-- After a message, a transaction goes on as one,
+goes_on : (said : Heard) (more : Talk) (bytes : List ℕ) → save_turn said ≡ Turn.On more bytes
+    → (after : Saving) × (more ≡ Talk.Save after)
+goes_on (Heard.Wait after) _ _ is = (after, cc is)
+goes_on (Heard.Send after _) _ _ is = (after, cc is)
+goes_on (Heard.Ended _) _ _ is = absurd (cc is)
+
+-- or ends as one.
+an_end : (end : End) → OfASave (outcome_of end)
+an_end (End.Saved _) = tt
+an_end (End.NotSaved _) = tt
+an_end (End.NotKnown _) = tt
+
+-- So says the turn that ends it.
+ends_so : (said : Heard) (outcome : Outcome) → save_turn said ≡ Turn.Ended outcome
+    → OfASave outcome
+ends_so (Heard.Wait _) _ is = absurd (cc is)
+ends_so (Heard.Send _ _) _ is = absurd (cc is)
+ends_so (Heard.Ended end) outcome is =
+    let same : outcome_of end ≡ outcome = cc is in subst OfASave same (an_end end)
+
+-- It also breaks as one.
+breaks_so : (stage : Stage) (why : Cause) → OfASave (broke_at stage why)
+breaks_so (Stage.Begin _) _ = tt
+breaks_so (Stage.Commands _) _ = tt
+breaks_so (Stage.Commit _) _ = tt
+breaks_so Stage.Committed _ = tt
+
+-- So whatever goes on after the first turn of a transaction is that transaction.
+stays : {line : Line} {deadline limit : ℕ} {first : Saving} {opening : List ℕ}
+    {before now : List Exchange} {talk : Talk} {bytes : List ℕ} {sent : List (List ℕ)}
+    {came : List Message}
+    → Went line deadline limit (Talk.Save first) opening before now talk bytes sent came
+    → (it : Saving) × (talk ≡ Talk.Save it)
+stays {first} begun = (first, refl)
+stays (turned _ _ _ talk more bytes bytes_after _ _ _ message went _ _ _ is) =
+    let (it, same) = stays went in
+    goes_on (hear it message) more bytes_after (rw same at is)
+
+-- The last turn of one ends as one,
+last_so : {line : Line} {deadline limit : ℕ} {it : Saving} {bytes : List ℕ}
+    {one after : List Exchange} {outcome : Outcome}
+    → LastTurn line deadline limit (Talk.Save it) bytes one after outcome → OfASave outcome
+last_so {it} (not_sent _ _) = breaks_so it.stage _
+last_so {it} (not_heard _ _ _ _) = breaks_so it.stage _
+last_so {it} (unread _ _ _ _ _ _) = breaks_so it.stage _
+last_so {it} (ended _ _ message outcome _ _ _ is) = ends_so (hear it message) outcome is
+
+-- and so do all of them,
+all_so : {line : Line} {deadline limit : ℕ} {first : Saving} {opening : List ℕ}
+    {before after : List Exchange} {outcome : Outcome}
+    → Ends line deadline limit (Talk.Save first) opening before after outcome → OfASave outcome
+all_so (ends _ talk _ _ _ went last) =
+    let (it, same) = stays went in last_so {it = it} (rw same at last)
+
+-- also with a deadline of their own.
+saves_so : {line : Line} {wait limit : ℕ} {first : Saving} {opening : List ℕ}
+    {before after : List Exchange} {outcome : Outcome}
+    → EndsIn line wait limit (Talk.Save first) opening before after outcome → OfASave outcome
+saves_so {first} (no_clock _ _ _) = breaks_so first.stage _
+saves_so (timed _ _ _ all) = all_so all
+
+-- An end of a transaction that is not saved, and not unknown, is not saved.
+is_not_saved : (outcome : Outcome) → OfASave outcome
+    → ((reuse : Bool) → outcome ≢ Outcome.Saved reuse)
+    → ((why : Cause) → outcome ≢ Outcome.NotKnown why)
+    → outcome ≡ Outcome.NotSaved (reason_in outcome)
+is_not_saved (Outcome.NotSaved _) _ _ _ = refl
+is_not_saved (Outcome.Saved reuse) _ not_one _ = absurd (not_one reuse refl)
+is_not_saved (Outcome.NotKnown why) _ _ not_one = absurd (not_one why refl)
+is_not_saved Outcome.Done never _ _ = absurd never
+is_not_saved (Outcome.Rows _) never _ _ = absurd never
+is_not_saved (Outcome.Stopped _) never _ _ = absurd never
+
+-- It is saved, and the connection comes back.
+pub connection-save-io-returns-then-reuse : needs.connection-save-io-returns-then-reuse-goal
+connection-save-io-returns-then-reuse known =
+    let talked = rw (known.deaf.ensures.value, known.line.ensures.value,
+            known.begin-saving.ensures.value,
+            known.in-Saved.is, known.if-reuse.is) at known.converse_in.ensures.io in
+    record { plain = tt; io = saved talked; }
+
+-- While the socket closes, after one that is saved,
+pub connection-save-io-close-always : needs.connection-save-io-close-always-goal
+connection-save-io-close-always known =
+    let talked = rw (known.deaf.ensures.value, known.line.ensures.value,
+            known.begin-saving.ensures.value,
+            known.in-Saved.is, known.if-reuse.is) at known.converse_in.ensures.io in
+    own_steps λ now shut. inr (_, saved_only _ talked shut)
+
+-- one that nobody knows,
+pub connection-save-io-close-in-NotKnown-always
+    : needs.connection-save-io-close-in-NotKnown-always-goal
+connection-save-io-close-in-NotKnown-always known =
+    let talked = rw (known.deaf.ensures.value, known.line.ensures.value,
+            known.begin-saving.ensures.value,
+            known.in-NotKnown.is) at known.converse_in.ensures.io in
+    own_steps λ now shut. inr (_, not_known _ _ talked shut)
+
+-- and one that is not saved.
+pub connection-save-io-close-in_default-always
+    : needs.connection-save-io-close-in_default-always-goal
+connection-save-io-close-in_default-always known =
+    let talked = rw (known.deaf.ensures.value, known.line.ensures.value,
+            known.begin-saving.ensures.value) at known.converse_in.ensures.io in
+    let is = is_not_saved known.converse_in.result (saves_so talked)
+          (λ reuse is. grind_qf (is, known.in_default.is))
+          (λ why is. grind_qf (is, known.in_default.is)) in
+    own_steps λ now shut. inr (_, not_saved _ _ (rw is at talked) shut)
+
+-- When it closed.
+pub connection-save-io-returns : needs.connection-save-io-returns-goal
+connection-save-io-returns known =
+    let talked = rw (known.deaf.ensures.value, known.line.ensures.value,
+            known.begin-saving.ensures.value) at known.converse_in.ensures.io in
+    elim known.match-converse_in.branch [
+      inl way ↦
+        record {
+          plain = tt;
+          io = rw (way.value-2-is, way.io-is)
+            (saved_only _ (rw (way.in-Saved.is, way.if-reuse.is) at talked) way.close.ensures.io);
+        }
+    | inr (inl way) ↦
+        record {
+          plain = tt;
+          io = rw (way.value-2-is, way.io-is)
+            (not_known _ _ (rw way.in-NotKnown.is at talked) way.close-in-NotKnown.ensures.io);
+        }
+    | inr (inr way) ↦
+        let is = is_not_saved known.converse_in.result (saves_so talked)
+              (λ reuse is. grind_qf (is, way.in_default.is))
+              (λ why is. grind_qf (is, way.in_default.is)) in
+        record {
+          plain = tt;
+          io = rw (way.value-2-is, way.io-is, way.reason_in.ensures.value)
+            (not_saved _ _ (rw is at talked) way.close-in_default.ensures.io);
+        }
+    ]
+
+-- ---- The end
+
+-- What was written is the goodbye.
+goodbye_is : {empty new given : List ℕ} → new ≡ empty ++ terminate → empty ≡ [] → given ≡ new
+    → given ≡ terminate
+goodbye_is wrote_it none same = rw (same, wrote_it, none) refl
+
+-- While it goes out.
+pub connection-close-io-send-always : needs.connection-close-io-send-always-goal
+connection-close-io-send-always known =
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    let all = goodbye_is known.write_terminate.ensures.value known.new-goodbye.ensures.value
+          known.deref.ensures.value in
+    own_steps λ now going. says_goodbye _ it
+      (rw (known.deaf.ensures.value, known.line.ensures.value, same, all) at going)
+
+-- While the socket closes, with the goodbye or without it.
+pub connection-close-io-close-always : needs.connection-close-io-close-always-goal
+connection-close-io-close-always known =
+    elim known.after-match-deadline_in.branch [
+      inl way ↦
+        let (it, same) = made known.deadline_in.ensures.io way.in-Ok.is in
+        let all = goodbye_is known.write_terminate.ensures.value known.new-goodbye.ensures.value
+              way.deref.ensures.value in
+        own_steps λ now shut. shuts (with_goodbye _ _ it _
+          (rw (way.deaf.ensures.value, way.line.ensures.value, same, all) at way.send.ensures.io)
+          (rw way.io-is at shut))
+    | inr way ↦
+        let (it, n, is, _) = rw way.in-Err.is at known.deadline_in.ensures.io in
+        own_steps λ now shut. shuts (in_silence _ n it is (rw way.io-is at shut))
+    ]
+
+-- When it closed.
+pub connection-close-io-returns : needs.connection-close-io-returns-goal
+connection-close-io-returns known =
+    elim known.after-match-deadline_in.branch [
+      inl way ↦
+        let (it, same) = made known.deadline_in.ensures.io way.in-Ok.is in
+        let all = goodbye_is known.write_terminate.ensures.value known.new-goodbye.ensures.value
+              way.deref.ensures.value in
+        record {
+          plain = tt;
+          io = with_goodbye _ _ it _
+            (rw (way.deaf.ensures.value, way.line.ensures.value, same, all) at way.send.ensures.io)
+            (rw way.io-is at known.close.ensures.io);
+        }
+    | inr way ↦
+        let (it, n, is, _) = rw way.in-Err.is at known.deadline_in.ensures.io in
+        record { plain = tt; io = in_silence _ n it is (rw way.io-is at known.close.ensures.io); }
+    ]

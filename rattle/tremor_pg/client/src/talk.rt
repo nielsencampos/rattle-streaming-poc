@@ -1,0 +1,181 @@
+//! The four things that go on over a connection, and what each message does to them.
+
+use crate::cause::{Cause, cause_of, problem};
+use pg_codec::Message;
+use session::{
+    End, Entering, Entry, Got, Heard, Prepared, Preparing, Reading, Saving, hear, hear_entry,
+    hear_prepared, hear_row, lost,
+};
+
+ghost { use Rattle.pg_client.specs.Talk as rules };
+
+/// A row of an answer: the bytes of each value, or none for NULL.
+pub type Row = Vec<Option<Vec<u8>>>;
+
+/// What goes on.
+#[derive(Drop)]
+pub(crate) enum Talk<'a> {
+    /// The connection waits to be let in.
+    Enter { entering: Entering },
+    /// The commands are being prepared.
+    Prepare { preparing: Preparing },
+    /// The answer to the question comes. These are its rows so far.
+    Read { reading: Reading, rows: Vec<Row> },
+    /// A transaction.
+    Save { saving: Saving<'a> },
+}
+
+/// How it ended.
+#[derive(Drop)]
+pub(crate) enum Outcome {
+    /// It is in, or all is prepared.
+    Done,
+    /// All the rows came.
+    Rows { rows: Vec<Row> },
+    /// The transaction is saved. Without `reuse`, the connection is of no more use.
+    Saved { reuse: bool },
+    /// The transaction is not saved.
+    NotSaved { why: Cause },
+    /// COMMIT was handed over to be sent, and nobody knows.
+    NotKnown { why: Cause },
+    /// Something else did not work.
+    Stopped { why: Cause },
+}
+
+/// What to do after a message.
+#[derive(Drop)]
+pub(crate) enum Turn<'a> {
+    /// Send these bytes, which may be none, and hear one more message.
+    On { talk: Talk<'a>, bytes: Vec<u8> },
+    /// It ended.
+    Ended { outcome: Outcome },
+}
+
+/// How it ends when the connection breaks, or when what comes is no message.
+pub(crate) fn broke(talk: Talk, why: Cause) -> Outcome
+    ensures { result ≡ rules.broke talk why }
+{
+    let Talk::Save { saving } = talk else {
+        return Outcome::Stopped { why };
+    };
+    match lost(saving) {
+        End::Saved { reuse } => Outcome::Saved { reuse },
+        End::NotSaved { .. } => Outcome::NotSaved { why },
+        End::NotKnown { .. } => Outcome::NotKnown { why },
+    }
+}
+
+/// Goes on, with nothing to send.
+fn on<'a>(talk: Talk<'a>) -> Turn<'a>
+    ensures { result ≡ rules.on talk }
+{
+    Turn::On {
+        talk,
+        bytes: Vec::new(),
+    }
+}
+
+/// It ended, and not well.
+fn stop<'a>(why: Cause) -> Turn<'a>
+    ensures { result ≡ rules.stop why }
+{
+    Turn::Ended {
+        outcome: Outcome::Stopped { why },
+    }
+}
+
+/// A copy of one row.
+fn copied(values: &[Option<&[u8]>]) -> Row
+    ensures { result ≡ rules.copied values.now }
+{
+    let mut row = Vec::new();
+    for value in values {
+        row.push(match *value {
+            Some(bytes) => Some(bytes.to_vec()),
+            None => None,
+        });
+    }
+    row
+}
+
+/// A message while the connection waits to be let in.
+fn hear_enter<'a>(entering: Entering, message: &Message) -> Turn<'a>
+    ensures { result ≡ rules.hear_enter entering message.now }
+{
+    match hear_entry(entering, message) {
+        Entry::Wait { entering } => on(Talk::Enter { entering }),
+        Entry::Entered => Turn::Ended {
+            outcome: Outcome::Done,
+        },
+        Entry::Password { code } => stop(Cause::Password { code }),
+        Entry::Refused { report } => stop(problem(&report)),
+        Entry::Unexpected => stop(Cause::Unexpected),
+    }
+}
+
+/// A message while the commands are being prepared.
+fn hear_prepare<'a>(preparing: Preparing, message: &Message) -> Turn<'a>
+    ensures { result ≡ rules.hear_prepare preparing message.now }
+{
+    match hear_prepared(preparing, message) {
+        Prepared::Wait { preparing } => on(Talk::Prepare { preparing }),
+        Prepared::Done => Turn::Ended {
+            outcome: Outcome::Done,
+        },
+        Prepared::Refused { report } => stop(problem(&report)),
+        Prepared::Unexpected => stop(Cause::Unexpected),
+    }
+}
+
+/// A message while the answer to the question comes.
+fn hear_read<'a>(reading: Reading, rows: Vec<Row>, message: &Message) -> Turn<'a>
+    ensures { result ≡ rules.hear_read reading rows message.now }
+{
+    let mut rows = rows;
+    match hear_row(reading, message) {
+        Got::Wait { reading } => on(Talk::Read { reading, rows }),
+        Got::Row { reading } => {
+            if let Message::Row { values } = message {
+                rows.push(copied(values));
+            }
+            on(Talk::Read { reading, rows })
+        }
+        Got::Done { count: _ } => Turn::Ended {
+            outcome: Outcome::Rows { rows },
+        },
+        Got::Refused { report } => stop(problem(&report)),
+        Got::Unexpected => stop(Cause::Unexpected),
+    }
+}
+
+/// How a transaction ended, with the reason in a copy.
+fn outcome_of(end: End) -> Outcome
+    ensures { result ≡ rules.outcome_of end }
+{
+    match end {
+        End::Saved { reuse } => Outcome::Saved { reuse },
+        End::NotSaved { why } => Outcome::NotSaved { why: cause_of(why) },
+        End::NotKnown { why } => Outcome::NotKnown { why: cause_of(why) },
+    }
+}
+
+/// What a message does to what goes on. The session decides it.
+pub(crate) fn heard<'a>(talk: Talk<'a>, message: &Message) -> Turn<'a>
+    ensures { result ≡ rules.heard talk message.now }
+{
+    match talk {
+        Talk::Enter { entering } => hear_enter(entering, message),
+        Talk::Prepare { preparing } => hear_prepare(preparing, message),
+        Talk::Read { reading, rows } => hear_read(reading, rows, message),
+        Talk::Save { saving } => match hear(saving, message) {
+            Heard::Wait { saving } => on(Talk::Save { saving }),
+            Heard::Send { saving, bytes } => Turn::On {
+                talk: Talk::Save { saving },
+                bytes,
+            },
+            Heard::Ended { end } => Turn::Ended {
+                outcome: outcome_of(end),
+            },
+        },
+    }
+}

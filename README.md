@@ -78,6 +78,12 @@ Phase 3 wrote the client that reads one partition of a Kafka on the same compute
 
 That the responses came from Kafka is not proved, only tested. A real Kafka 4.4.0 was stopped, killed and limited, and the client was killed hundreds of times: nothing was lost, repeated or out of order. The client has a blind spot: if the topic is made again, or Kafka loses the end of the log, and the log then grows past the saved offset, [records are missed with no warning](docs/adr/0022-where-the-client-connects-and-starts.md). The [journal](docs/journal/phase-3.md) tells it all, also the defect that these tests found in the producer.
 
+## When nobody knows if it was saved
+
+If the connection breaks while `COMMIT` is on its way, no client can tell whether the batch was saved. Ours has an answer of its own for that, "not known", and the compiler proves that it never says "saved" or "not saved" in its place.
+
+Reading the offset again is not enough to find out: a real PostgreSQL 19 still gave the old one, and saved the batch later. What protects the data is a condition: the offset only moves from the value that was read, with `UPDATE … WHERE next = <the value read>`. PostgreSQL then lets only one of the two attempts through. The [architecture](docs/architecture.md#when-nobody-knows) shows it step by step, and [decision 35](docs/adr/0035-a-signal-does-not-stop-a-save.md) has the reasons.
+
 ## Run it
 
 With Docker and [uv](https://docs.astral.sh/uv/), from the root of the project:

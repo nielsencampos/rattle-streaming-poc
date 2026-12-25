@@ -1,0 +1,355 @@
+"""
+Does what `rattle/tremor_pg/client/saver` does, in Python: reads the offset, saves a batch and reads
+the offset again. The tests of the checks run it in the place of the real one, which needs the
+compiler of Rattle, and break it to see that the checks notice.
+"""
+
+import os
+import select
+import signal
+import socket
+import struct
+import sys
+import time
+
+from capture_session import BEGIN, COMMIT, SYNC, parse
+from check_save import QUESTION, TEXT, requests
+
+LIMIT = 65_536
+
+
+class Ended(Exception):  # noqa: N818 (it is how a step ends, and not always an error)
+    """
+    Why a step ended before its time.
+    """
+
+
+class Line:
+    """
+    A connection where every wait ends, by the time or by a signal.
+    """
+
+    def __init__(self, port: int, asleep: int) -> None:
+        """
+        Make the socket, with nothing on the other side yet.
+
+        Args:
+            port (int): Where the server is, on 127.0.0.1.
+            asleep (int): The descriptor that has something to read after a signal.
+        """
+        self.port, self.signals = port, [asleep]
+        self.socket = socket.socket()
+        self.socket.setblocking(False)
+        self.deadline = 0.0
+
+    def limit(self, milliseconds: int) -> None:
+        """
+        Start to count the time.
+
+        Args:
+            milliseconds (int): How long everything may take, from now on.
+        """
+        self.deadline = time.monotonic() + milliseconds / 1000
+
+    def wait(self, to_write: bool = False) -> None:
+        """
+        Wait for the socket.
+
+        Args:
+            to_write (bool): For room to write, and not for bytes to read.
+        """
+        left = max(0, self.deadline - time.monotonic())
+        waiting = [] if to_write else [self.socket.fileno()]
+        writing = [self.socket.fileno()] if to_write else []
+        read, written, _ = select.select([*self.signals, *waiting], writing, [], left)
+        if set(self.signals) & set(read):
+            raise Ended("signal")
+        if not read and not written:
+            raise Ended("timed out")
+
+    def connect(self) -> None:
+        """
+        Reach the server.
+        """
+        self.socket.connect_ex(("127.0.0.1", self.port))
+        self.wait(to_write=True)
+        if error := self.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR):
+            raise Ended(f"lost {error}")
+
+    def say(self, request: bytes) -> None:
+        """
+        Send all of a request.
+
+        Args:
+            request (bytes): What to send.
+        """
+        while request:
+            self.wait(to_write=True)
+            request = request[self.socket.send(request) :]
+
+    def read(self, count: int) -> bytes:
+        """
+        Read exactly this many bytes.
+
+        Args:
+            count (int): How many.
+
+        Returns:
+            bytes: What came.
+        """
+        read = b""
+        while len(read) < count:
+            self.wait()
+            part = self.socket.recv(count - len(read))
+            if not part:
+                raise Ended("closed")
+            read += part
+        return read
+
+    def hear(self) -> tuple[bytes, bytes]:
+        """
+        Read one message that is neither a notice nor a setting.
+
+        Returns:
+            tuple[bytes, bytes]: Its letter, and what it says.
+        """
+        while True:
+            header = self.read(5)
+            kind, size = header[:1], int.from_bytes(header[1:])
+            if size < 4 or size > LIMIT:
+                raise Ended(f"size {size} of {LIMIT} in {kind[0]}")
+            body = self.read(size - 4)
+            if kind not in b"RKZ12DCENS":
+                raise Ended("unreadable")
+            if kind == b"E":
+                severity, code = (
+                    body.split(letter)[1].split(b"\0")[0] for letter in (b"S", b"\0C")
+                )
+                raise Ended(f"{severity.decode()} {code.decode()}")
+            if kind not in b"NS":
+                return kind, body
+
+    def hears(self, *wanted: bytes) -> None:
+        """
+        Read messages, which have to be these.
+
+        Args:
+            *wanted (bytes): The letter of each, with what it says.
+        """
+        for one in wanted:
+            kind, body = self.hear()
+            if kind + body != one:
+                raise Ended("unexpected")
+
+
+def enter(line: Line, sent: list[bytes]) -> None:
+    """
+    Enter and prepare the commands.
+
+    Args:
+        line (Line): The connection.
+        sent (list[bytes]): What to send in each step.
+    """
+    line.connect()
+    line.say(sent[0])
+    while (message := line.hear())[0] != b"Z":
+        code = int.from_bytes(message[1][:4])
+        if message[0] == b"R" and code:
+            raise Ended(f"password {code}")
+    line.say(sent[1])
+    line.hears(b"1", b"1", b"1", b"ZI")
+
+
+def ask(line: Line, request: bytes) -> str:
+    """
+    Ask for the offset.
+
+    Args:
+        line (Line): The connection.
+        request (bytes): The question.
+
+    Returns:
+        str: What came.
+    """
+    line.say(request)
+    line.hears(b"2")
+    rows = []
+    while (message := line.hear())[0] == b"D":
+        rows.append(message[1])
+    if message != (b"C", b"SELECT %d\0" % len(rows)):
+        raise Ended("unexpected")
+    line.hears(b"ZI")
+    if len(rows) != 1:
+        return f"{len(rows)} rows"
+    size = struct.unpack(">i", rows[0][2:6])[0]
+    return "null" if size < 0 else f"offset {struct.unpack('>q', rows[0][6:])[0]}"
+
+
+def store(line: Line, first: int, count: int) -> None:
+    """
+    Send BEGIN and the commands.
+
+    Args:
+        line (Line): The connection.
+        first (int): The number of the first event.
+        count (int): How many there are.
+    """
+    line.say(BEGIN)
+    line.hears(b"1", b"2", b"CBEGIN\0", b"ZT")
+    line.say(requests(first, count)[4])
+    for at in range(count + 1):
+        line.hears(b"2")
+        kind, body = line.hear()
+        tag = body[:-1].decode()
+        if kind != b"C":
+            raise Ended("unexpected")
+        if not tag.endswith(" 1"):
+            raise Ended(f"command {at} changed {tag.split()[-1]} rows")
+    line.hears(b"ZT")
+
+
+def commit(line: Line) -> str:
+    """
+    Send COMMIT, and say how it ended.
+
+    Args:
+        line (Line): The connection.
+
+    Returns:
+        str: How it ended.
+    """
+    told = False
+    try:
+        line.say(COMMIT)
+        line.hears(b"1", b"2")
+        _, body = line.hear()
+        if body == b"ROLLBACK\0":
+            return "not saved: rolled back"
+        if body != b"COMMIT\0":
+            return "not known: unexpected"
+        told = True
+        line.hears(b"ZI")
+    except (Ended, OSError) as error:
+        why = reason(error)
+        if told:
+            return "saved, and closed"
+        return f"not saved: {why}" if why.startswith("ERROR") else f"not known: {why}"
+    return "saved"
+
+
+def reason(error: Exception) -> str:
+    """
+    Say why something broke.
+
+    Args:
+        error (Exception): What was raised.
+
+    Returns:
+        str: The reason.
+    """
+    return f"lost {error.errno}" if isinstance(error, OSError) else str(error)
+
+
+def save(line: Line, first: int, count: int, limit: int) -> str:
+    """
+    Save the batch, with no signal that stops it.
+
+    Args:
+        line (Line): The connection.
+        first (int): The number of the first event.
+        count (int): How many there are.
+        limit (int): How long it may take, in milliseconds.
+
+    Returns:
+        str: How it ended.
+    """
+    signals, line.signals = line.signals, []
+    line.limit(limit)
+    try:
+        store(line, first, count)
+    except (Ended, OSError) as error:
+        return f"not saved: {reason(error)}"
+    said = commit(line)
+    line.signals = signals
+    return said
+
+
+def once(asleep: int) -> str:
+    """
+    Go through all the steps.
+
+    Args:
+        asleep (int): The descriptor of the signals.
+
+    Returns:
+        str: How each step ended.
+    """
+    port, open_ms, save_ms, first, count, _ = map(int, sys.argv[1:7])
+    event, question = [*sys.argv[7:], *("insert", "select")[len(sys.argv) - 7 :]]
+    if not question.lower().startswith("select"):
+        return "not open: not a question"
+    if not event.lower().startswith("insert"):
+        return "not open: not prepared"
+    sent = requests(first, count)
+    if len(sys.argv) > 8:
+        sent[1] = sent[1].replace(*asked_instead(question))
+    line, said = Line(port, asleep), "not open: "
+    try:
+        line.limit(open_ms)
+        enter(line, sent)
+        said = ""
+        line.limit(open_ms)
+        said = ask(line, sent[2])
+        if count:
+            said += f"; {save(line, first, count, save_ms)}"
+            if not said.endswith("; saved"):
+                return said
+            said += "; "
+            line.limit(open_ms)
+            said += ask(line, sent[2])
+        line.signals = []
+        line.say(sent[-1])
+    except (Ended, OSError) as error:
+        said += reason(error)
+    finally:
+        line.socket.close()
+    return said
+
+
+def asked_instead(question: str) -> tuple[bytes, bytes]:
+    """
+    Give the end of the commands with the usual question, and with another one.
+
+    Args:
+        question (str): The other one.
+
+    Returns:
+        tuple[bytes, bytes]: Both.
+    """
+    usual, other = (
+        parse(b"question", sql, (TEXT,)) + SYNC for sql in (QUESTION, question.encode())
+    )
+    return usual, other
+
+
+def main() -> None:
+    """
+    Go through the steps as many times as the arguments say, and tell how the last one ended.
+    """
+    asleep, awake = os.pipe()
+    os.set_blocking(awake, False)
+    signal.set_wakeup_fd(awake)
+    signal.signal(signal.SIGTERM, lambda *_: None)
+    before = os.dup(0)
+    os.close(before)
+    said = ""
+    for _ in range(int(sys.argv[6])):
+        said = once(asleep)
+    after = os.dup(0)
+    sys.stderr.write(f"{said}; same descriptors: {str(before == after).lower()}")
+    sys.stderr.flush()
+    os._exit(0)
+
+
+if __name__ == "__main__":
+    main()

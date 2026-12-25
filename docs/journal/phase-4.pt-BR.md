@@ -125,3 +125,53 @@ Com `DO UPDATE`, dois consumers com os mesmos dados iriam escrever um por cima d
 - A captura enviava o `COMMIT` antes de o PostgreSQL ler a configuração nova, então nada esperava. Agora ela repete a transação até uma esperar de verdade.
 
 **Quebrado de propósito, 22 vezes, e recusado em todas.** Onze no código: o `COMMIT` na mesma ida que o último grupo, `UPDATE 0` aceito, `ROLLBACK` como salvo, `PANIC` como não salvo, uma conexão perdida depois do `COMMIT` como não salvo, um grupo de 1.001, um grupo que não espera, uma transação fechada que segue, `COMMIT` aceito no SQL, o SQL não conferido, e uma senha errada como erro que passa. Onze nas próprias regras, onde quem tem de recusar são os teoremas: cinco das mesmas, e um erro ignorado, as linhas não conferidas, um grupo sem limite, o `COMMIT` antes de todos os comandos, o `COMMIT` enviado e não anotado, e o SQL não conferido.
+
+## Pull request 5: o cliente em um socket real
+
+25/12/2026. A biblioteca nova, `tremor_pg/client`, põe as regras da sessão no socket: `open`, `read`, `save` e `close`. O mantenedor aprovou a especificação antes, com as duas escolhas da [decisão 35](../adr/0035-a-signal-does-not-stop-a-save.pt-BR.md).
+
+**O que está provado,** com quaisquer mensagens que cheguem e quaisquer respostas do Linux:
+
+- Os bytes entregues ao Linux são os da sessão, na ordem dela, e nada mais.
+- "Salvo" só é dito se o `COMMIT` foi depois que cada comando foi respondido como devia, e o PostgreSQL respondeu `COMMIT`.
+- "Não salvo" só é dito se nenhum byte do `COMMIT` foi entregue ao Linux, ou se o PostgreSQL disse que ele não fez nada.
+- Se algo quebra quando o `COMMIT` já está sendo enviado, mesmo que nada ou só uma parte dele tenha ido, o fim é "não se sabe".
+- O tamanho de uma mensagem é conferido antes de o resto dela ser pedido.
+- O socket é fechado exatamente uma vez depois de qualquer erro, e essa é a última chamada. Um programa que esquece uma conexão não compila: a primeira versão do nosso próprio programa de teste esquecia, e foi recusada.
+- O `save` dá ao `poll` um descritor que nenhum sinal alcança, e uma pergunta começa com `SELECT`.
+
+**O que só foi testado:**
+
+| Teste | O que faz |
+|---|---|
+| `check_save.py` | Um servidor falso, 318 casos. Em 277 deles, as respostas são cortadas em cada byte possível. O `strace` vê as chamadas de todos, menos dos 3 que repetem centenas de conexões |
+| `check_postgres.py` | Um PostgreSQL 19.0 real só dele, 22 casos: lotes, um lote que vem duas vezes, um offset que mudou, 2.500 eventos em três grupos, 300 conexões |
+
+O servidor real também mostra três coisas que as provas supõem ou deixam de fora. Quando o tempo acaba antes do `COMMIT`, o cliente fecha e nada fica. Quando acaba depois do `COMMIT`, o cliente diz "não se sabe", e o PostgreSQL salva o lote mais tarde. E um `SELECT` que chama uma função que escreve de fato escreve, sem `COMMIT`: essa é a brecha que a decisão 35 deixa aberta.
+
+**O que é suposto:** que o Linux e o PostgreSQL fazem o que esses testes viram, que cada espera termina, e que uma conexão fechada desfaz a sua transação.
+
+**O que o servidor real mostrou antes do código.** Pequenos programas em Python, uma vez cada:
+
+- Depois de "não se sabe", uma conexão nova ainda lê o offset antigo, enquanto o primeiro `COMMIT` espera. O `INSERT` dela espera o primeiro, e depois o seu `UPDATE … WHERE next = 0` muda 0 linhas. Então só um lote é salvo, e o que o protege é o `WHERE`.
+- Um cliente que sai enquanto o seu `INSERT` espera uma trava não para o servidor na hora: ele ainda esperava 2 segundos depois. Nada foi salvo.
+
+**Ler as respostas uma a uma.** Cada mensagem são duas leituras, e cada leitura antes pergunta a hora e espera. O outro jeito é ler de uma vez tudo o que chegou, o que pede um buffer e a prova dele. Com um cliente em Python, a mediana de 9:
+
+| Linhas no lote | Uma a uma | Todas de uma vez |
+|---|---|---|
+| 10 | 0,6 ms | 0,5 ms |
+| 250 | 4,6 ms | 2,1 ms |
+| 1.000 | 13,3 ms | 6,9 ms |
+
+São uns 250 eventos por dia, então o jeito simples fica.
+
+**Como foi.** O cliente salvou em um PostgreSQL real na primeira execução. As provas levaram umas 20 execuções. A parte longa foi ligar as idas e voltas no socket com a história que a sessão já prova.
+
+**O que deu errado:**
+
+- A tática automática chegou ao limite com o passo inteiro do `save`, e passou quando o passo foi dividido em lemas.
+- A primeira versão do `check_save.py` recusou 187 dos seus 318 casos, e o cliente estava certo: o script procurava `fd=-1,` nas linhas do `strace`, que escreve `{fd=-1}`.
+- Três linhas passavam de 100 caracteres, e o `check_rattle.sh` as recusou.
+
+**Quebrado de propósito, 29 vezes, e recusado em todas.** Vinte e seis no código, como: um tamanho abaixo de 4 aceito, nenhum tamanho máximo, um prazo que recomeça a cada volta, um `COMMIT` quebrado como "não salvo", um socket que não é fechado, ou é fechado duas vezes, um `save` ou uma despedida que ouve sinais, uma conexão ruim devolvida, uma pergunta não conferida, e uma despedida sem bytes. Três nas próprias regras, onde quem tem de recusar são os teoremas: um `COMMIT` quebrado como "não salvo", um fim sem o motivo da sessão, e sinais que contam. Os testes em Python também quebram um cliente 8 vezes e as chamadas dele 5 vezes, e os dois scripts veem cada uma.

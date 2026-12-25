@@ -1,0 +1,209 @@
+-- The answers about `converse`: each turn sends all its bytes, and then hears one message.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Talking {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.pg_client.crate.needs {𝓁} as needs
+from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌^◌
+from Rattle.line.specs.Line use Going, Sent, TimeRead, all_of, clock, deadline_after, sending
+from Rattle.line.types use line-Broken as Broken, line-Line as Line
+from Rattle.pg_client.crate.proofs.Hearing {𝓁} use one_message
+from Rattle.pg_client.specs.Chat use
+    Chatting, Ends, HeardOne, Reads, begun, chats, ended, ends, hears, no_clock, not_heard,
+    not_sent, reads_clock, sends, timed, turned, unread
+from Rattle.pg_client.specs.Talk use broke
+from Rattle.pg_client.types use cause-Cause as Cause
+from Rattle.pg_codec.specs.Answer use NextRead, View, decode, next, view, whole
+from Rattle.pg_codec.types use answer-Error as Error, answer-Message as Message
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ⊤
+from RattleOwnership.References use RefValue
+from RattleStatements.Proofs.OwnCalls use own_steps
+from std.List use List, []
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- The deadline was made by one call to the clock.
+pub made : {before after : List Exchange} {result : Result ℕ Broken} {limit deadline : ℕ}
+    → TimeRead (λ time. min (2 ^ 64 - 1) (time + limit)) before after result
+    → result ≡ Ok deadline
+    → (it : Appends clock before after) × (deadline ≡ deadline_after limit it.call)
+made read is = let (it, _, _, same) = rw is at read in (it, same)
+
+-- A send that worked took all of the bytes.
+pub all_sent : {line : Line} {deadline : ℕ} {before after : List Exchange} {given bytes : List ℕ}
+    {result : Result ⊤ Broken} {nothing : ⊤}
+    → Sent line deadline given before after (all_of given result) → given ≡ bytes
+    → result ≡ Ok nothing → Sent line deadline bytes before after (Ok bytes)
+all_sent sent same is = rw (is, same) at sent
+
+-- One that did not says why.
+pub some_sent : {line : Line} {deadline : ℕ} {before after : List Exchange} {given bytes : List ℕ}
+    {result : Result ⊤ Broken} {why : Broken}
+    → Sent line deadline given before after (all_of given result) → given ≡ bytes
+    → result ≡ Err why → Sent line deadline bytes before after (Err why)
+some_sent sent same is = rw (is, same) at sent
+
+-- One message that is there is not missing.
+never_short : (kind : ℕ) (read : _) (rest : List ℕ)
+    → ◌≡◌ {A = Result (Option View × List ℕ) Error} (whole kind read []) (Ok (None, rest)) → ⊥
+never_short _ (Ok _) _ is = cc is
+never_short _ (Err _) _ is = cc is
+
+-- Nothing follows it.
+none_after : (kind : ℕ) (read : _) (it : View) (rest : List ℕ)
+    → ◌≡◌ {A = Result (Option View × List ℕ) Error} (whole kind read []) (Ok (Some it, rest))
+    → rest ≡ []
+none_after _ (Ok _) _ _ is = cc is
+none_after _ (Err _) _ _ is = absurd (cc is)
+
+-- So the codec never asks for more,
+pub not_short : {line : Line} {deadline limit : ℕ} {before after : List Exchange}
+    {bytes given rest : List ℕ} {result : Result (Option Message) Error}
+    → HeardOne line deadline limit before after (Ok bytes) → given ≡ bytes
+    → NextRead (next limit given) result rest → result ≡ Ok None → ⊥
+not_short {limit} {bytes} {rest} heard same read is =
+    let (kind, inside, one) = one_message heard in
+    let said : next limit bytes ≡ Ok (None, rest) = rw (is, same) at read in
+    never_short kind (decode kind inside) rest (sym one ∙ said)
+
+-- and a message that it gives is all of the bytes.
+pub reads : {line : Line} {deadline limit : ℕ} {before after : List Exchange}
+    {bytes given rest : List ℕ} {result : Result (Option Message) Error} {message : Message}
+    → HeardOne line deadline limit before after (Ok bytes) → given ≡ bytes
+    → NextRead (next limit given) result rest → result ≡ Ok (Some message)
+    → Reads limit bytes message
+reads {limit} {bytes} {rest} {message} heard same read is =
+    let (kind, inside, one) = one_message heard in
+    let said : next limit bytes ≡ Ok (Some (view message), rest) = rw (is, same) at read in
+    let nothing = none_after kind (decode kind inside) (view message) rest (sym one ∙ said) in
+    said ∙ ap (λ left. Ok (Some (view message), left)) nothing
+
+-- An error of it is the one of the rule.
+pub refuses : {limit : ℕ} {bytes given rest : List ℕ} {result : Result (Option Message) Error}
+    {error : Error} → given ≡ bytes
+    → NextRead (next limit given) result rest → result ≡ Err error → next limit bytes ≡ Err error
+refuses same read is = rw (is, same) at read
+
+-- The codec is given all of the bytes.
+all_of_it : {given whole : RefValue (List ℕ)} {bytes : List ℕ} → given ≡ whole → whole.now ≡ bytes
+    → given.now ≡ bytes
+all_of_it same is = ap (λ it. it.now) same ∙ is
+
+-- Before the first turn.
+pub chat-converse-io-turns-init : needs.chat-converse-io-turns-init-goal
+chat-converse-io-turns-init _ = ([], [], begun)
+
+-- While the bytes go out.
+pub chat-converse-io-send-always : needs.chat-converse-io-send-always-goal
+chat-converse-io-send-always known =
+    let args = known.args in
+    let (_, _, went) = known.turns.invariant in
+    own_steps λ now going. sends _ _ _ _ _ went
+      (subst (λ m. Going args.line args.deadline (sending m) known.turns.io now)
+        known.deref.ensures.value going)
+
+-- They did not all go out.
+pub chat-converse-io-returns-in-Err : needs.chat-converse-io-returns-in-Err-goal
+chat-converse-io-returns-in-Err known =
+    let (_, _, went) = known.turns.invariant in
+    record {
+      plain = tt;
+      io = rw known.broke.ensures.value (ends _ _ _ _ _ went (not_sent _
+        (some_sent known.send.ensures.io known.deref.ensures.value known.in-Err.is)));
+    }
+
+-- While the message comes.
+pub chat-converse-io-hear_one-always : needs.chat-converse-io-hear_one-always-goal
+chat-converse-io-hear_one-always known =
+    let (_, _, went) = known.turns.invariant in
+    own_steps λ now going. hears _ _ _ _ _ _ went
+      (all_sent known.send.ensures.io known.deref.ensures.value known.in-Ok.is) going
+
+-- It did not come.
+pub chat-converse-io-returns-in-Err-2 : needs.chat-converse-io-returns-in-Err-2-goal
+chat-converse-io-returns-in-Err-2 known =
+    let (_, _, went) = known.turns.invariant in
+    record {
+      plain = tt;
+      io = rw known.broke-in-Err.ensures.value (ends _ _ _ _ _ went (not_heard _ _
+        (all_sent known.send.ensures.io known.deref.ensures.value known.in-Ok.is)
+        (rw known.in-Err-hear_one.is at known.hear_one.ensures.io)));
+    }
+
+-- It is never a part of one.
+pub chat-converse-io-returns-in-None : needs.chat-converse-io-returns-in-None-goal
+chat-converse-io-returns-in-None known =
+    absurd (not_short (rw known.in-Ok-hear_one.is at known.hear_one.ensures.io)
+      (all_of_it known.index-input.ensures.value known.deref-2.ensures.value)
+      known.next.ensures.value
+      (known.in-Ok-next.is ∙ ap Ok known.in-None.is))
+
+-- The codec refuses it.
+pub chat-converse-io-returns-in-Err-3 : needs.chat-converse-io-returns-in-Err-3-goal
+chat-converse-io-returns-in-Err-3 known =
+    let (_, _, went) = known.turns.invariant in
+    record {
+      plain = tt;
+      io = rw known.broke-in-Err-2.ensures.value (ends _ _ _ _ _ went (unread _ _ _
+        (all_sent known.send.ensures.io known.deref.ensures.value known.in-Ok.is)
+        (rw known.in-Ok-hear_one.is at known.hear_one.ensures.io)
+        (refuses (all_of_it known.index-input.ensures.value known.deref-2.ensures.value)
+          known.next.ensures.value known.in-Err-next.is)));
+    }
+
+-- It ends the session.
+pub chat-converse-io-returns-in-Ended : needs.chat-converse-io-returns-in-Ended-goal
+chat-converse-io-returns-in-Ended known =
+    let (_, _, went) = known.turns.invariant in
+    let came = rw known.in-Ok-hear_one.is at known.hear_one.ensures.io in
+    record {
+      plain = tt;
+      io = ends _ _ _ _ _ went (ended _ _ known.in-Some.field-0 _
+        (all_sent known.send.ensures.io known.deref.ensures.value known.in-Ok.is) came
+        (reads came (all_of_it known.index-input.ensures.value known.deref-2.ensures.value)
+          known.next.ensures.value (known.in-Ok-next.is ∙ ap Ok known.in-Some.is))
+        (sym known.heard.ensures.value ∙ known.in-Ended.is));
+    }
+
+-- Or the session goes on, with the next bytes.
+pub chat-converse-io-turns-preserved : needs.chat-converse-io-turns-preserved-goal
+chat-converse-io-turns-preserved known =
+    let (_, _, went) = known.turns.invariant in
+    let came = rw known.in-Ok-hear_one.is at known.hear_one.ensures.io in
+    (_, _, turned _ _ _ _ _ _ _ _ _ _ known.in-Some.field-0 went
+      (all_sent known.send.ensures.io known.deref.ensures.value known.in-Ok.is) came
+      (reads came (all_of_it known.index-input.ensures.value known.deref-2.ensures.value)
+        known.next.ensures.value (known.in-Ok-next.is ∙ ap Ok known.in-Some.is))
+      (sym known.heard.ensures.value ∙ known.in-On.is))
+
+-- With a deadline of its own, while it goes on.
+pub chat-converse_in-io-converse-always : needs.chat-converse_in-io-converse-always-goal
+chat-converse_in-io-converse-always known =
+    let args = known.args in
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    own_steps λ now going. chats _ it
+      (subst (λ d. Chatting args.line d args.limit args.first args.opening known.deadline_in.io now)
+        same going)
+
+-- And when it ends.
+pub chat-converse_in-io-returns : needs.chat-converse_in-io-returns-goal
+chat-converse_in-io-returns known =
+    let args = known.args in
+    elim known.match-deadline_in.branch [
+      inl way ↦
+        let (it, same) = made known.deadline_in.ensures.io way.in-Ok.is in
+        record {
+          plain = tt;
+          io = rw (way.value-is, way.io-is) (timed _ it _
+            (subst (λ d. Ends args.line d args.limit args.first args.opening known.deadline_in.io
+                way.converse.io way.converse.result) same way.converse.ensures.io));
+        }
+    | inr way ↦
+        let (it, n, is, why) = rw way.in-Err.is at known.deadline_in.ensures.io in
+        record {
+          plain = tt;
+          io = rw (way.value-is, way.io-is, way.broke.ensures.value, why) (no_clock n it is);
+        }
+    ]

@@ -1,0 +1,8 @@
+-- What `pg_client` claims: `Talk` is what each message does, `Chat` how the bytes go and come under
+-- one deadline, and `Connection` how a connection opens, is used and closes. `Lemmas.Saves` joins
+-- them with the theorems of `session`: what "saved", "not saved" and "not known" say of the socket.
+
+pub mod Chat
+pub mod Connection
+pub mod Lemmas
+pub mod Talk
