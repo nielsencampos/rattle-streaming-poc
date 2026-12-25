@@ -382,3 +382,25 @@ Los errores tienen solo el tipo del problema y el número de iteraciones, y nunc
 **Roto a propósito, 18 veces, y rechazado en todas.** Doce en el programa: cada límite de las iteraciones equivocado por uno, un texto aleatorio que no agrega nada, cualquier texto aleatorio, una sal vacía, un cero al principio del número, las dos claves intercambiadas, una clave en lugar de su resumen, siempre 4.096 iteraciones, un corte equivocado en la coma, una firma de otro texto, y un número que da la vuelta, donde 4.294.971.392 se volvería 4.096. Seis en el programa y en la definición a la vez. Tres de estas pasaron la prueba al principio, y solo una ejecución las rechazó. Por eso los límites fueron también al verificador de pruebas, y ahora él las rechaza. Otras dos tuvieron que plantarse de nuevo, porque un nombre había cambiado.
 
 **No se afirma:** que nadie pueda hacer la firma sin la contraseña, ni nada sobre el tiempo. Que el texto aleatorio sea nuevo cada vez depende de quien llama a la función.
+
+### Pull request 5, segunda parte: la sesión entra con una contraseña
+
+25/12/2026. Esta es la segunda mitad de la especificación que el responsable del proyecto aprobó, con dos agregados que confirmó: no se envía nada más después de una firma equivocada o ausente, y eso tiene un error propio. La sesión conoce cada paso de la entrada, y la biblioteca de los mensajes tiene los dos nuevos. Aquí no hay red: el cliente todavía no da una contraseña, y entra como en la Fase 4a.
+
+**Lo que está probado,** para cualquier conjunto de mensajes que lleguen, en cualquier orden, a una sesión con contraseña:
+
+- Solo dice que entró después de la firma correcta del servidor.
+- Lo que envía es nada, el primer texto de SCRAM, o los dos textos, y nunca nada más. El segundo, con la prueba de la contraseña, solo va después de un primer texto del servidor que se acepta.
+- Un servidor que deja entrar al cliente sin firma recibe el error "el servidor no probó que sabe la contraseña". Una firma equivocada también.
+
+Los bytes de los dos mensajes son los de la definición. Sin contraseña, las reglas de la Fase 4a no cambiaron.
+
+**Lo que solo se ensayó:** el inicio de sesión entero da los mismos bytes que el cliente en Python que entró en un PostgreSQL 19 real. Otros ensayos son servidores que mienten: ninguna firma, una parte de ella, algo más después de ella, otras formas de dar una contraseña, y cada paso en el lugar de otro.
+
+**Cómo fue.** El programa se cerró sin ninguna prueba a mano, salvo un invariante. El teorema sobre todos los mensajes dio el trabajo, y sigue al que trata de COMMIT.
+
+**Roto a propósito, 18 veces, y rechazado en todas.** Once en el programa: entrar sin firma, entrar cuando no se pidió nada, cualquier firma, solo el principio de ella, un paso en el lugar de otro, listo demasiado pronto, la contraseña en el lugar del texto aleatorio, una forma que no se ofreció, un nombre que solo empieza como el nuestro, un nombre después del fin de la lista, y un mensaje sin un tamaño. Siete en el programa y en la definición a la vez.
+
+**La sorpresa:** tres de estas siete se rechazaron solo porque la prueba repite una parte de la definición, lo que no muestra nada. Con la prueba cambiada también, el propio teorema las rechazó. Una cuarta, "listo" justo después de la firma, es algo que el teorema no prohíbe, porque el servidor ya había firmado. Un ensayo nuevo la rechaza. La letra equivocada en un mensaje también la rechaza solo un ensayo, contra los bytes reales.
+
+**No se afirma:** que nadie haga la firma sin la contraseña. El cliente en el socket viene en el pull request 6, y un servidor real con contraseña en el pull request 7.

@@ -1,5 +1,7 @@
 -- The lemmas that other crates may import.
 
+pub mod Entries
+pub mod Entry
 pub mod Histories
 pub mod History
 pub mod Invariant

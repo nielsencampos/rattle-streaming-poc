@@ -16,6 +16,7 @@ import pytest
 
 from rattle_testdata import (
     LEMMAS,
+    LOGIN_TARGET,
     POSTGRES,
     POSTGRES_HEADER,
     POSTGRES_TARGET,
@@ -47,6 +48,7 @@ def test_the_copy_of_postgres_is_up_to_date() -> None:
     assert POSTGRES_TARGET.read_text(encoding="utf-8") == generate(POSTGRES, POSTGRES_HEADER)
     assert SESSION_TARGET.read_text(encoding="utf-8") == generate(SESSION, SESSION_HEADER)
     assert SCRAM_TARGET.read_text(encoding="utf-8") == generate(SCRAM, SCRAM_HEADER)
+    assert LOGIN_TARGET.read_text(encoding="utf-8") == generate(SCRAM, SCRAM_HEADER)
 
 
 def digests(name: str) -> bytes:
@@ -133,10 +135,12 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     postgres = tmp_path / "rattle" / "captured_postgres.rt"
     session = tmp_path / "rattle" / "captured_session.rt"
     scram = tmp_path / "rattle" / "captured_scram.rt"
+    login = tmp_path / "rattle" / "captured_login.rt"
     target.parent.mkdir()
     monkeypatch.setattr("rattle_testdata.POSTGRES_TARGET", postgres)
     monkeypatch.setattr("rattle_testdata.SESSION_TARGET", session)
     monkeypatch.setattr("rattle_testdata.SCRAM_TARGET", scram)
+    monkeypatch.setattr("rattle_testdata.LOGIN_TARGET", login)
     monkeypatch.setattr("rattle_testdata.TARGET", target)
     monkeypatch.setattr("rattle_testdata.LEMMAS", lemmas)
     monkeypatch.setattr("rattle_testdata.ROOT", tmp_path)
@@ -146,3 +150,4 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert postgres.read_text(encoding="utf-8") == generate(POSTGRES, POSTGRES_HEADER)
     assert session.read_text(encoding="utf-8") == generate(SESSION, SESSION_HEADER)
     assert scram.read_text(encoding="utf-8") == generate(SCRAM, SCRAM_HEADER)
+    assert login.read_text(encoding="utf-8") == generate(SCRAM, SCRAM_HEADER)

@@ -7,6 +7,7 @@ rattle_library(
     visibility = ["//visibility:public"],
     deps = [
         "//tremor_pg/codec:pg_codec",
+        "//tremor_pg/scram",
         "//wire",
         "@rattle//library/std",
     ],

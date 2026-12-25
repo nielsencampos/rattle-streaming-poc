@@ -16,7 +16,8 @@ from Rattle.pg_codec.specs.Request use startup, terminate
 from Rattle.pg_codec.types use request-Value as Value
 from Rattle.session.specs.Rules use asks_only
 from Rattle.session.specs.Saving use begin_bytes, start
-from Rattle.session.specs.Steps use ask, entering, prepare
+from Rattle.session.specs.Entry use entering
+from Rattle.session.specs.Steps use ask, prepare
 from Rattle.session.types use
     preparing-NotPrepared as NotPrepared, preparing-Preparing as Preparing,
     preparing-Statement as Statement, saving-Command as Command
@@ -97,7 +98,7 @@ not_open Unopened.Itself = Cause.Itself
 
 -- What goes on first.
 abbrev pub enters : Talk
-enters = Talk.Enter entering
+enters = Talk.Enter (entering None)
 
 -- What `open` did and gave: nothing at all if the names or the commands are wrong, and then the
 -- clock, the socket, the entry and the commands, in this order. The last two have the deadline of

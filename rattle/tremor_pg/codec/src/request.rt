@@ -95,6 +95,37 @@ pub fn write_startup(
     Ok(())
 }
 
+/// Adds a SASLInitialResponse: the client chooses SCRAM-SHA-256, and says its first text.
+///
+/// - Takes: `out`; and `text`, the first text of the client in that exchange.
+/// - Gives: nothing.
+/// - Errors: `TooLarge` if the message is above 1,000,000,000 bytes.
+/// - `out`: has the message at its end. After an error, it is as it was.
+pub fn write_scram_first(out: &mut Vec<u8>, text: &[u8]) -> Result<(), Refused>
+    ensures { rules.Wrote (rules.scram_first text.now) out.old out.new result }
+{
+    if text.len() > LARGEST {
+        return Err(Refused::TooLarge);
+    }
+    let mut body = Vec::new();
+    write_text(&mut body, b"SCRAM-SHA-256");
+    wire::write_u32(&mut body, text.len() as u32);
+    wire::write_bytes(&mut body, text);
+    write_message(out, b'p', &body)
+}
+
+/// Adds a SASLResponse: the last text of the client, with the proof that it knows the password.
+///
+/// - Takes: `out`; and `text`, the last text of the client in that exchange.
+/// - Gives: nothing.
+/// - Errors: `TooLarge` if the message is above 1,000,000,000 bytes.
+/// - `out`: has the message at its end. After an error, it is as it was.
+pub fn write_scram_last(out: &mut Vec<u8>, text: &[u8]) -> Result<(), Refused>
+    ensures { rules.Wrote (rules.scram_last text.now) out.old out.new result }
+{
+    write_message(out, b'p', text)
+}
+
 /// Adds a Parse: PostgreSQL prepares a command, and keeps it under a name.
 ///
 /// - Takes: `out`; `statement`, the name, or nothing for the one that the next Parse with no name

@@ -16,7 +16,7 @@ pub type Row = Vec<Option<Vec<u8>>>;
 #[derive(Drop)]
 pub(crate) enum Talk<'a> {
     /// The connection waits to be let in.
-    Enter { entering: Entering },
+    Enter { entering: Entering<'a> },
     /// The commands are being prepared.
     Prepare { preparing: Preparing },
     /// The answer to the question comes. These are its rows so far.
@@ -99,15 +99,21 @@ fn copied(values: &[Option<&[u8]>]) -> Row
 }
 
 /// A message while the connection waits to be let in.
-fn hear_enter<'a>(entering: Entering, message: &Message) -> Turn<'a>
+fn hear_enter<'a>(entering: Entering<'a>, message: &Message) -> Turn<'a>
     ensures { result ≡ rules.hear_enter entering message.now }
 {
     match hear_entry(entering, message) {
         Entry::Wait { entering } => on(Talk::Enter { entering }),
+        Entry::Send { entering, bytes } => Turn::On {
+            talk: Talk::Enter { entering },
+            bytes,
+        },
         Entry::Entered => Turn::Ended {
             outcome: Outcome::Done,
         },
         Entry::Password { code } => stop(Cause::Password { code }),
+        Entry::Exchange { problem } => stop(Cause::Exchange { problem }),
+        Entry::Unproven => stop(Cause::Unproven),
         Entry::Refused { report } => stop(problem(&report)),
         Entry::Unexpected => stop(Cause::Unexpected),
     }

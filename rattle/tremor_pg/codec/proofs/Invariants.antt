@@ -6,9 +6,11 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌+◌, ◌≤◌
 from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.pg_codec.crate.given use
-    answer-read_row-given, parts-zero_at-given, report-read_report-given, request-write_bind-given,
-    request-write_parse-given, request-write_values-given, tag-number-given
+    answer-read_row-given, mechanisms-offers_scram-given, parts-zero_at-given,
+    report-read_report-given, request-write_bind-given, request-write_parse-given,
+    request-write_values-given, tag-number-given
 from Rattle.pg_codec.specs.Answer use after_all
+from Rattle.pg_codec.specs.Mechanisms use offered
 from Rattle.pg_codec.specs.Parts use later, repeat, value, value_seen, zero_at
 from Rattle.pg_codec.specs.Report use fields, going
 from Rattle.pg_codec.specs.Request use
@@ -25,6 +27,12 @@ parts-zero_at = record {
   loop-byte = λ now.
     (later now.at (zero_at now.byte-iterator) ≡ zero_at now.text.now)
     × (now.at + length now.byte-iterator ≡ length now.text.now);
+}
+
+-- The answer is in the name so far and the bytes that are left.
+abbrev pub mechanisms-offers_scram {𝓁} : mechanisms-offers_scram-given {𝓁, _}
+mechanisms-offers_scram = record {
+  loop-byte = λ now. offered now.name now.byte-iterator ≡ offered [] now.extra.now;
 }
 
 -- The number so far, with the digits that are left, is the whole number.

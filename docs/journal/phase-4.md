@@ -382,3 +382,25 @@ The errors have only the kind of the problem and the number of iterations, and n
 **Broken on purpose, 18 times, and refused each time.** Twelve in the program: each limit of the iterations wrong by one, a random text that adds nothing, any random text, an empty salt, a zero at the start of the number, the two keys swapped, a key in place of its digest, always 4,096 iterations, a wrong cut at the comma, a signature of another text, and a number that wraps, where 4,294,971,392 would become 4,096. Six in the program and the definition at once. Three of these passed the proof at first, and only a test refused them. So the limits went to the checker of proofs too, and it refuses them now. Two others had to be planted again, since a name had changed.
 
 **Not claimed:** that nobody can make the signature without the password, and anything about time. That the random text is new each time is up to whoever calls the function.
+
+### Pull request 5, second part: the session enters with a password
+
+2026-12-25. This is the second half of the specification that the maintainer approved, with two additions that the maintainer confirmed: nothing more is sent after a wrong or missing signature, and that has an error of its own. The session knows each step of the entry, and the codec has the two new messages. There is no network here: the client still gives no password, and enters as in Phase 4a.
+
+**What is proved,** for any messages that come, in any order, to a session with a password:
+
+- It only says that it entered after the right signature of the server.
+- What it sends is nothing, the first text of SCRAM, or the two texts, and never anything more. The second one, with the proof of the password, only goes after a first text of the server that is accepted.
+- A server that lets the client in with no signature gets the error "the server did not prove that it knows the password". So does a wrong signature.
+
+The bytes of the two messages are the ones of the definition. Without a password, the rules of Phase 4a did not change.
+
+**What is only tested:** the whole login gives the same bytes as the client in Python that entered a real PostgreSQL 19. Other tests are servers that lie: no signature, a part of it, more after it, other ways to give a password, and each step in the place of another one.
+
+**How it went.** The program closed with no proof by hand but one invariant. The theorem about all the messages took the work, and it follows the one about COMMIT.
+
+**Broken on purpose, 18 times, and refused each time.** Eleven in the program: in with no signature, in when nothing was asked, any signature, only the start of it, a step in the place of another one, ready too early, the password in the place of the random text, a way that was not offered, a name that only starts like ours, a name after the end of the list, and a message without a size. Seven in the program and the definition at once.
+
+**The surprise:** three of these seven were refused only because the proof repeats a part of the definition, which shows nothing. With the proof changed too, the theorem itself refused them. A fourth one, "ready" right after the signature, is something that the theorem does not forbid, since the server had signed. A new test refuses it. The wrong letter in a message is also refused only by a test, against the real bytes.
+
+**Not claimed:** that nobody makes the signature without the password. The client on the socket comes in pull request 6, and a real server with a password in pull request 7.

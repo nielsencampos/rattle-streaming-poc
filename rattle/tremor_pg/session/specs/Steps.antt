@@ -1,4 +1,4 @@
--- The start of a connection, the commands that are prepared, and a question.
+-- The commands that are prepared, and a question. The start of a connection is in `Entry`.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌^◌
 from Rattle.pg_codec.specs.Request use bind, execute, parse, sync
@@ -7,36 +7,14 @@ from Rattle.pg_codec.types use
     request-Value as Value, tag-Tag as Tag
 from Rattle.session.specs.Rules use allowed
 from Rattle.session.types use
-    entering-Entering as Entering, entering-Entry as Entry, preparing-NotPrepared as NotPrepared,
+    preparing-NotPrepared as NotPrepared,
     preparing-Prepared as Prepared, preparing-Preparing as Preparing,
     preparing-Statement as Statement, reading-Got as Got, reading-Reading as Reading
 from RattleGenerated.Prelude use Err, Ok, Result
 from native.Bool use eqb
 from native.List use length
-from std.Bool use Bool, cond, false, true
+from std.Bool use Bool, cond
 from std.List use List, [], ◌++◌, ◌∷◌
-
--- ---- The start of a connection
-
--- Nothing was said yet.
-abbrev pub entering : Entering
-entering = record { let_in = false; }
-
--- What each message means. 0 is the word that lets the client in.
-abbrev pub hear_entry : Entering → Message → Entry
-hear_entry state (Message.Parameter _ _) = Entry.Wait state
-hear_entry state (Message.Notice _) = Entry.Wait state
-hear_entry state (Message.BackendKey _ _) = Entry.Wait state
-hear_entry state (Message.Authentication code _) =
-    cond (eqb code 0) (Entry.Wait (record { let_in = true; })) (Entry.Password code)
-hear_entry state (Message.Ready Status.Idle) = cond state.let_in Entry.Entered Entry.Unexpected
-hear_entry state (Message.Error report) = Entry.Refused report
-hear_entry state (Message.Ready Status.Open) = Entry.Unexpected
-hear_entry state (Message.Ready Status.Failed) = Entry.Unexpected
-hear_entry state Message.ParseComplete = Entry.Unexpected
-hear_entry state Message.BindComplete = Entry.Unexpected
-hear_entry state (Message.Row _) = Entry.Unexpected
-hear_entry state (Message.Complete _) = Entry.Unexpected
 
 -- ---- The commands that are prepared
 

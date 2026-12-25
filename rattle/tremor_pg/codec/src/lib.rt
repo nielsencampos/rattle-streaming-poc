@@ -8,6 +8,7 @@
 mod answer;
 #[cfg(test)]
 mod captured;
+mod mechanisms;
 mod parts;
 mod report;
 mod request;
@@ -15,13 +16,16 @@ mod tag;
 #[cfg(test)]
 mod tests_answer;
 #[cfg(test)]
+mod tests_mechanisms;
+#[cfg(test)]
 mod tests_request;
 
 pub use answer::{Error, Message, Status, next};
+pub use mechanisms::offers_scram;
 pub use parts::Why;
 pub use report::Report;
 pub use request::{
-    Refused, Value, write_bind, write_execute, write_parse, write_startup, write_sync,
-    write_terminate,
+    Refused, Value, write_bind, write_execute, write_parse, write_scram_first, write_scram_last,
+    write_startup, write_sync, write_terminate,
 };
 pub use tag::{Tag, number};

@@ -65,6 +65,8 @@ fn told(why: Cause) -> String {
             format!("{severity} {}", String::from_utf8_lossy(&problem.code))
         }
         Cause::Password { code } => format!("password {code}"),
+        Cause::Exchange { problem: _ } => format!("wrong exchange"),
+        Cause::Unproven => format!("unproven"),
         Cause::Unexpected => format!("unexpected"),
         Cause::Who { why: _ } => format!("wrong name"),
         Cause::NotAQuestion => format!("not a question"),

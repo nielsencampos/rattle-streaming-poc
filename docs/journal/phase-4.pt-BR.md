@@ -382,3 +382,25 @@ Os erros têm só o tipo do problema e o número de iterações, e nunca um text
 **Quebrado de propósito, 18 vezes, e recusado em todas.** Doze no programa: cada limite das iterações errado por um, um texto aleatório que não acrescenta nada, qualquer texto aleatório, um sal vazio, um zero no começo do número, as duas chaves trocadas, uma chave no lugar do seu resumo, sempre 4.096 iterações, um corte errado na vírgula, uma assinatura de outro texto, e um número que dá a volta, em que 4.294.971.392 viraria 4.096. Seis no programa e na definição ao mesmo tempo. Três destas passaram pela prova no começo, e só um teste as recusou. Por isso os limites foram também para o verificador de provas, e agora ele as recusa. Outras duas precisaram ser plantadas de novo, porque um nome tinha mudado.
 
 **Não se afirma:** que ninguém consegue fazer a assinatura sem a senha, nem nada sobre tempo. Que o texto aleatório é novo a cada vez depende de quem chama a função.
+
+### Pull request 5, segunda parte: a sessão entra com uma senha
+
+25/12/2026. Esta é a segunda metade da especificação que o mantenedor aprovou, com dois acréscimos que o mantenedor confirmou: nada mais é enviado depois de uma assinatura errada ou ausente, e isso tem um erro próprio. A sessão conhece cada passo da entrada, e o codec tem as duas mensagens novas. Não há rede aqui: o cliente ainda não dá uma senha, e entra como antes.
+
+**O que está provado,** para quaisquer mensagens que cheguem, em qualquer ordem, a uma sessão com senha:
+
+- Ela só diz que entrou depois da assinatura certa do servidor.
+- O que ela envia é nada, o primeiro texto do SCRAM, ou os dois textos, e nunca nada mais. O segundo, com a prova da senha, só vai depois de um primeiro texto do servidor que é aceito.
+- Um servidor que deixa o cliente entrar sem assinatura recebe o erro "o servidor não provou que sabe a senha". Uma assinatura errada também.
+
+Os bytes das duas mensagens são os da definição. Sem senha, as regras de antes não mudaram.
+
+**O que só foi testado:** o login inteiro dá os mesmos bytes que o cliente em Python que entrou em um PostgreSQL 19 real. Outros testes são servidores que mentem: nenhuma assinatura, uma parte dela, algo a mais depois dela, outras formas de dar uma senha, e cada passo no lugar de outro.
+
+**Como foi.** O programa fechou sem nenhuma prova à mão além de um invariante. O teorema sobre todas as mensagens deu o trabalho, e ele segue o que trata do COMMIT.
+
+**Quebrado de propósito, 18 vezes, e recusado em todas.** Onze no programa: entrar sem assinatura, entrar quando nada foi pedido, qualquer assinatura, só o começo dela, um passo no lugar de outro, pronto cedo demais, a senha no lugar do texto aleatório, uma forma que não foi oferecida, um nome que só começa como o nosso, um nome depois do fim da lista, e uma mensagem sem um tamanho. Sete no programa e na definição ao mesmo tempo.
+
+**A surpresa:** três destas sete foram recusadas só porque a prova repete uma parte da definição, o que não mostra nada. Com a prova mudada também, o próprio teorema as recusou. Uma quarta, "pronto" logo depois da assinatura, é algo que o teorema não proíbe, porque o servidor já tinha assinado. Um teste novo a recusa. A letra errada em uma mensagem também só é recusada por um teste, contra os bytes reais.
+
+**Não se afirma:** que ninguém faz a assinatura sem a senha. O cliente no socket vem no pull request 6, e um servidor real com senha no pull request 7.

@@ -3,6 +3,7 @@
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
 from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.core.specs.Numbers.Int use unsigned as twos_complement
+from Rattle.pg_codec.specs.Mechanisms use scram
 from Rattle.pg_codec.specs.Parts use null_size, zero_at
 from Rattle.pg_codec.types use request-Refused as Refused, request-Value as Value
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ⊤
@@ -62,6 +63,16 @@ startup user database application =
     cond (has_zero user || has_zero database || has_zero application) (Err Refused.Zero) (
     cond (leb (length body + 4) largest_startup) (Ok (big_endian 4 (length body + 4) ++ body))
       (Err Refused.TooLarge))
+
+-- ---- The password
+
+-- SASLInitialResponse: the name of the mechanism, and the first text with its size.
+abbrev pub scram_first : List ℕ → Result (List ℕ) Refused
+scram_first text = sized 112 (text_bytes scram ++ big_endian 4 (length text) ++ text)
+
+-- SASLResponse: the last text, and nothing else.
+abbrev pub scram_last : List ℕ → Result (List ℕ) Refused
+scram_last text = sized 112 text
 
 -- ---- Parse
 

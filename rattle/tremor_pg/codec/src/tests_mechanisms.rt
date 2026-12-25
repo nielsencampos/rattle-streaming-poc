@@ -1,0 +1,25 @@
+//! The list of the ways to give a password.
+
+use super::*;
+
+/// What PostgreSQL offers without TLS and with it, and lists where the name is not there.
+#[test]
+#[partial]
+fn lists() {
+    assert!(offers_scram(b"SCRAM-SHA-256\0\0"));
+    assert!(offers_scram(b"SCRAM-SHA-256-PLUS\0SCRAM-SHA-256\0\0"));
+    assert!(!offers_scram(b"SCRAM-SHA-256-PLUS\0\0"));
+    assert!(!offers_scram(b"SCRAM-SHA-1\0\0"));
+    assert!(!offers_scram(b"XSCRAM-SHA-256\0\0"));
+    assert!(!offers_scram(b"scram-sha-256\0\0"));
+    assert!(!offers_scram(b""));
+    assert!(!offers_scram(b"\0\0"));
+}
+
+/// A name with no end does not count, and neither does one after the end of the list.
+#[test]
+#[partial]
+fn ends() {
+    assert!(!offers_scram(b"SCRAM-SHA-256"));
+    assert!(!offers_scram(b"SCRAM-SHA-1\0\0SCRAM-SHA-256\0\0"));
+}
