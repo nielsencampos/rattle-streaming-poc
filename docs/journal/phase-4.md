@@ -144,7 +144,7 @@ With `DO UPDATE`, two consumers of the same data would write over each other and
 
 | Test | What it does |
 |---|---|
-| `check_save.py` | A fake server, 318 cases. In 277 of them the answers are cut at each possible byte. `strace` sees every call |
+| `check_save.py` | A fake server, 318 cases. In 277 of them the answers are cut at each possible byte. `strace` sees the calls of all but the 3 that repeat hundreds of connections |
 | `check_postgres.py` | A real PostgreSQL 19.0 of its own, 22 cases: batches, a batch that comes twice, an offset that moved, 2,500 events in three groups, 300 connections |
 
 The real server also shows three things that the proofs suppose or leave out. When the time ends before `COMMIT`, the client closes and nothing stays. When it ends after `COMMIT`, the client says "not known", and PostgreSQL saves the batch later. And a `SELECT` that calls a function that writes does write, with no `COMMIT`: this is the gap that decision 35 leaves open.
@@ -174,4 +174,4 @@ There are about 250 events a day, so the simple way stays.
 - The first version of `check_save.py` refused 187 of its 318 cases, and the client was right: the script looked for `fd=-1,` in the lines of `strace`, which writes `{fd=-1}`.
 - Three lines were over 100 characters, and `check_rattle.sh` refused them.
 
-**Broken on purpose, 29 times, and refused each time.** Twenty-six in the code, such as: a size below 4 accepted, no largest size, a deadline that starts again at each turn, a broken `COMMIT` as "not saved", a socket that is not closed, or closed twice, a `save` or a goodbye that hears signals, a bad connection given back, a question that is not checked, and a goodbye with no bytes. Three in the rules themselves, where the theorems have to refuse: a broken `COMMIT` as "not saved", an end with no reason from the session, and signals that count. The tests in Python also break a client 7 times and its calls 5 times, and the two scripts see each one.
+**Broken on purpose, 29 times, and refused each time.** Twenty-six in the code, such as: a size below 4 accepted, no largest size, a deadline that starts again at each turn, a broken `COMMIT` as "not saved", a socket that is not closed, or closed twice, a `save` or a goodbye that hears signals, a bad connection given back, a question that is not checked, and a goodbye with no bytes. Three in the rules themselves, where the theorems have to refuse: a broken `COMMIT` as "not saved", an end with no reason from the session, and signals that count. The tests in Python also break a client 8 times and its calls 5 times, and the two scripts see each one.

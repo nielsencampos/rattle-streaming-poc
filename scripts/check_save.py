@@ -100,7 +100,6 @@ class Case(check_connect.Case):
     late: dict[str, float] = field(default_factory=dict)  # seconds before an answer
     slow: float = 0  # seconds after each byte of the answer to COMMIT
     limits: tuple[int, int] = (5000, 5000)
-    first: int = 0
     count: int = 2
     commands: tuple[str, ...] = ()
     steps: int | None = None  # how many requests the server must get
@@ -238,7 +237,7 @@ def read_request(client: socket.socket, is_first: bool) -> bytes:
 
 def talk(client: socket.socket, case: Case) -> None:
     """Answers each step, until the client leaves or the server has to."""
-    said = answers(case.first, case.count) | case.says
+    said = answers(0, case.count) | case.says
     left = case.cut if case.cut is not None else sys.maxsize
     for step in STEPS:
         request = read_request(client, step == "enter")
@@ -291,7 +290,7 @@ def place_to_connect(case: Case) -> Iterator[int]:
 
 def command(program: str, port: int, case: Case, folder: Path) -> list[str]:
     """Writes the command: the program, below `strace` if it runs only once."""
-    numbers = (port, *case.limits, case.first, case.count, case.times)
+    numbers = (port, *case.limits, 0, case.count, case.times)
     plain = [program, *map(str, numbers), *case.commands]
     if case.times > 1:
         return ["prlimit", f"--nofile={check_connect.FEW_DESCRIPTORS}", *plain]
@@ -317,7 +316,7 @@ def check_waits(case: Case, calls: list[str]) -> None:
 
 def check_sent(case: Case) -> None:
     """Checks that the requests are those of the other program, each byte, in the same order."""
-    wanted = requests(case.first, case.count)
+    wanted = requests(0, case.count)
     if case.count == 0:
         wanted = [*wanted[:3], wanted[-1]]
     if case.times == 1 and case.got != wanted[: len(case.got)]:

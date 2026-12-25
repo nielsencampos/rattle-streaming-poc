@@ -44,7 +44,7 @@ When it is not saved because of an error or of a number of rows, the client clos
 ## Consequences
 
 - This makes the promise of decision 5 stronger: `COMMIT` waits for the answers, and not only for its turn.
-- "Not known" is not an error to hide. The consumer of Phase 5 reads the offset in the database again, as the [plan](../plan.md) says.
+- "Not known" is not an error to hide. The consumer of Phase 5 reads the offset in the database again, as the [plan](../plan.md) says. That alone is not enough, and [decision 35](0035-a-signal-does-not-stop-a-save.md) says what protects the data.
 - One trip more takes less than 1 ms on this machine.
 - A failure costs a new connection. With one batch at a time, that is cheaper than one more state to prove.
 - To be proved: when `COMMIT` is sent, and when the library says "saved". Assumed: that PostgreSQL keeps what it confirmed, and undoes the transaction of a closed connection. Tests will show both.

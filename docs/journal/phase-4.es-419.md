@@ -144,7 +144,7 @@ Con `DO UPDATE`, dos consumers que leen lo mismo escribirían uno encima del otr
 
 | Test | Qué hace |
 |---|---|
-| `check_save.py` | Un servidor falso, 318 casos. En 277 de ellos, las respuestas se cortan en cada byte posible. `strace` ve todas las llamadas |
+| `check_save.py` | Un servidor falso, 318 casos. En 277 de ellos, las respuestas se cortan en cada byte posible. `strace` ve las llamadas de todos, menos de los 3 que repiten cientos de conexiones |
 | `check_postgres.py` | Un PostgreSQL 19.0 real propio, 22 casos: lotes, un lote que llega dos veces, un offset que cambió, 2.500 eventos en tres grupos, 300 conexiones |
 
 El servidor real también muestra tres cosas que las pruebas suponen o dejan afuera. Cuando el tiempo se acaba antes del `COMMIT`, el cliente cierra y nada queda. Cuando se acaba después del `COMMIT`, el cliente dice "no se sabe", y PostgreSQL guarda el lote más tarde. Y un `SELECT` que llama a una función que escribe de verdad escribe, sin `COMMIT`: esa es la brecha que la decisión 35 deja abierta.
@@ -174,4 +174,4 @@ Son unos 250 eventos por día, así que la manera simple se queda.
 - La primera versión de `check_save.py` rechazó 187 de sus 318 casos, y el cliente tenía razón: el script buscaba `fd=-1,` en las líneas de `strace`, que escribe `{fd=-1}`.
 - Tres líneas pasaban de 100 caracteres, y `check_rattle.sh` las rechazó.
 
-**Roto a propósito, 29 veces, y rechazado en todas.** Veintiséis en el código, como: aceptar un tamaño menor que 4, ningún tamaño máximo, un plazo que empieza otra vez en cada vuelta, un `COMMIT` roto como "no guardado", un socket que no se cierra, o se cierra dos veces, un `save` o una despedida que escucha señales, una conexión mala devuelta, una pregunta sin revisar, y una despedida sin bytes. Tres en las propias reglas, donde los que tienen que rechazar son los teoremas: un `COMMIT` roto como "no guardado", un final sin el motivo de la sesión, y señales que cuentan. Los tests en Python también rompen un cliente 7 veces y sus llamadas 5 veces, y los dos scripts ven cada una.
+**Roto a propósito, 29 veces, y rechazado en todas.** Veintiséis en el código, como: aceptar un tamaño menor que 4, ningún tamaño máximo, un plazo que empieza otra vez en cada vuelta, un `COMMIT` roto como "no guardado", un socket que no se cierra, o se cierra dos veces, un `save` o una despedida que escucha señales, una conexión mala devuelta, una pregunta sin revisar, y una despedida sin bytes. Tres en las propias reglas, donde los que tienen que rechazar son los teoremas: un `COMMIT` roto como "no guardado", un final sin el motivo de la sesión, y señales que cuentan. Los tests en Python también rompen un cliente 8 veces y sus llamadas 5 veces, y los dos scripts ven cada una.
