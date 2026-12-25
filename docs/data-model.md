@@ -24,6 +24,8 @@ erDiagram
     earthquake_revisions {
         text event_id PK
         timestamptz updated_at PK
+        timestamptz published_at
+        timestamptz ingested_at
     }
     rejected_events {
         text topic PK
@@ -34,6 +36,9 @@ erDiagram
         text topic PK
         integer partition_id PK
         bigint next_offset
+        bigint last_record_offset
+        bigint last_record_time_ms
+        bytea last_record_key
     }
 ```
 
@@ -71,6 +76,8 @@ One row per version of an event that the consumer read, to show how its magnitud
 | `updated_at` | `timestamptz` | No | - | UTC | USGS, `updated` | When the USGS published this version, in UTC. |
 | `magnitude` | `numeric(4,2)` | No | - | 2 decimal places | USGS, `mag` | Magnitude in this version. The limits are checked only in `earthquakes`, which gets the same event. |
 | `status` | `text` | No | - | - | USGS, `status` | Review state in this version: `automatic` or `reviewed`. |
+| `published_at` | `timestamptz` | No | - | UTC | Kafka, the time of the record | When the producer sent this version to Kafka, in UTC. It is the time that the record carries. If the same version comes again, the first one stays. |
+| `ingested_at` | `timestamptz` | No | `now()` | UTC | PostgreSQL | When the transaction that saved this version started, in UTC. From `published_at` to here, the delay belongs to Kafka and the consumer; before that, to the feed and the producer. |
 
 ## `rejected_events`
 
@@ -94,6 +101,9 @@ Where the consumer resumes in each partition. It changes in the same transaction
 | `topic` | `text` | No | - | - | Kafka | Kafka topic. |
 | `partition_id` | `integer` | No | - | - | Kafka | Partition of the topic. |
 | `next_offset` | `bigint` | No | - | - | Consumer | Offset of the next record to read: every record before it is already saved or refused. The consumer changes it only if it is still the one it started from. |
+| `last_record_offset` | `bigint` | No | - | - | Kafka | Offset of the last record before `next_offset`, saved or refused. When the consumer starts, it reads that record again, to know that the log is the same. See [ADR 41](adr/0041-the-consumer-recognizes-the-log.md). |
+| `last_record_time_ms` | `bigint` | Yes: the record has no time | - | Milliseconds since 1970 | Kafka | Time of the last record, in milliseconds since 1970, as it came from Kafka. Null when the record has none. It is a number because a refused record may have a time that `timestamptz` does not take. |
+| `last_record_key` | `bytea` | Yes: the record has no key | - | Bytes | Kafka | Key of the last record, byte for byte as it came from Kafka. Null when the record has none. The key of a refused record may not be a text. |
 
 ## `alembic_version`
 
@@ -125,6 +135,7 @@ One row, with the last migration that ran. Only Alembic uses it. It changes with
 | Index | On | Why |
 |---|---|---|
 | `earthquakes_pkey` | `earthquakes (event_id)` | Primary key. Finds the event that a new version changes. |
+| `earthquakes_superseded_by_idx` | `earthquakes (superseded_by) WHERE (superseded_by IS NOT NULL)` | Finds the rows that point to an id, for each event ([ADR 43](adr/0043-an-old-id-points-to-the-current-one.md)). It has only the rows whose id was replaced. |
 | `earthquake_revisions_pkey` | `earthquake_revisions (event_id, updated_at)` | Primary key. The same version twice is one row. |
 | `rejected_events_pkey` | `rejected_events (topic, partition_id, record_offset)` | Primary key. The same record is never refused twice. |
 | `consumer_offsets_pkey` | `consumer_offsets (topic, partition_id)` | Primary key. One place to resume in each partition. |

@@ -31,3 +31,21 @@ Qué se intentó, qué se trabó, cómo se resolvió y cuánto tiempo llevó. Un
 **Lo que encontró la revisión.** El primer texto de la [decisión 42](../adr/0042-after-not-known-read-the-offset.es-419.md) detendría el servicio del todo después de un reinicio en un mal momento, sin nadie más moviendo el offset. Se corrigió antes del pull request.
 
 El responsable del proyecto aprobó las decisiones, que son los ADR 39 a 44.
+
+## Pull request 2: la migration
+
+25/12/2026, en el mismo tipo de contenedor en la nube. La migration 0004 agrega las horas de llegada, el último registro de cada partición y el índice de los ID reemplazados. Los permisos no cambiaron: valen para tablas enteras.
+
+**La hora y la clave del último registro no son lo que parecen.** La primera idea es un `timestamptz` y un `text`. Pero el consumer también pasa por los registros que rechaza, y la [decisión 39](../adr/0039-what-is-refused-and-what-stops.es-419.md) rechaza, entre otros, una hora fuera del límite y una clave que no es el ID. Esas columnas no aceptarían algunos de ellos, y el consumer se detendría en un registro que debía rechazar. Por eso, la hora es un `bigint` en milisegundos y la clave es un `bytea`. Una prueba guarda el mayor y el menor número de 64 bits, y una clave que no es UTF-8. El responsable del proyecto eligió los nombres.
+
+**La regla de los ID** ahora es una prueba: 150 historias aleatorias, con semillas fijas, comparadas con el modelo después de cada mensaje, y no solo al final. La regla se rompió a propósito de cinco maneras, una a la vez:
+
+| Lo que se cambió | Historias que fallaron |
+|---|---|
+| Gana la versión más antigua | 143 |
+| No se siguen los punteros | 126 |
+| Las filas que apuntan a un ID quedan afuera | 58 |
+| Ninguna regla para el empate | 34 |
+| Los ID siguen el orden de un idioma, `en-x-icu`, y no byte por byte | 45 |
+
+**Lo que la prueba no puede ver aquí:** quitar `COLLATE "C"` no cambió nada. La imagen de PostgreSQL es Alpine, cuyo orden es byte por byte incluso con `en_US.utf8`. La regla lo mantiene, ya que otra imagen puede tener otro orden.

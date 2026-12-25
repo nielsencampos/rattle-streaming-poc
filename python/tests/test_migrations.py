@@ -2,6 +2,8 @@
 Tests of the migrations: what the database accepts, describes and allows to each user.
 """
 
+from random import Random
+
 import psycopg
 import pytest
 from alembic import command
@@ -22,6 +24,30 @@ SET updated_at = excluded.updated_at, magnitude = excluded.magnitude
 WHERE excluded.updated_at > earthquakes.updated_at
 """
 )
+
+# The rule of ADR 43, run after the UPSERT of each event. `ids` has its id and the other ones.
+LINK = """
+WITH mentioned AS (
+    SELECT unnest(%(ids)s::text[]) AS event_id
+), heads AS (
+    SELECT event_id FROM mentioned
+    UNION
+    SELECT superseded_by FROM earthquakes JOIN mentioned USING (event_id)
+    WHERE superseded_by IS NOT NULL
+), members AS (
+    SELECT event_id, updated_at FROM earthquakes JOIN heads USING (event_id)
+    UNION
+    SELECT earthquakes.event_id, updated_at
+    FROM earthquakes JOIN heads ON superseded_by = heads.event_id
+), winner AS (
+    SELECT event_id FROM members ORDER BY updated_at DESC, event_id COLLATE "C" LIMIT 1
+)
+UPDATE earthquakes
+SET superseded_by = nullif(winner.event_id, earthquakes.event_id)
+FROM members, winner
+WHERE earthquakes.event_id = members.event_id
+    AND superseded_by IS DISTINCT FROM nullif(winner.event_id, earthquakes.event_id)
+"""
 
 
 def test_postgresql_19(connect: Connect) -> None:
@@ -117,16 +143,138 @@ def test_consumer_can_do_its_job(connect: Connect) -> None:
 
     for _ in range(2):  # the producer may send the same version again
         consumer.execute("""
-            INSERT INTO earthquake_revisions VALUES ('id', '2026-12-24', 5, 'automatic')
+            INSERT INTO earthquake_revisions
+            VALUES ('id', '2026-12-24', 5, 'automatic', '2026-12-24 00:01')
             ON CONFLICT (event_id, updated_at) DO NOTHING
             """)
 
     consumer.execute("INSERT INTO rejected_events VALUES ('earthquakes', 0, 1, 'no magnitude', '')")
-    consumer.execute("INSERT INTO consumer_offsets VALUES ('earthquakes', 0, 0)")
-    move = "UPDATE consumer_offsets SET next_offset = 2 WHERE next_offset = 0"
+    consumer.execute("INSERT INTO consumer_offsets VALUES ('earthquakes', 0, 1, 0, 0, 'id')")
+    move = """
+        UPDATE consumer_offsets
+        SET next_offset = 2, last_record_offset = 1, last_record_time_ms = 1, last_record_key = 'id'
+        WHERE next_offset = 1
+    """
 
     assert consumer.execute(move).rowcount == 1
     assert consumer.execute(move).rowcount == 0
+
+
+def test_times_of_arrival(connect: Connect) -> None:
+    """
+    PostgreSQL fills when a version was saved, and the first arrival is the one that stays.
+    """
+    consumer = connect("consumer")
+
+    for minute in (1, 2):
+        consumer.execute(
+            """
+            INSERT INTO earthquake_revisions (event_id, updated_at, magnitude, status, published_at)
+            VALUES ('id', '2026-12-24', 5, 'automatic', make_timestamptz(2026, 12, 24, 0, %s, 0))
+            ON CONFLICT (event_id, updated_at) DO NOTHING
+            """,
+            [minute],
+        )
+
+    assert consumer.execute("""
+        SELECT extract(minute FROM published_at), ingested_at = now() FROM earthquake_revisions
+        """).fetchall() == [(1, True)]
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        """
+        INSERT INTO earthquake_revisions (event_id, updated_at, magnitude, status)
+        VALUES ('id', '2026-12-24', 5, 'automatic')
+        """,
+        "INSERT INTO consumer_offsets (topic, partition_id, next_offset) VALUES ('t', 0, 1)",
+    ],
+)
+def test_what_cannot_be_forgotten(connect: Connect, statement: str) -> None:
+    """
+    A version without the time of its record is refused, and so is an offset without its record.
+    """
+    with pytest.raises(errors.NotNullViolation):
+        connect("consumer").execute(statement)
+
+
+@pytest.mark.parametrize(
+    ("time_ms", "key"),
+    [(None, None), (2**63 - 1, b""), (-(2**63), b"\x00\xff")],
+)
+def test_last_record_may_be_a_refused_one(
+    connect: Connect, time_ms: int | None, key: bytes | None
+) -> None:
+    """
+    Any time and any key that Kafka may give come back equal, and none is not the same as empty.
+    """
+    consumer = connect("consumer")
+    consumer.execute("INSERT INTO consumer_offsets VALUES ('t', 0, 1, 0, %s, %s)", [time_ms, key])
+
+    assert consumer.execute(
+        "SELECT last_record_time_ms, last_record_key FROM consumer_offsets"
+    ).fetchall() == [(time_ms, key)]
+
+
+def expected(messages: list[tuple[str, int, list[str]]]) -> dict[str, tuple[int, str | None]]:
+    """
+    The rule of the ids (ADR 43) as a simple model, with a set for each group.
+
+    Args:
+        messages (list[tuple[str, int, list[str]]]): The id, the day and the other ids of each one.
+
+    Returns:
+        dict[str, tuple[int, str | None]]: The day of each row, and the id that took its place.
+    """
+    days: dict[str, int] = {}
+    groups: list[set[str]] = []
+
+    for event_id, day, others in messages:
+        days[event_id] = max(day, days.get(event_id, day))
+        mentioned = {event_id, *others}
+        joined = {event_id}.union(*(group for group in groups if group & mentioned))
+        groups = [group for group in groups if not group & mentioned] + [joined]
+
+    current = {
+        one: min(group, key=lambda name: (-days[name], name)) for group in groups for one in group
+    }
+
+    return {one: (days[one], None if head == one else head) for one, head in current.items()}
+
+
+@pytest.mark.parametrize("seed", range(150))
+def test_ids_that_change(connect: Connect, seed: int) -> None:
+    """
+    After each message of a random history, the rows are those of the model.
+    """
+    random = Random(seed)
+    consumer = connect("consumer")
+    ids = ["a1", "B1", "a-2", "a10", "Z", "é"]  # their order changes with the language
+    messages: list[tuple[str, int, list[str]]] = []
+
+    for _ in range(12):
+        event_id, day = random.choice(ids), random.randint(1, 6)
+        others = random.sample(ids, random.choice([0, 0, 1, 2]))
+        messages.append((event_id, day, others))
+        consumer.execute(UPSERT, [event_id, f"2026-12-{day}", 0, 0, 0, 1])
+        consumer.execute(LINK, {"ids": [event_id, *others]})
+        rows = consumer.execute(
+            "SELECT event_id, extract(day FROM updated_at)::integer, superseded_by FROM earthquakes"
+        )
+
+        assert {one: (day, head) for one, day, head in rows} == expected(messages), messages
+
+
+def test_the_rule_of_the_ids_uses_the_index(connect: Connect) -> None:
+    """
+    The condition of the index does not stop PostgreSQL from using it in the rule.
+    """
+    owner = connect("owner")
+    owner.execute("SET LOCAL enable_seqscan = off")  # the table is empty
+    plan = owner.execute("EXPLAIN " + LINK, {"ids": ["id"]}).fetchall()
+
+    assert "earthquakes_superseded_by_idx" in str(plan)
 
 
 @pytest.mark.parametrize(

@@ -31,3 +31,21 @@ O que foi tentado, o que travou, como se resolveu e quanto tempo levou. Um assis
 **O que a revisão achou.** O primeiro texto da [decisão 42](../adr/0042-after-not-known-read-the-offset.pt-BR.md) pararia o serviço de vez depois de um reinício em um mau momento, sem mais ninguém mudando o offset. Foi corrigido antes do pull request.
 
 O mantenedor aprovou as decisões: são os ADRs 39 a 44.
+
+## Pull request 2: a migration
+
+25/12/2026, no mesmo tipo de contêiner na nuvem. A migration 0004 acrescenta os horários de chegada, o último registro de cada partição e o índice dos IDs trocados. As permissões não mudaram: elas valem para tabelas inteiras.
+
+**O horário e a chave do último registro não são o que parecem.** A primeira ideia é um `timestamptz` e um `text`. Mas o consumer também passa pelos registros que recusa, e a [decisão 39](../adr/0039-what-is-refused-and-what-stops.pt-BR.md) recusa, entre outros, um horário fora do limite e uma chave que não é o ID. Essas colunas não aceitariam alguns deles, e o consumer pararia em um registro que devia recusar. Por isso, o horário é um `bigint` em milissegundos e a chave é um `bytea`. Um teste grava o maior e o menor número de 64 bits, e uma chave que não é UTF-8. O mantenedor escolheu os nomes.
+
+**A regra dos IDs** agora é um teste: 150 histórias aleatórias, com sementes fixas, comparadas com o modelo depois de cada mensagem, e não só no fim. A regra foi quebrada de propósito de cinco maneiras, uma de cada vez:
+
+| O que foi mudado | Histórias que falharam |
+|---|---|
+| A versão mais antiga vence | 143 |
+| Os ponteiros não são seguidos | 126 |
+| As linhas que apontam para um ID ficam de fora | 58 |
+| Nenhuma regra para o empate | 34 |
+| Os IDs seguem a ordem de um idioma, `en-x-icu`, e não byte a byte | 45 |
+
+**O que o teste não consegue ver aqui:** tirar o `COLLATE "C"` não mudou nada. A imagem do PostgreSQL é Alpine, cuja ordem é byte a byte mesmo com `en_US.utf8`. A regra mantém o `COLLATE "C"`, já que outra imagem pode ter outra ordem.

@@ -27,7 +27,7 @@ all = [
     # Who the maintainer thanks.
     "Sérgio", "Sacani",
     # The tools of the project.
-    "Compose", "DevOps", "Alembic", "SQLAlchemy", "uv", "codespell", "ruff", "Ruff", "mypy", "Pyright", "pytest",
+    "Compose", "DevOps", "Alpine", "Alembic", "SQLAlchemy", "uv", "codespell", "ruff", "Ruff", "mypy", "Pyright", "pytest",
     "docstring", "digest", "digests", "Hub", "stack", "skill", "skills",
     # Git, GitHub and the docs.
     "commit", "branch", "merges", "issue", "issues", "pull", "requests", "tag", "tags", "release", "logs", "README",
