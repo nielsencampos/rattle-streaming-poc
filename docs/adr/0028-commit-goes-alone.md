@@ -37,6 +37,8 @@ The library writes `BEGIN` and `COMMIT`, and nobody else does. The program hands
 | Not saved | Something failed before `COMMIT` was sent, or the answer to it was an error or `ROLLBACK` |
 | Not known | `COMMIT` may have gone out, and the connection broke before its answer |
 
+After `COMMIT` was sent, [decision 34](0034-only-our-commit-ends-the-transaction.md) says which errors mean "not saved", and which mean "not known".
+
 When it is not saved because of an error or of a number of rows, the client closes the connection, and PostgreSQL undoes the transaction.
 
 ## Consequences

@@ -1,0 +1,94 @@
+-- What a history of messages tells, and the states that the session can reach. These words are what
+-- the theorems of `Histories` are said with, so read them first. A history is the list of the
+-- messages that came, the newest first. Nothing here is a proof.
+
+from Prim.Native.Nat use ℕ
+from Rattle.pg_codec.specs.Tag use same
+from Rattle.pg_codec.types use answer-Message as Message, answer-Status as Status, tag-Tag as Tag
+from Rattle.session.specs.Saving use commit_bytes, error, fits, hear, start
+from Rattle.session.types use
+    saving-Command as Command, saving-Heard as Heard, saving-Saving as Saving
+from RattleGenerated.Prelude use None, Option, Some
+from RattleOwnership.References use RefValue
+from std.Bool use Bool, false, true, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- ---- What a history tells
+
+-- The number of rows that a message says, if it is the end of a command that has one.
+abbrev pub said : Message → List ℕ
+said (Message.Complete (Tag.Rows count)) = [ count ]
+said _ = []
+
+-- The numbers of rows that came, in order.
+abbrev pub counts : List Message → List ℕ
+counts [] = []
+counts (newest ∷ before) = counts before ++ said newest
+
+-- Whether a message is an error.
+abbrev pub is_error : Message → Bool
+is_error (Message.Error _) = true
+is_error _ = false
+
+-- Whether an error came.
+abbrev pub errors : List Message → Bool
+errors [] = false
+errors (newest ∷ before) = is_error newest || errors before
+
+-- The state of the transaction after a message.
+abbrev pub newer : Message → Option Status → Option Status
+newer (Message.Ready status) _ = Some status
+newer _ old = old
+
+-- The last state that PostgreSQL told.
+abbrev pub state : List Message → Option Status
+state [] = None
+state (newest ∷ before) = newer newest (state before)
+
+-- Whether a message says that a COMMIT was done.
+abbrev pub is_commit : Message → Bool
+is_commit (Message.Complete Tag.Commit) = true
+is_commit _ = false
+
+-- Whether PostgreSQL answered COMMIT.
+abbrev pub committed : List Message → Bool
+committed [] = false
+committed (newest ∷ before) = is_commit newest || committed before
+
+-- Each command was answered, in order, with a number of rows that it had to change.
+abbrev pub Answered : List Command → List ℕ → Type 0
+Answered [] [] = Unit {0}
+Answered (one ∷ others) (count ∷ counts) = (fits one.rows count ≡ true) × Answered others counts
+Answered [] (_ ∷ _) = ⊥
+Answered (_ ∷ _) [] = ⊥
+
+-- What COMMIT waits for: every command was answered as it had to be, no error came, and the last
+-- word of PostgreSQL is that the transaction is open.
+abbrev pub AllDone : List Command → List Message → Type 0
+AllDone commands history =
+    Answered commands (counts history) × (errors history ≡ false)
+    × (state history ≡ Some Status.Open)
+
+-- PostgreSQL said that COMMIT did nothing: ROLLBACK, or an error of severity ERROR.
+abbrev pub SaidNo : Message → Type 0
+SaidNo (Message.Complete Tag.Rollback) = Unit {0}
+SaidNo (Message.Error report) = same report.severity.now error ≡ true
+SaidNo _ = ⊥
+
+-- Whether these bytes are the ones of COMMIT.
+abbrev pub asks_commit : (bytes : List ℕ) → Bool
+asks_commit bytes = same bytes commit_bytes
+
+-- The states that the session can reach, with the messages that took it there, and whether the
+-- bytes of COMMIT were sent on the way.
+pub data Went (commands : RefValue (List Command))
+    : List Message → (asked : Bool) → Saving → Type 0 where
+  started : Went commands [] false (start commands)
+  waited : (history : List Message) (asked : Bool) (before after : Saving) (newest : Message)
+    → Went commands history asked before → hear before newest ≡ Heard.Wait after
+    → Went commands (newest ∷ history) asked after
+  sent_more : (history : List Message) (asked : Bool) (before after : Saving) (newest : Message)
+      (bytes : List ℕ)
+    → Went commands history asked before → hear before newest ≡ Heard.Send after bytes
+    → Went commands (newest ∷ history) (asks_commit bytes || asked) after

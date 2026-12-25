@@ -1,0 +1,729 @@
+-- The proof that each step of the session keeps what the theorems of `Histories` need. What it says
+-- is there: here is only how it is proved.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.pg_codec.specs.Request use bind, bind_body, execute, sync
+from Rattle.pg_codec.specs.Tag use same
+from Rattle.pg_codec.types use
+    answer-Message as Message, answer-Status as Status, report-Report as Report,
+    request-Refused as Refused, request-Value as Value, tag-Tag as Tag
+from Rattle.session.specs.Lemmas.History use
+    AllDone, Answered, SaidNo, Went, asks_commit, committed, counts, errors, is_commit, is_error,
+    newer, said, sent_more, started, state, waited
+from Rattle.session.specs.Saving use
+    all_added, at_stage, broken, commit_bytes, counted, error, fits, group, group_sent, hear,
+    hear_begin, hear_command, hear_commit, hear_count, hear_last, hear_step, most, next_of,
+    proceed, refused, start, stray
+from Rattle.session.types use
+    saving-Command as Command, saving-End as End, saving-Heard as Heard, saving-Saving as Saving,
+    saving-Stage as Stage, saving-Step as Step, saving-Why as Why
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleOwnership.References use RefValue
+from native.Bool use leb, ltb
+from native.List use drop, get_elem?, length, length-drop, length-take, take, take_of_length-le
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- What holds
+
+-- The session believes that COMMIT was not sent yet.
+abbrev pub NotYet : Stage → Type 0
+NotYet (Stage.Begin _) = Unit {0}
+NotYet (Stage.Commands _) = Unit {0}
+NotYet (Stage.Commit _) = ⊥
+NotYet Stage.Committed = ⊥
+
+-- It believes that COMMIT was sent, and has no answer yet.
+abbrev pub Waiting : Stage → Type 0
+Waiting (Stage.Commit _) = Unit {0}
+Waiting (Stage.Begin _) = ⊥
+Waiting (Stage.Commands _) = ⊥
+Waiting Stage.Committed = ⊥
+
+-- Whether it believes that COMMIT was sent.
+abbrev pub late : Stage → Bool
+late (Stage.Begin _) = false
+late (Stage.Commands _) = false
+late (Stage.Commit _) = true
+late Stage.Committed = true
+
+-- What holds at each place of the transaction.
+abbrev pub Place : (commands : List Command) → List Message → (answered sent : ℕ) → Stage → Type 0
+Place commands history answered sent (Stage.Begin _) =
+    (counts history ≡ []) × (errors history ≡ false) × (answered ≡ 0) × (sent ≡ 0)
+Place commands history answered sent (Stage.Commands _) =
+    Answered (take answered commands) (counts history) × (errors history ≡ false)
+    × (answered ≤ sent) × (sent ≤ length commands) × (sent ≤ answered + most)
+Place commands history answered sent (Stage.Commit _) = AllDone commands history
+Place commands history answered sent Stage.Committed =
+    AllDone commands history × (committed history ≡ true)
+
+-- The same, for a state of the session: its commands are always the ones of the start.
+abbrev pub Holds : RefValue (List Command) → List Message → Saving → Type 0
+Holds commands history saving =
+    (saving.commands ≡ commands)
+    × Place commands.now history saving.answered saving.sent saving.stage
+
+-- What was sent: COMMIT and nothing else, or the next commands, at most 1,000.
+abbrev pub Sent : RefValue (List Command) → (answered : ℕ) → Stage → (bytes : List ℕ) → Type 0
+Sent commands answered (Stage.Commit _) bytes = bytes ≡ commit_bytes
+Sent commands answered (Stage.Commands _) bytes =
+    group answered (take most (drop answered commands.now)) ≡ Ok bytes
+Sent commands answered (Stage.Begin _) bytes = ⊥
+Sent commands answered Stage.Committed bytes = ⊥
+
+-- What each end says. `history` is what came before the last message.
+abbrev pub Ends : RefValue (List Command) → (history : List Message) → Stage → (newest : Message)
+    → End → Type 0
+Ends commands history stage newest (End.Saved _) =
+    AllDone commands.now history × (committed history ≡ true)
+Ends commands history stage newest (End.NotSaved _) = NotYet stage ⊎ SaidNo newest
+Ends commands history stage newest (End.NotKnown _) = Waiting stage
+
+-- What each step says.
+abbrev pub Good : RefValue (List Command) → (history : List Message) → Stage → (newest : Message)
+    → Heard → Type 0
+Good commands history stage newest (Heard.Wait after) = Holds commands (newest ∷ history) after
+Good commands history stage newest (Heard.Send after bytes) =
+    Holds commands (newest ∷ history) after × Sent commands after.answered after.stage bytes
+Good commands history stage newest (Heard.Ended end) = Ends commands history stage newest end
+
+-- ---- One step
+
+-- What is there is there once.
+some_same : {A : Type 0} {a b : A} → ◌≡◌ {A = Option A} (Some a) (Some b) → a ≡ b
+some_same same = cc same
+
+-- One more command was answered.
+answered_more : (commands : List Command) (n : ℕ) (one : Command) (told : List ℕ) (count : ℕ)
+    → Answered (take n commands) told → get_elem? commands n ≡ Some one
+    → fits one.rows count ≡ true → Answered (take (suc n) commands) (told ++ [ count ])
+answered_more [] n one told count _ is _ = absurd (cc is)
+answered_more (first ∷ others) zero one [] count _ is right =
+    (subst (λ it. fits it.rows count ≡ true) (sym (some_same is)) right, tt)
+answered_more (first ∷ others) zero one (_ ∷ _) count never _ _ = absurd never
+answered_more (first ∷ others) (suc n) one [] count never _ _ = absurd never
+answered_more (first ∷ others) (suc n) one (told ∷ more) count so is right =
+    (so.0, answered_more others n one more count so.1 is right)
+
+-- With no command left, what was answered is all of them.
+answered_all : (commands : List Command) (n : ℕ) (told : List ℕ) → drop n commands ≡ []
+    → Answered (take n commands) told → Answered commands told
+answered_all commands n told none so =
+    let all : length commands ≤ n = omega (ap length none, length-drop n commands) in
+    subst (λ it. Answered it told) (take_of_length-le commands {i = n} all) so
+
+-- Before COMMIT, whatever goes wrong ends as not saved.
+broken_early : (commands : RefValue (List Command)) (history : List Message) (stage : Stage)
+    (why : Why) → NotYet stage
+    → Ends commands history stage (Message.Ready Status.Open) (broken stage why)
+broken_early commands history (Stage.Begin _) why _ = inl tt
+broken_early commands history (Stage.Commands _) why _ = inl tt
+broken_early commands history (Stage.Commit _) why never = absurd never
+broken_early commands history Stage.Committed why never = absurd never
+
+-- What `proceed` does, when all that was sent was answered: COMMIT, or one more group.
+next_good : (commands : RefValue (List Command)) (history : List Message) (before : Saving)
+    → before.commands ≡ commands → Answered (take before.answered commands.now) (counts history)
+    → errors history ≡ false → NotYet before.stage → (left : List Command)
+    → drop before.answered commands.now ≡ left
+    → Good commands history before.stage (Message.Ready Status.Open) (next_of before left)
+next_good commands history before same so none yet [] is =
+    let done = answered_all commands.now before.answered (counts history) is so in
+    let all : Answered commands.now (counts history ++ []) =
+        subst (λ told. Answered commands.now told) (sym (append-nil (counts history))) done in
+    ((same, (all, none, refl)), refl)
+next_good commands history before same so none yet (one ∷ others) is =
+    group_good (group before.answered now) refl
+  where
+    now : List Command
+    now = take most (one ∷ others)
+    told : Answered (take before.answered commands.now) (counts history ++ [])
+    told = subst (λ it. Answered (take before.answered commands.now) it)
+        (sym (append-nil (counts history))) so
+    fits_in : before.answered + length now ≤ length commands.now
+    fits_in = omega (
+        ap length is, length-drop before.answered commands.now, length-take most (one ∷ others))
+    few : length now ≤ most
+    few = omega (length-take most (one ∷ others))
+    group_good : (bytes : Result (List ℕ) Why) → group before.answered now ≡ bytes
+        → Good commands history before.stage (Message.Ready Status.Open)
+            (group_sent before (length now) bytes)
+    group_good (Ok bytes) gives =
+        ((same, (told, none, omega, fits_in, omega few)),
+          ap (λ rest. group before.answered (take most rest)) is ∙ gives)
+    group_good (Err why) _ = broken_early commands history before.stage why yet
+
+-- PostgreSQL is ready with the transaction open, and all that was sent was answered.
+proceed_good : (commands : RefValue (List Command)) (history : List Message) (before : Saving)
+    → before.commands ≡ commands → Answered (take before.answered commands.now) (counts history)
+    → errors history ≡ false → NotYet before.stage → before.answered ≤ length commands.now
+    → Good commands history before.stage (Message.Ready Status.Open) (proceed before)
+proceed_good commands history before same so none yet inside =
+    let here : leb before.answered (length before.commands.now) ≡ true =
+        grind only (inside, same) in
+    subst (Good commands history before.stage (Message.Ready Status.Open))
+      (sym (
+        ap (λ test. cond test (next_of before (drop before.answered before.commands.now))
+              (stray before)) here
+        ∙ ap (λ all. next_of before (drop before.answered all.now)) same))
+      (next_good commands history before same so none yet (drop before.answered commands.now) refl)
+
+-- The number of rows of one command: as it had to be, or it is not saved.
+count_good : (commands : RefValue (List Command)) (history : List Message) (before : Saving)
+    (count : ℕ) → Holds commands history before → before.stage ≡ Stage.Commands true
+    → Good commands history before.stage (Message.Complete (Tag.Rows count))
+        (hear_count before count)
+count_good commands history before count holds is =
+    go (get_elem? before.commands.now before.answered) refl
+      (ltb before.answered before.sent) refl
+  where
+    place : Place commands.now history before.answered before.sent (Stage.Commands true)
+    place = subst (Place commands.now history before.answered before.sent) is holds.1
+    early : (why : Why) → Ends commands history before.stage (Message.Complete (Tag.Rows count))
+        (broken before.stage why)
+    early why = subst (λ stage. Ends commands history stage (Message.Complete (Tag.Rows count))
+        (broken stage why)) (sym is) (inl tt)
+    right : (one : Command) (ok : Bool) → fits one.rows count ≡ ok
+        → get_elem? before.commands.now before.answered ≡ Some one
+        → ltb before.answered before.sent ≡ true
+        → Good commands history before.stage (Message.Complete (Tag.Rows count))
+            (cond ok
+              (Heard.Wait
+                (record before { answered = before.answered + 1; stage = Stage.Commands false; }))
+              (Heard.Ended (broken before.stage (Why.Rows before.answered count))))
+    right one false _ _ _ = early (Why.Rows before.answered count)
+    right one true ok there more =
+        let less : before.answered < before.sent = grind only more in
+        let here : get_elem? commands.now before.answered ≡ Some one =
+            ap (λ all. get_elem? all.now before.answered) (sym holds.0) ∙ there in
+        let so : Answered (take (before.answered + 1) commands.now) (counts history ++ [ count ]) =
+            let next : suc before.answered ≡ before.answered + 1 = omega in
+            subst (λ n. Answered (take n commands.now) (counts history ++ [ count ])) next
+              (answered_more commands.now before.answered one (counts history) count place.0 here
+                ok) in
+        (holds.0, (
+          so, place.1, omega less, place.3, omega (place.4)))
+    go : (one : Option Command) → get_elem? before.commands.now before.answered ≡ one
+        → (more : Bool) → ltb before.answered before.sent ≡ more
+        → Good commands history before.stage (Message.Complete (Tag.Rows count))
+            (counted before count one)
+    go None _ _ _ = early Why.Unexpected
+    go (Some one) there true more =
+        subst (λ test. Good commands history before.stage (Message.Complete (Tag.Rows count))
+          (cond test
+            (cond (fits one.rows count)
+              (Heard.Wait
+                (record before { answered = before.answered + 1; stage = Stage.Commands false; }))
+              (Heard.Ended (broken before.stage (Why.Rows before.answered count))))
+            (stray before))) (sym more) (right one (fits one.rows count) refl there more)
+    go (Some one) there false none =
+        subst (λ test. Good commands history before.stage (Message.Complete (Tag.Rows count))
+          (cond test
+            (cond (fits one.rows count)
+              (Heard.Wait
+                (record before { answered = before.answered + 1; stage = Stage.Commands false; }))
+              (Heard.Ended (broken before.stage (Why.Rows before.answered count))))
+            (stray before))) (sym none) (early Why.Unexpected)
+
+-- The history told no new number.
+same_told : (commands : List Command) (told : List ℕ) → Answered commands told
+    → Answered commands (told ++ [])
+same_told commands told = subst (Answered commands) (sym (append-nil told))
+
+-- What is not a stray message, for a BEGIN.
+begin_ways : (before : Saving) (step : Step) (newest : Message)
+    → (hear_begin before step newest ≡ stray before)
+      ⊎ ((step ≡ Step.Parse) × (newest ≡ Message.ParseComplete))
+      ⊎ ((step ≡ Step.Bind) × (newest ≡ Message.BindComplete))
+      ⊎ ((step ≡ Step.Execute) × (newest ≡ Message.Complete Tag.Begin))
+      ⊎ ((step ≡ Step.Sync) × (newest ≡ Message.Ready Status.Open))
+begin_ways before step newest = grind_qf
+
+-- The same for a group.
+command_ways : (before : Saving) (bound : Bool) (newest : Message)
+    → (hear_command before bound newest ≡ stray before)
+      ⊎ ((bound ≡ true) × ((count : ℕ) × (newest ≡ Message.Complete (Tag.Rows count))))
+      ⊎ ((bound ≡ false) × (newest ≡ Message.BindComplete))
+      ⊎ ((bound ≡ false) × (newest ≡ Message.Ready Status.Open))
+command_ways before bound newest = grind_qf
+
+-- The same for COMMIT.
+commit_ways : (before : Saving) (step : Step) (newest : Message)
+    → (hear_commit before step newest ≡ stray before)
+      ⊎ ((step ≡ Step.Parse) × (newest ≡ Message.ParseComplete))
+      ⊎ ((step ≡ Step.Bind) × (newest ≡ Message.BindComplete))
+      ⊎ ((step ≡ Step.Execute) × (newest ≡ Message.Complete Tag.Commit))
+      ⊎ ((step ≡ Step.Execute) × (newest ≡ Message.Complete Tag.Rollback))
+commit_ways before step newest = grind_qf
+
+-- And after its answer.
+last_ways : (before : Saving) (newest : Message)
+    → (hear_last before newest ≡ stray before) ⊎ (newest ≡ Message.Ready Status.Idle)
+last_ways before newest = grind_qf
+
+-- What each stage promises.
+abbrev Step_good : RefValue (List Command) → List Message → Saving → Stage → Message → Type 0
+Step_good commands history before stage newest =
+    before.stage ≡ stage → before.commands ≡ commands
+    → Place commands.now history before.answered before.sent stage
+    → Good commands history stage newest (hear_step before stage newest)
+
+-- What holds of a place and a message holds of others that are the same.
+moved : {A : Type 0} (P : A → Message → Type 0) (at now : A) (message newest : Message)
+    → (now ≡ at) × (newest ≡ message) → P at message → P now newest
+moved P at now message newest way good =
+    subst (λ it. P it newest) (sym way.0) (subst (P at) (sym way.1) good)
+
+-- A stray message in a stage before COMMIT.
+stray_early : (commands : RefValue (List Command)) (history : List Message) (before : Saving)
+    (stage : Stage) (newest : Message) (heard : Heard) → before.stage ≡ stage → NotYet stage
+    → heard ≡ stray before → Good commands history stage newest heard
+stray_early commands history before (Stage.Begin step) newest heard is _ out =
+    subst (Good commands history (Stage.Begin step) newest) (sym out)
+      (subst (λ at. Ends commands history (Stage.Begin step) newest (broken at Why.Unexpected))
+        (sym is) (inl tt))
+stray_early commands history before (Stage.Commands bound) newest heard is _ out =
+    subst (Good commands history (Stage.Commands bound) newest) (sym out)
+      (subst (λ at. Ends commands history (Stage.Commands bound) newest (broken at Why.Unexpected))
+        (sym is) (inl tt))
+stray_early commands history before (Stage.Commit _) newest heard _ never _ = absurd never
+stray_early commands history before Stage.Committed newest heard _ never _ = absurd never
+
+-- One more answer to BEGIN, which tells no number of rows.
+begin_waits : (commands : RefValue (List Command)) (history : List Message) (before : Saving)
+    (now next : Step) (newest : Message) → before.commands ≡ commands
+    → Place commands.now history before.answered before.sent (Stage.Begin now)
+    → said newest ≡ [] → is_error newest ≡ false
+    → Good commands history (Stage.Begin now) newest
+        (Heard.Wait (at_stage before (Stage.Begin next)))
+begin_waits commands history before now next newest same place quiet fine =
+    (same, (
+      ap (λ told. told ++ said newest) place.0 ∙ quiet,
+      ap (λ bad. bad || errors history) fine ∙ place.1, place.2, place.3))
+
+-- The answers to BEGIN.
+begin_good : (commands : RefValue (List Command)) (history : List Message) (before : Saving)
+    (step : Step) (newest : Message) → Step_good commands history before (Stage.Begin step) newest
+begin_good commands history before step newest is same place =
+    elim (begin_ways before step newest) [
+        inl out ↦
+          stray_early commands history before (Stage.Begin step) newest
+            (hear_begin before step newest) is tt out
+      | inr (inl way) ↦
+          moved P Step.Parse step Message.ParseComplete newest way
+            (begin_waits commands history before Step.Parse Step.Bind Message.ParseComplete same
+              place refl refl)
+      | inr (inr (inl way)) ↦
+          moved P Step.Bind step Message.BindComplete newest way
+            (begin_waits commands history before Step.Bind Step.Execute Message.BindComplete same
+              place refl refl)
+      | inr (inr (inr (inl way))) ↦
+          moved P Step.Execute step (Message.Complete Tag.Begin) newest way
+            (begin_waits commands history before Step.Execute Step.Sync (Message.Complete Tag.Begin)
+              same place refl refl)
+      | inr (inr (inr (inr way))) ↦
+          moved P Step.Sync step (Message.Ready Status.Open) newest way
+            (at_begin (proceed before) (proceed_good commands history before same none_yet place.1
+              (subst NotYet (sym is) tt) (omega place.2)))
+      ]
+  where
+    P : Step → Message → Type 0
+    P at message = Good commands history (Stage.Begin at) message (hear_begin before at message)
+    at_begin : (heard : Heard)
+        → Good commands history before.stage (Message.Ready Status.Open) heard
+        → Good commands history (Stage.Begin Step.Sync) (Message.Ready Status.Open) heard
+    at_begin (Heard.Wait after) good = good
+    at_begin (Heard.Send after bytes) good = good
+    at_begin (Heard.Ended (End.Saved _)) good = good
+    at_begin (Heard.Ended (End.NotSaved _)) good = inl tt
+    at_begin (Heard.Ended (End.NotKnown _)) good =
+        absurd (subst Waiting is good)
+    none_yet : Answered (take before.answered commands.now) (counts history)
+    none_yet =
+        subst (λ n. Answered (take n commands.now) (counts history)) (sym place.2)
+          (subst (Answered []) (sym place.0) tt)
+
+-- The answers to a group.
+command_good : (commands : RefValue (List Command)) (history : List Message) (before : Saving)
+    (bound : Bool) (newest : Message)
+    → Step_good commands history before (Stage.Commands bound) newest
+command_good commands history before bound newest is same place =
+    elim (command_ways before bound newest) [
+        inl out ↦
+          stray_early commands history before (Stage.Commands bound) newest
+            (hear_command before bound newest) is tt out
+      | inr (inl way) ↦
+          moved P true bound (Message.Complete (Tag.Rows way.1.0)) newest (way.0, way.1.1)
+            (subst (λ at. Good commands history at (Message.Complete (Tag.Rows way.1.0))
+                (hear_count before way.1.0)) (is ∙ ap Stage.Commands way.0)
+              (count_good commands history before way.1.0
+                (same,
+                  subst (Place commands.now history before.answered before.sent) (sym is) place)
+                (is ∙ ap Stage.Commands way.0)))
+      | inr (inr (inl way)) ↦
+          moved P false bound Message.BindComplete newest way
+            (values (ltb before.answered before.sent) (is ∙ ap Stage.Commands way.0))
+      | inr (inr (inr way)) ↦
+          moved P false bound (Message.Ready Status.Open) newest way
+            (ended (ltb before.answered before.sent) refl (is ∙ ap Stage.Commands way.0))
+      ]
+  where
+    P : Bool → Message → Type 0
+    P at message =
+        Good commands history (Stage.Commands at) message (hear_command before at message)
+    lost_place : (message : Message) → before.stage ≡ Stage.Commands false
+        → Good commands history (Stage.Commands false) message (stray before)
+    lost_place message at =
+        stray_early commands history before (Stage.Commands false) message (stray before) at tt refl
+    values : (more : Bool) → before.stage ≡ Stage.Commands false
+        → Good commands history (Stage.Commands false) Message.BindComplete
+            (cond more (Heard.Wait (at_stage before (Stage.Commands true))) (stray before))
+    values true _ =
+        (same, (same_told (take before.answered commands.now) (counts history) place.0, place.1,
+          place.2, place.3, place.4))
+    values false at = lost_place Message.BindComplete at
+    ended : (more : Bool) → ltb before.answered before.sent ≡ more
+        → before.stage ≡ Stage.Commands false
+        → Good commands history (Stage.Commands false) (Message.Ready Status.Open)
+            (cond more (stray before) (proceed before))
+    ended true _ at = lost_place (Message.Ready Status.Open) at
+    ended false _ at =
+        subst (λ it. Good commands history it (Message.Ready Status.Open) (proceed before)) at
+          (proceed_good commands history before same place.0 place.1
+            (subst NotYet (sym at) tt) (omega (place.2, place.3)))
+
+-- What COMMIT waits for still holds after a message that tells nothing new.
+still_done : (commands : List Command) (history : List Message) (newest : Message)
+    → AllDone commands history → said newest ≡ [] → is_error newest ≡ false
+    → newer newest (state history) ≡ state history → AllDone commands (newest ∷ history)
+still_done commands history newest done quiet fine same =
+    (subst (λ told. Answered commands (counts history ++ told)) (sym quiet)
+        (same_told commands (counts history) done.0),
+      ap (λ bad. bad || errors history) fine ∙ done.1, same ∙ done.2)
+
+-- The answers to COMMIT.
+commit_good : (commands : RefValue (List Command)) (history : List Message) (before : Saving)
+    (step : Step) (newest : Message) → Step_good commands history before (Stage.Commit step) newest
+commit_good commands history before step newest is same done =
+    elim (commit_ways before step newest) [
+        inl out ↦
+          subst (Good commands history (Stage.Commit step) newest) (sym out)
+            (subst (λ at. Ends commands history (Stage.Commit step) newest
+                (broken at Why.Unexpected)) (sym is) tt)
+      | inr (inl way) ↦
+          moved P Step.Parse step Message.ParseComplete newest way
+            (same, still_done commands.now history Message.ParseComplete done refl refl refl)
+      | inr (inr (inl way)) ↦
+          moved P Step.Bind step Message.BindComplete newest way
+            (same, still_done commands.now history Message.BindComplete done refl refl refl)
+      | inr (inr (inr (inl way))) ↦
+          moved P Step.Execute step (Message.Complete Tag.Commit) newest way
+            (same, (
+              still_done commands.now history (Message.Complete Tag.Commit) done refl refl refl,
+              refl))
+      | inr (inr (inr (inr way))) ↦
+          moved P Step.Execute step (Message.Complete Tag.Rollback) newest way (inr tt)
+      ]
+  where
+    P : Step → Message → Type 0
+    P at message = Good commands history (Stage.Commit at) message (hear_commit before at message)
+
+-- What comes after the answer to COMMIT.
+last_good : (commands : RefValue (List Command)) (history : List Message) (before : Saving)
+    (newest : Message) → Step_good commands history before Stage.Committed newest
+last_good commands history before newest is same place =
+    elim (last_ways before newest) [
+        inl out ↦
+          subst (Good commands history Stage.Committed newest) (sym out)
+            (subst (λ at. Ends commands history Stage.Committed newest (broken at Why.Unexpected))
+              (sym is) place)
+      | inr way ↦
+          subst (λ it. Good commands history Stage.Committed it (hear_last before it)) (sym way)
+            place
+      ]
+
+-- An error: before COMMIT it is not saved, and after it only ERROR says so.
+error_good : (commands : RefValue (List Command)) (history : List Message) (stage : Stage)
+    (report : Report) (answered sent : ℕ) → Place commands.now history answered sent stage
+    → Ends commands history stage (Message.Error report) (refused stage report)
+error_good commands history (Stage.Begin _) report _ _ _ = inl tt
+error_good commands history (Stage.Commands _) report _ _ _ = inl tt
+error_good commands history Stage.Committed report _ _ place = place
+error_good commands history (Stage.Commit step) report _ _ _ =
+    go (same report.severity.now error) refl
+  where
+    go : (plain : Bool) → same report.severity.now error ≡ plain
+        → Ends commands history (Stage.Commit step) (Message.Error report)
+            (cond plain (End.NotSaved (Why.Server report)) (End.NotKnown (Why.Server report)))
+    go true is = inr is
+    go false _ = tt
+
+-- A setting or a notice changes nothing.
+quiet_good : (commands : RefValue (List Command)) (history : List Message) (stage : Stage)
+    (newest : Message) (answered sent : ℕ) → said newest ≡ [] → is_error newest ≡ false
+    → newer newest (state history) ≡ state history
+    → Place commands.now history answered sent stage
+    → Place commands.now (newest ∷ history) answered sent stage
+quiet_good commands history (Stage.Begin _) newest _ _ quiet fine _ place =
+    (ap (λ told. told ++ said newest) place.0 ∙ quiet,
+      ap (λ bad. bad || errors history) fine ∙ place.1, place.2, place.3)
+quiet_good commands history (Stage.Commands _) newest answered _ quiet fine _ place =
+    (subst (λ told. Answered (take answered commands.now) (counts history ++ told)) (sym quiet)
+        (same_told (take answered commands.now) (counts history) place.0),
+      ap (λ bad. bad || errors history) fine ∙ place.1, place.2, place.3, place.4)
+quiet_good commands history (Stage.Commit _) newest _ _ quiet fine old place =
+    still_done commands.now history newest place quiet fine old
+quiet_good commands history Stage.Committed newest _ _ quiet fine old place =
+    (still_done commands.now history newest place.0 quiet fine old,
+      ap (λ yes. is_commit newest || yes) place.1 ∙ or_true (is_commit newest))
+  where
+    or_true : (yes : Bool) → yes || true ≡ true
+    or_true true = refl
+    or_true false = refl
+
+-- Any message that is no error, no notice and no setting.
+step_good : (commands : RefValue (List Command)) (history : List Message) (before : Saving)
+    (stage : Stage) (newest : Message) → Step_good commands history before stage newest
+step_good commands history before (Stage.Begin step) newest =
+    begin_good commands history before step newest
+step_good commands history before (Stage.Commands bound) newest =
+    command_good commands history before bound newest
+step_good commands history before (Stage.Commit step) newest =
+    commit_good commands history before step newest
+step_good commands history before Stage.Committed newest =
+    last_good commands history before newest
+
+-- Any message at all.
+pub hear_good : (commands : RefValue (List Command)) (history : List Message) (before : Saving)
+    (newest : Message) → Holds commands history before
+    → Good commands history before.stage newest (hear before newest)
+hear_good commands history before (Message.Parameter name setting) holds =
+    (holds.0, quiet_good commands history before.stage (Message.Parameter name setting)
+      before.answered before.sent refl refl refl holds.1)
+hear_good commands history before (Message.Notice report) holds =
+    (holds.0, quiet_good commands history before.stage (Message.Notice report) before.answered
+      before.sent refl refl refl holds.1)
+hear_good commands history before (Message.Error report) holds =
+    error_good commands history before.stage report before.answered before.sent holds.1
+hear_good commands history before (Message.Authentication code extra) holds =
+    step_good commands history before before.stage (Message.Authentication code extra) refl holds.0
+      holds.1
+hear_good commands history before (Message.BackendKey process key) holds =
+    step_good commands history before before.stage (Message.BackendKey process key) refl holds.0
+      holds.1
+hear_good commands history before (Message.Ready status) holds =
+    step_good commands history before before.stage (Message.Ready status) refl holds.0 holds.1
+hear_good commands history before Message.ParseComplete holds =
+    step_good commands history before before.stage Message.ParseComplete refl holds.0 holds.1
+hear_good commands history before Message.BindComplete holds =
+    step_good commands history before before.stage Message.BindComplete refl holds.0 holds.1
+hear_good commands history before (Message.Row values) holds =
+    step_good commands history before before.stage (Message.Row values) refl holds.0 holds.1
+hear_good commands history before (Message.Complete tag) holds =
+    step_good commands history before before.stage (Message.Complete tag) refl holds.0 holds.1
+
+-- ---- What was sent
+
+-- What starts with the letter of Bind, and so is not COMMIT.
+abbrev Bound : List ℕ → Type 0
+Bound bytes = (rest : List ℕ) × (bytes ≡ 66 ∷ rest)
+
+-- A Bind starts with its letter.
+bind_bound : (statement : List ℕ) (values : List Value) (bytes : List ℕ)
+    → bind statement values ≡ Ok bytes → Bound bytes
+bind_bound statement values bytes is =
+    (big_endian 4 (length (bind_body statement values) + 4) ++ bind_body statement values, grind_qf)
+
+-- After something wrong, nothing is added.
+wrong_stays : (commands : List Command) (at : ℕ) (why : Why)
+    → all_added (Err why) at commands ≡ Err why
+wrong_stays [] _ _ = refl
+wrong_stays (_ ∷ _) _ _ = refl
+
+-- More commands do not change the start.
+added_bound : (commands : List Command) (at : ℕ) (before bytes : List ℕ) → Bound before
+    → all_added (Ok before) at commands ≡ Ok bytes → Bound bytes
+added_bound [] at before bytes so is = let same : before ≡ bytes = cc is in subst Bound same so
+added_bound (one ∷ others) at before bytes so is =
+    go (bind one.statement.now one.values.now) refl
+      (λ now fine rest. added_bound others (at + 1) now bytes fine rest)
+  where
+    next : Result (List ℕ) Refused → Result (List ℕ) Why
+    next made = elim made [
+        Ok message ↦ Ok (before ++ message ++ execute)
+      | Err why ↦ Err (Why.Unwritten at why)
+      ]
+    go : (made : Result (List ℕ) Refused) → bind one.statement.now one.values.now ≡ made
+        → ((now : List ℕ) → Bound now → all_added (Ok now) (at + 1) others ≡ Ok bytes
+            → Bound bytes)
+        → Bound bytes
+    go (Ok message) made rest =
+        rest (before ++ message ++ execute)
+          (so.0 ++ message ++ execute, ap (λ it. it ++ message ++ execute) so.1)
+          (sym (ap (λ it. all_added (next it) (at + 1) others) made) ∙ is)
+    go (Err why) made _ =
+        let wrong = ap (λ it. all_added (next it) (at + 1) others) made
+            ∙ wrong_stays others (at + 1) (Why.Unwritten at why) in
+        absurd (cc (is, wrong))
+
+-- The first command gives the start.
+all_bound : (one : Command) (others : List Command) (at : ℕ) (bytes : List ℕ)
+    → all_added (Ok []) at (one ∷ others) ≡ Ok bytes → Bound bytes
+all_bound one others at bytes is = go (bind one.statement.now one.values.now) refl
+  where
+    next : Result (List ℕ) Refused → Result (List ℕ) Why
+    next made = elim made [
+        Ok message ↦ Ok (message ++ execute)
+      | Err why ↦ Err (Why.Unwritten at why)
+      ]
+    go : (made : Result (List ℕ) Refused) → bind one.statement.now one.values.now ≡ made
+        → Bound bytes
+    go (Ok message) made =
+        let so = bind_bound one.statement.now one.values.now message made in
+        added_bound others (at + 1) (message ++ execute) bytes
+          (so.0 ++ execute, ap (λ it. it ++ execute) so.1)
+          (sym (ap (λ it. all_added (next it) (at + 1) others) made) ∙ is)
+    go (Err why) made =
+        let wrong = ap (λ it. all_added (next it) (at + 1) others) made
+            ∙ wrong_stays others (at + 1) (Why.Unwritten at why) in
+        absurd (cc (is, wrong))
+
+-- A group is never the bytes of COMMIT.
+group_is_no_commit : (first : ℕ) (commands : List Command) (bytes : List ℕ)
+    → group first commands ≡ Ok bytes → asks_commit bytes ≡ false
+group_is_no_commit first [] bytes is =
+    let alone : sync ≡ bytes = cc is in subst (λ it. asks_commit it ≡ false) alone refl
+group_is_no_commit first (one ∷ others) bytes is =
+    go (all_added (Ok []) first (one ∷ others)) refl
+  where
+    close : Result (List ℕ) Why → Result (List ℕ) Why
+    close made = elim made [
+        Ok messages ↦ Ok (messages ++ sync)
+      | Err why ↦ Err why
+      ]
+    go : (made : Result (List ℕ) Why) → all_added (Ok []) first (one ∷ others) ≡ made
+        → asks_commit bytes ≡ false
+    go (Ok messages) made =
+        let so = all_bound one others first messages made in
+        let whole : ◌≡◌ {A = Result (List ℕ) Why} (Ok (messages ++ sync)) (Ok bytes) =
+            sym (ap close made) ∙ is in
+        let same : messages ++ sync ≡ bytes = cc whole in
+        subst (λ it. asks_commit it ≡ false) same
+          (subst (λ it. asks_commit (it ++ sync) ≡ false) (sym so.1) refl)
+    go (Err why) made =
+        let whole : ◌≡◌ {A = Result (List ℕ) Why} (Err why) (Ok bytes) = sym (ap close made) ∙ is in
+        absurd (cc whole)
+
+-- What was sent is COMMIT just when the session believes so.
+sent_is : (commands : RefValue (List Command)) (answered : ℕ) (stage : Stage) (bytes : List ℕ)
+    → Sent commands answered stage bytes → asks_commit bytes ≡ late stage
+sent_is commands answered (Stage.Begin _) bytes never = absurd never
+sent_is commands answered (Stage.Commands _) bytes is =
+    group_is_no_commit answered (take most (drop answered commands.now)) bytes is
+sent_is commands answered (Stage.Commit _) bytes is =
+    subst (λ it. asks_commit it ≡ true) (sym is) refl
+sent_is commands answered Stage.Committed bytes never = absurd never
+
+-- With nothing to send, what it believes stays.
+wait_stays : (before after : Saving) (newest : Message) → hear before newest ≡ Heard.Wait after
+    → late after.stage ≡ late before.stage
+wait_stays before after newest is = grind_qf
+
+-- Only `proceed` sends, and only when all that was sent was answered.
+pub only_proceed : (before after : Saving) (newest : Message) (bytes : List ℕ)
+    → hear before newest ≡ Heard.Send after bytes
+    → (proceed before ≡ Heard.Send after bytes)
+      × ((before.stage ≡ Stage.Begin Step.Sync)
+        ⊎ ((before.stage ≡ Stage.Commands false) × (before.sent ≤ before.answered)))
+only_proceed before after newest bytes is = grind_qf
+
+-- When something is sent, COMMIT was not sent before.
+pub sends_early : (before after : Saving) (newest : Message) (bytes : List ℕ)
+    → hear before newest ≡ Heard.Send after bytes → late before.stage ≡ false
+sends_early before after newest bytes is =
+    elim (only_proceed before after newest bytes is).1 [
+        inl at ↦ ap late at
+      | inr at ↦ ap late at.0
+      ]
+
+-- What holds at each place, after any messages; and COMMIT was sent just when the session believes
+-- so.
+pub went_holds : (commands : RefValue (List Command)) (history : List Message) (asked : Bool)
+    (now : Saving) → Went commands history asked now
+    → Holds commands history now × (asked ≡ late now.stage)
+went_holds commands _ _ _ started = ((refl, (refl, refl, refl, refl)), refl)
+went_holds commands _ _ _ (waited history asked before after newest went is) =
+    let so = went_holds commands history asked before went in
+    (subst (Good commands history before.stage newest) is
+        (hear_good commands history before newest so.0),
+      so.1 ∙ sym (wait_stays before after newest is))
+went_holds commands _ _ _ (sent_more history asked before after newest bytes went is) =
+    let so = went_holds commands history asked before went in
+    let good : Good commands history before.stage newest (Heard.Send after bytes) =
+        subst (Good commands history before.stage newest) is
+          (hear_good commands history before newest so.0) in
+    let early : asked ≡ false = so.1 ∙ sends_early before after newest bytes is in
+    let what : asks_commit bytes ≡ late after.stage =
+        sent_is commands after.answered after.stage bytes good.1 in
+    (good.0, grind_qf only (early, what))
+
+-- "Saved" comes only where COMMIT was sent.
+pub saved_late : (before : Saving) (newest : Message) (reuse : Bool)
+    → hear before newest ≡ Heard.Ended (End.Saved reuse) → true ≡ late before.stage
+saved_late before newest reuse is = grind_qf
+
+-- Before COMMIT, it does not believe that COMMIT was sent.
+pub not_yet : (stage : Stage) → NotYet stage → late stage ≡ false
+not_yet (Stage.Begin _) _ = refl
+not_yet (Stage.Commands _) _ = refl
+not_yet (Stage.Commit _) never = absurd never
+not_yet Stage.Committed never = absurd never
+
+-- While it waits for the answer to COMMIT, it does.
+pub waits_late : (stage : Stage) → Waiting stage → late stage ≡ true
+waits_late (Stage.Commit _) _ = refl
+waits_late (Stage.Begin _) never = absurd never
+waits_late (Stage.Commands _) never = absurd never
+waits_late Stage.Committed never = absurd never
+
+-- What a sent state says about where it is, compared with the commands.
+abbrev pub InTurn : List Command → (answered : ℕ) → Saving → Type 0
+InTurn commands answered after =
+    (after.answered ≡ answered)
+    × ((after.stage ≡ Stage.Commit Step.Parse)
+      ⊎ (after.sent ≡ after.answered + length (take most (drop after.answered commands))))
+
+-- If something is sent, it is in turn. Nothing is said of the rest.
+abbrev pub IfSent : List Command → (answered : ℕ) → Heard → Type 0
+IfSent commands answered (Heard.Send after _) = InTurn commands answered after
+IfSent commands answered (Heard.Wait _) = Unit {0}
+IfSent commands answered (Heard.Ended _) = Unit {0}
+
+-- What `next_of` sends is in turn.
+next_in_turn : (before : Saving) (left : List Command)
+    → drop before.answered before.commands.now ≡ left
+    → IfSent before.commands.now before.answered (next_of before left)
+next_in_turn before [] _ = (refl, inl refl)
+next_in_turn before (one ∷ others) is =
+    go (group before.answered (take most (one ∷ others)))
+  where
+    go : (bytes : Result (List ℕ) Why)
+        → IfSent before.commands.now before.answered
+            (group_sent before (length (take most (one ∷ others))) bytes)
+    go (Ok bytes) =
+        (refl, inr (ap (λ left. before.answered + length (take most left)) (sym is)))
+    go (Err _) = tt
+
+-- What `proceed` sends is in turn.
+pub proceed_in_turn : (before : Saving)
+    → IfSent before.commands.now before.answered (proceed before)
+proceed_in_turn before = go (leb before.answered (length before.commands.now))
+  where
+    go : (inside : Bool) → IfSent before.commands.now before.answered
+        (cond inside (next_of before (drop before.answered before.commands.now)) (stray before))
+    go true = next_in_turn before (drop before.answered before.commands.now) refl
+    go false = tt

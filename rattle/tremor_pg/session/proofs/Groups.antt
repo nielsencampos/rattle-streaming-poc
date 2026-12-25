@@ -1,0 +1,30 @@
+-- The group that `proceed` sends is the one of the rules.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.session.specs.Saving use group, group_sent, most, next_of
+from Rattle.session.types use saving-Command as Command, saving-Saving as Saving
+from native.List use length, lengths, take, take_of_length-le
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- The first commands, up to the most that a group may have, however their number was found.
+first_ones : (rest : List Command) (size : ℕ)
+    → ((length rest < most) × (size ≡ length rest)) ⊎ ((most ≤ length rest) × (size ≡ most))
+    → (take most rest ≡ take size rest) × (length (take most rest) ≡ size)
+first_ones rest size (inl few) =
+    let all = take_of_length-le rest {i = most} (omega few) in
+    (all ∙ sym (take_of_length-le rest {i = size} (omega few)), ap length all ∙ sym few.1)
+first_ones rest size (inr many) =
+    (ap (λ n. take n rest) (sym many.1), grind only (many, lengths))
+
+-- With commands left, a group goes.
+pub next_group : (saving : Saving) (rest : List Command) (size : ℕ) → length rest ≢ 0
+    → ((length rest < most) × (size ≡ length rest)) ⊎ ((most ≤ length rest) × (size ≡ most))
+    → next_of saving rest ≡ group_sent saving size (group saving.answered (take size rest))
+next_group saving [] size some _ = absurd (some refl)
+next_group saving (one ∷ others) size _ ways =
+    let same = first_ones (one ∷ others) size ways in
+    ap (λ now. group_sent saving (length now) (group saving.answered now)) same.0
+    ∙ ap (λ n. group_sent saving n (group saving.answered (take size (one ∷ others))))
+        (ap length (sym same.0) ∙ same.1)

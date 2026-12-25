@@ -14,6 +14,9 @@ from rattle_testdata import (
     POSTGRES,
     POSTGRES_HEADER,
     POSTGRES_TARGET,
+    SESSION,
+    SESSION_HEADER,
+    SESSION_TARGET,
     TARGET,
     WIDTH,
     antt_list,
@@ -33,6 +36,7 @@ def test_the_rattle_copy_is_up_to_date() -> None:
 def test_the_copy_of_postgres_is_up_to_date() -> None:
     """The `captured.rt` of the PostgreSQL codec is what the script writes today."""
     assert POSTGRES_TARGET.read_text(encoding="utf-8") == generate(POSTGRES, POSTGRES_HEADER)
+    assert SESSION_TARGET.read_text(encoding="utf-8") == generate(SESSION, SESSION_HEADER)
 
 
 def test_the_antt_copy_is_up_to_date() -> None:
@@ -78,8 +82,10 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     target = tmp_path / "rattle" / "captured.rt"
     lemmas = tmp_path / "rattle" / "CapturedBytes.antt"
     postgres = tmp_path / "rattle" / "captured_postgres.rt"
+    session = tmp_path / "rattle" / "captured_session.rt"
     target.parent.mkdir()
     monkeypatch.setattr("rattle_testdata.POSTGRES_TARGET", postgres)
+    monkeypatch.setattr("rattle_testdata.SESSION_TARGET", session)
     monkeypatch.setattr("rattle_testdata.TARGET", target)
     monkeypatch.setattr("rattle_testdata.LEMMAS", lemmas)
     monkeypatch.setattr("rattle_testdata.ROOT", tmp_path)
@@ -87,3 +93,4 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert target.read_text(encoding="utf-8") == generate()
     assert lemmas.read_text(encoding="utf-8") == generate_lemmas()
     assert postgres.read_text(encoding="utf-8") == generate(POSTGRES, POSTGRES_HEADER)
+    assert session.read_text(encoding="utf-8") == generate(SESSION, SESSION_HEADER)

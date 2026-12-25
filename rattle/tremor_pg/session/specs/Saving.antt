@@ -1,0 +1,212 @@
+-- One transaction: what to do after each message. What it means for all the messages that came is
+-- in `Lemmas.Histories`.
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.pg_codec.specs.Request use bind, execute, parse, sync
+from Rattle.pg_codec.specs.Tag use same
+from Rattle.pg_codec.types use
+    answer-Message as Message, answer-Status as Status, report-Report as Report, tag-Tag as Tag
+from Rattle.session.types use
+    saving-Command as Command, saving-End as End, saving-Heard as Heard, saving-Rows as Rows,
+    saving-Saving as Saving, saving-Stage as Stage, saving-Step as Step, saving-Why as Why
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleOwnership.References use RefValue
+from native.Bool use eqb, leb, ltb
+from native.List use drop, get_elem?, length, take
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+
+-- ---- What is sent
+
+-- The most commands of a group.
+abbrev pub most : ℕ
+most = 1000
+
+-- A command with no name, no types and no values, and the Sync: BEGIN and COMMIT go like this.
+-- `Lemmas.Written` shows that these are the messages of `pg_codec`.
+abbrev pub begin_bytes : List ℕ
+begin_bytes =
+    [ 80, 0, 0, 0, 13, 0, 66, 69, 71, 73, 78, 0, 0, 0, 66, 0, 0, 0, 14, 0, 0, 0, 0, 0, 0, 0, 1, 0,
+      1 ]
+    ++ execute ++ sync
+
+-- COMMIT, alone.
+abbrev pub commit_bytes : List ℕ
+commit_bytes =
+    [ 80, 0, 0, 0, 14, 0, 67, 79, 77, 77, 73, 84, 0, 0, 0, 66, 0, 0, 0, 14, 0, 0, 0, 0, 0, 0, 0, 1,
+      0, 1 ]
+    ++ execute ++ sync
+
+-- One command after the ones before it: a Bind and an Execute.
+abbrev pub added : (before : List ℕ) → (at : ℕ) → Command → Result (List ℕ) Why
+added before at one =
+    elim (bind one.statement.now one.values.now) [
+        Ok message ↦ Ok (before ++ message ++ execute)
+      | Err why ↦ Err (Why.Unwritten at why)
+      ]
+
+-- All of them, or the first that does not fit.
+abbrev pub all_added : Result (List ℕ) Why → (at : ℕ) → List Command → Result (List ℕ) Why
+all_added (Err why) _ _ = Err why
+all_added (Ok before) _ [] = Ok before
+all_added (Ok before) at (one ∷ others) = all_added (added before at one) (at + 1) others
+
+-- A group: its commands, and one Sync. `first` is the place of its first command.
+abbrev pub group : (first : ℕ) → List Command → Result (List ℕ) Why
+group first commands =
+    elim (all_added (Ok []) first commands) [
+        Ok messages ↦ Ok (messages ++ sync)
+      | Err why ↦ Err why
+      ]
+
+-- ---- How it ends
+
+-- When something goes wrong, or a message does not belong: before COMMIT it is not saved, and after
+-- its answer it is.
+abbrev pub broken : Stage → Why → End
+broken (Stage.Begin _) why = End.NotSaved why
+broken (Stage.Commands _) why = End.NotSaved why
+broken (Stage.Commit _) why = End.NotKnown why
+broken Stage.Committed _ = End.Saved false
+
+-- ERROR, in ASCII.
+abbrev pub error : List ℕ
+error = [ 69, 82, 82, 79, 82 ]
+
+-- An error after COMMIT was sent: a severity other than ERROR says nothing about it.
+abbrev pub commit_refused : Report → End
+commit_refused report =
+    cond (same report.severity.now error) (End.NotSaved (Why.Server report))
+      (End.NotKnown (Why.Server report))
+
+-- After an error of PostgreSQL.
+abbrev pub refused : Stage → Report → End
+refused (Stage.Begin step) report = broken (Stage.Begin step) (Why.Server report)
+refused (Stage.Commands bound) report = broken (Stage.Commands bound) (Why.Server report)
+refused (Stage.Commit _) report = commit_refused report
+refused Stage.Committed report = broken Stage.Committed (Why.Server report)
+
+-- ---- Each step
+
+-- The same transaction, somewhere else.
+abbrev pub at_stage : Saving → Stage → Saving
+at_stage saving stage = record saving { stage = stage; }
+
+-- A message that does not belong where it is.
+abbrev pub stray : Saving → Heard
+stray saving = Heard.Ended (broken saving.stage Why.Unexpected)
+
+-- A group was sent.
+abbrev pub group_sent : Saving → (size : ℕ) → Result (List ℕ) Why → Heard
+group_sent saving size (Ok bytes) =
+    Heard.Send
+      (record saving { sent = saving.answered + size; stage = Stage.Commands false; }) bytes
+group_sent saving size (Err why) = Heard.Ended (broken saving.stage why)
+
+-- What follows, when all that was sent was answered: these are the commands that are left.
+abbrev pub next_of : Saving → List Command → Heard
+next_of saving [] = Heard.Send (at_stage saving (Stage.Commit Step.Parse)) commit_bytes
+next_of saving (one ∷ others) =
+    let now = take most (one ∷ others) in
+    group_sent saving (length now) (group saving.answered now)
+
+-- The next group, or COMMIT.
+abbrev pub proceed : Saving → Heard
+proceed saving =
+    cond (leb saving.answered (length saving.commands.now))
+      (next_of saving (drop saving.answered saving.commands.now)) (stray saving)
+
+-- PostgreSQL is ready. The transaction has to be open.
+abbrev pub if_open : Saving → Status → Heard
+if_open saving Status.Open = proceed saving
+if_open saving Status.Idle = stray saving
+if_open saving Status.Failed = stray saving
+
+-- The answers to BEGIN.
+abbrev pub hear_begin : Saving → Step → Message → Heard
+hear_begin saving Step.Parse Message.ParseComplete =
+    Heard.Wait (at_stage saving (Stage.Begin Step.Bind))
+hear_begin saving Step.Bind Message.BindComplete =
+    Heard.Wait (at_stage saving (Stage.Begin Step.Execute))
+hear_begin saving Step.Execute (Message.Complete Tag.Begin) =
+    Heard.Wait (at_stage saving (Stage.Begin Step.Sync))
+hear_begin saving Step.Sync (Message.Ready status) = if_open saving status
+hear_begin saving _ _ = stray saving
+
+-- Whether so many rows are what the command had to change.
+abbrev pub fits : Rows → (count : ℕ) → Bool
+fits (Rows.Exactly wanted) count = eqb count wanted
+fits Rows.Any _ = true
+
+-- One command was answered: the one at the place `answered`.
+abbrev pub counted : Saving → (count : ℕ) → Option Command → Heard
+counted saving count None = stray saving
+counted saving count (Some one) =
+    cond (ltb saving.answered saving.sent)
+      (cond (fits one.rows count)
+        (Heard.Wait
+          (record saving { answered = saving.answered + 1; stage = Stage.Commands false; }))
+        (Heard.Ended (broken saving.stage (Why.Rows saving.answered count))))
+      (stray saving)
+
+-- The number of rows of the next command.
+abbrev pub hear_count : Saving → (count : ℕ) → Heard
+hear_count saving count = counted saving count (get_elem? saving.commands.now saving.answered)
+
+-- The values of the next command were taken, if there is one.
+abbrev pub taken : Saving → Heard
+taken saving =
+    cond (ltb saving.answered saving.sent) (Heard.Wait (at_stage saving (Stage.Commands true)))
+      (stray saving)
+
+-- The state after a group, if all of it was answered.
+abbrev pub after_group : Saving → Status → Heard
+after_group saving status =
+    cond (ltb saving.answered saving.sent) (stray saving) (if_open saving status)
+
+-- The answers to a group.
+abbrev pub hear_command : Saving → (bound : Bool) → Message → Heard
+hear_command saving true (Message.Complete (Tag.Rows count)) = hear_count saving count
+hear_command saving false Message.BindComplete = taken saving
+hear_command saving false (Message.Ready status) = after_group saving status
+hear_command saving _ _ = stray saving
+
+-- The answers to COMMIT.
+abbrev pub hear_commit : Saving → Step → Message → Heard
+hear_commit saving Step.Parse Message.ParseComplete =
+    Heard.Wait (at_stage saving (Stage.Commit Step.Bind))
+hear_commit saving Step.Bind Message.BindComplete =
+    Heard.Wait (at_stage saving (Stage.Commit Step.Execute))
+hear_commit saving Step.Execute (Message.Complete Tag.Commit) =
+    Heard.Wait (at_stage saving Stage.Committed)
+hear_commit saving Step.Execute (Message.Complete Tag.Rollback) =
+    Heard.Ended (End.NotSaved Why.RolledBack)
+hear_commit saving _ _ = stray saving
+
+-- What comes after the answer to COMMIT: it is saved, and with the state the connection goes on.
+abbrev pub hear_last : Saving → Message → Heard
+hear_last saving (Message.Ready Status.Idle) = Heard.Ended (End.Saved true)
+hear_last saving _ = stray saving
+
+-- A message that is no error, no notice and no setting.
+abbrev pub hear_step : Saving → Stage → Message → Heard
+hear_step saving (Stage.Begin step) message = hear_begin saving step message
+hear_step saving (Stage.Commands bound) message = hear_command saving bound message
+hear_step saving (Stage.Commit step) message = hear_commit saving step message
+hear_step saving Stage.Committed message = hear_last saving message
+
+-- Any message.
+abbrev pub hear : Saving → Message → Heard
+hear saving (Message.Parameter _ _) = Heard.Wait saving
+hear saving (Message.Notice _) = Heard.Wait saving
+hear saving (Message.Error report) = Heard.Ended (refused saving.stage report)
+hear saving message = hear_step saving saving.stage message
+
+-- The start: nothing was sent but BEGIN.
+abbrev pub start : RefValue (List Command) → Saving
+start commands =
+    record { commands = commands; sent = 0; answered = 0; stage = Stage.Begin Step.Parse; }
+
+-- What `begin` gives.
+abbrev pub begin : RefValue (List Command) → Saving × List ℕ
+begin commands = (start commands, begin_bytes)

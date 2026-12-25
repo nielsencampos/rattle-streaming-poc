@@ -1,0 +1,68 @@
+-- Only SQL that starts with one of the five words is ever sent, and never with an empty name.
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.session.specs.Rules use allowed
+from Rattle.session.specs.Steps use added, all_added, prepare
+from Rattle.session.types use
+    preparing-NotPrepared as NotPrepared, preparing-Preparing as Preparing,
+    preparing-Statement as Statement
+from RattleGenerated.Prelude use Err, Ok, Result
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+-- Each SQL is allowed, and each name has something in it.
+abbrev pub AllAllowed : List Statement → Type 0
+AllAllowed [] = Unit {0}
+AllAllowed (one ∷ others) =
+    (allowed one.sql.now ≡ true) × (eqb (length one.name.now) 0 ≡ false) × AllAllowed others
+
+-- If one command was added, it is allowed.
+one_allowed : (before : List ℕ) (at : ℕ) (one : Statement) (after : List ℕ)
+    → added before at one ≡ Ok after
+    → (allowed one.sql.now ≡ true) × (eqb (length one.name.now) 0 ≡ false)
+one_allowed before at one after is = grind_qf
+
+-- After something wrong, nothing is added.
+wrong_stays : (statements : List Statement) (at : ℕ) (why : NotPrepared)
+    → all_added (Err why) at statements ≡ Err why
+wrong_stays [] _ _ = refl
+wrong_stays (_ ∷ _) _ _ = refl
+
+-- If all were added, all are allowed.
+added_allowed : (statements : List Statement) (before : List ℕ) (at : ℕ) (after : List ℕ)
+    → all_added (Ok before) at statements ≡ Ok after → AllAllowed statements
+added_allowed [] _ _ _ _ = tt
+added_allowed (one ∷ others) before at after is =
+    go (added before at one) refl (λ now rest. added_allowed others now (at + 1) after rest) is
+  where
+    go : (now : Result (List ℕ) NotPrepared) → added before at one ≡ now
+        → ((so_far : List ℕ) → all_added (Ok so_far) (at + 1) others ≡ Ok after
+            → AllAllowed others)
+        → all_added now (at + 1) others ≡ Ok after → AllAllowed (one ∷ others)
+    go (Ok now) here rest is =
+        let first = one_allowed before at one now here in (first.0, first.1, rest now is)
+    go (Err why) _ _ is = absurd (cc (is, wrong_stays others (at + 1) why))
+
+-- It is one or the other.
+ends : (now : Result (List ℕ) NotPrepared)
+    → ((bytes : List ℕ) × (now ≡ Ok bytes)) ⊎ ((why : NotPrepared) × (now ≡ Err why))
+ends (Ok bytes) = inl (bytes, refl)
+ends (Err why) = inr (why, refl)
+
+-- After something wrong, there is nothing to send.
+refused : (statements : List Statement) (why : NotPrepared)
+    → all_added (Ok []) 0 statements ≡ Err why → prepare statements ≡ Err why
+refused statements why is = grind_qf
+
+-- What `prepare` gives to be sent has only allowed SQL.
+pub only_allowed : (statements : List Statement) (state : Preparing) (bytes : List ℕ)
+    → prepare statements ≡ Ok (state, bytes) → AllAllowed statements
+only_allowed statements state bytes is =
+    elim (ends (all_added (Ok []) 0 statements)) [
+        inl fine ↦ added_allowed statements [] 0 fine.0 fine.1
+      | inr bad ↦ absurd (cc (is, refused statements bad.0 bad.1))
+      ]

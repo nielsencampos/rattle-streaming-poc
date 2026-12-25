@@ -1,0 +1,284 @@
+//! A transaction, with what a real PostgreSQL 19 answered to each way that it may end, and with
+//! messages made here for what a server that works never sends.
+
+use super::*;
+use crate::captured::{
+    BEGIN_REQUEST, BEGIN_RESPONSE, COMMIT_REFUSED_RESPONSE, COMMIT_REQUEST, COMMIT_RESPONSE,
+    COMMIT_STOPPED_RESPONSE, GROUP_REQUEST, GROUP_RESPONSE, NO_OFFSET_REQUEST, NO_OFFSET_RESPONSE,
+    REPEATED_REQUEST, REPEATED_RESPONSE, ROLLED_BACK_RESPONSE, STOPPED_RESPONSE,
+};
+use pg_codec::{Message, Report, Status, Tag, Value, next};
+
+/// The largest message of these tests.
+const LIMIT: u32 = 1_000;
+
+/// An event: a text and a number.
+fn event<'a>(values: &'a [Value<'a>]) -> Command<'a> {
+    Command {
+        statement: b"event",
+        values,
+        rows: Rows::Exactly { count: 1 },
+    }
+}
+
+/// The offset, which has to change one row.
+fn offset<'a>(values: &'a [Value<'a>]) -> Command<'a> {
+    Command {
+        statement: b"offset",
+        values,
+        rows: Rows::Exactly { count: 1 },
+    }
+}
+
+/// The values of an event.
+fn quake(id: &'static [u8], number: i64) -> [Value<'static>; 2] {
+    [Value::Bytes { bytes: id }, Value::Int8 { value: number }]
+}
+
+/// The values of the offset.
+fn progress(next: i64, topic: &'static [u8]) -> [Value<'static>; 2] {
+    [Value::Int8 { value: next }, Value::Bytes { bytes: topic }]
+}
+
+/// Hears every message of an answer, until it has something to send or it ends.
+#[partial]
+fn hear_all<'a, 'm>(mut saving: Saving<'a>, mut input: &'m [u8]) -> Heard<'a, 'm> {
+    while input.len() > 0 {
+        let Ok(Some(message)) = next(&mut input, LIMIT) else {
+            panic!();
+        };
+        match hear(saving, &message) {
+            Heard::Wait { saving: after } => saving = after,
+            other => return other,
+        }
+    }
+    Heard::Wait { saving }
+}
+
+/// The same, when it has to send these bytes.
+#[partial]
+fn sends<'a>(saving: Saving<'a>, answer: &[u8], expected: &[u8]) -> Saving<'a> {
+    let Heard::Send {
+        saving: after,
+        bytes,
+    } = hear_all(saving, answer)
+    else {
+        panic!();
+    };
+    assert!(bytes[..] == *expected);
+    after
+}
+
+/// The same, when it has to end.
+#[partial]
+fn ends<'m>(saving: Saving, answer: &'m [u8]) -> End<'m> {
+    let Heard::Ended { end } = hear_all(saving, answer) else {
+        panic!();
+    };
+    end
+}
+
+/// BEGIN goes, and the server answers.
+#[partial]
+fn started<'a>(commands: &'a [Command<'a>], first: &[u8]) -> Saving<'a> {
+    let (saving, bytes) = begin(commands);
+    assert!(bytes[..] == BEGIN_REQUEST[..]);
+    sends(saving, &BEGIN_RESPONSE, first)
+}
+
+/// Two events and the offset are saved, with the bytes that Python wrote.
+#[test]
+#[partial]
+fn real_save() {
+    let a = quake(b"a", 1);
+    let b = quake(b"b", 2);
+    let moved = progress(2, b"quakes");
+    let commands = [event(&a), event(&b), offset(&moved)];
+    let saving = started(&commands, &GROUP_REQUEST);
+    assert!(matches!(lost(saving), End::NotSaved { why: Why::Lost }));
+    let saving = sends(saving, &GROUP_RESPONSE, &COMMIT_REQUEST);
+    assert!(matches!(lost(saving), End::NotKnown { why: Why::Lost }));
+    assert!(matches!(ends(saving, &COMMIT_RESPONSE), End::Saved { reuse: true }));
+    // Without the last message, which says that the server is ready.
+    let cut = &COMMIT_RESPONSE[..COMMIT_RESPONSE.len() - 6];
+    let Heard::Wait { saving } = hear_all(saving, cut) else {
+        panic!();
+    };
+    assert!(matches!(lost(saving), End::Saved { reuse: false }));
+}
+
+/// An event that is there already: nothing is saved, and COMMIT does not go.
+#[test]
+#[partial]
+fn real_repeated() {
+    let a = quake(b"a", 1);
+    let later = progress(3, b"quakes");
+    let commands = [event(&a), offset(&later)];
+    let saving = started(&commands, &REPEATED_REQUEST);
+    let End::NotSaved {
+        why: Why::Server { report },
+    } = ends(saving, &REPEATED_RESPONSE)
+    else {
+        panic!();
+    };
+    assert!(*report.code == b"23505"[..]);
+}
+
+/// An offset that changes no row: nothing is saved.
+#[test]
+#[partial]
+fn real_no_offset() {
+    let nowhere = progress(3, b"nowhere");
+    let commands = [offset(&nowhere)];
+    let saving = started(&commands, &NO_OFFSET_REQUEST);
+    let end = ends(saving, &NO_OFFSET_RESPONSE);
+    assert!(matches!(end, End::NotSaved { why: Why::Rows { command: 0, count: 0 } }));
+}
+
+/// A transaction of no commands, up to its COMMIT.
+#[partial]
+fn waiting() -> Saving<'static> {
+    started(&[], &COMMIT_REQUEST)
+}
+
+/// The three other answers to COMMIT: an error, ROLLBACK, and a server that stops with the row on
+/// its disk, which nobody can know from here.
+#[test]
+#[partial]
+fn real_ends_of_commit() {
+    let End::NotSaved {
+        why: Why::Server { report },
+    } = ends(waiting(), &COMMIT_REFUSED_RESPONSE)
+    else {
+        panic!();
+    };
+    assert!(*report.code == b"23505"[..]);
+    let end = ends(waiting(), &ROLLED_BACK_RESPONSE);
+    assert!(matches!(end, End::NotSaved { why: Why::RolledBack }));
+    let Heard::Wait { saving } = hear_all(waiting(), &COMMIT_STOPPED_RESPONSE) else {
+        panic!();
+    };
+    assert!(matches!(lost(saving), End::NotKnown { why: Why::Lost }));
+}
+
+/// The same error, FATAL: before COMMIT it is not saved, and after it nobody knows.
+#[test]
+#[partial]
+fn real_stopped() {
+    let a = quake(b"a", 1);
+    let later = progress(3, b"quakes");
+    let commands = [event(&a), offset(&later)];
+    let saving = started(&commands, &REPEATED_REQUEST);
+    let before = ends(saving, &STOPPED_RESPONSE);
+    assert!(matches!(before, End::NotSaved { why: Why::Server { .. } }));
+    let after = ends(waiting(), &STOPPED_RESPONSE);
+    assert!(matches!(after, End::NotKnown { why: Why::Server { .. } }));
+}
+
+/// A PANIC after COMMIT was sent: nobody knows.
+#[test]
+#[partial]
+fn a_panic_is_not_known() {
+    let report = Report {
+        severity: b"PANIC",
+        code: b"58030",
+        text: b"no space",
+    };
+    let Heard::Ended {
+        end: End::NotKnown { .. },
+    } = hear(waiting(), &Message::Error { report })
+    else {
+        panic!();
+    };
+}
+
+/// A server that says that the transaction is closed, after BEGIN or after a group.
+#[test]
+#[partial]
+fn a_closed_transaction_is_not_saved() {
+    let closed = Message::Ready {
+        status: Status::Idle,
+    };
+    let (saving, _) = begin(&[]);
+    let Heard::Wait { saving } = hear_all(saving, &BEGIN_RESPONSE[..21]) else {
+        panic!();
+    };
+    let Heard::Ended { end } = hear(saving, &closed) else {
+        panic!();
+    };
+    assert!(matches!(end, End::NotSaved { why: Why::Unexpected }));
+    let a = quake(b"a", 1);
+    let b = quake(b"b", 2);
+    let moved = progress(2, b"quakes");
+    let commands = [event(&a), event(&b), offset(&moved)];
+    let saving = started(&commands, &GROUP_REQUEST);
+    let Heard::Wait { saving } = hear_all(saving, &GROUP_RESPONSE[..61]) else {
+        panic!();
+    };
+    assert!(saving.answered == 3);
+    let Heard::Ended { end } = hear(saving, &closed) else {
+        panic!();
+    };
+    assert!(matches!(end, End::NotSaved { why: Why::Unexpected }));
+}
+
+/// Answers one command of a group.
+#[partial]
+fn answer_one<'a>(saving: Saving<'a>) -> Saving<'a> {
+    let Heard::Wait { saving } = hear(saving, &Message::BindComplete) else {
+        panic!();
+    };
+    let tag = Tag::Rows { count: 1 };
+    let Heard::Wait { saving } = hear(saving, &Message::Complete { tag }) else {
+        panic!();
+    };
+    saving
+}
+
+/// 1,001 commands go as 1,000, one, and COMMIT, and each waits for all the answers.
+#[test]
+#[partial]
+fn groups_of_a_thousand() {
+    let a = quake(b"a", 1);
+    let commands = [event(&a); 1_001];
+    let (saving, _) = begin(&commands);
+    let Heard::Send {
+        mut saving,
+        bytes: _,
+    } = hear_all(saving, &BEGIN_RESPONSE)
+    else {
+        panic!();
+    };
+    assert!(saving.sent == 1_000 && saving.answered == 0);
+    let open = Message::Ready {
+        status: Status::Open,
+    };
+    for _command in 0..999 {
+        saving = answer_one(saving);
+    }
+    assert!(matches!(hear(saving, &open), Heard::Ended { end: End::NotSaved { .. } }));
+    let Heard::Send { saving, bytes: _ } = hear(answer_one(saving), &open) else {
+        panic!();
+    };
+    assert!(saving.sent == 1_001 && saving.answered == 1_000);
+    let Heard::Send { saving, bytes } = hear(answer_one(saving), &open) else {
+        panic!();
+    };
+    assert!(bytes[..] == COMMIT_REQUEST[..] && saving.answered == 1_001);
+}
+
+/// A command that does not fit in a message: it says which one, and nothing of the group goes.
+#[test]
+#[partial]
+fn a_command_that_does_not_fit() {
+    let bad = Command {
+        statement: b"a\0b",
+        values: &[],
+        rows: Rows::Any,
+    };
+    let a = quake(b"a", 1);
+    let commands = [event(&a), bad];
+    let (saving, _) = begin(&commands);
+    let end = ends(saving, &BEGIN_RESPONSE);
+    assert!(matches!(end, End::NotSaved { why: Why::Unwritten { command: 1, .. } }));
+}

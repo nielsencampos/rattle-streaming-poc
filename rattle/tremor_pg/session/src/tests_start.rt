@@ -1,0 +1,193 @@
+//! The start of a connection, the commands that are prepared, a question and the two lists, with
+//! what a real PostgreSQL 19 answered.
+
+use super::*;
+use crate::captured::{
+    ENTER_RESPONSE, PREPARE_REQUEST, PREPARE_RESPONSE, QUESTION_REQUEST, QUESTION_RESPONSE,
+    STOPPED_RESPONSE,
+};
+use pg_codec::{Message, Status, Value, next};
+
+/// The largest message of these tests.
+const LIMIT: u32 = 1_000;
+
+/// The next message, which has to be there.
+#[partial]
+fn take<'a>(input: &mut &'a [u8]) -> Message<'a> {
+    let Ok(Some(message)) = next(input, LIMIT) else {
+        panic!();
+    };
+    message
+}
+
+/// The four commands of the capture.
+const STATEMENTS: [Statement; 4] = [
+    Statement {
+        name: b"event",
+        sql: b"INSERT INTO event VALUES ($1, $2)",
+        types: &[25, 20],
+    },
+    Statement {
+        name: b"offset",
+        sql: b"update progress set next = $1 where topic = $2",
+        types: &[20, 25],
+    },
+    Statement {
+        name: b"late",
+        sql: b"insert into late values ($1)",
+        types: &[20],
+    },
+    Statement {
+        name: b"where",
+        sql: b"select next from progress where topic = $1",
+        types: &[25],
+    },
+];
+
+/// PostgreSQL lets the client in, says its settings, and is ready.
+#[test]
+#[partial]
+fn real_enter() {
+    let mut input = &ENTER_RESPONSE[..];
+    let mut entering = enter();
+    while let Entry::Wait { entering: after } = hear_entry(entering, &take(&mut input)) {
+        entering = after;
+        assert!(input.len() > 0);
+    }
+    assert!(input.len() == 0 && entering.let_in);
+    let ready = Message::Ready {
+        status: Status::Idle,
+    };
+    assert!(matches!(hear_entry(entering, &ready), Entry::Entered));
+    assert!(matches!(hear_entry(enter(), &ready), Entry::Unexpected));
+}
+
+/// A password of any kind ends the entry, and it is not an error of the server.
+#[test]
+#[partial]
+fn a_password_ends_the_entry() {
+    let asks = Message::Authentication {
+        code: 10,
+        extra: b"SCRAM-SHA-256\0\0",
+    };
+    assert!(matches!(hear_entry(enter(), &asks), Entry::Password { code: 10 }));
+}
+
+/// The four commands go as Python wrote them, and each one is answered.
+#[test]
+#[partial]
+fn real_prepare() {
+    let Ok((mut preparing, bytes)) = prepare(&STATEMENTS) else {
+        panic!();
+    };
+    assert!(bytes[..] == PREPARE_REQUEST[..]);
+    let mut input = &PREPARE_RESPONSE[..];
+    assert!(preparing.left == 4);
+    while let Prepared::Wait { preparing: after } = hear_prepared(preparing, &take(&mut input)) {
+        preparing = after;
+        assert!(input.len() > 0);
+    }
+    assert!(input.len() == 0 && preparing.left == 0);
+    let more = Message::ParseComplete;
+    assert!(matches!(hear_prepared(preparing, &more), Prepared::Unexpected));
+    let early = Message::Ready {
+        status: Status::Idle,
+    };
+    let one_left = Preparing { left: 1 };
+    assert!(matches!(hear_prepared(one_left, &early), Prepared::Unexpected));
+}
+
+/// The first command that is wrong, by its place.
+#[partial]
+fn wrong(sql: &[u8], name: &[u8]) -> Option<NotPrepared> {
+    let bad = Statement {
+        name,
+        sql,
+        types: &[],
+    };
+    match prepare(&[STATEMENTS[0], bad]) {
+        Ok(_) => None,
+        Err(why) => Some(why),
+    }
+}
+
+/// An SQL that could end the transaction, or a name that the library uses, does not go.
+#[test]
+#[partial]
+fn wrong_commands_do_not_go() {
+    let refused: [&[u8]; 9] = [
+        b"commit",
+        b"COMMIT",
+        b"rollback",
+        b"begin",
+        b"end",
+        b" insert into e values (1)",
+        b"",
+        b"ins",
+        b"merge into e",
+    ];
+    for sql in refused {
+        assert!(matches!(wrong(sql, b"x"), Some(NotPrepared::NotAllowed { at: 1 })));
+    }
+    assert!(matches!(wrong(b"select 1", b""), Some(NotPrepared::NoName { at: 1 })));
+    assert!(matches!(wrong(b"select 1\0", b"x"), Some(NotPrepared::Unwritten { at: 1, .. })));
+    let good: [&[u8]; 5] = [
+        b"SELECT 1",
+        b"With x",
+        b"dELETE from e",
+        b"update e",
+        b"insert",
+    ];
+    for sql in good {
+        assert!(matches!(wrong(sql, b"x"), None));
+    }
+}
+
+/// The offset comes back: 0, in one row.
+#[test]
+#[partial]
+fn real_question() {
+    let Ok((asked, bytes)) = ask(b"where", &[Value::Bytes { bytes: b"quakes" }]) else {
+        panic!();
+    };
+    assert!(bytes[..] == QUESTION_REQUEST[..]);
+    let mut input = &QUESTION_RESPONSE[..];
+    let Got::Wait { reading } = hear_row(asked, &take(&mut input)) else {
+        panic!();
+    };
+    let row = take(&mut input);
+    let Message::Row { values } = &row else {
+        panic!();
+    };
+    assert!(values.len() == 1 && values[0] == Some(&[0, 0, 0, 0, 0, 0, 0, 0]));
+    let Got::Row { reading } = hear_row(reading, &row) else {
+        panic!();
+    };
+    let Got::Wait { reading } = hear_row(reading, &take(&mut input)) else {
+        panic!();
+    };
+    assert!(matches!(hear_row(reading, &take(&mut input)), Got::Done { count: 1 }));
+    assert!(input.len() == 0);
+}
+
+/// A server that stops the process gives an error that passes. A wrong password, an event that is
+/// there already and a wrong SQL do not.
+#[test]
+#[partial]
+fn errors_that_pass() {
+    let mut input = &STOPPED_RESPONSE[..];
+    let Message::Error { report } = take(&mut input) else {
+        panic!();
+    };
+    assert!(*report.code == b"57P01"[..] && passes(report.code));
+    let others: [&[u8]; 8] = [
+        b"53300", b"40001", b"40P01", b"57P02", b"57P03", b"55P03", b"57014", b"25P03",
+    ];
+    for code in others {
+        assert!(passes(code));
+    }
+    let stay: [&[u8]; 6] = [b"28P01", b"23505", b"42601", b"57P04", b"5", b""];
+    for code in stay {
+        assert!(!passes(code));
+    }
+}

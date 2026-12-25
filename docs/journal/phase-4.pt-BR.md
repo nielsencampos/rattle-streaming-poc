@@ -79,3 +79,49 @@ Outras duas mudanças que o mantenedor pediu vieram no mesmo pull request:
 - Dois testes estavam errados, e não o codec. Um podia ler além do fim, e a prova se recusou a compilar. O outro tinha um tamanho contado errado à mão.
 
 **Quebrado de propósito, 11 vezes, e recusado em todas:** o tamanho sem os seus próprios 4 bytes, `NULL` lido como vazio, `NULL` escrito como vazio, um byte zero aceito no SQL, bytes depois do último campo ignorados, um tamanho abaixo de 4 aceito, o limite do tamanho ignorado, `UPDATE 0` lido como uma linha, uma transação que falhou lida como aberta, `ROLLBACK` lido como `COMMIT`, e uma parte da mensagem escrita antes de ela ser recusada.
+
+## Pull request 4: as regras de uma sessão
+
+25/12/2026. A biblioteca nova, `tremor_pg/session`, decide o que fazer depois de cada mensagem do PostgreSQL: como entrar, preparar os comandos, ler o offset e salvar um lote. Ela ainda não faz IO: entra uma mensagem, e sai o próximo passo, com os bytes dele. O mantenedor aprovou a especificação antes, com a [decisão 34](../adr/0034-only-our-commit-ends-the-transaction.pt-BR.md).
+
+**O que está provado,** com qualquer sequência de mensagens:
+
+- O `COMMIT` vai sozinho e no máximo uma vez. Ele só vai depois que cada comando foi respondido, sem erro, com o número de linhas que tinha de mudar, e com a transação aberta.
+- "Salvo" só é dito se isso valeu, o `COMMIT` foi enviado, e o PostgreSQL respondeu `COMMIT`.
+- "Não salvo" só é dito se o `COMMIT` não foi enviado, ou se a resposta a ele foi `ROLLBACK` ou um erro de severidade `ERROR`.
+- "Não se sabe" só é dito depois que o `COMMIT` foi enviado.
+- Um grupo tem no máximo 1.000 comandos, espera todas as respostas do anterior, e começa onde aquele terminou: nenhum comando é pulado nem vai duas vezes.
+- Um SQL que não começa com uma das cinco palavras nunca é enviado.
+
+**O que só foi testado:** que o PostgreSQL responde como as regras esperam. O script novo `capture_session.py` escreve as nossas mensagens em Python, a partir da documentação, envia a um PostgreSQL 19.0 real e guarda 12 trocas. Os testes pedem os mesmos bytes à sessão, e dão a ela as respostas reais. A sessão em si ainda não falou com um servidor.
+
+**O que é suposto:** que o PostgreSQL guarda o que confirmou, e que comandos com essas cinco palavras não terminam uma transação. As provas partem dos estados que a biblioteca dá. Um programa que monta um estado à mão fica fora delas.
+
+**Um teorema que dizia pouco.** A primeira versão provava o "não salvo" a partir do que a sessão achava dela mesma. Uma sessão que enviasse o `COMMIT` e ainda pensasse que estava enviando comandos passaria. Reler os teoremas, como um revisor, mostrou isso. Agora eles falam dos bytes que foram enviados, o que pediu mais uma prova: que um grupo de comandos nunca é igual aos bytes do `COMMIT`.
+
+**O que o servidor real mostrou.** Antes das regras, pequenos programas em Python, com o `psycopg`, tentaram cada caso uma vez:
+
+- Um processo parado enquanto o `COMMIT` espera um servidor reserva dá só um aviso, e a linha está lá. A captura refaz isso a cada vez, e a sessão responde "não se sabe".
+- Uma conexão cortada com uma transação aberta não deixou nenhuma linha, e o servidor percebeu em 3 ms.
+- **Duas sessões que inserem a mesma chave,** uma ideia do mantenedor. A segunda espera até a primeira terminar:
+
+| A segunda sessão faz | A primeira salva | A primeira apaga a linha dela, e depois salva |
+|---|---|---|
+| `INSERT` | Erro `23505`, e o `COMMIT` dela responde `ROLLBACK` | A linha dela é salva |
+| `INSERT … ON CONFLICT DO NOTHING` | `INSERT 0 0`, sem erro | A linha dela é salva |
+| `INSERT … ON CONFLICT DO UPDATE` | `INSERT 0 1`, sem erro, por cima da primeira | Não tentado |
+
+- Quando cada sessão segura o que a outra quer, uma delas recebe o erro `40P01` depois de 1 segundo, e a [decisão 30](../adr/0030-which-errors-of-postgresql-pass.pt-BR.md) tenta de novo.
+
+Com `DO UPDATE`, dois consumers com os mesmos dados iriam escrever um por cima do outro sem ver nenhum erro. O que protege os dados é o offset, que tem de mudar exatamente 1 linha: o segundo recebe `UPDATE 0`, e nada dele é salvo. O pull request 6 transforma esses casos em testes permanentes, com o nosso cliente.
+
+**O que nada recusa:** um comando que escreve, enviado como pergunta. O `ask` roda fora de uma transação, então um `INSERT` ali é salvo na hora, sem o offset. A revisão mostrou isso com um servidor real. A documentação do `ask` diz que ele só serve para um `SELECT`.
+
+**Como foi.** A separação das mensagens em casos, que parecia a parte longa, a tática automática fez em 1 segundo. No total, umas 25 execuções.
+
+**O que deu errado:**
+
+- Cinco testes falharam no começo, e a sessão estava certa. O Python escrevia um formato para todos os valores, e a sessão, um para cada valor, como a libpq. O protocolo aceita os dois.
+- A captura enviava o `COMMIT` antes de o PostgreSQL ler a configuração nova, então nada esperava. Agora ela repete a transação até uma esperar de verdade.
+
+**Quebrado de propósito, 22 vezes, e recusado em todas.** Onze no código: o `COMMIT` na mesma ida que o último grupo, `UPDATE 0` aceito, `ROLLBACK` como salvo, `PANIC` como não salvo, uma conexão perdida depois do `COMMIT` como não salvo, um grupo de 1.001, um grupo que não espera, uma transação fechada que segue, `COMMIT` aceito no SQL, o SQL não conferido, e uma senha errada como erro que passa. Onze nas próprias regras, onde quem tem de recusar são os teoremas: cinco das mesmas, e um erro ignorado, as linhas não conferidas, um grupo sem limite, o `COMMIT` antes de todos os comandos, o `COMMIT` enviado e não anotado, e o SQL não conferido.

@@ -1,0 +1,19 @@
+"""What a session with PostgreSQL does after each message, with no IO."""
+
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "session",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//tremor_pg/codec:pg_codec",
+        "//wire",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "session_test",
+    size = "small",
+    crate = ":session",
+)

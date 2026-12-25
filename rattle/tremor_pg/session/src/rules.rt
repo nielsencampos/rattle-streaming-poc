@@ -1,0 +1,61 @@
+//! Which errors of PostgreSQL pass by themselves (ADR 30), and which SQL may go in (ADR 34).
+
+ghost { use Rattle.session.specs.Rules as rules };
+
+/// Whether an error passes by itself, so that it is worth trying again.
+///
+/// - Takes: `code`, the SQLSTATE of the error: 5 characters, such as `40P01`.
+/// - Gives: true if the server is stopping, crashed or starting, if it lacks resources, if the
+///   transaction lost to another one, or if something took too long: the list of ADR 30. Any other
+///   code gives false: the same error would come back. It never fails.
+pub fn passes(code: &[u8]) -> bool
+    ensures { result ≡ rules.passes code.now }
+{
+    code.starts_with(b"53")
+        || code.starts_with(b"40")
+        || *code == b"57P01"[..]
+        || *code == b"57P02"[..]
+        || *code == b"57P03"[..]
+        || *code == b"55P03"[..]
+        || *code == b"57014"[..]
+        || *code == b"25P03"[..]
+}
+
+/// Whether a text starts with a word, in capitals or not. `word` is in small letters.
+fn starts(text: &[u8], word: &[u8]) -> bool
+    ensures { result ≡ rules.starts word.now text.now }
+{
+    let mut left = text;
+    for &letter in word {
+        let Some((&first, rest)) = left.split_first() else {
+            return false;
+        };
+        let small = if first >= b'A' && first <= b'Z' {
+            first + 32
+        } else {
+            first
+        };
+        if small != letter {
+            return false;
+        }
+        left = rest;
+    }
+    true
+}
+
+/// Whether a command may be prepared: one that can neither begin nor end a transaction, since only
+/// this library does that.
+///
+/// - Takes: `sql`, the command.
+/// - Gives: true if it starts with INSERT, UPDATE, DELETE, SELECT or WITH, in capitals or not, with
+///   nothing before. It never fails.
+/// - That such a command never ends a transaction is what PostgreSQL does, and is not proved.
+pub fn allowed(sql: &[u8]) -> bool
+    ensures { result ≡ rules.allowed sql.now }
+{
+    starts(sql, b"insert")
+        || starts(sql, b"update")
+        || starts(sql, b"delete")
+        || starts(sql, b"select")
+        || starts(sql, b"with")
+}

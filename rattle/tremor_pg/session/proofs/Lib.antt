@@ -1,0 +1,30 @@
+-- The proofs of `session`. The default tactic knows Rattle's `auto` and two laws of lists.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.session.crate.needs use
+    saving-hear_count-returns-else-get-goal, saving-proceed-returns-goal
+from Rattle.session.crate.proofs.Groups use next_group
+from native.List use get_elem?-eq-none, length
+from std.List use append-nil, append_assoc
+from std.Logic use ◌≢◌
+
+pub mod Groups
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc)
+
+-- There is no command at that place, so nothing was expected.
+pub saving-hear_count-returns-else-get {𝓁} : saving-hear_count-returns-else-get-goal {𝓁}
+saving-hear_count-returns-else-get known =
+    grind (get_elem?-eq-none known.args.saving.commands.now)
+
+-- A group goes, or a command of it does not fit.
+pub saving-proceed-returns {𝓁} : saving-proceed-returns-goal {𝓁}
+saving-proceed-returns known =
+    let rest = known.in-Some.field-0.1.now in
+    let size = known.if-len-lt1000.size in
+    let some : length rest ≢ 0 = grind only (known.if-len-eq0.is, known.len.ensures.value) in
+    let next = next_group known.args.saving rest size some in
+    grind

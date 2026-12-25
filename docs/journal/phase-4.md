@@ -79,3 +79,49 @@ Two other changes that the maintainer asked for came in the same pull request:
 - Two tests were wrong, and not the codec. One could read past the end, and the proof refused to build it. The other had a size counted wrong by hand.
 
 **Broken on purpose, 11 times, and refused each time:** the size without its own 4 bytes, `NULL` read as empty, `NULL` written as empty, a zero byte accepted in the SQL, bytes after the last field ignored, a size below 4 accepted, the limit of the size ignored, `UPDATE 0` read as one row, a failed transaction read as an open one, `ROLLBACK` read as `COMMIT`, and a part of a message written before it is refused.
+
+## Pull request 4: the rules of a session
+
+2026-12-25. The new library, `tremor_pg/session`, decides what to do after each message of PostgreSQL: how to enter, prepare the commands, read the offset and save a batch. It still does no IO: a message comes in, and the next step comes out, with its bytes. The maintainer approved the specification first, with [decision 34](../adr/0034-only-our-commit-ends-the-transaction.md).
+
+**What is proved,** for any messages that come, in any order:
+
+- `COMMIT` goes alone and at most once. It goes only after every command was answered, with no error, with the number of rows that it had to change, and with the transaction open.
+- "Saved" is only said if that held, `COMMIT` was sent, and PostgreSQL answered `COMMIT`.
+- "Not saved" is only said if `COMMIT` was not sent, or if the answer to it was `ROLLBACK` or an error of severity `ERROR`.
+- "Not known" is only said after `COMMIT` was sent.
+- A group has at most 1,000 commands, waits for all the answers of the one before, and starts where that one ended: no command is skipped or goes twice.
+- An SQL that does not start with one of the five words is never sent.
+
+**What is only tested:** that PostgreSQL answers as the rules expect. The new script `capture_session.py` writes our messages in Python, from the documentation, sends them to a real PostgreSQL 19.0 and keeps 12 exchanges. The tests ask for the same bytes from the session, and give it the real answers. The session itself did not talk to a server yet.
+
+**What is assumed:** that PostgreSQL keeps what it confirmed, and that commands with those five words do not end a transaction. The proofs start from the states that the library gives. A program that builds a state by hand is outside of them.
+
+**A theorem that said too little.** The first version proved "not saved" from what the session believed about itself. A session that sent `COMMIT` and still thought that it was sending commands would have passed. Reading the theorems again, as a reviewer, showed it. Now they speak of the bytes that were sent, and this needed one more proof: that a group of commands is never the bytes of `COMMIT`.
+
+**What the real server showed.** Before the rules, small programs in Python, with `psycopg`, tried each case once:
+
+- A process stopped while `COMMIT` waits for a standby server gives only a notice, and the row is there. The capture does it again each time, and the session answers "not known".
+- A connection cut with a transaction open left no row, and the server noticed it in 3 ms.
+- **Two sessions that insert the same key,** an idea of the maintainer. The second one waits until the first one ends:
+
+| The second session does | The first one saves | The first one deletes its row, then saves |
+|---|---|---|
+| `INSERT` | Error `23505`, and its `COMMIT` answers `ROLLBACK` | Its row is saved |
+| `INSERT … ON CONFLICT DO NOTHING` | `INSERT 0 0`, with no error | Its row is saved |
+| `INSERT … ON CONFLICT DO UPDATE` | `INSERT 0 1`, with no error, over the first one | Not tried |
+
+- When each session holds what the other wants, one of them gets the error `40P01` after 1 second, and [decision 30](../adr/0030-which-errors-of-postgresql-pass.md) tries it again.
+
+With `DO UPDATE`, two consumers of the same data would write over each other and see no error. What protects the data is the offset, which has to change exactly 1 row: the second one gets `UPDATE 0`, and nothing of it is saved. Pull request 6 makes permanent tests of these cases, with our client.
+
+**What nothing refuses:** a command that writes, sent as a question. `ask` runs outside a transaction, so an `INSERT` there is saved at once, without the offset. The review showed it with a real server. The documentation of `ask` says that it is only for a `SELECT`.
+
+**How it went.** The split of the messages into cases, which seemed the long part, was done by the automatic tactic in 1 second. In all, about 25 runs.
+
+**What went wrong:**
+
+- Five tests failed at first, and the session was right. Python wrote one format for all the values, and the session one for each value, as libpq does. The protocol accepts both.
+- The capture first sent `COMMIT` before PostgreSQL had read its new settings, so nothing waited. It now repeats the transaction until one really waits.
+
+**Broken on purpose, 22 times, and refused each time.** Eleven in the code: `COMMIT` together with the last group, `UPDATE 0` accepted, `ROLLBACK` as saved, `PANIC` as not saved, a connection lost after `COMMIT` as not saved, a group of 1,001, a group that does not wait, a closed transaction that goes on, `COMMIT` accepted in the SQL, the SQL not checked, and a wrong password as an error that passes. Eleven in the rules themselves, where the theorems have to refuse: five of the same ones, and an error ignored, the rows not looked at, a group with no limit, `COMMIT` before all the commands, `COMMIT` sent and not noted, and the SQL not checked.

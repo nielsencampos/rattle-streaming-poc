@@ -37,6 +37,8 @@ O `COMMIT` vai sozinho, só depois que todas as respostas chegaram, sem erro, co
 | Não salvo | Algo falhou antes de o `COMMIT` ser enviado, ou a resposta a ele foi um erro, ou `ROLLBACK` |
 | Não se sabe | O `COMMIT` pode ter saído, e a conexão caiu antes da resposta |
 
+Depois que o `COMMIT` foi enviado, a [decisão 34](0034-only-our-commit-ends-the-transaction.pt-BR.md) diz quais erros querem dizer "não salvo" e quais querem dizer "não se sabe".
+
 Quando um erro ou o número de linhas impede de salvar, o cliente fecha a conexão, e o PostgreSQL desfaz a transação.
 
 ## Consequências

@@ -1,0 +1,28 @@
+-- BEGIN and COMMIT go as the messages of `pg_codec`: a Parse with no name and no types, a Bind with
+-- no values, an Execute and a Sync.
+
+from Rattle.pg_codec.specs.Request use bind, execute, parse, sync
+from Rattle.session.specs.Saving use begin_bytes, commit_bytes
+from RattleGenerated.Prelude use Err, Ok, Result
+from Rattle.pg_codec.types use request-Refused as Refused
+from Prim.Native.Nat use ℕ
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- A command with no name, no types and no values, as four messages.
+abbrev pub alone : (sql : List ℕ) → Result (List ℕ) Refused
+alone sql = elim (parse [] sql []) [
+    Err why ↦ Err why
+  | Ok first ↦ elim (bind [] []) [
+        Err why ↦ Err why
+      | Ok second ↦ Ok (first ++ second ++ execute ++ sync)
+      ]
+  ]
+
+-- BEGIN, in ASCII.
+pub begin_is : alone [ 66, 69, 71, 73, 78 ] ≡ Ok begin_bytes
+begin_is = refl
+
+-- COMMIT, in ASCII.
+pub commit_is : alone [ 67, 79, 77, 77, 73, 84 ] ≡ Ok commit_bytes
+commit_is = refl

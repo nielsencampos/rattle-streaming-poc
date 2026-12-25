@@ -143,6 +143,7 @@ El [modelo de datos](data-model.es-419.md) describe cada tabla, columna y permis
 | Cliente de Kafka | Rattle | 3 | Probada, y probada con un broker real |
 | La biblioteca del socket de los dos clientes: abre, espera con límite de tiempo y cierra | Rattle | 4 | Probado, y puesto a prueba con el cliente de Kafka |
 | Los mensajes de PostgreSQL, en bytes | Rattle | 4 | Demostrados, y puestos a prueba con los bytes de libpq y de un servidor real |
+| Las reglas de una sesión con PostgreSQL, sin IO | Rattle | 4 | Demostradas, y puestas a prueba con las respuestas de un servidor real |
 | Cliente de PostgreSQL | Rattle | 4 | En curso |
 | Consumer | Rattle | 5 | Planeada |
 | Servidor MCP | Python | 6 | Planeada |

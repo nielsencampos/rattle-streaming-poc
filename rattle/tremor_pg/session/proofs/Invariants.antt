@@ -1,0 +1,40 @@
+-- The invariants of the loops of `session`.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌+◌
+from Rattle.session.crate.given use
+    preparing-prepare-given, rules-starts-given, saving-write_group-given
+from Rattle.session.specs.Rules use starts
+use Rattle.session.specs.Saving as saving
+use Rattle.session.specs.Steps as steps
+from RattleGenerated.Prelude use Ok
+from native.List use length
+from std.List use []
+from std.Path use ◌≡◌
+
+-- What is left of the word and of the text decides the same.
+abbrev pub rules-starts {𝓁} : rules-starts-given {𝓁, _}
+rules-starts = record {
+  loop-letter = λ now.
+    starts now.letter-iterator now.left.now ≡ starts now.word.now now.text.now;
+}
+
+-- What is written, with the commands that are left, is all of them.
+abbrev pub preparing-prepare {𝓁} : preparing-prepare-given {𝓁, _}
+preparing-prepare = record {
+  loop-statement = λ now.
+    (steps.all_added (Ok now.out) now.at now.statement-iterator
+      ≡ steps.all_added (Ok []) 0 now.statements.now)
+    × (now.at + length now.statement-iterator ≡ length now.statements.now);
+}
+
+-- The same for a group.
+abbrev pub saving-write_group {𝓁} : saving-write_group-given {𝓁, _}
+saving-write_group = record {
+  loop-one = λ now.
+    (saving.all_added (Ok now.out) now.command now.one-iterator
+      ≡ saving.all_added (Ok []) now.first now.group.now)
+    × (now.command + length now.one-iterator ≡ now.first + length now.group.now);
+}

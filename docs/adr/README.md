@@ -39,3 +39,4 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 31 | [One library for the socket of both clients](0031-one-library-for-the-socket.md) |
 | 32 | [No password in the tests, until SCRAM](0032-no-password-in-the-tests-until-scram.md) |
 | 33 | [A message that we do not know stops the client](0033-a-message-we-do-not-know-stops-the-client.md) |
+| 34 | [Only our COMMIT ends the transaction](0034-only-our-commit-ends-the-transaction.md) |

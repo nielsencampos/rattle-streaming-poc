@@ -1,0 +1,8 @@
+-- What `session` claims: `Saving` is one transaction, `Steps` the start of a connection, the
+-- commands that are prepared and a question, and `Rules` the two lists of ADRs 30 and 34.
+-- `Lemmas.Histories` says what they mean for all the messages that came.
+
+pub mod Lemmas
+pub mod Rules
+pub mod Saving
+pub mod Steps
