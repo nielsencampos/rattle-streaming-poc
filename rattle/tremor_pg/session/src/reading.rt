@@ -38,8 +38,9 @@ pub enum Got<'a> {
 /// - Gives: the state for `hear_row`, and the bytes to send.
 /// - Errors: what `write_bind` refuses: a zero byte in the name, too many values, or a message that
 ///   is too large.
-/// - Only for a SELECT: an INSERT would be saved at once, with no COMMIT. This function sees only the
-///   name, so whoever prepares the command has to check it with `asks_only`, as `pg_client` does.
+/// - Only for a SELECT: an INSERT would be saved at once, with no COMMIT. This function sees only
+///   the name, so whoever prepares the command has to check it with `asks_only`, as `pg_client`
+///   does.
 pub fn ask(statement: &[u8], values: &[Value]) -> Result<(Reading, Vec<u8>), Refused>
     ensures { result ≡ rules.ask statement.now values.now }
 {

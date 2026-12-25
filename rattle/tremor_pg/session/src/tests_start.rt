@@ -143,6 +143,26 @@ fn wrong_commands_do_not_go() {
     }
 }
 
+/// Only a SELECT is a question. What writes would be saved at once, with no COMMIT (ADR 35).
+#[test]
+#[partial]
+fn only_a_select_asks() {
+    for sql in [&b"SELECT 1"[..], b"select next from o", b"sElEcT 1"] {
+        assert!(asks_only(sql));
+    }
+    let others: [&[u8]; 6] = [
+        b"insert into e values (1)",
+        b"with x as (delete from e returning n) select n from x",
+        b"update e",
+        b" select 1",
+        b"selec",
+        b"",
+    ];
+    for sql in others {
+        assert!(!asks_only(sql));
+    }
+}
+
 /// The offset comes back: 0, in one row.
 #[test]
 #[partial]

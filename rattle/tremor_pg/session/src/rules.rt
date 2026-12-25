@@ -65,8 +65,8 @@ pub fn allowed(sql: &[u8]) -> bool
 ///
 /// - Takes: `sql`, the command.
 /// - Gives: true if it starts with SELECT, in capitals or not, with nothing before. It never fails.
-/// - That a SELECT writes nothing is not proved, and is not always true: it may call a function that
-///   writes, and `SELECT … INTO` makes a table (ADR 35).
+/// - That a SELECT writes nothing is not proved, and is not always true: it may call a function
+///   that writes, and `SELECT … INTO` makes a table (ADR 35).
 pub fn asks_only(sql: &[u8]) -> bool
     ensures { result ≡ rules.asks_only sql.now }
 {

@@ -136,7 +136,8 @@ chat-converse-io-returns-in-Err-2 known =
 pub chat-converse-io-returns-in-None : needs.chat-converse-io-returns-in-None-goal
 chat-converse-io-returns-in-None known =
     absurd (not_short (rw known.in-Ok-hear_one.is at known.hear_one.ensures.io)
-      (all_of_it known.index-input.ensures.value known.deref-2.ensures.value) known.next.ensures.value
+      (all_of_it known.index-input.ensures.value known.deref-2.ensures.value)
+      known.next.ensures.value
       (known.in-Ok-next.is ∙ ap Ok known.in-None.is))
 
 -- The codec refuses it.
