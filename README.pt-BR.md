@@ -10,7 +10,7 @@
 
 [![CI](https://github.com/nielsencampos/rattle-streaming-poc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nielsencampos/rattle-streaming-poc/actions/workflows/ci.yml)
 [![Rattle](https://img.shields.io/badge/Rattle-3237c14-c8102e)](https://github.com/anthropics/rattle)
-[![Python 3.13](https://img.shields.io/badge/Python-3.13-3776ab?logo=python&logoColor=white)](python/pyproject.toml)
+[![Python 3.15](https://img.shields.io/badge/Python-3.15-3776ab?logo=python&logoColor=white)](python/pyproject.toml)
 [![Kafka 4.4.0](https://img.shields.io/badge/Kafka-4.4.0-231f20?logo=apachekafka&logoColor=white)](docker/docker-compose.yml)
 [![PostgreSQL 19](https://img.shields.io/badge/PostgreSQL-19-4169e1?logo=postgresql&logoColor=white)](docker/docker-compose.yml)
 [![Licença: MIT](https://img.shields.io/badge/license-MIT-f2b705)](LICENSE)
