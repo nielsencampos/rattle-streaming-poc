@@ -2,9 +2,12 @@
 Test Rattle Testdata
 
 The bytes in the `captured.rt` of each codec must be the ones in `testdata/`, since the Rattle tests
-use the first and the captures write the second.
+use the first and the captures write the second. The digests in the tests of `scram` must be
+the ones of `hashlib`.
 """
 
+import hashlib
+import re
 from pathlib import Path
 
 import pytest
@@ -14,6 +17,7 @@ from rattle_testdata import (
     POSTGRES,
     POSTGRES_HEADER,
     POSTGRES_TARGET,
+    ROOT,
     SESSION,
     SESSION_HEADER,
     SESSION_TARGET,
@@ -37,6 +41,16 @@ def test_the_copy_of_postgres_is_up_to_date() -> None:
     """The `captured.rt` of the PostgreSQL codec is what the script writes today."""
     assert POSTGRES_TARGET.read_text(encoding="utf-8") == generate(POSTGRES, POSTGRES_HEADER)
     assert SESSION_TARGET.read_text(encoding="utf-8") == generate(SESSION, SESSION_HEADER)
+
+
+def test_the_digests_of_scram_are_the_ones_of_hashlib() -> None:
+    """The Rattle tests of SHA-256 expect what Python gives for the same bytes."""
+    text = (ROOT / "rattle/tremor_pg/scram/src/tests_sha256.rt").read_text(encoding="utf-8")
+    found = bytes(int(byte, 16) for byte in re.findall(r"0x([0-9A-F]{2})", text))
+    each_size = b"".join(hashlib.sha256(bytes(range(size))).digest() for size in range(131))
+    two_blocks = b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
+    examples = (b"", b"abc", two_blocks, b"a" * 1_000_000, each_size)
+    assert found == b"".join(hashlib.sha256(one).digest() for one in examples)
 
 
 def test_the_antt_copy_is_up_to_date() -> None:

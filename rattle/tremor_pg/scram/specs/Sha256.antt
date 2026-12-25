@@ -1,0 +1,138 @@
+-- From `add32` to `next`, copied without changes from Rattle's
+-- `logic/semantics/denotation/src/Sha256.antt`: Copyright 2026 Anthropic PBC, under Apache-2.0,
+-- whose text is in `.claude/skills/rattle/LICENSE`. The rest is of this project, under MIT.
+
+-- What SHA-256 is, from its standard, FIPS 180-4. The numbers of the sections are the ones of it.
+-- Words are numbers below 2 ^ 32, and a state is 8 words, from a to h.
+
+from Prim.Native.Nat use
+    bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
+from native.List use drop, get_or, length, replicate, take
+from std.List use List, [], ◌++◌, ◌∷◌
+
+abbrev pub add32 : ℕ → ℕ → ℕ
+add32 x y = (x + y) % 2 ^ 32
+
+abbrev pub rotr32 : ℕ → ℕ → ℕ
+rotr32 x n = bit_or (x / 2 ^ n) ((x * 2 ^ (32 - n)) % 2 ^ 32)
+
+abbrev pub not32 : ℕ → ℕ
+not32 x = 2 ^ 32 - 1 - x
+
+-- The six functions of section 4.1.2.
+abbrev pub ch : ℕ → ℕ → ℕ → ℕ
+ch x y z = bit_xor (bit_and x y) (bit_and (not32 x) z)
+
+abbrev pub maj : ℕ → ℕ → ℕ → ℕ
+maj x y z = bit_xor (bit_xor (bit_and x y) (bit_and x z)) (bit_and y z)
+
+abbrev pub big_sigma0 : ℕ → ℕ
+big_sigma0 x = bit_xor (bit_xor (rotr32 x 2) (rotr32 x 13)) (rotr32 x 22)
+
+abbrev pub big_sigma1 : ℕ → ℕ
+big_sigma1 x = bit_xor (bit_xor (rotr32 x 6) (rotr32 x 11)) (rotr32 x 25)
+
+abbrev pub small_sigma0 : ℕ → ℕ
+small_sigma0 x = bit_xor (bit_xor (rotr32 x 7) (rotr32 x 18)) (x / 2 ^ 3)
+
+abbrev pub small_sigma1 : ℕ → ℕ
+small_sigma1 x = bit_xor (bit_xor (rotr32 x 17) (rotr32 x 19)) (x / 2 ^ 10)
+
+-- `kw` is the round's constant plus its word of the schedule.
+abbrev pub temp1 : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+temp1 e f g h kw = add32 (add32 (add32 h (big_sigma1 e)) (ch e f g)) kw
+
+abbrev pub temp2 : ℕ → ℕ → ℕ → ℕ
+temp2 a b c = add32 (big_sigma0 a) (maj a b c)
+
+abbrev pub round_of : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → List ℕ
+round_of a b c d e f g h kw =
+    [ add32 (temp1 e f g h kw) (temp2 a b c), a, b, c, add32 d (temp1 e f g h kw), e, f, g ]
+
+abbrev pub word : List ℕ → ℕ → ℕ
+word xs i = get_or xs i 0
+
+-- `v` is the eight working variables, from a to h.
+abbrev pub round : List ℕ → ℕ → List ℕ
+round v kw =
+    round_of (word v 0) (word v 1) (word v 2) (word v 3) (word v 4) (word v 5) (word v 6) (word v 7)
+      kw
+
+-- A word of the schedule, from those 2, 7, 15 and 16 before it.
+abbrev pub next : ℕ → ℕ → ℕ → ℕ → ℕ
+next w2 w7 w15 w16 = add32 (add32 (add32 (small_sigma1 w2) w7) (small_sigma0 w15)) w16
+
+-- ---- One block (section 6.2.2)
+
+-- The constant of each round (section 4.2.2).
+abbrev pub constants : List ℕ
+constants =
+    [ 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+    0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+    0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+    0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+    0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+    0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+    0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+    0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+    0xc67178f2 ]
+
+-- The 16 words that the next rounds need, one round later.
+abbrev pub slide : List ℕ → List ℕ
+slide w = drop 1 w ++ [ next (word w 14) (word w 9) (word w 1) (word w 0) ]
+
+-- One round for each constant, with the first of the 16 words.
+abbrev pub all_rounds : (constants words state : List ℕ) → List ℕ
+all_rounds [] _ state = state
+all_rounds (k ∷ rest) words state =
+    all_rounds rest (slide words) (round state (add32 k (word words 0)))
+
+-- Two states, added word by word.
+abbrev pub added : List ℕ → List ℕ → List ℕ
+added x y =
+    [ add32 (word x 0) (word y 0), add32 (word x 1) (word y 1), add32 (word x 2) (word y 2),
+      add32 (word x 3) (word y 3), add32 (word x 4) (word y 4), add32 (word x 5) (word y 5),
+      add32 (word x 6) (word y 6), add32 (word x 7) (word y 7) ]
+
+-- The state after a block of 16 words.
+abbrev pub compress : (state words : List ℕ) → List ℕ
+compress state words = added state (all_rounds constants words state)
+
+-- ---- The whole message
+
+-- Each 4 bytes are a word, with the most significant first (section 5.2.1).
+abbrev pub words_of : List ℕ → List ℕ
+words_of (a ∷ b ∷ c ∷ d ∷ rest) = of_big_endian [ a, b, c, d ] ∷ words_of rest
+words_of _ = []
+
+-- The state after the first `count` blocks of 64 bytes.
+abbrev pub blocks : (count : ℕ) → (state bytes : List ℕ) → List ℕ
+blocks zero state _ = state
+blocks (suc count) state bytes =
+    blocks count (compress state (words_of (take 64 bytes))) (drop 64 bytes)
+
+-- The state before the first block (section 5.3.3).
+abbrev pub start : List ℕ
+start =
+    [ 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+    0x5be0cd19 ]
+
+-- What follows a message of `size` bytes, so that the blocks are whole (section 5.1.1): the bit 1,
+-- the fewest zeros that work, and the size in bits, in 8 bytes. Only its lowest 64 bits go there,
+-- and the standard has no message with more.
+abbrev pub padding : (size : ℕ) → List ℕ
+padding size =
+    0x80 ∷ replicate ((119 - size % 64) % 64) 0 ++ big_endian 8 (size * 8 % 2 ^ 64)
+
+-- The words of a state, as bytes.
+abbrev pub bytes_of : List ℕ → List ℕ
+bytes_of [] = []
+bytes_of (first ∷ rest) = big_endian 4 first ++ bytes_of rest
+
+-- The SHA-256 of the bytes: 32 bytes.
+abbrev pub sha256 : List ℕ → List ℕ
+sha256 bytes =
+    let padded = bytes ++ padding (length bytes) in
+    bytes_of (blocks (length padded / 64) start padded)

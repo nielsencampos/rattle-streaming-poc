@@ -133,4 +133,4 @@ Este proyecto es una prueba de concepto, hecha para aprender. Por eso, no tiene 
 
 Datos de terremotos: U.S. Geological Survey (USGS), dominio público. Crédito: U.S. Geological Survey.
 
-El código está bajo la [licencia MIT](LICENSE). Las skills `rattle` y `antt`, en `.claude/skills`, vienen sin cambios de [Rattle](https://github.com/anthropics/rattle), Copyright 2026 Anthropic PBC, bajo la [licencia Apache 2.0](.claude/skills/rattle/LICENSE).
+El código está bajo la [licencia MIT](LICENSE). Las skills `rattle` y `antt`, en `.claude/skills`, vienen sin cambios de [Rattle](https://github.com/anthropics/rattle), Copyright 2026 Anthropic PBC, bajo la [licencia Apache 2.0](.claude/skills/rattle/LICENSE). Las definiciones de las rondas de SHA-256, en [`Sha256.antt`](rattle/tremor_pg/scram/specs/Sha256.antt), también.

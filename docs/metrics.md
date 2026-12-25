@@ -29,5 +29,6 @@ How much each module of `rattle/` took to write and to prove. Each pull request 
 | `session` | 4 | 822, and 752 of tests | 438 | 1,167 | 6 s | about 25, and 22 broken on purpose |
 | `pg_client` | 4 | 687, and 334 of tests | 537 | 1,137 | 4 s | about 20, and 29 broken on purpose |
 | Phase 4a, in all | 4 | 2,813, and 1,695 of tests | 2,110 | 4,972 | 7 min 24 s from empty caches, with 4 jobs, and with Phases 2 and 3 | about 70, and 72 broken on purpose |
+| `scram`, so far | 4 | 174, and 71 of tests | 146 | 380 | 9 s | about 12, and 16 broken on purpose |
 
 Until Phase 4, `line` was a part of `client`, so the line of Phase 3 counts both, as they were at the end of it. The tries that `line` took back then are in the ones of `client`. The line of Phase 4a counts `line` too, and 4 programs broken on purpose that are in the ones of `client`.

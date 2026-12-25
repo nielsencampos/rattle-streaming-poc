@@ -287,3 +287,26 @@ And the tests were wrong too, at least three times: a script that looked for wor
 **Can SHA-256 be proved?** Rattle's library has no SHA-256, HMAC or Base64 to call, but its repository has the rounds as a specification. In the prototype, the quick look of `.dev` closed one round and the next word of the schedule, after a lemma that joins two ways to write a rotation. The function that does the 64 rounds stayed open. Nothing here is a verdict, and HMAC, PBKDF2 and Base64 were not tried.
 
 **The maintainer approved** the decisions, and the list of pull requests: these decisions, SHA-256, HMAC with PBKDF2, Base64, the exchange, the client on a socket, a real PostgreSQL with a password, and the end of the phase. All the new code goes in `tremor_pg/scram`, as the plan says.
+
+### Pull request 2: SHA-256
+
+2026-12-25. The maintainer approved the specification first. The new library, `tremor_pg/scram`, has one public function, and nothing uses it yet.
+
+**What is proved,** for any bytes: the program gives exactly what the definition gives, always ends, never panics and never reads out of bounds.
+
+**How we know that the definition is right,** since the proof only compares the program with it:
+
+- The rounds come from Rattle's repository, without changes. The constants, the padding and the order of the blocks are ours, from the text of FIPS 180-4.
+- The checker of proofs computes three official examples from the definition alone: no bytes, `abc`, and 56 bytes, which need two blocks.
+- The compiled program gives those, the official one of a million letters `a`, and the same as Python in each size from 0 to 130 bytes.
+
+**How it went.** The part that the recon left open, the 64 rounds, closed by itself. Its definition now takes each word by its place, and not by the shape of the whole list. What took work was to show that a message may be done in two parts, first its whole blocks and then the rest with the padding, so that the program never copies the whole message. It took 7 runs until the quick look passed.
+
+**What went wrong:**
+
+- The zeros of the padding were first written with `resize`. Its contract speaks of clones, which would need one more lemma. A loop that writes one zero at a time closed at once.
+- One planted bug, the wrong order of the bytes, was refused only because a name had changed, which shows nothing. Planted again with the same shape, it was refused for the right reason.
+
+**Broken on purpose, 16 times, and refused each time.** Eleven in the program: a rotation, a constant, the first state, the order of the bytes, the byte `0x80`, the size in bytes, no second block, the last sum, a missing `not`, a wrong word of the schedule, and the padding never read. Five in the program and the definition at once, where the proof has nothing to compare, and the official examples refused them.
+
+**Not claimed:** that SHA-256 is secure, nor anything about time.

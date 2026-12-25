@@ -1,0 +1,161 @@
+//! SHA-256, as FIPS 180-4 writes it: one block of 64 bytes at a time, one round at a time.
+
+ghost { use Rattle.scram.specs.Sha256 as rules };
+
+/// The constant of each round (section 4.2.2).
+const K: [u32; 64] = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+/// The state before the first block (section 5.3.3).
+const START: [u32; 8] = [
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+];
+
+/// One round. `sum` is its constant plus its word of the schedule.
+fn round(state: [u32; 8], sum: u32) -> [u32; 8]
+    ensures { result ≡ rules.round state sum }
+{
+    let [a, b, c, d, e, f, g, h] = state;
+    let sigma0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+    let sigma1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+    let choice = (e & f) ^ (!e & g);
+    let majority = (a & b) ^ (a & c) ^ (b & c);
+    let first = h
+        .wrapping_add(sigma1)
+        .wrapping_add(choice)
+        .wrapping_add(sum);
+    let second = sigma0.wrapping_add(majority);
+    [
+        first.wrapping_add(second),
+        a,
+        b,
+        c,
+        d.wrapping_add(first),
+        e,
+        f,
+        g,
+    ]
+}
+
+/// A word of the schedule, from those 2, 7, 15 and 16 before it.
+fn next(w2: u32, w7: u32, w15: u32, w16: u32) -> u32
+    ensures { result ≡ rules.next w2 w7 w15 w16 }
+{
+    let sigma0 = w15.rotate_right(7) ^ w15.rotate_right(18) ^ (w15 >> 3);
+    let sigma1 = w2.rotate_right(17) ^ w2.rotate_right(19) ^ (w2 >> 10);
+    sigma1
+        .wrapping_add(w7)
+        .wrapping_add(sigma0)
+        .wrapping_add(w16)
+}
+
+/// The last 16 words of the schedule, one word further.
+fn slide(words: [u32; 16]) -> [u32; 16]
+    ensures { result ≡ rules.slide words }
+{
+    let [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p] = words;
+    let new = next(o, j, b, a);
+    [b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, new]
+}
+
+/// The state after a block of 16 words.
+fn compress(state: [u32; 8], block: [u32; 16]) -> [u32; 8]
+    ensures { result ≡ rules.compress state block }
+{
+    let mut now = state;
+    let mut words = block;
+    for &constant in &K {
+        now = round(now, constant.wrapping_add(words[0]));
+        words = slide(words);
+    }
+    let [a, b, c, d, e, f, g, h] = state;
+    let [i, j, k, l, m, n, o, p] = now;
+    [
+        a.wrapping_add(i),
+        b.wrapping_add(j),
+        c.wrapping_add(k),
+        d.wrapping_add(l),
+        e.wrapping_add(m),
+        f.wrapping_add(n),
+        g.wrapping_add(o),
+        h.wrapping_add(p),
+    ]
+}
+
+/// A block as 16 words, each with its most significant byte first.
+fn words_of(block: &[u8; 64]) -> [u32; 16]
+    ensures { result ≡ rules.words_of block.now }
+{
+    let mut words = [0; 16];
+    let mut left = &block[..];
+    for i in 0..16 {
+        let Some((four, rest)) = left.split_first_chunk::<4>() else {
+            break;
+        };
+        words[i] = u32::from_be_bytes(*four);
+        left = rest;
+    }
+    words
+}
+
+/// The state after all the whole blocks, and the bytes that are left, fewer than 64.
+fn absorb<'a>(state: [u32; 8], bytes: &'a [u8]) -> ([u32; 8], &'a [u8])
+    ensures state { result.0 ≡ rules.blocks (length bytes.now / 64) state bytes.now }
+    ensures rest { result.1.now ≡ drop (length bytes.now / 64 * 64) bytes.now }
+{
+    let mut now = state;
+    let mut left = bytes;
+    while let Some((block, rest)) = left.split_first_chunk::<64>() {
+        now = compress(now, words_of(block));
+        left = rest;
+    }
+    (now, left)
+}
+
+/// The words of a state, as bytes.
+fn bytes_of(state: [u32; 8]) -> Vec<u8>
+    ensures { result ≡ rules.bytes_of state }
+{
+    let mut out = Vec::new();
+    for &word in &state {
+        wire::write_u32(&mut out, word);
+    }
+    out
+}
+
+/// The last blocks: the bytes that no whole block took, and the padding of a message of `size`.
+fn last_blocks(rest: &[u8], size: usize) -> Vec<u8>
+    requires { length rest.now ≡ size % 64 }
+    ensures { result ≡ rest.now ++ rules.padding size }
+{
+    let mut last = rest.to_vec();
+    last.push(0x80);
+    for _zero in 0..(119 - rest.len()) % 64 {
+        last.push(0);
+    }
+    wire::write_u64(&mut last, (size as u64).wrapping_mul(8));
+    last
+}
+
+/// The SHA-256 of the bytes.
+///
+/// - Takes: `bytes`, any number of them.
+/// - Gives: the 32 bytes of their SHA-256, as FIPS 180-4 defines it: what `specs/Sha256.antt`
+///   gives, for any bytes. The standard stops at 2^61 bytes. Above that, only the lowest 64 bits
+///   of the size in bits would count here.
+/// - Errors: none. It always ends and never panics.
+pub fn sha256(bytes: &[u8]) -> Vec<u8>
+    ensures { result ≡ rules.sha256 bytes.now }
+{
+    let (state, rest) = absorb(START, bytes);
+    let (state, _) = absorb(state, &last_blocks(rest, bytes.len()));
+    bytes_of(state)
+}

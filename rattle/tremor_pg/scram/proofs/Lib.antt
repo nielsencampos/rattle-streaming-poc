@@ -1,0 +1,74 @@
+-- The proofs of `scram`. The default tactic answers most goals. `Rotations` joins two ways to write
+-- a rotation, and `Blocks` says why the loops give the same as the definition.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌%◌, ◌-◌, ◌/◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.scram.crate.needs use
+    sha256-absorb-loop-left-preserved-goal, sha256-last_blocks-loop-_zero-preserved-goal,
+    sha256-next-returns-goal, sha256-round-returns-goal, sha256-sha256-returns-goal,
+    sha256-words_of-loop-i-preserved-goal
+from Rattle.scram.crate.proofs.Blocks use one_zero, take_written, turn, whole_first, words_next
+from Rattle.scram.crate.proofs.Rotations use
+    by_11, by_13, by_17, by_18, by_19, by_2, by_22, by_25, by_6, by_7
+from Rattle.scram.specs.Sha256 use blocks, compress, padding, start, words_of
+from native.List use drop, length, lengths, take
+from std.List use append-nil, append_assoc
+from std.Path use ap, ◌∙◌, ◌≡◌
+
+pub mod Blocks
+pub mod Rotations
+
+pub ruleset default_tactic = (auto, with_elements, append-nil, append_assoc)
+
+-- The four rotations of a word of the schedule.
+pub sha256-next-returns {𝓁} : sha256-next-returns-goal {𝓁}
+sha256-next-returns known =
+    let w2 = known.ranges.w2 in
+    let w15 = known.ranges.w15 in
+    grind (by_7 _ w15, by_18 _ w15, by_17 _ w2, by_19 _ w2)
+
+-- The six rotations of a round.
+pub sha256-round-returns {𝓁} : sha256-round-returns-goal {𝓁}
+sha256-round-returns known =
+    let a = known.ranges-a.a in
+    let e = known.ranges-e.e in
+    grind (with_elements, by_2 _ a, by_13 _ a, by_22 _ a, by_6 _ e, by_11 _ e, by_25 _ e)
+
+-- One more word of the block.
+pub sha256-words_of-loop-i-preserved {𝓁} : sha256-words_of-loop-i-preserved-goal {𝓁}
+sha256-words_of-loop-i-preserved known =
+    grind (
+      take_written known.loop-i.words known.loop-i.i known.from_be_bytes-words.result,
+      words_next known.loop-i.left.now, append_assoc, lengths)
+
+-- One more block.
+pub sha256-absorb-loop-left-preserved {𝓁} : sha256-absorb-loop-left-preserved-goal {𝓁}
+sha256-absorb-loop-left-preserved known =
+    let got = known.split_first_chunk.ensures.value in
+    let is = known.in-Some.is in
+    let part = known.in-Some.field-0 in
+    let left = known.loop-left.left.now in
+    let enough : 64 ≤ length left = grind only (got, is) in
+    let block : part.0.now ≡ take 64 left = grind only (got, is) in
+    let rest : part.1.now ≡ drop 64 left = grind only (got, is) in
+    let next = turn known.loop-left.now left part.0.now part.1.now enough block rest in
+    let state : known.compress-now.result ≡ compress known.loop-left.now (words_of part.0.now) =
+        known.compress-now.ensures.value
+        ∙ ap (compress known.loop-left.now) known.words_of.ensures.value in
+    ( ap (λ it. blocks (length part.1.now / 64) it part.1.now) state
+      ∙ next.0
+      ∙ known.loop-left.invariant.0
+    , next.1 ∙ known.loop-left.invariant.1 )
+
+-- The whole blocks first, and then what is left, with the padding.
+pub sha256-sha256-returns {𝓁} : sha256-sha256-returns-goal {𝓁}
+sha256-sha256-returns known =
+    grind (whole_first start known.args.bytes.now (padding (length known.args.bytes.now)))
+
+-- One more zero.
+pub sha256-last_blocks-loop-_zero-preserved {𝓁} : sha256-last_blocks-loop-_zero-preserved-goal {𝓁}
+sha256-last_blocks-loop-_zero-preserved known =
+    grind (append_assoc, one_zero ((119 - known.len.result) % 64) known.loop-_zero._zero omega)
