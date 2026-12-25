@@ -28,4 +28,6 @@ O que foi tentado, o que travou, como se resolveu e quanto tempo levou. Um assis
 
 **Não foi tentado:** um computador que reinicia de verdade, a velocidade do programa em Rattle, e com que frequência a USGS envia um ID sem os outros.
 
+**O que a revisão achou.** O primeiro texto da [decisão 42](../adr/0042-after-not-known-read-the-offset.pt-BR.md) pararia o serviço de vez depois de um reinício em um mau momento, sem mais ninguém mudando o offset. Foi corrigido antes do pull request.
+
 O mantenedor aprovou as decisões: são os ADRs 39 a 44.

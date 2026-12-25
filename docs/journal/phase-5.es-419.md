@@ -28,4 +28,6 @@ Qué se intentó, qué se trabó, cómo se resolvió y cuánto tiempo llevó. Un
 
 **No se intentó:** una computadora que se reinicia de verdad, la velocidad del programa en Rattle, y con qué frecuencia el USGS envía un ID sin los otros.
 
+**Lo que encontró la revisión.** El primer texto de la [decisión 42](../adr/0042-after-not-known-read-the-offset.es-419.md) detendría el servicio del todo después de un reinicio en un mal momento, sin nadie más moviendo el offset. Se corrigió antes del pull request.
+
 El responsable del proyecto aprobó las decisiones, que son los ADR 39 a 44.

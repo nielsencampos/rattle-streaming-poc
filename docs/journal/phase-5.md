@@ -28,4 +28,6 @@ What was tried, what got stuck, how it was solved and how long it took. An AI as
 
 **Not tried:** a computer that really restarts, the speed of the program in Rattle, and how often the USGS sends an ID without the others.
 
+**What the review found.** The first text of [decision 42](../adr/0042-after-not-known-read-the-offset.md) would stop the service for good after a restart at a bad moment, with nobody else moving the offset. It was fixed before the pull request.
+
 The maintainer approved the decisions, which are the ADRs 39 to 44.

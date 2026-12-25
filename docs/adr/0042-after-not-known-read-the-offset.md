@@ -24,6 +24,7 @@ After "not known", and also when the command of the offset changes 0 rows, the f
 |---|---|---|
 | The one after the part | The part is saved | Goes on |
 | The one before the part | It is not saved, or not yet | Tries again |
+| Inside the part | The records before it are saved | Goes on from there |
 | Any other | Somebody else moves the offset | Stops, with an error |
 
 If it cannot read it, it answers `TryAgain`, and the next call starts with that same reading. For the first part of all, "before" is having no row there.
@@ -33,6 +34,8 @@ The other ends follow [decision 30](0030-which-errors-of-postgresql-pass.md): a 
 ## Consequences
 
 - If another consumer saved exactly the same part, the function says that it is saved. That is true: the records are there, once.
+- The offset may be inside the part after a restart. The program is killed while its `COMMIT` waits, the new one reads the old offset, and gets more records from Kafka than the first one had. Then the first `COMMIT` ends. Stopping there would stop the service for good, with nobody else there. This comes from reading the rules, and was not run yet: a test has to do it.
+- The [plan](../plan.md) says that the consumer stops if the offset is not the one that it confirmed. This decision says when that is.
 - Two consumers at the same time may make each other stop. That is better than two that go on without knowing.
 - To be proved: the function only says that a part is saved after an answer of PostgreSQL that says so, to `COMMIT` or to the reading of the offset.
 - A test takes the `WHERE` away on purpose, and has to see the same event twice.

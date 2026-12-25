@@ -45,6 +45,7 @@ The reason is one of a fixed list of texts. It never has a part of the message.
 ## Consequences
 
 - This narrows decision 17, which spoke of any message that cannot be read.
+- The version is only the first byte. So a message of random bytes, from another program, may also look like an unknown version and stop the consumer, until somebody looks. Only our producer writes to this topic.
 - Nothing disappears: the bytes are in `rejected_events`, and each refusal is a line of the log.
 - A producer that writes every message wrong would fill `rejected_events`, and the consumer would not stop. The log and the table show it.
 - An earthquake whose record has no time is not in `earthquakes`. Our producer always sends one, so it would be a defect to look at.

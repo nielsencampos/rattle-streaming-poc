@@ -45,6 +45,7 @@ O motivo é um de uma lista fixa de textos. Ele nunca tem uma parte da mensagem.
 ## Consequências
 
 - Isto restringe a decisão 17, que falava de qualquer mensagem que não pode ser lida.
+- A versão é só o primeiro byte. Então uma mensagem de bytes aleatórios, de outro programa, também pode parecer uma versão desconhecida e parar o consumer, até alguém olhar. Só o nosso producer escreve neste tópico.
 - Nada desaparece: os bytes ficam em `rejected_events`, e cada recusa é uma linha do log.
 - Um producer que escreve todas as mensagens erradas encheria `rejected_events`, e o consumer não pararia. O log e a tabela mostram isso.
 - Um terremoto cujo record não tem horário não fica em `earthquakes`. O nosso producer sempre envia um, então seria um defeito para investigar.

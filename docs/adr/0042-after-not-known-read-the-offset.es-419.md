@@ -24,6 +24,7 @@ Después de "no se sabe", y también cuando el comando del offset cambia 0 filas
 |---|---|---|
 | Justo después de la parte | La parte está guardada | Sigue |
 | Justo antes de la parte | No está guardada, o todavía no | Intenta otra vez |
+| Dentro de la parte | Los `records` anteriores a él están guardados | Sigue desde ahí |
 | Cualquier otro | Otro programa mueve el offset | Se detiene, con un error |
 
 Si no puede leerlo, responde `TryAgain`, y la próxima llamada empieza con esa misma lectura. Para la primera parte de todas, "justo antes" es que no haya ninguna fila ahí.
@@ -33,6 +34,8 @@ Los otros finales siguen la [decisión 30](0030-which-errors-of-postgresql-pass.
 ## Consecuencias
 
 - Si otro consumer guardó exactamente la misma parte, la función dice que está guardada. Es verdad: los `records` están ahí, una vez.
+- El offset puede estar dentro de la parte después de un reinicio. Matan al programa mientras su `COMMIT` espera, el nuevo lee el offset viejo, y recibe de Kafka más `records` que los que tenía el primero. Entonces el primer `COMMIT` termina. Detenerse ahí detendría el servicio del todo, sin nadie más involucrado. Esto sale de leer las reglas, y todavía no se ejecutó: un test tiene que hacerlo.
+- El [plan](../plan.es-419.md) dice que el consumer se detiene si el offset no es el que confirmó. Esta decisión dice cuándo pasa eso.
 - Dos consumers al mismo tiempo pueden hacer que el otro se detenga. Es mejor que dos que siguen sin saberlo.
 - Por demostrar: la función solo dice que una parte está guardada después de una respuesta de PostgreSQL que lo dice, al `COMMIT` o a la lectura del offset.
 - Un test quita el `WHERE` a propósito, y tiene que ver el mismo evento dos veces.

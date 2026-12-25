@@ -24,6 +24,7 @@ Depois de "não se sabe", e também quando o comando do offset muda 0 linhas, a 
 |---|---|---|
 | O de depois da parte | A parte está salva | Segue |
 | O de antes da parte | Não está salva, ou ainda não | Tenta de novo |
+| Dentro da parte | Os records antes dele estão salvos | Segue dali |
 | Qualquer outro | Outro programa muda o offset | Para, com um erro |
 
 Se não consegue ler, ela responde `TryAgain`, e a próxima chamada começa por essa mesma leitura. Para a primeira parte de todas, "antes" é não haver nenhuma linha ali.
@@ -33,6 +34,8 @@ Os outros fins seguem a [decisão 30](0030-which-errors-of-postgresql-pass.pt-BR
 ## Consequências
 
 - Se outro consumer salvou a mesma parte, a função diz que ela está salva. É verdade: os records estão lá, uma vez.
+- O offset pode estar dentro da parte depois de um reinício. O programa é morto enquanto o `COMMIT` dele espera, o novo lê o offset antigo, e recebe do Kafka mais records do que o primeiro tinha. Então o primeiro `COMMIT` termina. Parar ali pararia o serviço de vez, sem mais ninguém envolvido. Isto vem da leitura das regras, e ainda não foi executado: um teste tem de fazer isso.
+- O [plano](../plan.pt-BR.md) diz que o consumer para se o offset não é o que ele confirmou. Esta decisão diz quando isso acontece.
 - Se dois consumers rodam juntos, cada um pode fazer o outro parar. É melhor do que dois que seguem sem saber.
 - A provar: a função só diz que uma parte está salva depois de uma resposta do PostgreSQL que diz isso, ao `COMMIT` ou à leitura do offset.
 - Um teste tira o `WHERE` de propósito, e tem de ver o mesmo evento duas vezes.
