@@ -1,0 +1,43 @@
+//! What a message has, and what the bytes of a record may be.
+
+/// One version of one earthquake, with the fields of version 1, in their order.
+#[derive(Drop)]
+pub struct Message {
+    /// When the USGS last changed the event, in milliseconds since 1970, in UTC.
+    pub updated: i64,
+    /// When the earthquake happened, in milliseconds since 1970, in UTC.
+    pub time: i64,
+    /// Millionths of a degree. Negative is south.
+    pub latitude: i32,
+    /// Millionths of a degree. Negative is west.
+    pub longitude: i32,
+    /// Meters, or `None` if it is missing. Negative is above the reference level.
+    pub depth: Option<i32>,
+    /// Hundredths, or `None` if it is missing. It may be negative.
+    pub magnitude: Option<i16>,
+    /// The preferred id. Like every text here, it is in UTF-8, and may be empty.
+    pub event_id: Vec<u8>,
+    /// The other ids of the same event. One may be repeated.
+    pub other_ids: Vec<Vec<u8>>,
+    /// A place near the event. Missing is not the same as empty.
+    pub place: Option<Vec<u8>>,
+    /// How the magnitude was calculated. Missing is not the same as empty.
+    pub magnitude_type: Option<Vec<u8>>,
+    /// Such as `earthquake`.
+    pub event_type: Vec<u8>,
+    /// Such as `automatic` or `reviewed`, but it may be any text.
+    pub status: Vec<u8>,
+    /// The network that is the preferred source.
+    pub network: Vec<u8>,
+}
+
+/// What the bytes of a record are.
+#[derive(Drop)]
+pub enum Decoded {
+    /// A message of version 1.
+    Message(Message),
+    /// A message of another version, with its number: the first byte is not 1. The consumer stops.
+    UnknownVersion(u8),
+    /// No message of any version: there are no bytes, or they start with 1 and are not a message.
+    Malformed,
+}

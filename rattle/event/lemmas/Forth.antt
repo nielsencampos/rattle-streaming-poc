@@ -1,0 +1,510 @@
+-- What is read was written: if `Reading` finds a message in some bytes, it is a valid one, and it
+-- is written with exactly those bytes.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Text.Str use test_out
+from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
+from Rattle.core.specs.Numbers.Int use
+    Fits, signed as of_twos_complement, unsigned as twos_complement
+from Rattle.core.specs.Text.Str use is_utf8
+use Rattle.event.specs.Reading as reading
+use Rattle.event.specs.Written as rules
+from Rattle.event.specs.Lemmas.Back use after_numbers, is_there
+from Rattle.event.types use message-Message as Message, numbers-Numbers as Numbers
+from Rattle.wire.specs.Wire use bytes, signed, unsigned
+from RattleGenerated.Prelude use None, Option, Some, ⊤
+from RattleIntegers.Integer use eqb_ℤ, negsuc, pos, ℤ
+from native.Bool use eqb, leb
+from native.List use drop, get_elem?, length, take, take-append-drop, length-take_of_le
+from native.Nat use div-eq_of_lt, mul-add-div_right, mul-le-mul_right, pow-add, pow-suc
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌, append_assoc
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Bytes
+
+-- Every item is a byte.
+abbrev pub AreBytes : List ℕ → Type 0
+AreBytes [] = ⊤
+AreBytes (byte ∷ rest) = (byte < 256) × AreBytes rest
+
+-- As the program knows it.
+pub are_bytes : (all : List ℕ)
+    → ((index item : ℕ) → get_elem? all index ≡ Some item → item < 2 ^ 8) → AreBytes all
+are_bytes [] _ = tt
+are_bytes (byte ∷ rest) each = (each 0 byte refl, are_bytes rest λ index. each (suc index))
+
+-- The two parts of a list of bytes.
+bytes_split : (front back : List ℕ) → AreBytes (front ++ back) → AreBytes front × AreBytes back
+bytes_split [] back all = (tt, all)
+bytes_split (byte ∷ front) back (first, others) =
+    let (one, two) = bytes_split front back others in ((first, one), two)
+
+-- The number of some bytes is small enough for them.
+number_small : (all : List ℕ) → AreBytes all → of_big_endian all < 256 ^ length all
+number_small [] _ = omega
+number_small (byte ∷ rest) (small, others) =
+    let room : (byte + 1) * 256 ^ length rest ≤ 256 * 256 ^ length rest =
+        mul-le-mul_right (256 ^ length rest) (omega only (small)) in
+    omega only (number_small rest others, pow-suc 256 (length rest), room)
+
+-- So many bytes have 8 times as many bits.
+bits_of : (count : ℕ) → 2 ^ (8 * count) ≡ 256 ^ count
+bits_of zero = refl
+bits_of (suc count) =
+    let more : 8 * suc count ≡ 8 * count + 8 = omega in
+    ap (λ bits. 2 ^ bits) more ∙ pow-add 2 (8 * count) 8 ∙ ap (λ power. power * 256) (bits_of count)
+    ∙ sym (pow-suc 256 count)
+
+-- The bytes of the number of some bytes are those bytes, whatever is above it.
+bytes_of_number : (all : List ℕ) (high : ℕ) → AreBytes all
+    → big_endian (length all) (high * 256 ^ length all + of_big_endian all) ≡ all
+bytes_of_number [] _ _ = refl
+bytes_of_number (byte ∷ rest) high (small, others) =
+    let power = 256 ^ length rest in
+    let low = of_big_endian rest in
+    let fits : low < power = number_small rest others in
+    let above : high * 256 ^ suc (length rest) + (byte * power + low)
+          ≡ (high * 256 + byte) * power + low =
+        omega only (pow-suc 256 (length rest)) in
+    let top : ((high * 256 + byte) * power + low) / 2 ^ (8 * length rest) % 256 ≡ byte =
+        ap (λ by. ((high * 256 + byte) * power + low) / by % 256) (bits_of (length rest))
+        ∙ ap (λ found. found % 256)
+          (mul-add-div_right (omega only (fits)) (high * 256 + byte) low
+            ∙ ap (λ more. high * 256 + byte + more) (div-eq_of_lt fits))
+        ∙ omega only (small) in
+    ap (big_endian (suc (length rest))) above
+    ∙ ap₂ (λ first others. first ∷ others) top
+      (bytes_of_number rest (high * 256 + byte) others)
+
+-- ---- The pieces
+
+-- A reader only finds what a writer writes, and then the bytes after it.
+pub record Read {A : Type 0} (Good : A → Type 0) (write : A → List ℕ) (input : List ℕ) (value : A)
+    (rest : List ℕ) : Type 0 where
+  pub good : Good value
+  pub same : input ≡ write value ++ rest
+  pub left : AreBytes rest
+
+abbrev pub Forth : {A : Type 0} → (Good : A → Type 0) → (write : A → List ℕ) → reading.Reader A
+    → Type 0
+Forth {A} Good write read =
+    (input : List ℕ) (value : A) (rest : List ℕ) → AreBytes input
+    → read input ≡ Some (value, rest) → Read Good write input value rest
+
+-- What a step found, if the next one had something to go on.
+pub inside : {A B : Type 0} (first : Option (A × List ℕ)) (next : A → List ℕ → Option B) (value : B)
+    → reading.and_then first next ≡ Some value
+    → (found : A) × (rest : List ℕ) × (first ≡ Some (found, rest)) × (next found rest ≡ Some value)
+inside None _ _ never = absurd (grind only (never))
+inside (Some (found, rest)) _ _ is = (found, rest, refl, is)
+
+-- Two's complement gives the same number back, in 16, 32 and 64 bits.
+exact16 : (n : ℕ) → n < 2 ^ 16
+    → Fits 16 (of_twos_complement 16 n) × (twos_complement 16 (of_twos_complement 16 n) ≡ n)
+exact16 n small = grind
+
+exact32 : (n : ℕ) → n < 2 ^ 32
+    → Fits 32 (of_twos_complement 32 n) × (twos_complement 32 (of_twos_complement 32 n) ≡ n)
+exact32 n small = grind
+
+exact64 : (n : ℕ) → n < 2 ^ 64
+    → Fits 64 (of_twos_complement 64 n) × (twos_complement 64 (of_twos_complement 64 n) ≡ n)
+exact64 n small = grind
+
+-- What `take` and `drop` give, of a number that was read.
+number_parts : (count : ℕ) (input : List ℕ) (value : ℤ) (rest : List ℕ)
+    → reading.number count input ≡ Some (value, rest)
+    → (count ≤ length input) × (rest ≡ drop count input)
+      × (value ≡ of_twos_complement (8 * count) (of_big_endian (take count input)))
+number_parts count input value rest is = by_size (leb count (length input)) refl is
+  where
+    by_size : (enough : Bool) → leb count (length input) ≡ enough
+        → reading.got (signed count input) ≡ Some (value, rest)
+        → (count ≤ length input) × (rest ≡ drop count input)
+          × (value ≡ of_twos_complement (8 * count) (of_big_endian (take count input)))
+    by_size true enough found = grind
+    by_size false enough found = grind
+
+-- Nothing above it.
+plain : (size n : ℕ) → n ≡ 0 * 256 ^ size + n
+plain size n = omega
+
+-- A number in `count` bytes.
+number_forth : (count : ℕ)
+    → ((n : ℕ) → n < 2 ^ (8 * count)
+      → Fits (8 * count) (of_twos_complement (8 * count) n)
+        × (twos_complement (8 * count) (of_twos_complement (8 * count) n) ≡ n))
+    → Forth (Fits (8 * count)) (rules.number count) (reading.number count)
+number_forth count exact input value rest all is =
+    let (enough, rest_is, value_is) = number_parts count input value rest is in
+    let front = take count input in
+    let size : length front ≡ count = length-take_of_le count input enough in
+    let (front_all, rest_all) =
+        bytes_split front (drop count input)
+          (subst AreBytes (sym (take-append-drop count input)) all) in
+    let small : of_big_endian front < 2 ^ (8 * count) =
+        rw (bits_of count) (subst (λ n. of_big_endian front < 256 ^ n) size
+          (number_small front front_all)) in
+    let (fits, back) = exact (of_big_endian front) small in
+    let written : rules.number count value ≡ front =
+        ap (rules.number count) value_is ∙ ap (big_endian count) back
+        ∙ ap (λ n. big_endian n (of_big_endian front)) (sym size)
+        ∙ ap (big_endian (length front)) (plain (length front) (of_big_endian front))
+        ∙ bytes_of_number front 0 front_all in
+    record {
+      good = subst (Fits (8 * count)) (sym value_is) fits;
+      same = sym (take-append-drop count input)
+        ∙ ap₂ (λ a b. a ++ b) (sym written) (sym rest_is);
+      left = subst AreBytes (sym rest_is) rest_all;
+    }
+
+pub number2 : Forth (Fits 16) (rules.number 2) (reading.number 2)
+number2 = number_forth 2 exact16
+
+pub number4 : Forth (Fits 32) (rules.number 4) (reading.number 4)
+number4 = number_forth 4 exact32
+
+pub number8 : Forth (Fits 64) (rules.number 8) (reading.number 8)
+number8 = number_forth 8 exact64
+
+-- A number that may be missing, with its flag. Only 0 stands for a missing one.
+pub record ReadIf (count : ℕ) (there : Bool) (input : List ℕ) (value : Option ℤ) (rest : List ℕ)
+    : Type 0 where
+  pub good : rules.FitsIfThere (8 * count) value
+  pub same : input ≡ rules.number_or_zero count value ++ rest
+  pub left : AreBytes rest
+  pub flag : is_there value ≡ there
+
+number_if_forth : (count : ℕ) (there : Bool)
+    → Forth (Fits (8 * count)) (rules.number count) (reading.number count)
+    → (input : List ℕ) (value : Option ℤ) (rest : List ℕ) → AreBytes input
+    → reading.number_if count there input ≡ Some (value, rest)
+    → ReadIf count there input value rest
+number_if_forth count there forth input value rest all is =
+    let (found, after, read, next) =
+        inside (reading.number count input)
+          (λ value rest. reading.if_there there value reading.leaving rest) (value, rest) is in
+    let one = forth input found after all read in
+    by_flag there found after one next
+  where
+    by_flag : (there : Bool) (found : ℤ) (after : List ℕ)
+        → Read (Fits (8 * count)) (rules.number count) input found after
+        → (reading.if_there there found reading.leaving after) ≡ Some (value, rest)
+        → ReadIf count there input value rest
+    by_flag true found after one next =
+        let is : (Some found ≡ value) × (after ≡ rest) = grind only (next) in
+        subst (λ v. ReadIf count true input v rest) is.0
+          (subst (λ r. ReadIf count true input (Some found) r) is.1
+            (record { good = one.good; same = one.same; left = one.left; flag = refl }))
+    by_flag false found after one next = by_zero (eqb_ℤ found (pos 0)) refl next
+      where
+        by_zero : (zero : Bool) → eqb_ℤ found (pos 0) ≡ zero
+            → (cond zero (Some None) None reading.leaving after) ≡ Some (value, rest)
+            → ReadIf count false input value rest
+        by_zero false _ never = absurd (grind only (never))
+        by_zero true is_zero next =
+            let is : (None ≡ value) × (after ≡ rest) = grind only (next) in
+            let zero : found ≡ pos 0 = grind only (is_zero) in
+            subst (λ v. ReadIf count false input v rest) is.0
+              (subst (λ r. ReadIf count false input None r) is.1
+                (record {
+                  good = tt;
+                  same = one.same ∙ ap (λ n. rules.number count n ++ after) zero;
+                  left = one.left; flag = refl }))
+
+-- ---- The texts
+
+-- The body of a text.
+body_forth : (size : ℤ) (input found rest : List ℕ) → AreBytes input → Fits 16 size
+    → reading.body size input ≡ Some (found, rest)
+    → rules.IsText found × (size ≡ pos (length found)) × (input ≡ found ++ rest) × AreBytes rest
+body_forth (negsuc _) _ _ _ _ _ never = absurd (grind only (never))
+body_forth (pos size) input found rest all fits is =
+    let (enough, found_is, rest_is, utf8) = by_size (leb size (length input)) refl is in
+    let long : length found ≡ size = ap length found_is ∙ length-take_of_le size input enough in
+    let same : input ≡ found ++ rest =
+        sym (take-append-drop size input) ∙ ap₂ (λ a b. a ++ b) (sym found_is) (sym rest_is) in
+    let small : size < 2 ^ 15 = grind only (fits) in
+    ((rw long small, test_out found utf8), ap pos (sym long), same,
+      (bytes_split found rest (subst AreBytes same all)).1)
+  where
+    by_size : (enough : Bool) → leb size (length input) ≡ enough
+        → reading.body (pos size) input ≡ Some (found, rest)
+        → (size ≤ length input) × (found ≡ take size input) × (rest ≡ drop size input)
+          × (is_utf8 found ≡ true)
+    by_size true enough is = by_test (is_utf8 (take size input)) refl
+      where
+        by_test : (utf8 : Bool) → is_utf8 (take size input) ≡ utf8
+            → (size ≤ length input) × (found ≡ take size input) × (rest ≡ drop size input)
+              × (is_utf8 found ≡ true)
+        by_test true utf8 =
+            let same : (take size input ≡ found) × (drop size input ≡ rest) =
+                grind only (is, enough, utf8) in
+            (grind only (enough), sym same.0, sym same.1, ap is_utf8 (sym same.0) ∙ utf8)
+        by_test false utf8 = absurd (grind only (is, enough, utf8))
+    by_size false enough is = absurd (grind only (is, enough))
+
+-- The size and the body are the text.
+text_parts : (input after found rest : List ℕ) (size : ℤ)
+    → input ≡ rules.number 2 size ++ after → size ≡ pos (length found) → after ≡ found ++ rest
+    → input ≡ rules.text found ++ rest
+text_parts input after found rest size one size_is two =
+    one ∙ ap₂ (λ n more. rules.number 2 n ++ more) size_is two
+    ∙ sym (append_assoc (rules.number 2 (pos (length found))) found rest)
+
+-- A text.
+pub text_forth : Forth rules.IsText rules.text reading.text
+text_forth input found rest all is =
+    let (size, after, read, next) = inside (reading.number 2 input) reading.body (found, rest) is in
+    let one = number2 input size after all read in
+    let (good, size_is, same, left) = body_forth size after found rest one.left one.good next in
+    record {
+      good = good; same = text_parts input after found rest size one.same size_is same;
+      left = left }
+
+-- A text that may be null.
+pub optional_forth : Forth rules.IsTextIfThere rules.optional_text reading.optional_text
+optional_forth input value rest all is =
+    let (size, after, read, next) =
+        inside (reading.number 2 input) (λ size rest.
+          cond (eqb_ℤ size (negsuc 0)) (Some (None, rest))
+            (reading.and_then (reading.body size rest) λ found after. Some (Some found, after)))
+          (value, rest) is in
+    let one = number2 input size after all read in
+    by_null (eqb_ℤ size (negsuc 0)) size after one refl next
+  where
+    by_null : (null : Bool) (size : ℤ) (after : List ℕ)
+        → Read (Fits 16) (rules.number 2) input size after → eqb_ℤ size (negsuc 0) ≡ null
+        → cond {A = Option (Option (List ℕ) × List ℕ)} null (Some (None, after))
+            (reading.and_then (reading.body size after) λ found left. Some (Some found, left))
+          ≡ Some (value, rest)
+        → Read rules.IsTextIfThere rules.optional_text input value rest
+    by_null true size after one null next =
+        let is : (None ≡ value) × (after ≡ rest) = grind only (next) in
+        let minus : size ≡ negsuc 0 = grind only (null) in
+        subst (λ v. Read rules.IsTextIfThere rules.optional_text input v rest) is.0
+          (subst (λ r. Read rules.IsTextIfThere rules.optional_text input None r) is.1
+            (record {
+              good = tt; same = one.same ∙ ap (λ n. rules.number 2 n ++ after) minus;
+              left = one.left }))
+    by_null false size after one _ next =
+        let (found, left, read, last) =
+            inside (reading.body size after) (λ found left. Some (Some found, left)) (value, rest)
+              next in
+        let is : (Some found ≡ value) × (left ≡ rest) = grind only (last) in
+        let (good, size_is, same, bytes) =
+            body_forth size after found left one.left one.good read in
+        subst (λ v. Read rules.IsTextIfThere rules.optional_text input v rest) is.0
+          (subst (λ r. Read rules.IsTextIfThere rules.optional_text input (Some found) r) is.1
+            (record {
+              good = good; same = text_parts input after found left size one.same size_is same;
+              left = bytes }))
+
+-- So many texts.
+pub record ReadItems (count : ℕ) (input : List ℕ) (all : List (List ℕ)) (rest : List ℕ)
+    : Type 0 where
+  pub good : rules.AreTexts all
+  pub size : length all ≡ count
+  pub same : input ≡ rules.items all ++ rest
+  pub left : AreBytes rest
+
+items_forth : (count : ℕ) (input : List ℕ) (all : List (List ℕ)) (rest : List ℕ) → AreBytes input
+    → reading.items count input ≡ Some (all, rest) → ReadItems count input all rest
+items_forth zero input all rest bytes is =
+    let same : ([] ≡ all) × (input ≡ rest) = grind only (is) in
+    subst (λ a. ReadItems 0 input a rest) same.0
+      (record { good = tt; size = refl; same = same.1; left = subst AreBytes same.1 bytes })
+items_forth (suc count) input all rest bytes is =
+    let (one, after, read, next) =
+        inside (reading.text input) (λ one rest.
+          reading.and_then (reading.items count rest) λ others after. Some (one ∷ others, after))
+          (all, rest) is in
+    let (others, left, read_others, last) =
+        inside (reading.items count after) (λ others left. Some (one ∷ others, left)) (all, rest)
+          next in
+    let same : (one ∷ others ≡ all) × (left ≡ rest) = grind only (last) in
+    let first = text_forth input one after bytes read in
+    let more = items_forth count after others left first.left read_others in
+    subst (λ a. ReadItems (suc count) input a rest) same.0
+      (subst (λ r. ReadItems (suc count) input (one ∷ others) r) same.1
+        (record {
+          good = (first.good, more.good); size = ap suc more.size;
+          same = first.same ∙ ap (λ m. rules.text one ++ m) more.same
+            ∙ sym (append_assoc (rules.text one) (rules.items others) left);
+          left = more.left }))
+
+-- An array of texts.
+abbrev pub FewTexts : List (List ℕ) → Type 0
+FewTexts all = (length all < 2 ^ 31) × rules.AreTexts all
+
+pub texts_forth : Forth FewTexts rules.texts reading.texts
+texts_forth input all rest bytes is =
+    let (count, after, read, next) =
+        inside (reading.number 4 input) reading.counted (all, rest) is in
+    let one = number4 input count after bytes read in
+    by_sign count after one next
+  where
+    by_sign : (count : ℤ) (after : List ℕ) → Read (Fits 32) (rules.number 4) input count after
+        → reading.counted count after ≡ Some (all, rest)
+        → Read FewTexts rules.texts input all rest
+    by_sign (negsuc _) _ _ never = absurd (grind only (never))
+    by_sign (pos count) after one next =
+        let more = items_forth count after all rest one.left next in
+        let fits : Fits 32 (pos count) = one.good in
+        let small : count < 2 ^ 31 = grind only (fits) in
+        record {
+          good = (rw more.size small, more.good);
+          same = one.same
+            ∙ ap₂ (λ n m. rules.number 4 (pos n) ++ m) (sym more.size) more.same
+            ∙ sym (append_assoc (rules.number 4 (pos (length all))) (rules.items all) rest);
+          left = more.left }
+
+-- ---- The message
+
+-- The first byte.
+pub byte_forth : (input : List ℕ) (byte : ℕ) (rest : List ℕ) → AreBytes input
+    → reading.got (unsigned 1 input) ≡ Some (byte, rest) → (input ≡ byte ∷ rest) × AreBytes rest
+byte_forth [] _ _ _ never = absurd (grind only (never))
+byte_forth (first ∷ others) byte rest (_, all) is =
+    let same : (first ≡ byte) × (others ≡ rest) = grind only (is) in
+    (ap₂ (λ a b. a ∷ b) same.0 same.1, subst AreBytes same.1 all)
+
+-- The flags are the ones of the numbers that are there.
+flags_forth : (flags : ℕ) (magnitude depth : Option ℤ) → leb flags 3 ≡ true
+    → is_there depth ≡ eqb (flags / 2) 1 → is_there magnitude ≡ eqb (flags % 2) 1
+    → flags ≡ rules.flag 1 magnitude + rules.flag 2 depth
+flags_forth flags None None small two one = grind
+flags_forth flags None (Some _) small two one = grind
+flags_forth flags (Some _) None small two one = grind
+flags_forth flags (Some _) (Some _) small two one = grind
+
+-- The numbers as they are written, and the bytes after them.
+abbrev pub numbers_then : Numbers → (rest : List ℕ) → List ℕ
+numbers_then numbers rest =
+    (rules.flag 1 numbers.magnitude + rules.flag 2 numbers.depth) ∷ (
+      rules.number 8 numbers.updated ++ (rules.number 8 numbers.time ++ (
+        rules.number 4 numbers.latitude ++ (rules.number 4 numbers.longitude ++ (
+          rules.number_or_zero 4 numbers.depth ++ (
+            rules.number_or_zero 2 numbers.magnitude ++ rest))))))
+
+-- A test that was passed.
+passed : {A : Type 0} (test : Bool) (then : Option A) {value : A}
+    → cond test then None ≡ Some value → (test ≡ true) × (then ≡ Some value)
+passed true _ is = (refl, is)
+passed false _ never = absurd (grind only (never))
+
+-- Two pairs that are the same.
+both : {A : Type 0} (one other : A) (rest left : List ℕ)
+    → ◌≡◌ {A = Option (A × List ℕ)} (Some (one, rest)) (Some (other, left))
+    → (one ≡ other) × (rest ≡ left)
+both one other rest left is = (cc, cc)
+
+-- Nothing is left after a message.
+at_end : (found : Message) (rest : List ℕ) (m : Message) → reading.ended found rest ≡ Some m
+    → (rest ≡ []) × (found ≡ m)
+at_end found [] m is = (refl, cc)
+at_end _ (_ ∷ _) _ never = absurd (grind only (never))
+
+-- The numbers, and what they say about the bytes.
+pub record ReadNumbers (input : List ℕ) (numbers : Numbers) (rest : List ℕ) : Type 0 where
+  pub updated : Fits 64 numbers.updated
+  pub time : Fits 64 numbers.time
+  pub latitude : Fits 32 numbers.latitude
+  pub longitude : Fits 32 numbers.longitude
+  pub depth : rules.FitsIfThere 32 numbers.depth
+  pub magnitude : rules.FitsIfThere 16 numbers.magnitude
+  pub same : input ≡ numbers_then numbers rest
+  pub left : AreBytes rest
+
+numbers_with_forth : (flags : ℕ) (input after : List ℕ) (numbers : Numbers) (rest : List ℕ)
+    → input ≡ flags ∷ after → AreBytes after → leb flags 3 ≡ true
+    → reading.numbers_with flags after ≡ Some (numbers, rest) → ReadNumbers input numbers rest
+numbers_with_forth flags input after numbers rest first all small is =
+    let (updated, r1, read1, is1) = inside (reading.number 8 after) _ (numbers, rest) is in
+    let one1 = number8 after updated r1 all read1 in
+    let (time, r2, read2, is2) = inside (reading.number 8 r1) _ (numbers, rest) is1 in
+    let one2 = number8 r1 time r2 one1.left read2 in
+    let (latitude, r3, read3, is3) = inside (reading.number 4 r2) _ (numbers, rest) is2 in
+    let one3 = number4 r2 latitude r3 one2.left read3 in
+    let (longitude, r4, read4, is4) = inside (reading.number 4 r3) _ (numbers, rest) is3 in
+    let one4 = number4 r3 longitude r4 one3.left read4 in
+    let two = eqb (flags / 2) 1 in
+    let (depth, r5, read5, is5) = inside (reading.number_if 4 two r4) _ (numbers, rest) is4 in
+    let one5 = number_if_forth 4 two number4 r4 depth r5 one4.left read5 in
+    let one = eqb (flags % 2) 1 in
+    let (magnitude, r6, read6, is6) = inside (reading.number_if 2 one r5) _ (numbers, rest) is5 in
+    let one6 = number_if_forth 2 one number2 r5 magnitude r6 one5.left read6 in
+    let found : Numbers = record {
+      updated = updated; time = time; latitude = latitude; longitude = longitude;
+      depth = depth; magnitude = magnitude } in
+    let flags_are = flags_forth flags magnitude depth small one5.flag one6.flag in
+    let bytes : input ≡ numbers_then found r6 =
+        first ∙ ap₂ (λ a b. a ∷ b) flags_are
+          (one1.same ∙ ap (λ r. rules.number 8 updated ++ r)
+            (one2.same ∙ ap (λ r. rules.number 8 time ++ r)
+              (one3.same ∙ ap (λ r. rules.number 4 latitude ++ r)
+                (one4.same ∙ ap (λ r. rules.number 4 longitude ++ r)
+                  (one5.same ∙ ap (λ r. rules.number_or_zero 4 depth ++ r) one6.same))))) in
+    let same : (found ≡ numbers) × (r6 ≡ rest) = both found numbers r6 rest is6 in
+    subst (λ n. ReadNumbers input n rest) same.0
+      (subst (λ r. ReadNumbers input found r) same.1
+        (record {
+          updated = one1.good; time = one2.good; latitude = one3.good; longitude = one4.good;
+          depth = one5.good; magnitude = one6.good; same = bytes; left = one6.left }))
+
+numbers_forth : (input : List ℕ) (numbers : Numbers) (rest : List ℕ) → AreBytes input
+    → reading.numbers input ≡ Some (numbers, rest) → ReadNumbers input numbers rest
+numbers_forth input numbers rest all is =
+    let (flags, after, read, next) =
+        inside (reading.got (unsigned 1 input))
+          (λ flags rest. cond (leb flags 3) (reading.numbers_with flags rest) None)
+          (numbers, rest) is in
+    let (first, left) = byte_forth input flags after all read in
+    let (small, found) = passed (leb flags 3) (reading.numbers_with flags after) next in
+    numbers_with_forth flags input after numbers rest first left small found
+
+-- What was read is a valid message, and it is written with the bytes that were read.
+pub message_forth : (input : List ℕ) (m : Message) → AreBytes input
+    → reading.message input ≡ Some m → rules.Valid m × (rules.written m ≡ 1 ∷ input)
+message_forth input m all is =
+    let (numbers, r0, read0, is0) = inside (reading.numbers input) reading.with_texts m is in
+    let one0 = numbers_forth input numbers r0 all read0 in
+    let (event_id, r1, read1, is1) = inside (reading.text r0) _ m is0 in
+    let one1 = text_forth r0 event_id r1 one0.left read1 in
+    let (other_ids, r2, read2, is2) = inside (reading.texts r1) _ m is1 in
+    let one2 = texts_forth r1 other_ids r2 one1.left read2 in
+    let (place, r3, read3, is3) = inside (reading.optional_text r2) _ m is2 in
+    let one3 = optional_forth r2 place r3 one2.left read3 in
+    let (magnitude_type, r4, read4, is4) = inside (reading.optional_text r3) _ m is3 in
+    let one4 = optional_forth r3 magnitude_type r4 one3.left read4 in
+    let (event_type, r5, read5, is5) = inside (reading.text r4) _ m is4 in
+    let one5 = text_forth r4 event_type r5 one4.left read5 in
+    let (status, r6, read6, is6) = inside (reading.text r5) _ m is5 in
+    let one6 = text_forth r5 status r6 one5.left read6 in
+    let (network, r7, read7, is7) = inside (reading.text r6) _ m is6 in
+    let one7 = text_forth r6 network r7 one6.left read7 in
+    let found : Message = record {
+      updated = numbers.updated; time = numbers.time; latitude = numbers.latitude;
+      longitude = numbers.longitude; depth = numbers.depth; magnitude = numbers.magnitude;
+      event_id = event_id; other_ids = other_ids; place = place;
+      magnitude_type = magnitude_type; event_type = event_type; status = status;
+      network = network } in
+    let (empty, same) = at_end found r7 m is7 in
+    let good : rules.Valid found = record {
+      updated = one0.updated; time = one0.time; latitude = one0.latitude;
+      longitude = one0.longitude; depth = one0.depth; magnitude = one0.magnitude;
+      event_id = one1.good; few_ids = one2.good.0; other_ids = one2.good.1; place = one3.good;
+      magnitude_type = one4.good; event_type = one5.good; status = one6.good;
+      network = one7.good } in
+    let bytes : input ≡ numbers_then numbers (after_numbers found) =
+        one0.same ∙ ap (numbers_then numbers)
+          (one1.same ∙ ap (λ r. rules.text event_id ++ r)
+            (one2.same ∙ ap (λ r. rules.texts other_ids ++ r)
+              (one3.same ∙ ap (λ r. rules.optional_text place ++ r)
+                (one4.same ∙ ap (λ r. rules.optional_text magnitude_type ++ r)
+                  (one5.same ∙ ap (λ r. rules.text event_type ++ r)
+                    (one6.same ∙ ap (λ r. rules.text status ++ r)
+                      (one7.same ∙ ap (λ r. rules.text network ++ r) empty))))))) in
+    subst (λ m. rules.Valid m × (rules.written m ≡ 1 ∷ input)) same
+      (good, ap (λ r. 1 ∷ r) (sym bytes))

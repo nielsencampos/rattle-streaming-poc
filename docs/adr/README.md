@@ -55,6 +55,7 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 47 | [A row that is already there sends the consumer to the offset](0047-a-row-that-is-already-there.md) |
 | 48 | [How the consumer in Python sees time and errors](0048-how-python-sees-time-and-errors.md) |
 | 49 | [How the consumer in Python reads Kafka](0049-how-python-reads-kafka.md) |
+| 50 | [The proof is against how a message is written](0050-the-proof-is-against-how-a-message-is-written.md) |
 | 51 | [How the consumer in Go sees PostgreSQL](0051-how-go-sees-postgresql.md) |
 | 52 | [With no broker and no error, the client tries again](0052-no-broker-and-no-error.md) |
 | 53 | [How the consumer in Go reads Kafka](0053-how-go-reads-kafka.md) |

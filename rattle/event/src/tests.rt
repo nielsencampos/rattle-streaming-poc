@@ -1,0 +1,180 @@
+//! What the tests of `examples.rt` share, and the cases that need bytes made here: UTF-8 against
+//! Python, texts of the largest size, and many other ids.
+
+use crate::utf8::{FOUR, ONE, THREE, TWO};
+use crate::{Decoded, Message, decode};
+
+/// The version, the flags, the numbers and an event id with no bytes: what comes before the count
+/// of the other ids. Every number is 0, and is there.
+const START: [u8; 34] = [
+    1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0,
+];
+
+/// Whether a text has these bytes.
+#[partial]
+pub(crate) fn is(found: &Vec<u8>, expected: &str) -> bool {
+    found.as_slice() == expected.as_bytes()
+}
+
+/// Whether a text is there, and has these bytes.
+#[partial]
+pub(crate) fn is_there(found: &Option<Vec<u8>>, expected: &str) -> bool {
+    match found {
+        Some(text) => is(text, expected),
+        None => false,
+    }
+}
+
+/// The message of these bytes, that has to be there.
+#[partial]
+fn message_of(bytes: &[u8]) -> Message {
+    let Decoded::Message(message) = decode(bytes) else {
+        panic!();
+    };
+    message
+}
+
+/// The message of these bytes. Without the last ones, wherever they are cut, or with one more,
+/// they are malformed.
+#[partial]
+pub(crate) fn only_whole(bytes: &[u8]) -> Message {
+    for size in 0..bytes.len() {
+        assert!(matches!(decode(&bytes[..size]), Decoded::Malformed));
+    }
+    let mut longer = bytes.to_vec();
+    longer.push(0);
+    assert!(matches!(decode(&longer), Decoded::Malformed));
+    message_of(bytes)
+}
+
+/// A message with this count of other ids, these bytes for them, and this network. The other texts
+/// have no bytes.
+#[partial]
+fn message_with(count: u32, ids: &[u8], network: &[u8]) -> Vec<u8> {
+    assert!(network.len() < 65536);
+    let mut bytes = START.to_vec();
+    bytes.extend_from_slice(&count.to_be_bytes());
+    bytes.extend_from_slice(ids);
+    bytes.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0]);
+    bytes.extend_from_slice(&(network.len() as u16).to_be_bytes());
+    bytes.extend_from_slice(network);
+    bytes
+}
+
+/// Whether a text is read, and is the same after it.
+#[partial]
+fn accepts(text: &[u8]) -> bool {
+    match decode(&message_with(0, &[], text)) {
+        Decoded::Message(message) => {
+            assert!(message.network.as_slice() == text);
+            true
+        }
+        Decoded::Malformed => false,
+        Decoded::UnknownVersion(_) => panic!(),
+    }
+}
+
+/// Tries the 256 last bytes of each row of a table. All its rows have this width.
+#[partial]
+fn as_python(table: &[u8], width: usize) {
+    let mut left = table;
+    while !left.is_empty() {
+        let Some((row, rest)) = left.split_at_checked(width) else {
+            panic!();
+        };
+        let Some((&count, start)) = row.split_last() else {
+            panic!();
+        };
+        let Some((&first, start)) = start.split_last() else {
+            panic!();
+        };
+        for last in 0..=255u8 {
+            let mut text = start.to_vec();
+            text.push(last);
+            assert!(accepts(&text) == (first <= last && last - first < count));
+        }
+        left = rest;
+    }
+}
+
+/// All the sequences of 1 byte. The character zero is one.
+#[test]
+#[partial]
+fn utf8_of_one_byte() {
+    as_python(&ONE, 2);
+    assert!(accepts(&[0]));
+}
+
+/// All the sequences of 2 bytes, among them the ones that are too long for their character.
+#[test]
+#[partial]
+fn utf8_of_two_bytes() {
+    assert!(TWO.len() == 256 * 3);
+    as_python(&TWO, 3);
+}
+
+/// The limits of 3 bytes: what is too long, and the surrogates.
+#[test]
+#[partial]
+fn utf8_of_three_bytes() {
+    as_python(&THREE, 4);
+    assert!(!accepts(&[0xe0, 0x9f, 0xbf]) && accepts(&[0xe0, 0xa0, 0x80]));
+    assert!(accepts(&[0xed, 0x9f, 0xbf]) && !accepts(&[0xed, 0xa0, 0x80]));
+}
+
+/// The limits of 4 bytes: what is too long, and what is above U+10FFFF.
+#[test]
+#[partial]
+fn utf8_of_four_bytes() {
+    as_python(&FOUR, 5);
+    assert!(!accepts(&[0xf0, 0x8f, 0xbf, 0xbf]) && accepts(&[0xf0, 0x90, 0x80, 0x80]));
+    assert!(accepts(&[0xf4, 0x8f, 0xbf, 0xbf]) && !accepts(&[0xf4, 0x90, 0x80, 0x80]));
+}
+
+/// The largest text has 32,767 bytes. With one more, its size is a negative number.
+#[test]
+#[partial]
+fn largest_text() {
+    let mut text = vec![b'a'; 32767];
+    assert!(accepts(&text));
+    text.push(b'a');
+    assert!(!accepts(&text));
+}
+
+/// A hundred thousand other ids, all the same and with one byte, on the fixed stack of the loop.
+#[test]
+#[partial]
+fn many_ids() {
+    let mut ids = Vec::new();
+    for _ in 0..100_000u32 {
+        ids.extend_from_slice(&[0, 1, b'x']);
+    }
+    let message = message_of(&message_with(100_000, &ids, b"us"));
+    assert!(message.other_ids.len() == 100_000);
+    assert!(is(&message.other_ids[0], "x") && is(&message.other_ids[99_999], "x"));
+    assert!(is(&message.network, "us"));
+}
+
+/// The largest count, in a message with one id: it is refused at the end of the bytes, with no
+/// memory reserved for the others.
+#[test]
+#[partial]
+fn count_that_lies() {
+    let bytes = message_with(0x7fff_ffff, &[0, 1, b'x'], b"us");
+    assert!(matches!(decode(&bytes), Decoded::Malformed));
+}
+
+/// Any other first byte is a version, also alone or before bytes that are wrong.
+#[test]
+#[partial]
+fn every_other_version() {
+    for version in 0..=255u8 {
+        if version != 1 {
+            assert!(matches!(decode(&[version]), Decoded::UnknownVersion(v) if v == version));
+            let more = [version, 0xff, 0xff];
+            assert!(matches!(decode(&more), Decoded::UnknownVersion(v) if v == version));
+        }
+    }
+    assert!(matches!(decode(&[1]), Decoded::Malformed));
+}

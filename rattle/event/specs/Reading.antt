@@ -1,0 +1,132 @@
+-- How to find the message of some bytes. No claim is made with this: `lemmas/` proves that it finds
+-- the message of `Written` whenever there is one, and nothing else.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌/◌
+from Rattle.core.specs.Text.Str use is_utf8
+from Rattle.event.types use message-Message as Message, numbers-Numbers as Numbers
+from Rattle.wire.specs.Wire use bytes, signed, unsigned
+from Rattle.wire.types use Error
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleIntegers.Integer use eqb_ℤ, negsuc, pos, ℤ
+from native.Bool use eqb, leb
+from std.Bool use Bool, cond
+from std.List use List, [], ◌++◌, ◌∷◌
+
+-- A value and the bytes after it, or nothing.
+abbrev pub Reader : Type 0 → Type 0
+Reader A = List ℕ → Option (A × List ℕ)
+
+-- What a reader in `src/` means: what it returned, and what it left in its input.
+infix 60 ◌leaving◌
+abbrev pub ◌leaving◌ : {A : Type 0} → Option A → List ℕ → Option (A × List ℕ)
+None leaving _ = None
+Some x leaving rest = Some (x, rest)
+
+-- What `wire` read, without its error.
+abbrev pub got : {A : Type 0} → Result (A × List ℕ) Error → Option (A × List ℕ)
+got (Err _) = None
+got (Ok found) = Some found
+
+-- What to do with the value and with the bytes after it.
+abbrev pub and_then : {A B : Type 0} → Option (A × List ℕ) → (A → List ℕ → Option B) → Option B
+and_then None _ = None
+and_then (Some found) next = next found.0 found.1
+
+-- A signed number in `count` bytes.
+abbrev pub number : (count : ℕ) → Reader ℤ
+number count input = got (signed count input)
+
+-- A number that is there, or a 0 in the place of one that is not.
+abbrev pub if_there : (there : Bool) → ℤ → Option (Option ℤ)
+if_there there value = cond there (Some (Some value)) (cond (eqb_ℤ value (pos 0)) (Some None) None)
+
+-- The same, with its bytes.
+abbrev pub number_if : (count : ℕ) (there : Bool) → Reader (Option ℤ)
+number_if count there input =
+    and_then (number count input) λ value rest. if_there there value leaving rest
+
+-- The numbers, once the flags are known.
+abbrev pub numbers_with : (flags : ℕ) → Reader Numbers
+numbers_with flags input =
+    and_then (number 8 input) λ updated rest.
+    and_then (number 8 rest) λ time rest.
+    and_then (number 4 rest) λ latitude rest.
+    and_then (number 4 rest) λ longitude rest.
+    and_then (number_if 4 (eqb (flags / 2) 1) rest) λ depth rest.
+    and_then (number_if 2 (eqb (flags % 2) 1) rest) λ magnitude rest.
+      Some (record {
+        updated = updated; time = time; latitude = latitude; longitude = longitude;
+        depth = depth; magnitude = magnitude
+      }, rest)
+
+-- The flags and the numbers.
+abbrev pub numbers : Reader Numbers
+numbers input =
+    and_then (got (unsigned 1 input)) λ flags rest.
+      cond (leb flags 3) (numbers_with flags rest) None
+
+-- The bytes of a text, once its size is known.
+abbrev pub body : (size : ℤ) → Reader (List ℕ)
+body (negsuc _) _ = None
+body (pos size) input =
+    and_then (got (bytes size input)) λ found rest. cond (is_utf8 found) (Some (found, rest)) None
+
+-- A text.
+abbrev pub text : Reader (List ℕ)
+text input = and_then (number 2 input) body
+
+-- A text that may be null.
+abbrev pub optional_text : Reader (Option (List ℕ))
+optional_text input =
+    and_then (number 2 input) λ size rest.
+      cond (eqb_ℤ size (negsuc 0)) (Some (None, rest))
+        (and_then (body size rest) λ found after. Some (Some found, after))
+
+-- So many texts.
+abbrev pub items : (count : ℕ) → Reader (List (List ℕ))
+items zero input = Some ([], input)
+items (suc count) input =
+    and_then (text input) λ one rest.
+      and_then (items count rest) λ others after. Some (one ∷ others, after)
+
+-- An array, once its count is known.
+abbrev pub counted : (count : ℤ) → Reader (List (List ℕ))
+counted (negsuc _) _ = None
+counted (pos count) input = items count input
+
+-- An array of texts.
+abbrev pub texts : Reader (List (List ℕ))
+texts input = and_then (number 4 input) counted
+
+-- `items`, after some that were read already. Only the loop needs it.
+abbrev pub after_all : (done : List (List ℕ)) → Option (List (List ℕ) × List ℕ)
+    → Option (List (List ℕ) × List ℕ)
+after_all _ None = None
+after_all done (Some found) = Some (done ++ found.0, found.1)
+
+-- The message, if nothing is left after it.
+abbrev pub ended : Message → (rest : List ℕ) → Option Message
+ended message [] = Some message
+ended _ (_ ∷ _) = None
+
+-- The texts, after the numbers.
+abbrev pub with_texts : Numbers → (rest : List ℕ) → Option Message
+with_texts numbers input =
+    and_then (text input) λ event_id rest.
+    and_then (texts rest) λ other_ids rest.
+    and_then (optional_text rest) λ place rest.
+    and_then (optional_text rest) λ magnitude_type rest.
+    and_then (text rest) λ event_type rest.
+    and_then (text rest) λ status rest.
+    and_then (text rest) λ network rest.
+      ended (record {
+        updated = numbers.updated; time = numbers.time; latitude = numbers.latitude;
+        longitude = numbers.longitude; depth = numbers.depth; magnitude = numbers.magnitude;
+        event_id = event_id; other_ids = other_ids; place = place;
+        magnitude_type = magnitude_type; event_type = event_type; status = status;
+        network = network
+      }) rest
+
+-- A message without its first byte.
+abbrev pub message : List ℕ → Option Message
+message input = and_then (numbers input) with_texts

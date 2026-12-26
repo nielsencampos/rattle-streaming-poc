@@ -487,3 +487,32 @@ Uma rodada extra, que ninguém tinha pedido, mudou um número do broker falso: n
 **Não testado:** uma cota, um CRC errado, uma queda de energia, o Docker iniciando o programa de novo e a biblioteca muda por si só, o que nunca foi visto.
 
 **Tempo:** cerca de 90 minutos, com as quebras e os textos, sem as medições do plano.
+
+## O decodificador das mensagens
+
+25/12/2026, no mini PC, com o compilador. `rattle/event` transforma os bytes de um record nos campos da versão 1, ou diz que eles são malformados ou de outra versão. A [decisão 50](../adr/0050-the-proof-is-against-how-a-message-is-written.pt-BR.md) tem as três respostas e o que está provado. O mantenedor aprovou a especificação antes de qualquer código. O assistente leu só os textos e os exemplos, e nada do código do producer nem dos outros consumers.
+
+**A definição diz como uma mensagem é escrita, e não como é lida.** A prova passa por uma segunda definição, que lê, e mostra que as duas concordam nos dois sentidos. O laço dos outros IDs não precisou de nenhuma prova à mão.
+
+**O que apareceu nos textos:** a decisão 12 e a página do formato diziam que o mesmo código podia ler as strings do cliente Kafka. Não pode, porque para o Kafka um tamanho de -2 também é nulo.
+
+**UTF-8 contra o Python.** 413 linhas, escritas pelo `scripts/rattle_testdata.py`, dizem quais últimos bytes o Python aceita depois dos primeiros. O `decode` tenta todos os 256 em cada linha, 105.728 textos no total, e deu a mesma resposta em todos.
+
+**Quebras de propósito.** 24 mudanças só no programa: a prova recusou todas. Depois, 4 com o mesmo erro também na definição que lê, e que a definição que escreve não consegue dizer: um tamanho de -2 como nulo, uma flag desconhecida ignorada, um número que falta e não é 0, e o último ID perdido. A prova também recusou essas. As últimas 10 tinham o erro no programa e nas duas definições, e a prova aceitou todas:
+
+| O mesmo erro em tudo | Quantos testes falharam |
+|---|---|
+| Latitude e longitude trocadas | 7 |
+| `updated` e `time` trocados | 7 |
+| `place` e `magnitude_type` trocados | 8 |
+| `event_type` e `status` trocados | 8 |
+| As duas flags trocadas | 4 |
+| Um número que falta é -1 | 2 |
+| Uma string nula tem tamanho -2 | 4 |
+| O UTF-8 não é conferido | 5 |
+| A versão 0 é malformada | 2 |
+| O número da versão desconhecida se perde | 2 |
+
+**Duas das 24 estavam erradas no começo:** o build falhou porque a cópia mudada não compilava, e não porque a prova a recusou. Elas foram feitas de novo.
+
+**Tempo:** cerca de 20 minutos do primeiro arquivo aos textos, com umas 16 tentativas da prova. A especificação não foi cronometrada.

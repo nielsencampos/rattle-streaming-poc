@@ -1,0 +1,195 @@
+-- What is written is read back: for every valid message, `Reading` finds it in its bytes. So good
+-- bytes are never refused, and no two messages have the same ones.
+
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.core.specs.Lemmas.Text.Str use test_in
+from Rattle.core.specs.Numbers.Int use Fits
+use Rattle.event.specs.Reading as reading
+use Rattle.event.specs.Written as rules
+from Rattle.event.types use message-Message as Message, numbers-Numbers as Numbers
+from Rattle.wire.specs.Lemmas.RoundTrip use bytes_again, i16_again, i32_again, i64_again, u16_again
+from Rattle.wire.specs.Wire use unsigned
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIntegers.Integer use eqb_ℤ, negsuc, pos, ℤ
+from native.Bool use eqb, leb
+from native.List use drop, length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌, append_assoc
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+-- A reader gives back what a writer wrote, and leaves what came after it.
+abbrev pub Back : {A : Type 0} → (Good : A → Type 0) → (write : A → List ℕ) → reading.Reader A
+    → Type 0
+Back {A} Good write read =
+    (value : A) (rest : List ℕ) → Good value → read (write value ++ rest) ≡ Some (value, rest)
+
+-- ---- The numbers
+
+-- Two, four and eight bytes.
+pub number2 : Back (Fits 16) (rules.number 2) (reading.number 2)
+number2 value rest fits = ap reading.got (i16_again value rest fits)
+
+pub number4 : Back (Fits 32) (rules.number 4) (reading.number 4)
+number4 value rest fits = ap reading.got (i32_again value rest fits)
+
+pub number8 : Back (Fits 64) (rules.number 8) (reading.number 8)
+number8 value rest fits = ap reading.got (i64_again value rest fits)
+
+-- Whether a number is there.
+abbrev pub is_there : Option ℤ → Bool
+is_there None = false
+is_there (Some _) = true
+
+-- A depth, and a magnitude, with their flag.
+pub depth_back : (value : Option ℤ) (rest : List ℕ) → rules.FitsIfThere 32 value
+    → reading.number_if 4 (is_there value) (rules.number_or_zero 4 value ++ rest)
+      ≡ Some (value, rest)
+depth_back None rest _ = grind (number4 (pos 0) rest (omega, omega))
+depth_back (Some value) rest fits = grind (number4 value rest fits)
+
+pub magnitude_back : (value : Option ℤ) (rest : List ℕ) → rules.FitsIfThere 16 value
+    → reading.number_if 2 (is_there value) (rules.number_or_zero 2 value ++ rest)
+      ≡ Some (value, rest)
+magnitude_back None rest _ = grind (number2 (pos 0) rest (omega, omega))
+magnitude_back (Some value) rest fits = grind (number2 value rest fits)
+
+-- ---- The texts
+
+-- A size is not negative.
+size_fits : (size : ℕ) → size < 2 ^ 15 → Fits 16 (pos size)
+size_fits size small = grind
+
+-- The body of a text whose size is known.
+body_back : (bytes rest : List ℕ) → rules.IsText bytes
+    → reading.body (pos (length bytes)) (bytes ++ rest) ≡ Some (bytes, rest)
+body_back bytes rest (_, utf8) = grind (bytes_again bytes rest, test_in utf8)
+
+-- A text.
+pub text_back : Back rules.IsText rules.text reading.text
+text_back bytes rest good =
+    let size = pos (length bytes) in
+    ap reading.text (append_assoc (rules.number 2 size) bytes rest)
+    ∙ ap (λ read. reading.and_then read reading.body)
+      (number2 size (bytes ++ rest) (size_fits (length bytes) good.0))
+    ∙ body_back bytes rest good
+
+-- A text that may be null.
+pub optional_back : Back rules.IsTextIfThere rules.optional_text reading.optional_text
+optional_back None rest _ = grind (u16_again 65535 rest omega)
+optional_back (Some bytes) rest good =
+    let size = pos (length bytes) in
+    ap reading.optional_text (append_assoc (rules.number 2 size) bytes rest)
+    ∙ ap (λ read. reading.and_then read (λ size rest.
+          cond (eqb_ℤ size (negsuc 0)) (Some (None, rest))
+            (reading.and_then (reading.body size rest) λ found after. Some (Some found, after))))
+      (number2 size (bytes ++ rest) (size_fits (length bytes) good.0))
+    ∙ grind only (body_back bytes rest good)
+
+-- So many texts, one after the other.
+items_back : (all : List (List ℕ)) (rest : List ℕ) → rules.AreTexts all
+    → reading.items (length all) (rules.items all ++ rest) ≡ Some (all, rest)
+items_back [] rest _ = refl
+items_back (one ∷ others) rest (good, goods) =
+    ap (reading.items (suc (length others)))
+      (append_assoc (rules.text one) (rules.items others) rest)
+    ∙ ap (λ read. reading.and_then read (λ found after.
+          reading.and_then (reading.items (length others) after)
+            λ more left. Some (found ∷ more, left)))
+      (text_back one (rules.items others ++ rest) good)
+    ∙ ap (λ read. reading.and_then read λ more left. Some (one ∷ more, left))
+      (items_back others rest goods)
+
+-- A count fits.
+count_fits : (count : ℕ) → count < 2 ^ 31 → Fits 32 (pos count)
+count_fits count small = grind
+
+-- An array of texts.
+pub texts_back : (all : List (List ℕ)) (rest : List ℕ) → length all < 2 ^ 31 → rules.AreTexts all
+    → reading.texts (rules.texts all ++ rest) ≡ Some (all, rest)
+texts_back all rest few good =
+    let count = pos (length all) in
+    ap reading.texts (append_assoc (rules.number 4 count) (rules.items all) rest)
+    ∙ ap (λ read. reading.and_then read reading.counted)
+      (number4 count (rules.items all ++ rest) (count_fits (length all) few))
+    ∙ items_back all rest good
+
+-- ---- The message
+
+-- The flags say which numbers are there.
+flags_back : (magnitude depth : Option ℤ) (rest : List ℕ)
+    → let flags = rules.flag 1 magnitude + rules.flag 2 depth in
+      (reading.got (unsigned 1 ([ flags ] ++ rest)) ≡ Some (flags, rest)) × (leb flags 3 ≡ true)
+      × (eqb (flags / 2) 1 ≡ is_there depth) × (eqb (flags % 2) 1 ≡ is_there magnitude)
+flags_back None None rest = (grind, refl, refl, refl)
+flags_back None (Some _) rest = (grind, refl, refl, refl)
+flags_back (Some _) None rest = (grind, refl, refl, refl)
+flags_back (Some _) (Some _) rest = (grind, refl, refl, refl)
+
+-- The fields after the numbers.
+abbrev pub after_numbers : Message → List ℕ
+after_numbers message =
+    rules.joined [
+      rules.text message.event_id, rules.texts message.other_ids,
+      rules.optional_text message.place, rules.optional_text message.magnitude_type,
+      rules.text message.event_type, rules.text message.status, rules.text message.network ]
+
+-- The numbers of a message.
+abbrev pub numbers_of : Message → Numbers
+numbers_of message = record {
+  updated = message.updated; time = message.time; latitude = message.latitude;
+  longitude = message.longitude; depth = message.depth; magnitude = message.magnitude }
+
+-- The numbers.
+numbers_back : (message : Message) → rules.Valid message
+    → (rest : List ℕ)
+    → let flags = rules.flag 1 message.magnitude + rules.flag 2 message.depth in
+      reading.numbers ([ flags ] ++ (rules.number 8 message.updated ++ (
+        rules.number 8 message.time ++ (rules.number 4 message.latitude ++ (
+          rules.number 4 message.longitude ++ (rules.number_or_zero 4 message.depth ++ (
+            rules.number_or_zero 2 message.magnitude ++ rest)))))))
+      ≡ Some (numbers_of message, rest)
+numbers_back m good rest =
+    let r7 = rules.number_or_zero 2 m.magnitude ++ rest in
+    let r6 = rules.number_or_zero 4 m.depth ++ r7 in
+    let r5 = rules.number 4 m.longitude ++ r6 in
+    let r4 = rules.number 4 m.latitude ++ r5 in
+    let r3 = rules.number 8 m.time ++ r4 in
+    let r2 = rules.number 8 m.updated ++ r3 in
+    let (flags, small, there2, there1) = flags_back m.magnitude m.depth r2 in
+    rw (flags, small, number8 m.updated r3 good.updated, number8 m.time r4 good.time,
+        number4 m.latitude r5 good.latitude, number4 m.longitude r6 good.longitude, there2,
+        depth_back m.depth r7 good.depth, there1, magnitude_back m.magnitude rest good.magnitude)
+      refl
+
+-- The texts, and nothing after them.
+with_texts_back : (m : Message) → rules.Valid m
+    → reading.with_texts (numbers_of m) (after_numbers m) ≡ Some m
+with_texts_back m good =
+    let r7 = rules.text m.network ++ [] in
+    let r6 = rules.text m.status ++ r7 in
+    let r5 = rules.text m.event_type ++ r6 in
+    let r4 = rules.optional_text m.magnitude_type ++ r5 in
+    let r3 = rules.optional_text m.place ++ r4 in
+    let r2 = rules.texts m.other_ids ++ r3 in
+    rw (text_back m.event_id r2 good.event_id,
+        texts_back m.other_ids r3 good.few_ids good.other_ids,
+        optional_back m.place r4 good.place, optional_back m.magnitude_type r5 good.magnitude_type,
+        text_back m.event_type r6 good.event_type, text_back m.status r7 good.status,
+        text_back m.network [] good.network)
+      refl
+
+-- Every valid message is found in its bytes, after the first one.
+pub message_back : (m : Message) (input : List ℕ) → rules.Valid m
+    → rules.written m ≡ 1 ∷ input → reading.message input ≡ Some m
+message_back m input good same =
+    let numbers = numbers_back m good (after_numbers m) in
+    let tail : drop 1 (rules.written m) ≡ input = ap (drop 1) same in
+    rw (← tail) (
+      ap (λ read. reading.and_then read reading.with_texts) numbers ∙ with_texts_back m good)
+
+-- Two messages with the same bytes are the same message.
+pub one_message : (one other : Message) → rules.Valid one → rules.Valid other
+    → rules.written one ≡ rules.written other → one ≡ other
+one_message one other good fine same =
+    let input = drop 1 (rules.written other) in
+    grind only (message_back one input good same, message_back other input fine refl)

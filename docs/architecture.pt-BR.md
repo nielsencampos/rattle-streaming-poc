@@ -195,6 +195,7 @@ O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permiss�
 | As regras de uma sessão com o PostgreSQL, sem IO | Rattle | 4 | Provadas, e testadas com as respostas de um servidor real |
 | Cliente PostgreSQL | Rattle | 4 | Provado, e testado com um servidor real que para e morre |
 | As linhas de log dos programas | Rattle | 5 | Provado, e testado com um pipe cheio, um fechado e um disco cheio |
+| As mensagens do tópico, dos bytes aos campos | Rattle | 5 | Provado, e testado com os exemplos compartilhados e com o UTF-8 do Python |
 | Consumer | Rattle | 5 | Em andamento |
 | As verificações de cada record, para o consumer em Python | Python | 5 | Testadas com os exemplos compartilhados |
 | O que o consumer em Python salva no PostgreSQL, em partes | Python | 5 | Testado com um PostgreSQL real |

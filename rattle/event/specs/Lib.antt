@@ -1,0 +1,7 @@
+-- What `event` claims: `Written` says how a message is written, byte by byte, and what each answer
+-- of `decode` means. `Reading` is only the way to the proof: how to find the message of some bytes.
+-- `Lemmas` proves that the two agree.
+
+pub mod Lemmas
+pub mod Reading
+pub mod Written

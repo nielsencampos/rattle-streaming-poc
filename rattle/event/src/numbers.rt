@@ -1,0 +1,75 @@
+//! The part of a message with a fixed size: the flags and the numbers.
+
+use wire::{read_i16, read_i32, read_i64, read_u8};
+
+ghost { use Rattle.event.specs.Reading as reading };
+ghost { from Rattle.event.specs.Reading use ◌leaving◌ };
+
+/// The numbers of a message.
+#[derive(Drop)]
+pub(crate) struct Numbers {
+    /// When the USGS last changed the event.
+    pub updated: i64,
+    /// When the earthquake happened.
+    pub time: i64,
+    /// Millionths of a degree.
+    pub latitude: i32,
+    /// Millionths of a degree.
+    pub longitude: i32,
+    /// Meters, if it is there.
+    pub depth: Option<i32>,
+    /// Hundredths, if it is there.
+    pub magnitude: Option<i16>,
+}
+
+/// The depth, by whether the flag says that it is there. A missing one has to be 0.
+fn read_depth(input: &mut &[u8], there: bool) -> Option<Option<i32>>
+    ensures { result leaving input.new.now ≡ reading.number_if 4 there input.old.now }
+{
+    let depth = read_i32(input).ok()?;
+    if there {
+        Some(Some(depth))
+    } else if depth == 0 {
+        Some(None)
+    } else {
+        None
+    }
+}
+
+/// The magnitude, by whether the flag says that it is there. A missing one has to be 0.
+fn read_magnitude(input: &mut &[u8], there: bool) -> Option<Option<i16>>
+    ensures { result leaving input.new.now ≡ reading.number_if 2 there input.old.now }
+{
+    let magnitude = read_i16(input).ok()?;
+    if there {
+        Some(Some(magnitude))
+    } else if magnitude == 0 {
+        Some(None)
+    } else {
+        None
+    }
+}
+
+/// The flags and the numbers.
+pub(crate) fn read_numbers(input: &mut &[u8]) -> Option<Numbers>
+    ensures { result leaving input.new.now ≡ reading.numbers input.old.now }
+{
+    let flags = read_u8(input).ok()?;
+    if flags > 3 {
+        return None;
+    }
+    let updated = read_i64(input).ok()?;
+    let time = read_i64(input).ok()?;
+    let latitude = read_i32(input).ok()?;
+    let longitude = read_i32(input).ok()?;
+    let depth = read_depth(input, flags / 2 == 1)?;
+    let magnitude = read_magnitude(input, flags % 2 == 1)?;
+    Some(Numbers {
+        updated,
+        time,
+        latitude,
+        longitude,
+        depth,
+        magnitude,
+    })
+}

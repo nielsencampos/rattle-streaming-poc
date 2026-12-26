@@ -1,0 +1,81 @@
+-- The proofs of `event`. The default tactic answers most goals.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Text.Str use test_in, test_out
+from Rattle.core.specs.Text.Str use is_utf8
+from Rattle.core.specs.Text.Utf8 use IsUtf8
+from Rattle.event.crate.needs use
+    decode-decode-returns-clause-answer-goal, decode-decode-returns-clause-good-goal,
+    texts-read_body-returns-goal, texts-read_body-returns-then-is_err-goal
+use Rattle.event.specs.Reading as reading
+use Rattle.event.specs.Written as rules
+from Rattle.event.specs.Lemmas.Back use message_back
+from Rattle.event.specs.Lemmas.Forth use AreBytes, are_bytes, byte_forth, message_forth
+from Rattle.event.types use message-Decoded as Decoded, message-Message as Message
+from Rattle.wire.specs.Wire use unsigned
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use None, Option, Some
+from native.List use get_elem?
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌, append-nil, append_assoc
+from std.Logic use inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc)
+
+-- What fails the test of the library is not UTF-8 for it.
+not_utf8 : (text : List ℕ) → ¬ IsUtf8 text → is_utf8 text ≡ false
+not_utf8 text not = by (is_utf8 text) refl
+  where
+    by : (test : Bool) → is_utf8 text ≡ test → is_utf8 text ≡ false
+    by true passed = absurd (not (test_out text passed))
+    by false failed = failed
+
+-- What the library refuses, `Reading` refuses.
+pub texts-read_body-returns-then-is_err {𝓁} : texts-read_body-returns-then-is_err-goal {𝓁}
+texts-read_body-returns-then-is_err known =
+    let text = known.in_ok-bytes.field-0.now in
+    let refused : ¬ IsUtf8 text = grind_qf in
+    grind_qf (not_utf8 text refused)
+
+-- And what it accepts, `Reading` accepts.
+pub texts-read_body-returns {𝓁} : texts-read_body-returns-goal {𝓁}
+texts-read_body-returns known =
+    let text = known.in_ok-bytes.field-0.now in
+    let accepted : IsUtf8 text = grind_qf in
+    grind_qf (test_in accepted)
+
+-- Bytes that start with 1 are a valid message, the one that `Reading` finds, or none is written
+-- with them.
+answered : (bytes input : List ℕ) (found : Option Message) (result : Decoded)
+    → bytes ≡ 1 ∷ input → AreBytes input → found ≡ reading.message input
+    → result ≡ elim found [ None ↦ Decoded.Malformed | Some m ↦ Decoded.Message m ]
+    → rules.Answer bytes result
+answered bytes input None result start all read is =
+    subst (rules.Answer bytes) (sym is)
+      (inr (ap (λ b. get_elem? b 0) start, λ m good written.
+        absurd (grind only (message_back m input good (written ∙ start), read))))
+answered bytes input (Some m) result start all read is =
+    let (good, written) = message_forth input m all (sym read) in
+    subst (rules.Answer bytes) (sym is) (good, written ∙ sym start)
+
+pub decode-decode-returns-clause-answer {𝓁} : decode-decode-returns-clause-answer-goal {𝓁}
+decode-decode-returns-clause-answer known =
+    let bytes = known.args.bytes.now in
+    let input = known.borrow-read_u8.new.now in
+    let read : reading.got (unsigned 1 bytes) ≡ Some (1, input) = grind_qf in
+    let (start, all) = byte_forth bytes 1 input (are_bytes bytes known.ranges.bytes-items) read in
+    answered bytes input known.read_message.result _ start all known.read_message.ensures.value
+      grind_qf
+
+-- A valid message is found in its bytes.
+pub decode-decode-returns-clause-good {𝓁} : decode-decode-returns-clause-good-goal {𝓁}
+decode-decode-returns-clause-good known m good written =
+    let bytes = known.args.bytes.now in
+    let input = known.borrow-read_u8.new.now in
+    let read : reading.got (unsigned 1 bytes) ≡ Some (1, input) = grind_qf in
+    let (start, _) = byte_forth bytes 1 input (are_bytes bytes known.ranges.bytes-items) read in
+    let found = message_back m input good (written ∙ start) in
+    grind_qf only (found, known.read_message.ensures.value, known.match-read_message.branch)

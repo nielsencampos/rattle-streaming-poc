@@ -1,0 +1,17 @@
+-- The invariant of the loop of `event`.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.event.crate.given use texts-read_texts-given
+from Rattle.event.specs.Reading use after_all, items
+from std.Path use ◌≡◌
+
+-- The texts read so far, and then the ones that are left, from here, are what reading all of them
+-- from the first gives. Each turn reads one.
+abbrev pub texts-read_texts {𝓁} : texts-read_texts-given {𝓁, _}
+texts-read_texts = record {
+  texts = λ now. after_all now.found (items now.left now.input.old.now)
+    ≡ items now.count now.from.now;
+  texts-measure = λ now. now.left;
+}

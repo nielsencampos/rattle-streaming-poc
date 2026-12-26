@@ -18,6 +18,7 @@ from rattle_testdata import (
     LEMMAS,
     LOG_TARGET,
     LOGIN_TARGET,
+    MESSAGE_TARGET,
     POSTGRES,
     POSTGRES_HEADER,
     POSTGRES_TARGET,
@@ -29,6 +30,7 @@ from rattle_testdata import (
     SESSION_HEADER,
     SESSION_TARGET,
     TARGET,
+    UTF8_TARGET,
     WIDTH,
     antt_list,
     array,
@@ -36,6 +38,9 @@ from rattle_testdata import (
     generate,
     generate_lemmas,
     generate_log_lines,
+    generate_messages,
+    generate_utf8,
+    last_bytes,
     main,
 )
 
@@ -102,6 +107,33 @@ def test_the_examples_of_the_log_are_up_to_date() -> None:
     assert LOG_TARGET.read_text(encoding="utf-8") == generate_log_lines()
 
 
+def test_the_examples_of_messages_are_up_to_date() -> None:
+    """The tests of `event` have what `message-v1.json` and the UTF-8 of Python say today."""
+    assert MESSAGE_TARGET.read_text(encoding="utf-8") == generate_messages()
+    assert UTF8_TARGET.read_text(encoding="utf-8") == generate_utf8()
+
+
+def test_the_last_bytes_of_utf8() -> None:
+    """The rows for `event` say what Unicode does: no surrogate, and nothing above U+10FFFF."""
+    assert last_bytes(b"") == b"\x00\x80"
+    assert last_bytes(b"\xc1") == b"\xc1\x00\x00"
+    assert last_bytes(b"\xed\x9f") == b"\xed\x9f\x80\x40"
+    assert last_bytes(b"\xed\xa0") == b"\xed\xa0\x00\x00"
+    assert last_bytes(b"\xf4\x90\x80") == b"\xf4\x90\x80\x00\x00"
+
+
+def test_last_bytes_with_a_gap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Last bytes that are not one after the other are an error, and not a wrong row.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Makes only the even bytes UTF-8.
+    """
+    monkeypatch.setattr("rattle_testdata.is_utf8", lambda data: data[-1] % 2 == 0)
+    with pytest.raises(ValueError, match="have gaps"):
+        last_bytes(b"")
+
+
 def test_comments_fit() -> None:
     """A long description becomes a comment in several lines, each within the width of `rattle/`."""
     text = comment("///", "word " * 60)
@@ -144,7 +176,11 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     scram = tmp_path / "rattle" / "captured_scram.rt"
     login = tmp_path / "rattle" / "captured_login.rt"
     log = tmp_path / "rattle" / "examples.rt"
+    messages = tmp_path / "rattle" / "examples_messages.rt"
+    utf8 = tmp_path / "rattle" / "utf8.rt"
     target.parent.mkdir()
+    monkeypatch.setattr("rattle_testdata.MESSAGE_TARGET", messages)
+    monkeypatch.setattr("rattle_testdata.UTF8_TARGET", utf8)
     monkeypatch.setattr("rattle_testdata.LOG_TARGET", log)
     monkeypatch.setattr("rattle_testdata.POSTGRES_TARGET", postgres)
     monkeypatch.setattr("rattle_testdata.SESSION_TARGET", session)
@@ -161,3 +197,5 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert scram.read_text(encoding="utf-8") == generate(SCRAM, SCRAM_HEADER)
     assert login.read_text(encoding="utf-8") == generate(SCRAM, SCRAM_HEADER)
     assert log.read_text(encoding="utf-8") == generate_log_lines()
+    assert messages.read_text(encoding="utf-8") == generate_messages()
+    assert utf8.read_text(encoding="utf-8") == generate_utf8()

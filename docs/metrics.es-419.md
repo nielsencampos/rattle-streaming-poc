@@ -32,5 +32,6 @@ Cuánto llevó escribir y probar cada módulo de `rattle/`. Cada pull request qu
 | `scram` | 4 | 712, y 461 de pruebas | 430 | 1.115 | 12 s | unos 37, y 66 roturas a propósito |
 | Fase 4, en total | 4 | 3.827, y 2.431 de pruebas | 2.732 | 6.739 | 7 min 33 s con cachés vacíos, con 4 procesos, y con las Fases 2 y 3 | unos 140, y 173 roturas a propósito |
 | `log` | 5 | 295, y 751 de pruebas | 245 | 740 | 4 s | unos 18, y 31 roturas a propósito |
+| `event`, solo el decodificador | 5 | 282, y 797 de pruebas | 261 | 803 | 5 s | unos 16, y 38 roturas a propósito |
 
 Hasta la Fase 4, `line` era una parte de `client`, así que la línea de la Fase 3 cuenta los dos, como eran al final de ella. Los intentos que `line` necesitó entonces están en los de `client`. La línea de la Fase 4a también cuenta `line`, y 4 roturas a propósito que están en las de `client`. La línea de la Fase 4 cuenta todo de las dos partes, y cada rotura a propósito una sola vez, aunque esté en las líneas de dos módulos.
