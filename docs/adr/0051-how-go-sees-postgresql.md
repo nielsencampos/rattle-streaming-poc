@@ -46,11 +46,14 @@ The case of the `COMMIT` that waits was seen with a `COMMIT` that waited for a s
 
 **An index can also be the wrong one.** That was not enough. The rule of the IDs had `AND superseded_by IS NOT NULL`, and with a small table that was just analyzed, PostgreSQL used the index of the pointers for it, and read all of that index for each event. The planning session measured it, after the consumer in Python had the same problem: 1,799,400 rows for 6,000 events. The condition is gone. A null in the list finds nothing, so the result is the same: the shared tables and the model of the IDs say so.
 
+**The text of the rule is now the one of the consumer in Rattle,** since 2026-12-26, by [decision 58](0058-one-command-for-the-rule-of-the-ids.md): the three consumers use the same, so that Phase 7 compares the programs and not the SQL. The one that was here had no defect. `pgx` takes the new one with no change, and `enable_seqscan` stays off. The table above was measured with the text of before.
+
 ## Consequences
 
 - The request to cancel does not undo a transaction whose `COMMIT` is waiting. The consumer does not count on it: it reads the offset, as after any other "not known".
 - In that case PostgreSQL gives up waiting for the standby server. Ours has none, so this only matters if one is added.
 - A false server may ask for 1 iteration, and then try passwords against the proof on its own computer. It may also ask for 10,000,000, and hold the consumer for longer than its limit of time: the calculation does not look at the clock.
 - **With no standard error,** Go opens `/dev/null` in its place before the program starts. Nothing else gets the number 2, as [decision 45](0045-one-line-that-may-be-lost.md) asks, but the lines go nowhere and count as written.
-- A test counts the rows that PostgreSQL reads, with each index and with none, from an empty table and from a small one. With the condition back, 2,000 events read 1,005,000 rows by the pointers, and it fails.
+- A test counts the rows that PostgreSQL reads, with each index and with none, from a new table, from an empty one after `VACUUM`, and from tables with 1 and with 6 rows after `ANALYZE`. With the condition back, 2,000 events read 1,005,000 rows by the pointers, and it fails.
+- A test compares the text of the rule with the one in the code in Rattle, but for the spaces and the types.
 - The tests need Docker, and also `uv`, since the tables come from the real migrations.
