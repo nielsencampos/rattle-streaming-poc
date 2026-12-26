@@ -176,14 +176,14 @@ func TestSentenceAfterAnOffsetInside(t *testing.T) {
 	servers.Must(t, save(background, fast, part[:2]).err)
 
 	unlock := db.Lock(t, "earthquakes")
-	slow.doubt, slow.limit = notKnown, time.Second
+	slow.doubt, slow.limit = notKnown, short
 	wantPasses(t, save(background, slow, part))
 	unlock()
 	if *slow.next != 5 {
 		t.Fatalf("it goes on from %d", *slow.next)
 	}
 	db.Exec(t, "UPDATE consumer_offsets SET next_offset = 2")
-	slow.doubt, slow.limit = notKnown, tryLimit
+	slow.doubt, slow.limit = notKnown, patient
 	wantStops(t, save(background, slow, part),
 		"the offset is 2, and not from 3 to 7: somebody else moves it")
 }
@@ -222,12 +222,11 @@ func TestCommitOutOfTime(t *testing.T) {
 	records := []Record{quake(0, 1, "a")}
 	s := started(t, db.Port)
 	db.holdCommits(t)
-	// Enough for all that comes before COMMIT, also on a busy computer.
-	s.limit = 3 * time.Second
+	s.limit = short
 	wantPasses(t, save(context.Background(), s, records))
 	db.Until(t, 1, "SELECT count(*) FROM earthquakes")
 	db.wantRows(t, 1, 0, 1)
-	s.limit = tryLimit
+	s.limit = patient
 	wantSaved(t, save(context.Background(), s, records), Part{Records: 1, Next: 1})
 }
 
@@ -360,7 +359,7 @@ func TestSignal(t *testing.T) {
 	wantSaved(t, save(ctx, s, r.left), Part{Records: 1, Next: maxPart + 1})
 }
 
-// wantStopsAtOnce cancels a call after an event, and checks that it ends long before its limit.
+// wantStopsAtOnce cancels a call after an event, and checks that it ends soon after the signal.
 func wantStopsAtOnce(t *testing.T, name string, call func(context.Context) error, event func()) {
 	t.Helper()
 	ctx, signal := context.WithCancel(context.Background())
@@ -370,8 +369,18 @@ func wantStopsAtOnce(t *testing.T, name string, call func(context.Context) error
 	event()
 	start := time.Now()
 	signal()
-	if err := <-done; !errors.Is(err, context.Canceled) || time.Since(start) > tryLimit/2 {
+	if err := <-done; !errors.Is(err, context.Canceled) || time.Since(start) > short {
 		t.Errorf("%s: %v after %v", name, err, time.Since(start))
+	}
+}
+
+// TestLimitOfTheProgram keeps the 8 seconds of ADR 40, since the other tests have their own limits.
+func TestLimitOfTheProgram(t *testing.T) {
+	t.Parallel()
+	s, err := New(1, servers.ConsumerPassword, servers.Topic)
+	servers.Must(t, err)
+	if s.limit != 8*time.Second {
+		t.Errorf("a try has %v", s.limit)
 	}
 }
 
@@ -382,11 +391,11 @@ func TestTimeLimit(t *testing.T) {
 	db, background := newDatabase(t), context.Background()
 	s := started(t, db.Port)
 	unlock := db.Lock(t, "earthquakes")
-	s.limit = time.Second
+	s.limit = short
 	wantPasses(t, save(background, s, []Record{quake(0, 1, "a")}))
 	unlock()
 	db.wantRows(t, 0, 0, -1)
-	s.limit = tryLimit
+	s.limit = patient
 	servers.Must(t, save(background, s, []Record{quake(0, 1, "a")}).err)
 
 	db.Exec(t, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "+
