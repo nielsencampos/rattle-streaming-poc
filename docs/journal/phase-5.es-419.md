@@ -162,3 +162,26 @@ Las tres últimas necesitan `check_log.py`, que no corre en el CI, porque el CI 
 **Sin probar:** una cuota, un CRC incorrecto, Docker iniciando el programa otra vez y un corte de energía. Todavía no hay una imagen de este programa.
 
 **Tiempo:** unos 35 minutos, con las pruebas y los textos.
+
+## El consumer en Go: las verificaciones y las líneas de log
+
+26/12/2026, en un contenedor en la nube con 4 núcleos y 15 GiB, con Docker y sin el compilador de Rattle. El asistente leyó los textos, y nada del código de los consumers en Rattle y en Python. Esta misma página le contó que el de Python usa el decoder del producer, así que tampoco leyó ese código. La regla de los ID en SQL, que está en las pruebas de las migrations, también quedó sin leer.
+
+**Lo que existe:** `go/internal/event`, una función sin IO que da el evento, un motivo o una parada, con un decoder propio; y `go/internal/logline`, el formateador que le da a `log/slog` el formato de la [decisión 45](../adr/0045-one-line-that-may-be-lost.es-419.md). El programa todavía no existe. Un solo comando, `scripts/check_go.sh`, verifica todo, aquí y en el CI.
+
+**La primera ejecución** dio lo que esperan los archivos compartidos, en todos los `records`, mensajes y líneas. Lo que falló estaba en las pruebas: una contaba con la línea más larga de 2.085 bytes, y con el nivel `INFO` tiene 2.082. Algunas líneas también pasaban de 100 caracteres, y la nueva prueba de las reglas las encontró.
+
+**Lo que Go hace por sí solo,** y el formato tiene que saber:
+
+- **Un pipe que nadie lee termina el programa,** si escribe con `os.Stderr`: Go le da un SIGPIPE. El formateador llama a `write` directamente, y solo recibe un error. Una prueba inicia un programa con un pipe así, y sigue adelante.
+- **Sin salida de errores,** Go abre `/dev/null` en su lugar antes de que empiece el programa. Así nada más recibe el número 2, pero las líneas cuentan como escritas.
+
+**Roto a propósito:** 60 cambios, uno a la vez, como un límite movido en uno, un texto que no se mira, o `WARN` en lugar de `WARNING`. Las pruebas los vieron todos. Después, cada motivo se movió antes de otro, de 105 maneras: solo 4 no se vieron, y son pares que nunca pueden venir juntos. Y cerca de 1.900.000 mensajes cambiados al azar no dieron ningún pánico, y cada uno que se aceptó volvió igual al escribirse de nuevo.
+
+**La revisión encontró** que un cambio en los archivos compartidos podía pasar sin que nadie lo viera. Go guarda el resultado de una prueba, y lo repite si nada cambió en `go/`. Los archivos están en `testdata/`, fuera de allí. Cuando el pull request del consumer en Python cambió `records-v1.json`, las pruebas en Go dijeron "ok" sin leer el archivo. El comando ahora siempre las ejecuta, y los nuevos `records` también pasaron.
+
+**Una pregunta para los textos:** la decisión 45 pide decir cuántas líneas se perdieron en la próxima línea que salga, y también corta el texto en 512 bytes. Si la cuenta viene al final de un texto largo, el corte se la lleva. Esto queda por decidir con los textos de las líneas, antes del programa.
+
+**Todavía sin probar:** Kafka y PostgreSQL, que vienen con los próximos pull requests.
+
+**Tiempo:** unos 10 minutos para el código, sus pruebas y estos textos. Antes de eso, unos 5 minutos para leer y proponer. La espera por el responsable del proyecto no cuenta.

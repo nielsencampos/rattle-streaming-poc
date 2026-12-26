@@ -1,4 +1,4 @@
-# Checks the Python, the texts, the docs and the site, and publishes the site from main. The proofs in Rattle do not run here (ADR 8).
+# Checks the Python, the Go, the texts, the docs and the site, and publishes the site from main. The proofs in Rattle do not run here (ADR 8).
 name: CI
 
 on:
@@ -83,6 +83,23 @@ jobs:
           uv run coverage combine
           uv run coverage report
           [ -z "${failed:-}" ]
+
+  go:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+
+      - name: Check the format, the code and its rules, and run the tests with coverage
+        run: ../scripts/check_go.sh
 
   text:
     runs-on: ubuntu-24.04
@@ -169,7 +186,7 @@ jobs:
 
   # The one check that the branch rules need to ask for. A new job goes in its `needs`.
   ci-ok:
-    needs: [lint, test, text, site]
+    needs: [lint, test, go, text, site]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
