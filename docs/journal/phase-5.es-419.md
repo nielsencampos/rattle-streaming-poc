@@ -305,6 +305,22 @@ El primer consejo de la sesión de planificación fue poner `_DESTROY_BROKER` en
 
 **La corrección** tiene dos partes. La verificación ahora toma la conexión siguiente por el orden, y no por la hora. Y el límite tiene un nombre, y es de 90 ms en las pruebas de la CI, por debajo de la espera más corta. Con el cliente de verdad, en la máquina que tiene el compilador, sigue en 50 ms. En una máquina ocupada, rechazó entonces al cliente que no espera en las 152 ejecuciones, y ninguna de las 168 esperas del cliente correcto. Con el cliente de verdad, todavía no se ejecutó de nuevo. El cliente que falló es uno pequeño, en Python, que ocupa el lugar del cliente en Rattle solo para probar la propia prueba.
 
+### La misma verificación, con el cliente de verdad
+
+26/12/2026. En la máquina que tiene el compilador, la verificación corregida se ejecutó con el cliente en Rattle: pasaron 39 de 40 casos. El que falló fue otro, `SIGTERM in the connect`, y de nuevo el error estaba en la prueba.
+
+**Lo que pasó.** El caso llena la cola de un servidor, espera hasta ver al cliente intentando conectarse, y solo entonces envía el SIGTERM. No lo vio en 20 segundos. Mientras tanto, el cliente hizo lo que debía: desistió después de 10 segundos, intentó de nuevo y se detuvo con la señal.
+
+**La causa.** La prueba cuenta las conexiones en espera en `/proc/net/tcp` antes de que llegue el cliente, y busca un número mayor. Mientras otras conexiones van y vienen, Linux puede dar la misma línea más de una vez. Entonces el primer número queda demasiado alto, y el cliente nunca se ve. En la ejecución que falló, nadie anotó el número: la causa concuerda con sus tiempos.
+
+| Lo que se ejecutó, sin ningún cliente nuestro | Resultado |
+|---|---|
+| 29.280 lecturas de la tabla, con 3 conexiones en espera | 1.944 con líneas repetidas, y siempre las mismas 3 conexiones |
+| La prueba antigua, 5.040 veces | 10 no vieron la conexión nueva |
+| La prueba corregida, 6.720 veces | Todas la vieron, y ninguna antes de tiempo |
+
+**La corrección:** la prueba compara cuáles son las conexiones, y no cuántas. Una prueba nueva repite las líneas a propósito, y falla sin ella. Con el cliente de verdad, `check_run.py` pasó entonces en 40 de 40 casos, y `check_connect.py`, que usa la misma función, en 51 de 51.
+
 ## El consumer en Go: guardar en PostgreSQL
 
 26/12/2026, en un contenedor en la nube con 4 núcleos, con Docker y sin el compilador de Rattle. Como antes, el asistente leyó los textos, y nada del código de los otros dos consumers.

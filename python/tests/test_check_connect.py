@@ -6,7 +6,9 @@ one. A small Python client takes its place, since the real one needs the compile
 small scripts take the place of `strace` and `gdb`, which the CI may not have.
 """
 
+import socket
 import sys
+import threading
 from dataclasses import replace
 from pathlib import Path
 
@@ -338,3 +340,29 @@ def test_a_port_that_is_still_taken_is_refused(
 
     assert check_connect.main() == 1
     assert "a server could not take the port" in capsys.readouterr().out
+
+
+def test_a_row_that_linux_gives_twice_is_one_socket(monkeypatch: pytest.MonkeyPatch) -> None:
+    """While sockets come and go, `/proc/net/tcp` may repeat rows. One more is still seen."""
+    texts = []
+
+    class Table:
+        """The table of Linux, where the first reading has every row twice."""
+
+        def __init__(self, name: str) -> None:
+            self.path = Path(name)
+
+        def read_text(self) -> str:
+            """Gives the rows."""
+            texts.append(self.path.read_text())
+            return texts[-1] * 2 if len(texts) == 1 else texts[-1]
+
+    monkeypatch.setattr(check_connect, "Path", Table)
+    came = threading.Event()
+    with socket.create_server(("127.0.0.1", 0), backlog=0) as listener:
+        port = listener.getsockname()[1]
+        with check_connect.full(port, came.set), socket.socket() as one_more:
+            assert not came.wait(0.1)
+            one_more.setblocking(False)
+            one_more.connect_ex(("127.0.0.1", port))
+            assert came.wait(5)

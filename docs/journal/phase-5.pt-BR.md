@@ -305,6 +305,22 @@ O primeiro conselho da sessão de planejamento foi pôr o `_DESTROY_BROKER` na l
 
 **A correção** tem duas partes. A conferência agora pega a próxima conexão pela ordem, e não pela hora. E o limite tem um nome, e é de 90 ms nos testes do CI, abaixo da menor espera. Com o cliente de verdade, na máquina que tem o compilador, ele continua em 50 ms. Em uma máquina ocupada, ela então recusou o cliente que não espera em todas as 152 rodadas, e nenhuma das 168 esperas do cliente certo. Com o cliente de verdade, ela ainda não rodou de novo. O cliente que falhou é um pequeno, em Python, que fica no lugar do cliente em Rattle só para testar o próprio teste.
 
+### A mesma conferência, com o cliente de verdade
+
+26/12/2026. Na máquina que tem o compilador, a conferência corrigida rodou com o cliente em Rattle: 39 de 40 casos passaram. O que falhou foi outro, `SIGTERM in the connect`, e de novo o erro estava no teste.
+
+**O que aconteceu.** O caso enche a fila de um servidor, espera até ver o cliente tentando se conectar, e só então envia o SIGTERM. Ele não viu isso em 20 segundos. Enquanto isso, o cliente fez o que devia: desistiu depois de 10 segundos, tentou de novo e parou com o sinal.
+
+**A causa.** O teste conta as conexões à espera em `/proc/net/tcp` antes de o cliente chegar, e procura uma contagem maior. Enquanto outras conexões vão e vêm, o Linux pode dar a mesma linha mais de uma vez. Então a primeira contagem fica alta demais, e o cliente nunca é visto. Na rodada que falhou, ninguém anotou a contagem: a causa combina com os tempos dela.
+
+| O que foi rodado, sem nenhum cliente nosso | Resultado |
+|---|---|
+| 29.280 leituras da tabela, com 3 conexões à espera | 1.944 com linhas repetidas, e sempre as mesmas 3 conexões |
+| O teste antigo, 5.040 vezes | 10 não viram a conexão nova |
+| O teste corrigido, 6.720 vezes | Todas viram, e nenhuma antes da hora |
+
+**A correção:** o teste compara quais são as conexões, e não quantas. Um teste novo repete as linhas de propósito, e falha sem ela. Com o cliente de verdade, o `check_run.py` passou então em 40 de 40 casos, e o `check_connect.py`, que usa a mesma função, em 51 de 51.
+
 ## O consumer em Go: a gravação no PostgreSQL
 
 26/12/2026, em um contêiner na nuvem com 4 núcleos, com Docker e sem o compilador de Rattle. Como antes, o assistente leu os textos, e nada do código dos outros dois consumers.
