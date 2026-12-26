@@ -153,3 +153,34 @@ def connect(migrated: Stack) -> Iterator[Connect]:
     for connection in connections:
         connection.rollback()
         connection.close()
+
+
+@pytest.fixture(params=["new", "empty, after VACUUM", "small, after ANALYZE"])
+def start_of_the_table(migrated: Stack, request: pytest.FixtureRequest) -> Iterator[None]:
+    """
+    Give `earthquakes` as PostgreSQL may know it when it makes the plans that it keeps. Nothing
+    cleans the table by itself in the meantime, so the result does not depend on the moment.
+    """
+    with migrated.connect("owner") as owner:
+        owner.autocommit = True
+        owner.execute("ALTER TABLE earthquakes SET (autovacuum_enabled = off)")
+        owner.execute("TRUNCATE earthquakes")  # it also forgets the size of the table
+        owner.execute(
+            "SELECT pg_clear_attribute_stats(schemaname, tablename, attname, inherited)"
+            " FROM pg_stats WHERE tablename = 'earthquakes'"
+        )
+
+        if request.param == "empty, after VACUUM":
+            owner.execute("VACUUM earthquakes")
+        elif request.param == "small, after ANALYZE":
+            # One row: with five, the rule of the IDs that read a whole index went unseen (ADR 58).
+            owner.execute(
+                "INSERT INTO earthquakes VALUES"
+                " ('first', 'epoch', 'epoch', 0, 0, 0, 1, 'ml', 'earthquake', 'automatic', 'us')"
+            )
+            owner.execute("ANALYZE earthquakes")
+
+        yield
+
+        owner.execute("TRUNCATE earthquakes")
+        owner.execute("ALTER TABLE earthquakes RESET (autovacuum_enabled)")

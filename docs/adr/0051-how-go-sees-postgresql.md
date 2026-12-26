@@ -46,7 +46,7 @@ The case of the `COMMIT` that waits was seen with a `COMMIT` that waited for a s
 
 **An index can also be the wrong one.** That was not enough. The rule of the IDs had `AND superseded_by IS NOT NULL`, and with a small table that was just analyzed, PostgreSQL used the index of the pointers for it, and read all of that index for each event. The planning session measured it, after the consumer in Python had the same problem: 1,799,400 rows for 6,000 events. The condition is gone. A null in the list finds nothing, so the result is the same: the shared tables and the model of the IDs say so.
 
-**The text of the rule is now the one of the consumer in Rattle,** since 2026-12-26, by decision 58: the three consumers use the same, so that Phase 7 compares the programs and not the SQL. The one that was here had no defect. `pgx` takes the new one with no change, and `enable_seqscan` stays off. The table above was measured with the text of before.
+**The text of the rule is now the one of the consumer in Rattle,** since 2026-12-26, by [decision 58](0058-one-command-for-the-rule-of-the-ids.md): the three consumers use the same, so that Phase 7 compares the programs and not the SQL. The one that was here had no defect. `pgx` takes the new one with no change, and `enable_seqscan` stays off. The table above was measured with the text of before.
 
 ## Consequences
 

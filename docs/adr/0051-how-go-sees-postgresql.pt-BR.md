@@ -46,7 +46,7 @@ O caso do `COMMIT` que espera foi visto com um `COMMIT` que esperava um servidor
 
 **Um índice também pode ser o errado.** Isso não bastou. A regra dos IDs tinha `AND superseded_by IS NOT NULL`, e com uma tabela pequena que acabou de passar pelo `ANALYZE`, o PostgreSQL usava o índice dos ponteiros para isso, e lia esse índice inteiro para cada evento. A sessão de planejamento mediu, depois que o consumer em Python teve o mesmo problema: 1.799.400 linhas para 6.000 eventos. A condição saiu. Um nulo na lista não encontra nada, então o resultado é o mesmo: as tabelas compartilhadas e o modelo dos IDs confirmam.
 
-**O texto da regra agora é o do consumer em Rattle,** desde 26/12/2026, pela decisão 58: os três consumers usam o mesmo, para que a Fase 7 compare os programas, e não o SQL. O que estava aqui não tinha defeito. O `pgx` aceita o novo sem nenhuma mudança, e o `enable_seqscan` continua desligado. A tabela acima foi medida com o texto de antes.
+**O texto da regra agora é o do consumer em Rattle,** desde 26/12/2026, pela [decisão 58](0058-one-command-for-the-rule-of-the-ids.pt-BR.md): os três consumers usam o mesmo, para que a Fase 7 compare os programas, e não o SQL. O que estava aqui não tinha defeito. O `pgx` aceita o novo sem nenhuma mudança, e o `enable_seqscan` continua desligado. A tabela acima foi medida com o texto de antes.
 
 ## Consequências
 
