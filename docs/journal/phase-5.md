@@ -675,6 +675,24 @@ It is now 2. With 16, the slowest part of `TestLargePart` took 2.1 and 2.0 s, in
 
 The tenth is the test program with no check at all. A specification that accepts the same offset twice would have passed at first. A new lemma, that every record is after all the ones before it, is what refuses it.
 
+## The settings, with the same rules in the three consumers
+
+2026-12-26, in a container in the cloud with 4 cores and 15 GiB. The page of the consumer said which variables there are, and not what each one accepts. So the consumers in Python and Go, each written from the texts, had filled the gap in two ways:
+
+| The value | Python | Go, before |
+|---|---|---|
+| `TREMOR_TOPIC` with only `.` or `..`, which Kafka refuses | Refused | Accepted |
+| A port such as `000009092` | Refused | Accepted, as 9092 |
+| The sentences of a missing password, a wrong one and a wrong topic | Its own | Its own |
+
+**The rules and the exact sentences** are now in [the page of the consumer](../consumer.md#settings), in the place of `VARIABLE WHY`. The sentences are those of the one in Python. `testdata/settings-v1.json` has good and wrong values of each variable, and what has to come out. The tests of both programs try all of them, and a test compares its sentences with the page in the three languages. The consumer in Rattle has no settings yet, and will read the same file.
+
+**In the producer,** an empty `TREMOR_KAFKA_PORT` gave the address `localhost:`, with no port. Now it counts as missing, as the page says.
+
+**The page also says two things that both programs already did:** a problem with Kafka goes out once for each kind of error in an outage, and again every 30 seconds; and `trying again` is also for a PostgreSQL that is not there at the start.
+
+**Broken on purpose:** each limit, character, default value, sentence and the order of the checks, one at a time, 46 times in Python and 42 in Go. The tests saw all of them.
+
 ## The consumer in Go checks the order of the records
 
 2026-12-26, in a container in the cloud with 4 cores. The one in Python already checked each record, and the one in Rattle proves it. The one in Go believed the library. Now it stops if an offset goes back, and saves nothing of that delivery ([decision 53](../adr/0053-how-go-reads-kafka.md)).

@@ -20,7 +20,6 @@ from tremor_consumer.reader import CannotRead, Reader
 from tremor_consumer.signals import Leave, Signals
 from tremor_consumer.store import CannotSave, Checked, Place, Store, TryAgain
 from tremor_consumer.validate import Reason, Record, UnknownVersion, check
-from tremor_producer.publisher import TOPIC
 
 FIRST_WAIT_SECONDS: Final[float] = 1
 LONGEST_WAIT_SECONDS: Final[float] = 30
@@ -67,13 +66,12 @@ def port_of(environment: Mapping[str, str], name: str, default: int) -> int:
     return int(text)
 
 
-def read_settings(environment: Mapping[str, str], topic: str = TOPIC) -> Settings:
+def read_settings(environment: Mapping[str, str]) -> Settings:
     """
-    Read and check the settings. No error has the password in it.
+    Read and check the settings, in the order of docs/consumer.md. No error has a value in it.
 
     Args:
         environment (Mapping[str, str]): The variables.
-        topic (str): The name of the topic, which the producer uses too.
 
     Returns:
         Settings: The settings.
@@ -88,6 +86,8 @@ def read_settings(environment: Mapping[str, str], topic: str = TOPIC) -> Setting
 
     if not re.fullmatch("[ -~]+", password):
         raise BadSettings("POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII")
+
+    topic: str = environment.get("TREMOR_TOPIC") or "earthquakes"
 
     if not re.fullmatch("[a-zA-Z0-9._-]{1,249}", topic) or topic in (".", ".."):
         raise BadSettings("TREMOR_TOPIC is not a name of a topic")

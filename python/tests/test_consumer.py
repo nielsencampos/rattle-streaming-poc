@@ -2,6 +2,7 @@
 Tests of the whole consumer, with a real Kafka and a real PostgreSQL, and with both going away.
 """
 
+import json
 import os
 import re
 import signal
@@ -10,7 +11,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
-from dataclasses import replace
+from dataclasses import asdict, replace
 from itertools import count
 from types import SimpleNamespace
 from typing import Any, cast
@@ -46,6 +47,9 @@ SENTENCES = [
         )
     ),
 ]
+SETTINGS: list[dict[str, Any]] = json.loads(
+    (ROOT / "testdata" / "settings-v1.json").read_text(encoding="utf-8")
+)["cases"]
 NAMES = (f"consumer-{number}" for number in count())
 EVENT = Event(
     updated=1_797_980_000_000,
@@ -628,44 +632,32 @@ def test_a_wrong_password(
     assert migrated.compose("logs", "postgres").count(refused) == before + 1
 
 
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"POSTGRES_CONSUMER_PASSWORD": ""},
-        {"POSTGRES_CONSUMER_PASSWORD": "\u00e9"},
-        {"POSTGRES_CONSUMER_PASSWORD": "line\n"},
-        {"TREMOR_KAFKA_PORT": "0"},
-        {"TREMOR_KAFKA_PORT": "65536"},
-        {"TREMOR_POSTGRES_PORT": "\u0661"},
-    ],
-)
-def test_wrong_settings(change: dict[str, str]) -> None:
+@pytest.mark.parametrize("case", SETTINGS, ids=lambda case: case["name"])
+def test_the_shared_settings(case: dict[str, Any]) -> None:
     """
-    The error names the variable, and never says its value.
+    Each value of testdata/settings-v1.json is accepted or refused, with the same sentence as in Go.
     """
-    with pytest.raises(BadSettings, match=next(iter(change))) as caught:
-        read_settings({"POSTGRES_CONSUMER_PASSWORD": "secret"} | change)
+    if "error" in case:
+        with pytest.raises(BadSettings) as caught:
+            read_settings(case["variables"])
 
-    assert not any(value and value in str(caught.value) for value in change.values())
+        assert str(caught.value) == case["error"]
+    else:
+        settings = read_settings(case["variables"])
+
+        assert asdict(settings) == case["settings"]
+        assert "made-up" not in repr(settings)
 
 
-@pytest.mark.parametrize("name", ["a/b", "..", "x" * 250, "a\n"])
-def test_a_wrong_topic(name: str) -> None:
+@pytest.mark.parametrize("language", (ENGLISH, *TRANSLATIONS))
+def test_the_sentences_of_the_settings(language: str) -> None:
     """
-    Kafka would never have it.
+    The page has each sentence of the shared file, and no other. So none of them has a value.
     """
-    with pytest.raises(BadSettings, match="TREMOR_TOPIC"):
-        read_settings({"POSTGRES_CONSUMER_PASSWORD": "secret"}, name)
+    page = translate(ROOT / "docs" / "consumer.md", language).read_text(encoding="utf-8")
+    sentences = re.findall(r"^\| `((?:POSTGRES|TREMOR)_[A-Z_]+ .+?)` \|", page, re.MULTILINE)
 
-
-def test_default_settings() -> None:
-    """
-    The ports of the project, and a password that does not show.
-    """
-    settings = read_settings({"POSTGRES_CONSUMER_PASSWORD": "secret", "TREMOR_KAFKA_PORT": ""})
-
-    assert (settings.kafka_port, settings.postgres_port) == (9092, 5432)
-    assert "secret" not in repr(settings)
+    assert sentences == list(dict.fromkeys(case["error"] for case in SETTINGS if "error" in case))
 
 
 def test_the_program_in_this_process(
@@ -684,7 +676,7 @@ def test_the_program_in_this_process(
     monkeypatch.setattr(threading, "excepthook", threading.excepthook)
     topic = kafka.topic(next(NAMES))
     fill(kafka, topic, [good(0), replace(good(1), value=b""), good(2)])
-    monkeypatch.setattr("tremor_consumer.main.read_settings.__defaults__", (topic,))
+    monkeypatch.setenv("TREMOR_TOPIC", topic)
 
     for name in ("POSTGRES_CONSUMER_PASSWORD", "TREMOR_KAFKA_PORT", "TREMOR_POSTGRES_PORT"):
         monkeypatch.setenv(name, migrated.environment[name])

@@ -675,6 +675,24 @@ Otras 10 roturas a propósito, todas rechazadas por la demostración, y dos copi
 
 La décima es el programa de prueba sin ninguna verificación. Una especificación que acepta el mismo offset dos veces habría pasado al principio. Un lema nuevo, que dice que todo registro viene después de todos los anteriores, es lo que la rechaza.
 
+## La configuración, con las mismas reglas en los tres consumers
+
+26/12/2026, en un contenedor en la nube con 4 núcleos y 15 GiB. La página del consumer decía cuáles son las variables, y no lo que acepta cada una. Por eso los consumers en Python y en Go, cada uno escrito a partir de los textos, habían llenado el vacío de dos maneras:
+
+| El valor | Python | Go, antes |
+|---|---|---|
+| `TREMOR_TOPIC` solo con `.` o `..`, que Kafka rechaza | Rechazado | Aceptado |
+| Un puerto como `000009092` | Rechazado | Aceptado, como 9092 |
+| Las frases de una contraseña que falta, de una incorrecta y de un tópico incorrecto | Las suyas | Las suyas |
+
+**Las reglas y las frases exactas** ahora están en la [página del consumer](../consumer.es-419.md#configuración), en lugar de `VARIABLE WHY`. Las frases son las del consumer en Python. `testdata/settings-v1.json` tiene valores buenos e incorrectos de cada variable, y lo que tiene que salir. Las pruebas de los dos programas los prueban todos, y una prueba compara sus frases con la página en los tres idiomas. El consumer en Rattle todavía no tiene configuración, y va a leer el mismo archivo.
+
+**En el producer,** una `TREMOR_KAFKA_PORT` vacía daba la dirección `localhost:`, sin puerto. Ahora cuenta como ausente, como dice la página.
+
+**La página también dice dos cosas que los dos programas ya hacían:** un problema con Kafka sale una vez por cada tipo de error en una caída, y de nuevo cada 30 segundos; y `trying again` vale también para un PostgreSQL que no está al principio.
+
+**Roto a propósito:** cada límite, carácter, valor inicial, frase y el orden de la verificación, uno a la vez, 46 veces en Python y 42 en Go. Las pruebas los vieron todos.
+
 ## El consumer en Go comprueba el orden de cada record
 
 26/12/2026, en un contenedor en la nube con 4 núcleos. El de Python ya comprobaba cada record, y el de Rattle lo prueba. El de Go le creía a la biblioteca. Ahora se detiene si un offset vuelve atrás, y no guarda nada de esa entrega ([decisión 53](../adr/0053-how-go-reads-kafka.es-419.md)).
