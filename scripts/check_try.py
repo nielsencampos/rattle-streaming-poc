@@ -268,6 +268,19 @@ def offsets(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case
         yield "    the offset says that it is not", moved(admin), (2, 1, None, None)
         yield "    and it is saved now", program.keep(2, second), "saved"
         yield "    the tables", events(admin, first + second), []
+    whole_part = [version(10, "one", 1), version(11, "two", 2)]
+    with keeper(path, variables, admin) as program:
+        admin.execute(
+            "INSERT INTO consumer_offsets (topic, partition_id, next_offset, last_record_offset)"
+            " VALUES (%s, 0, 10, 9)",
+            [TOPIC],
+        )
+        before = read_tables(admin)
+        said = program.keep(None, whole_part)
+        yield "the offset is the one of the first record", said, "inside: 0 saved, next 10"
+        yield "    and nothing is saved yet", differences(read_tables(admin), before), []
+        yield "    all the part goes on from there", program.keep(10, whole_part), "saved"
+        yield "    the tables", events(admin, whole_part), []
     for about, change, wanted in (
         ("somebody moves the offset", "UPDATE consumer_offsets SET next_offset = 50,"
          " last_record_offset = 49", "moved: 50"),

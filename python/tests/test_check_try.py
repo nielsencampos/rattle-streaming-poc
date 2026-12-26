@@ -98,7 +98,7 @@ def test_the_right_program(
     code = check_try.main()
     said = capsys.readouterr().out
     assert code == 0, said
-    assert re.search(r"^66 of 66 cases$", said, re.MULTILINE)
+    assert re.search(r"^70 of 70 cases$", said, re.MULTILINE)
 
 
 def test_a_wrong_program(tmp_path: Path) -> None:

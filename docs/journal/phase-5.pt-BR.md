@@ -807,3 +807,38 @@ O tempo máximo continua contado da linha. O limite de 50 ou 90 ms saiu. O que s
 **O que não se sabe:** ninguém viu o atraso no próprio CI, então esta é só a causa provável lá. Também não se sabe por que ele fica tão perto de 100 ms.
 
 **Ainda não testado:** o cliente em Rattle com a conta nova. Só a máquina com o compilador pode fazer isso.
+
+## O consumer em Rattle conversa com o PostgreSQL
+
+26/12/2026, no mini PC, com o compilador. A terceira parte do programa: ele lê onde a última parte terminou, e tenta uma vez salvar uma parte. A [decisão 59](../adr/0059-the-eight-seconds-are-of-the-whole-try.pt-BR.md) tem as regras e o que está provado. Os dois clientes não mudaram.
+
+**O contrato diz quais chamadas são feitas, e em que ordem.** Uma parte só é dada como salva depois de uma resposta do PostgreSQL, ao `COMMIT` ou à pergunta do offset. Sem conexão, nada é salvo antes dessa pergunta.
+
+**Um script novo, `check_try.py`,** tem 70 casos em 26 segundos, em oito PostgreSQL reais, quatro de cada vez. Entre o programa e o PostgreSQL fica um proxy, um programa nosso que repassa os bytes. Ele perde ou corta um `COMMIT`, segura a resposta dele, corta a conexão depois de um número de bytes, ou atrasa tudo. Dentro do PostgreSQL, travas o fazem esperar na pergunta, em um comando ou no `COMMIT`.
+
+| O que foi feito | O que se viu |
+|---|---|
+| A conexão cortada em 77 pontos, cada um depois de um `COMMIT` sem resposta | Todas as partes salvas, uma vez |
+| Um `COMMIT` que espera mais de 8 segundos, e uma tentativa seguinte com um registro a mais | O primeiro `COMMIT` termina no meio da parte nova, que continua dali |
+| O login, a pergunta e um comando, todos lentos | 8 segundos no total, e não para cada um |
+| SIGTERM no login e na pergunta | Sai em menos de 1 segundo |
+| SIGTERM em uma transação | A transação termina, e fica salva |
+| SIGTERM logo depois de um `COMMIT` sem resposta | Sai em menos de 9 segundos |
+
+**Um offset que já é o do primeiro registro,** sem nenhum offset antes da parte, quer dizer que 0 registros estão salvos. Isso está provado, e foi testado aqui: nada conta como salvo, e a parte inteira segue daquele offset.
+
+Quebras de propósito: 32 mudanças, cada uma em uma cópia, e uma cópia sem mudança, que passou.
+
+| Onde estava o erro | Quantas | A prova recusou | Só os testes viram | Ninguém viu |
+|---|---|---|---|---|
+| No programa, onde há prova | 19 | 19 | 0 | 0 |
+| No que a especificação deixa de fora | 4 | 0 | 4 | 0 |
+| Também na especificação | 9 | 4 | 5 | 0 |
+
+- **A especificação deixa de fora** a ordem das colunas, o `WHERE` da pergunta, o nome do usuário e a lista de comandos que a conexão prepara.
+- **A prova recusou,** também com a especificação mudada: uma parte dada como salva depois de um `COMMIT` sem resposta, ou com 0 dos registros salvos, uma decisão com o offset que o programa lembra e não com o que ele leu, e uma linha com dois offsets que não são seguidos.
+- **Só os testes viram,** com a especificação mudada: 8 segundos para cada passo, um limite de 9,5 segundos, um limite de tempo que para o consumer, 0 linhas que o param, e uma recusa de outro log que é esquecida.
+
+**Uma das 4 passou em todos os testes no começo:** uma pergunta que lê o offset de qualquer tópico. A tabela dos testes só tinha linhas de um. Agora ela também tem uma linha de outro tópico, e uma de outra partição.
+
+**O cliente provado passa na nova conferência das esperas.** Depois [daquela mudança](#a-conferência-das-esperas-falhou-de-novo), o `check_run.py` rodou uma vez aqui com o cliente em Rattle, sem mais nada rodando: 45 de 45 casos, em 67 segundos. Nenhuma espera foi recusada, com uma folga de 1 ms para cada uma.
