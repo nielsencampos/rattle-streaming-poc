@@ -32,6 +32,8 @@ fn told(fault: Fault) -> String {
             why: NotAsked::Missing,
         } => format!("request {api} nothing there"),
         Fault::NoPartition { partitions } => format!("no partition of {partitions}"),
+        Fault::Brokers { count } => format!("{count} brokers"),
+        Fault::Leader { leader, broker } => format!("leader {leader}, broker {broker}"),
         Fault::Quota { throttle_ms } => format!("quota {throttle_ms}"),
         Fault::Records {
             wrong: Wrong::BatchOrder { base, lowest },

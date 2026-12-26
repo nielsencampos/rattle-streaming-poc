@@ -382,3 +382,54 @@ Diez partes de 1.000 eventos nuevos, en una conexión, cada ronda con un Postgre
 **Sin probar:** una tabla con más de 10.000 eventos, y un tópico lo bastante grande para pasar el límite de tiempo.
 
 **Tiempo:** unos 15 minutos, con las mediciones y los textos.
+
+## El cliente de Kafka en las caídas, y el caso que nadie había previsto
+
+26/12/2026, en el mini PC. `librdkafka` había fallado en caídas de Kafka ([issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70)). El mantenedor pidió la contraprueba: las mismas caídas, con el cliente en Rattle, que no la usa.
+
+### La medición
+
+Una caída a la vez, sin nada más en marcha, y con el cliente como estaba en `main` (`bcf6eea`). Después de cada una, su archivo se comparó con lo que `kafka-dump-log.sh` dice del log. La mitad de las caídas encontró al cliente leyendo, y la mitad esperando `records` nuevos.
+
+| Caída | Cuántas | Volvió solo | La vuelta más larga |
+|---|---|---|---|
+| Kafka muerto | 30 | 30 | 15,31 s |
+| Kafka detenido | 30 | 30 | 4,74 s |
+| Kafka muerto, anunciado como `127.0.0.1` | 10 | 10 | 15,22 s |
+| Kafka muerto, anunciado como `localhost` | 10 | 10 | 15,21 s |
+| Un broker falso con el error 5, sin broker y sin líder, ausente por 2 s, con la máquina libre | 30 | 30 | 1,01 s |
+| Lo mismo, con la máquina ocupada | 30 | 30 | 1,03 s |
+
+**En las 140 caídas, nada se perdió y nada se repitió.** El tiempo de un Kafka de verdad cuenta desde que se inicia. Necesitó hasta 12,6 de esos segundos para estar listo después de una muerte, y el cliente volvió como máximo 3,0 segundos después de eso. En el broker falso, el tiempo cuenta desde que vuelve a responder.
+
+**El control del broker falso:** en 2 ejecuciones aparte, `strace` vio llegar al cliente los bytes exactos de la respuesta sin broker. En las 2 ejecuciones sin esa respuesta, el cliente no escribió su línea.
+
+**Lo que hay que tener en cuenta:**
+
+- Las caídas también usan `librdkafka`: un producer todo el tiempo y, después de la caída, un consumer que lee el log por un momento. Ningún otro cliente estaba en marcha.
+- Una de las tres rondas de muertes y detenciones fue en la red del host. Las otras pasaron por el `proxy` de Docker.
+- El broker falso acepta las conexiones y las corta. No las rechaza.
+
+**Sin medir:** `librdkafka` en las mismas caídas en esta máquina, otras versiones de Kafka, más de un broker, un corte de energía, una red de verdad y ejecuciones largas.
+
+### El caso que nadie había previsto
+
+Una ejecución extra, que nadie había pedido, cambió un número del broker falso: ningún error en lugar del error 5. El cliente se detuvo del todo, y su programa de prueba solo decía `another fault`.
+
+**La prueba formal estaba bien, y la regla no.** El cliente hizo lo que dice la especificación: se detiene si no hay exactamente un broker. La regla se hizo para un clúster con más de uno, y nadie pensó en ninguno. El código de Kafka 4.4.0 permite una lista vacía sin error por un tiempo muy corto, así que una caída que pasa sola podría dejar al cliente detenido. El mantenedor decidió que lo intenta de nuevo ([decisión 52](../adr/0052-no-broker-and-no-error.es-419.md)).
+
+**No se vio a un Kafka de verdad hacerlo.** Se congeló por 20 segundos con `docker pause`, 8 veces, con 4.000 preguntas a su espera en cada una. Su propio log dice que se marcó como no disponible en todas, y el cliente volvió en todas. Las 32.000 respuestas tenían un broker. Las dos primeras versiones de este experimento estaban mal: una no preguntaba nada que Kafka pudiera leer, y la otra preguntaba demasiado tarde.
+
+**El cambio** es una línea de la especificación y una del código. Las tres leyes vinieron antes, y con ellas se rechazó el código antiguo.
+
+**Roto a propósito:** 9 cambios, todos rechazados.
+
+| Lo que se cambió | Quién lo rechazó |
+|---|---|
+| El código: el antiguo, cualquier número de `brokers`, solo un broker, un límite de 60 segundos, y también otro líder | La prueba formal del código |
+| El código y la especificación, con el mismo error: cualquier número de `brokers`, un límite de 60 segundos, y también otro líder | Las tres leyes |
+| La especificación sin el `import` de `zero`, que entonces sería cualquier número | El propio verificador, y las leyes |
+
+**Probado:** `check_run.py` tiene 5 casos nuevos, y ahora son 45. Sin broker y sin error, con el líder -1 y con el líder 1, el cliente antiguo se detiene y el nuevo sigue desde el mismo offset. Con 8 de esas respuestas seguidas, las esperas crecen hasta 5 segundos, y un SIGTERM termina la última. Dos `brokers`, u otro líder, siguen deteniendo al cliente. `check_kafka.py` tiene el Kafka congelado, y ahora son 15 casos. El programa de prueba dice el motivo.
+
+**Sin demostrar:** que Kafka nunca dé esa respuesta por otro motivo. En ese caso el cliente lo intenta para siempre, y solo sus eventos lo dicen.

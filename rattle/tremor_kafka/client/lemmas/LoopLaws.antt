@@ -2,10 +2,10 @@
 -- which offsets have a record for the program. Nothing here says that Kafka is honest: `Full` is
 -- that assumption, written down for one response, and each law takes it for its own responses.
 
-from Prim.Native.Nat use ◌<◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
 from Rattle.client.specs.Choice use HandedView
-from Rattle.client.specs.Loop use Handing, Quiet, from_on, here, over
-from Rattle.client.types use run-Settings as Settings
+from Rattle.client.specs.Loop use Handing, Quiet, again, course, from_on, here, over, stop
+from Rattle.client.types use connection-Fault as Fault, run-Settings as Settings
 from RattleGenerated.Prelude use false, inl, inr, true, ⊤, ◌⊎◌
 from RattleIntegers.Integer use ltb_ℤ, ℤ, ◌<ℤ◌, ◌≤ℤ◌
 from std.Bool use Bool, cond
@@ -83,3 +83,18 @@ pub all_handed : (it : Settings) (is_record : ℤ → Bool) (start next : ℤ) (
 all_handed it is_record start next handed ((from, all, gave, behind, same), _, _) full offset
     at_least until is =
     rw same (still_there start offset all at_least (full offset omega until is))
+
+-- ---- How many brokers there are
+
+-- With no error and no broker, the client tries again, as after error 5.
+pub no_broker_again : course (Fault.Brokers zero) ≡ again
+no_broker_again = refl
+
+-- With any other number of brokers that is a fault, it stops. This is what breaks if `zero` is not
+-- imported in `Loop`: there it would be a variable, and every number would try again.
+pub brokers_stop : (n : ℕ) → course (Fault.Brokers (suc n)) ≡ stop
+brokers_stop _ = refl
+
+-- And it stops at a leader that is not the only broker, whichever they are.
+pub leader_stops : (leader broker : ℤ) → course (Fault.Leader leader broker) ≡ stop
+leader_stops _ _ = refl

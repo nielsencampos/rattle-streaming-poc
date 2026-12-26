@@ -266,12 +266,18 @@ class Broker:
         return Dump(batches, [(int(offset), payload) for offset, payload in records])
 
     def down(self, how: str) -> None:
-        """Takes it down: `stop`, which lets it finish, or `kill`, which is `kill -9`."""
-        docker(*(["stop", "-t", "30"] if how == "stop" else ["kill"]), self.name)
+        """Takes it down: `stop`, which lets it finish, `kill`, which is `kill -9`, or `pause`."""
+        docker(*(["stop", "-t", "30"] if how == "stop" else [how]), self.name)
 
-    def up(self) -> None:
-        """Starts it again, with the same files."""
-        docker("start", self.name)
+    def up(self, how: str) -> None:
+        """Starts it again, with the same files, or lets it go on after a `pause`."""
+        docker("unpause" if how == "pause" else "start", self.name)
+
+    def times_fenced(self) -> int:
+        """Counts how many times Kafka marked this broker as unavailable, by its own log."""
+        files = f"$(echo {DATA}/__cluster_metadata-0/*.log | tr ' ' ,)"
+        tool = f"{BIN}/kafka-dump-log.sh --cluster-metadata-decoder --files {files}"
+        return docker("exec", self.name, "sh", "-c", tool).count('"fenced":1}')
 
 
 def settings(port: int, controller: int, host: bool) -> dict[str, str | int]:
@@ -368,14 +374,14 @@ class Relay:
     port: int
     talks: list[Talk] = field(default_factory=list)
 
-    def fetches(self) -> list[tuple[bytes, bytes | None]]:
-        """Gives each Fetch that the client sent, with its response, or none if none came whole."""
+    def asked(self, api: int) -> list[tuple[bytes, bytes | None]]:
+        """Gives each request to an API, with its response, or none if none came whole."""
         found: list[tuple[bytes, bytes | None]] = []
         for talk in self.talks:
             requests, answers = framed(bytes(talk.sent)), framed(bytes(talk.came))
             answered = [*answers, *[None] * (len(requests) - len(answers))]
             pairs = zip(requests, answered, strict=True)
-            found += [(asked, came) for asked, came in pairs if asked[:2] == b"\0\1"]
+            found += [(asked, came) for asked, came in pairs if asked[:2] == struct.pack(">h", api)]
         return found
 
 

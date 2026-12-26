@@ -58,3 +58,4 @@ Si esa pregunta falla, por cualquier motivo, el cliente se detiene igual, sin lo
 - Con un cliente y un broker, la espera no necesita una parte aleatoria, que el cliente del propio Kafka tiene.
 - Que un offset bueno nunca recibe el error 1 mientras Kafka vuelve se vio en un reinicio y en una muerte. No está probado formalmente.
 - La [decisión 25](0025-how-a-connection-opens-and-closes.es-419.md) agrega lo que pasa antes del primer `record`: una partición que no existe es como el error 3, y cada error dice en qué paso fue.
+- La [decisión 52](0052-no-broker-and-no-error.es-419.md) agrega un caso más en que el cliente lo intenta de nuevo: un Metadata sin error y sin ningún broker.
