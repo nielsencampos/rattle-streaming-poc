@@ -595,3 +595,37 @@ With the new file, the tests of the tables saw the four too.
 The last two are mistakes of the client, and the bytes of libpq only test the message. So each of the two tests sees something that the other does not.
 
 **One goal stayed open at first,** after the `if` that adds the option. A small function of its own closed it, with no change in the specification.
+
+## A part that ran out of time in the tests in Go
+
+2026-12-26, in a container in the cloud with 4 cores. The CI of `main` failed after the merge of pull request 81, which changes nothing in `go/`. It was `TestLargePart`, with `timeout: context deadline exceeded`: a part did not end in the 8 seconds of the program.
+
+**The probable cause** is the number of tests at the same time. The planning session measured a part of 1,000 records: 0.3 s with the test alone, and up to 2.5 s with all of them, in more than 40 containers. The CI takes almost three times longer, and that was the slowest run of six. The failure was not seen again, neither there nor here, so the cause is not confirmed.
+
+**The correction is in the tests, and the program keeps its 8 seconds.** The tests that are not about the limit now have one of a minute, and one test keeps the 8 of the program. No test is tried again by itself.
+
+**The same dependence was in more places,** all in the tests:
+
+- Some limits of 1 to 3 seconds, which are there to be reached, also had to be enough for what comes before the wait. They now have 5.
+- The reader of Kafka counted 1 second with nothing in tests that are not about that. A slow answer would look like a mute library.
+- The test of the frozen Kafka compared the time of the closing with a fixed number. A version that compared two closings side by side failed twice in the full runs, also after the first explanation was corrected. By its code, the library only takes that second if it has a reading session open with Kafka, and why it sometimes had none is not known. The test no longer depends on that: it has a library that never ends to close, and no Kafka.
+
+**Two checks had become too loose,** and the planning session found it by breaking the program on purpose. With 20 s for the library to close, the test still passed, since it waited up to 90 s. With a stop 15 s late after a signal, another one passed, since it accepted 30 s. Both now accept 5 s, which fits in the 10 of `docker stop`, and the half second of the library is checked too. With the same two breaks, the tests now fail.
+
+**What was left as it is:** the tests of the whole program use the 8 seconds, since the program itself tries again a part that runs out of time. They only fail if no part fits in it.
+
+**Fewer containers are also faster.** The whole run in Go, with each number of tests at once in each package:
+
+| `-parallel` | Containers at once, at most | Total time of each run |
+|---|---|---|
+| 16, as it was | 40 | 132 and 122 s |
+| 8 | 34 | 121 and 126 s |
+| 6 | 28 | 117 s |
+| 4 | 20 | 109, 109 and 119 s |
+| 3 | 16 | 115 and 111 s |
+| 2 | 12 | 103, 113 and 104 s |
+| 1 | 6 | 157 s |
+
+It is now 2. With 16, the slowest part of `TestLargePart` took 2.1 and 2.0 s, in two runs. With 2, it took 0.4 and 0.3 s. The CI has another machine, so its time is still to be seen.
+
+**Time:** about 50 minutes, most of them for the measurements.

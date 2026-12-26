@@ -8,9 +8,19 @@ import (
 	"encoding/binary"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/nielsencampos/rattle-streaming-poc/go/internal/event"
 	"github.com/nielsencampos/rattle-streaming-poc/go/internal/servers"
+)
+
+// The limits of a try in the tests. With many containers at the same time, a part takes many times
+// longer than alone, and the limit of the program is not what most tests are about.
+const (
+	// patient is for the tests that are not about the limit.
+	patient = time.Minute
+	// short is for the ones that wait for it. What comes before the wait has to fit in it too.
+	short = 5 * time.Second
 )
 
 // database is a PostgreSQL of one test.
@@ -36,6 +46,7 @@ func newStore(t *testing.T, port uint16, password string) *Store {
 	t.Helper()
 	s, err := New(port, password, servers.Topic)
 	servers.Must(t, err)
+	s.limit = patient
 	t.Cleanup(s.Close)
 	return s
 }

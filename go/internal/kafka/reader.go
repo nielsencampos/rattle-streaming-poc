@@ -58,7 +58,9 @@ func (e *MuteError) Error() string {
 
 // Reader reads the topic. Only one goroutine may use it.
 type Reader struct {
-	client  *kgo.Client
+	client *kgo.Client
+	// closing closes the library. It is a value so that a test can make it never end.
+	closing func()
 	reports *reports
 	port    uint16
 	topic   string
@@ -104,7 +106,7 @@ func New(port uint16, topic string, last *store.Position, limits Limits,
 	if err != nil {
 		return nil, stops(err)
 	}
-	r.client = client
+	r.client, r.closing = client, client.Close
 	return r, nil
 }
 
@@ -115,7 +117,7 @@ func (r *Reader) Close() {
 	r.reports.end()
 	closed := make(chan struct{})
 	go func() {
-		r.client.Close()
+		r.closing()
 		close(closed)
 	}()
 	select {

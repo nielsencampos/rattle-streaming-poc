@@ -595,3 +595,37 @@ Con el archivo nuevo, las pruebas de las tablas también vieron los cuatro.
 Los dos últimos son errores del cliente, y los bytes de libpq solo prueban el mensaje. Así, cada una de las dos pruebas ve algo que la otra no ve.
 
 **Una meta quedó abierta al principio,** después del `if` que agrega la opción. Una función pequeña, solo para eso, la cerró, sin cambiar la especificación.
+
+## Una parte que se quedó sin tiempo en las pruebas en Go
+
+26/12/2026, en un contenedor en la nube con 4 núcleos. La CI de `main` falló después del merge del pull request 81, que no cambia nada en `go/`. Fue `TestLargePart`, con `timeout: context deadline exceeded`: una parte no terminó en los 8 segundos del programa.
+
+**La causa probable** es la cantidad de pruebas al mismo tiempo. La sesión de planificación midió una parte de 1.000 `records`: 0,3 s con la prueba sola, y hasta 2,5 s con todas, en más de 40 contenedores. La CI tarda casi el triple, y esa fue la ejecución más lenta de seis. La falla no se vio otra vez, ni allí ni aquí, así que la causa no está confirmada.
+
+**La corrección está en las pruebas, y el programa conserva sus 8 segundos.** Las pruebas que no son sobre el límite ahora tienen uno de un minuto, y una prueba cuida los 8 del programa. Ninguna prueba se repite sola.
+
+**La misma dependencia estaba en más lugares,** todos en las pruebas:
+
+- Algunos límites de 1 a 3 segundos, que existen para agotarse, también tenían que alcanzar para lo que viene antes de la espera. Ahora tienen 5.
+- El lector de Kafka contaba 1 segundo sin nada en pruebas que no son sobre eso. Una respuesta lenta parecería una biblioteca muda.
+- La prueba de Kafka congelado comparaba el tiempo del cierre con un número fijo. Una versión que comparaba dos cierres lado a lado falló dos veces en las ejecuciones completas, también después de corregir la primera explicación. Por su código, la biblioteca solo tarda ese segundo si tiene una sesión de lectura abierta con Kafka, y no se sabe por qué a veces no la tenía. La prueba ya no depende de eso: tiene una biblioteca que nunca termina de cerrarse, y ningún Kafka.
+
+**Dos comprobaciones habían quedado demasiado flojas,** y la sesión de planificación lo descubrió rompiendo el programa a propósito. Con 20 s para que la biblioteca se cierre, la prueba todavía pasaba, porque esperaba hasta 90 s. Con la parada 15 s atrasada después de una señal, otra pasaba, porque aceptaba 30 s. Las dos ahora aceptan 5 s, lo que cabe en los 10 de `docker stop`, y el medio segundo de la biblioteca también se comprueba. Con las mismas dos roturas, las pruebas ahora fallan.
+
+**Lo que quedó como está:** las pruebas del programa entero usan los 8 segundos, porque allí el propio programa intenta otra vez una parte que se queda sin tiempo, como en la vida real. Solo fallan si ninguna parte cabe en eso.
+
+**Menos contenedores también es más rápido.** La ejecución entera en Go, con cada cantidad de pruebas al mismo tiempo en cada paquete:
+
+| `-parallel` | Contenedores al mismo tiempo, como máximo | Tiempo total de cada ejecución |
+|---|---|---|
+| 16, como era | 40 | 132 y 122 s |
+| 8 | 34 | 121 y 126 s |
+| 6 | 28 | 117 s |
+| 4 | 20 | 109, 109 y 119 s |
+| 3 | 16 | 115 y 111 s |
+| 2 | 12 | 103, 113 y 104 s |
+| 1 | 6 | 157 s |
+
+Ahora es 2. Con 16, la parte más lenta de `TestLargePart` tardó 2,1 y 2,0 s, en dos ejecuciones. Con 2, tardó 0,4 y 0,3 s. La CI tiene otra máquina, así que su tiempo todavía está por verse.
+
+**Tiempo:** unos 50 minutos, la mayor parte en las mediciones.
