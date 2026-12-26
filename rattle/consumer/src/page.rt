@@ -1,0 +1,304 @@
+//! The sentences of the log in `docs/consumer.md`, each one a test of `sentence`: written by
+//! `scripts/rattle_testdata.py` from the page. Do not edit: run the script.
+
+use crate::tests_sentences::{SHUTDOWN, error, says};
+use crate::{Sentence, Stop, Wrong};
+use client::{Broken, Fault, Place};
+use event::Reason;
+use log::Level;
+
+/// `started: topic TOPIC, from the start`
+#[test]
+#[partial]
+fn started_topic_topic_from_the_start() {
+    let said = Sentence::FromTheStart { topic: b"quakes" };
+    let text = b"started: topic quakes, from the start";
+    says(said, Level::Info, text);
+}
+
+/// `started: topic TOPIC, from offset OFFSET`
+#[test]
+#[partial]
+fn started_topic_topic_from_offset_offset() {
+    let said = Sentence::FromOffset {
+        topic: b"quakes",
+        offset: 120,
+    };
+    let text = b"started: topic quakes, from offset 120";
+    says(said, Level::Info, text);
+}
+
+/// `batch saved: RECORDS records, next offset OFFSET, MS ms`
+#[test]
+#[partial]
+fn batch_saved_records_records_next_offset() {
+    let said = Sentence::Saved {
+        records: 37,
+        next: 120,
+        ms: 45,
+    };
+    let text = b"batch saved: 37 records, next offset 120, 45 ms";
+    says(said, Level::Info, text);
+}
+
+/// `stopped: a signal asked for it`
+#[test]
+#[partial]
+fn stopped_a_signal_asked_for_it() {
+    let said = Sentence::Signal;
+    let text = b"stopped: a signal asked for it";
+    says(said, Level::Info, text);
+}
+
+/// `refused: offset OFFSET, REASON`
+#[test]
+#[partial]
+fn refused_offset_offset_reason() {
+    let said = Sentence::Refused {
+        offset: 7,
+        reason: Reason::NoDepth,
+    };
+    let text = b"refused: offset 7, no depth";
+    says(said, Level::Warning, text);
+}
+
+/// `trying again in SECONDS s: WHY`
+#[test]
+#[partial]
+fn trying_again_in_seconds_s_why() {
+    let said = Sentence::TryingAgain {
+        wait_ms: 16_000,
+        cause: &SHUTDOWN,
+    };
+    let text = b"trying again in 16 s: PostgreSQL connection: the other side closed the connection";
+    says(said, Level::Warning, text);
+}
+
+/// `Kafka: WHY`
+#[test]
+#[partial]
+fn kafka_why() {
+    let said = Sentence::Kafka {
+        fault: Fault::Connect {
+            why: Broken::Lost { errno: 111 },
+        },
+    };
+    let text = b"Kafka: it did not connect: error 111 of Linux";
+    says(said, Level::Warning, text);
+}
+
+/// `LINES log lines lost`
+#[test]
+#[partial]
+fn lines_log_lines_lost() {
+    let said = Sentence::LinesLost { lines: 3 };
+    let text = b"3 log lines lost";
+    says(said, Level::Warning, text);
+}
+
+/// `stopped: POSTGRES_CONSUMER_PASSWORD is missing or empty`
+#[test]
+#[partial]
+fn stopped_postgres_consumer_password_is_mi() {
+    let said = Sentence::Stopped {
+        why: Stop::Setting {
+            wrong: Wrong::NoPassword,
+        },
+    };
+    let text = b"stopped: POSTGRES_CONSUMER_PASSWORD is missing or empty";
+    says(said, Level::Error, text);
+}
+
+/// `stopped: POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII`
+#[test]
+#[partial]
+fn stopped_postgres_consumer_password_has_a() {
+    let said = Sentence::Stopped {
+        why: Stop::Setting {
+            wrong: Wrong::Password,
+        },
+    };
+    let text = b"stopped: POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII";
+    says(said, Level::Error, text);
+}
+
+/// `stopped: TREMOR_TOPIC is not a name of a topic`
+#[test]
+#[partial]
+fn stopped_tremor_topic_is_not_a_name_of_a() {
+    let said = Sentence::Stopped {
+        why: Stop::Setting {
+            wrong: Wrong::Topic,
+        },
+    };
+    let text = b"stopped: TREMOR_TOPIC is not a name of a topic";
+    says(said, Level::Error, text);
+}
+
+/// `stopped: TREMOR_KAFKA_PORT is not a port`
+#[test]
+#[partial]
+fn stopped_tremor_kafka_port_is_not_a_port() {
+    let said = Sentence::Stopped {
+        why: Stop::Setting {
+            wrong: Wrong::KafkaPort,
+        },
+    };
+    let text = b"stopped: TREMOR_KAFKA_PORT is not a port";
+    says(said, Level::Error, text);
+}
+
+/// `stopped: TREMOR_POSTGRES_PORT is not a port`
+#[test]
+#[partial]
+fn stopped_tremor_postgres_port_is_not_a_po() {
+    let said = Sentence::Stopped {
+        why: Stop::Setting {
+            wrong: Wrong::PostgresPort,
+        },
+    };
+    let text = b"stopped: TREMOR_POSTGRES_PORT is not a port";
+    says(said, Level::Error, text);
+}
+
+/// `stopped: offset OFFSET: version VERSION is unknown`
+#[test]
+#[partial]
+fn stopped_offset_offset_version_version_is() {
+    let said = Sentence::Stopped {
+        why: Stop::UnknownVersion {
+            offset: 8,
+            version: 2,
+        },
+    };
+    let text = b"stopped: offset 8: version 2 is unknown";
+    says(said, Level::Error, text);
+}
+
+/// Stopped: the record at offset 119 is not the one that was saved: the topic was made again, or
+/// lost its end.
+pub const STOPPED_THE_RECORD_AT_OFFSET_OFFSET_IS_N: [u8; 106] = [
+    0x73, 0x74, 0x6f, 0x70, 0x70, 0x65, 0x64, 0x3a, 0x20, 0x74, 0x68, 0x65, 0x20, 0x72, 0x65, 0x63,
+    0x6f, 0x72, 0x64, 0x20, 0x61, 0x74, 0x20, 0x6f, 0x66, 0x66, 0x73, 0x65, 0x74, 0x20, 0x31, 0x31,
+    0x39, 0x20, 0x69, 0x73, 0x20, 0x6e, 0x6f, 0x74, 0x20, 0x74, 0x68, 0x65, 0x20, 0x6f, 0x6e, 0x65,
+    0x20, 0x74, 0x68, 0x61, 0x74, 0x20, 0x77, 0x61, 0x73, 0x20, 0x73, 0x61, 0x76, 0x65, 0x64, 0x3a,
+    0x20, 0x74, 0x68, 0x65, 0x20, 0x74, 0x6f, 0x70, 0x69, 0x63, 0x20, 0x77, 0x61, 0x73, 0x20, 0x6d,
+    0x61, 0x64, 0x65, 0x20, 0x61, 0x67, 0x61, 0x69, 0x6e, 0x2c, 0x20, 0x6f, 0x72, 0x20, 0x6c, 0x6f,
+    0x73, 0x74, 0x20, 0x69, 0x74, 0x73, 0x20, 0x65, 0x6e, 0x64,
+];
+
+/// `stopped: the record at offset OFFSET is not the one that was saved: the topic was made again,
+/// or lost its end`
+#[test]
+#[partial]
+fn stopped_the_record_at_offset_offset_is_n() {
+    let said = Sentence::Stopped {
+        why: Stop::AnotherRecord { offset: 119 },
+    };
+    let text = &STOPPED_THE_RECORD_AT_OFFSET_OFFSET_IS_N;
+    says(said, Level::Error, text);
+}
+
+/// Stopped: offset 5 is not in the log, which goes from 9 to 30: 4 offsets were discarded.
+pub const STOPPED_OFFSET_OFFSET_IS_NOT_IN_THE_LOG: [u8; 86] = [
+    0x73, 0x74, 0x6f, 0x70, 0x70, 0x65, 0x64, 0x3a, 0x20, 0x6f, 0x66, 0x66, 0x73, 0x65, 0x74, 0x20,
+    0x35, 0x20, 0x69, 0x73, 0x20, 0x6e, 0x6f, 0x74, 0x20, 0x69, 0x6e, 0x20, 0x74, 0x68, 0x65, 0x20,
+    0x6c, 0x6f, 0x67, 0x2c, 0x20, 0x77, 0x68, 0x69, 0x63, 0x68, 0x20, 0x67, 0x6f, 0x65, 0x73, 0x20,
+    0x66, 0x72, 0x6f, 0x6d, 0x20, 0x39, 0x20, 0x74, 0x6f, 0x20, 0x33, 0x30, 0x3a, 0x20, 0x34, 0x20,
+    0x6f, 0x66, 0x66, 0x73, 0x65, 0x74, 0x73, 0x20, 0x77, 0x65, 0x72, 0x65, 0x20, 0x64, 0x69, 0x73,
+    0x63, 0x61, 0x72, 0x64, 0x65, 0x64,
+];
+
+/// `stopped: offset OFFSET is not in the log, WHY`
+#[test]
+#[partial]
+fn stopped_offset_offset_is_not_in_the_log() {
+    let said = Sentence::Stopped {
+        why: Stop::NotInTheLog {
+            offset: 5,
+            numbers: Some((9, 30, Place::Discarded { gone: 4 })),
+        },
+    };
+    let text = &STOPPED_OFFSET_OFFSET_IS_NOT_IN_THE_LOG;
+    says(said, Level::Error, text);
+}
+
+/// `stopped: there is no partition 0 of a topic TOPIC`
+#[test]
+#[partial]
+fn stopped_there_is_no_partition_0_of_a_top() {
+    let said = Sentence::Stopped {
+        why: Stop::NoPartition { topic: b"quakes" },
+    };
+    let text = b"stopped: there is no partition 0 of a topic quakes";
+    says(said, Level::Error, text);
+}
+
+/// Stopped: a refused record from 10 to 12 is already there, and the offset is not: is it another
+/// log with the same name?.
+pub const STOPPED_A_REFUSED_RECORD_FROM_OFFSET_TO: [u8; 118] = [
+    0x73, 0x74, 0x6f, 0x70, 0x70, 0x65, 0x64, 0x3a, 0x20, 0x61, 0x20, 0x72, 0x65, 0x66, 0x75, 0x73,
+    0x65, 0x64, 0x20, 0x72, 0x65, 0x63, 0x6f, 0x72, 0x64, 0x20, 0x66, 0x72, 0x6f, 0x6d, 0x20, 0x31,
+    0x30, 0x20, 0x74, 0x6f, 0x20, 0x31, 0x32, 0x20, 0x69, 0x73, 0x20, 0x61, 0x6c, 0x72, 0x65, 0x61,
+    0x64, 0x79, 0x20, 0x74, 0x68, 0x65, 0x72, 0x65, 0x2c, 0x20, 0x61, 0x6e, 0x64, 0x20, 0x74, 0x68,
+    0x65, 0x20, 0x6f, 0x66, 0x66, 0x73, 0x65, 0x74, 0x20, 0x69, 0x73, 0x20, 0x6e, 0x6f, 0x74, 0x3a,
+    0x20, 0x69, 0x73, 0x20, 0x69, 0x74, 0x20, 0x61, 0x6e, 0x6f, 0x74, 0x68, 0x65, 0x72, 0x20, 0x6c,
+    0x6f, 0x67, 0x20, 0x77, 0x69, 0x74, 0x68, 0x20, 0x74, 0x68, 0x65, 0x20, 0x73, 0x61, 0x6d, 0x65,
+    0x20, 0x6e, 0x61, 0x6d, 0x65, 0x3f,
+];
+
+/// `stopped: a refused record from OFFSET to OFFSET is already there, and the offset is not: is it
+/// another log with the same name?`
+#[test]
+#[partial]
+fn stopped_a_refused_record_from_offset_to() {
+    let said = Sentence::Stopped {
+        why: Stop::RefusalThere {
+            first: 10,
+            last: 12,
+        },
+    };
+    let text = &STOPPED_A_REFUSED_RECORD_FROM_OFFSET_TO;
+    says(said, Level::Error, text);
+}
+
+/// `stopped: the offset is OFFSET, and not from OFFSET to OFFSET: somebody else moves it`
+#[test]
+#[partial]
+fn stopped_the_offset_is_offset_and_not_fro() {
+    let said = Sentence::Stopped {
+        why: Stop::Moved {
+            found: None,
+            from: 10,
+            to: 13,
+        },
+    };
+    let text = b"stopped: the offset is missing, and not from 10 to 13: somebody else moves it";
+    says(said, Level::Error, text);
+}
+
+/// `stopped: Kafka: WHY`
+#[test]
+#[partial]
+fn stopped_kafka_why() {
+    let said = Sentence::Stopped {
+        why: Stop::Kafka {
+            fault: Fault::Code { api: 1, code: 29 },
+        },
+    };
+    let text = b"stopped: Kafka: error 29 in request 1";
+    says(said, Level::Error, text);
+}
+
+/// `stopped: PostgreSQL CODE: WHY`
+#[test]
+#[partial]
+fn stopped_postgresql_code_why() {
+    let said = Sentence::Stopped {
+        why: Stop::Postgres {
+            cause: &error(b"28P01"),
+        },
+    };
+    let text = b"stopped: PostgreSQL 28P01: the password is wrong";
+    says(said, Level::Error, text);
+}

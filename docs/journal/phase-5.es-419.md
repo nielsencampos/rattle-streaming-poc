@@ -728,6 +728,28 @@ La décima es el programa de prueba sin ninguna verificación. Una especificaci�
 
 **Cuatro de los rechazos no valieron al principio.** El cambio solo había quitado un nombre que la demostración usaba, así que el build falló por el motivo equivocado. Se hicieron de nuevo, con la demostración adaptada. Tres siguieron rechazados, o resultaron imposibles. El cuarto, el de la parte descartada, pasó la demostración, y las pruebas lo vieron.
 
+## La configuración y las frases del consumer en Rattle
+
+26/12/2026, en el mini PC, con el compilador. La segunda parte del programa, todavía sin IO: lo que lee del entorno y lo que escribe en el log. Las reglas y las palabras son las de la [página del consumer](../consumer.es-419.md).
+
+- **La configuración está demostrada.** Lo que se acepta siempre es bueno, tenga lo que tenga el entorno: una contraseña que no está vacía y solo tiene ASCII imprimible, un tópico de 1 a 249 caracteres permitidos, y puertos de 1 a 65535. Si más de una variable está mal, la primera de la página da el error, y el error nunca tiene el valor.
+- **Los números del log están demostrados:** son los que deben ser, en dígitos decimales. La biblioteca de Rattle ya dice cuáles son.
+- **Las palabras se ponen a prueba, y no se demuestran.** Un script toma cada frase de la página y escribe una prueba para ella, como hace con los 66 casos de `settings-v1.json`. Si alguien cambia la página, o agrega una frase, una prueba en Python falla hasta que la de Rattle la siga.
+- **De un error de PostgreSQL solo sale el código,** si tiene 5 letras mayúsculas o dígitos. Si no, el log dice `connection` en su lugar. Esa verificación está demostrada. Que no sale nada más del servidor está puesto a prueba, con un error que tiene una contraseña en su texto.
+
+Roturas a propósito: 28 cambios, cada uno en una copia, y una copia sin cambios, que pasó.
+
+| Dónde estaba el error | Cuántos | La demostración rechazó | Solo las pruebas lo vieron | Nadie lo vio |
+|---|---|---|---|---|
+| En el programa, donde hay demostración | 13 | 13 | 0 | 0 |
+| En las palabras, que no se demuestran | 9 | 0 | 9 | 0 |
+| También en la especificación | 6 | 3 | 3 | 0 |
+
+- **La demostración rechazó,** también con la especificación cambiada: el puerto 0, un tópico de 250 caracteres y una contraseña que no es ASCII. El lema que dice qué es una buena configuración tiene esos límites.
+- **Solo las pruebas lo vieron,** con la especificación cambiada: un tópico llamado `..`, un puerto de 6 dígitos y un código con letras minúsculas. Ningún lema tiene esas reglas, que vienen de la página.
+
+**Una prueba que falló una vez, y no por esto.** En una de las ejecuciones completas de Python, `test_the_rule_of_the_ids_uses_the_index` falló, y después pasó en todas las otras. Le pregunta a PostgreSQL cómo ejecutaría el SQL del consumer en Python en una tabla vacía. Si la limpieza automática de PostgreSQL, llamada `autovacuum`, pasa antes por la tabla vacía, el plan cambia a otro índice. La sesión de planificación encontró la causa y la reprodujo con la limpieza real. El SQL de los consumers en Go y Rattle no tiene esto. La prueba no cambió aquí.
+
 ## La regla de los ID en Python, corregida otra vez
 
 26/12/2026, en un contenedor en la nube con 4 núcleos y 15 GiB. La sesión de planificación midió el comando de los ID en el consumer en Python, y todavía podía leer un índice entero con cada evento. El responsable del proyecto decidió que los tres consumers usan el de Rattle, en la [decisión 58](../adr/0058-one-command-for-the-rule-of-the-ids.es-419.md).

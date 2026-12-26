@@ -1,0 +1,37 @@
+-- One more digit at the left of the ones that a number already has.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Numbers.Decimal use last_digit
+from Rattle.core.specs.Numbers.Decimal use of_natural
+from native.Bool use ltb
+from native.List use drop, length, lengths, set
+from std.Bool use cond, false, true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+-- What is written at a place comes before what was after it.
+pub written_at : (at : ℕ) (buffer : List ℕ) (byte : ℕ) → at < length buffer
+    → drop at (set buffer at byte) ≡ byte ∷ drop (suc at) buffer
+written_at _ [] _ inside = absurd (grind only (inside, lengths))
+written_at zero (_ ∷ _) _ _ = refl
+written_at (suc at) (_ ∷ rest) byte inside = written_at at rest byte (grind only (inside, lengths))
+
+-- With digits left, the number is them, this one and the ones after it.
+pub one_more : (left : ℕ) (after : List ℕ) → (left / 10) ≢ 0
+    → of_natural left ++ after ≡ of_natural (left / 10) ++ ((48 + left % 10) ∷ after)
+one_more left after more =
+    let large : ltb left 10 ≡ false = grind in
+    let front : of_natural left ≡ of_natural (left / 10) ++ [ 48 + left % 10 ] =
+        last_digit left ∙ ap (λ small. cond small [] (of_natural (left / 10)) ++ [ 48 + left % 10 ])
+          large in
+    ap (λ digits. digits ++ after) front
+      ∙ append_assoc (of_natural (left / 10)) [ 48 + left % 10 ] after
+
+-- With none left, this one is the first.
+pub the_first : (left : ℕ) (after : List ℕ) → left / 10 ≡ 0
+    → of_natural left ++ after ≡ (48 + left % 10) ∷ after
+the_first left after none =
+    let small : ltb left 10 ≡ true = grind in
+    ap (λ digits. digits ++ after) (last_digit left
+      ∙ ap (λ is. cond is [] (of_natural (left / 10)) ++ [ 48 + left % 10 ]) small)

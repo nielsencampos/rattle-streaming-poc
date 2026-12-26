@@ -1,0 +1,187 @@
+//! What the consumer reads from its environment, with the rules of `docs/consumer.md`.
+
+use pg_codec::number;
+
+ghost { use Rattle.consumer.specs.Settings as rules };
+ghost { use Rattle.pg_client.specs.Secret as secrets };
+
+/// The variables as they are in the environment. Each one may be missing.
+#[derive(Clone, Copy)]
+pub struct Found<'a> {
+    /// `POSTGRES_CONSUMER_PASSWORD`.
+    pub password: Option<&'a [u8]>,
+    /// `TREMOR_TOPIC`.
+    pub topic: Option<&'a [u8]>,
+    /// `TREMOR_KAFKA_PORT`.
+    pub kafka_port: Option<&'a [u8]>,
+    /// `TREMOR_POSTGRES_PORT`.
+    pub postgres_port: Option<&'a [u8]>,
+}
+
+/// What the consumer uses.
+#[derive(Drop)]
+pub struct Settings {
+    /// The password of `tremor_consumer`.
+    pub password: Vec<u8>,
+    /// The topic.
+    pub topic: Vec<u8>,
+    /// The port of Kafka on this computer.
+    pub kafka_port: u16,
+    /// The port of PostgreSQL on this computer.
+    pub postgres_port: u16,
+}
+
+/// The first variable that is wrong. It never has its value.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Wrong {
+    /// There is no password.
+    NoPassword,
+    /// The password has a byte that is not printable ASCII.
+    Password,
+    /// `TREMOR_TOPIC` is not a name of a topic.
+    Topic,
+    /// `TREMOR_KAFKA_PORT` is not a port.
+    KafkaPort,
+    /// `TREMOR_POSTGRES_PORT` is not a port.
+    PostgresPort,
+}
+
+/// The text of a variable, or none if it is missing or empty.
+fn given(found: Option<&[u8]>) -> Option<&[u8]>
+    ensures { rules.given result ≡ rules.given found }
+    ensures { (text : _) → result ≡ Some text → 0 < length text.now }
+{
+    match found {
+        Some(text) => { if text.len() == 0 { None } else { Some(text) } }
+        None => None,
+    }
+}
+
+/// Whether all the bytes are printable ASCII.
+fn is_printable(text: &[u8]) -> bool
+    ensures { result ≡ secrets.printable text.now }
+{
+    for &byte in text {
+        if byte < b' ' || byte > b'~' {
+            return false;
+        }
+    }
+    true
+}
+
+/// The password, or why it cannot be used.
+fn password(found: Option<&[u8]>) -> Result<Vec<u8>, Wrong>
+    ensures { result ≡ rules.password found }
+{
+    match given(found) {
+        Some(text) => {
+            if is_printable(text) {
+                Ok(text.to_vec())
+            } else {
+                Err(Wrong::Password)
+            }
+        }
+        None => Err(Wrong::NoPassword),
+    }
+}
+
+/// Whether a name of a topic may have this byte.
+fn in_a_name(byte: u8) -> bool
+    ensures { result ≡ rules.in_a_name byte }
+{
+    match byte {
+        b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'.' | b'_' | b'-' => true,
+        _ => false,
+    }
+}
+
+/// Whether this is a name of a topic.
+fn is_topic(name: &[u8]) -> bool
+    ensures { result ≡ rules.is_topic name.now }
+{
+    if name.len() < 1 || name.len() > 249 || *name == b"."[..] || *name == b".."[..] {
+        return false;
+    }
+    for &byte in name {
+        if !in_a_name(byte) {
+            return false;
+        }
+    }
+    true
+}
+
+/// The topic, or none if it is not a name of one.
+fn topic(found: Option<&[u8]>) -> Option<Vec<u8>>
+    ensures { result ≡ rules.topic found }
+{
+    match given(found) {
+        Some(name) => {
+            if is_topic(name) {
+                Some(name.to_vec())
+            } else {
+                None
+            }
+        }
+        None => Some(b"earthquakes".to_vec()),
+    }
+}
+
+/// The port that a text says, if it is one.
+fn port_of(text: &[u8]) -> Option<u16>
+    ensures { result ≡ rules.port_of text.now }
+{
+    if text.len() > 5 {
+        return None;
+    }
+    match number(text) {
+        Some(value) => {
+            if value >= 1 && value <= 65535 {
+                Some(value as u16)
+            } else {
+                None
+            }
+        }
+        None => None,
+    }
+}
+
+/// The port of a variable, or the usual one if it is missing or empty.
+fn port(found: Option<&[u8]>, usual: u16) -> Option<u16>
+    ensures { result ≡ rules.port found usual }
+{
+    match given(found) {
+        Some(text) => port_of(text),
+        None => Some(usual),
+    }
+}
+
+/// Reads the settings of the consumer. It does no IO: who calls it reads the environment.
+///
+/// - Takes: `found`, each variable as it is there, with any bytes. An empty one counts as missing.
+/// - Gives: the password, which has at least one character and only printable ASCII; the topic, or
+///   `earthquakes`; and the ports, or 9092 and 5432. A port is from 1 to 65535.
+/// - Errors: which variable is wrong, and never its value. They are looked at in the order of
+///   `Wrong`, and the first wrong one gives the error.
+pub fn settings(found: Found) -> Result<Settings, Wrong>
+    ensures { result ≡ rules.settings found }
+{
+    let password = match password(found.password) {
+        Ok(password) => password,
+        Err(why) => return Err(why),
+    };
+    let Some(topic) = topic(found.topic) else {
+        return Err(Wrong::Topic);
+    };
+    let Some(kafka_port) = port(found.kafka_port, 9092) else {
+        return Err(Wrong::KafkaPort);
+    };
+    let Some(postgres_port) = port(found.postgres_port, 5432) else {
+        return Err(Wrong::PostgresPort);
+    };
+    Ok(Settings {
+        password,
+        topic,
+        kafka_port,
+        postgres_port,
+    })
+}

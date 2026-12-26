@@ -6,6 +6,7 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements
 from Rattle.consumer.crate.needs use
+    digits-add_natural-digits-preserved-goal, digits-add_natural-returns-goal,
     item-read-ids_array-ids-requires-goal, part-add_item-earthquake_row-requires-goal,
     part-add_item-revision_row-requires-goal, part-rows-offset_row-requires-goal,
     part-rows-returns-goal, settling-saved_up_to-returns-goal,
@@ -14,18 +15,22 @@ from Rattle.consumer.crate.needs use
     settling-settle-returns-then-offset-offset-goal, taking-is_last-returns-goal,
     taking-take_part-loop-record-preserved-goal, taking-take_part-returns-goal
 from Rattle.consumer.specs.Item use Read
+from Rattle.consumer.specs.Lemmas.Digits use one_more, the_first, written_at
 from Rattle.consumer.specs.Lemmas.Facts use ends_with, event_of_item, ids_fit, nothing
 from Rattle.consumer.specs.Lemmas.Settling use by_table, last_fits, starts_at
 from Rattle.consumer.specs.Lemmas.Taking use
     Cutting, cut_at_end, cut_at_unknown, cut_ends, cut_goes_on
 from Rattle.consumer.specs.Part use items_rows
 from Rattle.consumer.specs.Taking use Of, UnknownAt, lent
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.core.specs.Numbers.Decimal use of_natural
 from Rattle.event.types use verdict-Checked as Checked
 from Rattle.event.specs.Checked use Answer, came_as
 from RattleGenerated.Prelude use Err, Ok
-from native.List use elements, length, lengths
+from native.List use drop, elements, length, lengths, set
+from native.Nat use pow-suc
 from std.List use [], append-nil, append_assoc, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
+from std.Logic use inl, inr, ◌≢◌
 from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
 pub ruleset default_tactic = (auto, append-nil, append_assoc)
@@ -74,6 +79,50 @@ part-rows-returns known =
         ∙ sym ends.1
     | inr way ↦
         way.out-is ∙ all ∙ sym (nothing partition before items grind) ]
+
+-- ---- The digits of a number
+
+-- One more digit is in the buffer, and there are still some.
+pub digits-add_natural-digits-preserved {𝓁} : digits-add_natural-digits-preserved-goal {𝓁}
+digits-add_natural-digits-preserved known =
+    let (some, most, fits, size, is) = known.digits.invariant in
+    let at_is : known.digits.at ≡ suc known.at.result = omega only (some, known.at.is) in
+    let power : 10 ^ known.digits.at ≡ 10 * 10 ^ known.at.result =
+        ap (λ at. 10 ^ at) at_is ∙ grind only (pow-suc) in
+    let fewer : known.left.result < 10 ^ known.at.result =
+        grind only (fits, power, known.left.is) in
+    let room : 0 < known.at.result = positive known.at.result known.left.result fewer
+        known.if-left-eq0.is in
+    let more : (known.digits.left / 10) ≢ 0 = λ none. known.if-left-eq0.is (known.left.is ∙ none) in
+    let shown = written_at known.at.result known.digits.buffer (48 + known.digits.left % 10)
+        (omega only (at_is, most, size)) in
+    (room, omega only (at_is, most), fewer, grind only (size, lengths),
+      is ∙ one_more known.digits.left (drop known.digits.at known.digits.buffer) more
+      ∙ ap (λ at. of_natural (known.digits.left / 10)
+          ++ ((48 + known.digits.left % 10) ∷ drop at known.digits.buffer)) at_is
+      ∙ ap (λ rest. of_natural (known.digits.left / 10) ++ rest) (sym shown)
+      ∙ ap (λ left. of_natural left ++ drop known.at.result (set known.digits.buffer known.at.result
+          (48 + known.digits.left % 10))) (sym known.left.is))
+  where
+    positive : (at left : ℕ) → left < 10 ^ at → left ≢ 0 → 0 < at
+    positive zero left small some = absurd (grind only (small, some))
+    positive (suc _) _ _ _ = omega
+
+-- This digit is the first one of the number.
+pub digits-add_natural-returns {𝓁} : digits-add_natural-returns-goal {𝓁}
+digits-add_natural-returns known =
+    let (some, most, _, size, is) = known.digits.invariant in
+    let at_is : known.digits.at ≡ suc known.at.result = omega only (some, known.at.is) in
+    let shown = written_at known.at.result known.digits.buffer (48 + known.digits.left % 10)
+        (omega only (at_is, most, size)) in
+    let first = the_first known.digits.left (drop known.digits.at known.digits.buffer)
+        (sym known.left.is ∙ known.if-left-eq0.is) in
+    let whole : of_natural known.args.number
+        ≡ drop known.at.result (set known.digits.buffer known.at.result
+            (48 + known.digits.left % 10)) =
+        is ∙ first ∙ ap (λ at. (48 + known.digits.left % 10) ∷ drop at known.digits.buffer) at_is
+          ∙ sym shown in
+    grind (auto, whole)
 
 -- ---- What to do next
 
