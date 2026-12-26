@@ -773,3 +773,37 @@ Quebras de propósito: 28 mudanças, cada uma em uma cópia, e uma cópia sem mu
 **Estragado de propósito:** a sessão sem o `enable_seqscan` desligado, o `JOIN` da primeira versão, e duas mudanças pequenas no texto do comando. Os testes viram cada um.
 
 **O resultado não mudou:** os 150 históricos aleatórios dos IDs, as tabelas dos exemplos compartilhados, e o `compare_consumers.py` com Python e Go, que deu igual.
+
+## A conferência das esperas falhou de novo
+
+26/12/2026, em um contêiner na nuvem com 4 núcleos e 15 GiB. O `test_the_right_client_passes` falhou mais duas vezes no CI, em mudanças que não mexem nele. É o erro da [primeira vez](#um-teste-que-falhou-uma-vez-na-main): a linha do cliente é lida com atraso, então a espera dele parece mais curta.
+
+| Onde | A espera | O que a conferência viu | De quanto foi o atraso, se a causa for esta |
+|---|---|---|---|
+| `main`, depois do pull request 71 | 100 ms | 41 ms | 59 ms |
+| `main`, depois do pull request 90 | 100 ms | 0 ms | 100 ms |
+| Pull request 91 | 200 ms | 96 ms | 104 ms |
+| Pull request 91 | 1.500 ms | 1.399 ms | 101 ms |
+
+**Um limite maior não era a resposta.** O primeiro conserto aceitava 90 ms a menos que a espera, e o atraso não tinha motivo para ficar abaixo disso. O limite também não podia crescer: com 100 ms, um cliente que não espera nada passaria. A sessão de planejamento repetiu o erro lendo as linhas com 120 ms de atraso, e esta também.
+
+**O tempo mínimo agora conta de algo que vem sempre antes da espera,** e não da linha. Assim, uma linha atrasada só deixa o tempo mais longo:
+
+- **Antes de uma nova conexão,** conta da última coisa que o broker falso fez na que foi perdida.
+- **Quando a função pede para tentar de novo,** conta do Fetch que trouxe os records. Pode haver muitas esperas antes do próximo Fetch, então elas se somam.
+
+O tempo máximo continua contado da linha. O limite de 50 ou 90 ms saiu. O que sobra é 1 ms para cada espera: o relógio do cliente em Rattle só tem milissegundos inteiros, então uma espera certa de 100 ms pode levar 99,1.
+
+**Com as linhas lidas 120 ms depois, de propósito,** em um teste, o cliente certo passa, e com a conta de antes ele falhava. Foram recusados um cliente que não espera e um que espera só a metade.
+
+**Mais um caso tinha a mesma causa,** e foi a sessão de planejamento que o achou: `SIGTERM in the wait of a new try`. Ele mandava o sinal ao ler o primeiro `retry`, cuja espera tem só 100 ms. Com a linha atrasada, a espera já tinha acabado, e o cliente certo foi recusado em 10 de 10 rodadas. Agora o sinal vai na quinta espera, de 1,6 segundo, e o caso está no teste das linhas atrasadas.
+
+**Todos os 26 casos que rodam no CI** foram então testados à mão com todas as linhas atrasadas, 3 vezes cada um. Com 120 ms, o cliente certo passou em todos. Com 200 ms, passou em 25: `SIGTERM in the function, which saved all` foi recusado uma vez em 3, e 16 vezes em mais 20 rodadas. Com 150 ms, ele passou em todas as 20. Com 400 ms, passou em 23. Os outros três mandam o sinal em um momento que aí já acabou: `nobody listens`, `SIGTERM in the function, which saved all` e `SIGTERM in the wait of the function, with records in memory`. Eles ficam como estão, já que o maior atraso no CI foi de 104 ms.
+
+**Com a máquina ocupada,** com 8 programas que nunca param em 4 núcleos: o cliente certo passou em todas as 75 rodadas, o que não espera foi recusado em todas as 50, e o que espera metade do que a função pediu, em todas as 12.
+
+**De onde vem o atraso, aqui.** Sem forçar nada, a leitura atrasou até 91 ms com a máquina livre, e até 109 com ela ocupada. Enquanto o Python cria um processo, nada mais roda nele, nem quem lê as linhas, e este teste cria uns 80 em poucos segundos. A maioria dos maiores atrasos aconteceu durante um desses momentos, e com a máquina ocupada os três mais longos levaram 100 ms cada. Outra ideia, a vez de cada thread, foi testada e não mudou o atraso.
+
+**O que não se sabe:** ninguém viu o atraso no próprio CI, então esta é só a causa provável lá. Também não se sabe por que ele fica tão perto de 100 ms.
+
+**Ainda não testado:** o cliente em Rattle com a conta nova. Só a máquina com o compilador pode fazer isso.
