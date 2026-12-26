@@ -834,16 +834,20 @@ O tempo máximo continua contado da linha. O limite de 50 ou 90 ms saiu. O que s
 
 **Tempo:** cerca de 20 minutos.
 
-## O primeiro offset, igual nos três consumers
+## O offset depois do "não se sabe", igual nos três consumers
 
-26/12/2026, em um contêiner na nuvem com 4 núcleos e 15 GiB. Um ponto da revisão geral, feito antes. Os três consumers faziam coisas diferentes em um caso da [decisão 42](../adr/0042-after-not-known-read-the-offset.pt-BR.md), e o texto não dizia qual estava certo.
+26/12/2026, em um contêiner na nuvem com 4 núcleos e 15 GiB. Um ponto da revisão geral, feito antes. O de Python não fazia o mesmo que os outros dois em dois casos da [decisão 42](../adr/0042-after-not-known-read-the-offset.pt-BR.md).
 
-**O caso:** nada nunca foi salvo, a primeira parte termina em "não se sabe" e, quando o consumer lê de novo, o banco tem exatamente o offset do primeiro record dessa parte. O de Python parava. Os de Go e de Rattle seguem dali. A frase do de Python se contradizia: `the offset is 5, and not from 5 to 8`.
+**O primeiro offset:** nada nunca foi salvo, a primeira parte termina em "não se sabe" e, quando o consumer lê de novo, o banco tem exatamente o offset do primeiro record dessa parte. O de Python parava. Os de Go e de Rattle seguem dali. A frase do de Python se contradizia: `the offset is 5, and not from 5 to 8`.
 
 **O mantenedor decidiu que os três seguem.** Nada da parte está salvo nesse momento, então nada se perde nem se repete. A decisão agora diz isso, e nada mais mudou nela: um offset antes do primeiro record, ou depois do fim da parte, continua parando o consumer.
 
-**Com um PostgreSQL real,** um teste novo faz a primeira tentativa falhar e depois põe o offset lá. A parte inteira é salva, uma vez só. Com o código de antes, ele para. Outro teste tem uma recusa de outro log no mesmo lugar: o consumer tenta mais uma vez e para, e não fica tentando sem fim.
+**O mesmo offset, com outro último record.** Algo já estava salvo, uma tentativa falha, e o banco tem o mesmo offset, mas não o mesmo último record. O de Python também parava aqui, com uma frase do mesmo tipo: `the offset is 10, and not from 10 to 20`. Ele comparava a linha inteira, e a decisão 42 decide só pelo offset. Agora ele faz o mesmo, e segue.
 
-**Estragado de propósito:** 7 mudanças, como aceitar o offset antes do primeiro, ou a mesma regra para uma parte que não é a primeira. Os testes viram todas. Para uma delas, faltava um caso: o mesmo offset, com outro último record. Ele para, como antes.
+**O que isso custa:** o de Python não nota mais essa mudança enquanto roda. A [decisão 41](../adr/0041-the-consumer-recognizes-the-log.pt-BR.md) já diz que o último record só é comparado quando o programa inicia.
 
-**Não está aqui:** os de Go e de Rattle ganham um teste do mesmo caso nas sessões deles.
+**Com um PostgreSQL real,** um teste novo faz a primeira tentativa falhar e depois põe o offset lá. A parte inteira é salva, uma vez só. Com o código de antes, ele para. Outro teste tem uma recusa de outro log no mesmo lugar: o consumer tenta mais uma vez e para, e não fica tentando sem fim. Um terceiro muda o último record: a parte é salva, uma vez só, e o último record passa a ser o dela.
+
+**Estragado de propósito:** 8 mudanças, como as duas regras de antes, aceitar o offset antes do primeiro, ou um depois do fim da parte. Os testes viram todas.
+
+**Não está aqui:** os de Go e de Rattle ganham um teste do primeiro caso nas sessões deles.

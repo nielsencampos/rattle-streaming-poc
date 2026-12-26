@@ -372,13 +372,10 @@ def test_the_offset_is_inside_the_part(database: Database) -> None:
     assert database.tables() == EXAMPLES["tables"]
 
 
-@pytest.mark.parametrize(
-    "change", ["next_offset = 1000", "next_offset = 3", "last_record_time_ms = 1", None]
-)
+@pytest.mark.parametrize("change", ["next_offset = 1000", "next_offset = 3", None])
 def test_somebody_else_moves_the_offset(database: Database, change: str | None) -> None:
     """
-    After a failure, an offset beyond the part, before it, with another last record, or gone stops
-    the consumer.
+    After a failure, an offset beyond the part, before it, or gone stops the consumer.
     """
     store = database.store()
     store.save(CHECKED[:10])
@@ -450,6 +447,23 @@ def test_the_first_part_and_a_refusal_of_another_log(database: Database) -> None
 
     with pytest.raises(CannotSave, match="another log"):
         store.save(REFUSED[:3])
+
+
+def test_the_same_offset_with_another_last_record(database: Database) -> None:
+    """
+    Only the offset decides after a failure: the part is saved, once, and the last record is then
+    the one of the part.
+    """
+    store = database.store()
+    store.save(CHECKED[:10])
+    store.close()
+    database.admin.execute(
+        "UPDATE consumer_offsets SET last_record_offset = 1, last_record_time_ms = 1,"
+        " last_record_key = 'x'"
+    )
+    store.save(CHECKED[10:])
+
+    assert database.tables() == EXAMPLES["tables"]
 
 
 def test_another_log_with_the_same_name(database: Database) -> None:

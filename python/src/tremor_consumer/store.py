@@ -337,10 +337,10 @@ class Store:
         found: Place | None = self.open()
         first, last = checked[0][0].offset, checked[-1][0].offset
         before: int = first if self.place is None else self.place.next_offset
-        # Nothing was saved from here, and the database is now at the first record of the part.
-        is_at_first: bool = self.place is None and found is not None and found.next_offset == first
+        # Only the offset decides. The last record is compared when the program starts (ADR 41).
+        now: int | None = None if found is None else found.next_offset
 
-        if found == self.place:
+        if now == (None if self.place is None else self.place.next_offset):
             if self.was_refused:
                 self.close()
 
@@ -348,12 +348,12 @@ class Store:
                     f"a refused record from {first} to {last} is already there, and the offset is"
                     " not: is it another log with the same name?"
                 )
-        elif found is None or not (is_at_first or before < found.next_offset <= last + 1):
+        elif now is None or not before <= now <= last + 1:
             self.close()
 
             raise CannotSave(
-                f"the offset is {'missing' if found is None else found.next_offset}, and not from"
-                f" {before} to {last + 1}: somebody else moves it"
+                f"the offset is {'missing' if now is None else now}, and not from {before} to"
+                f" {last + 1}: somebody else moves it"
             )
 
         self.place = found
