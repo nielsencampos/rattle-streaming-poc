@@ -223,7 +223,7 @@ func TestSentenceAfterAnOffsetInside(t *testing.T) {
 	if *slow.next != 5 {
 		t.Fatalf("it goes on from %d", *slow.next)
 	}
-	db.Exec(t, "UPDATE consumer_offsets SET next_offset = 2")
+	db.Exec(t, "UPDATE consumer_offsets SET next_offset = 2, last_record_offset = 1")
 	slow.doubt, slow.limit = notKnown, patient
 	wantStops(t, save(background, slow, part),
 		"the offset is 2, and not from 3 to 7: somebody else moves it")
@@ -294,7 +294,7 @@ func TestSomebodyElseMovesTheOffset(t *testing.T) {
 	servers.Must(t, save(background, fast, []Record{quake(5, 1, "c"), quake(6, 1, "d")}).err)
 	wantStops(t, save(background, slow, []Record{quake(5, 1, "c")}),
 		"the offset is 7, and not from 5 to 6: somebody else moves it")
-	db.Exec(t, "UPDATE consumer_offsets SET next_offset = 6")
+	db.Exec(t, "UPDATE consumer_offsets SET next_offset = 6, last_record_offset = 5")
 	wantStops(t, save(background, fast, []Record{quake(7, 1, "e")}),
 		"the offset is 6, and not from 7 to 8: somebody else moves it")
 	fast = started(t, db.Port)

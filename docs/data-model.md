@@ -105,7 +105,7 @@ Where the consumer resumes in each partition. It changes in the same transaction
 | `last_record_time_ms` | `bigint` | Yes: the record has no time | - | Milliseconds since 1970 | Kafka | Time of the last record, in milliseconds since 1970, as it came from Kafka. Null when the record has none. It is a number because a refused record may have a time that `timestamptz` does not take. |
 | `last_record_key` | `bytea` | Yes: the record has no key | - | Bytes | Kafka | Key of the last record, byte for byte as it came from Kafka. Null when the record has none. The key of a refused record may not be a text. |
 
-**Where `next_offset` goes.** It is always the offset of the last record of the part plus 1, also in the last part of a response. Kafka may say that the next offset is a larger one, when there is nothing between the two to read, and that one does not go to the database. The three consumers do the same, and `next_offset` is always `last_record_offset` plus 1.
+**Where `next_offset` goes.** It is always the offset of the last record of the part plus 1, also in the last part of a response. Kafka may say that the next offset is a larger one, when there is nothing between the two to read, and that one does not go to the database. The three consumers do the same, and `next_offset` is always `last_record_offset` plus 1. The database refuses any other row, with `CHECK (next_offset = last_record_offset + 1)` ([ADR 60](adr/0060-the-two-offsets-follow-each-other.md)).
 
 ## `alembic_version`
 

@@ -243,6 +243,8 @@ def places(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]
         yield "    the next part", program.keep(2, [last]), "saved"
         wanted = f"started: next 5, last 4, time {last.time}, key bytes 116 119 111"
         yield "    a record with a time and a key", program.begin(), wanted
+        # The table refuses such a row (ADR 60). Without its rule, only here, the program has to.
+        admin.execute("ALTER TABLE consumer_offsets DROP CONSTRAINT consumer_offsets_follow")
         admin.execute("UPDATE consumer_offsets SET next_offset = 9")
         yield "two offsets that do not follow", program.begin(), "not started: unexpected"
         said = program.keep(9, [version(9, "three", 3)])

@@ -124,6 +124,15 @@ class Database:
 
         return None if row is None else row[0]
 
+    def move_to(self, offset: int) -> None:
+        """
+        Move the offset by hand, with the last record right before it, as the table asks (ADR 60).
+        """
+        self.admin.execute(
+            "UPDATE consumer_offsets SET next_offset = %s, last_record_offset = %s",
+            [offset, offset - 1],
+        )
+
     def wait_for(self, condition: str, user: str = "tremor_consumer") -> None:
         """
         Wait for a connection of a user to be in a state.
@@ -372,17 +381,19 @@ def test_the_offset_is_inside_the_part(database: Database) -> None:
     assert database.tables() == EXAMPLES["tables"]
 
 
-@pytest.mark.parametrize("change", ["next_offset = 1000", "next_offset = 3", None])
-def test_somebody_else_moves_the_offset(database: Database, change: str | None) -> None:
+@pytest.mark.parametrize("offset", [1_000, 3, None])
+def test_somebody_else_moves_the_offset(database: Database, offset: int | None) -> None:
     """
     After a failure, an offset beyond the part, before it, or gone stops the consumer.
     """
     store = database.store()
     store.save(CHECKED[:10])
     store.close()
-    database.admin.execute(
-        f"UPDATE consumer_offsets SET {change}" if change else "DELETE FROM consumer_offsets"
-    )
+
+    if offset is None:
+        database.admin.execute("DELETE FROM consumer_offsets")
+    else:
+        database.move_to(offset)
 
     with pytest.raises(CannotSave, match="somebody else"):
         store.save(CHECKED[10:20])
@@ -440,7 +451,7 @@ def test_the_first_part_and_a_refusal_of_another_log(database: Database) -> None
     store = database.store()
     store.place = None
     store.close()
-    database.admin.execute("UPDATE consumer_offsets SET next_offset = %s", [offset])
+    database.move_to(offset)
 
     with pytest.raises(TryAgain, match="already saved"):
         store.save(REFUSED[:3])
@@ -458,8 +469,7 @@ def test_the_same_offset_with_another_last_record(database: Database) -> None:
     store.save(CHECKED[:10])
     store.close()
     database.admin.execute(
-        "UPDATE consumer_offsets SET last_record_offset = 1, last_record_time_ms = 1,"
-        " last_record_key = 'x'"
+        "UPDATE consumer_offsets SET last_record_time_ms = 1, last_record_key = 'x'"
     )
     store.save(CHECKED[10:])
 

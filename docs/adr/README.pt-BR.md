@@ -65,4 +65,5 @@ Um ADR (registro de decisão de arquitetura) é uma nota curta sobre uma decisã
 | 57 | [O banco e o cliente do Kafka têm dois offsets](0057-the-database-and-the-client-have-two-offsets.pt-BR.md) |
 | 58 | [Um só comando para a regra dos IDs](0058-one-command-for-the-rule-of-the-ids.pt-BR.md) |
 | 59 | [Os 8 segundos são da tentativa inteira](0059-the-eight-seconds-are-of-the-whole-try.pt-BR.md) |
+| 60 | [Os dois offsets de uma linha se seguem](0060-the-two-offsets-follow-each-other.pt-BR.md) |
 | 61 | [O que o programa leva para a próxima parte](0061-what-the-program-carries-to-the-next-part.pt-BR.md) |
