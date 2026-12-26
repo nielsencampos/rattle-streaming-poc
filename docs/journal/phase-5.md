@@ -552,3 +552,35 @@ In the last line, the proof refused latitude and longitude swapped. The limits o
 **Two changes were wrong at first.** An empty ID after a long one changes nothing, since no ID is both. And latitude and longitude were first swapped in only a part of the lemmas. The first was replaced, the second was completed, and all were run again.
 
 **Time:** about 50 minutes from the first file to the end of the changes, with about 18 tries of the proof. The specification was not timed.
+
+## A part that ran out of time in the tests in Go
+
+2026-12-26, in a container in the cloud with 4 cores. The CI of `main` failed after the merge of pull request 81, which changes nothing in `go/`. It was `TestLargePart`, with `timeout: context deadline exceeded`: a part did not end in the 8 seconds of the program.
+
+**The probable cause** is the number of tests at the same time. The planning session measured a part of 1,000 records: 0.3 s with the test alone, and up to 2.5 s with all of them, in more than 40 containers. The CI takes almost three times longer, and that was the slowest run of six. The failure was not seen again, neither there nor here, so the cause is not confirmed.
+
+**The correction is in the tests, and the program keeps its 8 seconds.** The tests that are not about the limit now have one of a minute, and one test keeps the 8 of the program. No test is tried again by itself.
+
+**The same dependence was in more places,** all in the tests:
+
+- Some limits of 1 to 3 seconds, which are there to be reached, also had to be enough for what comes before the wait. They now have 5.
+- The reader of Kafka counted 1 second with nothing in tests that are not about that. A slow answer would look like a mute library.
+- The test of the frozen Kafka compared the time of the closing with a fixed number. Its new version compares two closings side by side. In one run it still failed, since it waited 0.2 s for a reading to be frozen. Now it waits for the reading, and passed 4 times in 4 with 40 processes that ask for the processor.
+
+**What was left as it is:** the tests of the whole program use the 8 seconds, since the program itself tries again a part that runs out of time. They only fail if no part fits in it.
+
+**Fewer containers are also faster.** The whole run in Go, with each number of tests at once in each package:
+
+| `-parallel` | Containers at once, at most | Total time of each run |
+|---|---|---|
+| 16, as it was | 40 | 132 and 122 s |
+| 8 | 34 | 121 and 126 s |
+| 6 | 28 | 117 s |
+| 4 | 20 | 109, 109 and 119 s |
+| 3 | 16 | 115 and 111 s |
+| 2 | 12 | 103, 113 and 104 s |
+| 1 | 6 | 157 s |
+
+It is now 2. With 16, the slowest part of `TestLargePart` took 2.1 and 2.0 s, in two runs. With 2, it took 0.4 and 0.3 s. The CI has another machine, so its time is still to be seen.
+
+**Time:** about 50 minutes, most of them for the measurements.

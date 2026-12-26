@@ -20,8 +20,9 @@ fi
 lint=$!
 failed=0
 # -count=1: Go would give the last result again when only testdata/ changed, since it is not in go/.
-# -parallel: most of the time is waiting for containers, and Go would run one test for each core.
-go test -count=1 -parallel 16 -race -coverpkg=./... -coverprofile="$coverage" ./... || failed=1
+# -parallel: how many tests of each package run at once. With more, there are more containers, each
+# part takes longer, and the whole takes longer too (docs/journal/phase-5.md).
+go test -count=1 -parallel 2 -race -coverpkg=./... -coverprofile="$coverage" ./... || failed=1
 wait "$lint" || failed=1
 [ "$failed" = 0 ]
 

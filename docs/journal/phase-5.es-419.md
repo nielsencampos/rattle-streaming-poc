@@ -552,3 +552,35 @@ En la última línea, la demostración rechazó latitud y longitud intercambiada
 **Dos cambios estaban mal al principio.** Un ID vacío después de uno largo no cambia nada, porque ningún ID es las dos cosas. Y latitud y longitud se intercambiaron primero solo en una parte de los lemas. El primero se reemplazó, el segundo se completó, y todos se ejecutaron otra vez.
 
 **Tiempo:** unos 50 minutos desde el primer archivo hasta el final de los cambios, con unos 18 intentos de la demostración. La especificación no se cronometró.
+
+## Una parte que se quedó sin tiempo en las pruebas en Go
+
+26/12/2026, en un contenedor en la nube con 4 núcleos. La CI de `main` falló después del merge del pull request 81, que no cambia nada en `go/`. Fue `TestLargePart`, con `timeout: context deadline exceeded`: una parte no terminó en los 8 segundos del programa.
+
+**La causa probable** es la cantidad de pruebas al mismo tiempo. La sesión de planificación midió una parte de 1.000 `records`: 0,3 s con la prueba sola, y hasta 2,5 s con todas, en más de 40 contenedores. La CI tarda casi el triple, y esa fue la ejecución más lenta de seis. La falla no se vio otra vez, ni allí ni aquí, así que la causa no está confirmada.
+
+**La corrección está en las pruebas, y el programa conserva sus 8 segundos.** Las pruebas que no son sobre el límite ahora tienen uno de un minuto, y una prueba cuida los 8 del programa. Ninguna prueba se repite sola.
+
+**La misma dependencia estaba en más lugares,** todos en las pruebas:
+
+- Algunos límites de 1 a 3 segundos, que existen para agotarse, también tenían que alcanzar para lo que viene antes de la espera. Ahora tienen 5.
+- El lector de Kafka contaba 1 segundo sin nada en pruebas que no son sobre eso. Una respuesta lenta parecería una biblioteca muda.
+- La prueba de Kafka congelado comparaba el tiempo del cierre con un número fijo. La nueva versión compara dos cierres lado a lado. En una ejecución todavía falló, porque esperaba 0,2 s a que una lectura se congelara. Ahora espera la lectura, y pasó 4 veces de 4 con 40 procesos que piden el procesador.
+
+**Lo que quedó como está:** las pruebas del programa entero usan los 8 segundos, porque allí el propio programa intenta otra vez una parte que se queda sin tiempo, como en la vida real. Solo fallan si ninguna parte cabe en eso.
+
+**Menos contenedores también es más rápido.** La ejecución entera en Go, con cada cantidad de pruebas al mismo tiempo en cada paquete:
+
+| `-parallel` | Contenedores al mismo tiempo, como máximo | Tiempo total de cada ejecución |
+|---|---|---|
+| 16, como era | 40 | 132 y 122 s |
+| 8 | 34 | 121 y 126 s |
+| 6 | 28 | 117 s |
+| 4 | 20 | 109, 109 y 119 s |
+| 3 | 16 | 115 y 111 s |
+| 2 | 12 | 103, 113 y 104 s |
+| 1 | 6 | 157 s |
+
+Ahora es 2. Con 16, la parte más lenta de `TestLargePart` tardó 2,1 y 2,0 s, en dos ejecuciones. Con 2, tardó 0,4 y 0,3 s. La CI tiene otra máquina, así que su tiempo todavía está por verse.
+
+**Tiempo:** unos 50 minutos, la mayor parte en las mediciones.
