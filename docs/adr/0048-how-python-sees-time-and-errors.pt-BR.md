@@ -27,11 +27,13 @@ O consumer em Python usa o `psycopg`, que usa a libpq, o cliente do próprio Pos
 
 **O erro no log só tem a mensagem principal do PostgreSQL,** e não o detalhe, que tem a linha inteira.
 
-**Sempre por um índice.** A sessão tem o `enable_seqscan` desligado, e a regra dos IDs ([decisão 43](0043-an-old-id-points-to-the-current-one.pt-BR.md)) acha as suas linhas por arrays, e não por `JOIN`. Cada um sozinho não basta: com o `JOIN`, o PostgreSQL lê o índice inteiro no lugar da tabela inteira. Isso muda só o caminho, e não o resultado.
+**Por um índice, e pelo certo.** A sessão tem o `enable_seqscan` desligado, e a regra dos IDs ([decisão 43](0043-an-old-id-points-to-the-current-one.pt-BR.md)) acha as suas linhas por arrays, e não por `JOIN`. Cada um sozinho não basta: com o `JOIN`, o PostgreSQL lê o índice inteiro no lugar da tabela inteira. Isso muda só o caminho, e não o resultado.
+
+Esta decisão dizia que, assim, era sempre por um índice bom, e isso estava errado. Com arrays, o comando daquele momento ainda podia percorrer um índice inteiro, se o plano fosse feito com quase nenhuma linha na tabela. A [decisão 58](0058-one-command-for-the-rule-of-the-ids.pt-BR.md) muda o comando.
 
 ## Consequências
 
-- Um teste começa com uma tabela pequena e conta as linhas lidas, por um índice ou não: cerca de 3 para cada evento. Ele falha se qualquer parte desta decisão sair.
+- Um teste conta as linhas lidas, por um índice ou não, a partir de uma tabela nova, de uma vazia e de uma pequena: cerca de 3 para cada evento. Ele falha se qualquer parte desta decisão sair.
 - Os textos estão em inglês porque a nossa imagem está. Em outro idioma, um servidor que inicia pararia o consumer, o que aparece.
 - Uma gravação lenta é "não se sabe", e nunca "não foi salvo". A decisão 42 já cobre isso.
 - Testado com um PostgreSQL real: uma senha errada, nenhuma conexão livre, uma tabela que alguém segura e uma conexão que o administrador encerra. Testado com um servidor falso: nenhuma pergunta sobre a senha e uma assinatura errada.
