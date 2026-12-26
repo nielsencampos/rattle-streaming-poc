@@ -44,27 +44,28 @@ VALUES (%(event_id)s, %(updated_at)s, %(magnitude)s, %(status)s, %(published_at)
 ON CONFLICT (event_id, updated_at) DO NOTHING
 """
 
-# The rule of ADR 43, after the event is saved. `ids` has its id and the other ones.
+# The rule of ADR 43, after the event is saved. `ids` has its id and the other ones. The rows are
+# found by arrays, since a join may read the whole table or the whole index for each event (ADR 48).
+# A null among the heads finds nothing. Leaving it out here, with IS NOT NULL, lets PostgreSQL read
+# the whole index of the replaced IDs.
 LINK: Final[LiteralString] = """
-WITH mentioned AS (
+WITH heads AS (
     SELECT unnest(%(ids)s::text[]) AS event_id
-), heads AS (
-    SELECT event_id FROM mentioned
     UNION
-    SELECT superseded_by FROM earthquakes JOIN mentioned USING (event_id)
-    WHERE superseded_by IS NOT NULL
+    SELECT superseded_by FROM earthquakes WHERE event_id = ANY (%(ids)s::text[])
 ), members AS (
-    SELECT event_id, updated_at FROM earthquakes JOIN heads USING (event_id)
+    SELECT event_id, updated_at FROM earthquakes
+    WHERE event_id = ANY (ARRAY(SELECT event_id FROM heads))
     UNION
-    SELECT earthquakes.event_id, updated_at
-    FROM earthquakes JOIN heads ON superseded_by = heads.event_id
+    SELECT event_id, updated_at FROM earthquakes
+    WHERE superseded_by = ANY (ARRAY(SELECT event_id FROM heads))
 ), winner AS (
     SELECT event_id FROM members ORDER BY updated_at DESC, event_id COLLATE "C" LIMIT 1
 )
 UPDATE earthquakes
 SET superseded_by = nullif(winner.event_id, earthquakes.event_id)
-FROM members, winner
-WHERE earthquakes.event_id = members.event_id
+FROM winner
+WHERE earthquakes.event_id = ANY (ARRAY(SELECT event_id FROM members))
     AND superseded_by IS DISTINCT FROM nullif(winner.event_id, earthquakes.event_id)
 """
 

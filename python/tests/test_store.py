@@ -211,6 +211,57 @@ def test_a_full_part(database: Database) -> None:
     assert database.store().place == Place(module.MAX_PART, 999, record.time, record.key)
 
 
+def test_a_large_table_is_not_read_for_each_event(database: Database) -> None:
+    """
+    PostgreSQL keeps the plan of a command, and one made for a small table may read all of it each
+    time, or a whole index, also after it grows. So this counts the rows that were read, by an index
+    or not, and not the time.
+    """
+
+    def rows_read() -> int:
+        """
+        Count them, after the connection of the consumer ended and told its numbers.
+        """
+        database.admin.execute(
+            "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity"
+            " WHERE usename = 'tremor_consumer'"
+        )
+        row = database.admin.execute(
+            "SELECT seq_tup_read + (SELECT sum(idx_tup_read) FROM pg_stat_user_indexes AS one"
+            " WHERE one.relid = pg_stat_user_tables.relid)"
+            " FROM pg_stat_user_tables WHERE relname = 'earthquakes'"
+        ).fetchone()
+        assert row is not None
+
+        return int(row[0])
+
+    record, event = EVENTS[0]
+    events: list[Checked] = [
+        (
+            replace(record, offset=offset),
+            # One in ten takes the place of another one.
+            replace(
+                event,
+                event_id=f"id{offset}",
+                updated=event.updated + offset,
+                other_ids=() if offset % 10 else (f"id{offset - 7}",),
+            ),
+        )
+        for offset in range(1_005)
+    ]
+    first = database.store()
+    first.save(events[:5])
+    first.close()
+    before = rows_read()
+    database.admin.execute("ANALYZE earthquakes")
+    store = database.store()
+    store.save(events[5:])
+    store.close()
+
+    # About 3 for each event. With a whole table or index, it would be hundreds.
+    assert rows_read() - before < 10 * 1_000
+
+
 @pytest.mark.parametrize("part", [EVENTS[:3], REFUSED[:3]], ids=["events", "refusals"])
 @pytest.mark.parametrize("is_first", [True, False])
 def test_a_commit_that_nobody_heard(

@@ -332,3 +332,37 @@ The first advice of the planning session was to put `_DESTROY_BROKER` in the lis
 **Not tried yet:** PostgreSQL stopped or killed in the middle of a part, and Kafka. Both come with the program.
 
 **Time:** about 40 minutes, with the breaks and the texts. The wait for the maintainer is not counted.
+
+## The consumer in Python got slower with each part
+
+2026-12-26, in a container in the cloud with 4 cores and 15 GiB. The session of the consumer in Go found this in its own code, the planning session measured it in the one in Python, and the maintainer asked for the correction. The code in Go was not read, only [decision 51](../adr/0051-how-go-sees-postgresql.md).
+
+**The problem:** PostgreSQL read the whole table `earthquakes` for each event. No wrong data was seen. The risk is a large topic that is read again: a part could pass its limit of 8 seconds and be tried again without end. Nobody made that happen.
+
+Ten parts of 1,000 new events, on one connection, each run with a PostgreSQL of its own and nothing else running:
+
+| | The first part | The last part | Rows read with no index |
+|---|---|---|---|
+| Before, 2 runs | 0.30 and 0.33 s | 2.27 and 2.13 s | 200,019,910 |
+| After, 2 runs | 0.21 and 0.17 s | 0.21 and 0.20 s | 0 |
+
+**The correction** is in [decision 48](../adr/0048-how-python-sees-time-and-errors.md): the session has `enable_seqscan` off, and the rule of the IDs looks for its rows by arrays. Each one alone was measured too:
+
+- **Only `enable_seqscan` off:** no row is read with no index, and it is still slow. The joins read the whole index, 94,755,837 rows.
+- **Only the arrays:** it depends on what PostgreSQL knows of the table when it makes the plan. With a table that was never used, it was fast. With an empty one after `ANALYZE`, or one with 5 events, it was slow again. The first measurement here gave only the fast case, and did not agree with the one of the planning session.
+
+**A third cause, which nobody had seen.** With the two corrections, and a table that had 5 events at the start, the index of the replaced IDs was read whole for each event: 1,797,000 rows in 6,000 events, and more with each ID that is replaced. The time did not show it yet. The reason was an `IS NOT NULL` in the rule of the IDs, the same condition that the index has. It was not needed, and left.
+
+**The test counts the rows,** by an index or not, in 1,000 events after a small table: about 3 for each event, with a limit of 10. Each correction was undone, one at a time:
+
+| What was undone | Rows read |
+|---|---|
+| `enable_seqscan` off | 2,022,000 |
+| The arrays | 1,158,172 |
+| The `IS NOT NULL` that left | 52,100 |
+
+**The result did not change:** the tables of the shared examples, the 150 random histories of the IDs against the model, and `compare_consumers.py` with the consumer in Python.
+
+**Not tried:** a table with more than 10,000 events, and a topic that is large enough to pass the limit of time.
+
+**Time:** about 15 minutes, with the measurements and the texts.
