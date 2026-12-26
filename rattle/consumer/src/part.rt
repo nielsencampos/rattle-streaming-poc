@@ -177,8 +177,9 @@ fn offset_row<'a>(partition: Partition<'a>, before: Option<i64>, last: &Item<'a>
 /// Says which commands save a part, in one transaction.
 ///
 /// - Takes: the `partition`; `before`, the offset that the database has for it, or `None` if it has
-///   none; and `items`, the records of the part, in order, as `read` gave them. No offset may be
-///   the largest number of 64 bits, since the next one would not fit.
+///   none; and `items`, the records of the part, as `read` gave them. Their offsets have to grow,
+///   with or without gaps, and the first one may not be before `before`: who calls has to prove it.
+///   No offset may be the largest number of 64 bits, since the next one would not fit.
 /// - Gives: for each record, in order, the commands of its event, or the one of its refusal; and
 ///   then, as the last one, the command of the offset, which goes to the one after the last record.
 ///   With no records, nothing.
@@ -191,7 +192,7 @@ pub fn rows<'a>(
     before: Option<i64>,
     items: &'a [Item<'a>],
 ) -> Vec<Row<'a>>
-    requires { rules.Good items.now }
+    requires { rules.Good before items.now }
     ensures { result ≡ rules.part_rows partition before items.now }
 {
     let mut out = Vec::new();

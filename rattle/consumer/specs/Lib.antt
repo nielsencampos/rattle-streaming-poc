@@ -1,7 +1,7 @@
 -- What `consumer` claims: `Item` is a record and what the validator says of it, `Part` the commands
 -- that save a part, and `Array` how the ids of an event go in one value. `Lemmas.Parts` says what
 -- they mean: that no record is left out, that only good events are saved, and that the offset is
--- last.
+-- last. `Lemmas.Order` says that no record comes twice and that the offset only goes forward.
 
 pub mod Array
 pub mod Item

@@ -1,0 +1,57 @@
+-- What the order of a part means: no record comes twice, and the offset only goes forward. And how
+-- a caller, who has the records one by one, shows that they are in order.
+
+from Prim.Native.Nat use ℕ
+from Rattle.consumer.specs.Lemmas.Parts use In
+from Rattle.consumer.specs.Part use InOrder, NotBefore, last_of
+from Rattle.consumer.types use item-Item as Item
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, subst, sym, ◌≡◌
+
+-- The last record is not before the offset that the database has.
+pub last_not_before : (start : ℤ) (item : Item) (items : List Item)
+    → InOrder (Some start) (item ∷ items) → start ≤ℤ (last_of item items).offset
+last_not_before _ _ [] order = order.0
+last_not_before start item (second ∷ items) order =
+    grind (order.0, last_not_before (item.offset +ℤ pos 1) second items order.1)
+
+-- So the new offset, which is the one after the last record, is after the one that is there.
+pub goes_forward : (start : ℤ) (item : Item) (items : List Item)
+    → InOrder (Some start) (item ∷ items) → start <ℤ (last_of item items).offset +ℤ pos 1
+goes_forward start item items order = grind (last_not_before start item items order)
+
+-- Every record is at this offset or after it.
+all_from : (start : ℤ) (items : List Item) (other : Item) → InOrder (Some start) items
+    → In other items → start ≤ℤ other.offset
+all_from _ [] _ _ none = absurd none
+all_from start (_ ∷ _) _ order (inl same) =
+    subst (λ one. start ≤ℤ one.offset) (sym same) order.0
+all_from start (first ∷ items) other order (inr there) =
+    grind (order.0, all_from (first.offset +ℤ pos 1) items other order.1 there)
+
+-- Every record is after all the ones before it, so none is in the part twice.
+pub later_is_after : (before : Option ℤ) (item : Item) (items : List Item) (other : Item)
+    → InOrder before (item ∷ items) → In other items → item.offset <ℤ other.offset
+later_is_after _ item items other order there =
+    grind (all_from (item.offset +ℤ pos 1) items other order.1 there)
+
+-- The first offset that may come after these records.
+abbrev pub next_of : (before : Option ℤ) → List Item → Option ℤ
+next_of before [] = before
+next_of _ (item ∷ items) = next_of (Some (item.offset +ℤ pos 1)) items
+
+-- One more record, which is not before that.
+pub order_push : (before : Option ℤ) (items : List Item) (item : Item) → InOrder before items
+    → NotBefore (next_of before items) item.offset → InOrder before (items ++ [ item ])
+order_push _ [] _ _ after = (after, tt)
+order_push _ (first ∷ items) item order after =
+    (order.0, order_push (Some (first.offset +ℤ pos 1)) items item order.1 after)
+
+-- Then the next one may only come after it.
+pub next_push : (before : Option ℤ) (items : List Item) (item : Item)
+    → next_of before (items ++ [ item ]) ≡ Some (item.offset +ℤ pos 1)
+next_push _ [] _ = refl
+next_push _ (first ∷ items) item = next_push (Some (first.offset +ℤ pos 1)) items item

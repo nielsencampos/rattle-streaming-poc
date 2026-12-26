@@ -2,7 +2,8 @@
 
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
-from Rattle.consumer.specs.Lemmas.Facts use good_push
+from Rattle.consumer.specs.Lemmas.Facts use ready_push
+from Rattle.consumer.specs.Lemmas.Order use next_push, order_push
 from Rattle.core.specs.Lemmas.Auto use auto
 
-pub ruleset default_tactic = (auto, good_push)
+pub ruleset default_tactic = (auto, ready_push, order_push, next_push)

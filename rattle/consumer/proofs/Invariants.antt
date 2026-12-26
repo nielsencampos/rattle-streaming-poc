@@ -5,7 +5,7 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.consumer.crate.given use array-ids_array-given, part-commands-given, part-rows-given
 from Rattle.consumer.specs.Array use SmallTexts, items, text_array
-from Rattle.consumer.specs.Part use Good, command_of, items_rows
+from Rattle.consumer.specs.Part use Ready, command_of, items_rows
 from std.List use map, ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
 
@@ -23,7 +23,7 @@ part-rows = record {
   loop-item = λ now.
     (now.out ++ items_rows now.partition now.item-iterator
       ≡ items_rows now.partition now.items.now)
-    × Good now.item-iterator;
+    × Ready now.item-iterator;
 }
 
 -- The same, one by one.

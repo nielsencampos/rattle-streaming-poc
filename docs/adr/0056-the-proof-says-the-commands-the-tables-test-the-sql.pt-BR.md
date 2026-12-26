@@ -21,12 +21,14 @@ O consumer em Rattle transforma uma parte do tópico nos comandos de uma transa�
 
 - **Um evento** tem três comandos: o terremoto, se for mais novo, a versão e a regra dos IDs. **Uma recusa** tem um, que precisa adicionar exatamente 1 linha. Um registro sem valor é recusado com um `payload` de 0 bytes, e não com um nulo.
 - **O offset** é o último comando, e precisa mudar exatamente 1 linha. Ele é sempre o do último registro da parte mais 1. Se o último registro não tem hora ou chave, um nulo vai no lugar dela.
+- **Os registros de uma parte vêm em ordem,** e quem chama `rows` tem de provar isso: o primeiro offset não é menor que o do banco, e cada um dos outros é maior que o anterior. Pode haver lacunas. `rows` não os ordena nem procura o maior offset, porque isso esconderia um erro.
 - **Os números vão como inteiros,** como na mensagem, e o SQL os transforma em decimais. Os IDs vão como um só `text[]` em binário.
 - **As linhas são buscadas por arrays,** e não por `join`, e nada diz `IS NOT NULL` sobre `superseded_by`.
 
 ## Consequências
 
 - Provado: cada registro tem todos os seus comandos na parte, em ordem; um comando que grava um terremoto sempre tem os valores de um evento dentro de todos os limites; o offset é o último comando, e nenhum outro é do offset; os valores são os do registro, com as horas em microssegundos desde 2000, e nenhuma conta estoura. Um registro de versão desconhecida nunca entra em uma parte.
+- Da ordem, está provado que nenhum registro está duas vezes em uma parte, e que o novo offset é maior que o que está lá. Se o contrato do cliente Kafka não der a ordem, o programa do consumer tem de conferir, e parar com um erro claro.
 - O SQL é fixo, em constantes do programa. O que vem do Kafka só está nos valores.
 - Não provado: o que o PostgreSQL faz com o SQL, e para qual coluna vai cada `$`. O texto do motivo de uma recusa também não está provado, só testado. Com `occurred_at` e `updated_at` trocados no SQL, a prova aceita. `scripts/check_sql.py` vê, com um PostgreSQL 19 de verdade: as tabelas de `testdata/records-v1.json` em partes de 1, 7 e 1.000 registros, 150 históricos aleatórios dos IDs, em um banco que ordena os textos de outro jeito, as partes que têm de ser desfeitas, e quantas linhas cada evento lê, também em tabelas que cresceram depois que os planos foram feitos.
 - O CI não tem o compilador de Rattle, então um programa de teste em Python roda lá esses mesmos casos, com o SQL que ele lê do arquivo em Rattle.

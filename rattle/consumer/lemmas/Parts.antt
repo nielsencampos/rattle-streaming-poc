@@ -4,7 +4,7 @@
 from Rattle.consumer.specs.Item use Judged
 from Rattle.consumer.specs.Lemmas.Facts use event_of_item
 from Rattle.consumer.specs.Part use
-    Good, earthquake_row, ids_row, item_rows, items_rows, last_of, offset_row, part_rows,
+    Good, Ready, earthquake_row, ids_row, item_rows, items_rows, last_of, offset_row, part_rows,
     refused_row, revision_row
 from Rattle.consumer.types use
     item-Item as Item, item-What as What, part-Partition as Partition, part-Row as Row,
@@ -96,24 +96,25 @@ of_a_record partition row (item ∷ items) is =
 -- ---- Only good events
 
 -- A good record is judged.
-judged_in : (item : Item) (items : List Item) → Good items → In item items → Judged item
+judged_in : (item : Item) (items : List Item) → Ready items → In item items → Judged item
 judged_in _ [] _ none = absurd none
 judged_in item (first ∷ items) good (inl same) = subst Judged (sym same) good.0.0
 judged_in item (_ ∷ items) good (inr there) = judged_in item items good.1 there
 
 -- A command that saves an earthquake has the values of an event that is inside every limit, and
 -- that is the one of a record of the part.
-pub only_good_events : (partition : Partition) (row : Row) (items : List Item) → Good items
-    → In row (items_rows partition items) → row.statement.now ≡ EARTHQUAKE
+pub only_good_events : (partition : Partition) (row : Row) (before : Option ℤ)
+    (items : List Item) → Good before items → In row (items_rows partition items)
+    → row.statement.now ≡ EARTHQUAKE
     → (item : Item) × (event : Event)
     × In item items × Inside (bytes_of item.key) event × (row ≡ earthquake_row event)
-only_good_events partition row items good is name =
+only_good_events partition row _ items good is name =
     let (item, at, of) = of_a_record partition row items is in
     elim of [
       inl (event, ids, what, rows) ↦
         elim rows [
           inl same ↦
-            (item, event, at, event_of_item item event ids (judged_in item items good at) what,
+            (item, event, at, event_of_item item event ids (judged_in item items good.0 at) what,
               same)
         | inr (inl same) ↦ absurd (grind only (same, name))
         | inr (inr same) ↦ absurd (grind only (same, name)) ]

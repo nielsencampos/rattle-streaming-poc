@@ -44,7 +44,7 @@ pub part-rows-offset_row-requires {𝓁} : part-rows-offset_row-requires-goal {�
 part-rows-offset_row-requires known =
     let last = known.in-Some-last.field-0.now in
     (ends_with known.args.partition known.args.before known.args.items.now last grind
-      known.requires).0
+      known.requires.0).0
 
 pub part-rows-returns {𝓁} : part-rows-returns-goal {𝓁}
 part-rows-returns known =
@@ -55,7 +55,7 @@ part-rows-returns known =
     elim known.after-match-last.branch [
       inl way ↦
         let last = way.in-Some-last.field-0.now in
-        let ends = ends_with partition before items last grind known.requires in
+        let ends = ends_with partition before items last grind known.requires.0 in
         way.out-is ∙ way.push.ensures.value
         ∙ ap (λ rows. rows ++ [ way.offset_row.result ]) all
         ∙ ap (λ row. items_rows partition items ++ [ row ]) way.offset_row.ensures.value

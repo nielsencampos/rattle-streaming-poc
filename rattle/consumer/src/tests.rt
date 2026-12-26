@@ -3,7 +3,7 @@
 //! prepared.
 
 use crate::array::ids_array;
-use crate::{Item, Partition, STATEMENTS, commands, read, rows};
+use crate::{Item, Partition, Row, STATEMENTS, commands, read, rows};
 use pg_codec::Value;
 use session::Rows;
 
@@ -124,7 +124,22 @@ fn another_version_is_not_in_a_part() {
     assert!(matches!(read(1, Some(TIME_MS), Some(b"us1"), Some(&[2])), Err(2)));
 }
 
-/// Every command of a part is prepared, with as many types as it has values.
+/// Every one of these commands is prepared once, with as many types as it has values.
+#[partial]
+fn all_prepared(made: &[Row]) {
+    for command in commands(made) {
+        let mut found = false;
+        for statement in &STATEMENTS {
+            if statement.name == command.statement {
+                assert!(!found);
+                found = true;
+                assert!(statement.types.len() == command.values.len());
+            }
+        }
+        assert!(found);
+    }
+}
+
 #[test]
 #[partial]
 fn every_command_is_prepared() {
@@ -132,18 +147,6 @@ fn every_command_is_prepared() {
         panic!();
     };
     let items = [good(1), refused];
-    for before in [None, Some(1)] {
-        let made = rows(HERE, before, &items);
-        for command in commands(&made) {
-            let mut found = false;
-            for statement in &STATEMENTS {
-                if statement.name == command.statement {
-                    assert!(!found);
-                    found = true;
-                    assert!(statement.types.len() == command.values.len());
-                }
-            }
-            assert!(found);
-        }
-    }
+    all_prepared(&rows(HERE, None, &items));
+    all_prepared(&rows(HERE, Some(1), &items));
 }

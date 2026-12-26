@@ -227,7 +227,7 @@ def of_the_ids(path: str, variables: dict[str, str], admin: Admin) -> Iterator[C
 def undone(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]:
     """Tries the parts that have to be undone, each one with nothing of it left."""
     good, bad = version(0, "one", 1), Record(1, None, None, None)
-    first = [good, bad]
+    first, late = [good, bad], Record(2, None, None, None)
     gone = "not saved: command {} changed 0 rows"
     found = admin.execute("SELECT encode(array_send(ARRAY['us1', '', 'é']), 'hex')").fetchone()
     yield "an array of ids, in the bytes of PostgreSQL", found, (ARRAY,)
@@ -236,12 +236,18 @@ def undone(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]
         yield "    its offset has NULL, and not a zero", moved(admin), (2, 1, None, None)
         payload = admin.execute("SELECT payload, reason FROM rejected_events").fetchone()
         yield "    its payload has no bytes, and is not NULL", payload, (b"", "no value")
+        # As if somebody had put it there: with the right offset, no other part leaves one.
+        admin.execute(
+            "INSERT INTO rejected_events (topic, partition_id, record_offset, reason, payload)"
+            " VALUES (%s, 0, 2, 'here before', '')",
+            [TOPIC],
+        )
         before = read_tables(admin)
         for about, offset, records, command in (
             ("the same part again: its refusal is there", None, first, 3),
             ("the first offset again", None, [version(2, "two", 2)], 3),
             ("another offset than the one that is there", 1, [version(2, "two", 2)], 3),
-            ("a refusal that is there, from the right offset", 2, [bad], 0),
+            ("a refusal that is there, from the right offset", 2, [late], 0),
         ):
             yield about, program.keep(offset, records), gone.format(command)
             yield "    what it left", differences(read_tables(admin), before), []

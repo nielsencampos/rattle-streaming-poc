@@ -12,7 +12,7 @@ use std::io;
 use std::os::fd::AsRawFd;
 use std::signal::{Signal, Signals};
 
-ghost { from Rattle.consumer.specs.Part use Good };
+ghost { from Rattle.consumer.specs.Part use Good, NotBefore };
 
 /// The largest message, and how long each step may take, in milliseconds.
 const LIMIT: u32 = 65_536;
@@ -70,24 +70,38 @@ fn text<'a>(input: &mut &'a [u8]) -> Option<Option<&'a [u8]>> {
     }
 }
 
+/// Whether an offset is not before this one, if there is this one.
+fn not_before(start: Option<i64>, offset: i64) -> bool
+    ensures { result ≡ true → NotBefore start offset }
+{
+    match start {
+        Some(start) => start <= offset,
+        None => true,
+    }
+}
+
 /// The part that these bytes have: the offset that is there, and each record, with its offset, its
-/// time, its key and its value.
+/// time, its key and its value. Nothing, if the offsets are not in order.
 fn part_of(bytes: &[u8]) -> Option<Part>
-    ensures { elim result [ None ↦ ⊤ | Some part ↦ Good part.items ] }
+    ensures { elim result [ None ↦ ⊤ | Some part ↦ Good part.before part.items ] }
 {
     let mut input = bytes;
     let before = number(&mut input)?;
     let mut items = Vec::new();
+    let mut next = before;
     while !input.is_empty() {
         let offset = wire::read_i64(&mut input).ok()?;
-        if offset == i64::MAX {
+        if offset == i64::MAX || !not_before(next, offset) {
             return None;
         }
         let time_ms = number(&mut input)?;
         let key = text(&mut input)?;
         let value = text(&mut input)?;
         match read(offset, time_ms, key, value) {
-            Ok(item) => items.push(item),
+            Ok(item) => {
+                items.push(item);
+                next = Some(offset + 1);
+            }
             Err(version) => {
                 return Some(Part {
                     before,
@@ -138,7 +152,7 @@ fn enter(port: u16, signals: u32) -> Result<Connection, Cause>
 
 /// Saves a part, says how it ended, and gives the connection back if it is still good.
 fn keep(connection: Connection, part: &Part, said: &mut String) -> Option<Connection>
-    requires { Good part.now.items }
+    requires { Good part.now.before part.now.items }
     always io { ⊤ }
 {
     let partition = Partition {
@@ -163,7 +177,7 @@ fn keep(connection: Connection, part: &Part, said: &mut String) -> Option<Connec
 }
 
 /// Saves each part that comes, until the input ends. After a part that is not saved, the next one
-/// gets a new connection.
+/// gets a new connection. Bytes that are no part, or that are out of order, end it.
 fn run(port: u16, signals: u32) -> u8
     requires { 0 < port }
     always io { ⊤ }
@@ -178,6 +192,7 @@ fn run(port: u16, signals: u32) -> u8
             break;
         };
         let Some(part) = part_of(&bytes) else {
+            let _ = io::write(1, b"not a part\n");
             break;
         };
         let connection = match open_now {

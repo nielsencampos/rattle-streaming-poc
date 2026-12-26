@@ -662,3 +662,15 @@ It is now 2. With 16, the slowest part of `TestLargePart` took 2.1 and 2.0 s, in
 - **The order of the IDs with no `COLLATE "C"`** was seen by nobody at first, since our database already has that order. The 150 histories now run in a database made with the order of English, where `a` comes before `B`, and they see it.
 
 **One of the 13 was wrong at first:** the build failed because the copy had lost a loop that its invariant names, and not because of the specification. It was made again.
+
+**The order of the records came after a review.** The text of `rows` said that the records come in order, but its contract did not ask for it, so a caller could have moved the offset back with no complaint. Now the contract asks for it. Nothing changed in what `rows` does. Two places had to change: a test in Rattle, and a case of `scripts/check_sql.py` that sent an offset before the one of the database.
+
+10 more changes broken on purpose, all refused by the proof, and two right copies, which passed:
+
+| Where the mistake was | The first offset is not before the one of the database | The offsets grow | None comes twice |
+|---|---|---|---|
+| In the specification, which stops asking | Refused | Refused | Refused |
+| In the test program, which stops checking | Refused | Refused | Refused |
+| In a caller with the wrong records | Refused | Refused | Refused |
+
+The tenth is the test program with no check at all. A specification that accepts the same offset twice would have passed at first. A new lemma, that every record is after all the ones before it, is what refuses it.

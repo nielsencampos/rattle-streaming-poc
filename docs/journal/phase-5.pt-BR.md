@@ -662,3 +662,15 @@ Agora é 2. Com 16, a parte mais lenta do `TestLargePart` levou 2,1 e 2,0 s, em 
 - **A ordem dos IDs sem o `COLLATE "C"`** ninguém viu no começo, porque o nosso banco já tem essa ordem. Os 150 históricos agora rodam em um banco criado com a ordem do inglês, em que `a` vem antes de `B`, e eles veem.
 
 **Uma das 13 estava errada no começo:** o build falhou porque a cópia tinha perdido um laço que o invariante dela cita, e não pela especificação. Ela foi feita de novo.
+
+**A ordem dos registros veio depois de uma revisão.** O texto de `rows` dizia que os registros vêm em ordem, mas o contrato não exigia isso, então quem chama poderia fazer o offset voltar sem nenhuma reclamação. Agora o contrato exige. O que `rows` faz não mudou. Dois lugares tiveram de mudar: um teste em Rattle, e um caso de `scripts/check_sql.py` que mandava um offset menor que o do banco.
+
+Mais 10 quebras de propósito, todas recusadas pela prova, e duas cópias certas, que passaram:
+
+| Onde estava o erro | O primeiro offset não é menor que o do banco | Os offsets crescem | Nenhum vem duas vezes |
+|---|---|---|---|
+| Na especificação, que deixa de exigir | Recusou | Recusou | Recusou |
+| No programa de teste, que deixa de conferir | Recusou | Recusou | Recusou |
+| Em quem chama com os registros errados | Recusou | Recusou | Recusou |
+
+A décima é o programa de teste sem nenhuma conferência. Uma especificação que aceita o mesmo offset duas vezes teria passado no começo. Um lema novo, de que todo registro vem depois de todos os anteriores, é o que a recusa.

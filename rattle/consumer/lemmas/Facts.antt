@@ -3,7 +3,7 @@
 from Prim.Native.Nat use ℕ, ◌-◌
 from Rattle.consumer.specs.Array use Fits, SmallTexts
 from Rattle.consumer.specs.Item use Follows, Judged
-from Rattle.consumer.specs.Part use Good, items_rows, last_of, offset_row, part_rows
+from Rattle.consumer.specs.Part use Ready, items_rows, last_of, offset_row, part_rows
 from Rattle.consumer.types use
     item-Item as Item, item-What as What, part-Partition as Partition
 from Rattle.event.specs.Checked use Answer, Record, bytes_of, came_as
@@ -35,7 +35,7 @@ last_at item [] = refl
 last_at _ (item ∷ items) = last_at item items
 
 -- And it has another offset after it.
-pub last_good : (item : Item) (items : List Item) → Good (item ∷ items)
+pub last_good : (item : Item) (items : List Item) → Ready (item ∷ items)
     → (last_of item items).offset <ℤ pos 9223372036854775807
 last_good _ [] good = good.0.1
 last_good _ (item ∷ items) good = last_good item items good.1
@@ -52,7 +52,7 @@ event_of_item item event ids judged is =
 -- What the last place of a part has is its last record, so it has another offset after it, and the
 -- part ends with the command of its offset.
 pub ends_with : (partition : Partition) (before : Option ℤ) (items : List Item) (last : Item)
-    → get_elem? items (length items - 1) ≡ Some last → Good items
+    → get_elem? items (length items - 1) ≡ Some last → Ready items
     → (last.offset <ℤ pos 9223372036854775807)
     × (part_rows partition before items
       ≡ items_rows partition items ++ [ offset_row partition before last ])
@@ -71,8 +71,8 @@ nothing _ _ [] _ = refl
 nothing _ _ (_ ∷ _) none = absurd (grind only (none, lengths))
 
 -- One more good record after good ones.
-pub good_push : (items : List Item) (item : Item) → Good items → Judged item
-    → item.offset <ℤ pos 9223372036854775807 → Good (items ++ [ item ])
-good_push [] _ _ judged small = ((judged, small), tt)
-good_push (_ ∷ items) item good judged small =
-    (good.0, good_push items item good.1 judged small)
+pub ready_push : (items : List Item) (item : Item) → Ready items → Judged item
+    → item.offset <ℤ pos 9223372036854775807 → Ready (items ++ [ item ])
+ready_push [] _ _ judged small = ((judged, small), tt)
+ready_push (_ ∷ items) item good judged small =
+    (good.0, ready_push items item good.1 judged small)

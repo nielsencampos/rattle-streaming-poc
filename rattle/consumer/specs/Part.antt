@@ -12,7 +12,7 @@ from Rattle.event.types use verdict-Event as Event
 from Rattle.pg_codec.types use request-Value as Value
 from Rattle.session.types use saving-Command as Command, saving-Rows as Rows
 from RattleGenerated.Prelude use None, Option, Some, ⊤
-from RattleIntegers.Integer use pos, ℤ, ◌*ℤ◌, ◌+ℤ◌, ◌-ℤ◌, ◌<ℤ◌
+from RattleIntegers.Integer use pos, ℤ, ◌*ℤ◌, ◌+ℤ◌, ◌-ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
 from RattleOwnership.References use RefValue
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
@@ -142,9 +142,25 @@ part_rows partition before (item ∷ items) =
     items_rows partition (item ∷ items) ++ [ offset_row partition before (last_of item items) ]
 
 -- Records that `read` gave, and whose offset has another one after it.
-abbrev pub Good : List Item → Type 0
-Good [] = ⊤
-Good (item ∷ items) = (Judged item × (item.offset <ℤ pos 9223372036854775807)) × Good items
+abbrev pub Ready : List Item → Type 0
+Ready [] = ⊤
+Ready (item ∷ items) = (Judged item × (item.offset <ℤ pos 9223372036854775807)) × Ready items
+
+-- An offset is not before this one, if there is this one.
+abbrev pub NotBefore : Option ℤ → ℤ → Type 0
+NotBefore None _ = ⊤
+NotBefore (Some start) offset = start ≤ℤ offset
+
+-- The offsets grow: the first one is not before this one, and each other one is after the one of
+-- the record before it. There may be gaps.
+abbrev pub InOrder : (before : Option ℤ) → List Item → Type 0
+InOrder _ [] = ⊤
+InOrder before (item ∷ items) =
+    NotBefore before item.offset × InOrder (Some (item.offset +ℤ pos 1)) items
+
+-- The records that may be a part, after the offset that the database has.
+abbrev pub Good : (before : Option ℤ) → List Item → Type 0
+Good before items = Ready items × InOrder before items
 
 -- A row as the client of PostgreSQL takes it.
 abbrev pub command_of : Row → Command

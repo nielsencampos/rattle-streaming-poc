@@ -21,12 +21,14 @@ The consumer in Rattle turns a part of the topic into the commands of one transa
 
 - **An event** has three commands: the earthquake, if it is newer, the version, and the rule of the IDs. **A refusal** has one, which has to add exactly 1 row. A record with no value is refused with a `payload` of 0 bytes, and not with a null.
 - **The offset** is the last command, and has to change exactly 1 row. It is always the one of the last record of the part plus 1. If the last record has no time or no key, a null goes in its place.
+- **The records of a part come in order,** and who calls `rows` has to prove it: the first offset is not before the one that the database has, and each other one is after the one before it. Gaps are allowed. `rows` does not sort them and does not look for the largest offset, since that would hide a mistake.
 - **The numbers go as integers,** as in the message, and the SQL makes them decimals. The IDs go as one `text[]` in binary.
 - **The rows are looked for by arrays,** and not by `join`, and nothing says `IS NOT NULL` about `superseded_by`.
 
 ## Consequences
 
 - Proved: each record has all its commands in the part, in order; a command that saves an earthquake always has the values of an event inside all the limits; the offset is the last command, and no other one is of the offset; the values are the ones of the record, with the times in microseconds since 2000, and none overflows. A record of an unknown version never enters a part.
+- From the order it is proved that no record is in a part twice, and that the new offset is after the one that is there. If the contract of the Kafka client does not give the order, the program of the consumer has to check it, and to stop with a clear error.
 - The SQL is fixed, in constants of the program. What comes from Kafka is only in the values.
 - Not proved: what PostgreSQL does with the SQL, and which column each `$` goes to. The text of the reason of a refusal is not proved either, only tested. With `occurred_at` and `updated_at` swapped in the SQL, the proof accepts. `scripts/check_sql.py` sees it, with a real PostgreSQL 19: the tables of `testdata/records-v1.json` in parts of 1, 7 and 1,000 records, 150 random histories of the IDs, in a database that orders texts in another way, the parts that have to be undone, and how many rows each event reads, also in tables that grew after the plans were made.
 - The CI has no compiler of Rattle, so a test program in Python runs these same cases there, with the SQL that it reads from the file in Rattle.

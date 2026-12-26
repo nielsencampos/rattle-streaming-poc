@@ -1,4 +1,5 @@
 -- The lemmas that other crates may import.
 
 pub mod Facts
+pub mod Order
 pub mod Parts
