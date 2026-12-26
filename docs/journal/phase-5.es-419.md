@@ -323,6 +323,12 @@ El primer consejo de la sesión de planificación fue poner `_DESTROY_BROKER` en
 
 **La corrección:** la prueba compara cuáles son las conexiones, y no cuántas. Una prueba nueva repite las líneas a propósito, y falla sin ella. Con el cliente de verdad, `check_run.py` pasó entonces en 40 de 40 casos, y `check_connect.py`, que usa la misma función, en 51 de 51.
 
+### La prueba de esa verificación también estaba mal
+
+26/12/2026. El CI falló una vez más, en un pull request que solo tenía textos. Esta vez la verificación estaba bien: rechazó al cliente que no espera. Pero su prueba buscaba `took 0.` en el mensaje, y este decía `took -0.001 s`. La nueva conexión había llegado antes de que se leyera la línea, algo que la primera corrección había aprendido a aceptar, y la prueba no. El error es de la sesión de planificación, y viene de esa misma corrección.
+
+En una máquina ocupada, con 4 núcleos, la prueba anterior falló 5 veces en 25, y la nueva, 0 en 24. Ahora busca el rechazo, y no el número.
+
 ## El consumer en Go: guardar en PostgreSQL
 
 26/12/2026, en un contenedor en la nube con 4 núcleos, con Docker y sin el compilador de Rattle. Como antes, el asistente leyó los textos, y nada del código de los otros dos consumers.

@@ -323,6 +323,12 @@ The first advice of the planning session was to put `_DESTROY_BROKER` in the lis
 
 **The correction:** the check compares which connections there are, and not how many. A test repeats the rows on purpose, and fails without it. With the real client, `check_run.py` then passed in 40 of 40 cases, and `check_connect.py`, which uses the same function, in 51 of 51.
 
+### The test of that check was wrong too
+
+2026-12-26. The CI failed once more, in a pull request that only had texts. This time the check was right: it refused the client that does not wait. But its test looked for `took 0.` in the message, and it said `took -0.001 s`. The new connection had come before the line was read, which is what the first correction had learned to accept, and the test had not learned it. It is a mistake of the planning session, made in that same correction.
+
+On a busy machine with 4 cores, the old test failed 5 times in 25, and the new one 0 in 24. It now looks for the refusal, and not for the number.
+
 ## The consumer in Go: saving in PostgreSQL
 
 2026-12-26, in a container in the cloud with 4 cores, with Docker and no Rattle compiler. As before, the assistant read the texts, and none of the code of the other two consumers.
