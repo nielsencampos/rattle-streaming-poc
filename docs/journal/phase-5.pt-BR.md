@@ -626,7 +626,7 @@ Os dois últimos são erros do cliente, e os bytes da libpq só testam a mensage
 | 2 | 12 | 103, 113 e 104 s |
 | 1 | 6 | 157 s |
 
-Agora é 2. Com 16, a parte mais lenta do `TestLargePart` levou 2,1 e 2,0 s, em duas execuções. Com 2, levou 0,4 e 0,3 s. O CI tem outra máquina, então falta ver o tempo dele.
+Agora é 2. Com 16, a parte mais lenta do `TestLargePart` levou 2,1 e 2,0 s, em duas execuções. Com 2, levou 0,4 e 0,3 s. No CI, as 10 execuções que passaram com 16 levaram de 2 min 13 s a 3 min 45 s, com média de 2 min 52 s. As 6 primeiras com 2 levaram de 2 min 9 s a 3 min 20 s, com média de 2 min 38 s. O tempo muda muito de uma máquina do CI para outra, e são poucas execuções para afirmar que ali ficou mais rápido.
 
 **Tempo:** cerca de 50 minutos, quase todos nas medições.
 
@@ -692,3 +692,17 @@ A décima é o programa de teste sem nenhuma conferência. Uma especificação q
 **A página também diz duas coisas que os dois programas já faziam:** um problema com o Kafka sai uma vez para cada tipo de erro em uma queda, e de novo a cada 30 segundos; e o `trying again` vale também para um PostgreSQL que não está lá no início.
 
 **Estragado de propósito:** cada limite, caractere, valor padrão, frase e a ordem da conferência, um de cada vez, 46 vezes no Python e 42 no Go. Os testes viram todas.
+
+## O consumer em Go confere a ordem dos records
+
+26/12/2026, em um contêiner na nuvem com 4 núcleos. O de Python já conferia cada record, e o de Rattle prova isso. O de Go acreditava na biblioteca. Agora um offset que volta o faz parar, sem nada daquela entrega salvo ([decisão 53](../adr/0053-how-go-reads-kafka.pt-BR.md)).
+
+**O que ele não vê:** pelo código, a própria `franz-go` deixa de fora um record com offset menor que o que ela espera. Um offset repetido em um lote nunca chega à nossa conferência. Ela serve para uma biblioteca que entrega de novo o que já deu, o que nunca foi visto.
+
+**Testado:** um offset que se repete e um que volta, em uma entrega e de uma para a outra, também em marcas de transações reais, e lacunas que passam.
+
+**Quebrado de propósito,** de três maneiras: sem a conferência, com uma que aceita o mesmo offset duas vezes e com uma que recusa lacunas. Os testes viram todas.
+
+**Nenhum alarme falso nas quedas.** Cada um de três brokers reais foi morto duas vezes e parado duas vezes, com 8 leitores e records chegando até a hora da queda. Nas 12 quedas, todos os leitores receberam todos os records, em ordem: cerca de 80.000 em cada broker. Isso rodou uma vez.
+
+**Tempo:** cerca de 25 minutos.

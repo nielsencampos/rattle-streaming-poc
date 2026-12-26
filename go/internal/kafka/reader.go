@@ -180,7 +180,9 @@ func (r *Reader) question(ctx context.Context) error {
 	return nil
 }
 
-// take gives the records of what the library brought, or the error that stops the consumer.
+// take gives the records of what the library brought, or the error that stops the consumer. An
+// offset may leave a gap, but never go back, also in a mark. If one does, none of these records is
+// handed over. The first record of all is compared with the last one that was saved.
 func (r *Reader) take(ctx context.Context, fetched kgo.Fetches) ([]store.Record, error) {
 	for _, problem := range fetched.Errors() {
 		if errors.Is(problem.Err, context.DeadlineExceeded) {
@@ -192,6 +194,9 @@ func (r *Reader) take(ctx context.Context, fetched kgo.Fetches) ([]store.Record,
 	}
 	var records []store.Record
 	for _, came := range fetched.Records() {
+		if r.last == nil && came.Offset < r.next {
+			return nil, stops(fmt.Errorf("offset %d came after %d", came.Offset, r.next-1))
+		}
 		r.arrived(came.Offset + 1)
 		if r.last != nil {
 			if !isSame(came, r.last) {
