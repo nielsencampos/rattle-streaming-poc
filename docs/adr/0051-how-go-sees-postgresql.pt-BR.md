@@ -54,6 +54,6 @@ O caso do `COMMIT` que espera foi visto com um `COMMIT` que esperava um servidor
 - Nesse caso, o PostgreSQL desiste de esperar o servidor de reserva. O nosso não tem nenhum, então isso só importa se um for criado.
 - Um servidor falso pode pedir 1 iteração, e depois testar senhas contra a prova no computador dele. Também pode pedir 10.000.000, e segurar o consumer além do limite de tempo: o cálculo não olha o relógio.
 - **Sem saída de erros,** o Go abre `/dev/null` no lugar dela antes de o programa começar. Nada mais recebe o número 2, como pede a [decisão 45](0045-one-line-that-may-be-lost.pt-BR.md), mas as linhas não vão a lugar nenhum e contam como escritas.
-- Um teste conta as linhas que o PostgreSQL lê, com cada índice e sem nenhum, a partir de uma tabela nova, de uma vazia depois do `VACUUM` e de uma pequena depois do `ANALYZE`. Com a condição de volta, 2.000 eventos leem 1.005.000 linhas pelos ponteiros, e ele falha.
+- Um teste conta as linhas que o PostgreSQL lê, com cada índice e sem nenhum, a partir de uma tabela nova, de uma vazia depois do `VACUUM` e de tabelas com 1 e com 6 linhas depois do `ANALYZE`. Com a condição de volta, 2.000 eventos leem 1.005.000 linhas pelos ponteiros, e ele falha.
 - Um teste compara o texto da regra com o do código em Rattle, sem contar os espaços e os tipos.
 - Os testes precisam do Docker e também do `uv`, porque as tabelas vêm das migrations reais.

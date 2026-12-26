@@ -160,9 +160,9 @@ func TestSameRuleAsRattle(t *testing.T) {
 	}
 }
 
-// TestLargePart saves more than one part in one call, from three starts, since the plans are made
-// then, and kept: a new table, an empty one after VACUUM, and a small one after ANALYZE. The rows
-// that PostgreSQL reads for each event may not grow with the table, by an index or by none
+// TestLargePart saves more than one part in one call, from four starts, since the plans are made
+// then, and kept: a new table, an empty one after VACUUM, and two small ones after ANALYZE. The
+// rows that PostgreSQL reads for each event may not grow with the table, by an index or by none
 // (ADR 51).
 func TestLargePart(t *testing.T) {
 	t.Parallel()
@@ -174,7 +174,15 @@ func TestLargePart(t *testing.T) {
 		prepare string
 		// known is how many rows PostgreSQL thinks that there are: -1 if it never looked.
 		known int64
-	}{{0, "SELECT 1", -1}, {0, "VACUUM earthquakes", 0}, {6, "ANALYZE earthquakes", 6}} {
+	}{
+		{0, "SELECT 1", -1},
+		{0, "VACUUM earthquakes", 0},
+		// Each one sees a defect that the other does not: with 1 row, the whole index of the key is
+		// read by the text that the consumer in Python had, and with 6, the one of the pointers by
+		// AND superseded_by IS NOT NULL.
+		{1, "ANALYZE earthquakes", 1},
+		{6, "ANALYZE earthquakes", 6},
+	} {
 		db.Empty(t)
 		small := []Record{bad(0)}
 		for offset := int64(1); offset <= start.rows; offset++ {

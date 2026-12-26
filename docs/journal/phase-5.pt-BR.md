@@ -758,16 +758,19 @@ Quebras de propósito: 28 mudanças, cada uma em uma cópia, e uma cópia sem mu
 
 **O `pgx` aceita o texto como está,** sem nenhum tipo a mais. Um teste lê o arquivo em Rattle e compara os dois. As tabelas compartilhadas, os 150 históricos sorteados e o `compare_consumers.py`, com Python e Go, saíram iguais a antes.
 
-**As linhas lidas** agora são contadas a partir de três começos: uma tabela nova, uma vazia depois do `VACUUM` e uma pequena depois do `ANALYZE`. O teste confere quantas linhas o PostgreSQL acha que existem, e desliga a limpeza automática nessa tabela. Nos três, 2.000 eventos leem 9.000 linhas pela chave, e nenhuma de outro jeito.
+**As linhas lidas** agora são contadas a partir de quatro começos: uma tabela nova, uma vazia depois do `VACUUM` e pequenas depois do `ANALYZE`, com 1 e com 6 linhas. O teste confere quantas linhas o PostgreSQL acha que existem, e desliga a limpeza automática nessa tabela. Nos quatro, 2.000 eventos leem 9.000 linhas pela chave, e nenhuma de outro jeito.
+
+**Cada tabela pequena vê um defeito que a outra não vê.** A primeira versão só tinha a de 6 linhas. A sessão de planejamento viu que o texto que o consumer em Python tinha passa a partir dela, e só é visto a partir de 1 linha. Com 1 no lugar de 6, a condição `IS NOT NULL`, que o texto em Go já teve, deixou de ser vista. Por isso ficam as duas.
 
 **Um sinal tem 10 segundos,** o limite do `docker stop`, nos testes do programa inteiro. Eles esperavam até 90 s, então um programa lento para sair passaria.
 
-**Quebrado de propósito,** de quatro maneiras, e os testes viram todas:
+**Quebrado de propósito,** de cinco maneiras, e os testes viram todas:
 
 | O que foi mudado | O que viu |
 |---|---|
-| `AND superseded_by IS NOT NULL` na regra | A comparação com o Rattle, e 1.005.000 linhas pelos ponteiros |
-| `enable_seqscan` ligado | Mais de 8.000.000 de linhas sem índice, em dois dos três começos |
+| `AND superseded_by IS NOT NULL` na regra | A comparação com o Rattle, e 1.005.000 linhas pelos ponteiros, só a partir de 6 linhas |
+| O texto que o consumer em Python tinha | A comparação com o Rattle, e 2.754.177 linhas pela chave, só a partir de 1 linha |
+| `enable_seqscan` ligado | Mais de 8.000.000 de linhas sem índice, em três dos quatro começos |
 | A versão mais antiga vence | A comparação com o Rattle, os históricos e as tabelas compartilhadas |
 | 15 s para sair depois de um sinal | O teste do sinal |
 

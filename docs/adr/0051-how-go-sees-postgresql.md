@@ -54,6 +54,6 @@ The case of the `COMMIT` that waits was seen with a `COMMIT` that waited for a s
 - In that case PostgreSQL gives up waiting for the standby server. Ours has none, so this only matters if one is added.
 - A false server may ask for 1 iteration, and then try passwords against the proof on its own computer. It may also ask for 10,000,000, and hold the consumer for longer than its limit of time: the calculation does not look at the clock.
 - **With no standard error,** Go opens `/dev/null` in its place before the program starts. Nothing else gets the number 2, as [decision 45](0045-one-line-that-may-be-lost.md) asks, but the lines go nowhere and count as written.
-- A test counts the rows that PostgreSQL reads, with each index and with none, from a new table, from an empty one after `VACUUM`, and from a small one after `ANALYZE`. With the condition back, 2,000 events read 1,005,000 rows by the pointers, and it fails.
+- A test counts the rows that PostgreSQL reads, with each index and with none, from a new table, from an empty one after `VACUUM`, and from tables with 1 and with 6 rows after `ANALYZE`. With the condition back, 2,000 events read 1,005,000 rows by the pointers, and it fails.
 - A test compares the text of the rule with the one in the code in Rattle, but for the spaces and the types.
 - The tests need Docker, and also `uv`, since the tables come from the real migrations.
