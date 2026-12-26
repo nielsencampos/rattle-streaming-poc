@@ -284,3 +284,23 @@ The first advice of the planning session was to put `_DESTROY_BROKER` in the lis
 **Not checked:** a consumer inside a container of its own. If the script has to kill it, it kills the `docker` command, and the container may stay. Nor does it check the other lines of the log, such as the warnings.
 
 **Time:** the script takes about 25 seconds for one consumer, and its tests about 1 minute. They run in the CI after those of the Kafka client, which were the first to end.
+
+**A limit that nobody wrote down then:** 137 of the 1,854 real messages have other IDs, but none of those is another row of the file. So only the examples of `records-v1.json` test the IDs that change.
+
+## A test that failed once in `main`
+
+2026-12-26. The CI of `main` failed after the merge of pull request 71, which only has texts. It was `test_the_right_client_passes` of `check_run.py`: a client that has to wait 100 ms before a new try seemed to wait 41. The planning session had only looked at the CI of the pull request. The session of the consumer in Python saw it.
+
+**The cause, as far as it is known, is in the check, and not in the client.** The check counts from when it reads the line of the client, and not from when the client writes it. If the reading comes late, the wait looks shorter. The limit was 50 ms, and this time it was 59.
+
+| What was run | The shortest wait, seen by the check | The shortest wait, by the clock of the client |
+|---|---|---|
+| An idle machine, 132 waits | 0.6 ms less than asked | Never less than asked |
+| A busy machine, 288 waits | 12 ms less | Never less than asked |
+| The line read 60 ms late on purpose, 54 waits | 60 ms less, with the same error as in the CI | Never less than asked |
+
+**What is not known:** nobody saw the late reading in the CI itself, and without forcing it, a delay of 59 ms did not come here.
+
+**The first correction was wrong.** With a limit of 150 ms, a test failed: a client that does not wait at all had passed. That showed an older hole in the check. It looked for the first connection after the line was read, and a client that does not wait may connect before that. So the check took a later connection, or none. On a busy machine, the check as it was in `main` missed that client in 149 of 272 runs.
+
+**The correction** has two parts. The check now takes the next connection by its order, and not by the time. And the limit has a name, and is 90 ms in the tests of the CI, below the shortest wait. With the real client, on the machine that has the compiler, it stays at 50 ms. On a busy machine, it then refused the client that does not wait in all of 152 runs, and none of the 168 waits of the right one. With the real client, it was not run again yet. The client that failed is a small one in Python, which takes the place of the one in Rattle only to test the check.
