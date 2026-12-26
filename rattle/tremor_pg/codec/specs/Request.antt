@@ -44,12 +44,24 @@ sized kind body =
 
 -- ---- The first message
 
+-- What asks PostgreSQL not to plan the reading of a whole table: the name `options`, and
+-- `-c enable_seqscan=off`, in ASCII. With `true` there is nothing to ask.
+abbrev pub scan_option : (whole_tables : Bool) → List ℕ
+scan_option whole_tables =
+    cond whole_tables [] (
+      text_bytes [ 111, 112, 116, 105, 111, 110, 115 ]
+      ++ text_bytes
+        [ 45, 99, 32, 101, 110, 97, 98, 108, 101, 95, 115, 101, 113, 115, 99, 97, 110, 61, 111, 102,
+          102 ])
+
 -- The inside of a StartupMessage: version 3.0, then names and values, and a zero byte.
-abbrev pub startup_body : (user database application : List ℕ) → List ℕ
-startup_body user database application =
+abbrev pub startup_body : (user database : List ℕ) (whole_tables : Bool) (application : List ℕ)
+    → List ℕ
+startup_body user database whole_tables application =
     big_endian 4 196608
     ++ text_bytes [ 117, 115, 101, 114 ] ++ text_bytes user
     ++ text_bytes [ 100, 97, 116, 97, 98, 97, 115, 101 ] ++ text_bytes database
+    ++ scan_option whole_tables
     ++ text_bytes [ 97, 112, 112, 108, 105, 99, 97, 116, 105, 111, 110, 95, 110, 97, 109, 101 ]
     ++ text_bytes application
     ++ text_bytes [ 99, 108, 105, 101, 110, 116, 95, 101, 110, 99, 111, 100, 105, 110, 103 ]
@@ -57,9 +69,10 @@ startup_body user database application =
     ++ [ 0 ]
 
 -- The StartupMessage, which has no byte for its kind.
-abbrev pub startup : (user database application : List ℕ) → Result (List ℕ) Refused
-startup user database application =
-    let body = startup_body user database application in
+abbrev pub startup : (user database : List ℕ) (whole_tables : Bool) (application : List ℕ)
+    → Result (List ℕ) Refused
+startup user database whole_tables application =
+    let body = startup_body user database whole_tables application in
     cond (has_zero user || has_zero database || has_zero application) (Err Refused.Zero) (
     cond (leb (length body + 4) largest_startup) (Ok (big_endian 4 (length body + 4) ++ body))
       (Err Refused.TooLarge))

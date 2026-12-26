@@ -567,3 +567,31 @@ Na última linha, a prova recusou latitude e longitude trocadas. Os limites de u
 | O último ano termina 1 ms depois | Viram | Viram |
 
 Com o arquivo novo, os testes das tabelas também viram as quatro.
+
+## O cliente pede para não ler tabelas inteiras
+
+26/12/2026, no mini PC, com o compilador. O SQL do consumer precisa do `enable_seqscan` desligado na sessão dele, como em Python e Go, e o cliente em Rattle não conseguia. Agora ele pede isso na primeira mensagem, se o programa quiser. A [decisão 55](../adr/0055-the-client-asks-not-to-read-whole-tables.pt-BR.md) tem as opções e o que está provado.
+
+**Os bytes são os da libpq,** que tem o jeito dela de pedir, capturados com um PostgreSQL 19 de verdade. Sem pedir nada, a mensagem é a de antes.
+
+**Em um PostgreSQL 19 de verdade,** `current_setting('enable_seqscan')` dá `off` na sessão que pediu, também depois de uma transação, e `on` nas outras. O usuário dessa sessão não é dono de nenhuma tabela.
+
+**Quebras de propósito.** 13 mudanças, cada uma em uma cópia, e uma cópia sem mudança, que passou em tudo:
+
+| Onde estava o erro | Quantas | A prova recusou | Só os testes viram |
+|---|---|---|---|
+| Só no programa | 7 | 7 | 0 |
+| Também na especificação | 6 | 0 | 6 |
+
+| O mesmo erro nos dois | Os bytes da libpq | O PostgreSQL de verdade |
+|---|---|---|
+| A opção quando ninguém pede, e nenhuma quando alguém pede | Viram | Viu |
+| `on` no lugar de `off` | Viram | Viu |
+| O nome da configuração com uma letra errada | Viram | Viu: `42704`, e nenhuma conexão |
+| A opção depois do nome do programa | Viram | Não viu: a ordem não muda nada ali |
+| O cliente nunca pede | Não viram | Viu |
+| O cliente pede o contrário do que o programa quer | Não viram | Viu |
+
+Os dois últimos são erros do cliente, e os bytes da libpq só testam a mensagem. Então cada um dos dois testes vê algo que o outro não vê.
+
+**Uma meta ficou aberta no começo,** depois do `if` que põe a opção. Uma função pequena, só para isso, a fechou, sem mudar a especificação.

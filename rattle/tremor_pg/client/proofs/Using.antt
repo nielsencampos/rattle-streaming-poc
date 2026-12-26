@@ -53,7 +53,7 @@ not_wrote {read = Err _} (failed, _) is = cc (failed, is)
 
 -- With a good name and a SELECT, the plan is what `prepare` says.
 plan_is : (who : Who) (statements : List Statement) (question : Statement) (opening : List ℕ)
-    → startup who.user.now who.database.now who.application.now ≡ Ok opening
+    → startup who.user.now who.database.now who.whole_tables who.application.now ≡ Ok opening
     → usable who.password ≡ true → asks_only question.sql.now ≡ true
     → plan who statements question ≡ planned opening (prepare (statements ++ [ named question ]))
 plan_is who statements question opening fine may select = rw (fine, may, select) refl

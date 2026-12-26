@@ -3,7 +3,8 @@
 
 use super::*;
 use crate::captured::{
-    BEGIN_REQUEST, INSERT_REQUEST, PARSE_REQUEST, STARTUP_REQUEST, TERMINATE_REQUEST,
+    BEGIN_REQUEST, INSERT_REQUEST, PARSE_REQUEST, STARTUP_BY_INDEX_REQUEST, STARTUP_REQUEST,
+    TERMINATE_REQUEST,
 };
 
 /// The first message is the one of libpq.
@@ -11,8 +12,17 @@ use crate::captured::{
 #[partial]
 fn startup_as_libpq() {
     let mut out = Vec::new();
-    assert!(write_startup(&mut out, b"postgres", b"postgres", b"tremor") == Ok(()));
+    assert!(write_startup(&mut out, b"postgres", b"postgres", true, b"tremor") == Ok(()));
     assert!(*out.as_slice() == STARTUP_REQUEST[..]);
+}
+
+/// The first message that asks not to read whole tables is the one of libpq too.
+#[test]
+#[partial]
+fn startup_by_index_as_libpq() {
+    let mut out = Vec::new();
+    assert!(write_startup(&mut out, b"postgres", b"postgres", false, b"tremor") == Ok(()));
+    assert!(*out.as_slice() == STARTUP_BY_INDEX_REQUEST[..]);
 }
 
 /// A Parse with types, and its Sync.
@@ -73,9 +83,9 @@ fn terminate_as_libpq() {
 fn zero_bytes() {
     let mut out = Vec::new();
     write_sync(&mut out);
-    assert!(write_startup(&mut out, b"a\0b", b"d", b"t") == Err(Refused::Zero));
-    assert!(write_startup(&mut out, b"a", b"d\0", b"t") == Err(Refused::Zero));
-    assert!(write_startup(&mut out, b"a", b"d", b"\0") == Err(Refused::Zero));
+    assert!(write_startup(&mut out, b"a\0b", b"d", true, b"t") == Err(Refused::Zero));
+    assert!(write_startup(&mut out, b"a", b"d\0", true, b"t") == Err(Refused::Zero));
+    assert!(write_startup(&mut out, b"a", b"d", true, b"\0") == Err(Refused::Zero));
     assert!(write_parse(&mut out, b"\0", b"begin", &[]) == Err(Refused::Zero));
     assert!(write_parse(&mut out, b"", b"beg\0in", &[]) == Err(Refused::Zero));
     assert!(write_bind(&mut out, b"s\0", &[]) == Err(Refused::Zero));
@@ -109,15 +119,15 @@ fn too_many() {
 #[partial]
 fn startup_too_large() {
     let mut empty = Vec::new();
-    assert!(write_startup(&mut empty, b"", b"d", b"t") == Ok(()));
+    assert!(write_startup(&mut empty, b"", b"d", true, b"t") == Ok(()));
     let mut user = Vec::new();
     while empty.len() + user.len() < 10_000 {
         user.push(b'u');
     }
     let mut out = Vec::new();
-    assert!(write_startup(&mut out, &user, b"d", b"t") == Ok(()));
+    assert!(write_startup(&mut out, &user, b"d", true, b"t") == Ok(()));
     assert!(out.len() == 10_000);
     user.push(b'u');
-    assert!(write_startup(&mut out, &user, b"d", b"t") == Err(Refused::TooLarge));
+    assert!(write_startup(&mut out, &user, b"d", true, b"t") == Err(Refused::TooLarge));
     assert!(out.len() == 10_000);
 }

@@ -3,9 +3,10 @@
 What PostgreSQL does is not proved: that a connection that closes undoes a transaction with no
 COMMIT, that "not known" may be saved later, that a SELECT may write, through a function, and what a
 session gets when another one has the same key. This sees each of them happen, for the version that
-the project pins, and compares the last one with psycopg. The server asks for a password with SCRAM,
-and the first part tries good and wrong ones, and servers that do not sign. The passwords are made
-up. The container goes away at the end. Needs Docker, and takes a few seconds.
+the project pins, and compares the last one with psycopg. It also asks the
+session whether `enable_seqscan` is off, when the client asked for it. The server asks for a
+password with SCRAM, and the first part tries good and wrong ones, and servers that do not sign. The
+passwords are made up. The container goes away at the end. Needs Docker, and takes a few seconds.
 """
 
 import contextlib
@@ -39,17 +40,25 @@ RULES = ("host all trusted all trust", "host all in_clear all password")
 SALTS = 40
 
 
-def environment(user: str = "postgres", password: str | None = PASSWORD) -> dict[str, str]:
+def environment(
+    user: str = "postgres", password: str | None = PASSWORD, *, asks_index: bool = False
+) -> dict[str, str]:
     """Gives the variables of the program: the password never goes in the arguments."""
     mine = {"SAVER_USER": user} | ({} if password is None else {"SAVER_PASSWORD": password})
+    mine |= {"SAVER_BY_INDEX": "1"} if asks_index else {}
     return {name: text for name, text in os.environ.items() if "SAVER_" not in name} | mine
 
 
 def program(
-    path: str, port: int, user: str = "postgres", password: str | None = PASSWORD
+    path: str,
+    port: int,
+    user: str = "postgres",
+    password: str | None = PASSWORD,
+    *,
+    asks_index: bool = False,
 ) -> Program:
     """Gives a function that runs the program, and says what it said. It never says a password."""
-    variables = environment(user, password)
+    variables = environment(user, password, asks_index=asks_index)
 
     def run(first: int, count: int, *more: str, times: int = 1, save_ms: int = 5000) -> str:
         """Runs the program with these arguments."""
@@ -368,6 +377,26 @@ def same_key(admin: Admin, run: Program, address: str) -> Iterator[tuple[str, ob
             yield f"    whose event stayed, after {who}", n, 0 if wanted == "saved" else -1
 
 
+# 1 if the session was asked not to read whole tables, and 0 if it may.
+SCANS = (
+    "select case current_setting('enable_seqscan') when 'off' then 1 when 'on' then 0 end::bigint"
+    " where $1 <> ''"
+)
+
+
+def by_index(admin: Admin, path: str, port: int) -> Iterator[tuple[str, object, object]]:
+    """Asks the session itself whether it may read whole tables, as a user that owns nothing."""
+    admin.execute("delete from event")
+    admin.execute("update progress set next = 1")
+    create(admin, "plans", PASSWORD)
+    asks, usual = (program(path, port, "plans", asks_index=way) for way in (True, False))
+    yield "enable_seqscan, if the client does not ask: on", usual(0, 0, TAKE, SCANS), "offset 0"
+    yield "enable_seqscan, if the client asks: off", asks(0, 0, TAKE, SCANS), "offset 1"
+    after = "offset 1; saved; offset 1"
+    yield "    and after a transaction too", asks(1, 1, TAKE, SCANS), after
+    yield "    and only in that session", usual(0, 0, TAKE, SCANS), "offset 0"
+
+
 def main() -> int:
     """Runs every case, and returns 1 if any went wrong."""
     path = os.path.abspath(sys.argv[1])
@@ -383,7 +412,7 @@ def main() -> int:
                      unsigned(admin, path, port),
                      plain(admin, run), refused(admin, run), cut(admin, run, address),
                      unknown(admin, run), gap(admin, run),
-                     same_key(admin, run, address))  # fmt: skip
+                     same_key(admin, run, address), by_index(admin, path, port))  # fmt: skip
             for part in parts:
                 for about, found, wanted in part:
                     cases += 1
