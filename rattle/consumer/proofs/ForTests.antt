@@ -1,0 +1,22 @@
+-- The proofs of the tests: three records whose offsets grow are what the Kafka client gives.
+
+from RattleGenerated.Prelude use ThisTarget
+mod ForTests ⦃this_target : ThisTarget⦄ where
+
+from Rattle.consumer.crate.needs use decisions-taken-take_part-requires-clause-records-goal
+from RattleIntegers.Integer use pos, ◌+ℤ◌
+from native.List use lengths
+
+pub decisions-taken-take_part-requires-clause-records {𝓁} :
+    decisions-taken-take_part-requires-clause-records-goal {𝓁}
+decisions-taken-take_part-requires-clause-records known =
+    let order = known.requires.unnamed-1 in
+    let last = known.requires.unnamed-2 in
+    let one = known.record.ensures.value in
+    let two = known.record-2.ensures.value in
+    let three = known.record-3.ensures.value in
+    (grind only (lengths),
+      (known.args.first, known.args.third +ℤ pos 1, grind only (last),
+        (grind only (one), grind only (one, order.1, order.2),
+          (grind only (one, two, order.1), grind only (two, order.2),
+            (grind only (two, three, order.2), grind only (three), tt)))))

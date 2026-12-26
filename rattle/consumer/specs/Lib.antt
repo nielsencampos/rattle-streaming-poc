@@ -2,8 +2,13 @@
 -- that save a part, and `Array` how the ids of an event go in one value. `Lemmas.Parts` says what
 -- they mean: that no record is left out, that only good events are saved, and that the offset is
 -- last. `Lemmas.Order` says that no record comes twice and that the offset only goes forward.
+--
+-- `Taking` is how the next part is cut, and `Settling` what to do after a try and what the Kafka
+-- client is told. The lemmas of the same names say what they mean.
 
 pub mod Array
 pub mod Item
 pub mod Lemmas
 pub mod Part
+pub mod Settling
+pub mod Taking

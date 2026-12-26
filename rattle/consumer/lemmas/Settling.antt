@@ -1,0 +1,258 @@
+-- What the decisions mean. A part is only saved if the offset of the database says so, what goes on
+-- after the middle of a part may be a part, and no record is between the offset of the database and
+-- what the Kafka client is told.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.client.specs.Choice use Rising, handed_seen
+from Rattle.client.types use choice-Handed as Handed
+from Rattle.consumer.specs.Lemmas.Facts use last_at, last_good
+from Rattle.consumer.specs.Lemmas.Order use goes_forward
+from Rattle.consumer.specs.Lemmas.Parts use In
+from Rattle.consumer.specs.Part use Good, InOrder, NotBefore, Ready, last_of
+from Rattle.consumer.specs.Settling use by_offset, count_before, saved_up_to, settled, still
+from Rattle.consumer.types use item-Item as Item, settling-Settled as Settled
+from RattleGenerated.Prelude use None, Option, Some, ⊤, ◌≢◌
+from RattleIntegers.Integer use eqb_ℤ, ltb_ℤ, pos, ℤ, ◌+ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
+from native.List use drop, get_elem?, length, lengths, take
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], map, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- For the proof of `settle`
+
+-- Where a part starts: the offset before it, or its first record.
+abbrev pub starts_at : (before : Option ℤ) → (first : Item) → ℤ
+starts_at None first = first.offset
+starts_at (Some before) _ = before
+
+-- What is at the last place is the last record.
+pub at_last : (first : Item) (items : List Item) (last : Item)
+    → get_elem? (first ∷ items) (length (first ∷ items) - 1) ≡ Some last
+    → last_of first items ≡ last
+at_last first items last is =
+    let place : length (first ∷ items) - 1 ≡ length items = grind only lengths in
+    cc only (last_at first items, is, ap (get_elem? (first ∷ items)) place)
+
+-- So it has another offset after it.
+pub last_fits : (items : List Item) (last : Item)
+    → get_elem? items (length items - 1) ≡ Some last → Ready items
+    → last.offset <ℤ pos 9223372036854775807
+last_fits [] _ none _ = absurd (grind only (none))
+last_fits (first ∷ items) last is ready =
+    subst (λ one. one.offset <ℤ pos 9223372036854775807) (at_last first items last is)
+      (last_good first items ready)
+
+-- An offset that is not the one before the part goes to the rest of the table.
+pub by_table : (before : Option ℤ) (items : List Item) (first last : Item) (there : Bool)
+    (offset : ℤ) → get_elem? items 0 ≡ Some first
+    → get_elem? items (length items - 1) ≡ Some last → before ≢ Some offset
+    → settled before items there (Some offset)
+      ≡ by_offset (starts_at before first) last items offset
+by_table _ [] _ _ _ _ none _ _ = absurd (grind only (none))
+by_table None (one ∷ items) first last _ offset at_first at_end _ =
+    let same : one ≡ first = cc only (at_first) in
+    rw (at_last one items last at_end, same) refl
+by_table (Some before) (one ∷ items) first last there offset _ at_end other =
+    rw (at_last one items last at_end) (moved (eqb_ℤ offset before) refl)
+  where
+    moved : (same : Bool) → eqb_ℤ offset before ≡ same
+        → cond same (still there) (by_offset before last (one ∷ items) offset)
+          ≡ by_offset before last (one ∷ items) offset
+    moved false _ = refl
+    moved true is = absurd (other (ap Some (sym (grind only (is)))))
+
+-- A missing offset, when there was one before.
+pub gone : (before : Option ℤ) (items : List Item) (there : Bool) → before ≢ None
+    → settled before items there None ≡ Settled.Moved
+gone _ [] _ _ = refl
+gone None (_ ∷ _) _ other = absurd (other refl)
+gone (Some _) (_ ∷ _) _ _ = refl
+
+-- ---- What `settle` means
+
+by_offset_saved : (low : ℤ) (last : Item) (items : List Item) (offset : ℤ)
+    → by_offset low last items offset ≡ Settled.Saved → offset ≡ last.offset +ℤ pos 1
+by_offset_saved low last items offset is = grind
+
+-- A part is only called saved if the database has the offset after its last record.
+pub saved_is_read : (before : Option ℤ) (first : Item) (items : List Item) (there : Bool)
+    (found : Option ℤ) → settled before (first ∷ items) there found ≡ Settled.Saved
+    → found ≡ Some ((last_of first items).offset +ℤ pos 1)
+saved_is_read None first items there None is = absurd (grind only (is))
+saved_is_read (Some _) _ _ _ None is = absurd (grind only (is))
+saved_is_read None first items _ (Some offset) is =
+    ap Some (by_offset_saved first.offset (last_of first items) (first ∷ items) offset is)
+saved_is_read (Some before) first items there (Some offset) is =
+    ap Some (by_offset_saved before (last_of first items) (first ∷ items) offset
+      (grind only (is)))
+
+-- And the other way: with that offset, it is saved, whatever the last try found.
+pub at_the_end_is_saved : (before : Option ℤ) (first : Item) (items : List Item) (there : Bool)
+    → InOrder before (first ∷ items)
+    → settled before (first ∷ items) there (Some ((last_of first items).offset +ℤ pos 1))
+      ≡ Settled.Saved
+at_the_end_is_saved None _ _ _ _ = grind
+at_the_end_is_saved (Some before) first items _ order =
+    grind (goes_forward before first items order)
+
+-- With the offset where it was, nothing is called saved: it is tried again, or it stops.
+pub at_the_start : (before : Option ℤ) (first : Item) (items : List Item) (there : Bool)
+    → settled before (first ∷ items) there before ≡ still there
+at_the_start None _ _ _ = refl
+at_the_start (Some _) _ _ _ = grind
+
+-- Each of these records is before an offset.
+abbrev pub AllBefore : ℤ → List Item → Type 0
+AllBefore _ [] = ⊤
+AllBefore offset (item ∷ items) = (item.offset <ℤ offset) × AllBefore offset items
+
+counted_before : (offset : ℤ) (items : List Item)
+    → AllBefore offset (take (count_before offset items) items)
+counted_before _ [] = tt
+counted_before offset (item ∷ items) =
+    go (ltb_ℤ item.offset offset) refl (counted_before offset items)
+  where
+    go : (less : Bool) → ltb_ℤ item.offset offset ≡ less
+        → AllBefore offset (take (count_before offset items) items)
+        → AllBefore offset (take (cond less (suc (count_before offset items)) 0) (item ∷ items))
+    go true is rest = (grind only (is), rest)
+    go false _ _ = tt
+
+left_in_order : (before : Option ℤ) (offset : ℤ) (items : List Item) → InOrder before items
+    → InOrder (Some offset) (drop (count_before offset items) items)
+left_in_order _ _ [] _ = tt
+left_in_order before offset (item ∷ items) order =
+    go (ltb_ℤ item.offset offset) refl
+      (left_in_order (Some (item.offset +ℤ pos 1)) offset items order.1)
+  where
+    go : (less : Bool) → ltb_ℤ item.offset offset ≡ less
+        → InOrder (Some offset) (drop (count_before offset items) items)
+        → InOrder (Some offset)
+          (drop (cond less (suc (count_before offset items)) 0) (item ∷ items))
+    go true _ rest = rest
+    go false is _ = (grind only (is), order.1)
+
+left_ready : (count : ℕ) (items : List Item) → Ready items → Ready (drop count items)
+left_ready zero _ ready = ready
+left_ready (suc _) [] _ = tt
+left_ready (suc count) (_ ∷ items) ready = left_ready count items ready.1
+
+some_left : (offset : ℤ) (first : Item) (items : List Item)
+    → offset ≤ℤ (last_of first items).offset
+    → count_before offset (first ∷ items) < length (first ∷ items)
+some_left offset first [] most = grind
+some_left offset first (second ∷ items) most = grind (some_left offset second items most)
+
+-- With the offset in the middle of a part, the records before it are the ones that are counted, and
+-- the others, at least one, may be a part after it. So nothing is saved twice or left out.
+pub inside_goes_on : (before : Option ℤ) (first : Item) (items : List Item) (there : Bool)
+    (offset : ℤ) (count : ℕ) → Good before (first ∷ items)
+    → settled before (first ∷ items) there (Some offset) ≡ Settled.Inside count
+    → AllBefore offset (take count (first ∷ items))
+    × Good (Some offset) (drop count (first ∷ items)) × (count < length (first ∷ items))
+inside_goes_on before first items there offset count good is =
+    let (same, most) = middle before is in
+    subst (λ count. AllBefore offset (take count (first ∷ items))
+        × Good (Some offset) (drop count (first ∷ items)) × (count < length (first ∷ items)))
+      same
+      (counted_before offset (first ∷ items),
+        (left_ready (count_before offset (first ∷ items)) (first ∷ items) good.0,
+          left_in_order before offset (first ∷ items) good.1),
+        some_left offset first items most)
+  where
+    middle : (before : Option ℤ)
+        → settled before (first ∷ items) there (Some offset) ≡ Settled.Inside count
+        → (count_before offset (first ∷ items) ≡ count)
+          × (offset ≤ℤ (last_of first items).offset)
+    middle None is = grind only (is)
+    middle (Some _) is = grind only (is)
+
+-- ---- What the Kafka client is told
+
+-- With records from `low` on and before `next`, what it is told is in between, as the contract of
+-- the client asks.
+pub told_in_range : (low next : ℤ) (records : List Handed) (done : ℕ)
+    → Rising low next (map handed_seen records) → low ≤ℤ next
+    → (low ≤ℤ saved_up_to records done next) × (saved_up_to records done next ≤ℤ next)
+told_in_range _ _ [] _ _ some = (some, omega)
+told_in_range _ _ (_ ∷ _) zero rising _ = (rising.0, grind only (rising.1))
+told_in_range low next (first ∷ records) (suc done) rising _ =
+    let (from, to) = told_in_range (first.offset +ℤ pos 1) next records done rising.2
+        (grind only (rising.1)) in
+    (grind only (rising.0, from), to)
+
+-- All that is saved is before it.
+pub done_are_before : (low next : ℤ) (records : List Handed) (done : ℕ) (it : Handed)
+    → Rising low next (map handed_seen records) → In it (take done records)
+    → it.offset <ℤ saved_up_to records done next
+done_are_before _ _ _ zero _ _ none = absurd none
+done_are_before _ _ [] (suc _) _ _ none = absurd none
+done_are_before _ next (first ∷ records) (suc done) it rising (inl same) =
+    let after = (told_in_range (first.offset +ℤ pos 1) next records done rising.2
+        (grind only (rising.1))).0 in
+    subst (λ one. one.offset <ℤ saved_up_to records done next) (sym same) (grind only (after))
+done_are_before _ next (first ∷ records) (suc done) it rising (inr there) =
+    done_are_before (first.offset +ℤ pos 1) next records done it rising.2 there
+
+all_from : (low next : ℤ) (records : List Handed) (it : Handed)
+    → Rising low next (map handed_seen records) → In it records → low ≤ℤ it.offset
+all_from _ _ [] _ _ none = absurd none
+all_from low _ (_ ∷ _) _ rising (inl same) =
+    subst (λ one. low ≤ℤ one.offset) (sym same) rising.0
+all_from low next (first ∷ records) it rising (inr there) =
+    grind only (rising.0, all_from (first.offset +ℤ pos 1) next records it rising.2 there)
+
+-- All that is not saved is at it or after it.
+pub left_are_after : (low next : ℤ) (records : List Handed) (done : ℕ) (it : Handed)
+    → Rising low next (map handed_seen records) → In it (drop done records)
+    → saved_up_to records done next ≤ℤ it.offset
+left_are_after _ _ [] zero _ _ none = absurd none
+left_are_after _ _ [] (suc _) _ _ none = absurd none
+left_are_after low next (first ∷ records) zero it rising (inl same) =
+    subst (λ one. first.offset ≤ℤ one.offset) (sym same) omega
+left_are_after low next (first ∷ records) zero it rising (inr there) =
+    grind only (all_from (first.offset +ℤ pos 1) next records it rising.2 there)
+left_are_after _ next (first ∷ records) (suc done) it rising there =
+    left_are_after (first.offset +ℤ pos 1) next records done it rising.2 there
+
+-- The database has the offset after the last record that was saved, `last`. The client may be told
+-- a larger one, and never a smaller one.
+pub told_not_less : (low next : ℤ) (records : List Handed) (place : ℕ) (last : Handed)
+    → Rising low next (map handed_seen records) → get_elem? records place ≡ Some last
+    → last.offset +ℤ pos 1 ≤ℤ saved_up_to records (suc place) next
+told_not_less _ _ [] _ _ _ none = absurd (grind only (none))
+told_not_less _ next (first ∷ records) zero last rising is =
+    let same : first ≡ last = cc only (is) in
+    subst (λ one. one.offset +ℤ pos 1 ≤ℤ saved_up_to records 0 next) same
+      (told_in_range (first.offset +ℤ pos 1) next records 0 rising.2 (grind only (rising.1))).0
+told_not_less _ next (first ∷ records) (suc place) last rising is =
+    told_not_less (first.offset +ℤ pos 1) next records place last rising.2 is
+
+-- And when it is larger, no record is between the two: one that is not before the offset of the
+-- database is not before what the client is told either.
+pub none_between : (low next : ℤ) (records : List Handed) (place : ℕ) (last it : Handed)
+    → Rising low next (map handed_seen records) → get_elem? records place ≡ Some last
+    → In it records → last.offset +ℤ pos 1 ≤ℤ it.offset
+    → saved_up_to records (suc place) next ≤ℤ it.offset
+none_between _ _ [] _ _ _ _ _ none _ = absurd none
+none_between _ _ (first ∷ records) zero last it _ is (inl same) after =
+    let itself : it ≡ last = cc only (is, same) in
+    absurd (grind only (after, itself))
+none_between _ next (first ∷ records) zero last it rising _ (inr there) _ =
+    left_are_after (first.offset +ℤ pos 1) next records 0 it rising.2 there
+none_between _ next (first ∷ records) (suc place) last it rising is (inl same) after =
+    let later = at_place (first.offset +ℤ pos 1) records place rising.2 is in
+    absurd (grind only (after, later, same))
+  where
+    at_place : (low : ℤ) (records : List Handed) (place : ℕ)
+        → Rising low next (map handed_seen records) → get_elem? records place ≡ Some last
+        → low ≤ℤ last.offset
+    at_place _ [] _ _ none = absurd (grind only (none))
+    at_place low (one ∷ _) zero rising is =
+        let same : one ≡ last = cc only (is) in
+        subst (λ one. low ≤ℤ one.offset) same rising.0
+    at_place low (one ∷ records) (suc place) rising is =
+        grind only (rising.0, at_place (one.offset +ℤ pos 1) records place rising.2 is)
+none_between _ next (first ∷ records) (suc place) last it rising is (inr there) after =
+    none_between (first.offset +ℤ pos 1) next records place last it rising.2 is there after

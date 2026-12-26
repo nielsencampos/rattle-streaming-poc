@@ -1,5 +1,9 @@
 //! The consumer: from the records of a part of the topic to the commands of one transaction of
-//! PostgreSQL. Nothing here does IO.
+//! PostgreSQL, and what to do after it. Nothing here does IO.
+//!
+//! `take_part` cuts the next part from the records that Kafka's client hands over, and `is_last`
+//! recognizes the last record that was saved. `settle` decides by the offset that the database has,
+//! and `saved_up_to` is what the client is told (ADR 57).
 //!
 //! `read` asks the validator what to do with a record, `rows` says which commands save a part, and
 //! `commands` gives them to the client of PostgreSQL. `STATEMENTS` has all the SQL, which is fixed:
@@ -10,12 +14,18 @@
 #![total]
 
 mod array;
+#[cfg(test)]
+mod decisions;
 mod item;
 mod part;
+mod settling;
 mod statements;
+mod taking;
 #[cfg(test)]
 mod tests;
 
 pub use item::{Item, What, read};
 pub use part::{Partition, Row, commands, rows};
+pub use settling::{Settled, saved_up_to, settle};
 pub use statements::STATEMENTS;
+pub use taking::{Last, PART, is_last, take_part};

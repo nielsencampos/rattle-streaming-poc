@@ -706,3 +706,24 @@ La décima es el programa de prueba sin ninguna verificación. Una especificaci�
 **Ninguna falsa alarma en las caídas.** Cada uno de tres servidores reales de Kafka fue muerto dos veces y detenido dos veces, con 8 lectores y `records` que llegaban hasta el momento de la caída. En las 12 caídas, todos los lectores recibieron todos los `records`, en orden: unos 80.000 en cada servidor. Esto se ejecutó una vez.
 
 **Tiempo:** unos 25 minutos.
+
+## Las decisiones del programa en Rattle
+
+26/12/2026, en el mini PC, con el compilador. El programa del consumer viene en cinco pull requests, y este es el primero: qué hacer después, sin IO. La [decisión 57](../adr/0057-the-database-and-the-client-have-two-offsets.es-419.md) tiene las reglas y lo que está demostrado.
+
+**Primero, un borrador que no fue a `main`.** La función que guarda tiene que conservar una conexión con PostgreSQL entre dos llamadas, y el cliente de Kafka solo le presta el programa. Una conexión se tiene que cerrar exactamente una vez, y el compilador rechaza un programa que olvida alguna. Nadie había intentado las dos cosas juntas aquí. Cabe: la función saca la conexión, la usa, y devuelve lo que quedó. La demostración dice que el lugar está vacío en ese momento, así que ninguna conexión se pierde ahí. Un contrato con las llamadas al sistema dice que cada vez usa la conexión que tiene, o abre una nueva solo si no tiene ninguna.
+
+- **Roturas a propósito:** 8 cambios, todos rechazados. El compilador rechazó 4: la última conexión olvidada, cerrada dos veces, nunca sacada, y una nueva abierta encima de la vieja. La demostración rechazó los otros 4.
+- **Con un Kafka y un PostgreSQL reales:** dos ejecuciones, cada una con la conexión cortada 3 veces y PostgreSQL matado una vez. `strace` vio 11 conexiones abiertas, contando las que fueron rechazadas, cada una cerrada una vez, y ningún `close` de algo que ya estaba cerrado.
+
+**Las decisiones,** rotas a propósito: 17 cambios, cada uno en una copia, y una copia sin cambios, que pasó.
+
+| Dónde estaba el error | Cuántos | La demostración rechazó | Solo las pruebas lo vieron | Nadie lo vio |
+|---|---|---|---|---|
+| Solo en el programa | 11 | 11 | 0 | 0 |
+| También en la especificación | 6 | 3 | 3 | 0 |
+
+- **La demostración rechazó,** también con la especificación cambiada: una parte dada por guardada con un offset más allá de su final, un registro de más contado como guardado, y el próximo offset dicho al cliente con registros por guardar.
+- **Solo las pruebas lo vieron,** con la especificación cambiada: un rechazo de otro log que se ignora, un último registro comparado sin su clave, y una parte descartada por una versión desconocida después de ella.
+
+**Cuatro de los rechazos no valieron al principio.** El cambio solo había quitado un nombre que la demostración usaba, así que el build falló por el motivo equivocado. Se hicieron de nuevo, con la demostración adaptada. Tres siguieron rechazados, o resultaron imposibles. El cuarto, el de la parte descartada, pasó la demostración, y las pruebas lo vieron.
