@@ -1,0 +1,39 @@
+# 61. O que o programa leva para a próxima parte
+
+[English](0061-what-the-program-carries-to-the-next-part.md) · **Português (Brasil)** · [Español (Latinoamérica)](0061-what-the-program-carries-to-the-next-part.es-419.md)
+
+**Aceita**, em 26/12/2026 · [Todas as decisões](README.pt-BR.md)
+
+## Contexto
+
+As peças do consumer em Rattle foram provadas uma a uma: como uma parte é cortada, como é salva ([59](0059-the-eight-seconds-are-of-the-whole-try.pt-BR.md)), o que um offset significa e o que o cliente do Kafka ouve ([57](0057-the-database-and-the-client-have-two-offsets.pt-BR.md)). Nada ainda dizia que o programa junta tudo direito. Ele poderia ler um offset e decidir com outro, ou dizer ao cliente que há mais records salvos do que há.
+
+## Opções
+
+- **Deixar o programa para os testes.** Ele é curto, mas os erros deste lugar perdem records.
+- **Provar o programa inteiro,** com cada linha do log. A especificação repetiria o código.
+- **Provar o caminho do offset,** do que o PostgreSQL respondeu até o que o cliente ouve, e testar o resto.
+
+## Decisão
+
+**O caminho do offset está provado.** Entre duas partes, o programa leva a conexão e o offset que o banco tem. O contrato dele diz, sobre as chamadas ao sistema:
+
+- Cada tentativa recebe a conexão e o offset que a anterior deixou, e os próximos records, em ordem. Só uma resposta do PostgreSQL muda o offset, ou a conta do que está salvo.
+- O que o cliente ouve é o que `saved_up_to` dá para essa conta.
+- Depois de uma parte que salvou algo, só há outra se o Linux foi perguntado sobre os sinais, e não havia nenhum.
+
+**"Não se sabe" é tentado de novo na hora,** o que lê o offset primeiro. Na segunda vez seguida, o cliente espera, como depois de qualquer outra falha que passa.
+
+**A espera de `trying again` é a do cliente.** O programa guarda o motivo, e só escreve a linha quando o cliente diz quanto vai esperar. Depois de um sinal não há linha, porque não há outra tentativa.
+
+**Com o PostgreSQL fora no começo,** ainda não há cliente. O programa espera sozinho: 1 segundo, e depois o dobro a cada vez, até 30.
+
+**Um record de antes do offset do banco** para o programa, com a frase de um record fora de ordem. O contrato do cliente não exclui isso de um jeito que a nossa prova possa usar. Por isso o código confere, e nada é salvo por cima do que já está lá.
+
+**O programa sai com o código 1** se a saída de erros estiver fechada, ou se ele não conseguir ouvir os sinais. Sem a primeira verificação, uma conexão poderia ganhar o número 2, e as linhas do log iriam para o PostgreSQL.
+
+## Consequências
+
+- Com a decisão 59, nenhum record é dado por salvo sem uma resposta do PostgreSQL, da primeira parte à última. A única exceção é o record que foi salvo antes de o programa começar ([41](0041-the-consumer-recognizes-the-log.pt-BR.md)).
+- Não está provado, mas testado: que esse primeiro record é comparado, que linhas vão para o log e quando, as esperas do começo, e como o programa termina.
+- O que o Linux diz dos sinais só é olhado entre duas partes. A parte que está sendo salva termina antes ([35](0035-a-signal-does-not-stop-a-save.pt-BR.md)).

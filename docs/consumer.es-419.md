@@ -2,7 +2,7 @@
 
 [English](consumer.md) · [Português (Brasil)](consumer.pt-BR.md) · **Español (Latinoamérica)**
 
-Los tres consumers, en Rattle, Python y Go, leen la misma configuración y escriben las mismas frases en el log. Esta página es el contrato entre ellos. El de Rattle todavía no está listo.
+Los tres consumers, en Rattle, Python y Go, leen la misma configuración y escriben las mismas frases en el log. Esta página es el contrato entre ellos.
 
 ## Configuración
 
@@ -15,7 +15,7 @@ Son variables de entorno. Están en `.env.example`, y el producer también usa e
 | `TREMOR_KAFKA_PORT` | `9092` | El puerto de Kafka en esta computadora: de 1 a 5 dígitos, y de 1 a 65535. |
 | `TREMOR_POSTGRES_PORT` | `5432` | El puerto de PostgreSQL en esta computadora, con la misma regla. |
 
-La dirección es siempre `127.0.0.1`, la base de datos es `tremor` y la partición es la 0. Para iniciar el de Python, en `python/`: `uv run --env-file ../.env consume`. El de Go, en `go/`: `(set -a; . ../.env; go run ./cmd/consume)`. Solo un consumer se ejecuta a la vez.
+La dirección es siempre `127.0.0.1`, la base de datos es `tremor` y la partición es la 0. Para iniciar el de Python, en `python/`: `uv run --env-file ../.env consume`. El de Go, en `go/`: `(set -a; . ../.env; go run ./cmd/consume)`. El de Rattle, en `rattle/`, en la computadora que tiene el compilador: `bazel build //consumer/program:consume`, y luego `(set -a; . ../.env; bazel-bin/consumer/program/consume)`. Solo un consumer se ejecuta a la vez.
 
 ## Frases del log
 
@@ -67,6 +67,8 @@ Dos frases más, también como error, son para lo que un nuevo inicio puede reso
 |---|---|---|
 | `broke: KIND at PLACE` | Python y Go | Un error que nadie esperaba. Solo tiene el tipo y el lugar, y nada del propio error. |
 | `broke: records are waiting from offset OFFSET, and the client of Kafka does not bring them` | Solo Go | Dos veces seguidas, con 30 segundos entre ellas, Kafka dijo que hay `records`, y ninguno llegó ([decisión 53](adr/0053-how-go-reads-kafka.es-419.md)). |
+
+El de Rattle no tiene una frase para esto. Sale con el código 1, y sin ninguna línea, si la salida de errores está cerrada o si no puede escuchar las señales ([decisión 61](adr/0061-what-the-program-carries-to-the-next-part.es-419.md)).
 
 ## Líneas que se perdieron
 

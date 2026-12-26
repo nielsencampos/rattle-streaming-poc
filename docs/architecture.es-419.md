@@ -27,7 +27,7 @@ flowchart LR
     usgs["Feeds del USGS"]
     producer["Producer<br/>Python"]
     kafka[("Kafka 4.4.0<br/>tópico earthquakes")]
-    consumer["Consumer<br/>Rattle, planeado"]
+    consumer["Consumer<br/>Rattle"]
     postgres[("PostgreSQL 19.0<br/>base de datos tremor")]
     mcp["Servidores MCP<br/>Rattle, Go y Python, planeado"]
     migrations["Migrations<br/>Alembic"]
@@ -198,17 +198,17 @@ El [modelo de datos](data-model.es-419.md) describe cada tabla, columna y permis
 | Los mensajes del tópico, de los bytes a los campos | Rattle | 5 | Probado, y puesto a prueba con los ejemplos compartidos y con el UTF-8 de Python |
 | El validador, que guarda, rechaza o detiene | Rattle | 5 | Probado, y puesto a prueba con los `records` de los tres consumers |
 | Lo que el consumer en Rattle guarda en PostgreSQL, en partes | Rattle | 5 | Los comandos están probados, y su SQL, puesto a prueba con un PostgreSQL real |
-| Lo que el consumer en Rattle hace después de cada parte, y lo que le dice al cliente de Kafka | Rattle | 5 | Demostrado, sin IO. Falta el programa que lo usa |
+| Lo que el consumer en Rattle hace después de cada parte, y lo que le dice al cliente de Kafka | Rattle | 5 | Demostrado, sin IO |
 | La configuración y las frases del log del consumer en Rattle | Rattle | 5 | La configuración está demostrada, y las frases, puestas a prueba con la página |
-| Cómo el consumer en Rattle lee su offset, e intenta guardar una parte en 8 segundos | Rattle | 5 | Demostrado, y puesto a prueba con un PostgreSQL real detrás de una red mala. Falta el programa que lo usa |
-| Consumer | Rattle | 5 | En curso |
+| Cómo el consumer en Rattle lee su offset, e intenta guardar una parte en 8 segundos | Rattle | 5 | Demostrado, y puesto a prueba con un PostgreSQL real detrás de una red mala |
+| El programa del consumer en Rattle | Rattle | 5 | El camino del offset está demostrado, y el programa, puesto a prueba con Kafka y PostgreSQL reales. Faltan las caídas y las muertes |
 | Las verificaciones de cada record, para el consumer en Python | Python | 5 | Puestas a prueba con los ejemplos compartidos |
 | Lo que el consumer en Python guarda en PostgreSQL, en partes | Python | 5 | Puesto a prueba con un PostgreSQL real |
 | El programa del consumer en Python | Python | 5 | Puesto a prueba con Kafka y PostgreSQL reales, también detenidos y muertos |
 | Las verificaciones de cada record y las líneas de log, para el consumer en Go | Go | 5 | Probadas con los ejemplos compartidos |
 | Lo que el consumer en Go guarda en PostgreSQL, en partes | Go | 5 | Probado con un PostgreSQL real |
 | El programa del consumer en Go | Go | 5 | Probado con un Kafka y un PostgreSQL reales, también detenidos y muertos |
-| La comparación de lo que dejan los consumers | Python | 5 | El de Python y el de Go dejan lo mismo. También puesta a prueba con otros equivocados. Falta el de Rattle |
+| La comparación de lo que dejan los consumers | Python | 5 | Los tres dejan lo mismo. También puesta a prueba con otros equivocados |
 | Los otros dos consumers, que lo verifican | Python y Go | 5 | Listos |
 | Servidores MCP | Rattle, Go y Python | 6 | Planeada |
 

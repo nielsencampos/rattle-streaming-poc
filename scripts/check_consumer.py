@@ -16,7 +16,6 @@ With names of groups after the program, such as `known no_answer`, only those ru
 """
 
 import contextlib
-import os
 import re
 import shlex
 import signal
@@ -293,7 +292,7 @@ def settings(path: str, variables: dict[str, str], _: Admin, __: Broker) -> Iter
             code = program.process.wait(LIMIT_S)
         lines = [text.startswith(f"ERROR stopped: {why}") for text in texts(program)]
         yield about, (code, lines), (0, [True])
-    with started(shlex.join(["sh", "-c", 'exec "$0" 2>&-', path]), variables) as program:
+    with started(shlex.join(["sh", "-c", f"exec {path} 2>&-"]), variables) as program:
         yield "nowhere to write the log", program.process.wait(LIMIT_S), 1
 
 
@@ -308,7 +307,7 @@ def group(cases: Group, path: str, kafka: Broker) -> list[Case]:
 
 def main() -> int:
     """Runs every case, and returns 1 if any went wrong."""
-    path, names = os.path.abspath(sys.argv[1]), sys.argv[2:]
+    path, names = sys.argv[1], sys.argv[2:]
     chosen = [one for one in GROUPS if not names or one.__name__ in names]
     with broker("consumer") as kafka, ThreadPoolExecutor(len(chosen)) as pool:
         done = list(pool.map(lambda one: group(one, path, kafka), chosen))
