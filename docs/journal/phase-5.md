@@ -142,3 +142,26 @@ The last three need `check_log.py`, which does not run in the CI, since the CI h
 **Not tried yet:** PostgreSQL stopped or killed in the middle of a part, and Kafka. Both come with the program.
 
 **Time:** about 20 minutes, with the breaks and the texts.
+
+## The consumer in Go: the checks and the log lines
+
+2026-12-26, in a container in the cloud with 4 cores and 15 GiB, with Docker and no Rattle compiler. The assistant read the texts, and none of the code of the consumers in Rattle and Python. This page itself told it that the one in Python uses the decoder of the producer, so it left that code unread too. The rule of the IDs in SQL, which is in the tests of the migrations, was also left unread.
+
+**What is there:** `go/internal/event`, a function with no IO that gives the event, a reason or a stop, with a decoder of its own; and `go/internal/logline`, the handler of `log/slog` for the format of [decision 45](../adr/0045-one-line-that-may-be-lost.md). The program does not exist yet. One command, `scripts/check_go.sh`, checks everything, here and in the CI.
+
+**The first run** gave what the shared files expect, in all the records, the messages and the lines. What failed was in the tests: one had the longest line with 2,085 bytes, and with the level `INFO` it has 2,082. Some lines also had more than 100 characters, and the new test of the rules found them.
+
+**What Go does by itself,** and the format has to know:
+
+- **A pipe that nobody reads ends the program,** if it writes with `os.Stderr`: Go gives it a SIGPIPE. The handler calls `write` directly, and only gets an error. A test starts a program with such a pipe, and it goes on.
+- **With no standard error,** Go opens `/dev/null` in its place before the program starts. So nothing else gets the number 2, but the lines count as written.
+
+**Broken on purpose:** 60 changes, one at a time, such as a limit moved by one, a text that is not looked at, or `WARN` in place of `WARNING`. The tests saw all of them. Then each reason was moved before another one, in 105 ways: only 4 were not seen, and they are pairs that can never come together. And about 1,900,000 messages changed at random gave no panic, and each one that was accepted came back equal when it was written again.
+
+**The review found** that a change in the shared files could go unseen. Go keeps the result of a test, and gives it again if nothing changed in `go/`. The files are in `testdata/`, outside of it. When the pull request of the consumer in Python changed `records-v1.json`, the tests in Go said "ok" without reading it. The command now always runs them, and the new records passed too.
+
+**A question for the texts:** decision 45 says to put how many lines were lost in the next line that goes out, and also cuts the text at 512 bytes. If the count comes at the end of a long text, the cut takes it away. This is to be decided with the texts of the lines, before the program.
+
+**Not tried yet:** Kafka and PostgreSQL, which come with the next pull requests.
+
+**Time:** about 10 minutes for the code, its tests and these texts. Before that, about 5 minutes to read and propose. The wait for the maintainer is not counted.
