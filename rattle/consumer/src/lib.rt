@@ -1,0 +1,21 @@
+//! The consumer: from the records of a part of the topic to the commands of one transaction of
+//! PostgreSQL. Nothing here does IO.
+//!
+//! `read` asks the validator what to do with a record, `rows` says which commands save a part, and
+//! `commands` gives them to the client of PostgreSQL. `STATEMENTS` has all the SQL, which is fixed:
+//! what comes from Kafka is only in the values. `specs/Part.antt` says which commands a part has,
+//! and `lemmas/` what follows from it (ADR 56).
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod array;
+mod item;
+mod part;
+mod statements;
+#[cfg(test)]
+mod tests;
+
+pub use item::{Item, What, read};
+pub use part::{Partition, Row, commands, rows};
+pub use statements::STATEMENTS;

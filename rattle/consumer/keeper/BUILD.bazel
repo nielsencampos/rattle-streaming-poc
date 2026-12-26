@@ -1,0 +1,13 @@
+"""A program for tests only: saves the parts that come in its input, by the proved library."""
+
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "keeper",
+    deps = [
+        "//consumer",
+        "//tremor_pg/client:pg_client",
+        "//wire",
+        "@rattle//library/std",
+    ],
+)

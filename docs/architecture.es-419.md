@@ -141,7 +141,7 @@ sequenceDiagram
     Note over P,B: Ninguna fila tenía 0: no se guarda otra vez
 ```
 
-La conexión nueva leyó un offset viejo, así que leerlo otra vez no dice cómo terminó el primer intento. Lo que resuelve es el `WHERE`: el segundo intento encuentra otro número, cambia 0 filas, y el cliente no envía su `COMMIT`. Si el primer intento no se hubiera guardado, el segundo habría pasado. En los dos casos, el lote queda allí una vez. El cliente rechaza el número equivocado de filas, y eso está demostrado. El `WHERE` está en el SQL del programa, así que el consumer de la Fase 5 tiene que escribirlo.
+La conexión nueva leyó un offset viejo, así que leerlo otra vez no dice cómo terminó el primer intento. Lo que resuelve es el `WHERE`: el segundo intento encuentra otro número, cambia 0 filas, y el cliente no envía su `COMMIT`. Si el primer intento no se hubiera guardado, el segundo habría pasado. En los dos casos, el lote queda allí una vez. El cliente rechaza el número equivocado de filas, y eso está demostrado. El `WHERE` está en el SQL del programa: el consumer en Rattle lo tiene en `rattle/consumer`, puesto a prueba con un PostgreSQL real ([decisión 56](adr/0056-the-proof-says-the-commands-the-tables-test-the-sql.es-419.md)).
 
 ## La base de datos
 
@@ -197,6 +197,7 @@ El [modelo de datos](data-model.es-419.md) describe cada tabla, columna y permis
 | Las líneas de log de los programas | Rattle | 5 | Probado, y puesto a prueba con un pipe lleno, uno cerrado y un disco lleno |
 | Los mensajes del tópico, de los bytes a los campos | Rattle | 5 | Probado, y puesto a prueba con los ejemplos compartidos y con el UTF-8 de Python |
 | El validador, que guarda, rechaza o detiene | Rattle | 5 | Probado, y puesto a prueba con los `records` de los tres consumers |
+| Lo que el consumer en Rattle guarda en PostgreSQL, en partes | Rattle | 5 | Los comandos están probados, y su SQL, puesto a prueba con un PostgreSQL real |
 | Consumer | Rattle | 5 | En curso |
 | Las verificaciones de cada record, para el consumer en Python | Python | 5 | Puestas a prueba con los ejemplos compartidos |
 | Lo que el consumer en Python guarda en PostgreSQL, en partes | Python | 5 | Puesto a prueba con un PostgreSQL real |

@@ -1,0 +1,33 @@
+-- An array of texts as PostgreSQL reads it in binary: what `array_recv` takes, and `array_send`
+-- gives. The tests have the bytes of a real one.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
+from Rattle.core.specs.Numbers.Bits use big_endian
+from RattleGenerated.Prelude use ⊤
+from native.List use length
+from std.List use List, [], ◌++◌, ◌∷◌
+
+-- One text: its size in 4 bytes, and its bytes.
+abbrev pub item : List ℕ → List ℕ
+item text = big_endian 4 (length text) ++ text
+
+-- The texts, one after the other.
+abbrev pub items : List (List ℕ) → List ℕ
+items [] = []
+items (one ∷ others) = item one ++ items others
+
+-- The whole array: one dimension, no null in it, the type 25, which is `text`, how many there are,
+-- the place of the first one, which is 1, and the texts.
+abbrev pub text_array : List (List ℕ) → List ℕ
+text_array all =
+    big_endian 4 1 ++ big_endian 4 0 ++ big_endian 4 25 ++ big_endian 4 (length all)
+    ++ big_endian 4 1 ++ items all
+
+-- Every size fits in its 4 bytes.
+abbrev pub SmallTexts : List (List ℕ) → Type 0
+SmallTexts [] = ⊤
+SmallTexts (one ∷ others) = (length one < 2 ^ 31) × SmallTexts others
+
+-- The array fits: its texts, and how many they are.
+abbrev pub Fits : List (List ℕ) → Type 0
+Fits all = (length all < 2 ^ 32) × SmallTexts all

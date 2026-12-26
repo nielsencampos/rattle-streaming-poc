@@ -141,7 +141,7 @@ sequenceDiagram
     Note over P,B: No row had 0: not saved again
 ```
 
-The new connection read an old offset, so reading it again does not say how the first attempt ended. The `WHERE` does the work: the second attempt finds another number, changes 0 rows, and the client does not send its `COMMIT`. If the first attempt had not been saved, the second one would have gone through. In both cases the batch is there once. The client refuses the wrong number of rows, and that is proved. The `WHERE` is in the SQL of the program, so the consumer of Phase 5 has to write it.
+The new connection read an old offset, so reading it again does not say how the first attempt ended. The `WHERE` does the work: the second attempt finds another number, changes 0 rows, and the client does not send its `COMMIT`. If the first attempt had not been saved, the second one would have gone through. In both cases the batch is there once. The client refuses the wrong number of rows, and that is proved. The `WHERE` is in the SQL of the program: the consumer in Rattle has it in `rattle/consumer`, tested with a real PostgreSQL ([decision 56](adr/0056-the-proof-says-the-commands-the-tables-test-the-sql.md)).
 
 ## The database
 
@@ -197,6 +197,7 @@ The [data model](data-model.md) describes each table, column and permission.
 | The log lines of the programs | Rattle | 5 | Proved, and tested with a full pipe, a closed one and a full disk |
 | The messages of the topic, from their bytes to their fields | Rattle | 5 | Proved, and tested with the shared examples and with the UTF-8 of Python |
 | The validator, which saves, refuses or stops | Rattle | 5 | Proved, and tested with the records of the three consumers |
+| What the consumer in Rattle saves in PostgreSQL, in parts | Rattle | 5 | The commands are proved, and their SQL is tested with a real PostgreSQL |
 | Consumer | Rattle | 5 | In progress |
 | The checks of each record, for the consumer in Python | Python | 5 | Tested with the shared examples |
 | What the consumer in Python saves in PostgreSQL, in parts | Python | 5 | Tested with a real PostgreSQL |

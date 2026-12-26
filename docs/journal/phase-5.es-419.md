@@ -629,3 +629,36 @@ Los dos últimos son errores del cliente, y los bytes de libpq solo prueban el m
 Ahora es 2. Con 16, la parte más lenta de `TestLargePart` tardó 2,1 y 2,0 s, en dos ejecuciones. Con 2, tardó 0,4 y 0,3 s. La CI tiene otra máquina, así que su tiempo todavía está por verse.
 
 **Tiempo:** unos 50 minutos, la mayor parte en las mediciones.
+
+## El SQL del consumer en Rattle
+
+26/12/2026, en el mini PC, con el compilador. `rattle/consumer` transforma los registros de una parte en los comandos de su transacción, sin IO. La persona que mantiene el proyecto aprobó la especificación antes de cualquier código. El asistente escribió el SQL a partir de las decisiones y del modelo de datos, y no leyó ni el de Python ni el de Go. La [decisión 56](../adr/0056-the-proof-says-the-commands-the-tables-test-the-sql.es-419.md) tiene lo que está probado y lo que no.
+
+**Las tablas,** con un PostgreSQL 19 de verdad y el programa probado, en 18 segundos: 36 de 36 casos. Los registros compartidos dejan las filas correctas en partes de 1, 7 y 1.000, y 150 historiales aleatorios de los ID, con 12 mensajes cada uno, coinciden con un modelo que no tiene SQL.
+
+**Filas leídas por evento,** en 1.000 eventos. El programa mantiene su conexión, así que sus planes son los de los primeros comandos:
+
+| La tabla | Filas leídas |
+|---|---|
+| Vacía cuando se hicieron los planes | 4,6 |
+| Pequeña, y analizada | 4,7 |
+| Vacía, y después 20.000 terremotos llegaron por otra conexión | 4,6 |
+| Pequeña, analizada, y después los mismos 20.000 | 4,7 |
+
+**En dos de las primeras ejecuciones, una de las dos primeras tablas dio 6,2 o 6,5,** y el error era del script. PostgreSQL publica lo que leyó cada conexión con algún retraso, y el script había leído tablas enteras, para verificarlas, en la misma conexión que contaba. Sus filas parecían entonces filas del programa. Con el script como estaba, 3 de 3 ejecuciones dieron 6,1 o 6,2. Con `pg_stat_force_next_flush()` antes de cada conteo, 3 de 3 dieron 4,6, y la diferencia fue exactamente las 1.636 filas que el script había leído. El script ahora lo hace.
+
+**Roturas a propósito.** 35 cambios, cada uno en una copia, y una copia sin cambios, que pasó todo:
+
+| Dónde estaba el error | Cuántos | La demostración rechazó | Solo las tablas lo vieron | Nadie lo vio |
+|---|---|---|---|---|
+| Solo en el programa | 13 | 13 | 0 | 0 |
+| Solo en el SQL | 17 | 0 | 17 | 0 |
+| También en la especificación | 5 | 1 | 4 | 0 |
+
+- **`occurred_at` y `updated_at` intercambiados** en el programa: la demostración rechazó. Intercambiados en el SQL, o también en la especificación: las tablas lo vieron.
+- **Una versión antigua que toma el lugar de una nueva,** y **el offset sin el `WHERE`:** las tablas vieron los dos.
+- **El offset antes de los eventos,** también en la especificación: el lema que dice que es el último comando rechazó. Las tablas solas no podrían verlo, porque todo es una transacción. El número del comando que falló lo muestra.
+- **Dos errores que dejan las tablas correctas** solo los vio el conteo de las filas: un `join` en lugar de un array, y una búsqueda a la que ningún índice le sirve. Cada uno leyó más de 260 filas por evento.
+- **El orden de los ID sin `COLLATE "C"`** no lo vio nadie al principio, porque nuestra base de datos ya tiene ese orden. Los 150 historiales ahora se ejecutan en una base creada con el orden del inglés, en la que `a` va antes de `B`, y lo ven.
+
+**Una de las 13 estaba mal al principio:** el build falló porque la copia había perdido un bucle que su invariante nombra, y no por la especificación. Se hizo de nuevo.

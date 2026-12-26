@@ -1,0 +1,9 @@
+-- The invariants of the loops of `keeper`: only that the records so far are good ones.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.consumer.specs.Part use Good
+from Rattle.keeper.crate.given use part_of-given
+
+abbrev pub part_of {𝓁} : part_of-given {𝓁, _}
+part_of = record { loop-input = λ now. Good now.items }

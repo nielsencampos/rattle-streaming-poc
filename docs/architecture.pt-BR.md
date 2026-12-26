@@ -141,7 +141,7 @@ sequenceDiagram
     Note over P,B: Nenhuma linha tinha 0: não salva de novo
 ```
 
-A conexão nova leu um offset antigo, então ler de novo não diz como a primeira tentativa terminou. Quem resolve é o `WHERE`: a segunda tentativa encontra outro número, muda 0 linhas, e o cliente não envia o `COMMIT` dela. Se a primeira tentativa não tivesse sido salva, a segunda teria passado. Nos dois casos, o lote fica lá uma vez. O cliente recusa o número errado de linhas, e isso está provado. O `WHERE` fica no SQL do programa, então o consumer da Fase 5 tem de escrevê-lo.
+A conexão nova leu um offset antigo, então ler de novo não diz como a primeira tentativa terminou. Quem resolve é o `WHERE`: a segunda tentativa encontra outro número, muda 0 linhas, e o cliente não envia o `COMMIT` dela. Se a primeira tentativa não tivesse sido salva, a segunda teria passado. Nos dois casos, o lote fica lá uma vez. O cliente recusa o número errado de linhas, e isso está provado. O `WHERE` fica no SQL do programa: o consumer em Rattle o tem em `rattle/consumer`, testado com um PostgreSQL real ([decisão 56](adr/0056-the-proof-says-the-commands-the-tables-test-the-sql.pt-BR.md)).
 
 ## O banco de dados
 
@@ -197,6 +197,7 @@ O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permiss�
 | As linhas de log dos programas | Rattle | 5 | Provado, e testado com um pipe cheio, um fechado e um disco cheio |
 | As mensagens do tópico, dos bytes aos campos | Rattle | 5 | Provado, e testado com os exemplos compartilhados e com o UTF-8 do Python |
 | O validador, que salva, recusa ou para | Rattle | 5 | Provado, e testado com os records dos três consumers |
+| O que o consumer em Rattle salva no PostgreSQL, em partes | Rattle | 5 | Os comandos estão provados, e o SQL deles, testado com um PostgreSQL real |
 | Consumer | Rattle | 5 | Em andamento |
 | As verificações de cada record, para o consumer em Python | Python | 5 | Testadas com os exemplos compartilhados |
 | O que o consumer em Python salva no PostgreSQL, em partes | Python | 5 | Testado com um PostgreSQL real |

@@ -1,0 +1,68 @@
+//! A record of a part: what came from Kafka, and what the validator said of it.
+
+use crate::array::ids_array;
+use event::{Checked, Event, Reason, check, reason_text};
+
+ghost { use Rattle.consumer.specs.Item as rules };
+ghost { from Rattle.event.specs.Checked use came_as };
+
+/// What a part does with a record.
+#[derive(Drop)]
+pub enum What {
+    /// Save this event. `ids` has its ids, the preferred one first, as a `text[]` in binary.
+    Save { event: Event, ids: Vec<u8> },
+    /// Keep it in `rejected_events`, for this reason. `text` is the one that `reason_text` gives,
+    /// which is tested, and not proved.
+    Refuse { reason: Reason, text: &'static [u8] },
+}
+
+/// A record that may go in a part. Only `read` makes one that `rows` takes.
+#[derive(Drop)]
+pub struct Item<'a> {
+    /// Its offset in the partition.
+    pub offset: i64,
+    /// When it entered Kafka, in milliseconds since 1970, if Kafka knows it.
+    pub time_ms: Option<i64>,
+    /// Its key. Missing is not the same as empty.
+    pub key: Option<&'a [u8]>,
+    /// Its value. Missing is not the same as empty.
+    pub value: Option<&'a [u8]>,
+    /// What to do with it.
+    pub what: What,
+}
+
+/// Says what a part does with a record, by the answer of the validator.
+///
+/// - Takes: the `offset` of the record, `time_ms`, when it entered Kafka, its `key` and its
+///   `value`. Each of the last three may be missing.
+/// - Gives: the record with what to do with it: to save its event, which is inside every limit, or
+///   to refuse it, for the first reason that it has.
+/// - Errors: the number of the version, if the message is of another one. The consumer stops
+///   there, and such a record never goes in a part.
+pub fn read<'a>(
+    offset: i64,
+    time_ms: Option<i64>,
+    key: Option<&'a [u8]>,
+    value: Option<&'a [u8]>,
+) -> Result<Item<'a>, u8>
+    ensures { rules.Read offset time_ms key value result }
+{
+    let what = match check(time_ms, key, value) {
+        Checked::Event(event) => {
+            let ids = ids_array(&event.event_id, &event.other_ids);
+            What::Save { event, ids }
+        }
+        Checked::Refused(reason) => What::Refuse {
+            reason,
+            text: reason_text(reason).as_bytes(),
+        },
+        Checked::UnknownVersion(version) => return Err(version),
+    };
+    Ok(Item {
+        offset,
+        time_ms,
+        key,
+        value,
+        what,
+    })
+}

@@ -105,6 +105,8 @@ De onde o consumer continua em cada partição. Muda na mesma transação dos ev
 | `last_record_time_ms` | `bigint` | Sim: o registro não tem horário | - | Milissegundos desde 1970 | Kafka | Horário do último registro, em milissegundos desde 1970, como veio do Kafka. Nulo quando o registro não tem. É um número porque um registro recusado pode ter um horário que `timestamptz` não aceita. |
 | `last_record_key` | `bytea` | Sim: o registro não tem chave | - | Bytes | Kafka | Chave do último registro, byte a byte como veio do Kafka. Nula quando o registro não tem. A chave de um registro recusado pode não ser um texto. |
 
+**Para onde vai o `next_offset`.** Ele é sempre o offset do último registro da parte mais 1, também na última parte de uma resposta. O Kafka pode dizer que o próximo offset é um maior, quando não há nada entre os dois para ler, e esse não vai para o banco. Os três consumers fazem o mesmo, e o `next_offset` é sempre o `last_record_offset` mais 1.
+
 ## `alembic_version`
 
 Uma linha, com a última migration que rodou. Só o Alembic a usa. Ela muda a cada migration.

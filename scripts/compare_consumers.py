@@ -24,6 +24,7 @@ import signal
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
@@ -416,17 +417,27 @@ def connect(port: str, password: str) -> psycopg.Connection:
 
 
 @contextlib.contextmanager
-def postgres() -> Iterator[tuple[dict[str, str], psycopg.Connection]]:
+def postgres(
+    which: str = "one", initdb: str = ""
+) -> Iterator[tuple[dict[str, str], psycopg.Connection]]:
     """Starts the PostgreSQL of the project, empty and with its tables, and takes it away at the
     end. Gives the variables that a consumer needs, and a connection of the owner of the tables.
+    Those that are there at the same time need different names. `initdb` is how to make the database
+    in another way than the one of the project.
     """
     names = [f"POSTGRES_{user}_PASSWORD" for user in ("ADMIN", "OWNER", "CONSUMER", "MCP")]
     passwords = {name: secrets.token_urlsafe() for name in names}
     port = str(free_ports(1)[0])
     variables = passwords | {"TREMOR_POSTGRES_PORT": port}
-    compose = ["docker", "compose", "-p", f"tremor-compare-{os.getpid()}", "-f", str(COMPOSE)]
+    project = f"tremor-compare-{os.getpid()}-{which}"
+    compose = ["docker", "compose", "-p", project, "-f", str(COMPOSE)]
+    environment = {"POSTGRES_INITDB_ARGS": f"--auth=scram-sha-256 {initdb}"}
     try:
-        run(*compose, "up", "--detach", "postgres", **variables)
+        with tempfile.TemporaryDirectory() as folder:
+            other = Path(folder) / "other.json"
+            other.write_text(json.dumps({"services": {"postgres": {"environment": environment}}}))
+            files = ["-f", str(other)] if initdb else []
+            run(*compose, *files, "up", "--detach", "postgres", **variables)
         with connect(port, passwords["POSTGRES_OWNER_PASSWORD"]) as database:
             run(sys.executable, "-m", "alembic", "upgrade", "head", **variables)
             needed = ("POSTGRES_CONSUMER_PASSWORD", "TREMOR_POSTGRES_PORT")

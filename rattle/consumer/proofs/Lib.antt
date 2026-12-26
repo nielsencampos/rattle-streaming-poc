@@ -1,0 +1,64 @@
+-- The proofs of `consumer`. The default tactic answers the values of the rows and the loops, and
+-- the rest is about the limits of an event and the last record.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.consumer.crate.needs use
+    item-read-ids_array-ids-requires-goal, part-add_item-earthquake_row-requires-goal,
+    part-add_item-revision_row-requires-goal, part-rows-offset_row-requires-goal,
+    part-rows-returns-goal
+from Rattle.consumer.specs.Lemmas.Facts use ends_with, event_of_item, ids_fit, nothing
+from Rattle.consumer.specs.Part use items_rows
+from Rattle.event.specs.Checked use Answer, came_as
+from std.List use [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc)
+
+-- The ids of an event that the validator accepts fit in an array.
+pub item-read-ids_array-ids-requires {𝓁} : item-read-ids_array-ids-requires-goal {𝓁}
+item-read-ids_array-ids-requires known =
+    let came = came_as known.args.time_ms known.args.key known.args.value in
+    let fits = ids_fit came known.in-Event.field-0
+        (subst (Answer came) known.in-Event.is known.check.ensures.value) in
+    grind only (fits, known.deref.ensures.value, known.deref-in-Event.ensures.value)
+
+-- The times of an event are in the years 1 to 9999, so they fit in microseconds too.
+pub part-add_item-earthquake_row-requires {𝓁} : part-add_item-earthquake_row-requires-goal {𝓁}
+part-add_item-earthquake_row-requires known =
+    let inside = event_of_item known.args.item.now known.in-Save.event known.in-Save.ids
+        known.requires known.in-Save.is in
+    (inside.time, inside.updated)
+
+pub part-add_item-revision_row-requires {𝓁} : part-add_item-revision_row-requires-goal {𝓁}
+part-add_item-revision_row-requires known =
+    let inside = event_of_item known.args.item.now known.in-Save.event known.in-Save.ids
+        known.requires known.in-Save.is in
+    (inside.updated, inside.published_at)
+
+-- The last record is the one of the offset.
+pub part-rows-offset_row-requires {𝓁} : part-rows-offset_row-requires-goal {𝓁}
+part-rows-offset_row-requires known =
+    let last = known.in-Some-last.field-0.now in
+    (ends_with known.args.partition known.args.before known.args.items.now last grind
+      known.requires).0
+
+pub part-rows-returns {𝓁} : part-rows-returns-goal {𝓁}
+part-rows-returns known =
+    let items = known.args.items.now in
+    let partition = known.args.partition in
+    let before = known.args.before in
+    let all : known.loop-item.out ≡ items_rows partition items = grind (append-nil) in
+    elim known.after-match-last.branch [
+      inl way ↦
+        let last = way.in-Some-last.field-0.now in
+        let ends = ends_with partition before items last grind known.requires in
+        way.out-is ∙ way.push.ensures.value
+        ∙ ap (λ rows. rows ++ [ way.offset_row.result ]) all
+        ∙ ap (λ row. items_rows partition items ++ [ row ]) way.offset_row.ensures.value
+        ∙ sym ends.1
+    | inr way ↦
+        way.out-is ∙ all ∙ sym (nothing partition before items grind) ]

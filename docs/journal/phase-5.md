@@ -629,3 +629,36 @@ The last two are mistakes of the client, and the bytes of libpq only test the me
 It is now 2. With 16, the slowest part of `TestLargePart` took 2.1 and 2.0 s, in two runs. With 2, it took 0.4 and 0.3 s. The CI has another machine, so its time is still to be seen.
 
 **Time:** about 50 minutes, most of them for the measurements.
+
+## The SQL of the consumer in Rattle
+
+2026-12-26, on the mini PC, with the compiler. `rattle/consumer` turns the records of a part into the commands of its transaction, with no IO. The maintainer approved the specification before any code. The assistant wrote the SQL from the decisions and from the data model, and read neither the one of Python nor the one of Go. [Decision 56](../adr/0056-the-proof-says-the-commands-the-tables-test-the-sql.md) has what is proved and what is not.
+
+**The tables,** with a real PostgreSQL 19 and the proved program, in 18 seconds: 36 of 36 cases. The shared records leave the right rows in parts of 1, 7 and 1,000, and 150 random histories of the IDs, with 12 messages each, agree with a model that has no SQL.
+
+**Rows read for each event,** over 1,000 events. The program keeps its connection, so its plans are the ones of the first commands:
+
+| The table | Rows read |
+|---|---|
+| Empty when the plans were made | 4.6 |
+| Small, and analyzed | 4.7 |
+| Empty, and then 20,000 earthquakes came from another connection | 4.6 |
+| Small, analyzed, and then the same 20,000 | 4.7 |
+
+**In two of the first runs, one of the first two tables gave 6.2 or 6.5,** and the mistake was in the script. PostgreSQL publishes what each connection read with some delay, and the script had read whole tables, to check them, in the same connection that counted. Its rows then looked like rows of the program. With the script as it was, 3 of 3 runs gave 6.1 or 6.2. With `pg_stat_force_next_flush()` before each count, 3 of 3 gave 4.6, and the difference was exactly the 1,636 rows that the script had read. The script now does it.
+
+**Broken on purpose.** 35 changes, each one in a copy, and a copy with no change, which passed everything:
+
+| Where the mistake was | How many | The proof refused | Only the tables saw | Nobody saw |
+|---|---|---|---|---|
+| Only in the program | 13 | 13 | 0 | 0 |
+| Only in the SQL | 17 | 0 | 17 | 0 |
+| In the specification too | 5 | 1 | 4 | 0 |
+
+- **`occurred_at` and `updated_at` swapped** in the program: the proof refused. Swapped in the SQL, or in the specification too: the tables saw.
+- **An old version that takes the place of a new one,** and **the offset with no `WHERE`:** the tables saw both.
+- **The offset before the events,** in the specification too: the lemma that says that it is the last command refused. The tables alone could not see it, since all is one transaction. The number of the command that failed shows it.
+- **Two mistakes that leave the right tables** were seen only by the count of the rows: a `join` in the place of an array, and a search that no index serves. Each one read more than 260 rows for each event.
+- **The order of the IDs with no `COLLATE "C"`** was seen by nobody at first, since our database already has that order. The 150 histories now run in a database made with the order of English, where `a` comes before `B`, and they see it.
+
+**One of the 13 was wrong at first:** the build failed because the copy had lost a loop that its invariant names, and not because of the specification. It was made again.

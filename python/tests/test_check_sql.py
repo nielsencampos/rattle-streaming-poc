@@ -1,0 +1,152 @@
+"""
+Test Check SQL
+
+The check of the SQL must accept the right one and refuse a wrong one, in a real PostgreSQL.
+`fake_keeper.py` takes the place of the program, since the real one needs the compiler of Rattle,
+but the SQL is the one of `rattle/consumer`.
+"""
+
+import re
+import sys
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+
+import check_sql
+from check_sql import Admin, counted, group, in_parts, of_the_ids, undone
+from doc_files import ROOT
+
+FAKE = (Path(__file__).parent / "fake_keeper.py").read_text(encoding="utf-8")
+START = f"#!{sys.executable}\nimport sys\nsys.path.insert(0, {str(ROOT / 'scripts')!r})\n"
+# What each break changes in the program or in its SQL, and the group of cases that sees it.
+BREAKS = {
+    "two times that change places": (
+        "[event.event_id, instant(event.time), updated,",
+        "[event.event_id, updated, instant(event.time),",
+        in_parts,
+    ),
+    "an old version that takes the place of a new one": (
+        "SQL[name]",
+        "SQL[name].replace(' WHERE earthquakes.updated_at < excluded.updated_at', '')",
+        in_parts,
+    ),
+    "the offset, whatever is there": (
+        "SQL[name]",
+        "SQL[name].replace(' AND next_offset = $7', ' AND $7::bigint IS NOT NULL')",
+        undone,
+    ),
+    "the offset before the events": (
+        "said = save(database, made)",
+        "said = save(database, made[-1:] + made[:-1])",
+        undone,
+    ),
+    "an offset that is the last record": ("offset + 1, offset,", "offset, offset,", undone),
+    "a payload that is NULL": ('answer, value or b""]', "answer, value]", undone),
+    "a tie in the order of the database": (
+        "SQL[name]",
+        "SQL[name].replace(' COLLATE \"C\"', '')",
+        of_the_ids,
+    ),
+    "an event with no ids": ('("ids", [ids], None)', '("ids", [ids[:1]], None)', of_the_ids),
+    "whole tables": (
+        "enable_seqscan=off",
+        "enable_indexscan=off -c enable_bitmapscan=off",
+        counted,
+    ),
+}
+
+
+def write(folder: Path, old: str = "", new: str = "") -> str:
+    """
+    Write the program, with one thing changed.
+
+    Args:
+        folder (Path): Where it goes.
+        old (str): What changes, which is there once, or nothing.
+        new (str): What takes its place.
+
+    Returns:
+        str: Its path.
+    """
+    text = FAKE
+    if old:
+        assert text.count(old) == 1
+        text = text.replace(old, new)
+    program = folder / f"keeper-{abs(hash(new))}"
+    program.write_text(START + text, encoding="utf-8")
+    program.chmod(0o755)
+    return str(program)
+
+
+@pytest.fixture(autouse=True)
+def smaller(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Fewer histories and events, since Python starts slowly.
+    """
+    monkeypatch.setattr(check_sql, "HISTORIES", 15)
+    monkeypatch.setattr(check_sql, "LARGE", 2_000)
+    monkeypatch.setattr(check_sql, "COUNTED", 200)
+
+
+def test_the_right_program(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    Every case is right with the SQL of `rattle/consumer`.
+    """
+    monkeypatch.setattr(sys, "argv", ["check_sql.py", write(tmp_path)])
+    code = check_sql.main()
+    said = capsys.readouterr().out
+    assert code == 0, said
+    assert re.search(r"^36 of 36 cases$", said, re.MULTILINE)
+
+
+def test_a_wrong_program(tmp_path: Path) -> None:
+    """
+    Every break is seen by its group of cases. Each one has a PostgreSQL of its own, a few at the
+    same time.
+    """
+
+    def seen(name: str) -> bool:
+        """
+        Whether some case went wrong.
+        """
+        old, new, cases = BREAKS[name]
+        folder = tmp_path / name.replace(" ", "-")
+        folder.mkdir()
+        which = name.replace(" ", "-").replace(",", "").lower()
+        results = group(cases, write(folder, old, new), which)
+        # A program that broke says nothing, which would be another reason to go wrong.
+        assert all(found not in ("", ["", ""]) for _, found, _ in results), name
+        return any(found != wanted for _, found, wanted in results)
+
+    with ThreadPoolExecutor(3) as pool:
+        found = dict(zip(BREAKS, pool.map(seen, BREAKS), strict=True))
+    assert [name for name, was_seen in found.items() if not was_seen] == []
+
+
+def test_a_wrong_case_gives_the_code_1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    One wrong case is enough for the check to fail.
+    """
+
+    def wrong(_path: str, _variables: dict[str, str], _admin: Admin) -> Iterator[check_sql.Case]:
+        """
+        Gives a case that went wrong.
+        """
+        yield "a case", 1, 2
+
+    def alone(cases: check_sql.Group, path: str) -> list[check_sql.Case]:
+        """
+        Runs the case with no PostgreSQL.
+        """
+        return list(wrong(path, {}, None)) if cases is counted else []  # type: ignore[arg-type]
+
+    monkeypatch.setattr(check_sql, "group", alone)
+    monkeypatch.setattr(sys, "argv", ["check_sql.py", write(tmp_path)])
+    assert check_sql.main() == 1
+    assert "WRONG: a case: 1\n0 of 1 cases" in capsys.readouterr().out
