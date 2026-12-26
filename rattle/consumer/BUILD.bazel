@@ -7,7 +7,9 @@ rattle_library(
     visibility = ["//visibility:public"],
     deps = [
         "//event",
+        "//log",
         "//tremor_kafka/client",
+        "//tremor_pg/client:pg_client",
         "//tremor_pg/codec:pg_codec",
         "//tremor_pg/session",
         "//wire",

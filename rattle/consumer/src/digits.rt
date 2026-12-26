@@ -1,0 +1,31 @@
+//! Numbers in decimal digits, for the sentences of the log.
+
+ghost { use Rattle.core.specs.Numbers.Decimal as decimal };
+
+/// Adds a number, with no zeros at its start.
+pub(crate) fn add_natural(out: &mut Vec<u8>, number: u64)
+    ensures { out.new ≡ out.old ++ decimal.of_natural number }
+{
+    let mut buffer = [0u8; 20];
+    let mut at = 20;
+    let mut left = number;
+    'digits: loop {
+        at -= 1;
+        buffer[at] = b'0' + (left % 10) as u8;
+        left /= 10;
+        if left == 0 {
+            break;
+        }
+    }
+    out.extend_from_slice(&buffer[at..]);
+}
+
+/// Adds a number that may be negative.
+pub(crate) fn add_integer(out: &mut Vec<u8>, number: i64)
+    ensures { out.new ≡ out.old ++ decimal.of_integer number }
+{
+    if number < 0 {
+        out.push(b'-');
+    }
+    add_natural(out, number.unsigned_abs());
+}

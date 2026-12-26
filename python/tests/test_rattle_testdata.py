@@ -20,6 +20,8 @@ from rattle_testdata import (
     LOG_TARGET,
     LOGIN_TARGET,
     MESSAGE_TARGET,
+    PAGE,
+    PAGE_TARGET,
     POSTGRES,
     POSTGRES_HEADER,
     POSTGRES_TARGET,
@@ -32,6 +34,7 @@ from rattle_testdata import (
     SESSION,
     SESSION_HEADER,
     SESSION_TARGET,
+    SETTINGS_TARGET,
     TARGET,
     UTF8_TARGET,
     WIDTH,
@@ -42,7 +45,9 @@ from rattle_testdata import (
     generate_lemmas,
     generate_log_lines,
     generate_messages,
+    generate_page,
     generate_records,
+    generate_settings,
     generate_utf8,
     last_bytes,
     main,
@@ -52,6 +57,26 @@ from rattle_testdata import (
 def test_the_rattle_copy_is_up_to_date() -> None:
     """`captured.rt` is what the script writes today."""
     assert TARGET.read_text(encoding="utf-8") == generate()
+
+
+def test_the_settings_and_the_sentences_are_up_to_date() -> None:
+    """The tests of the consumer in Rattle come from the JSON and from the page."""
+    assert SETTINGS_TARGET.read_text(encoding="utf-8") == generate_settings()
+    assert PAGE_TARGET.read_text(encoding="utf-8") == generate_page()
+
+
+def test_a_sentence_without_an_example_is_an_error(tmp_path: Path) -> None:
+    """
+    A sentence that is new in the page, or that changed, needs its Rattle code.
+
+    Args:
+        tmp_path (Path): Where the changed page goes.
+    """
+    page = tmp_path / "consumer.md"
+    text = PAGE.read_text(encoding="utf-8")
+    page.write_text(text.replace("log lines lost`", "lines lost`"), encoding="utf-8")
+    with pytest.raises(KeyError, match="LINES lines lost"):
+        generate_page(page)
 
 
 def test_the_copy_of_postgres_is_up_to_date() -> None:
@@ -191,10 +216,14 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     messages = tmp_path / "rattle" / "examples_messages.rt"
     utf8 = tmp_path / "rattle" / "utf8.rt"
     records = tmp_path / "rattle" / "records.rt"
+    settings = tmp_path / "rattle" / "environments.rt"
+    page = tmp_path / "rattle" / "page.rt"
     target.parent.mkdir()
     monkeypatch.setattr("rattle_testdata.MESSAGE_TARGET", messages)
     monkeypatch.setattr("rattle_testdata.UTF8_TARGET", utf8)
     monkeypatch.setattr("rattle_testdata.RECORDS_TARGET", records)
+    monkeypatch.setattr("rattle_testdata.SETTINGS_TARGET", settings)
+    monkeypatch.setattr("rattle_testdata.PAGE_TARGET", page)
     monkeypatch.setattr("rattle_testdata.LOG_TARGET", log)
     monkeypatch.setattr("rattle_testdata.POSTGRES_TARGET", postgres)
     monkeypatch.setattr("rattle_testdata.SESSION_TARGET", session)
@@ -214,3 +243,5 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert messages.read_text(encoding="utf-8") == generate_messages()
     assert utf8.read_text(encoding="utf-8") == generate_utf8()
     assert records.read_text(encoding="utf-8") == generate_records()
+    assert settings.read_text(encoding="utf-8") == generate_settings()
+    assert page.read_text(encoding="utf-8") == generate_page()

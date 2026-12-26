@@ -1,0 +1,74 @@
+-- What the consumer reads from its environment (docs/consumer.md). `Lemmas.Settings` says what
+-- these rules mean.
+
+from Prim.Native.Nat use ℕ
+from Rattle.consumer.types use
+    settings-Found as Found, settings-Settings as Settings, settings-Wrong as Wrong
+from Rattle.pg_client.specs.Secret use printable
+from Rattle.pg_codec.specs.Tag use number, same
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleOwnership.References use RefValue
+from native.Bool use eqb, leb
+from native.List use length
+from std.Bool use Bool, cond, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+
+-- An empty variable counts as missing.
+abbrev pub given : Option (RefValue (List ℕ)) → Option (List ℕ)
+given None = None
+given (Some text) = elim text.now [ [] ↦ None | byte ∷ rest ↦ Some (byte ∷ rest) ]
+
+-- A letter with no accent, a digit, or one of `.`, `_` and `-`.
+abbrev pub in_a_name : ℕ → Bool
+in_a_name byte =
+    (leb 97 byte && leb byte 122) || ((leb 65 byte && leb byte 90)
+    || ((leb 48 byte && leb byte 57) || (eqb byte 46 || (eqb byte 95 || eqb byte 45))))
+
+-- All the bytes are of a name.
+abbrev pub all_in_a_name : List ℕ → Bool
+all_in_a_name [] = true
+all_in_a_name (byte ∷ rest) = in_a_name byte && all_in_a_name rest
+
+-- A name of a topic: from 1 to 249 bytes, and neither `.` nor `..`.
+abbrev pub is_topic : List ℕ → Bool
+is_topic name =
+    leb 1 (length name) && (leb (length name) 249 && (not (same name [ 46 ])
+    && (not (same name [ 46, 46 ]) && all_in_a_name name)))
+
+-- A port: from 1 to 5 digits, and from 1 to 65535.
+abbrev pub port_of : List ℕ → Option ℕ
+port_of text = cond (leb (length text) 5)
+    (elim (number text) [
+        None ↦ None
+      | Some value ↦ cond (leb 1 value && leb value 65535) (Some value) None ])
+    None
+
+-- The port of a variable, or the usual one.
+abbrev pub port : Option (RefValue (List ℕ)) → (usual : ℕ) → Option ℕ
+port found usual = elim (given found) [ None ↦ Some usual | Some text ↦ port_of text ]
+
+-- The password, or why there is none.
+abbrev pub password : Option (RefValue (List ℕ)) → Result (List ℕ) Wrong
+password found = elim (given found) [
+    None ↦ Err Wrong.NoPassword
+  | Some text ↦ cond (printable text) (Ok text) (Err Wrong.Password) ]
+
+-- The topic, or none if it is not a name of one. The usual one is `earthquakes`, in ASCII.
+abbrev pub topic : Option (RefValue (List ℕ)) → Option (List ℕ)
+topic found = elim (given found) [
+    None ↦ Some [ 101, 97, 114, 116, 104, 113, 117, 97, 107, 101, 115 ]
+  | Some name ↦ cond (is_topic name) (Some name) None ]
+
+-- All of them, or the first one that is wrong, in the order of the page.
+abbrev pub settings : Found → Result Settings Wrong
+settings found = elim (password found.password) [
+    Err why ↦ Err why
+  | Ok secret ↦ elim (topic found.topic) [
+      None ↦ Err Wrong.Topic
+    | Some name ↦ elim (port found.kafka_port 9092) [
+        None ↦ Err Wrong.KafkaPort
+      | Some kafka ↦ elim (port found.postgres_port 5432) [
+          None ↦ Err Wrong.PostgresPort
+        | Some postgres ↦ Ok (record {
+            password = secret; topic = name; kafka_port = kafka;
+            postgres_port = postgres; }) ] ] ] ]

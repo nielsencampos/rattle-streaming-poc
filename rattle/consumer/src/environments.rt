@@ -1,0 +1,961 @@
+//! The settings of the three consumers, each case one test of `settings`: written by
+//! `scripts/rattle_testdata.py` from `testdata/settings-v1.json`. Do not edit: run the script.
+
+use crate::Found;
+use crate::tests_sentences::{stops, uses};
+
+/// Only the password.
+#[test]
+#[partial]
+fn only_the_password() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: None,
+    };
+    uses(found, b"made-up", b"earthquakes", 9092, 5432);
+}
+
+/// All of them.
+#[test]
+#[partial]
+fn all_of_them() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: Some(b"other"),
+        kafka_port: Some(b"19092"),
+        postgres_port: Some(b"15432"),
+    };
+    uses(found, b"made-up", b"other", 19092, 15432);
+}
+
+/// A password with the 95 printable characters. The password.
+pub const PASSWORD_3: [u8; 95] = [
+    0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f,
+    0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f,
+    0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f,
+    0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x5b, 0x5c, 0x5d, 0x5e, 0x5f,
+    0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x6b, 0x6c, 0x6d, 0x6e, 0x6f,
+    0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x7b, 0x7c, 0x7d, 0x7e,
+];
+
+/// A password with the 95 printable characters.
+#[test]
+#[partial]
+fn a_password_with_the_95_printable_characters() {
+    let found = Found {
+        password: Some(&PASSWORD_3),
+        topic: None,
+        kafka_port: None,
+        postgres_port: None,
+    };
+    uses(found, &PASSWORD_3, b"earthquakes", 9092, 5432);
+}
+
+/// A password of one space.
+#[test]
+#[partial]
+fn a_password_of_one_space() {
+    let found = Found {
+        password: Some(b" "),
+        topic: None,
+        kafka_port: None,
+        postgres_port: None,
+    };
+    uses(found, b" ", b"earthquakes", 9092, 5432);
+}
+
+/// Nothing.
+#[test]
+#[partial]
+fn nothing() {
+    let found = Found {
+        password: None,
+        topic: None,
+        kafka_port: None,
+        postgres_port: None,
+    };
+    let text = b"stopped: POSTGRES_CONSUMER_PASSWORD is missing or empty";
+    stops(found, text);
+}
+
+/// An empty password.
+#[test]
+#[partial]
+fn an_empty_password() {
+    let found = Found {
+        password: Some(b""),
+        topic: None,
+        kafka_port: None,
+        postgres_port: None,
+    };
+    let text = b"stopped: POSTGRES_CONSUMER_PASSWORD is missing or empty";
+    stops(found, text);
+}
+
+/// A password with a letter outside ASCII.
+#[test]
+#[partial]
+fn a_password_with_a_letter_outside_ascii() {
+    let found = Found {
+        password: Some(b"senh\xc3\xa3"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: None,
+    };
+    let text = b"stopped: POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII";
+    stops(found, text);
+}
+
+/// A password with a line break at its end.
+#[test]
+#[partial]
+fn a_password_with_a_line_break_at_its_end() {
+    let found = Found {
+        password: Some(b"made-up\x0a"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: None,
+    };
+    let text = b"stopped: POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII";
+    stops(found, text);
+}
+
+/// A password with a tab.
+#[test]
+#[partial]
+fn a_password_with_a_tab() {
+    let found = Found {
+        password: Some(b"made\x09up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: None,
+    };
+    let text = b"stopped: POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII";
+    stops(found, text);
+}
+
+/// A password with the character 127.
+#[test]
+#[partial]
+fn a_password_with_the_character_127() {
+    let found = Found {
+        password: Some(b"made-up\x7f"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: None,
+    };
+    let text = b"stopped: POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII";
+    stops(found, text);
+}
+
+/// A password with the character 31.
+#[test]
+#[partial]
+fn a_password_with_the_character_31() {
+    let found = Found {
+        password: Some(b"made-up\x1f"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: None,
+    };
+    let text = b"stopped: POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII";
+    stops(found, text);
+}
+
+/// An empty topic.
+#[test]
+#[partial]
+fn an_empty_topic() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: Some(b""),
+        kafka_port: None,
+        postgres_port: None,
+    };
+    uses(found, b"made-up", b"earthquakes", 9092, 5432);
+}
+
+/// A topic of one character.
+#[test]
+#[partial]
+fn a_topic_of_one_character() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: Some(b"x"),
+        kafka_port: None,
+        postgres_port: None,
+    };
+    uses(found, b"made-up", b"x", 9092, 5432);
+}
+
+/// A topic with all that it may have.
+#[test]
+#[partial]
+fn a_topic_with_all_that_it_may_have() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: Some(b"azAZ09._-"),
+        kafka_port: None,
+        postgres_port: None,
+    };
+    uses(found, b"made-up", b"azAZ09._-", 9092, 5432);
+}
+
+/// A topic of 249 characters. The topic.
+pub const TOPIC_15: [u8; 249] = [
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+];
+
+/// A topic of 249 characters.
+#[test]
+#[partial]
+fn a_topic_of_249_characters() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: Some(&TOPIC_15),
+        kafka_port: None,
+        postgres_port: None,
+    };
+    uses(found, b"made-up", &TOPIC_15, 9092, 5432);
+}
+
+/// A topic of three points.
+#[test]
+#[partial]
+fn a_topic_of_three_points() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: Some(b"..."),
+        kafka_port: None,
+        postgres_port: None,
+    };
+    uses(found, b"made-up", b"...", 9092, 5432);
+}
+
+/// A topic that starts with a point.
+#[test]
+#[partial]
+fn a_topic_that_starts_with_a_point() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: Some(b".x"),
+        kafka_port: None,
+        postgres_port: None,
+    };
+    uses(found, b"made-up", b".x", 9092, 5432);
+}
+
+/// A topic of one point.
+#[test]
+#[partial]
+fn a_topic_of_one_point() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: Some(b"."),
+        kafka_port: None,
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_TOPIC is not a name of a topic";
+    stops(found, text);
+}
+
+/// A topic of two points.
+#[test]
+#[partial]
+fn a_topic_of_two_points() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: Some(b".."),
+        kafka_port: None,
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_TOPIC is not a name of a topic";
+    stops(found, text);
+}
+
+/// A topic of 250 characters. The topic.
+pub const TOPIC_20: [u8; 250] = [
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+    0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74, 0x74,
+];
+
+/// A topic of 250 characters.
+#[test]
+#[partial]
+fn a_topic_of_250_characters() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: Some(&TOPIC_20),
+        kafka_port: None,
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_TOPIC is not a name of a topic";
+    stops(found, text);
+}
+
+/// A topic with a space.
+#[test]
+#[partial]
+fn a_topic_with_a_space() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: Some(b"two words"),
+        kafka_port: None,
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_TOPIC is not a name of a topic";
+    stops(found, text);
+}
+
+/// A topic of one space.
+#[test]
+#[partial]
+fn a_topic_of_one_space() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: Some(b" "),
+        kafka_port: None,
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_TOPIC is not a name of a topic";
+    stops(found, text);
+}
+
+/// A topic with a slash.
+#[test]
+#[partial]
+fn a_topic_with_a_slash() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: Some(b"one/two"),
+        kafka_port: None,
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_TOPIC is not a name of a topic";
+    stops(found, text);
+}
+
+/// A topic with a letter outside ASCII.
+#[test]
+#[partial]
+fn a_topic_with_a_letter_outside_ascii() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: Some(b"s\xc3\xa3o"),
+        kafka_port: None,
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_TOPIC is not a name of a topic";
+    stops(found, text);
+}
+
+/// A topic with a line break at its end.
+#[test]
+#[partial]
+fn a_topic_with_a_line_break_at_its_end() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: Some(b"other\x0a"),
+        kafka_port: None,
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_TOPIC is not a name of a topic";
+    stops(found, text);
+}
+
+/// An empty port of Kafka.
+#[test]
+#[partial]
+fn an_empty_port_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b""),
+        postgres_port: None,
+    };
+    uses(found, b"made-up", b"earthquakes", 9092, 5432);
+}
+
+/// The smallest port, of Kafka.
+#[test]
+#[partial]
+fn the_smallest_port_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"1"),
+        postgres_port: None,
+    };
+    uses(found, b"made-up", b"earthquakes", 1, 5432);
+}
+
+/// The largest port, of Kafka.
+#[test]
+#[partial]
+fn the_largest_port_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"65535"),
+        postgres_port: None,
+    };
+    uses(found, b"made-up", b"earthquakes", 65535, 5432);
+}
+
+/// A port of 5 digits that starts with 0, of Kafka.
+#[test]
+#[partial]
+fn a_port_of_5_digits_that_starts_with_0_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"09092"),
+        postgres_port: None,
+    };
+    uses(found, b"made-up", b"earthquakes", 9092, 5432);
+}
+
+/// Port 0, of Kafka.
+#[test]
+#[partial]
+fn port_0_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"0"),
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_KAFKA_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port of five zeros, of Kafka.
+#[test]
+#[partial]
+fn a_port_of_five_zeros_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"00000"),
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_KAFKA_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port after the largest one, of Kafka.
+#[test]
+#[partial]
+fn a_port_after_the_largest_one_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"65536"),
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_KAFKA_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port of 6 digits, with a right number, of Kafka.
+#[test]
+#[partial]
+fn a_port_of_6_digits_with_a_right_number_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"009092"),
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_KAFKA_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port of 9 digits, with a right number, of Kafka.
+#[test]
+#[partial]
+fn a_port_of_9_digits_with_a_right_number_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"000009092"),
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_KAFKA_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port larger than 64 bits, of Kafka.
+#[test]
+#[partial]
+fn a_port_larger_than_64_bits_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"99999999999999999999"),
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_KAFKA_PORT is not a port";
+    stops(found, text);
+}
+
+/// A negative port, of Kafka.
+#[test]
+#[partial]
+fn a_negative_port_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"-9092"),
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_KAFKA_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port with a plus, of Kafka.
+#[test]
+#[partial]
+fn a_port_with_a_plus_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"+9092"),
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_KAFKA_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port with a space, of Kafka.
+#[test]
+#[partial]
+fn a_port_with_a_space_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"9092 "),
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_KAFKA_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port with a line break at its end, of Kafka.
+#[test]
+#[partial]
+fn a_port_with_a_line_break_at_its_end_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"9092\x0a"),
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_KAFKA_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port with a point, of Kafka.
+#[test]
+#[partial]
+fn a_port_with_a_point_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"9092.0"),
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_KAFKA_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port with an underscore, of Kafka.
+#[test]
+#[partial]
+fn a_port_with_an_underscore_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"9_092"),
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_KAFKA_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port in hexadecimal, of Kafka.
+#[test]
+#[partial]
+fn a_port_in_hexadecimal_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"0x2384"),
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_KAFKA_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port in letters, of Kafka.
+#[test]
+#[partial]
+fn a_port_in_letters_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"kafka"),
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_KAFKA_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port in digits outside ASCII, of Kafka.
+#[test]
+#[partial]
+fn a_port_in_digits_outside_ascii_of_kafka() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"\xd9\xa1\xd9\xa2"),
+        postgres_port: None,
+    };
+    let text = b"stopped: TREMOR_KAFKA_PORT is not a port";
+    stops(found, text);
+}
+
+/// An empty port of PostgreSQL.
+#[test]
+#[partial]
+fn an_empty_port_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b""),
+    };
+    uses(found, b"made-up", b"earthquakes", 9092, 5432);
+}
+
+/// The smallest port, of PostgreSQL.
+#[test]
+#[partial]
+fn the_smallest_port_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"1"),
+    };
+    uses(found, b"made-up", b"earthquakes", 9092, 1);
+}
+
+/// The largest port, of PostgreSQL.
+#[test]
+#[partial]
+fn the_largest_port_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"65535"),
+    };
+    uses(found, b"made-up", b"earthquakes", 9092, 65535);
+}
+
+/// A port of 5 digits that starts with 0, of PostgreSQL.
+#[test]
+#[partial]
+fn a_port_of_5_digits_that_starts_with_0_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"09092"),
+    };
+    uses(found, b"made-up", b"earthquakes", 9092, 9092);
+}
+
+/// Port 0, of PostgreSQL.
+#[test]
+#[partial]
+fn port_0_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"0"),
+    };
+    let text = b"stopped: TREMOR_POSTGRES_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port of five zeros, of PostgreSQL.
+#[test]
+#[partial]
+fn a_port_of_five_zeros_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"00000"),
+    };
+    let text = b"stopped: TREMOR_POSTGRES_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port after the largest one, of PostgreSQL.
+#[test]
+#[partial]
+fn a_port_after_the_largest_one_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"65536"),
+    };
+    let text = b"stopped: TREMOR_POSTGRES_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port of 6 digits, with a right number, of PostgreSQL.
+#[test]
+#[partial]
+fn a_port_of_6_digits_with_a_right_number_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"009092"),
+    };
+    let text = b"stopped: TREMOR_POSTGRES_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port of 9 digits, with a right number, of PostgreSQL.
+#[test]
+#[partial]
+fn a_port_of_9_digits_with_a_right_number_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"000009092"),
+    };
+    let text = b"stopped: TREMOR_POSTGRES_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port larger than 64 bits, of PostgreSQL.
+#[test]
+#[partial]
+fn a_port_larger_than_64_bits_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"99999999999999999999"),
+    };
+    let text = b"stopped: TREMOR_POSTGRES_PORT is not a port";
+    stops(found, text);
+}
+
+/// A negative port, of PostgreSQL.
+#[test]
+#[partial]
+fn a_negative_port_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"-9092"),
+    };
+    let text = b"stopped: TREMOR_POSTGRES_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port with a plus, of PostgreSQL.
+#[test]
+#[partial]
+fn a_port_with_a_plus_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"+9092"),
+    };
+    let text = b"stopped: TREMOR_POSTGRES_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port with a space, of PostgreSQL.
+#[test]
+#[partial]
+fn a_port_with_a_space_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"9092 "),
+    };
+    let text = b"stopped: TREMOR_POSTGRES_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port with a line break at its end, of PostgreSQL.
+#[test]
+#[partial]
+fn a_port_with_a_line_break_at_its_end_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"9092\x0a"),
+    };
+    let text = b"stopped: TREMOR_POSTGRES_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port with a point, of PostgreSQL.
+#[test]
+#[partial]
+fn a_port_with_a_point_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"9092.0"),
+    };
+    let text = b"stopped: TREMOR_POSTGRES_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port with an underscore, of PostgreSQL.
+#[test]
+#[partial]
+fn a_port_with_an_underscore_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"9_092"),
+    };
+    let text = b"stopped: TREMOR_POSTGRES_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port in hexadecimal, of PostgreSQL.
+#[test]
+#[partial]
+fn a_port_in_hexadecimal_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"0x2384"),
+    };
+    let text = b"stopped: TREMOR_POSTGRES_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port in letters, of PostgreSQL.
+#[test]
+#[partial]
+fn a_port_in_letters_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"kafka"),
+    };
+    let text = b"stopped: TREMOR_POSTGRES_PORT is not a port";
+    stops(found, text);
+}
+
+/// A port in digits outside ASCII, of PostgreSQL.
+#[test]
+#[partial]
+fn a_port_in_digits_outside_ascii_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: None,
+        postgres_port: Some(b"\xd9\xa1\xd9\xa2"),
+    };
+    let text = b"stopped: TREMOR_POSTGRES_PORT is not a port";
+    stops(found, text);
+}
+
+/// All wrong: the password is the first.
+#[test]
+#[partial]
+fn all_wrong_the_password_is_the_first() {
+    let found = Found {
+        password: Some(b"\xc3\xa3"),
+        topic: Some(b".."),
+        kafka_port: Some(b"0"),
+        postgres_port: Some(b"0"),
+    };
+    let text = b"stopped: POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII";
+    stops(found, text);
+}
+
+/// The topic comes before the ports.
+#[test]
+#[partial]
+fn the_topic_comes_before_the_ports() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: Some(b".."),
+        kafka_port: Some(b"0"),
+        postgres_port: Some(b"0"),
+    };
+    let text = b"stopped: TREMOR_TOPIC is not a name of a topic";
+    stops(found, text);
+}
+
+/// The port of Kafka comes before the one of PostgreSQL.
+#[test]
+#[partial]
+fn the_port_of_kafka_comes_before_the_one_of_postgresql() {
+    let found = Found {
+        password: Some(b"made-up"),
+        topic: None,
+        kafka_port: Some(b"0"),
+        postgres_port: Some(b"0"),
+    };
+    let text = b"stopped: TREMOR_KAFKA_PORT is not a port";
+    stops(found, text);
+}
