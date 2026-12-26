@@ -304,3 +304,31 @@ The first advice of the planning session was to put `_DESTROY_BROKER` in the lis
 **The first correction was wrong.** With a limit of 150 ms, a test failed: a client that does not wait at all had passed. That showed an older hole in the check. It looked for the first connection after the line was read, and a client that does not wait may connect before that. So the check took a later connection, or none. On a busy machine, the check as it was in `main` missed that client in 149 of 272 runs.
 
 **The correction** has two parts. The check now takes the next connection by its order, and not by the time. And the limit has a name, and is 90 ms in the tests of the CI, below the shortest wait. With the real client, on the machine that has the compiler, it stays at 50 ms. On a busy machine, it then refused the client that does not wait in all of 152 runs, and none of the 168 waits of the right one. With the real client, it was not run again yet. The client that failed is a small one in Python, which takes the place of the one in Rattle only to test the check.
+
+## The consumer in Go: saving in PostgreSQL
+
+2026-12-26, in a container in the cloud with 4 cores, with Docker and no Rattle compiler. As before, the assistant read the texts, and none of the code of the other two consumers.
+
+**What is there:** `go/internal/store` saves the records in parts, by the rules of the decisions 5, 35, 42, 43 and 47. [Decision 51](../adr/0051-how-go-sees-postgresql.md) says how it uses `pgx`. The program and Kafka do not exist yet.
+
+**The texts had two gaps,** and the maintainer closed them before the code. The sentences with `from OFFSET to OFFSET` did not say which offsets they were. And nothing said what the log tells of a part that was already saved up to the middle: it tells the whole part, once. Both are in [the page of the consumer](../consumer.md).
+
+**The first run** gave the tables that the shared file expects, in parts of 1, 7 and 1,000 records, and the rule of the IDs was equal to a model with no SQL in 150 random histories, after each message. Before it, a second reading of the code had found a mistake: a row that was already there, twice in the same try, would stop the consumer.
+
+**The offset inside a part,** which [decision 42](../adr/0042-after-not-known-read-the-offset.md) had only from reading the rules, was made for real: a `COMMIT` waits, a second consumer reads the old offset and has more records, and then the first one ends. The second goes on from there, and tells the whole part.
+
+**A `COMMIT` that runs out of time is saved.** `pgx` asks PostgreSQL to cancel, PostgreSQL stops waiting for the second server, and the row is there. It was seen once with a throwaway program, with a limit of 1 second, and then in each run of the test that repeats it, more than 25. The next try reads the offset and finds the part saved. To keep a `COMMIT` waiting, the other tests go through a relay that breaks the connection and stops the requests to cancel.
+
+**It got slower with each part,** and no test saw it: from 0.25 s for the first 1,000 events to 1.92 s for the eighth. A throwaway measurement did. The index was there, but PostgreSQL had kept a plan from when the table was empty. Now it stays from 0.17 to 0.20 s, and a test counts the rows that were read with no index.
+
+**Broken on purpose:** 31 changes, one at a time. The first round found three holes in the tests: a doubt that never ends, a signal that comes before the first part, and an offset from before the part. Each one has a test now, and 30 of the 31 are seen. The other one is the `COLLATE "C"`, for the reason that is [above](#pull-request-2-the-migration). Two of the changes are the `WHERE` of the versions and the one of the offset, and those stay as tests.
+
+**Tests that failed, and why.** All the causes are known:
+
+- **`pg_stat_activity` stood still:** inside a transaction, it always gives the first answer. The test held a table and asked in the same connection.
+- **Unrelated tests failed together** in two of the rounds with broken code. Docker had no more addresses: each test made a network, and it has room for about 30. One of the broken programs had ended with no cleaning up, and left 12. The tests now use the network that Docker already has.
+- **The order of a `map` of Go,** which is random, decided whether a test passed.
+
+**Not tried yet:** PostgreSQL stopped or killed in the middle of a part, and Kafka. Both come with the program.
+
+**Time:** about 40 minutes, with the breaks and the texts. The wait for the maintainer is not counted.

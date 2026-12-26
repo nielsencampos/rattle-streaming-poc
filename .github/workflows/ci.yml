@@ -99,6 +99,15 @@ jobs:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
 
+      # The tests of the store create the tables with the migrations, which are in Python.
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Install dependencies
+        run: uv sync --locked
+
       - name: Check the format, the code and its rules, and run the tests with coverage
         run: ../scripts/check_go.sh
 

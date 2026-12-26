@@ -25,15 +25,17 @@ The address is always `127.0.0.1`, the database is `tremor` and the partition is
 |---|---|---|
 | `INFO` | `started: topic TOPIC, from the start` | Nothing was ever saved from this topic. |
 | `INFO` | `started: topic TOPIC, from offset OFFSET` | It goes on from where it stopped. |
-| `INFO` | `batch saved: RECORDS records, next offset OFFSET, MS ms` | One line for each transaction, after its `COMMIT`. `RECORDS` counts the saved and the refused ones. |
+| `INFO` | `batch saved: RECORDS records, next offset OFFSET, MS ms` | One line for each part, when all of it is saved. A part has up to 1,000 records, and is normally one transaction ([decision 40](adr/0040-a-large-response-is-saved-in-parts.md)). `RECORDS` counts the saved and the refused ones. |
 | `INFO` | `stopped: a signal asked for it` | SIGTERM or SIGINT. |
-| `WARNING` | `refused: offset OFFSET, REASON` | One line for each refused record, before the line of its transaction. `REASON` is one of the [list](message-format.md#what-a-consumer-refuses-and-in-which-order). |
+| `WARNING` | `refused: offset OFFSET, REASON` | One line for each refused record, before the line of its part. `REASON` is one of the [list](message-format.md#what-a-consumer-refuses-and-in-which-order). |
 | `WARNING` | `trying again in SECONDS s: WHY` | PostgreSQL did not take a part, and that may pass. |
 | `WARNING` | `Kafka: WHY` | A problem with Kafka that passes. The client connects again by itself. |
 | `WARNING` | `LINES log lines lost` | Lines that found no room, as said below. |
 | `ERROR` | `stopped: WHY` | It stopped for good, and somebody has to look. |
 
 `MS` is the time of the last try, in whole milliseconds, rounded down: from its start, with the new connection if it needed one, to the answer to `COMMIT`. If the try only found out that the part was already saved, it ends when that is known.
+
+**A part that was already saved up to the middle** ([decision 42](adr/0042-after-not-known-read-the-offset.md)) has its lines only when the rest is saved too: one for each refused record, and one `batch saved` that counts all of them.
 
 ## Why it stopped
 
@@ -46,8 +48,8 @@ What comes after `stopped: `, as an error. The code of the program is 0 in all o
 | `the record at offset OFFSET is not the one that was saved: the topic was made again, or lost its end` | Another log ([decision 41](adr/0041-the-consumer-recognizes-the-log.md)). |
 | `offset OFFSET is not in the log, WHY` | The log is shorter than what was saved, or its start is gone. |
 | `there is no partition 0 of a topic TOPIC` | For 60 seconds. |
-| `a refused record from OFFSET to OFFSET is already there, and the offset is not: is it another log with the same name?` | Another log too ([decision 47](adr/0047-a-row-that-is-already-there.md)). |
-| `the offset is OFFSET, and not from OFFSET to OFFSET: somebody else moves it` | Two consumers at the same time. If the row is gone, the first `OFFSET` is `missing`. |
+| `a refused record from OFFSET to OFFSET is already there, and the offset is not: is it another log with the same name?` | Another log too ([decision 47](adr/0047-a-row-that-is-already-there.md)). The two are the first and the last record of the part. |
+| `the offset is OFFSET, and not from OFFSET to OFFSET: somebody else moves it` | Two consumers at the same time. The first `OFFSET` is the one in the database, or `missing` if the row is gone. The second is the one that was saved before the part, or the one of its first record if nothing was. The third is the one after its last record. |
 | `Kafka: WHY` | Kafka or its client gave an error that does not pass. |
 | `PostgreSQL CODE: WHY` | PostgreSQL gave an error that does not pass. `CODE` has 5 characters, or is `connection` if there is none. |
 

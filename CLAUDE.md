@@ -57,7 +57,7 @@ uv run python ../scripts/check_text.py                           # grammar in th
 From the root, with the Go of [`go.mod`](go/go.mod):
 
 ```bash
-scripts/check_go.sh                         # format, lint, rules and tests of go/, fails under 95%
+scripts/check_go.sh                         # format, lint, rules and tests of go/, fails under 95%; needs Docker and uv
 gofmt -w go                                 # format
 cd go && go test -fuzz FuzzDecode -fuzztime 30s ./internal/event    # messages changed at random
 ```

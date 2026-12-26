@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks the Go: the format, the code, its rules, and the tests with the race detector, under 95% of
-# coverage it fails. The CI runs it too.
+# coverage it fails. It needs Docker, and uv for the migrations. The CI runs it too.
 #
 #   scripts/check_go.sh
 set -euo pipefail
@@ -20,7 +20,8 @@ fi
 lint=$!
 failed=0
 # -count=1: Go would give the last result again when only testdata/ changed, since it is not in go/.
-go test -count=1 -race -coverpkg=./... -coverprofile="$coverage" ./... || failed=1
+# -parallel: most of the time is waiting for containers, and Go would run one test for each core.
+go test -count=1 -parallel 16 -race -coverpkg=./... -coverprofile="$coverage" ./... || failed=1
 wait "$lint" || failed=1
 [ "$failed" = 0 ]
 
