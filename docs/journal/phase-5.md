@@ -945,3 +945,5 @@ The producer took any topic and any port. A wrong one appeared only later, as an
 The tests try 65 of the 66 cases of that file in the producer. In the other one everything is wrong, and the sentence is that of the password. The tests see that with a wrong value, no feed is read, and no Kafka client is made. The real commands also ran with wrong values: one line, with no trace of the calls and without the value.
 
 **Broken on purpose:** 24 times, in the rules, in their order, in the sentence, in the exit codes and in what comes first. The tests saw them all.
+
+**The review found one that they did not see.** With `earthquakes` fixed in what publishes, or in what `show-messages` reads, the tests passed: they saw only the name that was given. Now a test uses a real Kafka with a topic of another name. `produce --once` publishes there, `show-messages` reads from there, and `earthquakes` stays empty. With each of the two broken, it fails.

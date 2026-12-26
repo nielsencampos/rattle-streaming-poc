@@ -945,3 +945,5 @@ O producer aceitava qualquer tópico e qualquer porta. Um valor errado só apare
 Os testes passam 65 dos 66 casos desse arquivo pelo producer. No outro tudo está errado, e a frase é a da senha. Os testes veem que, com um valor errado, nenhum feed é lido e nenhum cliente do Kafka é criado. Os comandos reais também foram executados com valores errados: uma linha, sem a pilha de chamadas e sem o valor.
 
 **Quebrado de propósito:** 24 vezes, nas regras, na ordem delas, na frase, nos códigos de saída e no que vem primeiro. Os testes viram todas.
+
+**A revisão achou uma que eles não viam.** Com `earthquakes` fixo em quem publica, ou no que o `show-messages` lê, os testes passavam: eles só viam o nome entregue. Agora um teste usa um Kafka real com um tópico de outro nome. As mensagens do `produce --once` vão para ele, o `show-messages` lê dele, e o `earthquakes` continua vazio. Com cada um dos dois quebrado, ele falha.

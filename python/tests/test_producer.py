@@ -18,8 +18,9 @@ from time import sleep
 from typing import Any
 
 import pytest
-from confluent_kafka import KafkaError, KafkaException, Message, Producer
+from confluent_kafka import Consumer, KafkaError, KafkaException, Message, Producer, TopicPartition
 from confluent_kafka.admin import AdminClient
+from confluent_kafka.cimpl import NewTopic
 
 from conftest import Stack
 from fake_broker import FakeBroker
@@ -362,6 +363,42 @@ def test_once_and_again(
     usgs.status = 500
 
     assert main.main(["--once"]) == 1
+
+
+def test_another_topic(
+    usgs: FakeUsgs,
+    topic: Stack,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    With another name in the settings, a real Kafka gets and gives the messages there, and nothing
+    goes to the usual topic, which is there too.
+    """
+    kafka: dict[str, str | int | float | bool] = {
+        "bootstrap.servers": read_kafka(os.environ).servers,
+        "broker.address.family": IPV4,
+    }
+    admin = AdminClient(kafka)
+    admin.create_topics([NewTopic("another", 1, 1)])["another"].result(10)
+    monkeypatch.setenv("TREMOR_TOPIC", "another")
+    monkeypatch.setattr(main, "usgs_sources", lambda: [Source("feed", usgs.url, interval=60)])
+
+    try:
+        assert main.main(["--once"]) == 0
+
+        seen = shown(capsys)
+        reader = Consumer(kafka | {"group.id": "test"})
+        ends = {
+            name: reader.get_watermark_offsets(TopicPartition(name, 0), 10)
+            for name in (TOPIC, "another")
+        }
+        reader.close()
+    finally:
+        admin.delete_topics(["another"])["another"].result(10)
+
+    assert ends == {TOPIC: (0, 0), "another": (0, 6)}
+    assert [one["event_id"] for one in seen] == [record.event_id for record in RECORDS]
 
 
 def test_it_runs_until_a_signal(
