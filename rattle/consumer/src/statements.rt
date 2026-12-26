@@ -1,0 +1,127 @@
+//! All the SQL that saves a part. It is fixed: no text of it comes from Kafka.
+//!
+//! What PostgreSQL does with it is not proved, and neither is which column each `$` goes to.
+//! `scripts/check_sql.py` tests both with a real one. The rows are looked for by arrays, and not by
+//! joins, so that PostgreSQL uses an index for each one (ADR 48 and 51).
+
+use session::Statement;
+
+/// The numbers of the types of PostgreSQL.
+const BYTEA: u32 = 17;
+const BIGINT: u32 = 20;
+const INTEGER: u32 = 23;
+const TEXT: u32 = 25;
+const TEXTS: u32 = 1009;
+const TIMESTAMPTZ: u32 = 1184;
+
+/// The names of the commands.
+pub(crate) const EARTHQUAKE: [u8; 10] = *b"earthquake";
+pub(crate) const REVISION: [u8; 8] = *b"revision";
+pub(crate) const IDS: [u8; 3] = *b"ids";
+pub(crate) const REFUSED: [u8; 7] = *b"refused";
+pub(crate) const FIRST_OFFSET: [u8; 12] = *b"first_offset";
+pub(crate) const NEXT_OFFSET: [u8; 11] = *b"next_offset";
+
+/// The event, unless a version that is as new is already there. The numbers come as integers, as in
+/// the message, and become decimals here, with nothing lost.
+const EARTHQUAKE_SQL: &[u8] = b"\
+INSERT INTO earthquakes (event_id, occurred_at, updated_at, latitude, longitude, depth_km, \
+magnitude, magnitude_type, event_type, status, network, place) \
+VALUES ($1, $2, $3, $4 * 0.000001, $5 * 0.000001, $6 * 0.001, $7 * 0.01, $8, $9, $10, $11, $12) \
+ON CONFLICT (event_id) DO UPDATE SET \
+occurred_at = excluded.occurred_at, updated_at = excluded.updated_at, \
+latitude = excluded.latitude, longitude = excluded.longitude, depth_km = excluded.depth_km, \
+magnitude = excluded.magnitude, magnitude_type = excluded.magnitude_type, \
+event_type = excluded.event_type, status = excluded.status, network = excluded.network, \
+place = excluded.place \
+WHERE earthquakes.updated_at < excluded.updated_at";
+
+/// The version. The first arrival is the one that stays.
+const REVISION_SQL: &[u8] = b"\
+INSERT INTO earthquake_revisions (event_id, updated_at, magnitude, status, published_at) \
+VALUES ($1, $2, $3 * 0.01, $4, $5) \
+ON CONFLICT (event_id, updated_at) DO NOTHING";
+
+/// The rule of the ids (ADR 43). `named` has the ids of the message and the ones that their rows
+/// point to, and `family` also the rows that point to any of them. The newest row of the family is
+/// the current one, or the smallest id, byte by byte, in a tie. The others point to it.
+const IDS_SQL: &[u8] = b"\
+WITH named AS MATERIALIZED (\
+SELECT $1 || ARRAY(SELECT superseded_by FROM earthquakes WHERE event_id = ANY ($1)) AS ids\
+), family AS MATERIALIZED (\
+SELECT ids || ARRAY(SELECT event_id FROM earthquakes WHERE superseded_by = ANY (ids)) AS ids \
+FROM named\
+), latest AS MATERIALIZED (\
+SELECT event_id FROM earthquakes WHERE event_id = ANY ((SELECT ids FROM family)::text[]) \
+ORDER BY updated_at DESC, event_id COLLATE \"C\" LIMIT 1\
+) \
+UPDATE earthquakes SET superseded_by = nullif((SELECT event_id FROM latest), event_id) \
+WHERE event_id = ANY ((SELECT ids FROM family)::text[]) \
+AND superseded_by IS DISTINCT FROM nullif((SELECT event_id FROM latest), event_id)";
+
+/// The refusal. If it is already there it changes 0 rows, which undoes the part (ADR 47). It does
+/// not say on which columns, since the user of the consumer may not read this table.
+const REFUSED_SQL: &[u8] = b"\
+INSERT INTO rejected_events (topic, partition_id, record_offset, reason, payload) \
+VALUES ($1, $2, $3, $4, $5) \
+ON CONFLICT DO NOTHING";
+
+/// The first offset of the partition, if there is none.
+const FIRST_OFFSET_SQL: &[u8] = b"\
+INSERT INTO consumer_offsets (topic, partition_id, next_offset, last_record_offset, \
+last_record_time_ms, last_record_key) \
+VALUES ($1, $2, $3, $4, $5, $6) \
+ON CONFLICT DO NOTHING";
+
+/// The next offset, only if it is still the one that was read (ADR 5).
+const NEXT_OFFSET_SQL: &[u8] = b"\
+UPDATE consumer_offsets SET next_offset = $3, last_record_offset = $4, \
+last_record_time_ms = $5, last_record_key = $6 \
+WHERE topic = $1 AND partition_id = $2 AND next_offset = $7";
+
+/// The commands to prepare when the connection opens: all that the rows of a part may name.
+pub const STATEMENTS: [Statement<'static>; 6] = [
+    Statement {
+        name: &EARTHQUAKE,
+        sql: EARTHQUAKE_SQL,
+        types: &[
+            TEXT,
+            TIMESTAMPTZ,
+            TIMESTAMPTZ,
+            INTEGER,
+            INTEGER,
+            INTEGER,
+            INTEGER,
+            TEXT,
+            TEXT,
+            TEXT,
+            TEXT,
+            TEXT,
+        ],
+    },
+    Statement {
+        name: &REVISION,
+        sql: REVISION_SQL,
+        types: &[TEXT, TIMESTAMPTZ, INTEGER, TEXT, TIMESTAMPTZ],
+    },
+    Statement {
+        name: &IDS,
+        sql: IDS_SQL,
+        types: &[TEXTS],
+    },
+    Statement {
+        name: &REFUSED,
+        sql: REFUSED_SQL,
+        types: &[TEXT, INTEGER, BIGINT, TEXT, BYTEA],
+    },
+    Statement {
+        name: &FIRST_OFFSET,
+        sql: FIRST_OFFSET_SQL,
+        types: &[TEXT, INTEGER, BIGINT, BIGINT, BIGINT, BYTEA],
+    },
+    Statement {
+        name: &NEXT_OFFSET,
+        sql: NEXT_OFFSET_SQL,
+        types: &[TEXT, INTEGER, BIGINT, BIGINT, BIGINT, BYTEA, BIGINT],
+    },
+];

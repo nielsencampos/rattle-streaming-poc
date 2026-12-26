@@ -1,0 +1,32 @@
+-- What a record of a part is: what came from Kafka, and what the validator says of exactly that.
+
+from Rattle.consumer.specs.Array use text_array
+from Rattle.consumer.types use item-Item as Item, item-What as What
+from Rattle.event.specs.Checked use Answer, Record, came_as
+from Rattle.event.types use verdict-Checked as Checked
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Err, Ok, Option, Result
+from RattleIntegers.Integer use ℤ
+from RattleOwnership.References use RefValue
+from std.List use List, ◌∷◌
+from std.Path use ◌≡◌
+
+-- The answer of the validator that this is. To save, it is an event, with the array of its ids, the
+-- preferred one first.
+abbrev pub Follows : Record → What → Type 0
+Follows came (What.Save event ids) =
+    Answer came (Checked.Event event) × (ids ≡ text_array (event.event_id ∷ event.other_ids))
+Follows came (What.Refuse reason _) = Answer came (Checked.Refused reason)
+
+-- An item with what the validator says of its own time, key and value.
+abbrev pub Judged : Item → Type 0
+Judged item = Follows (came_as item.time_ms item.key item.value) item.what
+
+-- What `read` gives: the same record, judged, or the version that nobody knows.
+abbrev pub Read : (offset : ℤ) → (time : Option ℤ) → (key value : Option (RefValue (List ℕ)))
+    → Result Item ℕ → Type 0
+Read offset time key value (Ok item) =
+    (item.offset ≡ offset) × (item.time_ms ≡ time) × (item.key ≡ key) × (item.value ≡ value)
+    × Judged item
+Read _ time key value (Err version) =
+    Answer (came_as time key value) (Checked.UnknownVersion version)

@@ -1,0 +1,21 @@
+"""The consumer: what it says to PostgreSQL for a part of the topic."""
+
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "consumer",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//event",
+        "//tremor_pg/codec:pg_codec",
+        "//tremor_pg/session",
+        "//wire",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "consumer_test",
+    size = "small",
+    crate = ":consumer",
+)

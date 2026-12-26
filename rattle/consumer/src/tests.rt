@@ -1,0 +1,152 @@
+//! What the proofs do not see, in values that a person can check: the bytes of an array, as a real
+//! PostgreSQL writes them, the times, what a missing field becomes, and that each command is
+//! prepared.
+
+use crate::array::ids_array;
+use crate::{Item, Partition, Row, STATEMENTS, commands, read, rows};
+use pg_codec::Value;
+use session::Rows;
+
+ghost { use Rattle.consumer.specs.Item as items };
+
+/// `array_send(ARRAY['us1', '', 'é'])` of PostgreSQL 19. `scripts/check_sql.py` asks for it again.
+const ARRAY: [u8; 37] = [
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x19, 0x00, 0x00, 0x00, 0x03,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x03, 0x75, 0x73, 0x31, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x02, 0xc3, 0xa9,
+];
+
+/// The value of the record 1 of `testdata/records-v1.json`.
+const VALUE: [u8; 91] = [
+    0x01, 0x03, 0x00, 0x00, 0x01, 0xa2, 0x9f, 0xf5, 0x8f, 0x00, 0x00, 0x00, 0x01, 0xa2, 0x9f, 0xf4,
+    0xa4, 0xa0, 0x00, 0x16, 0xe3, 0x60, 0xff, 0xd9, 0xda, 0x60, 0x00, 0x00, 0x27, 0x10, 0x01, 0x2c,
+    0x00, 0x03, 0x75, 0x73, 0x31, 0x00, 0x00, 0x00, 0x00, 0x00, 0x11, 0x31, 0x20, 0x6b, 0x6d, 0x20,
+    0x4e, 0x20, 0x6f, 0x66, 0x20, 0x4e, 0x6f, 0x77, 0x68, 0x65, 0x72, 0x65, 0x00, 0x02, 0x6d, 0x6c,
+    0x00, 0x0a, 0x65, 0x61, 0x72, 0x74, 0x68, 0x71, 0x75, 0x61, 0x6b, 0x65, 0x00, 0x09, 0x61, 0x75,
+    0x74, 0x6f, 0x6d, 0x61, 0x74, 0x69, 0x63, 0x00, 0x02, 0x75, 0x73,
+];
+/// When it entered Kafka.
+const TIME_MS: i64 = 1_797_980_001_000;
+
+/// Where the records of the tests come from.
+const HERE: Partition<'static> = Partition {
+    topic: b"t",
+    number: 3,
+};
+
+/// Whether a value is this number of 64 bits.
+#[partial]
+fn is_int8(value: &Value, expected: i64) -> bool {
+    matches!(value, Value::Int8 { value } if *value == expected)
+}
+
+/// Whether a value is these bytes.
+#[partial]
+fn is_bytes(value: &Value, expected: &[u8]) -> bool {
+    matches!(value, Value::Bytes { bytes } if *bytes == expected)
+}
+
+/// The good record, at an offset.
+#[partial]
+fn good(offset: i64) -> Item<'static>
+    ensures { items.Judged result × (result.offset ≡ offset) }
+{
+    let Ok(item) = read(offset, Some(TIME_MS), Some(b"us1"), Some(&VALUE)) else {
+        panic!();
+    };
+    item
+}
+
+#[test]
+#[partial]
+fn an_array_has_the_bytes_of_postgresql() {
+    let others = [Vec::new(), "é".as_bytes().to_vec()];
+    assert!(ids_array(b"us1", &others).as_slice() == &ARRAY[..]);
+}
+
+/// The times go in microseconds since 2000, each one in its place: when it happened, when the USGS
+/// changed it, and when it entered Kafka.
+#[test]
+#[partial]
+fn an_event_is_three_commands() {
+    let items = [good(1)];
+    let made = rows(HERE, None, &items);
+    assert!(made.len() == 4);
+    assert!(made[0].statement == b"earthquake" && made[0].values.len() == 12);
+    assert!(is_bytes(&made[0].values[0], b"us1"));
+    assert!(is_int8(&made[0].values[1], 851_295_140_000_000));
+    assert!(is_int8(&made[0].values[2], 851_295_200_000_000));
+    assert!(made[1].statement == b"revision" && made[1].values.len() == 5);
+    assert!(is_int8(&made[1].values[1], 851_295_200_000_000));
+    assert!(is_int8(&made[1].values[4], 851_295_201_000_000));
+    assert!(made[2].statement == b"ids" && is_bytes(&made[2].values[0], &ids_array(b"us1", &[])));
+    assert!(matches!(made[0].rows, Rows::Any));
+}
+
+/// A record with nothing: its payload has no bytes, and the offset has two NULL.
+#[test]
+#[partial]
+fn a_record_with_nothing_is_refused() {
+    let Ok(item) = read(7, None, None, None) else {
+        panic!();
+    };
+    let items = [item];
+    let made = rows(HERE, Some(5), &items);
+    assert!(made.len() == 2);
+    assert!(made[0].statement == b"refused" && matches!(made[0].rows, Rows::Exactly { count: 1 }));
+    assert!(is_int8(&made[0].values[2], 7));
+    assert!(is_bytes(&made[0].values[3], b"no value"));
+    assert!(is_bytes(&made[0].values[4], b""));
+    assert!(made[1].statement == b"next_offset" && made[1].values.len() == 7);
+    assert!(matches!(&made[1].values[4], Value::Null));
+    assert!(matches!(&made[1].values[5], Value::Null));
+    assert!(is_int8(&made[1].values[6], 5));
+}
+
+/// The offset is the one after the last record, also with a gap before it.
+#[test]
+#[partial]
+fn the_offset_is_after_the_last_record() {
+    let items = [good(1), good(9)];
+    let made = rows(HERE, None, &items);
+    assert!(made.len() == 7);
+    let last = &made[6];
+    assert!(last.statement == b"first_offset" && last.values.len() == 6);
+    assert!(is_int8(&last.values[2], 10) && is_int8(&last.values[3], 9));
+    assert!(is_int8(&last.values[4], TIME_MS) && is_bytes(&last.values[5], b"us1"));
+    assert!(rows(HERE, None, &[]).is_empty());
+}
+
+/// A message of another version is no record of a part.
+#[test]
+#[partial]
+fn another_version_is_not_in_a_part() {
+    assert!(matches!(read(1, Some(TIME_MS), Some(b"us1"), Some(&[2])), Err(2)));
+}
+
+/// Every one of these commands is prepared once, with as many types as it has values.
+#[partial]
+fn all_prepared(made: &[Row]) {
+    for command in commands(made) {
+        let mut found = false;
+        for statement in &STATEMENTS {
+            if statement.name == command.statement {
+                assert!(!found);
+                found = true;
+                assert!(statement.types.len() == command.values.len());
+            }
+        }
+        assert!(found);
+    }
+}
+
+#[test]
+#[partial]
+fn every_command_is_prepared() {
+    let Ok(refused) = read(2, None, None, None) else {
+        panic!();
+    };
+    let items = [good(1), refused];
+    all_prepared(&rows(HERE, None, &items));
+    all_prepared(&rows(HERE, Some(1), &items));
+}

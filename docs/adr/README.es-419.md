@@ -61,3 +61,4 @@ Un ADR (registro de decisión de arquitectura) es una nota corta sobre una decis
 | 53 | [Cómo lee Kafka el consumer en Go](0053-how-go-reads-kafka.es-419.md) |
 | 54 | [Cada defecto se define solo](0054-each-defect-is-defined-alone.es-419.md) |
 | 55 | [El cliente pide no leer tablas enteras, al entrar](0055-the-client-asks-not-to-read-whole-tables.es-419.md) |
+| 56 | [La demostración dice qué comandos tiene una parte, y las tablas ponen a prueba el SQL](0056-the-proof-says-the-commands-the-tables-test-the-sql.es-419.md) |

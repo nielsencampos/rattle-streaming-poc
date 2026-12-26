@@ -1,0 +1,33 @@
+-- The invariants of the loops of `consumer`: what is done, and then what is left, is everything.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.consumer.crate.given use array-ids_array-given, part-commands-given, part-rows-given
+from Rattle.consumer.specs.Array use SmallTexts, items, text_array
+from Rattle.consumer.specs.Part use Ready, command_of, items_rows
+from std.List use map, ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- The ids written so far, and the ones that are left, which fit.
+abbrev pub array-ids_array {𝓁} : array-ids_array-given {𝓁, _}
+array-ids_array = record {
+  loop-id = λ now.
+    (now.out ++ items now.id-iterator ≡ text_array (now.event_id.now ∷ now.other_ids.now))
+    × SmallTexts now.id-iterator;
+}
+
+-- The commands so far, and the ones of the records that are left, which are good.
+abbrev pub part-rows {𝓁} : part-rows-given {𝓁, _}
+part-rows = record {
+  loop-item = λ now.
+    (now.out ++ items_rows now.partition now.item-iterator
+      ≡ items_rows now.partition now.items.now)
+    × Ready now.item-iterator;
+}
+
+-- The same, one by one.
+abbrev pub part-commands {𝓁} : part-commands-given {𝓁, _}
+part-commands = record {
+  loop-row = λ now. now.out ++ map command_of now.row-iterator ≡ map command_of now.rows.now;
+}

@@ -1,0 +1,169 @@
+-- Which commands save a part of the topic, in which order, with which values and how many rows each
+-- one has to change (ADR 40, 43 and 47).
+
+from Prim.Native.Nat use ℕ
+from Rattle.consumer.specs.Item use Judged
+from Rattle.consumer.types use
+    item-Item as Item, item-What as What, part-Partition as Partition, part-Row as Row,
+    statements-EARTHQUAKE as EARTHQUAKE, statements-FIRST_OFFSET as FIRST_OFFSET,
+    statements-IDS as IDS, statements-NEXT_OFFSET as NEXT_OFFSET,
+    statements-REFUSED as REFUSED, statements-REVISION as REVISION
+from Rattle.event.types use verdict-Event as Event
+from Rattle.pg_codec.types use request-Value as Value
+from Rattle.session.types use saving-Command as Command, saving-Rows as Rows
+from RattleGenerated.Prelude use None, Option, Some, ⊤
+from RattleIntegers.Integer use pos, ℤ, ◌*ℤ◌, ◌+ℤ◌, ◌-ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
+from RattleOwnership.References use RefValue
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- ---- The values
+
+-- Bytes that are there.
+abbrev pub given : List ℕ → Value
+given bytes = Value.Bytes (record { now = bytes })
+
+-- Bytes that may be missing: then the value is NULL.
+abbrev pub given_or_null : Option (RefValue (List ℕ)) → Value
+given_or_null None = Value.Null
+given_or_null (Some bytes) = Value.Bytes bytes
+
+-- The same, for a text of an event.
+abbrev pub text_or_null : Option (List ℕ) → Value
+text_or_null None = Value.Null
+text_or_null (Some text) = given text
+
+-- A number that may be missing.
+abbrev pub number_or_null : Option ℤ → Value
+number_or_null None = Value.Null
+number_or_null (Some number) = Value.Int8 number
+
+-- The value of a refused record, which has no bytes if it is missing, and is never NULL.
+abbrev pub payload : Option (RefValue (List ℕ)) → Value
+payload None = given []
+payload (Some bytes) = Value.Bytes bytes
+
+-- A time as PostgreSQL has it in binary: from milliseconds since 1970 to microseconds since 2000,
+-- which are 946,684,800 seconds apart.
+abbrev pub instant : ℤ → Value
+instant time_ms = Value.Int8 (time_ms *ℤ pos 1000 -ℤ pos 946684800000000)
+
+-- ---- The commands of a record
+
+-- One row, and no other number.
+abbrev pub one : Rows
+one = Rows.Exactly 1
+
+-- The event, if it is newer than the one that is there.
+abbrev pub earthquake_row : Event → Row
+earthquake_row event = record {
+  statement = record { now = EARTHQUAKE };
+  values = [
+    given event.event_id, instant event.time, instant event.updated,
+    Value.Int4 event.latitude, Value.Int4 event.longitude, Value.Int4 event.depth,
+    Value.Int4 event.magnitude, text_or_null event.magnitude_type, given event.event_type,
+    given event.status, given event.network, text_or_null event.place ];
+  rows = Rows.Any
+}
+
+-- This version of it, if it is not there yet.
+abbrev pub revision_row : Event → Row
+revision_row event = record {
+  statement = record { now = REVISION };
+  values = [
+    given event.event_id, instant event.updated, Value.Int4 event.magnitude, given event.status,
+    instant event.published_at ];
+  rows = Rows.Any
+}
+
+-- The rule of the ids, for all the ids of the event.
+abbrev pub ids_row : (ids : List ℕ) → Row
+ids_row ids = record {
+  statement = record { now = IDS }; values = [ given ids ]; rows = Rows.Any
+}
+
+-- A refused record, which was not there.
+abbrev pub refused_row : Partition → Item → (text : RefValue (List ℕ)) → Row
+refused_row partition item text = record {
+  statement = record { now = REFUSED };
+  values = [
+    Value.Bytes partition.topic, Value.Int4 partition.number, Value.Int8 item.offset,
+    Value.Bytes text, payload item.value ];
+  rows = one
+}
+
+-- What saves one record: three commands for an event, and one for a refusal.
+abbrev pub item_rows : Partition → Item → List Row
+item_rows partition item =
+    elim item.what [
+      What.Save event ids ↦ [ earthquake_row event, revision_row event, ids_row ids ]
+    | What.Refuse _ text ↦ [ refused_row partition item text ]
+    ]
+
+-- What saves some records, one after the other.
+abbrev pub items_rows : Partition → List Item → List Row
+items_rows _ [] = []
+items_rows partition (item ∷ items) = item_rows partition item ++ items_rows partition items
+
+-- ---- The offset
+
+-- What the row of the offset has after this record, which is the last one of its part: the offset
+-- after it, and its offset, its time and its key.
+abbrev pub reached : Partition → Item → List Value
+reached partition last =
+    [ Value.Bytes partition.topic, Value.Int4 partition.number,
+      Value.Int8 (last.offset +ℤ pos 1), Value.Int8 last.offset, number_or_null last.time_ms,
+      given_or_null last.key ]
+
+-- The command of the offset: the first one of all, or the one that only moves it from the offset
+-- that was read.
+abbrev pub offset_row : Partition → (before : Option ℤ) → (last : Item) → Row
+offset_row partition None last = record {
+  statement = record { now = FIRST_OFFSET }; values = reached partition last; rows = one
+}
+offset_row partition (Some before) last = record {
+  statement = record { now = NEXT_OFFSET };
+  values = reached partition last ++ [ Value.Int8 before ];
+  rows = one
+}
+
+-- ---- The part
+
+-- The last of some records, of which the first is this one.
+abbrev pub last_of : Item → List Item → Item
+last_of item [] = item
+last_of _ (item ∷ items) = last_of item items
+
+-- The commands of a part: those of each record, in order, and then the offset. With no record there
+-- is nothing to save.
+abbrev pub part_rows : Partition → (before : Option ℤ) → List Item → List Row
+part_rows _ _ [] = []
+part_rows partition before (item ∷ items) =
+    items_rows partition (item ∷ items) ++ [ offset_row partition before (last_of item items) ]
+
+-- Records that `read` gave, and whose offset has another one after it.
+abbrev pub Ready : List Item → Type 0
+Ready [] = ⊤
+Ready (item ∷ items) = (Judged item × (item.offset <ℤ pos 9223372036854775807)) × Ready items
+
+-- An offset is not before this one, if there is this one.
+abbrev pub NotBefore : Option ℤ → ℤ → Type 0
+NotBefore None _ = ⊤
+NotBefore (Some start) offset = start ≤ℤ offset
+
+-- The offsets grow: the first one is not before this one, and each other one is after the one of
+-- the record before it. There may be gaps.
+abbrev pub InOrder : (before : Option ℤ) → List Item → Type 0
+InOrder _ [] = ⊤
+InOrder before (item ∷ items) =
+    NotBefore before item.offset × InOrder (Some (item.offset +ℤ pos 1)) items
+
+-- The records that may be a part, after the offset that the database has.
+abbrev pub Good : (before : Option ℤ) → List Item → Type 0
+Good before items = Ready items × InOrder before items
+
+-- A row as the client of PostgreSQL takes it.
+abbrev pub command_of : Row → Command
+command_of row = record {
+  statement = row.statement; values = record { now = row.values }; rows = row.rows
+}

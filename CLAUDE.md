@@ -92,6 +92,8 @@ cd ../python && uv run python ../scripts/check_save.py ../rattle/bazel-bin/tremo
 cd ../python && uv run python ../scripts/check_login.py ../rattle/bazel-bin/tremor_pg/client/saver/saver    # the same, with a password and a server that lies; needs strace
 cd ../python && uv run python ../scripts/check_postgres.py ../rattle/bazel-bin/tremor_pg/client/saver/saver    # a real PostgreSQL of its own; needs Docker
 cd ../python && uv run python ../scripts/check_kills.py ../rattle/bazel-bin/tremor_pg/client/saver/saver    # the program and a real PostgreSQL killed in the middle of batches; needs Docker and strace
+bazel build //consumer/keeper                           # a program that saves parts of the topic, for the next line
+cd ../python && uv run python ../scripts/check_sql.py ../rattle/bazel-bin/consumer/keeper/keeper    # the SQL of the consumer, in real PostgreSQLs of its own; needs Docker
 bazel build //log/teller                                # a program that writes log lines, for the next line
 python3 ../scripts/check_log.py bazel-bin/log/teller/teller    # with a full pipe, a closed one and a full disk; needs strace
 ../scripts/check_rattle.sh                              # proves everything, prints the summary for the PR

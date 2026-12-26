@@ -629,3 +629,48 @@ Os dois últimos são erros do cliente, e os bytes da libpq só testam a mensage
 Agora é 2. Com 16, a parte mais lenta do `TestLargePart` levou 2,1 e 2,0 s, em duas execuções. Com 2, levou 0,4 e 0,3 s. O CI tem outra máquina, então falta ver o tempo dele.
 
 **Tempo:** cerca de 50 minutos, quase todos nas medições.
+
+## O SQL do consumer em Rattle
+
+26/12/2026, no mini PC, com o compilador. `rattle/consumer` transforma os registros de uma parte nos comandos da transação dela, sem IO. O mantenedor aprovou a especificação antes de qualquer código. O assistente escreveu o SQL a partir das decisões e do modelo de dados, sem ler o do Python e o do Go. A [decisão 56](../adr/0056-the-proof-says-the-commands-the-tables-test-the-sql.pt-BR.md) tem o que está provado e o que não está.
+
+**As tabelas,** com um PostgreSQL 19 de verdade e o programa provado, em 18 segundos: 36 de 36 casos. Os registros compartilhados deixam as linhas certas em partes de 1, 7 e 1.000, e 150 históricos aleatórios dos IDs, com 12 mensagens cada, concordam com um modelo que não tem SQL.
+
+**Linhas lidas por evento,** em 1.000 eventos. O programa mantém a conexão, então os planos dele são os dos primeiros comandos:
+
+| A tabela | Linhas lidas |
+|---|---|
+| Vazia quando os planos foram feitos | 4,6 |
+| Pequena, e analisada | 4,7 |
+| Vazia, e depois 20.000 terremotos vieram por outra conexão | 4,6 |
+| Pequena, analisada, e depois os mesmos 20.000 | 4,7 |
+
+**Em duas das primeiras execuções, uma das duas primeiras tabelas deu 6,2 ou 6,5,** e o erro era do script. O PostgreSQL publica o que cada conexão leu com algum atraso, e o script tinha lido tabelas inteiras, para conferir, na mesma conexão que contava. As linhas dele pareciam então linhas do programa. Com o script como estava, 3 de 3 execuções deram 6,1 ou 6,2. Com `pg_stat_force_next_flush()` antes de cada contagem, 3 de 3 deram 4,6, e a diferença foi exatamente as 1.636 linhas que o script tinha lido. O script agora faz isso.
+
+**Quebras de propósito.** 35 mudanças, cada uma em uma cópia, e uma cópia sem mudança, que passou em tudo:
+
+| Onde estava o erro | Quantas | A prova recusou | Só as tabelas viram | Ninguém viu |
+|---|---|---|---|---|
+| Só no programa | 13 | 13 | 0 | 0 |
+| Só no SQL | 17 | 0 | 17 | 0 |
+| Também na especificação | 5 | 1 | 4 | 0 |
+
+- **`occurred_at` e `updated_at` trocados** no programa: a prova recusou. Trocados no SQL, ou também na especificação: as tabelas viram.
+- **Uma versão antiga que toma o lugar de uma nova,** e **o offset sem o `WHERE`:** as tabelas viram os dois.
+- **O offset antes dos eventos,** também na especificação: o lema que diz que ele é o último comando recusou. Só as tabelas não conseguiriam ver, porque tudo é uma transação. O número do comando que falhou mostra.
+- **Dois erros que deixam as tabelas certas** só foram vistos pela contagem das linhas: um `join` no lugar de um array, e uma busca que nenhum índice serve. Cada um leu mais de 260 linhas por evento.
+- **A ordem dos IDs sem o `COLLATE "C"`** ninguém viu no começo, porque o nosso banco já tem essa ordem. Os 150 históricos agora rodam em um banco criado com a ordem do inglês, em que `a` vem antes de `B`, e eles veem.
+
+**Uma das 13 estava errada no começo:** o build falhou porque a cópia tinha perdido um laço que o invariante dela cita, e não pela especificação. Ela foi feita de novo.
+
+**A ordem dos registros veio depois de uma revisão.** O texto de `rows` dizia que os registros vêm em ordem, mas o contrato não exigia isso, então quem chama poderia fazer o offset voltar sem nenhuma reclamação. Agora o contrato exige. O que `rows` faz não mudou. Dois lugares tiveram de mudar: um teste em Rattle, e um caso de `scripts/check_sql.py` que mandava um offset menor que o do banco.
+
+Mais 10 quebras de propósito, todas recusadas pela prova, e duas cópias certas, que passaram:
+
+| Onde estava o erro | O primeiro offset não é menor que o do banco | Os offsets crescem | Nenhum vem duas vezes |
+|---|---|---|---|
+| Na especificação, que deixa de exigir | Recusou | Recusou | Recusou |
+| No programa de teste, que deixa de conferir | Recusou | Recusou | Recusou |
+| Em quem chama com os registros errados | Recusou | Recusou | Recusou |
+
+A décima é o programa de teste sem nenhuma conferência. Uma especificação que aceita o mesmo offset duas vezes teria passado no começo. Um lema novo, de que todo registro vem depois de todos os anteriores, é o que a recusa.

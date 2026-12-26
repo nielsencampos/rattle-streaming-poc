@@ -1,0 +1,33 @@
+//! An array of texts as PostgreSQL reads it in binary (`specs/Array.antt`).
+
+ghost { use Rattle.consumer.specs.Array as rules };
+
+/// The number of the type TEXT.
+const TEXT: u32 = 25;
+
+/// The ids of an event, the preferred one first, as one `text[]`.
+pub(crate) fn ids_array(event_id: &[u8], other_ids: &[Vec<u8>]) -> Vec<u8>
+    requires { rules.Fits (event_id.now ∷ other_ids.now) }
+    ensures { result ≡ rules.text_array (event_id.now ∷ other_ids.now) }
+{
+    let mut out = Vec::new();
+    wire::write_u32(&mut out, 1);
+    wire::write_u32(&mut out, 0);
+    wire::write_u32(&mut out, TEXT);
+    wire::write_u32(&mut out, other_ids.len() as u32 + 1);
+    wire::write_u32(&mut out, 1);
+    write_item(&mut out, event_id);
+    for id in other_ids {
+        write_item(&mut out, id);
+    }
+    out
+}
+
+/// Adds one text of the array: its size, and its bytes.
+fn write_item(out: &mut Vec<u8>, text: &[u8])
+    requires { length text.now < 2 ^ 31 }
+    ensures { out.new ≡ out.old ++ rules.item text.now }
+{
+    wire::write_u32(out, text.len() as u32);
+    wire::write_bytes(out, text);
+}

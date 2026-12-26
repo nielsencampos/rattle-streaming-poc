@@ -1,0 +1,78 @@
+-- What the proofs of `consumer` need of the validator and of lists.
+
+from Prim.Native.Nat use ℕ, ◌-◌
+from Rattle.consumer.specs.Array use Fits, SmallTexts
+from Rattle.consumer.specs.Item use Follows, Judged
+from Rattle.consumer.specs.Part use Ready, items_rows, last_of, offset_row, part_rows
+from Rattle.consumer.types use
+    item-Item as Item, item-What as What, part-Partition as Partition
+from Rattle.event.specs.Checked use Answer, Record, bytes_of, came_as
+from Rattle.event.specs.Lemmas.Inside use Inside, event_inside
+from Rattle.event.specs.Written use AreTexts
+from Rattle.event.types use verdict-Checked as Checked, verdict-Event as Event
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIntegers.Integer use pos, ℤ, ◌<ℤ◌
+from native.List use elements, get_elem?, length, lengths
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, subst, ◌≡◌
+
+-- The texts of a message fit in an array.
+pub small_texts : (all : List (List ℕ)) → AreTexts all → SmallTexts all
+small_texts [] _ = tt
+small_texts (one ∷ others) (is, are) = (grind only (is.0), small_texts others are)
+
+-- So the ids of an event do.
+pub ids_fit : (came : Record) (event : Event) → Answer came (Checked.Event event)
+    → Fits (event.event_id ∷ event.other_ids)
+ids_fit came event ((valid, _), _, _) =
+    (grind only (valid.few_ids),
+      (grind only (valid.event_id.0), small_texts event.other_ids valid.other_ids))
+
+-- The last record is at the last place.
+pub last_at : (item : Item) (items : List Item)
+    → get_elem? (item ∷ items) (length items) ≡ Some (last_of item items)
+last_at item [] = refl
+last_at _ (item ∷ items) = last_at item items
+
+-- And it has another offset after it.
+pub last_good : (item : Item) (items : List Item) → Ready (item ∷ items)
+    → (last_of item items).offset <ℤ pos 9223372036854775807
+last_good _ [] good = good.0.1
+last_good _ (item ∷ items) good = last_good item items good.1
+
+-- The event of a judged record is inside every limit.
+pub event_of_item : (item : Item) (event : Event) (ids : List ℕ) → Judged item
+    → item.what ≡ What.Save event ids
+    → Inside (bytes_of item.key) event
+event_of_item item event ids judged is =
+    let came = came_as item.time_ms item.key item.value in
+    let follows : Follows came (What.Save event ids) = subst (Follows came) is judged in
+    event_inside came event follows.0
+
+-- What the last place of a part has is its last record, so it has another offset after it, and the
+-- part ends with the command of its offset.
+pub ends_with : (partition : Partition) (before : Option ℤ) (items : List Item) (last : Item)
+    → get_elem? items (length items - 1) ≡ Some last → Ready items
+    → (last.offset <ℤ pos 9223372036854775807)
+    × (part_rows partition before items
+      ≡ items_rows partition items ++ [ offset_row partition before last ])
+ends_with _ _ [] _ none _ = absurd (grind only (none, elements))
+ends_with partition before (item ∷ items) last is good =
+    let place : length (item ∷ items) - 1 ≡ length items = grind only lengths in
+    let same : last_of item items ≡ last =
+        cc only (last_at item items, is, ap (get_elem? (item ∷ items)) place) in
+    (subst (λ one. one.offset <ℤ pos 9223372036854775807) same (last_good item items good),
+      ap (λ one. items_rows partition (item ∷ items) ++ [ offset_row partition before one ]) same)
+
+-- With no record there is no command.
+pub nothing : (partition : Partition) (before : Option ℤ) (items : List Item) → length items ≡ 0
+    → part_rows partition before items ≡ items_rows partition items
+nothing _ _ [] _ = refl
+nothing _ _ (_ ∷ _) none = absurd (grind only (none, lengths))
+
+-- One more good record after good ones.
+pub ready_push : (items : List Item) (item : Item) → Ready items → Judged item
+    → item.offset <ℤ pos 9223372036854775807 → Ready (items ++ [ item ])
+ready_push [] _ _ judged small = ((judged, small), tt)
+ready_push (_ ∷ items) item good judged small =
+    (good.0, ready_push items item good.1 judged small)

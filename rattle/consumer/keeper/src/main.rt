@@ -1,0 +1,242 @@
+//! Saves parts of the topic in a PostgreSQL on 127.0.0.1, with the commands of the proved library
+//! and the proved client, all in one connection, and says how each one ended.
+//!
+//! It is for `scripts/check_sql.py`, which sends the parts, in the format of `part_of`, and reads
+//! one line for each. Nothing here is proved: only what it calls is.
+
+#![targets("x86_64-linux")]
+
+use consumer::{Item, Partition, STATEMENTS, commands, read, rows};
+use pg_client::{Cause, Connection, Save, Statement, Who, close, open, save};
+use std::io;
+use std::os::fd::AsRawFd;
+use std::signal::{Signal, Signals};
+
+ghost { from Rattle.consumer.specs.Part use Good, NotBefore };
+
+/// The largest message, and how long each step may take, in milliseconds.
+const LIMIT: u32 = 65_536;
+const LIMIT_MS: u32 = 60_000;
+
+/// A part that came: the offset that the database has, and the records.
+#[derive(Drop)]
+struct Part<'a> {
+    before: Option<i64>,
+    items: Vec<Item<'a>>,
+    /// The version that ended the part before its last record, if one did.
+    stopped: Option<u8>,
+}
+
+/// Reads so many bytes of the input, or nothing if it ends before.
+fn take_in(count: usize) -> Option<Vec<u8>>
+    always io { ⊤ }
+{
+    let mut all: Vec<u8> = Vec::new();
+    let mut piece = [0; 4096];
+    while all.len() < count {
+        let left = count - all.len();
+        let room = if left < 4096 { left } else { 4096 };
+        let Some((buffer, _)) = piece.split_at_mut_checked(room) else {
+            return None;
+        };
+        let got = match io::read(0, buffer) {
+            Ok(got) if got > 0 => got,
+            _ => return None,
+        };
+        let Some((bytes, _)) = piece.split_at_checked(got) else {
+            return None;
+        };
+        all.extend_from_slice(bytes);
+    }
+    Some(all)
+}
+
+/// A number that may be missing: a byte that is 0 without it, and then the number.
+fn number(input: &mut &[u8]) -> Option<Option<i64>> {
+    let there = wire::read_u8(input).ok()?;
+    let value = wire::read_i64(input).ok()?;
+    Some(if there == 0 { None } else { Some(value) })
+}
+
+/// Bytes that may be missing: their size, or -1, and then the bytes.
+fn text<'a>(input: &mut &'a [u8]) -> Option<Option<&'a [u8]>> {
+    let size = wire::read_i32(input).ok()?;
+    if size < 0 {
+        return Some(None);
+    }
+    match wire::read_bytes(input, size as usize) {
+        Ok(bytes) => Some(Some(bytes)),
+        Err(_) => None,
+    }
+}
+
+/// Whether an offset is not before this one, if there is this one.
+fn not_before(start: Option<i64>, offset: i64) -> bool
+    ensures { result ≡ true → NotBefore start offset }
+{
+    match start {
+        Some(start) => start <= offset,
+        None => true,
+    }
+}
+
+/// The part that these bytes have: the offset that is there, and each record, with its offset, its
+/// time, its key and its value. Nothing, if the offsets are not in order.
+fn part_of(bytes: &[u8]) -> Option<Part>
+    ensures { elim result [ None ↦ ⊤ | Some part ↦ Good part.before part.items ] }
+{
+    let mut input = bytes;
+    let before = number(&mut input)?;
+    let mut items = Vec::new();
+    let mut next = before;
+    while !input.is_empty() {
+        let offset = wire::read_i64(&mut input).ok()?;
+        if offset == i64::MAX || !not_before(next, offset) {
+            return None;
+        }
+        let time_ms = number(&mut input)?;
+        let key = text(&mut input)?;
+        let value = text(&mut input)?;
+        match read(offset, time_ms, key, value) {
+            Ok(item) => {
+                items.push(item);
+                next = Some(offset + 1);
+            }
+            Err(version) => {
+                return Some(Part {
+                    before,
+                    items,
+                    stopped: Some(version),
+                });
+            }
+        }
+    }
+    Some(Part {
+        before,
+        items,
+        stopped: None,
+    })
+}
+
+/// Says why something did not work.
+fn told(why: Cause) -> String {
+    match why {
+        Cause::Server { problem } => {
+            let severity = String::from_utf8_lossy(&problem.severity);
+            format!("{severity} {}", String::from_utf8_lossy(&problem.code))
+        }
+        Cause::Rows { command, count } => format!("command {command} changed {count} rows"),
+        _ => format!("the client"),
+    }
+}
+
+/// Opens the connection, with all the commands prepared, and asks not to read whole tables.
+fn enter(port: u16, signals: u32) -> Result<Connection, Cause>
+    requires { 0 < port }
+    always io { ⊤ }
+{
+    let who = Who {
+        user: b"tremor_consumer",
+        database: b"tremor",
+        application: b"keeper",
+        whole_tables: false,
+        password: std::env::var_bytes(b"POSTGRES_CONSUMER_PASSWORD"),
+    };
+    let question = Statement {
+        name: b"",
+        sql: b"SELECT 1",
+        types: &[],
+    };
+    open(port, signals, LIMIT_MS, LIMIT, &who, &STATEMENTS, question)
+}
+
+/// Saves a part, says how it ended, and gives the connection back if it is still good.
+fn keep(connection: Connection, part: &Part, said: &mut String) -> Option<Connection>
+    requires { Good part.now.before part.now.items }
+    always io { ⊤ }
+{
+    let partition = Partition {
+        topic: std::env::var_bytes(b"TREMOR_TOPIC").unwrap_or(b"earthquakes"),
+        number: 0,
+    };
+    let made = rows(partition, part.before, &part.items);
+    match save(connection, &commands(&made), LIMIT_MS) {
+        Save::Saved { connection } => {
+            said.push_str("saved");
+            connection
+        }
+        Save::NotSaved { why } => {
+            said.push_str(&format!("not saved: {}", told(why)));
+            None
+        }
+        Save::NotKnown { why } => {
+            said.push_str(&format!("not known: {}", told(why)));
+            None
+        }
+    }
+}
+
+/// Saves each part that comes, until the input ends. After a part that is not saved, the next one
+/// gets a new connection. Bytes that are no part, or that are out of order, end it.
+fn run(port: u16, signals: u32) -> u8
+    requires { 0 < port }
+    always io { ⊤ }
+{
+    let mut open_now: Option<Connection> = None;
+    loop {
+        let size = match take_in(4) {
+            Some(bytes) => wire::read_u32(&mut &bytes[..]).unwrap_or(0),
+            None => break,
+        };
+        let Some(bytes) = take_in(size as usize) else {
+            break;
+        };
+        let Some(part) = part_of(&bytes) else {
+            let _ = io::write(1, b"not a part\n");
+            break;
+        };
+        let connection = match open_now {
+            Some(connection) => connection,
+            None => match enter(port, signals) {
+                Ok(connection) => connection,
+                Err(why) => {
+                    let _ = io::write(1, format!("not open: {}\n", told(why)).as_bytes());
+                    return 1;
+                }
+            },
+        };
+        let mut said = String::new();
+        open_now = keep(connection, &part, &mut said);
+        if let Some(version) = part.stopped {
+            said.push_str(&format!("; version {version}"));
+        }
+        let _ = io::write(1, format!("{said}\n").as_bytes());
+    }
+    if let Some(connection) = open_now {
+        close(connection);
+    }
+    0
+}
+
+/// Takes the port of PostgreSQL. The password is in `POSTGRES_CONSUMER_PASSWORD`, and the topic in
+/// `TREMOR_TOPIC`, or `earthquakes` without it.
+fn main() -> u8
+    always io { ⊤ }
+{
+    let port: u16 = match std::env::args().nth(1) {
+        Some(text) => text.parse().unwrap_or(0),
+        None => 0,
+    };
+    let signals = match Signals::new(&[Signal::Interrupt, Signal::Terminate]) {
+        Ok(signals) => signals,
+        Err(_error) => return 101,
+    };
+    let descriptor = signals.as_raw_fd();
+    let code = if port == 0 || descriptor < 0 {
+        102
+    } else {
+        run(port, descriptor as u32)
+    };
+    let _ = signals.close();
+    code
+}

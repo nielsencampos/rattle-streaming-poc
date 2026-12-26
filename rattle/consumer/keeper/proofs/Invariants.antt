@@ -1,0 +1,14 @@
+-- The invariants of the loops of `keeper`: the records so far are good ones, in order.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.consumer.specs.Lemmas.Order use next_of
+from Rattle.consumer.specs.Part use InOrder, Ready
+from Rattle.keeper.crate.given use part_of-given
+from std.Path use ◌≡◌
+
+abbrev pub part_of {𝓁} : part_of-given {𝓁, _}
+part_of = record {
+  loop-input = λ now.
+    Ready now.items × InOrder now.before now.items × (now.next ≡ next_of now.before now.items);
+}

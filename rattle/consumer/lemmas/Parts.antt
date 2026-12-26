@@ -1,0 +1,142 @@
+-- What the commands of a part mean: no record is left out, only good events are saved, and the
+-- offset is the last command.
+
+from Rattle.consumer.specs.Item use Judged
+from Rattle.consumer.specs.Lemmas.Facts use event_of_item
+from Rattle.consumer.specs.Part use
+    Good, Ready, earthquake_row, ids_row, item_rows, items_rows, last_of, offset_row, part_rows,
+    refused_row, revision_row
+from Rattle.consumer.types use
+    item-Item as Item, item-What as What, part-Partition as Partition, part-Row as Row,
+    statements-EARTHQUAKE as EARTHQUAKE, statements-FIRST_OFFSET as FIRST_OFFSET,
+    statements-NEXT_OFFSET as NEXT_OFFSET
+from Rattle.event.specs.Checked use bytes_of
+from Rattle.event.specs.Lemmas.Inside use Inside
+from Rattle.event.types use verdict-Event as Event, verdict-Reason as Reason
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIntegers.Integer use ℤ
+from RattleOwnership.References use RefValue
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- The commands of some records and of others after them are those of the first ones, and then those
+-- of the others.
+pub rows_append : (partition : Partition) (one other : List Item)
+    → items_rows partition (one ++ other) ≡ items_rows partition one ++ items_rows partition other
+rows_append _ [] _ = refl
+rows_append partition (item ∷ one) other =
+    ap (λ rest. item_rows partition item ++ rest) (rows_append partition one other)
+    ∙ sym (append_assoc (item_rows partition item) (items_rows partition one)
+        (items_rows partition other))
+
+-- Every record of a part has all its commands in it, in one piece, after those of the records
+-- before it, and before those of the records after it, and then the offset.
+pub every_record : (partition : Partition) (before : Option ℤ) (earlier : List Item) (item : Item)
+    (later : List Item)
+    → (offset : Row)
+    × (part_rows partition before (earlier ++ (item ∷ later))
+      ≡ (items_rows partition earlier
+          ++ (item_rows partition item ++ items_rows partition later)) ++ [ offset ])
+every_record partition before [] item later =
+    (offset_row partition before (last_of item later), refl)
+every_record partition before (first ∷ earlier) item later =
+    let offset = offset_row partition before (last_of first (earlier ++ (item ∷ later))) in
+    (offset,
+      ap (λ rows. rows ++ [ offset ]) (rows_append partition (first ∷ earlier) (item ∷ later)))
+
+-- ---- Where a command comes from
+
+-- Something is in a list.
+abbrev pub In : {A : Type 0} → A → List A → Type 0
+In _ [] = ⊥
+In one (first ∷ others) = (one ≡ first) ⊎ In one others
+
+-- What is in two lists together is in one of them.
+in_append : {A : Type 0} (one : A) (first other : List A) → In one (first ++ other)
+    → In one first ⊎ In one other
+in_append _ [] _ is = inr is
+in_append one (_ ∷ first) other (inl same) = inl (inl same)
+in_append one (_ ∷ first) other (inr is) =
+    elim (in_append one first other is) [ inl here ↦ inl (inr here) | inr there ↦ inr there ]
+
+-- A command of this record: one of the three of its event, or the one of its refusal.
+abbrev pub Of : Partition → Row → Item → Type 0
+Of partition row item =
+    ((event : Event) × (ids : List ℕ) × (item.what ≡ What.Save event ids)
+      × ((row ≡ earthquake_row event) ⊎ ((row ≡ revision_row event) ⊎ (row ≡ ids_row ids))))
+    ⊎ ((reason : Reason) × (text : RefValue (List ℕ)) × (item.what ≡ What.Refuse reason text)
+      × (row ≡ refused_row partition item text))
+
+of_item : (partition : Partition) (row : Row) (item : Item) (what : What) → item.what ≡ what
+    → In row (elim what [
+        What.Save event ids ↦ [ earthquake_row event, revision_row event, ids_row ids ]
+      | What.Refuse _ text ↦ [ refused_row partition item text ]
+      ])
+    → Of partition row item
+of_item _ _ _ (What.Save event ids) is (inl a) = inl (event, ids, is, inl a)
+of_item _ _ _ (What.Save event ids) is (inr (inl b)) = inl (event, ids, is, inr (inl b))
+of_item _ _ _ (What.Save event ids) is (inr (inr (inl c))) = inl (event, ids, is, inr (inr c))
+of_item _ _ _ (What.Save event ids) is (inr (inr (inr none))) = absurd none
+of_item _ _ _ (What.Refuse reason text) is (inl a) = inr (reason, text, is, a)
+of_item _ _ _ (What.Refuse reason text) is (inr none) = absurd none
+
+-- Every command before the offset is of a record of the part.
+pub of_a_record : (partition : Partition) (row : Row) (items : List Item)
+    → In row (items_rows partition items)
+    → (item : Item) × In item items × Of partition row item
+of_a_record _ _ [] none = absurd none
+of_a_record partition row (item ∷ items) is =
+    elim (in_append row (item_rows partition item) (items_rows partition items) is) [
+      inl here ↦ (item, inl refl, of_item partition row item item.what refl here)
+    | inr there ↦
+        let (found, at, of) = of_a_record partition row items there in (found, inr at, of) ]
+
+-- ---- Only good events
+
+-- A good record is judged.
+judged_in : (item : Item) (items : List Item) → Ready items → In item items → Judged item
+judged_in _ [] _ none = absurd none
+judged_in item (first ∷ items) good (inl same) = subst Judged (sym same) good.0.0
+judged_in item (_ ∷ items) good (inr there) = judged_in item items good.1 there
+
+-- A command that saves an earthquake has the values of an event that is inside every limit, and
+-- that is the one of a record of the part.
+pub only_good_events : (partition : Partition) (row : Row) (before : Option ℤ)
+    (items : List Item) → Good before items → In row (items_rows partition items)
+    → row.statement.now ≡ EARTHQUAKE
+    → (item : Item) × (event : Event)
+    × In item items × Inside (bytes_of item.key) event × (row ≡ earthquake_row event)
+only_good_events partition row _ items good is name =
+    let (item, at, of) = of_a_record partition row items is in
+    elim of [
+      inl (event, ids, what, rows) ↦
+        elim rows [
+          inl same ↦
+            (item, event, at, event_of_item item event ids (judged_in item items good.0 at) what,
+              same)
+        | inr (inl same) ↦ absurd (grind only (same, name))
+        | inr (inr same) ↦ absurd (grind only (same, name)) ]
+    | inr (_, _, _, same) ↦ absurd (grind only (same, name)) ]
+
+-- ---- The offset is last
+
+-- A command of the offset.
+abbrev pub IsOffset : Row → Type 0
+IsOffset row = (row.statement.now ≡ FIRST_OFFSET) ⊎ (row.statement.now ≡ NEXT_OFFSET)
+
+-- The last command is the one of the offset, and none before it is.
+pub offset_is_last : (partition : Partition) (before : Option ℤ) (item : Item) (items : List Item)
+    → (part_rows partition before (item ∷ items)
+      ≡ items_rows partition (item ∷ items) ++ [ offset_row partition before (last_of item items) ])
+    × IsOffset (offset_row partition before (last_of item items))
+    × ((row : Row) → In row (items_rows partition (item ∷ items)) → ¬ IsOffset row)
+offset_is_last partition before item items = (refl, names before, others)
+  where
+    names : (at : Option ℤ) → IsOffset (offset_row partition at (last_of item items))
+    names None = inl refl
+    names (Some _) = inr refl
+    others : (row : Row) → In row (items_rows partition (item ∷ items)) → ¬ IsOffset row
+    others row is offset =
+        let (_, _, of) = of_a_record partition row (item ∷ items) is in grind only (of, offset)
