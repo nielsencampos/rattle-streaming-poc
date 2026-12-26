@@ -833,3 +833,23 @@ O tempo máximo continua contado da linha. O limite de 50 ou 90 ms saiu. O que s
 | 15 s para sair depois de um sinal | O teste do sinal |
 
 **Tempo:** cerca de 20 minutos.
+
+## O primeiro offset da parte, no consumer em Go
+
+26/12/2026, em um contêiner na nuvem com 4 núcleos. A [decisão 42](../adr/0042-after-not-known-read-the-offset.pt-BR.md) não falava de um caso. Nada tinha sido salvo, um `COMMIT` terminou com "não se sabe", e o banco tem então exatamente o primeiro offset da parte. Os consumers em Go e em Rattle seguiam dali, e o consumer em Python parava. O mantenedor decidiu que os três seguem. O texto da decisão muda com o consumer em Python, em outro pull request.
+
+**O código em Go não muda:** ele já fazia isso, mas nenhum teste mostrava. O novo usa um PostgreSQL real. Ele perde o primeiro `COMMIT` de um programa, e outro programa salva records nesse meio-tempo. A parte tem os offsets 2 e 3:
+
+| O offset que ele encontra então | O que o teste exige |
+|---|---|
+| 1, antes da parte | Ele para |
+| 2, o primeiro da parte | A parte inteira é salva, e contada uma vez só |
+| 5, depois do fim | Ele para |
+
+**Quebrado de propósito,** de três formas, com todos os testes do pacote:
+
+| O que foi mudado | O que viu |
+|---|---|
+| O primeiro offset também para (`<=` no lugar de `<`) | Só o teste novo |
+| Um offset antes da parte não para | O teste novo e outros dois |
+| Um offset depois do fim não para | O teste novo: o programa entra em pânico |
