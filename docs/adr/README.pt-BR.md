@@ -56,4 +56,5 @@ Um ADR (registro de decisão de arquitetura) é uma nota curta sobre uma decisã
 | 48 | [Como o consumer em Python vê o tempo e os erros](0048-how-python-sees-time-and-errors.pt-BR.md) |
 | 49 | [Como o consumer em Python lê o Kafka](0049-how-python-reads-kafka.pt-BR.md) |
 | 51 | [Como o consumer em Go vê o PostgreSQL](0051-how-go-sees-postgresql.pt-BR.md) |
+| 52 | [Sem nenhum broker e sem erro, o cliente tenta de novo](0052-no-broker-and-no-error.pt-BR.md) |
 | 53 | [Como o consumer em Go lê o Kafka](0053-how-go-reads-kafka.pt-BR.md) |

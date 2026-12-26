@@ -25,6 +25,7 @@ signal.signal(signal.SIGTERM, lambda *_: None)
 CLIENT = struct.pack(">h", 6) + b"tremor"
 TOPIC = struct.pack(">h", len(sys.argv[8])) + sys.argv[8].encode()
 MISSING = ("request 3 code 3", "request 1 code 3", "no partition")
+STOPS = ("unreadable", " not ", "below", "compressed", "leader")
 type Line = tuple[int, str, bytes | None]
 
 
@@ -226,8 +227,11 @@ def receive(server: socket.socket, api: int, count: int) -> bytes:
     data = b""
     while len(data) < count:
         sources: list[Any] = [asleep, server]
-        if asleep in select.select(sources, [], [], 30)[0]:
+        ready = select.select(sources, [], [], longest / 1000 + 10)[0]
+        if asleep in ready:
             raise Fault(f"request {api} signal")
+        if not ready:
+            raise Fault(f"request {api} timed out")
         try:
             part = server.recv(count - len(data))
         except OSError as error:
@@ -287,6 +291,20 @@ def offset(server: socket.socket, sent: int, when: int) -> int:
     return int(found)
 
 
+def check_leader(leader: int, brokers: list[int]) -> None:
+    """
+    Accepts one broker that leads, and nothing else.
+
+    Args:
+        leader (int): The leader of the partition.
+        brokers (list[int]): The numbers of the brokers.
+    """
+    if len(brokers) != 1:
+        raise Fault(f"{len(brokers)} brokers")
+    if leader != brokers[0]:
+        raise Fault(f"leader {leader}, broker {brokers[0]}")
+
+
 def announced(answer: bytes) -> int:
     """
     Reads the port of the broker, and the errors, in a response of Metadata.
@@ -306,9 +324,10 @@ def announced(answer: bytes) -> int:
         fields.take(max(number("h"), 0))
 
     number("i")
+    brokers = []
     where = 0
     for _ in range(number("i")):
-        number("i")
+        brokers.append(number("i"))
         text()
         where = number("i")
         text()
@@ -323,6 +342,8 @@ def announced(answer: bytes) -> int:
         raise Fault("no partition of 0")
     if code := number("h"):
         raise Fault(f"request 3 code {code}")
+    number("i")
+    check_leader(number("i"), brokers)
     return where
 
 
@@ -463,7 +484,7 @@ class Client:
         """
         if why.endswith("signal"):
             raise Over(f"signal in {why}")
-        if any(word in why for word in ("unreadable", " not ", "below", "compressed")):
+        if any(word in why for word in STOPS) or (why.endswith(" brokers") and why[0] != "0"):
             raise Over(f"fault {why}")
         now = time.monotonic()
         self.missing = (self.missing or now) if why.startswith(MISSING) else None

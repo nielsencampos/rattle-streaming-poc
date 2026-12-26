@@ -391,6 +391,73 @@ Dez partes de 1.000 eventos novos, em uma conexão, cada rodada com um PostgreSQ
 
 **Tempo:** cerca de 15 minutos, com as medições e os textos.
 
+## O cliente Kafka nas quedas, e o caso que ninguém tinha previsto
+
+26/12/2026, no mini PC. A `librdkafka` tinha falhado em quedas do Kafka ([issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70)). O mantenedor pediu a contraprova: as mesmas quedas, com o cliente em Rattle, que não a usa.
+
+### A medição
+
+Uma queda de cada vez, sem mais nada rodando, e com o cliente como ele estava na `main` (`bcf6eea`). Depois de cada uma, o arquivo dele foi comparado com o que o `kafka-dump-log.sh` diz do log. Metade das quedas pegou o cliente lendo, e metade esperando records novos.
+
+| Queda | Quantas | Voltou sozinho | A volta mais demorada |
+|---|---|---|---|
+| Kafka morto | 30 | 30 | 15,31 s |
+| Kafka parado | 30 | 30 | 4,74 s |
+| Kafka morto, anunciado como `127.0.0.1` | 10 | 10 | 15,22 s |
+| Kafka morto, anunciado como `localhost` | 10 | 10 | 15,21 s |
+| Um broker falso com o erro 5, sem broker e sem líder, sumido por 2 s, com a máquina livre | 30 | 30 | 1,01 s |
+| O mesmo, com a máquina ocupada | 30 | 30 | 1,03 s |
+
+**Nas 140 quedas, nada se perdeu e nada se repetiu.** O tempo de um Kafka de verdade conta desde que ele é iniciado. Ele precisou de até 12,6 desses segundos para ficar pronto depois de morto, e o cliente voltou no máximo 3,0 segundos depois disso. No broker falso, o tempo conta desde que ele volta a responder.
+
+**O controle do broker falso:** em 2 rodadas à parte, o `strace` viu os bytes exatos da resposta sem broker chegarem ao cliente. Nas 2 rodadas sem essa resposta, o cliente não escreveu a linha dela.
+
+**O que ter em mente:**
+
+- As quedas também usam a `librdkafka`: um producer o tempo todo e, depois da queda, um consumer que lê o log por um momento. Nenhum outro cliente estava rodando.
+- Uma das três rodadas de mortes e paradas foi na rede do host. As outras passaram pelo proxy do Docker.
+- O broker falso aceita as conexões e as derruba. Ele não as recusa.
+
+**Não medido:** a `librdkafka` nas mesmas quedas nesta máquina, outras versões do Kafka, mais de um broker, uma queda de energia, uma rede de verdade e execuções longas.
+
+### O caso que ninguém tinha previsto
+
+Uma rodada extra, que ninguém tinha pedido, mudou um número do broker falso: nenhum erro no lugar do erro 5. O cliente parou de vez, e o programa de teste dele só dizia `another fault`.
+
+**A prova estava certa, e a regra não.** O cliente fez o que a especificação diz: para se não houver exatamente um broker. A regra foi feita para um cluster com mais de um, e ninguém pensou em nenhum. O código do Kafka 4.4.0 permite uma lista vazia sem erro por um tempo muito curto, então uma queda que passa sozinha poderia deixar o cliente parado. O mantenedor decidiu que ele tenta de novo ([decisão 52](../adr/0052-no-broker-and-no-error.pt-BR.md)).
+
+**Um Kafka de verdade não foi visto fazendo isso.** Ele foi congelado por 20 segundos com `docker pause`, 8 vezes, com 4.000 perguntas à espera dele em cada uma. O próprio log dele diz que ele foi marcado como indisponível em todas, e o cliente voltou em todas. Todas as 32.000 respostas tinham um broker. As duas primeiras versões desta experiência estavam erradas: uma não perguntava nada que o Kafka pudesse ler, e a outra perguntava tarde demais.
+
+**A mudança** é uma linha da especificação e uma do código. As três leis vieram antes, e com elas o código antigo foi recusado.
+
+**Quebrado de propósito:** 9 mudanças, todas recusadas.
+
+| O que foi mudado | Quem recusou |
+|---|---|
+| O código: o antigo, qualquer número de brokers, só um broker, um limite de 60 segundos, e também outro líder | A prova do código |
+| O código e a especificação, com o mesmo erro: qualquer número de brokers, um limite de 60 segundos, e também outro líder | As três leis |
+| A especificação sem o `import` de `zero`, que aí seria qualquer número | O próprio verificador, e as leis |
+
+**Testado:** o `check_run.py` tem 5 casos novos, e agora são 45. Sem broker e sem erro, com o líder -1 e com o líder 1, o cliente antigo para e o novo continua do mesmo offset. Com 8 dessas respostas seguidas, as esperas crescem até 5 segundos, e um SIGTERM encerra a última. Dois brokers, ou outro líder, continuam parando o cliente. O `check_kafka.py` tem o Kafka congelado, e agora são 15 casos. O programa de teste diz o motivo.
+
+**Não provado:** que o Kafka nunca dê essa resposta por outro motivo. Nesse caso o cliente tenta para sempre, e só os eventos dele dizem isso.
+
+### O Kafka congelado falhou no CI
+
+26/12/2026. Depois do merge da `main` neste pull request, o CI falhou no caso do Kafka congelado: `Kafka never marked the broker as unavailable`. O cliente, que no CI é o pequeno em Python, tinha voltado, sem perder nem repetir nada.
+
+**O erro estava no teste.** Ele exigia do Kafka algo que o Kafka nem sempre faz, e que nenhum cliente decide.
+
+| Onde o Kafka ficou congelado por 20 s | Vezes | Marcado como indisponível |
+|---|---|---|
+| O mini PC, na experiência acima | 8 | 8 |
+| A sessão de planejamento, sem nenhum cliente nosso | 12 | 10 |
+| O mini PC, com o cliente em Rattle e o teste corrigido | 18 | 18 |
+
+**A causa provável** é a ordem de duas coisas quando o Kafka descongela: o `heartbeat` do broker, e a checagem do atraso dele. Se o `heartbeat` vem primeiro, não há atraso para marcar. Isso não foi confirmado.
+
+**A correção:** quantas vezes ele foi marcado é agora uma nota do caso, e não uma falha. Que o cliente volte, sem perder nem repetir nada, continua obrigatório. Nas 18 rodadas, ele voltou. Um Kafka que não é marcado não apareceu no mini PC, então ali o cliente em Rattle não foi visto com um.
+
 ## O consumer em Go: o Kafka e o programa
 
 26/12/2026, em um contêiner na nuvem com 4 núcleos, com Docker e sem o compilador de Rattle. Como antes, o assistente não leu o código dos outros dois consumers.
