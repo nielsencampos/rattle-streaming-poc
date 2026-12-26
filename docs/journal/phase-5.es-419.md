@@ -834,6 +834,46 @@ El tiempo máximo se sigue contando desde la línea. El límite de 50 o 90 ms ya
 
 **Tiempo:** unos 20 minutos.
 
+## Dos casos después de "no se sabe", en el consumer en Go
+
+26/12/2026, en un contenedor en la nube con 4 núcleos. La [decisión 42](../adr/0042-after-not-known-read-the-offset.es-419.md) no hablaba de un caso. No se había guardado nada, un `COMMIT` terminó con "no se sabe", y la base tiene entonces exactamente el primer offset de la parte. Los consumers en Go y en Rattle seguían desde ahí, y el consumer en Python se detenía. El responsable del proyecto decidió que los tres siguen. El texto de la decisión cambia con el consumer en Python, en otro pull request.
+
+**El código en Go no cambia:** ya hacía esto, pero ninguna prueba lo mostraba. La nueva usa un PostgreSQL real. Pierde el primer `COMMIT` de un programa, y otro programa guarda `records` mientras tanto. La parte va del offset 2 al 3:
+
+| El offset que encuentra entonces | Lo que la prueba exige |
+|---|---|
+| 1, antes de la parte | Se detiene |
+| 2, el primero de la parte | La parte entera se guarda, y se cuenta una sola vez |
+| 5, después del final | Se detiene |
+
+**Roto a propósito,** de tres formas, con todas las pruebas del paquete:
+
+| Lo que se cambió | Lo que lo vio |
+|---|---|
+| El primer offset también detiene (`<=` en lugar de `<`) | Solo la prueba nueva |
+| Un offset antes de la parte no detiene | La prueba nueva y otras dos |
+| Un offset después del final no detiene | La prueba nueva: el programa entra en pánico |
+
+**El segundo caso** es el mismo offset con otro `last_record_time_ms`, cuando ya había algo guardado. El código solo mira el offset, y vuelve a intentar. El responsable del proyecto decidió que esto queda así, y que el consumer en Python hace lo mismo. Una prueba nueva cambia esa hora en la base después del `COMMIT` perdido: la parte se guarda, y se cuenta una sola vez. Una copia del código que también comparaba la hora se detuvo ahí, y solo esta prueba del paquete lo vio.
+
+## El offset después de "no se sabe", igual en los tres consumers
+
+26/12/2026, en un contenedor en la nube con 4 núcleos y 15 GiB. Un punto de la revisión general, hecho antes. El de Python no hacía lo mismo que los otros dos en dos casos de la [decisión 42](../adr/0042-after-not-known-read-the-offset.es-419.md).
+
+**El primer offset:** nunca se guardó nada, la primera parte termina en "no se sabe" y, cuando el consumer lee otra vez, la base de datos tiene exactamente el offset del primer record de esa parte. El de Python se detenía. Los de Go y Rattle siguen desde ahí. La frase del de Python se contradecía: `the offset is 5, and not from 5 to 8`.
+
+**El responsable del proyecto decidió que los tres siguen.** Nada de la parte está guardado en ese momento, así que nada se pierde ni se repite. La decisión ahora lo dice, y nada más cambió en ella: un offset antes del primer record, o después del final de la parte, sigue deteniendo al consumer.
+
+**El mismo offset, con otro último record.** Algo ya estaba guardado, un intento falla, y la base de datos tiene el mismo offset, pero no el mismo último record. El de Python también se detenía aquí, con una frase del mismo tipo: `the offset is 10, and not from 10 to 20`. Comparaba la fila entera, y la decisión 42 decide solo por el offset. Ahora hace lo mismo, y sigue.
+
+**Lo que esto cuesta:** el de Python ya no nota ese cambio mientras se ejecuta. La [decisión 41](../adr/0041-the-consumer-recognizes-the-log.es-419.md) ya dice que el último record solo se compara cuando el programa inicia.
+
+**Con un PostgreSQL real,** una prueba nueva hace fallar el primer intento y después pone el offset ahí. La parte entera se guarda, una sola vez. Con el código de antes, se detiene. Otra prueba tiene un rechazo de otro log en el mismo lugar: el consumer lo intenta una vez más y se detiene, y no sigue sin fin. Una tercera cambia el último record: la parte se guarda, una sola vez, y el último record pasa a ser el de la parte.
+
+**Roto a propósito:** 8 cambios, como las dos reglas de antes, aceptar el offset antes del primero, o uno después del final de la parte. Las pruebas los vieron todos.
+
+**No está aquí:** los de Go y Rattle tienen una prueba del primer caso en sus propias sesiones.
+
 ## El consumer en Rattle habla con PostgreSQL
 
 26/12/2026, en el mini PC, con el compilador. La tercera parte del programa: lee dónde terminó la última parte, e intenta una vez guardar una parte. La [decisión 59](../adr/0059-the-eight-seconds-are-of-the-whole-try.es-419.md) tiene las reglas y lo que está demostrado. Los dos clientes no cambiaron.
