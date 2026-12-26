@@ -28,6 +28,12 @@ LEFT JOIN pg_attrdef ON adrelid = attrelid AND adnum = attnum
 WHERE relnamespace = 'public'::regnamespace AND attnum > 0
 ORDER BY relname, attnum
 """
+RULES = """
+SELECT relname, pg_get_constraintdef(pg_constraint.oid)
+FROM pg_constraint
+JOIN pg_class ON pg_class.oid = conrelid
+WHERE connamespace = 'public'::regnamespace AND contype = 'c' AND cardinality(conkey) > 1
+"""
 COMMENTS = """
 SELECT relname, coalesce(attname, ''), description
 FROM pg_description
@@ -108,6 +114,24 @@ def test_columns(connect: Connect, language: str) -> None:
         )
         for table, (name, type_, empty, default, limits, _, _) in columns(read(language))
     ]
+
+    assert written == real
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_rules_of_more_than_one_column(connect: Connect, language: str) -> None:
+    """
+    Each one is in the section of its table, as PostgreSQL writes it but for the parentheses.
+    """
+    written = {
+        (table, rule)
+        for table, text in sections(read(language)).items()
+        for rule in re.findall(r"`CHECK (.+?)`", text)
+    }
+    real = {
+        (table, f"({re.sub('[()]', '', rule.removeprefix('CHECK '))})")
+        for table, rule in connect("owner").execute(RULES)
+    }
 
     assert written == real
 

@@ -141,8 +141,9 @@ def expected() -> Tables:
             "earthquake_revisions, row new, 0: only in B",
         ),
         (
-            "UPDATE consumer_offsets SET next_offset = 97",
-            "consumer_offsets, row earthquakes, 0, column next_offset: A has 96, B has 97",
+            "UPDATE consumer_offsets SET next_offset = 97, last_record_offset = 96",
+            "consumer_offsets, row earthquakes, 0, column next_offset: A has 96, B has 97\n"
+            "consumer_offsets, row earthquakes, 0, column last_record_offset: A has 95, B has 96",
         ),
     ],
 )
@@ -156,7 +157,7 @@ def test_a_change_in_the_tables(
 
     database.admin.execute(change)
 
-    assert differences("A", expected(), "B", found()) == [said]
+    assert differences("A", expected(), "B", found()) == said.split("\n")
 
 
 def test_new_columns_and_tables(database: Database, found: Callable[[], Tables]) -> None:
@@ -268,8 +269,10 @@ database = psycopg.connect(
 )
 def save(offset):
     database.execute(
-        "INSERT INTO consumer_offsets VALUES (%s, 0, %s, 0) ON CONFLICT (topic, partition_id)"
-        " DO UPDATE SET next_offset = excluded.next_offset", [os.environ["TREMOR_TOPIC"], offset])
+        "INSERT INTO consumer_offsets VALUES (%s, 0, %s, %s) ON CONFLICT (topic, partition_id)"
+        " DO UPDATE SET next_offset = excluded.next_offset,"
+        " last_record_offset = excluded.last_record_offset",
+        [os.environ["TREMOR_TOPIC"], offset, offset - 1])
 print("the end of its log", file=sys.stderr)
 """
 

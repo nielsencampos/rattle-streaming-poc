@@ -436,8 +436,9 @@ def test_another_log(
     first.leave()
     fill(kafka, topic, [good(3)])
 
-    for column, value in change.items():
-        database.admin.execute(f"UPDATE consumer_offsets SET {column} = %s", [value])
+    # Together, since the two offsets have to follow each other (ADR 60).
+    columns = ", ".join(f"{column} = %s" for column in change)
+    database.admin.execute(f"UPDATE consumer_offsets SET {columns}", list(change.values()))
 
     before = database.tables()
     second = run(topic)
