@@ -27,11 +27,13 @@ The consumer in Python uses `psycopg`, which uses libpq, the client of PostgreSQ
 
 **The error in the log has only the main message of PostgreSQL,** and not its detail, which has the whole row.
 
-**Always by an index.** The session has `enable_seqscan` off, and the rule of the IDs ([decision 43](0043-an-old-id-points-to-the-current-one.md)) finds its rows by arrays and not by joins. Each one alone is not enough: with the joins, PostgreSQL reads the whole index in place of the whole table. This changes only the way, and not the result.
+**By an index, and by the right one.** The session has `enable_seqscan` off, and the rule of the IDs ([decision 43](0043-an-old-id-points-to-the-current-one.md)) finds its rows by arrays and not by joins. Each one alone is not enough: with the joins, PostgreSQL reads the whole index in place of the whole table. This changes only the way, and not the result.
+
+This decision said that it was then always by a good index, and that was wrong. With arrays, the command of then could still go through a whole index, if the plan was made with almost no rows in the table. [Decision 58](0058-one-command-for-the-rule-of-the-ids.md) changes the command.
 
 ## Consequences
 
-- A test starts with a small table and counts the rows that are read, by an index or not: about 3 for each event. It fails if any part of this decision is taken away.
+- A test counts the rows that are read, by an index or not, from a new table, an empty one and a small one: about 3 for each event. It fails if any part of this decision is taken away.
 - The texts are in English because our image is. In another language, a server that starts would stop the consumer, which shows up.
 - A save that is slow is "not known", and never "not saved". Decision 42 already covers it.
 - Tested with a real PostgreSQL: a wrong password, no more connections, a table that somebody holds, and a connection that the administrator ends. Tested with a fake server: no question about the password, and a wrong signature.

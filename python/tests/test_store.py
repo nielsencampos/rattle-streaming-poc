@@ -3,6 +3,7 @@ Tests of saving in a real PostgreSQL: what is saved, and what happens when it go
 """
 
 import base64
+import re
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -18,9 +19,10 @@ from psycopg import errors
 
 import tremor_consumer.store as module
 from conftest import Stack
+from doc_files import ROOT
 from test_records import EXAMPLES, RECORDS
 from test_validate import to_record
-from tremor_consumer.statements import MOVE_PLACE
+from tremor_consumer.statements import LINK, MOVE_PLACE
 from tremor_consumer.store import CannotSave, Checked, Place, Store, TryAgain, passes
 from tremor_consumer.validate import Reason, check
 from tremor_producer.message import Event
@@ -211,30 +213,34 @@ def test_a_full_part(database: Database) -> None:
     assert database.store().place == Place(module.MAX_PART, 999, record.time, record.key)
 
 
-def test_a_large_table_is_not_read_for_each_event(database: Database) -> None:
+def rows_read(database: Database) -> int:
     """
-    PostgreSQL keeps the plan of a command, and one made for a small table may read all of it each
-    time, or a whole index, also after it grows. So this counts the rows that were read, by an index
-    or not, and not the time.
+    Count the rows of `earthquakes` that were read, by an index or not, after the connection of the
+    consumer ended and told its numbers.
     """
+    database.admin.execute(
+        "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity"
+        " WHERE usename = 'tremor_consumer'"
+    )
+    row = database.admin.execute(
+        "SELECT seq_tup_read + (SELECT sum(idx_tup_read) FROM pg_stat_user_indexes AS one"
+        " WHERE one.relid = pg_stat_user_tables.relid)"
+        " FROM pg_stat_user_tables WHERE relname = 'earthquakes'"
+    ).fetchone()
+    assert row is not None
 
-    def rows_read() -> int:
-        """
-        Count them, after the connection of the consumer ended and told its numbers.
-        """
-        database.admin.execute(
-            "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity"
-            " WHERE usename = 'tremor_consumer'"
-        )
-        row = database.admin.execute(
-            "SELECT seq_tup_read + (SELECT sum(idx_tup_read) FROM pg_stat_user_indexes AS one"
-            " WHERE one.relid = pg_stat_user_tables.relid)"
-            " FROM pg_stat_user_tables WHERE relname = 'earthquakes'"
-        ).fetchone()
-        assert row is not None
+    return int(row[0])
 
-        return int(row[0])
 
+def test_no_table_or_index_is_read_whole_for_each_event(
+    start_of_the_table: None, database: Database
+) -> None:
+    """
+    PostgreSQL keeps the plan of a command, and one made for an empty or small table may read all of
+    it, or a whole index, for each event, also after it grows. So this counts the rows, and not the
+    time.
+    """
+    count = 2_000
     record, event = EVENTS[0]
     events: list[Checked] = [
         (
@@ -247,19 +253,37 @@ def test_a_large_table_is_not_read_for_each_event(database: Database) -> None:
                 other_ids=() if offset % 10 else (f"id{offset - 7}",),
             ),
         )
-        for offset in range(1_005)
+        for offset in range(count)
     ]
-    first = database.store()
-    first.save(events[:5])
-    first.close()
-    before = rows_read()
-    database.admin.execute("ANALYZE earthquakes")
+    before = rows_read(database)
     store = database.store()
-    store.save(events[5:])
+
+    for start in range(0, count, module.MAX_PART):
+        store.save(events[start : start + module.MAX_PART])
+
     store.close()
+    read = rows_read(database) - before
 
     # About 3 for each event. With a whole table or index, it would be hundreds.
-    assert rows_read() - before < 10 * 1_000
+    assert read < 5 * count, f"{read} rows for {count} events"
+
+
+def test_the_rule_of_the_ids_is_the_one_of_rattle() -> None:
+    """
+    The same command in both, but for the spaces, the form of the parameter and `::text[]` (ADR 58).
+    """
+    source = (ROOT / "rattle" / "consumer" / "src" / "statements.rt").read_text(encoding="utf-8")
+    found = re.search(r'const IDS_SQL: &\[u8\] = b"((?:[^"\\]|\\.)*)";', source, re.DOTALL)
+    assert found is not None
+    rattle = re.sub(r"\\\n\s*", "", found[1]).replace('\\"', '"')
+
+    def words(sql: str) -> list[str]:
+        """
+        Cut a command in its words and signs.
+        """
+        return re.findall(r"\w+|[^\w\s]", sql.replace("::text[]", ""))
+
+    assert words(LINK.replace("%(ids)s", "$1")) == words(rattle)
 
 
 @pytest.mark.parametrize("part", [EVENTS[:3], REFUSED[:3]], ids=["events", "refusals"])
