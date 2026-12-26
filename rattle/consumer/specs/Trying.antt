@@ -1,0 +1,187 @@
+-- One try to save a part (ADR 59): the calls that it makes, in which order, and what says how it
+-- ended. A part is only called saved by an answer of PostgreSQL.
+
+from Prim.Native.Nat use zero, ℕ
+from Rattle.consumer.specs.Part use command_of, part_rows
+from Rattle.consumer.specs.Place use Left, Looked, Looking, try_ms
+from Rattle.consumer.specs.Settling use settled
+from Rattle.consumer.types use
+    item-Item as Item, part-Partition as Partition, part-Row as Row, place-Place as Place,
+    place-Server as Server, settling-Settled as Settled,
+    statements-REFUSED as REFUSED, trying-First as First, trying-Link as Link,
+    trying-Tried as Tried
+from Rattle.line.specs.Line use clock
+from Rattle.line.types use line-Broken as Broken
+from Rattle.pg_client.specs.Connection use Closed, Closing, Finished, Saving
+from Rattle.pg_codec.specs.Tag use same
+from Rattle.pg_client.types use
+    cause-Cause as Cause, connection-Connection as Connection, connection-Save as Save
+from Rattle.session.specs.Rules use passes
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends
+from RattleGenerated.Prelude use Err, None, Ok, Option, Some, ⊤
+from RattleIntegers.Integer use ℤ
+from native.List use get_elem?
+from std.Bool use Bool, cond, false, true
+from std.List use List, map
+from std.Path use ◌≡◌
+
+-- ---- What an error means
+
+-- The errors that pass: a signal, the time, a lost connection, and the list of ADR 30.
+abbrev pub worth : Cause → Bool
+worth (Cause.Line Broken.Signal) = true
+worth (Cause.Line Broken.TimedOut) = true
+worth (Cause.Line Broken.Closed) = true
+worth (Cause.Line (Broken.Lost _)) = true
+worth Cause.Itself = true
+worth (Cause.Server problem) = passes problem.code
+worth _ = false
+
+-- 0 rows send the try to the offset. Any other error passes, or stops.
+abbrev pub failed : Cause → Tried
+failed (Cause.Rows command zero) = Tried.Unsure (Cause.Rows command 0)
+failed why = cond (worth why) (Tried.Again why) (Tried.Stop why)
+
+-- The command that changed 0 rows is the one of a refusal.
+abbrev pub is_refusal : List Row → Cause → Bool
+is_refusal rows (Cause.Rows command zero) =
+    elim (get_elem? rows command) [ Some row ↦ same row.statement.now REFUSED | None ↦ false ]
+is_refusal _ _ = false
+
+-- What a transaction leaves. After one that is not known, nothing says that a refusal was there.
+abbrev pub after_save : List Row → Save → Tried × Link
+after_save _ (Save.Saved (Some it)) = (Tried.Saved, Link.Open it)
+after_save _ (Save.Saved None) = (Tried.Saved, Link.Shut false)
+after_save rows (Save.NotSaved why) = (failed why, Link.Shut (is_refusal rows why))
+after_save _ (Save.NotKnown why) = (Tried.Unsure why, Link.Shut false)
+
+-- ---- What the offset says
+
+-- The offset of a place.
+abbrev pub next_of : Option Place → Option ℤ
+next_of (Some place) = Some place.next
+next_of None = None
+
+-- How it ends the try. Nothing if the part has to be saved.
+abbrev pub ended_by : Settled → (found : Option ℤ) → Option Tried
+ended_by Settled.Again _ = None
+ended_by Settled.Saved _ = Some Tried.Saved
+ended_by Settled.OtherLog _ = Some Tried.OtherLog
+ended_by Settled.Moved found = Some (Tried.Moved found)
+ended_by (Settled.Inside count) (Some next) = Some (Tried.Inside count next)
+ended_by (Settled.Inside _) None = Some (Tried.Moved None)
+
+-- What `settle` decides by the place that was read, and by no other.
+abbrev pub said : (before : Option ℤ) → List Item → (refusal_there : Bool) → Option Place
+    → Option Tried
+said before items refusal_there place =
+    ended_by (settled before items refusal_there (next_of place)) (next_of place)
+
+-- The ends that leave the connection as good as it was. After the others, somebody has to look.
+abbrev pub goes_on : Tried → Bool
+goes_on Tried.Saved = true
+goes_on (Tried.Inside _ _) = true
+goes_on _ = false
+
+-- For who goes on after the middle of a part: `settle` said so of that same offset.
+abbrev pub GoesOn : (before : Option ℤ) → List Item → Tried → Type 0
+GoesOn before items (Tried.Inside count next) =
+    (there : Bool) × (settled before items there (Some next) ≡ Settled.Inside count)
+GoesOn _ _ _ = ⊤
+
+abbrev pub FirstGoesOn : (before : Option ℤ) → List Item → First → Type 0
+FirstGoesOn before items (First.End tried _) = GoesOn before items tried
+FirstGoesOn _ _ (First.Go _ _) = ⊤
+
+-- ---- The calls
+
+-- One transaction, with the commands of the part and no other, and what it leaves.
+abbrev pub Kept : Connection → Partition → (before : Option ℤ) → List Item → (wait : ℕ)
+    → (from after : List Exchange) → Tried × Link → Type 0
+Kept it partition before items wait from after result =
+    (end : Save)
+    × Finished it (record { now = map command_of (part_rows partition before items) }) wait
+        from after end
+    × (result ≡ after_save (part_rows partition before items) end)
+
+abbrev pub Keeping : Connection → Partition → (before : Option ℤ) → List Item → (wait : ℕ)
+    → (from now : List Exchange) → Type 0
+Keeping it partition before items wait from now =
+    Saving it (record { now = map command_of (part_rows partition before items) }) wait from now
+
+-- The reading of the offset, which comes before anything else on a new connection.
+pub data LookedFirst (server : Server) (partition : Partition) (before : Option ℤ)
+    (items : List Item) (there : Bool) (from : List Exchange)
+    : (after : List Exchange) → First → Type 0 where
+  not_read : (after : List Exchange) (why : Cause)
+      → Looked server partition from after (Err why)
+      → LookedFirst server partition before items there from after
+          (First.End (failed why) (Link.Shut there))
+  goes : (one after : List Exchange) (it : Connection) (place : Option Place) (deadline wait : ℕ)
+      → Looked server partition from one (Ok (it, place, deadline))
+      → said before items there place ≡ None
+      → Left deadline one after wait
+      → LookedFirst server partition before items there from after (First.Go it wait)
+  ended : (after : List Exchange) (it : Connection) (place : Option Place) (deadline : ℕ)
+      (tried : Tried)
+      → Looked server partition from after (Ok (it, place, deadline))
+      → said before items there place ≡ Some tried → goes_on tried ≡ true
+      → LookedFirst server partition before items there from after
+          (First.End tried (Link.Open it))
+  stopped : (one after : List Exchange) (it : Connection) (place : Option Place) (deadline : ℕ)
+      (tried : Tried)
+      → Looked server partition from one (Ok (it, place, deadline))
+      → said before items there place ≡ Some tried → goes_on tried ≡ false
+      → Closed it one after
+      → LookedFirst server partition before items there from after
+          (First.End tried (Link.Shut false))
+
+-- The same at any moment.
+pub data LookingFirst (server : Server) (partition : Partition) (before : Option ℤ)
+    (items : List Item) (there : Bool) (from now : List Exchange) : Type 0 where
+  looks : Looking server partition from now
+      → LookingFirst server partition before items there from now
+  counts : (one : List Exchange) (it : Connection) (place : Option Place) (deadline : ℕ)
+      → Looked server partition from one (Ok (it, place, deadline))
+      → said before items there place ≡ None
+      → Appends clock one now
+      → LookingFirst server partition before items there from now
+  shuts : (one : List Exchange) (it : Connection) (place : Option Place) (deadline : ℕ)
+      (tried : Tried)
+      → Looked server partition from one (Ok (it, place, deadline))
+      → said before items there place ≡ Some tried → goes_on tried ≡ false
+      → Closing it one now
+      → LookingFirst server partition before items there from now
+
+-- A whole try. With a connection, the transaction has all the time. Without one, the offset is read
+-- first, and the transaction only comes if that offset says so, with the time that is left.
+pub data TriedOnce (link : Link) (server : Server) (partition : Partition) (before : Option ℤ)
+    (items : List Item) (from after : List Exchange) (result : Tried × Link) : Type 0 where
+  at_once : (it : Connection) → link ≡ Link.Open it
+      → Kept it partition before items try_ms from after result
+      → TriedOnce link server partition before items from after result
+  by_offset : (there : Bool) (tried : Tried) (left : Link) → link ≡ Link.Shut there
+      → LookedFirst server partition before items there from after (First.End tried left)
+      → result ≡ (tried, left)
+      → TriedOnce link server partition before items from after result
+  after_offset : (there : Bool) (one : List Exchange) (it : Connection) (wait : ℕ)
+      → link ≡ Link.Shut there
+      → LookedFirst server partition before items there from one (First.Go it wait)
+      → Kept it partition before items wait one after result
+      → TriedOnce link server partition before items from after result
+
+-- The same at any moment.
+pub data Trying (link : Link) (server : Server) (partition : Partition) (before : Option ℤ)
+    (items : List Item) (from now : List Exchange) : Type 0 where
+  keeps : (it : Connection) → link ≡ Link.Open it
+      → Keeping it partition before items try_ms from now
+      → Trying link server partition before items from now
+  looks : (there : Bool) → link ≡ Link.Shut there
+      → LookingFirst server partition before items there from now
+      → Trying link server partition before items from now
+  keeps_after : (there : Bool) (one : List Exchange) (it : Connection) (wait : ℕ)
+      → link ≡ Link.Shut there
+      → LookedFirst server partition before items there from one (First.Go it wait)
+      → Keeping it partition before items wait one now
+      → Trying link server partition before items from now

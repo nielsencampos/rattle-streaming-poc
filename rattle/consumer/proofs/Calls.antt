@@ -1,0 +1,341 @@
+-- The answers about the calls: the reading of the place, and one try to save a part.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Calls {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.consumer.crate.needs {𝓁} as needs
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌^◌
+from Rattle.consumer.specs.Part use command_of, part_rows
+from Rattle.consumer.specs.Place use
+    asks, counts, looked, no_clock, not_open, not_read, opens, reads_clock, shuts, strange
+from Rattle.consumer.specs.Trying use
+    GoesOn, after_offset, after_save, at_once, by_offset, ended, ended_by, failed, goes, goes_on,
+    keeps, keeps_after, looks, next_of, said, stopped, worth
+from Rattle.consumer.specs.Settling use settled
+from Rattle.consumer.specs.Trying use
+    counts as counts_first, not_read as not_read_first, shuts as shuts_first
+from Rattle.consumer.types use
+    item-Item as Item, part-Row as Row, place-Place as Place, settling-Settled as Settled,
+    trying-First as First, trying-Link as Link, trying-Tried as Tried
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.line.specs.Line use TimeRead, clock, deadline_after
+from Rattle.line.types use line-Broken as Broken
+from Rattle.pg_client.types use cause-Cause as Cause, connection-Save as Save
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ⊤
+from RattleIntegers.Integer use ℤ
+from RattleStatements.Proofs.OwnCalls use own_steps
+from native.List use elements
+from std.Bool use Bool, cond, false, true
+from std.List use List, map
+from std.Logic use inl, inr
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- The deadline was made by one call to the clock.
+made : {before after : List Exchange} {result : Result ℕ Broken} {limit deadline : ℕ}
+    → TimeRead (λ time. min (2 ^ 64 - 1) (time + limit)) before after result
+    → result ≡ Ok deadline
+    → (it : Appends clock before after) × (deadline ≡ deadline_after limit it.call)
+made read is = let (it, _, _, same) = rw is at read in (it, same)
+
+-- What the code asked of `settle` and of `ended_by`, in one.
+said_is : {before : Option ℤ} {items : List Item} {there : Bool} {found : Option ℤ}
+    {what : Settled} {end it : Option Tried} → what ≡ settled before items there found
+    → end ≡ ended_by what found → end ≡ it → ended_by (settled before items there found) found ≡ it
+said_is one two three = grind only (one, two, three)
+
+-- What does not move is still the same.
+the_one : {tried other : Tried} → Some tried ≡ Some other → tried ≡ other
+the_one is = cc is
+
+-- ---- The place
+
+-- The question that `open` got is the one of the specification.
+pub place-enter-io-returns : needs.place-enter-io-returns-goal
+place-enter-io-returns known = record { plain = tt; io = (known.STATEMENTS.result, known.open.ensures.io); }
+
+-- There is no clock.
+pub place-look-io-returns-in-Err : needs.place-look-io-returns-in-Err-goal
+place-look-io-returns-in-Err known =
+    record { plain = tt; io = no_clock _ _ (rw known.in-Err.is at known.deadline_in.ensures.io); }
+
+-- While the connection opens.
+pub place-look-io-enter-connection-always : needs.place-look-io-enter-connection-always-goal
+place-look-io-enter-connection-always known =
+    let (it, _) = made known.deadline_in.ensures.io known.in-Ok.is in
+    own_steps λ now going. opens _ it going
+
+-- It did not open.
+pub place-look-io-returns-in_err-connection : needs.place-look-io-returns-in_err-connection-goal
+place-look-io-returns-in_err-connection known =
+    let (it, _) = made known.deadline_in.ensures.io known.in-Ok.is in
+    record {
+      plain = tt;
+      io = not_open _ _ it _
+        (rw known.in_err-connection.is at known.enter-connection.ensures.io);
+    }
+
+-- While the clock says how much time is left.
+pub place-look-io-left-limit_ms-always : needs.place-look-io-left-limit_ms-always-goal
+place-look-io-left-limit_ms-always known =
+    let (it, _) = made known.deadline_in.ensures.io known.in-Ok.is in
+    own_steps λ now going. counts _ _ _ it
+      (rw known.in_ok-connection.is at known.enter-connection.ensures.io) going
+
+-- While the answer comes.
+pub place-look-io-read-rows-always : needs.place-look-io-read-rows-always-goal
+place-look-io-read-rows-always known =
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    own_steps λ now going. asks _ _ _ it _ _
+      (rw known.in_ok-connection.is at known.enter-connection.ensures.io)
+      (rw same at known.left-limit_ms.ensures.io) going
+
+-- It did not come.
+pub place-look-io-returns-in_err-rows : needs.place-look-io-returns-in_err-rows-goal
+place-look-io-returns-in_err-rows known =
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    record {
+      plain = tt;
+      io = not_read _ _ _ _ it _ _ _
+        (rw known.in_ok-connection.is at known.enter-connection.ensures.io)
+        (rw same at known.left-limit_ms.ensures.io)
+        (rw known.in_err-rows.is at known.read-rows.ensures.io);
+    }
+
+-- While the connection closes, after a row that no consumer writes.
+pub place-look-io-close-always : needs.place-look-io-close-always-goal
+place-look-io-close-always known =
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    own_steps λ now going. shuts _ _ _ _ it _ _ _ known.in_ok-rows.field-0.0
+      (rw known.in_ok-connection.is at known.enter-connection.ensures.io)
+      (rw same at known.left-limit_ms.ensures.io)
+      (rw known.in_ok-rows.is at known.read-rows.ensures.io)
+      (grind only (auto, known.place_in.ensures.value, known.in-None.is, known.deref.ensures.value))
+      going
+
+-- The answer says the place, or is a strange one.
+pub place-look-io-returns : needs.place-look-io-returns-goal
+place-look-io-returns known =
+    let (it, same) = made known.deadline_in.ensures.io known.in-Ok.is in
+    let entered = rw known.in_ok-connection.is at known.enter-connection.ensures.io in
+    let left = rw same at known.left-limit_ms.ensures.io in
+    let read = rw known.in_ok-rows.is at known.read-rows.ensures.io in
+    elim known.match-place_in.branch [
+      inl way ↦
+        record {
+          plain = tt;
+          io = rw (way.value-is, way.io-is, same)
+            (looked _ _ _ _ it _ _ _ known.in_ok-rows.field-0.0 way.in-Some.field-0 entered left
+              read
+              (grind only (auto, known.place_in.ensures.value, way.in-Some.is,
+                known.deref.ensures.value)));
+        }
+    | inr way ↦
+        record {
+          plain = tt;
+          io = rw (way.value-is, way.io-is)
+            (strange _ _ _ _ _ it _ _ _ known.in_ok-rows.field-0.0 entered left read
+              (grind only (auto, known.place_in.ensures.value, way.in-None.is,
+                known.deref.ensures.value))
+              way.close.ensures.io);
+        }
+    ]
+
+-- ---- What an error means
+
+-- Only the command of a refusal has that name.
+pub trying-is_refusal-returns : needs.trying-is_refusal-returns-goal
+trying-is_refusal-returns known = grind (with_elements, elements)
+
+-- ---- One transaction
+
+-- An error is never the middle of the part,
+never_inside : (before : Option ℤ) (items : List Item) (why : Cause) → GoesOn before items (failed why)
+never_inside before items = go
+  where
+    by_worth : (it : Bool) (why : Cause)
+        → GoesOn before items (cond it (Tried.Again why) (Tried.Stop why))
+    by_worth true _ = tt
+    by_worth false _ = tt
+    go : (why : Cause) → GoesOn before items (failed why)
+    go (Cause.Rows _ zero) = tt
+    go (Cause.Rows _ (suc _)) = tt
+    go why = by_worth (worth why) why
+
+-- and neither is what a transaction leaves.
+not_inside : (before : Option ℤ) (items : List Item) (rows : List Row) (end : Save)
+    → GoesOn before items (after_save rows end).0
+not_inside _ _ _ (Save.Saved (Some _)) = tt
+not_inside _ _ _ (Save.Saved None) = tt
+not_inside _ _ _ (Save.NotKnown _) = tt
+not_inside before items _ (Save.NotSaved why) = never_inside before items why
+
+pub trying-keep-returns-clause-inside : needs.trying-keep-returns-clause-inside-goal
+trying-keep-returns-clause-inside known =
+    rw known.after_save.ensures.value (not_inside known.args.before known.args.items.now
+      known.deref-3.result.now known.save-end.result)
+
+-- The commands that `save` got are those of the part.
+pub trying-keep-io-save-end-always : needs.trying-keep-io-save-end-always-goal
+trying-keep-io-save-end-always known =
+    let same : known.deref-2.result
+          ≡ record { now = map command_of
+              (part_rows known.args.partition known.args.before known.args.items.now); } = grind in
+    own_steps λ now going. rw same at going
+
+-- ---- The offset first
+
+-- If the offset says the middle of the part, `settle` said it of that same offset.
+says_so : (before : Option ℤ) (items : List Item) (there : Bool) (found : Option ℤ)
+    (tried : Tried) → ended_by (settled before items there found) found ≡ Some tried
+    → GoesOn before items tried
+says_so before items there found tried = go (settled before items there found) refl found refl
+  where
+    go : (what : Settled) → settled before items there found ≡ what
+        → (offset : Option ℤ) → found ≡ offset → ended_by what offset ≡ Some tried
+        → GoesOn before items tried
+    go Settled.Again _ _ _ is = absurd (cc is)
+    go Settled.Saved _ _ _ is = subst (GoesOn before items) (the_one is) tt
+    go Settled.OtherLog _ _ _ is = subst (GoesOn before items) (the_one is) tt
+    go Settled.Moved _ _ _ is = subst (GoesOn before items) (the_one is) tt
+    go (Settled.Inside _) _ None _ is = subst (GoesOn before items) (the_one is) tt
+    go (Settled.Inside count) what (Some next) there_is is =
+        subst (GoesOn before items) (the_one is) (there, rw there_is at what)
+
+pub trying-look_first-returns-in-Err-clause-inside
+    : needs.trying-look_first-returns-in-Err-clause-inside-goal
+trying-look_first-returns-in-Err-clause-inside known =
+    rw known.failed.ensures.value (never_inside known.args.before known.args.items.now
+          known.in-Err.field-0)
+
+pub trying-look_first-returns-clause-inside : needs.trying-look_first-returns-clause-inside-goal
+trying-look_first-returns-clause-inside known =
+    elim known.match-ended_by.branch [
+      inl way ↦ rw way.value-is tt
+    | inr way ↦
+        let is = said_is known.settle.ensures.value known.ended_by.ensures.value way.in-Some.is in
+        elim way.match-tried.branch [
+          inl one ↦ rw (way.value-is, one.value-is) (says_so _ _ _ _ _ is)
+        | inr one ↦ rw (way.value-is, one.value-is) (says_so _ _ _ _ _ is)
+        ]
+    ]
+
+pub trying-look_first-io-returns-in-Err : needs.trying-look_first-io-returns-in-Err-goal
+trying-look_first-io-returns-in-Err known =
+    record {
+      plain = rw known.failed.ensures.value (record { inside = never_inside known.args.before known.args.items.now
+          known.in-Err.field-0; });
+      io = rw known.failed.ensures.value
+        (not_read_first _ _ (rw known.in-Err.is at known.look.ensures.io));
+    }
+
+-- While the clock says how much time is left, since the part has to be saved.
+pub trying-look_first-io-left-limit_ms-always
+    : needs.trying-look_first-io-left-limit_ms-always-goal
+trying-look_first-io-left-limit_ms-always known =
+    let is : said known.args.before known.args.items.now known.args.refusal_there
+          known.in-Ok.field-0.1 ≡ None =
+        subst (λ found. ended_by (settled known.args.before known.args.items.now
+              known.args.refusal_there found) found ≡ None) known.next_of-found.ensures.value
+          (said_is known.settle.ensures.value known.ended_by.ensures.value known.in-None.is) in
+    own_steps λ now going. counts_first _ _ _ _
+      (rw known.in-Ok.is at known.look.ensures.io) is going
+
+-- While the connection closes, since nothing more is to be done with it.
+pub trying-look_first-io-close-always : needs.trying-look_first-io-close-always-goal
+trying-look_first-io-close-always known =
+    let is : said known.args.before known.args.items.now known.args.refusal_there
+          known.in-Ok.field-0.1 ≡ Some known.in-Some.field-0 =
+        subst (λ found. ended_by (settled known.args.before known.args.items.now
+              known.args.refusal_there found) found ≡ Some known.in-Some.field-0)
+          known.next_of-found.ensures.value
+          (said_is known.settle.ensures.value known.ended_by.ensures.value known.in-Some.is) in
+    own_steps λ now going. shuts_first _ _ _ _ _
+      (rw known.in-Ok.is at known.look.ensures.io) is (grind_qf only (known.in_default.is)) going
+
+pub trying-look_first-io-returns : needs.trying-look_first-io-returns-goal
+trying-look_first-io-returns known =
+    let looked_so = rw known.in-Ok.is at known.look.ensures.io in
+    let says : (it : Option Tried) → known.ended_by.result ≡ it
+          → said known.args.before known.args.items.now known.args.refusal_there
+              known.in-Ok.field-0.1 ≡ it =
+        λ it is. subst (λ found. ended_by (settled known.args.before known.args.items.now
+              known.args.refusal_there found) found ≡ it)
+          known.next_of-found.ensures.value
+          (said_is known.settle.ensures.value known.ended_by.ensures.value is) in
+    elim known.match-ended_by.branch [
+      inl way ↦
+        record {
+          plain = rw way.value-is (record { inside = tt; });
+          io = rw (way.value-is, way.io-is)
+            (goes _ _ _ _ _ _ looked_so (says _ way.in-None.is) way.left-limit_ms.ensures.io);
+        }
+    | inr way ↦
+        let inside = says_so _ _ _ _ _ (says _ way.in-Some.is) in
+        elim way.match-tried.branch [
+          inl one ↦
+            record {
+              plain = rw (way.value-is, one.value-is) (record { inside = inside; });
+              io = rw (way.value-is, way.io-is, one.value-is, one.io-is)
+                (ended _ _ _ _ _ looked_so (says _ way.in-Some.is)
+                  (grind_qf only (one.in-Saved.is)));
+            }
+        | inr one ↦
+            record {
+              plain = rw (way.value-is, one.value-is) (record { inside = inside; });
+              io = rw (way.value-is, way.io-is, one.value-is, one.io-is)
+                (stopped _ _ _ _ _ _ looked_so (says _ way.in-Some.is)
+                  (grind_qf only (one.in_default.is)) one.close.ensures.io);
+            }
+        ]
+    ]
+
+-- ---- The whole try
+
+pub trying-try_part-returns-in-End-clause-inside
+    : needs.trying-try_part-returns-in-End-clause-inside-goal
+trying-try_part-returns-in-End-clause-inside known =
+    rw known.in-End.is at known.look_first.ensures.inside
+
+pub trying-try_part-io-look_first-always : needs.trying-try_part-io-look_first-always-goal
+trying-try_part-io-look_first-always known =
+    own_steps λ now going. looks _ known.in-Shut.is going
+
+pub trying-try_part-io-returns-in-End : needs.trying-try_part-io-returns-in-End-goal
+trying-try_part-io-returns-in-End known =
+    record {
+      plain = record { inside = rw known.in-End.is at known.look_first.ensures.plain.inside; };
+      io = by_offset _ _ _ known.in-Shut.is
+        (rw known.in-End.is at known.look_first.ensures.io) refl;
+    }
+
+pub trying-try_part-io-keep-always : needs.trying-try_part-io-keep-always-goal
+trying-try_part-io-keep-always known =
+    elim known.match-link.branch [
+      inl way ↦
+        own_steps λ now going. keeps _ way.in-Open.is
+          (rw (way.value-field-0-is, way.value-field-1-is, way.io-is) at going)
+    | inr way ↦
+        own_steps λ now going. keeps_after _ _ _ _ way.in-Shut.is
+          (rw way.in-Go.is at way.look_first.ensures.io)
+          (rw (way.value-field-0-is, way.value-field-1-is, way.io-is) at going)
+    ]
+
+pub trying-try_part-io-returns : needs.trying-try_part-io-returns-goal
+trying-try_part-io-returns known =
+    elim known.match-link.branch [
+      inl way ↦
+        record {
+          plain = record { inside = known.keep.ensures.plain.inside; };
+          io = at_once _ way.in-Open.is
+            (rw (way.value-field-0-is, way.value-field-1-is, way.io-is) at known.keep.ensures.io);
+        }
+    | inr way ↦
+        record {
+          plain = record { inside = known.keep.ensures.plain.inside; };
+          io = after_offset _ _ _ _ way.in-Shut.is
+            (rw way.in-Go.is at way.look_first.ensures.io)
+            (rw (way.value-field-0-is, way.value-field-1-is, way.io-is) at known.keep.ensures.io);
+        }
+    ]

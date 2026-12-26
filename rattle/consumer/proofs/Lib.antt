@@ -3,6 +3,7 @@
 
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Calls
 
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements
 from Rattle.consumer.crate.needs use
@@ -14,6 +15,17 @@ from Rattle.consumer.crate.needs use
     settling-settle-returns-then-offset-offset-2-goal,
     settling-settle-returns-then-offset-offset-goal, taking-is_last-returns-goal,
     taking-take_part-loop-record-preserved-goal, taking-take_part-returns-goal
+pub from Rattle.consumer.crate.proofs.Calls use
+    place-look-io-close-always, place-look-io-enter-connection-always,
+    place-look-io-left-limit_ms-always, place-look-io-read-rows-always, place-look-io-returns,
+    place-look-io-returns-in-Err, place-look-io-returns-in_err-connection,
+    place-look-io-returns-in_err-rows, trying-is_refusal-returns, trying-keep-io-save-end-always,
+    trying-keep-returns-clause-inside, trying-look_first-io-close-always,
+    trying-look_first-io-left-limit_ms-always, trying-look_first-io-returns,
+    trying-look_first-io-returns-in-Err, trying-look_first-returns-clause-inside,
+    trying-look_first-returns-in-Err-clause-inside, trying-try_part-returns-in-End-clause-inside,
+    trying-try_part-io-keep-always, trying-try_part-io-look_first-always,
+    trying-try_part-io-returns, trying-try_part-io-returns-in-End, place-enter-io-returns
 from Rattle.consumer.specs.Item use Read
 from Rattle.consumer.specs.Lemmas.Digits use one_more, the_first, written_at
 from Rattle.consumer.specs.Lemmas.Facts use ends_with, event_of_item, ids_fit, nothing

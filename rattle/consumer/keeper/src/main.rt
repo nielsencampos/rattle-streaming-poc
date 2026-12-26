@@ -1,22 +1,18 @@
-//! Saves parts of the topic in a PostgreSQL on 127.0.0.1, with the commands of the proved library
-//! and the proved client, all in one connection, and says how each one ended.
+//! Saves parts of the topic in a PostgreSQL on 127.0.0.1, with the proved functions, one try each
+//! time that it is told to, and says how each one ended.
 //!
-//! It is for `scripts/check_sql.py`, which sends the parts, in the format of `part_of`, and reads
-//! one line for each. Nothing here is proved: only what it calls is.
+//! It is for `scripts/check_sql.py` and `scripts/check_try.py`, which send the parts, in the format
+//! of `part_of`, and read one line for each. Nothing here is proved: only what it calls is.
 
 #![targets("x86_64-linux")]
 
-use consumer::{Item, Partition, STATEMENTS, commands, read, rows};
-use pg_client::{Cause, Connection, Save, Statement, Who, close, open, save};
+use consumer::{Item, Link, Partition, Place, Server, Tried, read, start, try_part};
+use pg_client::{Broken, Cause, close};
 use std::io;
 use std::os::fd::AsRawFd;
 use std::signal::{Signal, Signals};
 
 ghost { from Rattle.consumer.specs.Part use Good, NotBefore };
-
-/// The largest message, and how long each step may take, in milliseconds.
-const LIMIT: u32 = 65_536;
-const LIMIT_MS: u32 = 60_000;
 
 /// A part that came: the offset that the database has, and the records.
 #[derive(Drop)]
@@ -118,71 +114,121 @@ fn part_of(bytes: &[u8]) -> Option<Part>
     })
 }
 
+/// Says why a connection broke.
+fn told_broken(why: Broken) -> String {
+    match why {
+        Broken::Signal => format!("signal"),
+        Broken::TimedOut => format!("timed out"),
+        Broken::Closed => format!("closed"),
+        Broken::Lost { errno } => format!("lost {errno}"),
+        Broken::Defect { errno } => format!("defect {errno}"),
+        Broken::Descriptor => format!("descriptor"),
+    }
+}
+
 /// Says why something did not work.
 fn told(why: Cause) -> String {
     match why {
+        Cause::Line { why } => told_broken(why),
         Cause::Server { problem } => {
             let severity = String::from_utf8_lossy(&problem.severity);
             format!("{severity} {}", String::from_utf8_lossy(&problem.code))
         }
         Cause::Rows { command, count } => format!("command {command} changed {count} rows"),
+        Cause::Unexpected => format!("unexpected"),
         _ => format!("the client"),
     }
 }
 
-/// Opens the connection, with all the commands prepared, and asks not to read whole tables.
-fn enter(port: u16, signals: u32) -> Result<Connection, Cause>
-    requires { 0 < port }
-    always io { ⊤ }
-{
-    let who = Who {
-        user: b"tremor_consumer",
-        database: b"tremor",
-        application: b"keeper",
-        whole_tables: false,
-        password: std::env::var_bytes(b"POSTGRES_CONSUMER_PASSWORD"),
-    };
-    let question = Statement {
-        name: b"",
-        sql: b"SELECT 1",
-        types: &[],
-    };
-    open(port, signals, LIMIT_MS, LIMIT, &who, &STATEMENTS, question)
-}
-
-/// Saves a part, says how it ended, and gives the connection back if it is still good.
-fn keep(connection: Connection, part: &Part, said: &mut String) -> Option<Connection>
-    requires { Good part.now.before part.now.items }
-    always io { ⊤ }
-{
-    let partition = Partition {
-        topic: std::env::var_bytes(b"TREMOR_TOPIC").unwrap_or(b"earthquakes"),
-        number: 0,
-    };
-    let made = rows(partition, part.before, &part.items);
-    match save(connection, &commands(&made), LIMIT_MS) {
-        Save::Saved { connection } => {
-            said.push_str("saved");
-            connection
-        }
-        Save::NotSaved { why } => {
-            said.push_str(&format!("not saved: {}", told(why)));
-            None
-        }
-        Save::NotKnown { why } => {
-            said.push_str(&format!("not known: {}", told(why)));
-            None
-        }
+/// Says a number that may be missing.
+fn told_number(number: Option<i64>) -> String {
+    match number {
+        Some(number) => format!("{number}"),
+        None => format!("missing"),
     }
 }
 
-/// Saves each part that comes, until the input ends. After a part that is not saved, the next one
-/// gets a new connection. Bytes that are no part, or that are out of order, end it.
-fn run(port: u16, signals: u32) -> u8
-    requires { 0 < port }
+/// Says how a try ended.
+fn told_try(tried: Tried) -> String {
+    match tried {
+        Tried::Saved => format!("saved"),
+        Tried::Inside { count, next } => format!("inside: {count} saved, next {next}"),
+        Tried::Again { why } => format!("again: {}", told(why)),
+        Tried::Unsure { why } => format!("unsure: {}", told(why)),
+        Tried::OtherLog => format!("another log"),
+        Tried::Moved { found } => format!("moved: {}", told_number(found)),
+        Tried::Stop { why } => format!("stopped: {}", told(why)),
+    }
+}
+
+/// Says where the last part ended. The key goes in decimal bytes, since it may be no text.
+fn told_place(place: Option<Place>) -> String {
+    let Some(place) = place else {
+        return format!("started: nothing");
+    };
+    let time_ms = told_number(place.last.time_ms);
+    let mut key = format!("missing");
+    if let Some(bytes) = &place.last.key {
+        key = format!("bytes");
+        for byte in bytes {
+            key.push_str(&format!(" {byte}"));
+        }
+    }
+    format!(
+        "started: next {}, last {}, time {time_ms}, key {key}",
+        place.next, place.last.offset
+    )
+}
+
+/// Closes the connection, if there is one.
+fn let_go(link: Link)
     always io { ⊤ }
 {
-    let mut open_now: Option<Connection> = None;
+    match link {
+        Link::Open { connection } => close(connection),
+        Link::Shut { refusal_there: _ } => {}
+    }
+}
+
+/// Starts again, with a new connection, and says where the last part ended.
+fn begin(link: Link, server: &Server, partition: Partition) -> (String, Link)
+    requires { 0 < server.now.port }
+    always io { ⊤ }
+{
+    let_go(link);
+    match start(server, partition) {
+        Ok((connection, place)) => (told_place(place), Link::Open { connection }),
+        Err(why) => (
+            format!("not started: {}", told(why)),
+            Link::Shut {
+                refusal_there: false,
+            },
+        ),
+    }
+}
+
+/// Tries once to save a part, if it has a record, and says how it ended.
+fn keep(link: Link, server: &Server, partition: Partition, part: &Part) -> (String, Link)
+    requires port { 0 < server.now.port }
+    requires good { Good part.now.before part.now.items }
+    always io { ⊤ }
+{
+    if part.items.is_empty() {
+        return (format!("nothing"), link);
+    }
+    let (tried, link) = try_part(link, server, partition, part.before, &part.items);
+    (told_try(tried), link)
+}
+
+/// Does what each message says, until the input ends: with no bytes, it starts again, and with a
+/// part, it tries it once. Bytes that are no part, or that are out of order, end it.
+fn run(server: &Server, partition: Partition)
+    requires { 0 < server.now.port }
+    always io { ⊤ }
+{
+    let mut link = Link::Shut {
+        refusal_there: false,
+    };
     loop {
         let size = match take_in(4) {
             Some(bytes) => wire::read_u32(&mut &bytes[..]).unwrap_or(0),
@@ -191,31 +237,22 @@ fn run(port: u16, signals: u32) -> u8
         let Some(bytes) = take_in(size as usize) else {
             break;
         };
-        let Some(part) = part_of(&bytes) else {
-            let _ = io::write(1, b"not a part\n");
-            break;
-        };
-        let connection = match open_now {
-            Some(connection) => connection,
-            None => match enter(port, signals) {
-                Ok(connection) => connection,
-                Err(why) => {
-                    let _ = io::write(1, format!("not open: {}\n", told(why)).as_bytes());
-                    return 1;
-                }
-            },
-        };
         let mut said = String::new();
-        open_now = keep(connection, &part, &mut said);
-        if let Some(version) = part.stopped {
-            said.push_str(&format!("; version {version}"));
+        if bytes.is_empty() {
+            (said, link) = begin(link, server, partition);
+        } else {
+            let Some(part) = part_of(&bytes) else {
+                let _ = io::write(1, b"not a part\n");
+                break;
+            };
+            (said, link) = keep(link, server, partition, &part);
+            if let Some(version) = part.stopped {
+                said.push_str(&format!("; version {version}"));
+            }
         }
         let _ = io::write(1, format!("{said}\n").as_bytes());
     }
-    if let Some(connection) = open_now {
-        close(connection);
-    }
-    0
+    let_go(link);
 }
 
 /// Takes the port of PostgreSQL. The password is in `POSTGRES_CONSUMER_PASSWORD`, and the topic in
@@ -232,11 +269,20 @@ fn main() -> u8
         Err(_error) => return 101,
     };
     let descriptor = signals.as_raw_fd();
-    let code = if port == 0 || descriptor < 0 {
-        102
-    } else {
-        run(port, descriptor as u32)
-    };
+    let mut code = 102;
+    if port != 0 && descriptor >= 0 {
+        let server = Server {
+            port,
+            signals: descriptor as u32,
+            password: std::env::var_bytes(b"POSTGRES_CONSUMER_PASSWORD").unwrap_or(b""),
+        };
+        let partition = Partition {
+            topic: std::env::var_bytes(b"TREMOR_TOPIC").unwrap_or(b"earthquakes"),
+            number: 0,
+        };
+        run(&server, partition);
+        code = 0;
+    }
     let _ = signals.close();
     code
 }
