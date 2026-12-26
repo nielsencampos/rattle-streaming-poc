@@ -807,3 +807,29 @@ El tiempo máximo se sigue contando desde la línea. El límite de 50 o 90 ms ya
 **Lo que no se sabe:** nadie vio el atraso en el propio CI, así que esta es solo la causa probable allí. Tampoco se sabe por qué queda tan cerca de 100 ms.
 
 **Todavía sin probar:** el cliente en Rattle con la cuenta nueva. Solo la máquina con el compilador puede hacerlo.
+
+## El consumer en Go usa el SQL del consumer en Rattle
+
+26/12/2026, en un contenedor en la nube con 4 núcleos. El responsable del proyecto decidió que los tres consumers usan el mismo texto para la regla de los ID, por la [decisión 58](../adr/0058-one-command-for-the-rule-of-the-ids.es-419.md), para que la Fase 7 compare los programas. Para eso, el asistente leyó ese texto en el código en Rattle. También vio los otros comandos del mismo archivo, y no usó nada de ellos.
+
+**El texto en Go no tenía ningún defecto.** La sesión de planificación midió los dos con 200.000 filas y el mismo cliente: la mediana de 1.000 eventos fue de 427 ms con el de Go y de 317 ms con el de Rattle.
+
+**`pgx` acepta el texto como está,** sin ningún tipo de más. Una prueba lee el archivo en Rattle y compara los dos. Las tablas compartidas, los 150 historiales al azar y `compare_consumers.py`, con Python y Go, salieron igual que antes.
+
+**Las filas leídas** ahora se cuentan a partir de cuatro comienzos: una tabla nueva, una vacía después de `VACUUM` y pequeñas después de `ANALYZE`, con 1 y con 6 filas. La prueba comprueba cuántas filas cree PostgreSQL que hay, y apaga la limpieza automática en esa tabla. En los cuatro, 2.000 eventos leen 9.000 filas por la clave, y ninguna de otra forma.
+
+**Cada tabla pequeña ve un defecto que la otra no ve.** La primera versión solo tenía la de 6 filas. La sesión de planificación vio que el texto que tenía el consumer en Python pasa a partir de ella, y solo se ve a partir de 1 fila. Con 1 en lugar de 6, la condición `IS NOT NULL`, que el texto en Go tuvo una vez, dejó de verse. Por eso quedan las dos.
+
+**Una señal tiene 10 segundos,** el límite de `docker stop`, en las pruebas del programa entero. Esperaban hasta 90 s, así que un programa lento para salir pasaría.
+
+**Roto a propósito,** de cinco maneras, y las pruebas las vieron todas:
+
+| Lo que se cambió | Lo que lo vio |
+|---|---|
+| `AND superseded_by IS NOT NULL` en la regla | La comparación con Rattle, y 1.005.000 filas por los punteros, solo a partir de 6 filas |
+| El texto que tenía el consumer en Python | La comparación con Rattle, y 2.754.177 filas por la clave, solo a partir de 1 fila |
+| `enable_seqscan` encendido | Más de 8.000.000 de filas sin índice, en tres de los cuatro comienzos |
+| Gana la versión más vieja | La comparación con Rattle, los historiales y las tablas compartidas |
+| 15 s para salir después de una señal | La prueba de la señal |
+
+**Tiempo:** unos 20 minutos.

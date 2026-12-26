@@ -85,14 +85,27 @@ func (p *program) says(t *testing.T, text string) {
 // wantEnd waits for the end, and checks the last line and the code.
 func (p *program) wantEnd(t *testing.T, last string, code int) {
 	t.Helper()
+	p.wantEndWithin(t, servers.Patience, last, code)
+}
+
+// wantSignalHeard sends the signal. The program has the 10 seconds of docker stop to leave.
+func (p *program) wantSignalHeard(t *testing.T) {
+	t.Helper()
+	p.signal()
+	p.wantEndWithin(t, 10*time.Second, "INFO stopped: a signal asked for it", 0)
+}
+
+// wantEndWithin is wantEnd with a limit.
+func (p *program) wantEndWithin(t *testing.T, limit time.Duration, last string, code int) {
+	t.Helper()
 	select {
 	case got := <-p.ended:
 		lines := strings.Split(p.log(), "\n")
 		if lines[len(lines)-1] != last || got != code {
 			t.Errorf("code %d and %q, want %d and %q", got, lines[len(lines)-1], code, last)
 		}
-	case <-time.After(servers.Patience):
-		t.Fatalf("it did not end with %q", last)
+	case <-time.After(limit):
+		t.Fatalf("it did not end with %q in %v", last, limit)
 	}
 }
 
@@ -211,8 +224,7 @@ func TestKafkaGoesAway(t *testing.T) {
 	}
 	k.Send(t, servers.Quake(1, "last"))
 	wantAll(t, db, sent+1)
-	p.signal()
-	p.wantEnd(t, "INFO stopped: a signal asked for it", 0)
+	p.wantSignalHeard(t)
 }
 
 // TestMuteReader leaves with the code 1, so that Docker starts it again.
@@ -234,22 +246,18 @@ func TestMuteReader(t *testing.T) {
 // records.
 func TestSignal(t *testing.T) {
 	t.Parallel()
-	const last = "INFO stopped: a signal asked for it"
 	k, db := both(t, nil)
 	opening := run(t, k.Port, db.Port, nil)
-	opening.signal()
-	opening.wantEnd(t, last, 0)
+	opening.wantSignalHeard(t)
 
 	waiting := run(t, k.Port, 1, nil)
 	waiting.says(t, "WARNING trying again in 2 s: PostgreSQL connection: ")
-	waiting.signal()
-	waiting.wantEnd(t, last, 0)
+	waiting.wantSignalHeard(t)
 
 	k.Send(t, servers.Quake(1, "a"))
 	reading := run(t, k.Port, db.Port, nil)
 	db.Until(t, 1, offset)
-	reading.signal()
-	reading.wantEnd(t, last, 0)
+	reading.wantSignalHeard(t)
 }
 
 // TestStops has what needs a person: a wrong password, with one try, and another log.
@@ -274,8 +282,7 @@ func TestStops(t *testing.T) {
 	k.Send(t, servers.Quake(1, "a"), event.Record{Time: servers.RecordTime})
 	first := run(t, k.Port, db.Port, nil)
 	db.Until(t, 2, offset)
-	first.signal()
-	first.wantEnd(t, "INFO stopped: a signal asked for it", 0)
+	first.wantSignalHeard(t)
 	db.Exec(t, "UPDATE consumer_offsets SET last_record_key = 'x'")
 	run(t, k.Port, db.Port, nil).wantEnd(t, "ERROR stopped: the record at offset 1 is not the one "+
 		"that was saved: the topic was made again, or lost its end", 0)

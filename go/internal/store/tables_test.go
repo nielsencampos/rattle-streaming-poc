@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -138,37 +140,83 @@ func checkTold(t *testing.T, file servers.Shared, told []Part) {
 	}
 }
 
-// TestLargePart saves more than one part in one call, into an empty table and into a small one that
-// PostgreSQL has just analyzed: the plans are made then, and kept. The rows that it reads for each
-// event may not grow with the table, by an index or by none (ADR 51).
+// TestSameRuleAsRattle compares the rule of the IDs with the text of the consumer in Rattle, but
+// for the spaces and the types: the three consumers use the same one (ADR 58).
+func TestSameRuleAsRattle(t *testing.T) {
+	t.Parallel()
+	source, err := os.ReadFile(servers.Root("rattle/consumer/src/statements.rt"))
+	servers.Must(t, err)
+	text := regexp.MustCompile(`(?s)const IDS_SQL: &\[u8\] = b"(.*?[^\\])";`)
+	found := text.FindSubmatch(source)
+	if found == nil {
+		t.Fatal("the text is not there")
+	}
+	bare := func(sql string) string {
+		return strings.ReplaceAll(strings.Join(strings.Fields(sql), ""), "::text[]", "")
+	}
+	rattle := strings.NewReplacer("\\\n", "", `\"`, `"`).Replace(string(found[1]))
+	if bare(rattle) != bare(ourCommands.linkIDs) {
+		t.Errorf("in Rattle:\n%s\nin Go:\n%s", rattle, ourCommands.linkIDs)
+	}
+}
+
+// TestLargePart saves more than one part in one call, from four starts, since the plans are made
+// then, and kept: a new table, an empty one after VACUUM, and two small ones after ANALYZE. The
+// rows that PostgreSQL reads for each event may not grow with the table, by an index or by none
+// (ADR 51).
 func TestLargePart(t *testing.T) {
 	t.Parallel()
 	db := newDatabase(t)
-	for _, first := range []int64{0, 6} {
+	// Its own cleaning would make new plans in the middle.
+	db.Exec(t, "ALTER TABLE earthquakes SET (autovacuum_enabled = off)")
+	for _, start := range []struct {
+		rows    int64
+		prepare string
+		// known is how many rows PostgreSQL thinks that there are: -1 if it never looked.
+		known int64
+	}{
+		{0, "SELECT 1", -1},
+		{0, "VACUUM earthquakes", 0},
+		// Each one sees a defect that the other does not: with 1 row, the whole index of the key is
+		// read by the text that the consumer in Python had, and with 6, the one of the pointers by
+		// AND superseded_by IS NOT NULL.
+		{1, "ANALYZE earthquakes", 1},
+		{6, "ANALYZE earthquakes", 6},
+	} {
 		db.Empty(t)
 		small := []Record{bad(0)}
-		for offset := int64(1); offset <= first; offset++ {
+		for offset := int64(1); offset <= start.rows; offset++ {
 			small = append(small, renamed(offset))
 		}
 		_, err := saveIn(started(t, db.Port), small, len(small))
 		servers.Must(t, err)
-		db.Exec(t, "ANALYZE")
+		db.Exec(t, start.prepare)
 		db.Exec(t, "SELECT pg_stat_reset()")
-
-		var records []Record
-		for offset := first + 1; offset <= first+2*maxPart; offset++ {
-			records = append(records, renamed(offset))
+		known := db.Number(t, "SELECT reltuples::bigint FROM pg_class "+
+			"WHERE relname = 'earthquakes'")
+		if known != start.known {
+			t.Fatalf("after %q, PostgreSQL knows of %d rows", start.prepare, known)
 		}
-		records = append(records, bad(first+2*maxPart+1))
-		s := started(t, db.Port)
-		told, err := saveIn(s, records, len(records))
-		servers.Must(t, err)
-		if len(told) != 3 || told[0].Records != maxPart || told[2].Records != 1 {
-			t.Errorf("told %v", told)
-		}
-		s.Close() // PostgreSQL then gives its counts
-		db.wantFewRowsRead(t, 2*maxPart)
+		db.wantLargePart(t, start.rows)
 	}
+}
+
+// wantLargePart saves two whole parts and one refusal after the first rows, by a new connection.
+func (db *database) wantLargePart(t *testing.T, first int64) {
+	t.Helper()
+	var records []Record
+	for offset := first + 1; offset <= first+2*maxPart; offset++ {
+		records = append(records, renamed(offset))
+	}
+	records = append(records, bad(first+2*maxPart+1))
+	s := started(t, db.Port)
+	told, err := saveIn(s, records, len(records))
+	servers.Must(t, err)
+	if len(told) != 3 || told[0].Records != maxPart || told[2].Records != 1 {
+		t.Errorf("told %v", told)
+	}
+	s.Close() // PostgreSQL then gives its counts
+	db.wantFewRowsRead(t, 2*maxPart)
 }
 
 // renamed gives an event for each odd offset, and a new ID of the same event for the next one. So
