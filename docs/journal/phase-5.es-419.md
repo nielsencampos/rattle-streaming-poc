@@ -749,3 +749,33 @@ Roturas a propósito: 28 cambios, cada uno en una copia, y una copia sin cambios
 - **Solo las pruebas lo vieron,** con la especificación cambiada: un tópico llamado `..`, un puerto de 6 dígitos y un código con letras minúsculas. Ningún lema tiene esas reglas, que vienen de la página.
 
 **Una prueba que falló una vez, y no por esto.** En una de las ejecuciones completas de Python, `test_the_rule_of_the_ids_uses_the_index` falló, y después pasó en todas las otras. Le pregunta a PostgreSQL cómo ejecutaría el SQL del consumer en Python en una tabla vacía. Si la limpieza automática de PostgreSQL, llamada `autovacuum`, pasa antes por la tabla vacía, el plan cambia a otro índice. La sesión de planificación encontró la causa y la reprodujo con la limpieza real. El SQL de los consumers en Go y Rattle no tiene esto. La prueba no cambió aquí.
+
+## La verificación de las esperas falló otra vez
+
+26/12/2026, en un contenedor en la nube con 4 núcleos y 15 GiB. `test_the_right_client_passes` falló dos veces más en el CI, en cambios que no lo tocan. Es el error de la [primera vez](#una-prueba-que-falló-una-vez-en-main): la línea del cliente se lee con atraso, así que su espera parece más corta.
+
+| Dónde | La espera | Lo que vio la verificación | De cuánto fue el atraso, si la causa es esta |
+|---|---|---|---|
+| `main`, después del pull request 71 | 100 ms | 41 ms | 59 ms |
+| `main`, después del pull request 90 | 100 ms | 0 ms | 100 ms |
+| Pull request 91 | 200 ms | 96 ms | 104 ms |
+| Pull request 91 | 1.500 ms | 1.399 ms | 101 ms |
+
+**Un límite mayor no era la respuesta.** La primera corrección aceptaba 90 ms menos que la espera, y el atraso no tenía motivo para quedar por debajo de eso. El límite tampoco podía crecer: con 100 ms, un cliente que no espera nada pasaría. La sesión de planificación repitió el error leyendo las líneas con 120 ms de atraso, y esta también.
+
+**El tiempo mínimo ahora cuenta desde algo que viene siempre antes de la espera,** y no desde la línea. Así, una línea atrasada solo hace más largo el tiempo:
+
+- **Antes de una nueva conexión,** cuenta desde lo último que el broker falso hizo en la que se perdió.
+- **Cuando la función pide intentar de nuevo,** cuenta desde el Fetch que trajo los `records`. Puede haber muchas esperas antes del próximo Fetch, así que se suman.
+
+El tiempo máximo se sigue contando desde la línea. El límite de 50 o 90 ms ya no está. Lo que queda es 1 ms por cada espera: el reloj del cliente en Rattle solo tiene milisegundos enteros, así que una espera correcta de 100 ms puede tardar 99,1.
+
+**Con las líneas leídas 120 ms después, a propósito,** en una prueba, el cliente correcto pasa, y con la cuenta de antes fallaba. A mano, también pasó con 400 ms. Con 120 ms, se rechazaron un cliente que no espera y uno que espera solo la mitad.
+
+**Con la máquina ocupada,** con 8 programas que nunca paran en 4 núcleos: el cliente correcto pasó en las 75 rondas, el que no espera se rechazó en las 50, y el que espera la mitad de lo que pidió la función, en las 12.
+
+**De dónde viene el atraso, aquí.** Sin forzar nada, la lectura se atrasó hasta 91 ms con la máquina libre, y hasta 109 con la máquina ocupada. Mientras Python crea un proceso, nada más se ejecuta en él, ni quien lee las líneas, y esta prueba crea unos 80 en pocos segundos. La mayoría de los mayores atrasos cayó dentro de uno de esos momentos, y con la máquina ocupada los tres más largos tardaron 100 ms cada uno. Otra idea, el turno de cada `thread`, se probó y no cambió el atraso.
+
+**Lo que no se sabe:** nadie vio el atraso en el propio CI, así que esta es solo la causa probable allí. Tampoco se sabe por qué queda tan cerca de 100 ms.
+
+**Todavía sin probar:** el cliente en Rattle con la cuenta nueva. Solo la máquina con el compilador puede hacerlo.
