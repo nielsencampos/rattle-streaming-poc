@@ -256,3 +256,31 @@ O primeiro conselho da sessão de planejamento foi pôr o `_DESTROY_BROKER` na l
 **O producer que fica mudo tem duas correções,** ainda abertas na biblioteca, nos números 5714 e 5715 dela. No mesmo teste, nenhum producer ficou mudo com elas, 0 de 90 com cada uma. A candidata da 2.17.0, nas rodadas entre eles, teve 15 de 90. O mantenedor autorizou esse teste, já que ele roda código que os autores da biblioteca ainda não aceitaram. Tudo ficou no contêiner, e não está no projeto.
 
 **Um teste que raramente falha diz pouco.** Com a máquina livre, o novo script do producer mudo teve 1 de 30 com a 2.16.0. Com ela ocupada, teve 15 de 30. Por isso, as correções foram testadas dos dois jeitos.
+
+## A comparação dos consumers
+
+26/12/2026, em um contêiner na nuvem com 4 núcleos e 15 GiB. O `scripts/compare_consumers.py` roda um consumer de cada vez, cada um com um PostgreSQL vazio, e compara tudo o que eles deixam: todas as colunas de todas as tabelas, menos as horas da gravação, as recusas no log, quantos records ele diz que salvou, a última linha e o código de saída.
+
+**Os três ainda não foram comparados.** Hoje só existe o de Python. Os de Go e de Rattle entram com o comando deles, e nada muda no script.
+
+**Dois tópicos.** Um tem os exemplos do `records-v1.json` antes da versão desconhecida, e depois 1.854 mensagens reais. O outro é o arquivo inteiro dos exemplos, em que o consumer tem que parar no offset 94. As mensagens reais são uma semana do USGS, guardada em `testdata/feed-week.json`: um dia tem só umas 235, menos que uma parte de 1.000 records ([decisão 40](../adr/0040-a-large-response-is-saved-in-parts.pt-BR.md)).
+
+**As mensagens reais também têm um resultado esperado.** A sessão de planejamento pediu isso, já que comparar um consumer com ninguém confere pouco. O script lê cada mensagem com um pequeno decoder próprio, e segue os IDs com o modelo simples que os testes das migrations já tinham. Com os exemplos, esse modelo dá exatamente as tabelas do arquivo.
+
+**A primeira diferença foi um erro do script.** Ele tinha juntado as linhas dos exemplos e as da semana como se não tivessem nada em comum. Mas o primeiro exemplo é um evento real, `av94561928`, e estava no feed daquele dia. A primeira chegada é a que fica, então o certo era o consumer.
+
+**Estragado de propósito.** Os testes mudam um valor, uma hora em um microssegundo e o offset, e tiram e acrescentam uma linha, em um PostgreSQL real. O script diz a tabela, a linha, a coluna e os dois valores, ou qual lado tem a linha. Depois, o consumer em Python foi mudado de três jeitos:
+
+| O que foi mudado | O que o script viu |
+|---|---|
+| Um record some de cada parte grande, e o offset segue | As linhas que faltam, só com as mensagens reais |
+| A longitude passa por um ponto flutuante de 32 bits | 1.248 diferenças |
+| Uma versão repetida muda a sua linha | O PostgreSQL não deixa, e o consumer parou antes do fim |
+
+**O primeiro passa só com os exemplos,** já que todos cabem em uma parte pequena.
+
+**A saída.** O comando recebe um SIGTERM, como o do Docker, e tem 10 segundos. O `uv run` repassa o sinal: a última linha do consumer diz isso. Estes casos dão um erro próprio, com o fim do log: um consumer que sai antes do fim, um com o offset parado por 60 segundos, um que não ouve o sinal, e um comando que termina e deixa o seu consumer rodando. Um log que diz que perdeu linhas também é um erro, já que não dá para comparar. Um SIGTERM no próprio script, no meio do trabalho, não deixou processo, contêiner, volume nem rede.
+
+**Não conferido:** um consumer que roda em seu próprio contêiner. Se o script precisar matar esse consumer, ele mata o comando `docker`, e o contêiner pode ficar. Ele também não confere as outras linhas do log, como os avisos.
+
+**Tempo:** o script leva cerca de 25 segundos para um consumer, e os testes dele, cerca de 1 minuto. Eles rodam no CI depois dos testes do cliente Kafka, que eram os primeiros a terminar.

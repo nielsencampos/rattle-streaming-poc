@@ -5,7 +5,6 @@ Tests of the whole consumer, with a real Kafka and a real PostgreSQL, and with b
 import os
 import re
 import signal
-import struct
 import subprocess
 import sys
 import threading
@@ -21,7 +20,6 @@ from confluent_kafka import Consumer, KafkaError, KafkaException
 from confluent_kafka.admin import AdminClient
 
 import tremor_consumer.reader as reader_module
-from check_run import crc32c, varint
 from conftest import Stack
 from doc_files import ENGLISH, ROOT, TRANSLATIONS, translate
 from real_kafka import Broker, address_of
@@ -103,32 +101,6 @@ def test_the_page_of_the_consumer(language: str) -> None:
     assert not is_in_the_page("INFO batch saved: 3 records, next offset 3")
 
 
-def batch_of(records: list[Record]) -> bytes:
-    """
-    Write a batch of Kafka with any time, key and value, which no producer would do.
-    """
-
-    def data(content: bytes | None) -> bytes:
-        """
-        Write bytes that may be null.
-        """
-        return varint(-1) if content is None else varint(len(content)) + content
-
-    times = [-1 if one.time is None else one.time for one in records]
-    body = b""
-
-    for index, one in enumerate(records):
-        inside = b"\0" + varint(times[index] - times[0]) + varint(index)
-        inside += data(one.key) + data(one.value) + varint(0)
-        body += varint(len(inside)) + inside
-
-    head = struct.pack(">hiqqqhii", 0, len(records) - 1, times[0], max(times), -1, -1, -1, 0)
-    head = head[:-4] + struct.pack(">i", len(records))
-    checked = head + body
-
-    return struct.pack(">qiibI", 0, len(checked) + 9, 0, 2, crc32c(checked)) + checked
-
-
 def good(number: int) -> Record:
     """
     Make a record with an event of its own. It is long, since Kafka waits for 1 MiB or 5 seconds.
@@ -161,10 +133,7 @@ def fill(kafka: Broker, topic: str, records: list[Record]) -> None:
     """
     Write the records, each one in its batch if there are few.
     """
-    size = 1 if len(records) < 200 else 500
-
-    for start in range(0, len(records), size):
-        assert kafka.write(topic, batch_of(records[start : start + size])) == 0
+    kafka.fill(topic, [(one.time, one.key, one.value) for one in records])
 
 
 class Running:
