@@ -1,0 +1,253 @@
+//! Why something did not work, in words for the log. Of what a server wrote, only the code of an
+//! error of PostgreSQL goes out, and only if it looks like one.
+
+use crate::digits::{add_integer, add_natural};
+use client::{Fault, NotAsked, Wrong};
+use pg_client::{Broken, Cause};
+
+ghost { use Rattle.consumer.specs.Words as rules };
+
+/// Adds a text.
+pub(crate) fn add(out: &mut Vec<u8>, text: &str)
+    ensures { out.new ≡ out.old ++ text.now }
+{
+    out.extend_from_slice(text.as_bytes());
+}
+
+/// The code of an error of PostgreSQL, if it is 5 capital letters or digits.
+fn code_of(text: &[u8]) -> Option<&[u8]>
+    ensures { elim result [ Some code ↦ Some code.now | None ↦ None ] ≡ rules.code text.now }
+{
+    if text.len() != 5 {
+        return None;
+    }
+    for &byte in text {
+        match byte {
+            b'0'..=b'9' | b'A'..=b'Z' => {}
+            _ => return None,
+        }
+    }
+    Some(text)
+}
+
+/// Adds the code of an error of PostgreSQL, or `connection` if there is none.
+fn add_code(out: &mut Vec<u8>, cause: &Cause) {
+    if let Cause::Server { problem } = cause {
+        if let Some(code) = code_of(&problem.code) {
+            out.extend_from_slice(code);
+            return;
+        }
+    }
+    add(out, "connection");
+}
+
+/// What an error of PostgreSQL means, for the codes that a person may meet here.
+fn meaning(code: &[u8]) -> &'static str {
+    if *code == b"28P01"[..] {
+        "the password is wrong"
+    } else if *code == b"57P01"[..] {
+        "it was told to stop"
+    } else if *code == b"57P03"[..] {
+        "it is starting or stopping"
+    } else if *code == b"42P01"[..] {
+        "a table is missing"
+    } else if *code == b"42501"[..] {
+        "the user may not do this"
+    } else {
+        "it gave this error"
+    }
+}
+
+/// Adds why a connection broke.
+fn add_broken(out: &mut Vec<u8>, why: Broken) {
+    match why {
+        Broken::Signal => add(out, "a signal came"),
+        Broken::TimedOut => add(out, "the time passed"),
+        Broken::Closed => add(out, "the other side closed the connection"),
+        Broken::Lost { errno } | Broken::Defect { errno } => {
+            add(out, "error ");
+            add_natural(out, errno as u64);
+            add(out, " of Linux");
+        }
+        Broken::Descriptor => add(out, "a file descriptor is not valid"),
+    }
+}
+
+/// Adds which command of a transaction it was, from 1 on.
+fn add_command(out: &mut Vec<u8>, command: usize) {
+    add(out, "command ");
+    add_natural(out, (command as u64).saturating_add(1));
+}
+
+/// Adds what went wrong with PostgreSQL, with nothing that the server wrote.
+fn add_cause(out: &mut Vec<u8>, cause: &Cause) {
+    match cause {
+        Cause::Line { why } => add_broken(out, *why),
+        Cause::Itself => add(out, "nobody listens at the port"),
+        Cause::Server { problem } => add(out, meaning(&problem.code)),
+        Cause::Rows { command, count } => {
+            add_command(out, *command);
+            add(out, " changed ");
+            add_natural(out, *count);
+            add(out, " rows");
+        }
+        Cause::Unwritten { command, why: _ } => {
+            add_command(out, *command);
+            add(out, " does not fit in a message");
+        }
+        Cause::Size {
+            kind: _,
+            size,
+            limit: _,
+        } => {
+            add(out, "a message says that it has ");
+            add_natural(out, *size as u64);
+            add(out, " bytes");
+        }
+        Cause::Unreadable { error: _ } => add(out, "a message cannot be read"),
+        Cause::Password { code: _ } => add(out, "it asks for the password in another way"),
+        Cause::Exchange { problem: _ } => add(out, "its side of the login is wrong"),
+        Cause::Unproven => add(out, "it did not prove that it knows the password"),
+        Cause::Unexpected => add(out, "a message came where it does not belong"),
+        Cause::Who { why: _ } => add(out, "the name of the user does not fit in a message"),
+        Cause::BadPassword => add(out, "the password cannot be used"),
+        Cause::NoRandom => add(out, "Linux gave no random bytes"),
+        Cause::NotAQuestion => add(out, "the question is not a SELECT"),
+        Cause::NotPrepared { why: _ } => add(out, "a command may not be prepared"),
+        Cause::Values { why: _ } => add(out, "the question does not fit in a message"),
+        Cause::RolledBack => add(out, "it undid the transaction"),
+    }
+}
+
+/// Adds `PostgreSQL CODE: WHY`.
+pub(crate) fn add_postgres(out: &mut Vec<u8>, cause: &Cause) {
+    add(out, "PostgreSQL ");
+    add_code(out, cause);
+    add(out, ": ");
+    add_cause(out, cause);
+}
+
+/// Adds what is wrong with the records of a response, with the offset.
+fn add_wrong(out: &mut Vec<u8>, wrong: Wrong) {
+    let (text, offset) = match wrong {
+        Wrong::BatchOrder { base, lowest: _ } => ("the batch goes back at offset ", base),
+        Wrong::BatchEnd {
+            base,
+            last_delta: _,
+        } => ("the batch ends before its start at offset ", base),
+        Wrong::NextOffset {
+            base,
+            last_delta: _,
+        } => ("the next offset is too large after offset ", base),
+        Wrong::RecordOffset { base, delta: _ } => ("an offset is too large after offset ", base),
+        Wrong::RecordOrder {
+            offset,
+            lowest: _,
+            last: _,
+        } => ("a record is out of order at offset ", offset),
+        Wrong::Time {
+            offset,
+            first: _,
+            delta: _,
+        } => ("the time is too large at offset ", offset),
+        Wrong::Behind { next: _, from } => ("every batch ends before offset ", from),
+        Wrong::OnlyCut { from, cut: _ } => ("only the start of a batch came at offset ", from),
+    };
+    add(out, text);
+    add_integer(out, offset);
+}
+
+/// Adds a text, a number, and another text.
+fn add_with(out: &mut Vec<u8>, before: &str, number: i64, after: &str) {
+    add(out, before);
+    add_integer(out, number);
+    add(out, after);
+}
+
+/// Adds what went wrong with Kafka.
+pub(crate) fn add_fault(out: &mut Vec<u8>, fault: Fault) {
+    match fault {
+        Fault::Connect { why } => {
+            add(out, "it did not connect: ");
+            add_broken(out, why);
+        }
+        Fault::Itself => add(out, "it did not connect: nobody listens at the port"),
+        Fault::Request { api, why } => {
+            add_with(out, "request ", api as i64, " broke: ");
+            add_broken(out, why);
+        }
+        Fault::Size {
+            api: _,
+            size,
+            limit: _,
+        } => add_with(out, "a response says that it has ", size as i64, " bytes"),
+        Fault::Correlation {
+            api,
+            asked: _,
+            came: _,
+        } => add_with(
+            out,
+            "the response to request ",
+            api as i64,
+            " is of another one",
+        ),
+        Fault::Decoder { api, error: _ } => {
+            add_with(
+                out,
+                "the response to request ",
+                api as i64,
+                " cannot be read",
+            )
+        }
+        Fault::Versions {
+            api,
+            wanted: _,
+            accepted: _,
+        } => add_with(
+            out,
+            "it does not take our version of request ",
+            api as i64,
+            "",
+        ),
+        Fault::Code { api, code } => {
+            add_with(out, "error ", code as i64, "");
+            add_with(out, " in request ", api as i64, "");
+        }
+        Fault::NotAsked {
+            api,
+            why: NotAsked::Missing,
+        } => add_with(
+            out,
+            "the response to request ",
+            api as i64,
+            " has no partition",
+        ),
+        Fault::NotAsked { api, why: _ } => add_with(
+            out,
+            "the response to request ",
+            api as i64,
+            " has what was not asked",
+        ),
+        Fault::NoPartition { partitions: _ } => add(out, "the topic has no partition 0"),
+        Fault::Brokers { count } => {
+            add(out, "the cluster has ");
+            add_natural(out, count as u64);
+            add(out, " brokers, and not 1");
+        }
+        Fault::Leader {
+            leader: _,
+            broker: _,
+        } => add(out, "the leader of the partition is not the only broker"),
+        Fault::Offset { offset } => add_with(out, "it gave the offset ", offset, ""),
+        Fault::Quota { throttle_ms } => {
+            add_with(out, "it asks for a wait of ", throttle_ms as i64, " ms")
+        }
+        Fault::Records { wrong } => add_wrong(out, wrong),
+    }
+}
+
+/// Adds why a wait failed.
+pub(crate) fn add_wait(out: &mut Vec<u8>, why: Broken) {
+    add(out, "a wait failed: ");
+    add_broken(out, why);
+}

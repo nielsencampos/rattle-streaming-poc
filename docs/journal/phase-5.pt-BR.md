@@ -728,6 +728,28 @@ A décima é o programa de teste sem nenhuma conferência. Uma especificação q
 
 **Quatro das recusas não valeram no começo.** A mudança só tinha tirado um nome que a prova usava, então o build falhou pelo motivo errado. Elas foram feitas de novo, com a prova adaptada. Três continuaram recusadas, ou se mostraram impossíveis. A quarta, a da parte jogada fora, passou na prova, e os testes viram.
 
+## As configurações e as frases do consumer em Rattle
+
+26/12/2026, no mini PC, com o compilador. A segunda parte do programa, ainda sem IO: o que ele lê do ambiente e o que escreve no log. As regras e as palavras são as da [página do consumer](../consumer.pt-BR.md).
+
+- **As configurações estão provadas.** O que é aceito é sempre bom, seja o que for que o ambiente tenha: uma senha que não está vazia e só tem ASCII imprimível, um tópico de 1 a 249 caracteres permitidos, e portas de 1 a 65535. Se mais de uma estiver errada, a primeira da página dá o erro, e o erro nunca tem o valor.
+- **Os números do log estão provados:** são os que deveriam ser, em dígitos decimais. A biblioteca do Rattle já diz quais são.
+- **As palavras são testadas, e não provadas.** Um script pega cada frase da página e escreve um teste para ela, como faz com os 66 casos de `settings-v1.json`. Se alguém mudar a página, ou acrescentar uma frase, um teste em Python falha até que a do Rattle acompanhe.
+- **De um erro do PostgreSQL, só sai o código,** se ele tiver 5 letras maiúsculas ou dígitos. Se não, o log diz `connection` no lugar dele. Essa conferência está provada. Que nada mais do servidor sai está testado, com um erro que tem uma senha no texto.
+
+Quebras de propósito: 28 mudanças, cada uma em uma cópia, e uma cópia sem mudança, que passou.
+
+| Onde estava o erro | Quantas | A prova recusou | Só os testes viram | Ninguém viu |
+|---|---|---|---|---|
+| No programa, onde há prova | 13 | 13 | 0 | 0 |
+| Nas palavras, que não são provadas | 9 | 0 | 9 | 0 |
+| Também na especificação | 6 | 3 | 3 | 0 |
+
+- **A prova recusou,** também com a especificação mudada: a porta 0, um tópico de 250 caracteres e uma senha que não é ASCII. O lema que diz o que são configurações boas tem esses limites.
+- **Só os testes viram,** com a especificação mudada: um tópico chamado `..`, uma porta de 6 dígitos e um código com letras minúsculas. Nenhum lema tem essas regras, que vêm da página.
+
+**Um teste que falhou uma vez, e não por causa disto.** Em uma das execuções completas de Python, `test_the_rule_of_the_ids_uses_the_index` falhou, e depois passou em todas as outras. Ele pergunta ao PostgreSQL como executaria o SQL do consumer em Python em uma tabela vazia. Se a limpeza automática do PostgreSQL, chamada `autovacuum`, passar antes pela tabela vazia, o plano muda para outro índice. A sessão de planejamento achou a causa e a reproduziu com a limpeza real. O SQL dos consumers em Go e Rattle não tem isso. O teste não mudou aqui.
+
 ## O consumer em Go usa o SQL do consumer em Rattle
 
 26/12/2026, em um contêiner na nuvem com 4 núcleos. O mantenedor decidiu que os três consumers usam o mesmo texto para a regra dos IDs, pela decisão 58, para que a Fase 7 compare os programas. Para isso, o assistente leu esse texto no código em Rattle. Ele também viu os outros comandos do mesmo arquivo, e não usou nada deles.

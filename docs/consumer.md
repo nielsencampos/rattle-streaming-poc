@@ -57,7 +57,9 @@ What comes after `stopped: `, as an error. The code of the program is 0 in all o
 | `Kafka: WHY` | Kafka or its client gave an error that does not pass. |
 | `PostgreSQL CODE: WHY` | PostgreSQL gave an error that does not pass. `CODE` has 5 characters, or is `connection` if there is none. |
 
-Where there is `WHY`, each consumer has the words of its own client. No sentence has a password, nor anything of a message, and the one of a wrong variable never has its value. Of an error of PostgreSQL, only the main message goes out: its detail has the whole row.
+Where there is `WHY`, each consumer has the words of its own client. No sentence has a password, nor anything of a message, and the one of a wrong variable never has its value. Of an error of PostgreSQL, the ones in Python and Go only write the main message: its detail has the whole row.
+
+The one in Rattle writes nothing of that message, since it may have values too. Its `WHY` has words of its own, by the code: `the password is wrong` (`28P01`), `it was told to stop` (`57P01`), `it is starting or stopping` (`57P03`), `a table is missing` (`42P01`), `the user may not do this` (`42501`), and `it gave this error` for any other. If the code is not 5 capital letters or digits, `connection` takes its place.
 
 Two more sentences, also as an error, are for what a new start may fix. The program leaves with code 1, and Docker starts it again:
 
