@@ -165,3 +165,30 @@ As três últimas precisam de `check_log.py`, que não roda no CI, porque o CI n
 **Ainda não testado:** Kafka e PostgreSQL. Isso fica para as próximas partes.
 
 **Tempo:** cerca de 10 minutos para o código, os testes e estes textos. Antes disso, cerca de 5 minutos para ler e propor. A espera pelo mantenedor não conta.
+
+## A biblioteca do Kafka no Python, e o que olhar primeiro
+
+26/12/2026, na sessão de planejamento, em um contêiner na nuvem, com Docker. O mantenedor parou o dia aqui: alguma coisa não cheirava bem, e nada mais entra na `main` antes de isto ser medido.
+
+**O sintoma:** no CI do [pull request 69](https://github.com/nielsencampos/rattle-streaming-poc/pull/69), o programa em Python, 2 dos 34 testes falharam antes de começar. A `librdkafka`, a biblioteca em C que fica por baixo do `confluent-kafka`, deu o erro `_DESTROY_BROKER` enquanto o teste criava o seu tópico.
+
+**Não é só nos testes.** A sessão de planejamento parou ou matou o Kafka 6 vezes, com a configuração do consumer, e o mesmo erro veio duas vezes. O consumer o trata como definitivo: ele para, com código 0, e o Docker não o inicia de novo. Nenhum dado se perde, mas nada é lido até alguém o iniciar. A revisão da sessão de planejamento tinha aprovado esse pull request sem ver isso.
+
+**Um defeito conhecido combina com o CI.** Desde a 2.16.0, a versão usada aqui, um broker cujo nome tem dois endereços conta como fora do ar quando o primeiro falha, e a biblioteca descarta a conexão ([issue 5665](https://github.com/confluentinc/librdkafka/issues/5665)). `localhost` muitas vezes é `127.0.0.1` e também `::1`, e o Docker só abre a porta no primeiro. A correção está nas notas da 2.17.0, que ainda não tem versão final no PyPI.
+
+**Ele não explica o consumer,** que só usa IPv4. Ali, o código da biblioteca mostra que ela também descarta a conexão quando o Kafka cai, e o pedido em andamento recebe esse erro. Nos pedidos de administração, a própria biblioteca o chama de conexão perdida, a tentar de novo.
+
+**A pista já estava no diário,** e o mantenedor se lembrou dela. Na [Fase 1](phase-1.pt-BR.md), o CI tinha tentado o endereço IPv6 de `localhost`, e o producer e o `show-messages` passaram a usar só IPv4. As ferramentas dos testes, escritas depois, não. Na [Fase 3](phase-3.pt-BR.md), o producer de um teste parou de enviar depois de uma queda, porque a `librdkafka` tinha removido o único broker que conhecia. O cliente em Rattle, testado nas mesmas quedas, gravou exatamente o que estava no log. Ele não foi feito para evitar esse defeito: só chama `127.0.0.1`, por IPv4, então não tem um segundo endereço para tentar.
+
+**Ainda não se sabe:**
+
+- Se o defeito conhecido é o que aconteceu no CI. Ele combina, e ninguém provou.
+- A causa de uma leitura que, uma vez, não voltou depois de uma queda, e se a [decisão 11](../adr/0011-confluent-kafka-for-the-producer.pt-BR.md) tem a mesma causa.
+- Se importa que o Kafka se anuncie como `localhost` enquanto o consumer chama `127.0.0.1`. O cliente em Rattle ignora o endereço anunciado ([decisão 22](../adr/0022-where-the-client-connects-and-starts.pt-BR.md)).
+
+**O plano,** nesta ordem:
+
+1. Medir, um caso de cada vez: `localhost` com IPv4 e IPv6, e só com IPv4; o Kafka anunciado como `localhost` e como `127.0.0.1`; a biblioteca de hoje e a candidata da 2.17.0, só para comparar; e o cliente em Rattle, que não tem a `librdkafka`.
+2. Decidir com os números. O palpite de hoje: o consumer espera depois desse erro, e os testes usam só IPv4. O endereço anunciado só muda se isso ajudar, já que as capturas do Rattle o têm dentro.
+3. Corrigir o pull request 69, com um teste que falha sem a correção.
+4. Depois, o decoder em Rattle, a próxima parte em Go, e o resto. Os três programas são comparados um de cada vez, nunca juntos.
