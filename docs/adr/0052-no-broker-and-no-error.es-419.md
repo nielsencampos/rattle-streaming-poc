@@ -10,7 +10,7 @@ El cliente en Rattle se detiene si Metadata no tiene exactamente un broker ([dec
 
 Un broker falso lo mostró. El código de Kafka 4.4.0 dice cómo uno de verdad podría hacer lo mismo. Para responder a Metadata, `KafkaApis.scala` lee primero el tópico y después la lista de `brokers`. Cada uno lee el estado del clúster en su propio momento, en `KRaftMetadataCache.java`. Si el broker se marca como no disponible entre los dos, el tópico viene sin error y con un líder, y la lista viene vacía.
 
-**Eso se leyó, y no se vio ocurrir.** Un Kafka de verdad se congeló por 20 segundos con `docker pause`, 8 veces. Su propio log dice que se marcó como no disponible en todas, y como disponible de nuevo en el mismo milisegundo. Ninguna de las 32.000 respuestas que esperaban su vuelta tenía la lista vacía. Y ninguna de las 80 caídas del [diario de la Fase 5](../journal/phase-5.es-419.md) detuvo al cliente.
+**Eso se leyó, y no se vio ocurrir.** Un Kafka de verdad se congeló por 20 segundos con `docker pause`, 8 veces. Su propio log dice que se marcó como no disponible en todas, y como disponible de nuevo en el mismo milisegundo. Eso no ocurre siempre: en otras máquinas, un Kafka congelado por el mismo tiempo a veces ni se marcó. Ninguna de las 32.000 respuestas que esperaban su vuelta tenía la lista vacía. Y ninguna de las 80 caídas del [diario de la Fase 5](../journal/phase-5.es-419.md) detuvo al cliente.
 
 En el código que se leyó, un líder -1 viene siempre con un error. Así que la respuesta del broker falso, con -1 y sin error, no es una que ese código da.
 

@@ -10,7 +10,7 @@ The client in Rattle stops if Metadata does not have exactly one broker ([decisi
 
 A fake broker showed it. The code of Kafka 4.4.0 says how a real one could do the same. To answer Metadata, `KafkaApis.scala` reads the topic first and the list of brokers later. Each one reads the state of the cluster at its own moment, in `KRaftMetadataCache.java`. If the broker is marked as unavailable between the two, the topic has no error and a leader, and the list is empty.
 
-**That was read, and not seen.** A real Kafka was frozen for 20 seconds with `docker pause`, 8 times. Its own log says that it was marked as unavailable each time, and as available again in the same millisecond. None of the 32,000 answers that waited for it to come back had an empty list. Nor did any of the 80 outages of the [journal of Phase 5](../journal/phase-5.md) stop the client.
+**That was read, and not seen.** A real Kafka was frozen for 20 seconds with `docker pause`, 8 times. Its own log says that it was marked as unavailable each time, and as available again in the same millisecond. That does not always happen: on other machines, a Kafka frozen for as long was sometimes never marked. None of the 32,000 answers that waited for it to come back had an empty list. Nor did any of the 80 outages of the [journal of Phase 5](../journal/phase-5.md) stop the client.
 
 In the code that was read, a leader of -1 always comes with an error. So the answer of the fake broker, with -1 and no error, is not one that this code gives.
 

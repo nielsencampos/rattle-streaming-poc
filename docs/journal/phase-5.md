@@ -441,3 +441,19 @@ An extra run, which nobody had asked for, changed one number of the fake broker:
 **Tested:** `check_run.py` has 5 new cases, and now has 45. With no broker and no error, with the leader -1 and with the leader 1, the old client stops and the new one goes on from the same offset. With 8 of those answers in a row, the waits grow to 5 seconds, and a SIGTERM ends the last one. Two brokers, or another leader, still stop it. `check_kafka.py` has the frozen Kafka, and now has 15 cases. The test program says the reason.
 
 **Not proved:** that Kafka never gives such an answer for another reason. Then the client tries forever, and only its events say so.
+
+### The frozen Kafka failed in the CI
+
+2026-12-26. After the merge of `main` into this pull request, the CI failed in the case of the frozen Kafka: `Kafka never marked the broker as unavailable`. The client, which in the CI is the small one in Python, had come back, with nothing lost and nothing repeated.
+
+**The mistake was in the check.** It required something of Kafka that Kafka does not always do, and that no client decides.
+
+| Where Kafka was frozen for 20 s | Times | Marked as unavailable |
+|---|---|---|
+| The mini PC, in the experiment above | 8 | 8 |
+| The planning session, with no client of ours | 12 | 10 |
+| The mini PC, with the client in Rattle and the corrected check | 18 | 18 |
+
+**The probable cause** is the order of two things when Kafka goes on: the heartbeat of the broker, and the check of how late it is. If the heartbeat comes first, there is nothing late to mark. This was not confirmed.
+
+**The correction:** how many times it was marked is now a note of the case, and not a failure. That the client comes back, with nothing lost and nothing repeated, is still required. In the 18 runs, it did. A Kafka that is not marked did not come up on the mini PC, so there the client in Rattle was not seen with one.

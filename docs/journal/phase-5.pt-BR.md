@@ -441,3 +441,19 @@ Uma rodada extra, que ninguém tinha pedido, mudou um número do broker falso: n
 **Testado:** o `check_run.py` tem 5 casos novos, e agora são 45. Sem broker e sem erro, com o líder -1 e com o líder 1, o cliente antigo para e o novo continua do mesmo offset. Com 8 dessas respostas seguidas, as esperas crescem até 5 segundos, e um SIGTERM encerra a última. Dois brokers, ou outro líder, continuam parando o cliente. O `check_kafka.py` tem o Kafka congelado, e agora são 15 casos. O programa de teste diz o motivo.
 
 **Não provado:** que o Kafka nunca dê essa resposta por outro motivo. Nesse caso o cliente tenta para sempre, e só os eventos dele dizem isso.
+
+### O Kafka congelado falhou no CI
+
+26/12/2026. Depois do merge da `main` neste pull request, o CI falhou no caso do Kafka congelado: `Kafka never marked the broker as unavailable`. O cliente, que no CI é o pequeno em Python, tinha voltado, sem perder nem repetir nada.
+
+**O erro estava no teste.** Ele exigia do Kafka algo que o Kafka nem sempre faz, e que nenhum cliente decide.
+
+| Onde o Kafka ficou congelado por 20 s | Vezes | Marcado como indisponível |
+|---|---|---|
+| O mini PC, na experiência acima | 8 | 8 |
+| A sessão de planejamento, sem nenhum cliente nosso | 12 | 10 |
+| O mini PC, com o cliente em Rattle e o teste corrigido | 18 | 18 |
+
+**A causa provável** é a ordem de duas coisas quando o Kafka descongela: o `heartbeat` do broker, e a checagem do atraso dele. Se o `heartbeat` vem primeiro, não há atraso para marcar. Isso não foi confirmado.
+
+**A correção:** quantas vezes ele foi marcado é agora uma nota do caso, e não uma falha. Que o cliente volte, sem perder nem repetir nada, continua obrigatório. Nas 18 rodadas, ele voltou. Um Kafka que não é marcado não apareceu no mini PC, então ali o cliente em Rattle não foi visto com um.

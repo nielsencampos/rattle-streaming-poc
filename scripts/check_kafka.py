@@ -37,8 +37,8 @@ SEED = time.time_ns() % 1_000_000
 # How long each case goes on.
 KILLS_S, WORKERS, ENOUGH_KILLS = 40.0, 4, 100
 HELD_S, LATE_TOPIC_S = 60.0, 20.0
-# Longer than the 9 seconds after which Kafka marks a broker as unavailable, and than the 15 that
-# the client waits for a Fetch.
+# Longer than the 9 seconds after which Kafka may mark a broker as unavailable, and than the 15
+# that the client waits for a Fetch.
 FROZEN_S = 20.0
 PARKED = 20
 LEAVES_IN_S = 0.1
@@ -347,17 +347,21 @@ def outages(case: Case) -> None:
 
 
 def frozen(case: Case) -> None:
-    """The broker stands still until it is marked as unavailable, as when a computer sleeps.
+    """The broker stands still for longer than Kafka accepts, as when a computer sleeps.
 
-    It says how many brokers each answer to Metadata had. No broker is possible, by the code of
-    Kafka, but it was never seen here (decision 52): the fake broker of `check_run.py` tests that.
+    When it goes on, Kafka may mark it as unavailable for a moment, but not always: how many times
+    it did is only told, since the client does not decide that. It also says how many brokers each
+    answer to Metadata had. No broker is possible, by the code of Kafka, but it was never seen here
+    (decision 52): the fake broker of `check_run.py` tests that.
     """
     with relay(case.kafka.port) as between:
         outage(case, "pause", False, between.port)
         answers = [answer for _, answer in between.asked(3) if answer]
-    case.expect(case.kafka.times_fenced() > 0, "Kafka never marked the broker as unavailable")
     counts = [struct.unpack_from(">i", answer, 8)[0] for answer in answers]
-    case.notes.append(f"how many brokers each answer to Metadata had: {counts}")
+    case.notes.append(
+        f"marked as unavailable {case.kafka.times_fenced()} times, and how many brokers each "
+        f"answer to Metadata had: {counts}"
+    )
 
 
 # ---- 3. The client is killed at random
