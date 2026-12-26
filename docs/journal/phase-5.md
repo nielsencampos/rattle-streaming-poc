@@ -60,6 +60,8 @@ The maintainer approved the decisions, which are the ADRs 39 to 44.
 
 The plan also got the columns and the index of migration 0004.
 
+On 2026-12-26, the maintainer asked for one more step at the end of this phase: a [rehearsal of Phase 7](../plan.md#a-rehearsal-of-phase-7), with one run of each consumer, so that nothing big has to change there. Writing it down already showed one thing: the plan of Phase 7 had a user of PostgreSQL for each consumer, and the texts of this phase give all of them the same one. The maintainer chose a single user. The logs of the runs are kept in the repository too, here and in Phase 7.
+
 ## Pull request 3: the log lines
 
 2026-12-25, on the mini PC, with the compiler. `rattle/log` makes a line and hands it to Linux, or loses it. [Decision 45](../adr/0045-one-line-that-may-be-lost.md) has the format and the reasons. The maintainer approved the specification before any code, with the cut at 512 bytes in place of 1,000, so that the longest line goes from 4,037 to 2,085 bytes, well under the 4,096 that Linux writes to a pipe at once.

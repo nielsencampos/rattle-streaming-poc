@@ -60,6 +60,8 @@ O mantenedor aprovou as decisões: são os ADRs 39 a 44.
 
 O plano também ganhou as colunas e o índice da migration 0004.
 
+Em 26/12/2026, o mantenedor pediu mais um passo no fim desta fase: um [ensaio da Fase 7](../plan.pt-BR.md#um-ensaio-da-fase-7), com uma execução de cada consumer, para que nada grande precise mudar lá. Só de escrever isso, uma coisa já apareceu: o plano da Fase 7 tinha um usuário do PostgreSQL para cada consumer, e os textos desta fase dão o mesmo para todos. O mantenedor escolheu um usuário só. Os logs das execuções também ficam guardados no repositório, aqui e na Fase 7.
+
 ## Pull request 3: as linhas de log
 
 25/12/2026, no mini PC, com o compilador. `rattle/log` monta uma linha e a entrega ao Linux, ou a perde. A [decisão 45](../adr/0045-one-line-that-may-be-lost.pt-BR.md) tem o formato e os motivos. O mantenedor aprovou a especificação antes de qualquer código, com o corte em 512 bytes no lugar de 1.000, para que a linha mais longa passe de 4.037 para 2.085 bytes, bem abaixo dos 4.096 que o Linux escreve em um pipe de uma vez.
