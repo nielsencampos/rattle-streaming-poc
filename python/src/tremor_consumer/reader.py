@@ -57,6 +57,9 @@ PASSING: Final[frozenset[int]] = frozenset(
     (
         *(-1, 5, 6, 9, 56, 74, 75, 78),
         KafkaError._ALL_BROKERS_DOWN,
+        # Kafka is only down: `librdkafka` left the broker with a question in flight. It does not
+        # ask again by itself, as it does after `_TRANSPORT` (issue 70).
+        KafkaError._DESTROY_BROKER,
         KafkaError._RESOLVE,
         KafkaError._TIMED_OUT,
         KafkaError._TIMED_OUT_QUEUE,

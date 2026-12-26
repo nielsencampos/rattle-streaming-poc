@@ -32,6 +32,8 @@ The consumer in Python uses `confluent-kafka`, which is `librdkafka`, a client i
 
 **The errors** are those of decision 21. Each kind that passes goes to the log once in an outage, and again after 30 seconds.
 
+**A question that loses its broker** passes too. If Kafka is killed while the consumer asks where the log ends, `librdkafka` may give `_DESTROY_BROKER`: it dropped the broker, with the question in flight. After a connection that breaks it asks again by itself, and after this error it does not. So the consumer tells it in the log, goes on reading, and asks again after at most 30 more seconds with nothing new. This works around a behavior of the library, and does not correct it ([issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70)).
+
 **An offset before the last one** stops the consumer. Kafka never does that.
 
 ## Consequences

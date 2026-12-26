@@ -17,7 +17,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-from confluent_kafka import Consumer, KafkaError
+from confluent_kafka import Consumer, KafkaError, KafkaException
 from confluent_kafka.admin import AdminClient
 
 import tremor_consumer.reader as reader_module
@@ -536,6 +536,48 @@ def test_a_reading_that_stands_still(
 
     assert records == [good(1)]
     assert told == ["Kafka: it has records up to 2 and none came, so reading again"]
+
+
+def test_a_question_that_loses_its_broker(
+    kafka: Broker, topic: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    `librdkafka` may leave a broker with a question in flight, when Kafka is killed (issue 70). The
+    consumer tells it, and goes on reading.
+    """
+    told: list[str] = []
+    lost = KafkaException(KafkaError(KafkaError._DESTROY_BROKER))
+    questions: list[KafkaException] = [lost]
+    ask_limits = Reader.ask_limits
+
+    def lose_the_first(reader: Reader) -> tuple[int, int]:
+        """
+        Fail once as `librdkafka` does, and then really ask.
+        """
+        if questions:
+            raise questions.pop()
+
+        return ask_limits(reader)
+
+    monkeypatch.setattr(Reader, "ask_limits", lose_the_first)
+    reader = Reader(f"127.0.0.1:{kafka.port}", topic, None, lambda _, text: told.append(text))
+
+    try:
+        # The first reading with nothing asks why.
+        assert reader.read() == []
+        assert questions == []
+
+        fill(kafka, topic, [good(0)])
+        records: list[Record] = []
+        late = time.monotonic() + LIMIT_S
+
+        while not records and time.monotonic() < late:
+            records = reader.read()
+    finally:
+        reader.close()
+
+    assert records == [good(0)]
+    assert told == ["Kafka: Local: Broker handle destroyed without termination"]
 
 
 def test_an_error_in_the_middle(kafka: Broker, topic: str) -> None:

@@ -155,6 +155,8 @@ As três últimas precisam de `check_log.py`, que não roda no CI, porque o CI n
 
 **Uma leitura que nunca voltou.** Depois de uma queda do Kafka, a `librdkafka` não leu de novo, com ele já de volta e um record à espera. Parece ser o defeito que a [decisão 11](../adr/0011-confluent-kafka-for-the-producer.pt-BR.md) encontrou no producer. O consumer já tinha a verificação que encontra isso. Ele trocou o cliente 28 segundos depois do começo da queda e continuou.
 
+**A primeira execução do CI falhou,** na preparação de 2 dos 34 testes, com o erro `_DESTROY_BROKER` da `librdkafka`. A sessão de planejamento o mediu, e as evidências estão na [issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70). O mesmo erro tem dois casos aqui. Nos testes, o cliente que cria os tópicos tentava `localhost`, que pode ter dois endereços: agora ele usa só IPv4, como os programas. No programa, um Kafka que é morto podia dar o mesmo erro à pergunta de onde o log termina, e o consumer parava de vez. Agora ele continua ([decisão 49](../adr/0049-how-python-reads-kafka.pt-BR.md)). Um teste dá esse erro a ele, e falha sem a mudança. No código da biblioteca, nenhum outro erro próprio dela que chega ao consumer em uma queda faltava na lista.
+
 **Um limite curto demais** nunca deixava a leitura terminar: com menos que os 5 segundos em que o Kafka pode segurá-la, a verificação a recomeçava sem fim. Um teste mostrou isso. O limite agora é de 30 segundos.
 
 **Nenhum `traceback`.** O mantenedor viu que um erro guarda o que o causou, com a linha inteira do PostgreSQL. Só a mensagem do erro vai para o log, e um erro que ninguém esperava dá só o tipo e o lugar dele.
