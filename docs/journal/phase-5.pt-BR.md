@@ -908,3 +908,27 @@ Quebras de propósito: 32 mudanças, cada uma em uma cópia, e uma cópia sem mu
 **Uma das 4 passou em todos os testes no começo:** uma pergunta que lê o offset de qualquer tópico. A tabela dos testes só tinha linhas de um. Agora ela também tem uma linha de outro tópico, e uma de outra partição.
 
 **O cliente provado passa na nova conferência das esperas.** Depois [daquela mudança](#a-conferência-das-esperas-falhou-de-novo), o `check_run.py` rodou uma vez aqui com o cliente em Rattle, sem mais nada rodando: 45 de 45 casos, em 67 segundos. Nenhuma espera foi recusada, com uma folga de 1 ms para cada uma.
+
+## O banco recusa dois offsets que não se seguem
+
+26/12/2026, em um contêiner na nuvem com 4 núcleos e 15 GiB. A revisão geral achou que Python e Go podiam deixar registros de fora em silêncio, se uma linha de `consumer_offsets` tivesse um buraco entre os seus dois offsets. O de Rattle para. A [decisão 60](../adr/0060-the-two-offsets-follow-each-other.pt-BR.md) tem o caso, e a tabela agora recusa uma linha assim, com a migration 0005.
+
+**Uma linha errada que já está lá** faz a migration falhar. Um teste volta à migration 0004, escreve a linha e roda: ela falha, e a linha e a versão ficam como estavam.
+
+**Muitos testes criavam essa linha sem precisar.** Eles mudavam só o `next_offset`, para olhar outro defeito. Agora mudam os dois offsets, e cada um foi testado contra o erro para o qual existe:
+
+| O teste | O que foi estragado | Visto |
+|---|---|---|
+| Python, outra pessoa move o offset | Qualquer offset é aceito depois de uma falha | Sim |
+| Python, uma recusa de outro log | A recusa é esquecida | Sim |
+| Python, outro último registro | Fica o de antes | Sim |
+| Go, a frase depois de um offset dentro da parte | A frase tem o offset de dentro | Sim |
+| Go, outra pessoa move o offset | Um offset antes da parte é aceito | Sim |
+
+O `scripts/check_try.py` precisa da linha, para ver que o programa em Rattle para. Ele tira a regra só no banco daquele grupo.
+
+**Estragado de propósito:** sem a migration, 11 testes falham. Outras três regras, `>`, `>=` e uma que não olha as linhas que já existem, também foram vistas. A primeira tentativa da quebra sem a migration não valeu: quem falhou foi o preparo dos testes, e não um teste.
+
+**Os testes inteiros do programa em Python** rodaram com a regra, o que a revisão não tinha terminado: 93 de 93. O `compare_consumers.py` com Python e Go deu igual.
+
+**Ainda não testado:** o `check_try.py` com o programa provado. Só a máquina com o compilador pode fazer isso.

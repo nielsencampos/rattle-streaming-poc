@@ -908,3 +908,27 @@ Broken on purpose: 32 changes, each one in a copy, and a copy with no change, wh
 **One of the 4 passed all the tests at first:** a question that reads the offset of any topic. The table of the tests only had rows of one. Now it also has a row of another topic, and one of another partition.
 
 **The proved client passes the new check of the waits.** After that [change](#the-check-of-the-waits-failed-again), `check_run.py` ran once here with the client in Rattle, with nothing else running: 45 of 45 cases, in 67 seconds. No wait was refused, with a margin of 1 ms for each one.
+
+## The database refuses two offsets that do not follow
+
+2026-12-26, in a container in the cloud with 4 cores and 15 GiB. The general review found that Python and Go could leave out records in silence, if a row of `consumer_offsets` had a gap between its two offsets. The one in Rattle stops. [Decision 60](../adr/0060-the-two-offsets-follow-each-other.md) has the case, and the table now refuses such a row, with the migration 0005.
+
+**A wrong row that is already there** makes the migration fail. A test goes back to the migration 0004, writes the row and runs it: it fails, and the row and the version stay as they were.
+
+**Many tests made that row with no need.** They changed only `next_offset`, to look at another defect. They now change both offsets, and each one was tried against the mistake that it exists for:
+
+| The test | What was broken | Seen |
+|---|---|---|
+| Python, somebody else moves the offset | Any offset is accepted after a failure | Yes |
+| Python, a refusal of another log | The refusal is forgotten | Yes |
+| Python, another last record | The one of before stays | Yes |
+| Go, the sentence after an offset inside the part | The sentence has the offset inside it | Yes |
+| Go, somebody else moves the offset | An offset before the part is accepted | Yes |
+
+`scripts/check_try.py` needs the row, to see that the program in Rattle stops. It takes the rule away in the database of that group only.
+
+**Broken on purpose:** without the migration, 11 tests fail. Three other rules, `>`, `>=` and one that does not look at the rows that are there, were seen too. The first try of the break without the migration did not count: the preparation of the tests failed, and not a test.
+
+**The whole tests of the program in Python** ran with the rule, which the review had not finished: 93 of 93. `compare_consumers.py` with Python and Go came out equal.
+
+**Not tried yet:** `check_try.py` with the proved program. Only the machine with the compiler can do it.

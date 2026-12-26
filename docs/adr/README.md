@@ -65,3 +65,4 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 57 | [The database and the client of Kafka have two offsets](0057-the-database-and-the-client-have-two-offsets.md) |
 | 58 | [One command for the rule of the IDs](0058-one-command-for-the-rule-of-the-ids.md) |
 | 59 | [The 8 seconds are of the whole try](0059-the-eight-seconds-are-of-the-whole-try.md) |
+| 60 | [The two offsets of a row follow each other](0060-the-two-offsets-follow-each-other.md) |

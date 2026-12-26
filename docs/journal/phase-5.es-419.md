@@ -908,3 +908,27 @@ Roturas a propósito: 32 cambios, cada uno en una copia, y una copia sin cambios
 **Uno de los 4 pasó todas las pruebas al principio:** una pregunta que lee el offset de cualquier tópico. La tabla de las pruebas solo tenía filas de uno. Ahora también tiene una fila de otro tópico, y una de otra partición.
 
 **El cliente demostrado pasa la nueva verificación de las esperas.** Después de [ese cambio](#la-verificación-de-las-esperas-falló-otra-vez), `check_run.py` corrió una vez aquí con el cliente en Rattle, sin nada más corriendo: 45 de 45 casos, en 67 segundos. Ninguna espera fue rechazada, con un margen de 1 ms para cada una.
+
+## La base de datos rechaza dos `offsets` que no se siguen
+
+26/12/2026, en un contenedor en la nube con 4 núcleos y 15 GiB. La revisión general encontró que Python y Go podían dejar registros afuera en silencio, si una fila de `consumer_offsets` tenía un hueco entre sus dos `offsets`. El de Rattle se detiene. La [decisión 60](../adr/0060-the-two-offsets-follow-each-other.es-419.md) tiene el caso, y la tabla ahora rechaza una fila así, con la migration 0005.
+
+**Una fila incorrecta que ya está ahí** hace fallar la migration. Una prueba vuelve a la migration 0004, escribe la fila y la ejecuta: falla, y la fila y la versión quedan como estaban.
+
+**Muchas pruebas creaban esa fila sin necesidad.** Cambiaban solo `next_offset`, para mirar otro defecto. Ahora cambian los dos `offsets`, y cada una se probó contra el error para el que existe:
+
+| La prueba | Lo que se rompió | Visto |
+|---|---|---|
+| Python, otra persona mueve el offset | Cualquier offset se acepta después de una falla | Sí |
+| Python, un rechazo de otro log | El rechazo se olvida | Sí |
+| Python, otro último registro | Queda el de antes | Sí |
+| Go, la frase después de un offset dentro de la parte | La frase tiene el offset de adentro | Sí |
+| Go, otra persona mueve el offset | Un offset antes de la parte se acepta | Sí |
+
+`scripts/check_try.py` necesita la fila, para ver que el programa en Rattle se detiene. Quita la regla solo en la base de datos de ese grupo.
+
+**Roto a propósito:** sin la migration, 11 pruebas fallan. Otras tres reglas, `>`, `>=` y una que no mira las filas que ya existen, también se vieron. El primer intento de la rotura sin la migration no valió: lo que falló fue la preparación de las pruebas, y no una prueba.
+
+**Las pruebas enteras del programa en Python** se ejecutaron con la regla, lo que la revisión no había terminado: 93 de 93. `compare_consumers.py` con Python y Go dio igual.
+
+**Todavía sin probar:** `check_try.py` con el programa demostrado. Solo la máquina con el compilador puede hacerlo.
