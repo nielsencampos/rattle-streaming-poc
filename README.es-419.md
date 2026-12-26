@@ -107,6 +107,7 @@ cd python
 uv sync
 uv run --env-file ../.env alembic upgrade head
 uv run --env-file ../.env produce --once           # each feed once; without --once, until Ctrl+C
+uv run --env-file ../.env consume                  # save them in PostgreSQL, until Ctrl+C
 uv run --env-file ../.env show-messages --last 5   # what is in the topic
 ```
 
@@ -123,6 +124,7 @@ Para empezar de cero, `docker compose --env-file .env -f docker/docker-compose.y
 | Cómo encajan las partes | [Arquitectura](docs/architecture.es-419.md) |
 | Qué significa cada tabla y columna | [Modelo de datos](docs/data-model.es-419.md) |
 | Qué pasa por Kafka, byte por byte | [Formato del mensaje](docs/message-format.es-419.md) |
+| Cómo configurar el consumer, y qué dice su log | [Configuración y log](docs/consumer.es-419.md) |
 | El motivo de cada elección | [Decisiones](docs/adr/README.es-419.md) |
 | Cómo empezar una sesión con un asistente de IA | [Prompt de sesión](docs/session-prompt.es-419.md) |
 

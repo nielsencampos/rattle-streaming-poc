@@ -33,3 +33,4 @@ Cuando el consumer empieza y hay un offset guardado, pide a Kafka desde ese últ
 - Dos `records` diferentes con el mismo offset, la misma hora y la misma clave no se distinguirían.
 - El producer recuerda en memoria lo que Kafka confirmó. Después de que Kafka pierde `records`, hay que iniciarlo de nuevo.
 - La [decisión 47](0047-a-row-that-is-already-there.es-419.md) cambia cómo se detiene en un rechazo que ya existe: con un error propio, y no con `23505`.
+- El nombre del tópico es `TREMOR_TOPIC`, para el producer, los consumers y `create-topic` ([configuración](../consumer.es-419.md#configuración)).

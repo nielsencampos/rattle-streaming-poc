@@ -29,4 +29,4 @@ El consumer en Python usa `psycopg`, que usa libpq, el cliente del propio Postgr
 - Los textos están en inglés porque nuestra imagen lo está. En otro idioma, un servidor que inicia detendría al consumer, y eso se ve.
 - Guardar con lentitud es "no se sabe", y nunca "no se guardó". La decisión 42 ya lo cubre.
 - Puesto a prueba con un PostgreSQL real: una contraseña incorrecta, ninguna conexión libre, una tabla que alguien retiene y una conexión que el administrador termina. Puesto a prueba con un servidor falso: ninguna pregunta por la contraseña y una firma incorrecta.
-- Sin probar: los textos de un servidor que inicia o se detiene. El próximo pull request tiene las caídas.
+- PostgreSQL detenido y muerto con el programa trabajando: todas las veces siguió solo. En el único log que se leyó, el servidor cortó la conexión, la rechazó o dio `57P01`. Los textos de un servidor que inicia o se detiene no aparecieron, así que siguen sin prueba.

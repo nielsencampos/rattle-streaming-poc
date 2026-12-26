@@ -143,6 +143,28 @@ The last three need `check_log.py`, which does not run in the CI, since the CI h
 
 **Time:** about 20 minutes, with the breaks and the texts.
 
+### The program
+
+2026-12-25 and 26. `consume` reads Kafka and saves in PostgreSQL. [Decision 49](../adr/0049-how-python-reads-kafka.md) says how it uses `librdkafka`, and [the page of the consumer](../consumer.md) has the settings and the sentences of the log, for the three consumers. The maintainer asked for that list, for the test of a cancelled transaction and for the lost lines to have a line of their own.
+
+**With the real feed:** the producer sent the 1,854 events of a week, and the consumer saved all of them in two parts, of 510 and 540 ms. None was refused.
+
+**Tested with a real Kafka and a real PostgreSQL:** the shared examples from end to end, a cancelled transaction, a consumer killed again and again in 8,000 records, each server stopped and killed in the middle of the work, a signal at three moments, another log with the same name, and a topic that does not exist or comes late. With `read_committed` in place of our setting, the test of the cancelled transaction fails, as it should.
+
+**What only a look at the real log showed.** The tests passed, and a short outage of Kafka had filled the log with more than 100 equal lines. And a question to Kafka waited behind a reading that Kafka was holding, so a healthy Kafka looked slow. Now each kind of error goes out once in an outage, and the question has a connection of its own.
+
+**A reading that never came back.** After one outage of Kafka, `librdkafka` did not read again, with Kafka back and a record waiting. It looks like the defect that [decision 11](../adr/0011-confluent-kafka-for-the-producer.md) found in the producer. The consumer already had the check that finds this. It changed the client 28 seconds after the start of the outage, and went on.
+
+**The first run of the CI failed,** in the preparation of 2 of the 34 tests, with the error `_DESTROY_BROKER` of `librdkafka`. The planning session measured it, and the evidence is in [issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70). The same error has two cases here. In the tests, the client that creates the topics tried `localhost`, which may have two addresses: it now uses only IPv4, as the programs do. In the program, a Kafka that is killed could give the same error to the question of where the log ends, and the consumer stopped for good. Now it goes on ([decision 49](../adr/0049-how-python-reads-kafka.md)). A test gives it that error, and fails without the change. In the code of the library, no other error of its own that reaches the consumer in an outage was missing from the list.
+
+**A limit that was too short** never let the reading finish: with less than the 5 seconds that Kafka may hold it, the check started it again without end. A test showed it. The limit is now 30 seconds.
+
+**No traceback.** The maintainer saw that an error keeps the one that caused it, with the whole row of PostgreSQL. Only the message of the error goes to the log, and an error that nobody expected gives only its kind and its place.
+
+**Not tested:** a quota, a wrong CRC, Docker starting the program again, and a power cut. There is no image of this program yet.
+
+**Time:** about 35 minutes, with the tests and the texts.
+
 ## The consumer in Go: the checks and the log lines
 
 2026-12-26, in a container in the cloud with 4 cores and 15 GiB, with Docker and no Rattle compiler. The assistant read the texts, and none of the code of the consumers in Rattle and Python. This page itself told it that the one in Python uses the decoder of the producer, so it left that code unread too. The rule of the IDs in SQL, which is in the tests of the migrations, was also left unread.

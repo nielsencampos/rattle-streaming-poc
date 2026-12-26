@@ -68,3 +68,4 @@ Os consumers em Python e Go têm as mesmas três obrigações, e o mesmo formato
 - Não é garantido que um `write` em um terminal ou em um disco lento não espere. Em um pipe, vale se só este programa escreve nele.
 - `logging`, do Python, e `log/slog`, do Go, não escrevem este formato sozinhos: `slog` diz `WARN`, por exemplo. Cada um precisa do seu próprio formatador.
 - O producer escreve outro formato, que fica como está até um pull request só para isso.
+- [A página do consumer](../consumer.pt-BR.md) tem as frases que os três consumers escrevem. Ela também diz como sai o número de linhas perdidas: em uma linha só dele.

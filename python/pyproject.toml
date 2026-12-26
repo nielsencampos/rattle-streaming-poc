@@ -11,6 +11,7 @@ dependencies = [
 ]
 
 [project.scripts]
+consume = "tremor_consumer.main:main"
 produce = "tremor_producer.main:main"
 show-messages = "tremor_producer.show:main"
 
