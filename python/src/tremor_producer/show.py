@@ -6,25 +6,27 @@ Shows the last messages of the topic, one JSON object per line. In `python/`:
 
 import argparse
 import json
+import os
+import sys
 from collections.abc import Iterator
 from dataclasses import asdict
 from typing import Final
 
 from confluent_kafka import Consumer, KafkaException, Message, TopicPartition
 
-from tremor_producer.main import kafka_address
 from tremor_producer.message import MessageError, decode
-from tremor_producer.publisher import IPV4, TOPIC
+from tremor_producer.publisher import IPV4
+from tremor_producer.settings import BadSettings, Kafka, read_kafka
 
 TIMEOUT_SECONDS: Final[float] = 10
 
 
-def read_last(servers: str, count: int) -> Iterator[Message]:
+def read_last(kafka: Kafka, count: int) -> Iterator[Message]:
     """
     Read the end of the topic, without leaving anything in Kafka that says so.
 
     Args:
-        servers (str): The address of Kafka.
+        kafka (Kafka): Where it is, and the topic.
         count (int): How many messages, at most.
 
     Yields:
@@ -35,7 +37,7 @@ def read_last(servers: str, count: int) -> Iterator[Message]:
     """
     consumer = Consumer(
         {
-            "bootstrap.servers": servers,
+            "bootstrap.servers": kafka.servers,
             "broker.address.family": IPV4,
             "group.id": "show-messages",
             "enable.auto.commit": False,
@@ -43,9 +45,9 @@ def read_last(servers: str, count: int) -> Iterator[Message]:
     )
 
     try:
-        low, high = consumer.get_watermark_offsets(TopicPartition(TOPIC, 0), TIMEOUT_SECONDS)
+        low, high = consumer.get_watermark_offsets(TopicPartition(kafka.topic, 0), TIMEOUT_SECONDS)
         start: int = max(low, high - count)
-        consumer.assign([TopicPartition(TOPIC, 0, start)])
+        consumer.assign([TopicPartition(kafka.topic, 0, start)])
 
         for _ in range(start, high):
             message = consumer.poll(TIMEOUT_SECONDS)
@@ -85,12 +87,20 @@ def main(arguments: list[str] | None = None) -> int:
         arguments (list[str] | None): The options; None reads the command line.
 
     Returns:
-        int: 0, or 1 if a message could not be read.
+        int: 0, or 1 if a message could not be read or a setting is wrong.
     """
     parser = argparse.ArgumentParser(description="Show the last messages of the topic.")
     parser.add_argument("--last", type=int, default=10, help="how many (10)")
     options = parser.parse_args(arguments)
-    shown = [describe(message) for message in read_last(kafka_address(), options.last)]
+
+    try:
+        kafka: Kafka = read_kafka(os.environ)
+    except BadSettings as error:
+        print(f"stopped: {error}", file=sys.stderr)
+
+        return 1
+
+    shown = [describe(message) for message in read_last(kafka, options.last)]
 
     for line in shown:
         print(json.dumps(line, ensure_ascii=False))

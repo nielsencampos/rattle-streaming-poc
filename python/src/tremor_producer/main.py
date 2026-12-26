@@ -3,6 +3,8 @@ The producer: reads the feeds in turns, for as long as it runs. In `python/`:
 
     uv run --env-file ../.env produce          # until Ctrl+C
     uv run --env-file ../.env produce --once   # each feed once
+
+With a wrong setting it says which one, and leaves before it asks for anything.
 """
 
 import argparse
@@ -16,19 +18,10 @@ from typing import Final
 
 from tremor_producer.feed import parse
 from tremor_producer.publisher import Publisher
+from tremor_producer.settings import BadSettings, Kafka, read_kafka
 from tremor_producer.source import Source, usgs_sources
 
 log: Final[logging.Logger] = logging.getLogger(__name__)
-
-
-def kafka_address() -> str:
-    """
-    Give the address of the Kafka of `docker/docker-compose.yml`.
-
-    Returns:
-        str: The address.
-    """
-    return f"localhost:{os.environ.get('TREMOR_KAFKA_PORT') or '9092'}"
 
 
 def read_once(source: Source, publisher: Publisher) -> bool:
@@ -102,13 +95,22 @@ def main(arguments: list[str] | None = None) -> int:
         arguments (list[str] | None): The options; None reads the command line.
 
     Returns:
-        int: 0, or 1 if `--once` could not read or publish everything.
+        int: 0, also with a wrong setting, since starting again would not help (ADR 44). With
+            `--once`, 1 if it could not read or publish everything, or if a setting is wrong.
     """
     parser = argparse.ArgumentParser(description="Publish the earthquakes of the USGS in Kafka.")
     parser.add_argument("--once", action="store_true", help="read each feed once and stop")
     options = parser.parse_args(arguments)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    publisher: Publisher = Publisher(kafka_address())
+
+    try:
+        kafka: Kafka = read_kafka(os.environ)
+    except BadSettings as error:
+        log.error("stopped: %s", error)
+
+        return 1 if options.once else 0
+
+    publisher: Publisher = Publisher(kafka.servers, kafka.topic)
 
     if options.once:
         return 0 if all([read_once(source, publisher) for source in usgs_sources()]) else 1
