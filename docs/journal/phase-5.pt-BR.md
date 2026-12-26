@@ -552,3 +552,18 @@ Na última linha, a prova recusou latitude e longitude trocadas. Os limites de u
 **Duas mudanças estavam erradas no começo.** Um ID vazio depois de um longo não muda nada, porque nenhum ID é os dois. E latitude e longitude foram trocadas primeiro só em uma parte dos lemas. A primeira foi substituída, a segunda foi completada, e todas foram rodadas de novo.
 
 **Tempo:** cerca de 50 minutos do primeiro arquivo ao fim das mudanças, com umas 18 tentativas da prova. A especificação não foi cronometrada.
+
+## O horário do terremoto exatamente nos limites
+
+26/12/2026, no mini PC. Isto fecha a lacuna que [o validador](#o-validador) encontrou. O `testdata/records-v1.json` tem mais dois records, os dois salvos: um terremoto no primeiro milissegundo do ano 1, e um no último milissegundo do ano 9999. São 98 no total, e o consumer agora para no offset 96. Os três consumers aceitaram os records novos, e nada no código deles mudou.
+
+**Quebras de propósito:** os limites do horário do terremoto, e só dele, cada um errado por um, em cópias dos consumers em Python e Go. Os testes compartilhados rodaram com o arquivo novo e com o antigo, e deram o mesmo nas duas linguagens:
+
+| A mudança | Com o arquivo antigo | Com o arquivo novo |
+|---|---|---|
+| O primeiro ano começa 1 ms depois | Não viram | Viram |
+| O primeiro ano começa 1 ms antes | Viram | Viram |
+| O último ano termina 1 ms antes | Não viram | Viram |
+| O último ano termina 1 ms depois | Viram | Viram |
+
+Com o arquivo novo, os testes das tabelas também viram as quatro.

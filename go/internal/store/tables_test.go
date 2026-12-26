@@ -87,7 +87,7 @@ func TestSharedTables(t *testing.T) {
 	for _, size := range []int{1, 7, maxPart} {
 		db.Empty(t)
 		told, err := saveIn(started(t, db.Port), records, size)
-		if err == nil || err.Error() != "offset 94: version 2 is unknown" {
+		if err == nil || err.Error() != "offset 96: version 2 is unknown" {
 			t.Fatalf("parts of %d: %v", size, err)
 		}
 		checkTold(t, file, told)

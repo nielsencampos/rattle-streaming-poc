@@ -552,3 +552,18 @@ En la última línea, la demostración rechazó latitud y longitud intercambiada
 **Dos cambios estaban mal al principio.** Un ID vacío después de uno largo no cambia nada, porque ningún ID es las dos cosas. Y latitud y longitud se intercambiaron primero solo en una parte de los lemas. El primero se reemplazó, el segundo se completó, y todos se ejecutaron otra vez.
 
 **Tiempo:** unos 50 minutos desde el primer archivo hasta el final de los cambios, con unos 18 intentos de la demostración. La especificación no se cronometró.
+
+## La hora del terremoto exactamente en los límites
+
+26/12/2026, en el mini PC. Esto cierra el hueco que [el validador](#el-validador) encontró. `testdata/records-v1.json` tiene dos `records` más, los dos guardados: un terremoto en el primer milisegundo del año 1, y uno en el último milisegundo del año 9999. Son 98 en total, y el consumer ahora se detiene en el offset 96. Los tres consumers aceptaron los `records` nuevos, y nada en su código cambió.
+
+**Roturas a propósito:** los límites de la hora del terremoto, y solo de ella, cada uno equivocado por uno, en copias de los consumers en Python y Go. Las pruebas compartidas se ejecutaron con el archivo nuevo y con el anterior, y dieron lo mismo en los dos lenguajes:
+
+| El cambio | Con el archivo anterior | Con el archivo nuevo |
+|---|---|---|
+| El primer año empieza 1 ms después | No lo vieron | Lo vieron |
+| El primer año empieza 1 ms antes | Lo vieron | Lo vieron |
+| El último año termina 1 ms antes | No lo vieron | Lo vieron |
+| El último año termina 1 ms después | Lo vieron | Lo vieron |
+
+Con el archivo nuevo, las pruebas de las tablas también vieron los cuatro.
