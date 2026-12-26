@@ -727,3 +727,27 @@ A décima é o programa de teste sem nenhuma conferência. Uma especificação q
 - **Só os testes viram,** com a especificação mudada: uma recusa de outro log que é ignorada, um último registro comparado sem a chave, e uma parte jogada fora quando o registro seguinte é de uma versão desconhecida.
 
 **Quatro das recusas não valeram no começo.** A mudança só tinha tirado um nome que a prova usava, então o build falhou pelo motivo errado. Elas foram feitas de novo, com a prova adaptada. Três continuaram recusadas, ou se mostraram impossíveis. A quarta, a da parte jogada fora, passou na prova, e os testes viram.
+
+## A regra dos IDs no Python, corrigida de novo
+
+26/12/2026, em um contêiner na nuvem com 4 núcleos e 15 GiB. A sessão de planejamento mediu o comando dos IDs no consumer em Python, e ele ainda podia ler um índice inteiro a cada evento. O mantenedor decidiu que os três consumers usam o do Rattle, na [decisão 58](../adr/0058-one-command-for-the-rule-of-the-ids.pt-BR.md).
+
+**A causa é o momento do plano.** O PostgreSQL guarda o plano de um comando que se repete, e o faz com o que sabe da tabela naquele momento. Com quase nenhuma linha, dois índices parecem custar o mesmo, e ele pegava o errado: todo o `earthquakes_pkey`, para procurar quem aponta para um ID. As linhas lidas em 1.000 eventos, sem nada limpando a tabela no meio:
+
+| A tabela quando a sessão começa | O comando de antes | O do Rattle |
+|---|---|---|
+| Nova | 3.297 | 3.297 |
+| Vazia, depois do `VACUUM` ou do `ANALYZE` | 3.297 | 3.297 |
+| 1 linha, depois do `ANALYZE` | 554.198 | 3.297 |
+| 2, 3 ou 5 linhas, depois do `ANALYZE` | 3.297 | 3.297 |
+| 1, 2, 3 ou 5 linhas, depois do `VACUUM` | De 554.198 a 558.198 | 3.297 |
+
+**O teste do primeiro conserto não via isso.** Ele começava com 5 linhas depois do `ANALYZE`, que é um dos casos bons. Agora ele tem três começos, e o pequeno tem 1 linha. Com o comando de antes, ele lê 2.109.497 linhas em 2.000 eventos, e falha.
+
+**Diferente da sessão de planejamento:** lá, bastava uma tabela vazia depois do `VACUUM`, com 2.007.060 linhas. Aqui não bastou, já que o plano que fica é feito depois de algumas execuções, quando já há linhas. O motivo da diferença entre as duas medições não foi procurado. O comando novo lê o mesmo em todos os começos acima.
+
+**Um teste que falhava às vezes** tem a mesma causa. O `test_the_rule_of_the_ids_uses_the_index` pede um plano com a tabela vazia, e a limpeza automática do PostgreSQL podia passar por ela antes. Depois de um `VACUUM` feito de propósito, ele sempre falha com o comando de antes. Agora ele roda nos três começos, e passa em todos.
+
+**Estragado de propósito:** a sessão sem o `enable_seqscan` desligado, o `JOIN` da primeira versão, e duas mudanças pequenas no texto do comando. Os testes viram cada um.
+
+**O resultado não mudou:** os 150 históricos aleatórios dos IDs, as tabelas dos exemplos compartilhados, e o `compare_consumers.py` com Python e Go, que deu igual.

@@ -27,11 +27,13 @@ El consumer en Python usa `psycopg`, que usa libpq, el cliente del propio Postgr
 
 **El error en el log solo tiene el mensaje principal de PostgreSQL,** y no el detalle, que tiene la fila entera.
 
-**Siempre por un índice.** La sesión tiene `enable_seqscan` apagado, y la regla de los ID ([decisión 43](0043-an-old-id-points-to-the-current-one.es-419.md)) encuentra sus filas por arrays, y no por `JOIN`. Cada uno por sí solo no alcanza: con el `JOIN`, PostgreSQL lee el índice entero en lugar de la tabla entera. Esto cambia solo el camino, y no el resultado.
+**Por un índice, y por el correcto.** La sesión tiene `enable_seqscan` apagado, y la regla de los ID ([decisión 43](0043-an-old-id-points-to-the-current-one.es-419.md)) encuentra sus filas por arrays, y no por `JOIN`. Cada uno por sí solo no alcanza: con el `JOIN`, PostgreSQL lee el índice entero en lugar de la tabla entera. Esto cambia solo el camino, y no el resultado.
+
+Esta decisión decía que, así, era siempre por un buen índice, y eso estaba mal. Con arrays, el comando de ese momento todavía podía recorrer un índice entero, si el plan se hacía con casi ninguna fila en la tabla. La [decisión 58](0058-one-command-for-the-rule-of-the-ids.es-419.md) cambia el comando.
 
 ## Consecuencias
 
-- Una prueba empieza con una tabla pequeña y cuenta las filas leídas, por un índice o no: unas 3 por cada evento. Falla si se quita cualquier parte de esta decisión.
+- Una prueba cuenta las filas leídas, por un índice o no, a partir de una tabla nueva, de una vacía y de una pequeña: unas 3 por cada evento. Falla si se quita cualquier parte de esta decisión.
 - Los textos están en inglés porque nuestra imagen lo está. En otro idioma, un servidor que inicia detendría al consumer, y eso se ve.
 - Guardar con lentitud es "no se sabe", y nunca "no se guardó". La decisión 42 ya lo cubre.
 - Puesto a prueba con un PostgreSQL real: una contraseña incorrecta, ninguna conexión libre, una tabla que alguien retiene y una conexión que el administrador termina. Puesto a prueba con un servidor falso: ninguna pregunta por la contraseña y una firma incorrecta.

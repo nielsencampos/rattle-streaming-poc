@@ -218,12 +218,12 @@ def test_ids_that_change(connect: Connect, seed: int) -> None:
         assert {one: (day, head) for one, day, head in rows} == current_ids(messages), messages
 
 
-def test_the_rule_of_the_ids_uses_the_index(connect: Connect) -> None:
+def test_the_rule_of_the_ids_uses_the_index(start_of_the_table: None, connect: Connect) -> None:
     """
     The condition of the index does not stop PostgreSQL from using it in the rule.
     """
     owner = connect("owner")
-    owner.execute("SET LOCAL enable_seqscan = off")  # the table is empty
+    owner.execute("SET LOCAL enable_seqscan = off")  # as in the session of the consumer
     plan = owner.execute("EXPLAIN " + LINK, {"ids": ["id"]}).fetchall()
 
     assert "earthquakes_superseded_by_idx" in str(plan)

@@ -727,3 +727,27 @@ The tenth is the test program with no check at all. A specification that accepts
 - **Only the tests saw,** with the specification changed: a refusal of another log that is ignored, a last record compared without its key, and a part thrown away because of an unknown version after it.
 
 **Four of the refusals did not count at first.** The change had only taken away a name that the proof used, so the build failed for the wrong reason. They were made again, with the proof adapted. Three were still refused, or shown to be impossible. The fourth, the part that is thrown away, passed the proof, and the tests saw it.
+
+## The rule of the IDs in Python, corrected again
+
+2026-12-26, in a container in the cloud with 4 cores and 15 GiB. The planning session measured the command of the IDs in the consumer in Python, and it could still read a whole index for each event. The maintainer decided that the three consumers use the one of Rattle, in [decision 58](../adr/0058-one-command-for-the-rule-of-the-ids.md).
+
+**The cause is the moment of the plan.** PostgreSQL keeps the plan of a command that repeats, and makes it with what it knows of the table at that moment. With almost no rows, two indexes seem to cost the same, and it took the wrong one: all of `earthquakes_pkey`, to look for who points to an ID. The rows read in 1,000 events, with nothing cleaning the table in the meantime:
+
+| The table when the session starts | The command of before | The one of Rattle |
+|---|---|---|
+| New | 3,297 | 3,297 |
+| Empty, after `VACUUM` or `ANALYZE` | 3,297 | 3,297 |
+| 1 row, after `ANALYZE` | 554,198 | 3,297 |
+| 2, 3 or 5 rows, after `ANALYZE` | 3,297 | 3,297 |
+| 1, 2, 3 or 5 rows, after `VACUUM` | From 554,198 to 558,198 | 3,297 |
+
+**The test of the first correction did not see it.** It started with 5 rows after `ANALYZE`, which is one of the good cases. Now it has three starts, and the small one has 1 row. With the command of before, it reads 2,109,497 rows in 2,000 events, and fails.
+
+**Not the same as in the planning session:** there, a table that was empty after `VACUUM` was enough, with 2,007,060 rows. Here it was not, since the plan that stays is made after some executions, when there are rows already. Why the two measurements differ was not looked for. The new command reads the same in all the starts above.
+
+**A test that failed sometimes** has the same cause. `test_the_rule_of_the_ids_uses_the_index` asks for a plan with an empty table, and the automatic cleaning of PostgreSQL could go through it before. After a `VACUUM` made on purpose, it fails each time with the command of before. Now it runs in the three starts, and passes in all.
+
+**Broken on purpose:** the session with no `enable_seqscan` off, the joins of the first version, and two small changes in the text of the command. The tests saw each one.
+
+**The result did not change:** the 150 random histories of the IDs, the tables of the shared examples, and `compare_consumers.py` with Python and Go, which came out equal.
