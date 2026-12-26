@@ -382,3 +382,31 @@ Diez partes de 1.000 eventos nuevos, en una conexión, cada ronda con un Postgre
 **Sin probar:** una tabla con más de 10.000 eventos, y un tópico lo bastante grande para pasar el límite de tiempo.
 
 **Tiempo:** unos 15 minutos, con las mediciones y los textos.
+
+## El consumer en Go: Kafka y el programa
+
+26/12/2026, en un contenedor en la nube con 4 núcleos, con Docker y sin el compilador de Rattle. Como antes, el asistente no leyó el código de los otros dos consumers.
+
+**La biblioteca se eligió por sus caídas.** `franz-go` pasó por 15 de un Kafka real antes del plan, y ningún lector se quedó atrás. La [decisión 53](../adr/0053-how-go-reads-kafka.es-419.md) tiene los números, y lo que hace la biblioteca que nuestras decisiones no quieren.
+
+**Lo que el responsable del proyecto cambió en el plan:** un lector quieto solo termina el programa después de dos preguntas seguidas, y las marcas de transacción no pueden parecer `records` en espera. Los dos casos tienen una prueba.
+
+**Un límite que nunca se acabaría.** La primera versión se detenía por un tópico que falta después de 60 segundos, según la lectura del código. La prueba esperó sin fin: cada vez que terminaba nuestra propia espera de `records`, la biblioteca lo daba como un error, y la cuenta empezaba de nuevo. La pregunta que iba a confirmarlo tenía otro problema: la biblioteca pregunta otra vez por sí sola por el final de un log que no existe, y nunca dice que el tópico falta. Ahora pregunta por el tópico, por su nombre.
+
+**Un índice leído entero.** El consumer en Python encontró, en el pull request 75, que una condición de la regla de los ID hacía que PostgreSQL leyera un índice entero para cada evento, y la sesión de planificación midió lo mismo aquí. La [decisión 51](../adr/0051-how-go-sees-postgresql.es-419.md) decía que apagar `enable_seqscan` bastaba, y no bastaba. La primera prueba para esto no vio volver la condición: ninguno de sus eventos había cambiado de ID, así que ese índice estaba vacío. Ahora la mitad de los eventos tiene otro ID.
+
+**La frase del offset** ahora tiene el offset de antes de la parte, también después de uno dentro de ella.
+
+**Con servidores reales:** PostgreSQL detenido y muerto en medio de una parte, dos veces cada uno; Kafka muerto dos veces y detenido una, con el consumer leyendo; el programa muerto 8 veces mientras guardaba; una señal en cinco momentos; una contraseña incorrecta, con un intento; otro log; y un tópico creado de nuevo. Ningún evento faltó ni se repitió.
+
+**Lo que solo mostró una mirada al log real:** con Kafka congelado, el programa tardaba 2 segundos en salir, todos para cerrar la biblioteca. Después de guardar con lentitud, eso podía pasar de los 10 segundos de `docker stop`. Ahora espera medio segundo.
+
+**Una prueba que falló una vez** mostró un defecto del programa. Mientras cerraba la biblioteca, un aviso salió después de la última línea, que tiene que decir por qué se detuvo el programa ([decisión 44](../adr/0044-when-docker-starts-it-again.es-419.md)). La biblioteca avisa de una conexión desde una goroutine propia, y fue más lenta con la máquina ocupada. Ahora no se avisa nada más desde el momento en que empieza el cierre.
+
+**Roto a propósito:** 22 cambios en el lector y en el programa, uno a la vez. La primera ronda no vio uno, la espera para cerrar la biblioteca. Ahora tiene una prueba, y todos se ven.
+
+**Los consumers en Python y en Go se compararon** con `scripts/compare_consumers.py`, uno después del otro: los ejemplos, una semana de terremotos reales y la versión desconocida. Cada columna de cada tabla, los rechazos, la cuenta y la última línea fueron iguales, entre sí y a lo que se espera.
+
+**Sin probar:** una cuota, un CRC incorrecto, un corte de energía, Docker iniciando el programa otra vez y la biblioteca muda por sí sola, lo que nunca se vio.
+
+**Tiempo:** unos 90 minutos, con las roturas y los textos, sin las mediciones del plan.

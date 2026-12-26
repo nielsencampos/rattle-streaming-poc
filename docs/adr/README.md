@@ -56,3 +56,4 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 48 | [How the consumer in Python sees time and errors](0048-how-python-sees-time-and-errors.md) |
 | 49 | [How the consumer in Python reads Kafka](0049-how-python-reads-kafka.md) |
 | 51 | [How the consumer in Go sees PostgreSQL](0051-how-go-sees-postgresql.md) |
+| 53 | [How the consumer in Go reads Kafka](0053-how-go-reads-kafka.md) |

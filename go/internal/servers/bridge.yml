@@ -1,0 +1,10 @@
+# On top of docker/docker-compose.yml, for the tests: the network that Docker already has. A new
+# one for each container would use up the addresses of Docker, which are enough for about 30. And
+# a port that Docker chooses, so that two tests never want the same one.
+services:
+  postgres:
+    network_mode: bridge
+  kafka:
+    network_mode: bridge
+    ports: !override
+      - "127.0.0.1::9092"

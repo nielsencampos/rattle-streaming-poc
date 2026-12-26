@@ -201,8 +201,9 @@ The [data model](data-model.md) describes each table, column and permission.
 | The program of the consumer in Python | Python | 5 | Tested with a real Kafka and a real PostgreSQL, also stopped and killed |
 | The checks of each record and the log lines, for the consumer in Go | Go | 5 | Tested with the shared examples |
 | What the consumer in Go saves in PostgreSQL, in parts | Go | 5 | Tested with a real PostgreSQL |
-| The comparison of what the consumers leave | Python | 5 | Tested with the one in Python and with wrong ones. The three were not compared yet |
-| The other two consumers, which check it | Python and Go | 5 | In progress |
+| The program of the consumer in Go | Go | 5 | Tested with a real Kafka and a real PostgreSQL, also stopped and killed |
+| The comparison of what the consumers leave | Python | 5 | The ones in Python and Go leave the same. Also tested with wrong ones. The one in Rattle is missing |
+| The other two consumers, which check it | Python and Go | 5 | Ready |
 | MCP servers | Rattle, Go and Python | 6 | Planned |
 
 The reasons for each choice are in the [decisions](adr/README.md), and the order of the work is in the [plan](plan.md).
