@@ -192,3 +192,11 @@ The last three need `check_log.py`, which does not run in the CI, since the CI h
 2. Decide with the numbers. The guess of today: the consumer waits after this error, and the tests use IPv4 only. The announced address changes only if that helps, since the captures of Rattle have it inside.
 3. Correct pull request 69, with a test that fails without the correction.
 4. Then the decoder in Rattle, the next part in Go, and the rest. The three programs are compared one at a time, never together.
+
+### It was going to be hidden
+
+The first advice of the planning session was to put `_DESTROY_BROKER` in the list of the errors that pass, with a test. The CI would be green, the pull request merged, and nobody would look for the cause. The consumer would come back by itself, and the known defect, the link with Phase 3 and the read that never came back would stay out of sight.
+
+**The maintainer changed the course, three times:** they said that something was wrong when the assistant was already saying good night; they asked to look at IPv4 and IPv6, which led to the known defect; and they said to read the journal, where the clue had been since Phase 1. The assistant had this journal at hand when it reviewed the pull request, and did not make the link.
+
+**The rule from here on:** an error that comes only sometimes is closed with its cause, or with "cause not known" written in the journal. A way around it is fine, if the text says that it is one.

@@ -192,3 +192,11 @@ Las tres últimas necesitan `check_log.py`, que no corre en el CI, porque el CI 
 2. Decidir con los números. La apuesta de hoy: el consumer espera después de ese error, y las pruebas usan solo IPv4. La dirección anunciada solo cambia si eso ayuda, ya que las capturas de Rattle la tienen dentro.
 3. Corregir el pull request 69, con una prueba que falla sin la corrección.
 4. Después, el decoder en Rattle, la próxima parte en Go, y el resto. Los tres programas se comparan uno a la vez, nunca juntos.
+
+### Esto iba a quedar oculto
+
+El primer consejo de la sesión de planificación fue poner `_DESTROY_BROKER` en la lista de los errores que pasan, con una prueba. El CI quedaría verde, el pull request entraría en `main`, y nadie buscaría la causa. El consumer volvería por sí solo, y el defecto conocido, la relación con la Fase 3 y la lectura que nunca volvió quedarían fuera de la vista.
+
+**El responsable del proyecto cambió el rumbo, tres veces:** dijo que algo andaba mal cuando el asistente ya se estaba despidiendo; pidió mirar IPv4 e IPv6, lo que llevó al defecto conocido; y mandó leer el diario, donde la pista estaba desde la Fase 1. El asistente tenía este diario a mano cuando revisó el pull request, y no vio la relación.
+
+**La regla de aquí en adelante:** un error que solo aparece a veces se cierra con su causa, o con "causa desconocida" escrito en el diario. Se puede rodear, siempre que el texto diga que es un rodeo.
