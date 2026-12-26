@@ -25,9 +25,9 @@ How much each module of `rattle/` took to write and to prove. Each pull request 
 | `client` | 3 | 2,076, and 968 of tests | 1,189 | 2,896 | 13 s | about 168, and 195 broken on purpose |
 | Phase 3, in all | 3 | 2,538, and 968 of tests | 1,670 | 4,979 | 6 min 21 s from empty caches, with 4 jobs, and with Phase 2 | about 160, and 182 broken on purpose |
 | `line` | 4 | 588 | 533 | 2,163 | 4 s | 3, and 6 broken on purpose |
-| `pg_codec` | 4 | 793, and 634 of tests | 640 | 513 | 7 s | about 25, and 15 broken on purpose |
+| `pg_codec` | 4 | 807, and 688 of tests | 653 | 513 | 7 s | about 27, and 24 broken on purpose |
 | `session` | 4 | 919, and 984 of tests | 500 | 1,506 | 9 s | about 34, and 40 broken on purpose |
-| `pg_client` | 4 | 822, and 352 of tests | 629 | 1,442 | 5 s | about 40, and 46 broken on purpose |
+| `pg_client` | 4 | 832, and 354 of tests | 629 | 1,442 | 5 s | about 41, and 50 broken on purpose |
 | Phase 4a, in all | 4 | 2,813, and 1,695 of tests | 2,110 | 4,972 | 7 min 24 s from empty caches, with 4 jobs, and with Phases 2 and 3 | about 70, and 72 broken on purpose |
 | `scram` | 4 | 712, and 461 of tests | 430 | 1,115 | 12 s | about 37, and 66 broken on purpose |
 | Phase 4, in all | 4 | 3,827, and 2,431 of tests | 2,732 | 6,739 | 7 min 33 s from empty caches, with 4 jobs, and with Phases 2 and 3 | about 140, and 173 broken on purpose |

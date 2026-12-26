@@ -567,3 +567,31 @@ En la última línea, la demostración rechazó latitud y longitud intercambiada
 | El último año termina 1 ms después | Lo vieron | Lo vieron |
 
 Con el archivo nuevo, las pruebas de las tablas también vieron los cuatro.
+
+## El cliente pide no leer tablas enteras
+
+26/12/2026, en el mini PC, con el compilador. El SQL del consumer necesita `enable_seqscan` desactivado en su sesión, como en Python y Go, y el cliente en Rattle no podía hacerlo. Ahora lo pide en el primer mensaje, si el programa quiere. La [decisión 55](../adr/0055-the-client-asks-not-to-read-whole-tables.es-419.md) tiene las opciones y lo que está probado.
+
+**Los bytes son los de libpq,** que tiene su propia manera de pedirlo, capturados con un PostgreSQL 19 de verdad. Si no se pide nada, el mensaje es el de antes.
+
+**En un PostgreSQL 19 de verdad,** `current_setting('enable_seqscan')` da `off` en la sesión que lo pidió, también después de una transacción, y `on` en las otras. El usuario de esa sesión no es dueño de ninguna tabla.
+
+**Roturas a propósito.** 13 cambios, cada uno en una copia, y una copia sin cambios, que pasó todo:
+
+| Dónde estaba el error | Cuántos | La demostración rechazó | Solo las pruebas lo vieron |
+|---|---|---|---|
+| Solo en el programa | 7 | 7 | 0 |
+| También en la especificación | 6 | 0 | 6 |
+
+| El mismo error en los dos | Los bytes de libpq | El PostgreSQL de verdad |
+|---|---|---|
+| La opción cuando nadie la pide, y ninguna cuando alguien la pide | Lo vieron | Lo vio |
+| `on` en lugar de `off` | Lo vieron | Lo vio |
+| El nombre de la configuración con una letra equivocada | Lo vieron | Lo vio: `42704`, y ninguna conexión |
+| La opción después del nombre del programa | Lo vieron | No lo vio: el orden no cambia nada ahí |
+| El cliente nunca la pide | No lo vieron | Lo vio |
+| El cliente pide lo contrario de lo que el programa quiere | No lo vieron | Lo vio |
+
+Los dos últimos son errores del cliente, y los bytes de libpq solo prueban el mensaje. Así, cada una de las dos pruebas ve algo que la otra no ve.
+
+**Una meta quedó abierta al principio,** después del `if` que agrega la opción. Una función pequeña, solo para eso, la cerró, sin cambiar la especificación.

@@ -209,13 +209,17 @@ def check_given(given: bytes, nonce: bytes) -> None:
 
 def startup() -> bytes:
     """
-    Write the first message, with the user of the variable.
+    Write the first message, with the user of the variable, and what `SAVER_BY_INDEX` asks.
 
     Returns:
         bytes: The message.
     """
-    body = requests(0, 0)[0][4:]
-    return message(b"", body.replace(b"user\0postgres", b"user\0" + USER.encode()))
+    body = requests(0, 0)[0][4:].replace(b"user\0postgres", b"user\0" + USER.encode())
+    if "SAVER_BY_INDEX" in os.environ:
+        body = body.replace(
+            b"application_name", b"options\0-c enable_seqscan=off\0application_name"
+        )
+    return message(b"", body)
 
 
 def enter(line: Line, sent: list[bytes], nonce: bytes) -> None:

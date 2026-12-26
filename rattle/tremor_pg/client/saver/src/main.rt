@@ -207,6 +207,7 @@ fn enter(port: u16, signals: u32) -> Result<Connection, Cause>
         user: std::env::var_bytes(b"SAVER_USER").unwrap_or(b"postgres"),
         database: b"postgres",
         application: b"saver",
+        whole_tables: std::env::var_bytes(b"SAVER_BY_INDEX").is_none(),
         password: std::env::var_bytes(b"SAVER_PASSWORD"),
     };
     let statements = [
@@ -338,7 +339,8 @@ fn run(signals: &Signals) -> u8
 /// offset. With 0 times, it saves batches of so many events until the offset gets to that number.
 /// The password is in the variable `SAVER_PASSWORD`, since anybody on the computer can read the
 /// arguments. Without the variable there is none, and an empty one is refused. The user is in
-/// `SAVER_USER`, or `postgres` without it.
+/// `SAVER_USER`, or `postgres` without it. With `SAVER_BY_INDEX`, whatever it has, PostgreSQL is
+/// asked not to read whole tables.
 fn main() -> u8
     always io { ⊤ }
 {

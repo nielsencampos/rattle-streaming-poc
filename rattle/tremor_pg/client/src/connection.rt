@@ -36,6 +36,10 @@ pub struct Who<'a> {
     pub database: &'a [u8],
     /// The name that PostgreSQL shows for this program.
     pub application: &'a [u8],
+    /// Whether PostgreSQL may plan to read a whole table. With false, the client asks for a session
+    /// with `enable_seqscan` off, where that happens only if no index serves. That PostgreSQL obeys
+    /// is not proved, only tested.
+    pub whole_tables: bool,
     /// The password, in printable ASCII and not empty. With `None`, only a server that asks for
     /// nothing lets this client in. With one, only a server that proves that it knows it.
     pub password: Option<&'a [u8]>,
@@ -73,7 +77,13 @@ fn plan(
     ensures { result ≡ rules.plan who.now statements.now question }
 {
     let mut startup = Vec::new();
-    if let Err(why) = write_startup(&mut startup, who.user, who.database, who.application) {
+    if let Err(why) = write_startup(
+        &mut startup,
+        who.user,
+        who.database,
+        who.whole_tables,
+        who.application,
+    ) {
         return Err(Cause::Who { why });
     }
     if !usable(who.password) {

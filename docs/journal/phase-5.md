@@ -567,3 +567,31 @@ In the last line, the proof refused latitude and longitude swapped. The limits o
 | The last year ends 1 ms late | Seen | Seen |
 
 With the new file, the tests of the tables saw the four too.
+
+## The client asks not to read whole tables
+
+2026-12-26, on the mini PC, with the compiler. The SQL of the consumer needs `enable_seqscan` off in its session, as in Python and Go, and the client in Rattle could not do it. Now it asks for it in the first message, if the program wants it. [Decision 55](../adr/0055-the-client-asks-not-to-read-whole-tables.md) has the options and what is proved.
+
+**The bytes are the ones of libpq,** which has its own way to ask, captured with a real PostgreSQL 19. With nothing asked, the message is the one of before.
+
+**In a real PostgreSQL 19,** `current_setting('enable_seqscan')` gives `off` in the session that asked, also after a transaction, and `on` in the others. The user of that session owns no table.
+
+**Broken on purpose.** 13 changes, each one in a copy, and a copy with no change, which passed everything:
+
+| Where the mistake was | How many | The proof refused | Only the tests saw |
+|---|---|---|---|
+| Only in the program | 7 | 7 | 0 |
+| In the specification too | 6 | 0 | 6 |
+
+| The same mistake in both | The bytes of libpq | The real PostgreSQL |
+|---|---|---|
+| The option when nobody asks, and none when somebody does | Seen | Seen |
+| `on` in the place of `off` | Seen | Seen |
+| The name of the setting with a wrong letter | Seen | Seen: `42704`, and no connection |
+| The option after the name of the program | Seen | Not seen: the order changes nothing there |
+| The client never asks | Not seen | Seen |
+| The client asks the opposite of what the program wants | Not seen | Seen |
+
+The last two are mistakes of the client, and the bytes of libpq only test the message. So each of the two tests sees something that the other does not.
+
+**One goal stayed open at first,** after the `if` that adds the option. A small function of its own closed it, with no change in the specification.
