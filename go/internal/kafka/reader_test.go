@@ -34,7 +34,7 @@ var (
 	patient = Limits{Gather: quick.Gather, Quiet: 30 * time.Second, Missing: time.Minute}
 )
 
-// short is the time that an answer that is let through has to arrive.
+// short is for what has to come soon, also on a busy computer.
 const short = 5 * time.Second
 
 // warnings keeps what a reader told.
@@ -135,7 +135,8 @@ func TestMute(t *testing.T) {
 }
 
 // TestCloseDoesNotWait has a library that never ends to close, as one with a frozen Kafka seems to
-// do for a while. The end of the program may not wait for it.
+// do for a while. The end of the program may not wait for it: a save may have used 9 of the 10
+// seconds of docker stop, so the wait is half a second.
 func TestCloseDoesNotWait(t *testing.T) {
 	t.Parallel()
 	r, _ := open(t, 1, nil, patient)
@@ -152,8 +153,11 @@ func TestCloseDoesNotWait(t *testing.T) {
 	}()
 	select {
 	case <-closed:
-	case <-time.After(servers.Patience):
+	case <-time.After(short):
 		t.Error("it waits for the library")
+	}
+	if goodbye != 500*time.Millisecond {
+		t.Errorf("the library has %v to close", goodbye)
 	}
 }
 

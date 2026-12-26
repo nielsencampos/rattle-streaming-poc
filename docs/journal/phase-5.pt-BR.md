@@ -610,6 +610,8 @@ Os dois últimos são erros do cliente, e os bytes da libpq só testam a mensage
 - O leitor do Kafka contava 1 segundo sem nada em testes que não são sobre isso. Uma resposta lenta pareceria uma biblioteca muda.
 - O teste do Kafka congelado comparava o tempo do fechamento com um número fixo. Uma versão que comparava dois fechamentos lado a lado falhou duas vezes nas execuções completas, também depois que a primeira explicação foi corrigida. Pelo código, a biblioteca só leva aquele segundo se tem uma sessão de leitura aberta com o Kafka, e não se sabe por que às vezes não tinha. O teste não depende mais disso: ele tem uma biblioteca que nunca termina de fechar, e nenhum Kafka.
 
+**Duas conferências tinham ficado folgadas demais,** e a sessão de planejamento descobriu isso quebrando o programa de propósito. Com 20 s para a biblioteca fechar, o teste ainda passava, porque esperava até 90 s. Com a parada 15 s atrasada depois de um sinal, outro passava, porque aceitava 30 s. Os dois agora aceitam 5 s, o que cabe nos 10 do `docker stop`, e o meio segundo da biblioteca também é conferido. Com as mesmas duas quebras, os testes agora falham.
+
 **O que ficou como está:** os testes do programa inteiro usam os 8 segundos, porque o próprio programa tenta de novo uma parte que fica sem tempo. Eles só falham se nenhuma parte couber nisso.
 
 **Menos contêineres também é mais rápido.** A execução inteira em Go, com cada número de testes simultâneos por pacote:

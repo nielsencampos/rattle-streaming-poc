@@ -359,7 +359,7 @@ func TestSignal(t *testing.T) {
 	wantSaved(t, save(ctx, s, r.left), Part{Records: 1, Next: maxPart + 1})
 }
 
-// wantStopsAtOnce cancels a call after an event, and checks that it ends long before its limit.
+// wantStopsAtOnce cancels a call after an event, and checks that it ends soon after the signal.
 func wantStopsAtOnce(t *testing.T, name string, call func(context.Context) error, event func()) {
 	t.Helper()
 	ctx, signal := context.WithCancel(context.Background())
@@ -369,7 +369,7 @@ func wantStopsAtOnce(t *testing.T, name string, call func(context.Context) error
 	event()
 	start := time.Now()
 	signal()
-	if err := <-done; !errors.Is(err, context.Canceled) || time.Since(start) > patient/2 {
+	if err := <-done; !errors.Is(err, context.Canceled) || time.Since(start) > short {
 		t.Errorf("%s: %v after %v", name, err, time.Since(start))
 	}
 }

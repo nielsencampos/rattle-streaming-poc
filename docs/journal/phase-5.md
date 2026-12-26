@@ -610,6 +610,8 @@ The last two are mistakes of the client, and the bytes of libpq only test the me
 - The reader of Kafka counted 1 second with nothing in tests that are not about that. A slow answer would look like a mute library.
 - The test of the frozen Kafka compared the time of the closing with a fixed number. A version that compared two closings side by side failed twice in the full runs, also after the first explanation was corrected. By its code, the library only takes that second if it has a reading session open with Kafka, and why it sometimes had none is not known. The test no longer depends on that: it has a library that never ends to close, and no Kafka.
 
+**Two checks had become too loose,** and the planning session found it by breaking the program on purpose. With 20 s for the library to close, the test still passed, since it waited up to 90 s. With a stop 15 s late after a signal, another one passed, since it accepted 30 s. Both now accept 5 s, which fits in the 10 of `docker stop`, and the half second of the library is checked too. With the same two breaks, the tests now fail.
+
 **What was left as it is:** the tests of the whole program use the 8 seconds, since the program itself tries again a part that runs out of time. They only fail if no part fits in it.
 
 **Fewer containers are also faster.** The whole run in Go, with each number of tests at once in each package:
