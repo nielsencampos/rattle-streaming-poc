@@ -834,7 +834,7 @@ The most time still counts from the line. The limit of 50 or 90 ms is gone. What
 
 **Time:** about 20 minutes.
 
-## The first offset of the part, in the consumer in Go
+## Two cases after "not known", in the consumer in Go
 
 2026-12-26, in a container in the cloud with 4 cores. [Decision 42](../adr/0042-after-not-known-read-the-offset.md) did not speak of one case. Nothing was ever saved, a `COMMIT` ended with "not known", and the database then has exactly the first offset of the part. The consumers in Go and Rattle went on from there, and the one in Python stopped. The maintainer decided that the three go on. The text of the decision changes with the consumer in Python, in another pull request.
 
@@ -853,3 +853,5 @@ The most time still counts from the line. The limit of 50 or 90 ms is gone. What
 | The first offset also stops (`<=` in the place of `<`) | Only the new test |
 | An offset before the part does not stop | The new test and two others |
 | An offset after the end does not stop | The new test: the program panics |
+
+**The second case** is the same offset with another `last_record_time_ms`, when something was already saved. The code only looks at the offset, and tries again. The maintainer decided that this stays, and that the consumer in Python does the same. A new test changes that time in the database after the lost `COMMIT`: the part is saved, and told once. A copy of the code that also compared the time stopped there, and only this test of the package saw it.
