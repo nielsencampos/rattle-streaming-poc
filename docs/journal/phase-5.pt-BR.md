@@ -808,6 +808,32 @@ O tempo máximo continua contado da linha. O limite de 50 ou 90 ms saiu. O que s
 
 **Ainda não testado:** o cliente em Rattle com a conta nova. Só a máquina com o compilador pode fazer isso.
 
+## O consumer em Go usa o SQL do consumer em Rattle
+
+26/12/2026, em um contêiner na nuvem com 4 núcleos. O mantenedor decidiu que os três consumers usam o mesmo texto para a regra dos IDs, pela [decisão 58](../adr/0058-one-command-for-the-rule-of-the-ids.pt-BR.md), para que a Fase 7 compare os programas. Para isso, o assistente leu esse texto no código em Rattle. Ele também viu os outros comandos do mesmo arquivo, e não usou nada deles.
+
+**O texto em Go não tinha defeito.** A sessão de planejamento mediu os dois com 200.000 linhas e o mesmo cliente: a mediana de 1.000 eventos foi de 427 ms com o de Go e de 317 ms com o de Rattle.
+
+**O `pgx` aceita o texto como está,** sem nenhum tipo a mais. Um teste lê o arquivo em Rattle e compara os dois. As tabelas compartilhadas, os 150 históricos sorteados e o `compare_consumers.py`, com Python e Go, saíram iguais a antes.
+
+**As linhas lidas** agora são contadas a partir de quatro começos: uma tabela nova, uma vazia depois do `VACUUM` e pequenas depois do `ANALYZE`, com 1 e com 6 linhas. O teste confere quantas linhas o PostgreSQL acha que existem, e desliga a limpeza automática nessa tabela. Nos quatro, 2.000 eventos leem 9.000 linhas pela chave, e nenhuma de outro jeito.
+
+**Cada tabela pequena vê um defeito que a outra não vê.** A primeira versão só tinha a de 6 linhas. A sessão de planejamento viu que o texto que o consumer em Python tinha passa a partir dela, e só é visto a partir de 1 linha. Com 1 no lugar de 6, a condição `IS NOT NULL`, que o texto em Go já teve, deixou de ser vista. Por isso ficam as duas.
+
+**Um sinal tem 10 segundos,** o limite do `docker stop`, nos testes do programa inteiro. Eles esperavam até 90 s, então um programa lento para sair passaria.
+
+**Quebrado de propósito,** de cinco maneiras, e os testes viram todas:
+
+| O que foi mudado | O que viu |
+|---|---|
+| `AND superseded_by IS NOT NULL` na regra | A comparação com o Rattle, e 1.005.000 linhas pelos ponteiros, só a partir de 6 linhas |
+| O texto que o consumer em Python tinha | A comparação com o Rattle, e 2.754.177 linhas pela chave, só a partir de 1 linha |
+| `enable_seqscan` ligado | Mais de 8.000.000 de linhas sem índice, em três dos quatro começos |
+| A versão mais antiga vence | A comparação com o Rattle, os históricos e as tabelas compartilhadas |
+| 15 s para sair depois de um sinal | O teste do sinal |
+
+**Tempo:** cerca de 20 minutos.
+
 ## O consumer em Rattle conversa com o PostgreSQL
 
 26/12/2026, no mini PC, com o compilador. A terceira parte do programa: ele lê onde a última parte terminou, e tenta uma vez salvar uma parte. A [decisão 59](../adr/0059-the-eight-seconds-are-of-the-whole-try.pt-BR.md) tem as regras e o que está provado. Os dois clientes não mudaram.
