@@ -747,3 +747,5 @@ Broken on purpose: 28 changes, each one in a copy, and a copy with no change, wh
 
 - **The proof refused,** also with the specification changed: port 0, a topic of 250 characters, and a password that is not ASCII. The lemma that says what good settings are has these limits.
 - **Only the tests saw,** with the specification changed: a topic called `..`, a port of 6 digits, and a code with small letters. No lemma states these rules, which come from the page.
+
+**A test that failed once, and not because of this.** In one of the complete runs of Python, `test_the_rule_of_the_ids_uses_the_index` failed, and then it passed in all the others. It asks PostgreSQL how it would run the SQL of the consumer in Python on an empty table. If the automatic cleaning of PostgreSQL, called `autovacuum`, goes over the empty table first, the plan changes to another index. The planning session found the cause, and made it happen again with the real cleaning. The SQL of the consumers in Go and Rattle does not have this. The test did not change here.

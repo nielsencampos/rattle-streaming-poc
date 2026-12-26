@@ -69,6 +69,16 @@ fn only_a_code_of_the_server_goes_out() {
         b"28P01",
         b"stopped: PostgreSQL 28P01: the password is wrong",
     );
+    shows(b"57P01", b"stopped: PostgreSQL 57P01: it was told to stop");
+    shows(
+        b"57P03",
+        b"stopped: PostgreSQL 57P03: it is starting or stopping",
+    );
+    shows(b"42P01", b"stopped: PostgreSQL 42P01: a table is missing");
+    shows(
+        b"42501",
+        b"stopped: PostgreSQL 42501: the user may not do this",
+    );
     shows(b"XX000", b"stopped: PostgreSQL XX000: it gave this error");
     let none = b"stopped: PostgreSQL connection: it gave this error";
     shows(b"", none);

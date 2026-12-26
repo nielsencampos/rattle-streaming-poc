@@ -747,3 +747,5 @@ Roturas a propósito: 28 cambios, cada uno en una copia, y una copia sin cambios
 
 - **La demostración rechazó,** también con la especificación cambiada: el puerto 0, un tópico de 250 caracteres y una contraseña que no es ASCII. El lema que dice qué es una buena configuración tiene esos límites.
 - **Solo las pruebas lo vieron,** con la especificación cambiada: un tópico llamado `..`, un puerto de 6 dígitos y un código con letras minúsculas. Ningún lema tiene esas reglas, que vienen de la página.
+
+**Una prueba que falló una vez, y no por esto.** En una de las ejecuciones completas de Python, `test_the_rule_of_the_ids_uses_the_index` falló, y después pasó en todas las otras. Le pregunta a PostgreSQL cómo ejecutaría el SQL del consumer en Python en una tabla vacía. Si la limpieza automática de PostgreSQL, llamada `autovacuum`, pasa antes por la tabla vacía, el plan cambia a otro índice. La sesión de planificación encontró la causa y la reprodujo con la limpieza real. El SQL de los consumers en Go y Rattle no tiene esto. La prueba no cambió aquí.
