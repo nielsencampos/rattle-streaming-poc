@@ -1,8 +1,10 @@
-//! All the SQL that saves a part, and the question that finds where the last one ended. It is fixed: no text of it comes from Kafka.
+//! All the SQL that saves a part, and the question that finds where the last one ended. It is
+//! fixed: no text of it comes from Kafka.
 //!
 //! What PostgreSQL does with it is not proved, and neither is which column each `$` goes to.
-//! `scripts/check_sql.py` tests both with a real one. The rows are looked for by arrays, and not by
-//! joins, so that PostgreSQL uses an index for each one (ADR 48 and 51).
+//! `scripts/check_sql.py` and `scripts/check_try.py` test both with a real one. The rows
+//! are looked for by arrays, and not by joins, so that PostgreSQL uses an index for each one (ADR
+//! 48 and 51).
 
 use session::Statement;
 

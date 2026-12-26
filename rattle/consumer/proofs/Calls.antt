@@ -53,7 +53,8 @@ the_one is = cc is
 
 -- The question that `open` got is the one of the specification.
 pub place-enter-io-returns : needs.place-enter-io-returns-goal
-place-enter-io-returns known = record { plain = tt; io = (known.STATEMENTS.result, known.open.ensures.io); }
+place-enter-io-returns known =
+    record { plain = tt; io = (known.STATEMENTS.result, known.open.ensures.io); }
 
 -- There is no clock.
 pub place-look-io-returns-in-Err : needs.place-look-io-returns-in-Err-goal
@@ -151,7 +152,8 @@ trying-is_refusal-returns known = grind (with_elements, elements)
 -- ---- One transaction
 
 -- An error is never the middle of the part,
-never_inside : (before : Option ℤ) (items : List Item) (why : Cause) → GoesOn before items (failed why)
+never_inside : (before : Option ℤ) (items : List Item) (why : Cause)
+    → GoesOn before items (failed why)
 never_inside before items = go
   where
     by_worth : (it : Bool) (why : Cause)
@@ -224,7 +226,8 @@ trying-look_first-returns-clause-inside known =
 pub trying-look_first-io-returns-in-Err : needs.trying-look_first-io-returns-in-Err-goal
 trying-look_first-io-returns-in-Err known =
     record {
-      plain = rw known.failed.ensures.value (record { inside = never_inside known.args.before known.args.items.now
+      plain = rw known.failed.ensures.value
+        (record { inside = never_inside known.args.before known.args.items.now
           known.in-Err.field-0; });
       io = rw known.failed.ensures.value
         (not_read_first _ _ (rw known.in-Err.is at known.look.ensures.io));
