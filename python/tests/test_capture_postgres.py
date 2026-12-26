@@ -45,7 +45,7 @@ def test_a_new_capture_is_the_one_kept(tmp_path: Path, capsys: pytest.CaptureFix
     """
     assert main(["--out", str(tmp_path)]) == 0
     assert exchanges(tmp_path) == exchanges(OUT)
-    assert len(capsys.readouterr().out.splitlines()) == len(exchanges(OUT)) == 12
+    assert len(capsys.readouterr().out.splitlines()) == len(exchanges(OUT)) == 13
 
 
 def test_the_image_has_to_be_pinned(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

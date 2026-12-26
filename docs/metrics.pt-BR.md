@@ -25,13 +25,13 @@ Quanto cada módulo de `rattle/` levou para ser escrito e provado. Cada pull req
 | `client` | 3 | 2.076, e 968 de testes | 1.189 | 2.896 | 13 s | umas 168, e 195 quebras de propósito |
 | Fase 3, no total | 3 | 2.538, e 968 de testes | 1.670 | 4.979 | 6 min 21 s com caches vazios, com 4 processos, e com a Fase 2 | umas 160, e 182 quebras de propósito |
 | `line` | 4 | 588 | 533 | 2.163 | 4 s | 3, e 6 quebras de propósito |
-| `pg_codec` | 4 | 793, e 634 de testes | 640 | 513 | 7 s | umas 25, e 15 quebras de propósito |
+| `pg_codec` | 4 | 807, e 688 de testes | 653 | 513 | 7 s | umas 27, e 24 quebras de propósito |
 | `session` | 4 | 919, e 984 de testes | 500 | 1.506 | 9 s | umas 34, e 40 quebras de propósito |
-| `pg_client` | 4 | 822, e 352 de testes | 629 | 1.442 | 5 s | umas 40, e 46 quebras de propósito |
+| `pg_client` | 4 | 832, e 354 de testes | 629 | 1.442 | 5 s | umas 41, e 50 quebras de propósito |
 | Fase 4, primeira parte, no total | 4 | 2.813, e 1.695 de testes | 2.110 | 4.972 | 7 min 24 s com caches vazios, com 4 processos, e com as Fases 2 e 3 | umas 70, e 72 quebras de propósito |
 | `scram` | 4 | 712, e 461 de testes | 430 | 1.115 | 12 s | umas 37, e 66 quebras de propósito |
 | Fase 4, no total | 4 | 3.827, e 2.431 de testes | 2.732 | 6.739 | 7 min 33 s com caches vazios, com 4 processos, e com as Fases 2 e 3 | umas 140, e 173 quebras de propósito |
 | `log` | 5 | 295, e 751 de testes | 245 | 740 | 4 s | umas 18, e 31 quebras de propósito |
-| `event` | 5 | 610, e 3.576 de testes | 507 | 1.279 | 4 s | umas 34, e 105 quebras de propósito |
+| `event` | 5 | 610, e 3.616 de testes | 507 | 1.279 | 4 s | umas 34, e 105 quebras de propósito |
 
 Até a Fase 4, `line` era uma parte de `client`, então a linha da Fase 3 conta os dois, como eram no fim dela. As tentativas que `line` levou naquela época estão nas de `client`. A linha da primeira parte da Fase 4 também conta `line`, e 4 quebras de propósito que estão nas de `client`. A linha da Fase 4 conta tudo das duas partes, e cada quebra de propósito uma vez só, mesmo quando ela está nas linhas de dois módulos.

@@ -141,8 +141,8 @@ def expected() -> Tables:
             "earthquake_revisions, row new, 0: only in B",
         ),
         (
-            "UPDATE consumer_offsets SET next_offset = 95",
-            "consumer_offsets, row earthquakes, 0, column next_offset: A has 94, B has 95",
+            "UPDATE consumer_offsets SET next_offset = 97",
+            "consumer_offsets, row earthquakes, 0, column next_offset: A has 96, B has 97",
         ),
     ],
 )
@@ -280,7 +280,7 @@ print("the end of its log", file=sys.stderr)
         (EVERYTHING, "save(7); sys.exit(3)", "it left by itself, code 3, at offset 7, and it had"),
         (EVERYTHING, "sys.exit(0)", "it left by itself, code 0, at offset None, and it had"),
         (EVERYTHING, "save(7); time.sleep(60)", "nothing moved for 5 s: at offset 7, and it had"),
-        (UNKNOWN, "save(94); time.sleep(60)", "nothing moved for 5 s: at offset 94, and it had"),
+        (UNKNOWN, "save(96); time.sleep(60)", "nothing moved for 5 s: at offset 96, and it had"),
         (
             EVERYTHING,
             "signal.signal(signal.SIGTERM, signal.SIG_IGN); save(9999); time.sleep(60)",

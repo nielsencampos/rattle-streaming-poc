@@ -25,13 +25,13 @@ Cuánto llevó escribir y probar cada módulo de `rattle/`. Cada pull request qu
 | `client` | 3 | 2.076, y 968 de pruebas | 1.189 | 2.896 | 13 s | unos 168, y 195 roturas a propósito |
 | Fase 3, en total | 3 | 2.538, y 968 de pruebas | 1.670 | 4.979 | 6 min 21 s con cachés vacíos, con 4 procesos, y con la Fase 2 | unos 160, y 182 roturas a propósito |
 | `line` | 4 | 588 | 533 | 2.163 | 4 s | 3, y 6 roturas a propósito |
-| `pg_codec` | 4 | 793, y 634 de pruebas | 640 | 513 | 7 s | unos 25, y 15 roturas a propósito |
+| `pg_codec` | 4 | 807, y 688 de pruebas | 653 | 513 | 7 s | unos 27, y 24 roturas a propósito |
 | `session` | 4 | 919, y 984 de pruebas | 500 | 1.506 | 9 s | unos 34, y 40 roturas a propósito |
-| `pg_client` | 4 | 822, y 352 de pruebas | 629 | 1.442 | 5 s | unos 40, y 46 roturas a propósito |
+| `pg_client` | 4 | 832, y 354 de pruebas | 629 | 1.442 | 5 s | unos 41, y 50 roturas a propósito |
 | Fase 4a, en total | 4 | 2.813, y 1.695 de pruebas | 2.110 | 4.972 | 7 min 24 s con cachés vacíos, con 4 procesos, y con las Fases 2 y 3 | unos 70, y 72 roturas a propósito |
 | `scram` | 4 | 712, y 461 de pruebas | 430 | 1.115 | 12 s | unos 37, y 66 roturas a propósito |
 | Fase 4, en total | 4 | 3.827, y 2.431 de pruebas | 2.732 | 6.739 | 7 min 33 s con cachés vacíos, con 4 procesos, y con las Fases 2 y 3 | unos 140, y 173 roturas a propósito |
 | `log` | 5 | 295, y 751 de pruebas | 245 | 740 | 4 s | unos 18, y 31 roturas a propósito |
-| `event` | 5 | 610, y 3.576 de pruebas | 507 | 1.279 | 4 s | unos 34, y 105 roturas a propósito |
+| `event` | 5 | 610, y 3.616 de pruebas | 507 | 1.279 | 4 s | unos 34, y 105 roturas a propósito |
 
 Hasta la Fase 4, `line` era una parte de `client`, así que la línea de la Fase 3 cuenta los dos, como eran al final de ella. Los intentos que `line` necesitó entonces están en los de `client`. La línea de la Fase 4a también cuenta `line`, y 4 roturas a propósito que están en las de `client`. La línea de la Fase 4 cuenta todo de las dos partes, y cada rotura a propósito una sola vez, aunque esté en las líneas de dos módulos.

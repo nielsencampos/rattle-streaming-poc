@@ -553,6 +553,49 @@ Na última linha, a prova recusou latitude e longitude trocadas. Os limites de u
 
 **Tempo:** cerca de 50 minutos do primeiro arquivo ao fim das mudanças, com umas 18 tentativas da prova. A especificação não foi cronometrada.
 
+## O horário do terremoto exatamente nos limites
+
+26/12/2026, no mini PC. Isto fecha a lacuna que [o validador](#o-validador) encontrou. O `testdata/records-v1.json` tem mais dois records, os dois salvos: um terremoto no primeiro milissegundo do ano 1, e um no último milissegundo do ano 9999. São 98 no total, e o consumer agora para no offset 96. Os três consumers aceitaram os records novos, e nada no código deles mudou.
+
+**Quebras de propósito:** os limites do horário do terremoto, e só dele, cada um errado por um, em cópias dos consumers em Python e Go. Os testes compartilhados rodaram com o arquivo novo e com o antigo, e deram o mesmo nas duas linguagens:
+
+| A mudança | Com o arquivo antigo | Com o arquivo novo |
+|---|---|---|
+| O primeiro ano começa 1 ms depois | Não viram | Viram |
+| O primeiro ano começa 1 ms antes | Viram | Viram |
+| O último ano termina 1 ms antes | Não viram | Viram |
+| O último ano termina 1 ms depois | Viram | Viram |
+
+Com o arquivo novo, os testes das tabelas também viram as quatro.
+
+## O cliente pede para não ler tabelas inteiras
+
+26/12/2026, no mini PC, com o compilador. O SQL do consumer precisa do `enable_seqscan` desligado na sessão dele, como em Python e Go, e o cliente em Rattle não conseguia. Agora ele pede isso na primeira mensagem, se o programa quiser. A [decisão 55](../adr/0055-the-client-asks-not-to-read-whole-tables.pt-BR.md) tem as opções e o que está provado.
+
+**Os bytes são os da libpq,** que tem o jeito dela de pedir, capturados com um PostgreSQL 19 de verdade. Sem pedir nada, a mensagem é a de antes.
+
+**Em um PostgreSQL 19 de verdade,** `current_setting('enable_seqscan')` dá `off` na sessão que pediu, também depois de uma transação, e `on` nas outras. O usuário dessa sessão não é dono de nenhuma tabela.
+
+**Quebras de propósito.** 13 mudanças, cada uma em uma cópia, e uma cópia sem mudança, que passou em tudo:
+
+| Onde estava o erro | Quantas | A prova recusou | Só os testes viram |
+|---|---|---|---|
+| Só no programa | 7 | 7 | 0 |
+| Também na especificação | 6 | 0 | 6 |
+
+| O mesmo erro nos dois | Os bytes da libpq | O PostgreSQL de verdade |
+|---|---|---|
+| A opção quando ninguém pede, e nenhuma quando alguém pede | Viram | Viu |
+| `on` no lugar de `off` | Viram | Viu |
+| O nome da configuração com uma letra errada | Viram | Viu: `42704`, e nenhuma conexão |
+| A opção depois do nome do programa | Viram | Não viu: a ordem não muda nada ali |
+| O cliente nunca pede | Não viram | Viu |
+| O cliente pede o contrário do que o programa quer | Não viram | Viu |
+
+Os dois últimos são erros do cliente, e os bytes da libpq só testam a mensagem. Então cada um dos dois testes vê algo que o outro não vê.
+
+**Uma meta ficou aberta no começo,** depois do `if` que põe a opção. Uma função pequena, só para isso, a fechou, sem mudar a especificação.
+
 ## Uma parte que ficou sem tempo nos testes em Go
 
 26/12/2026, em um contêiner na nuvem com 4 núcleos. O CI da `main` falhou depois do merge do pull request 81, que não muda nada em `go/`. Foi o `TestLargePart`, com `timeout: context deadline exceeded`: uma parte não terminou nos 8 segundos do programa.
@@ -565,7 +608,7 @@ Na última linha, a prova recusou latitude e longitude trocadas. Os limites de u
 
 - Alguns limites de 1 a 3 segundos, que existem para acabar, também tinham de bastar para o que vem antes da espera. Agora eles têm 5.
 - O leitor do Kafka contava 1 segundo sem nada em testes que não são sobre isso. Uma resposta lenta pareceria uma biblioteca muda.
-- O teste do Kafka congelado comparava o tempo do fechamento com um número fixo. A nova versão compara dois fechamentos lado a lado. Em uma execução ela ainda falhou, porque esperava 0,2 s para uma leitura congelar. Agora espera a leitura, e passou 4 vezes em 4 com 40 processos disputando o processador.
+- O teste do Kafka congelado comparava o tempo do fechamento com um número fixo. Uma versão que comparava dois fechamentos lado a lado falhou duas vezes nas execuções completas, também depois que a primeira explicação foi corrigida. Pelo código, a biblioteca só leva aquele segundo se tem uma sessão de leitura aberta com o Kafka, e não se sabe por que às vezes não tinha. O teste não depende mais disso: ele tem uma biblioteca que nunca termina de fechar, e nenhum Kafka.
 
 **O que ficou como está:** os testes do programa inteiro usam os 8 segundos, porque o próprio programa tenta de novo uma parte que fica sem tempo. Eles só falham se nenhuma parte couber nisso.
 

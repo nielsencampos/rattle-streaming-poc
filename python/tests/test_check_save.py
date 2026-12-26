@@ -240,7 +240,8 @@ def test_a_wrong_end_is_refused_with_a_real_postgres(
         """
         yield from ()
 
-    for part in ("right_entries", "refused_entries", "unsigned", "plain", "refused", "cut", "gap"):
+    parts = ("right_entries", "refused_entries", "unsigned", "plain", "refused", "cut", "gap")
+    for part in (*parts, "by_index"):
         monkeypatch.setattr(check_postgres, part, nothing)
     monkeypatch.setattr(check_postgres, "WAIT_S", 0.1)
 
@@ -264,6 +265,7 @@ REASON = 'return None, f"not open: {reason(error)}"'
         ),
         ("4096 <= int(parts[3]) <= 100_000", "int(parts[3])", "100001 iterations"),
         ("{str(before == after).lower()}", "{PASSWORD}", "a password with the 95 printable bytes"),
+        ("enable_seqscan=off", "enable_seqscan=on", "if the client asks: off"),
     ],
 )
 def test_a_wrong_entry_is_refused_with_a_real_postgres(
@@ -275,8 +277,8 @@ def test_a_wrong_entry_is_refused_with_a_real_postgres(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """
-    A client that tries again, that needs no signature, that takes any number of iterations, or that
-    shows a password does not pass.
+    A client that tries again, that needs no signature, that takes any number of iterations, that
+    shows a password, or that asks for the wrong setting does not pass.
 
     Args:
         right (str): The part of the client that is changed.

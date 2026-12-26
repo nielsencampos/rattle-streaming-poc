@@ -135,14 +135,14 @@ func TestSharedTopic(t *testing.T) {
 		k.Send(t, record) // one in each batch: their times are too far apart
 	}
 	p := run(t, k.Port, db.Port, nil)
-	p.wantEnd(t, "ERROR stopped: offset 94: version 2 is unknown", 0)
+	p.wantEnd(t, "ERROR stopped: offset 96: version 2 is unknown", 0)
 	var refused, expected []string
 	for _, line := range strings.Split(p.log(), "\n") {
 		if strings.HasPrefix(line, "WARNING refused") {
 			refused = append(refused, line)
 		}
 	}
-	for _, r := range file.Records[:94] {
+	for _, r := range file.Records[:96] {
 		if r.Expected != "saved" {
 			line := fmt.Sprintf("WARNING refused: offset %d, %s", r.Offset, r.Expected)
 			expected = append(expected, line)
@@ -154,13 +154,13 @@ func TestSharedTopic(t *testing.T) {
 	if !strings.HasPrefix(p.log(), "INFO started: topic earthquakes, from the start\n") {
 		t.Errorf("it started with %q", p.log()[:60])
 	}
-	if next := db.Number(t, offset); next != 94 {
+	if next := db.Number(t, offset); next != 96 {
 		t.Errorf("the offset is %d", next)
 	}
 	// The second start stops at the same place, after it recognized the last record.
 	again := run(t, k.Port, db.Port, nil)
-	again.wantEnd(t, "ERROR stopped: offset 94: version 2 is unknown", 0)
-	again.says(t, "INFO started: topic earthquakes, from offset 94")
+	again.wantEnd(t, "ERROR stopped: offset 96: version 2 is unknown", 0)
+	again.says(t, "INFO started: topic earthquakes, from offset 96")
 }
 
 // TestPostgresGoesAway stops and kills PostgreSQL in the middle of a part, more than once.

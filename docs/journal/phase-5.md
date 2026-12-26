@@ -553,6 +553,49 @@ In the last line, the proof refused latitude and longitude swapped. The limits o
 
 **Time:** about 50 minutes from the first file to the end of the changes, with about 18 tries of the proof. The specification was not timed.
 
+## The earthquake's time exactly at the limits
+
+2026-12-26, on the mini PC. This closes the gap that [the validator](#the-validator) found. `testdata/records-v1.json` has two more records, both saved: an earthquake at the first millisecond of the year 1, and one at the last millisecond of the year 9999. There are 98 in all, and the consumer now stops at offset 96. The three consumers accepted the new records, and no code of theirs changed.
+
+**Broken on purpose:** the limits of the earthquake's time, and only of it, each one wrong by one, in copies of the consumers in Python and Go. The shared tests ran with the new file and with the old one, and gave the same in the two languages:
+
+| The change | With the old file | With the new file |
+|---|---|---|
+| The first year starts 1 ms late | Not seen | Seen |
+| The first year starts 1 ms early | Seen | Seen |
+| The last year ends 1 ms early | Not seen | Seen |
+| The last year ends 1 ms late | Seen | Seen |
+
+With the new file, the tests of the tables saw the four too.
+
+## The client asks not to read whole tables
+
+2026-12-26, on the mini PC, with the compiler. The SQL of the consumer needs `enable_seqscan` off in its session, as in Python and Go, and the client in Rattle could not do it. Now it asks for it in the first message, if the program wants it. [Decision 55](../adr/0055-the-client-asks-not-to-read-whole-tables.md) has the options and what is proved.
+
+**The bytes are the ones of libpq,** which has its own way to ask, captured with a real PostgreSQL 19. With nothing asked, the message is the one of before.
+
+**In a real PostgreSQL 19,** `current_setting('enable_seqscan')` gives `off` in the session that asked, also after a transaction, and `on` in the others. The user of that session owns no table.
+
+**Broken on purpose.** 13 changes, each one in a copy, and a copy with no change, which passed everything:
+
+| Where the mistake was | How many | The proof refused | Only the tests saw |
+|---|---|---|---|
+| Only in the program | 7 | 7 | 0 |
+| In the specification too | 6 | 0 | 6 |
+
+| The same mistake in both | The bytes of libpq | The real PostgreSQL |
+|---|---|---|
+| The option when nobody asks, and none when somebody does | Seen | Seen |
+| `on` in the place of `off` | Seen | Seen |
+| The name of the setting with a wrong letter | Seen | Seen: `42704`, and no connection |
+| The option after the name of the program | Seen | Not seen: the order changes nothing there |
+| The client never asks | Not seen | Seen |
+| The client asks the opposite of what the program wants | Not seen | Seen |
+
+The last two are mistakes of the client, and the bytes of libpq only test the message. So each of the two tests sees something that the other does not.
+
+**One goal stayed open at first,** after the `if` that adds the option. A small function of its own closed it, with no change in the specification.
+
 ## A part that ran out of time in the tests in Go
 
 2026-12-26, in a container in the cloud with 4 cores. The CI of `main` failed after the merge of pull request 81, which changes nothing in `go/`. It was `TestLargePart`, with `timeout: context deadline exceeded`: a part did not end in the 8 seconds of the program.
@@ -565,7 +608,7 @@ In the last line, the proof refused latitude and longitude swapped. The limits o
 
 - Some limits of 1 to 3 seconds, which are there to be reached, also had to be enough for what comes before the wait. They now have 5.
 - The reader of Kafka counted 1 second with nothing in tests that are not about that. A slow answer would look like a mute library.
-- The test of the frozen Kafka compared the time of the closing with a fixed number. Its new version compares two closings side by side. In one run it still failed, since it waited 0.2 s for a reading to be frozen. Now it waits for the reading, and passed 4 times in 4 with 40 processes that ask for the processor.
+- The test of the frozen Kafka compared the time of the closing with a fixed number. A version that compared two closings side by side failed twice in the full runs, also after the first explanation was corrected. By its code, the library only takes that second if it has a reading session open with Kafka, and why it sometimes had none is not known. The test no longer depends on that: it has a library that never ends to close, and no Kafka.
 
 **What was left as it is:** the tests of the whole program use the 8 seconds, since the program itself tries again a part that runs out of time. They only fail if no part fits in it.
 

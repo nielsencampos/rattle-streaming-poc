@@ -195,8 +195,8 @@ only_opening (Err _) _ _ _ _ is = absurd (cc is)
 -- and nothing else: it has no command.
 pub first_has_no_command : (who : Who) (statements : List Statement) (question : Statement)
     (sent : List ℕ × Preparing × List ℕ) → plan who statements question ≡ Ok sent
-    → startup who.user.now who.database.now who.application.now ≡ Ok sent.0
+    → startup who.user.now who.database.now who.whole_tables who.application.now ≡ Ok sent.0
 first_has_no_command who statements question sent =
-    only_opening (startup who.user.now who.database.now who.application.now)
+    only_opening (startup who.user.now who.database.now who.whole_tables who.application.now)
       (usable who.password) (asks_only question.sql.now)
       (prepare (statements ++ [ named question ])) sent

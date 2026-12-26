@@ -209,13 +209,14 @@ class Tap:
     A connection of libpq to PostgreSQL that keeps what went each way.
     """
 
-    def __init__(self, port: int, user: str) -> None:
+    def __init__(self, port: int, user: str, **more: str) -> None:
         """
         Connect as this user, to the database `postgres`.
 
         Args:
             port (int): The port of PostgreSQL on 127.0.0.1.
             user (str): The name to enter with.
+            **more (str): Other settings of libpq.
         """
         context = multiprocessing.get_context("fork")
         self.log, theirs = context.Pipe(duplex=False)
@@ -232,8 +233,9 @@ class Tap:
             "gssencmode": "disable",
             "application_name": "tremor",
             "client_encoding": "UTF8",
+            **more,
         }
-        words = " ".join(f"{name}={value}" for name, value in options.items())
+        words = " ".join(f"{name}='{value}'" for name, value in options.items())
         self.libpq = pq.PGconn.connect(words.encode())
 
     def taken(self) -> tuple[bytes, bytes]:
@@ -334,6 +336,8 @@ def capture(port: int, out: Path = OUT) -> list[Path]:
         written.append(path)
 
     keep(Tap(port, "asks"), "password", "The start of a connection that needs a password.")
+    by_index = Tap(port, "postgres", options="-c enable_seqscan=off")
+    keep(by_index, "startup_by_index", "The start of a connection with enable_seqscan off.")
     tap = Tap(port, "postgres")
     for name, what in steps(tap):
         keep(tap, name, what)

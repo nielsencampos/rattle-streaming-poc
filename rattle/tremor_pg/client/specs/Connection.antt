@@ -51,7 +51,7 @@ planned opening (Err why) = Err (Cause.NotPrepared why)
 -- has to start with SELECT.
 abbrev pub plan : Who → List Statement → Statement → Result (List ℕ × Preparing × List ℕ) Cause
 plan who statements question =
-    elim (startup who.user.now who.database.now who.application.now) [
+    elim (startup who.user.now who.database.now who.whole_tables who.application.now) [
         Ok opening ↦
           cond (usable who.password)
             (cond (asks_only question.sql.now)
