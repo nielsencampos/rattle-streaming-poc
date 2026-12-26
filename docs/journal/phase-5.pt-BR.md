@@ -932,3 +932,42 @@ O `scripts/check_try.py` precisa da linha, para ver que o programa em Rattle par
 **Os testes inteiros do programa em Python** rodaram com a regra, o que a revisão não tinha terminado: 93 de 93. O `compare_consumers.py` com Python e Go deu igual.
 
 **Ainda não testado:** o `check_try.py` com o programa provado. Só a máquina com o compilador pode fazer isso.
+
+## O programa do consumer em Rattle
+
+26/12/2026, no mini PC, com o compilador. A quarta parte junta as peças: as configurações, a primeira leitura, as partes de cada entrega, o log e os sinais. A [decisão 61](../adr/0061-what-the-program-carries-to-the-next-part.pt-BR.md) tem as regras e o que está provado. O que já estava aprovado não mudou.
+
+**A prova liga as pontas** que a [decisão 57](../adr/0057-the-database-and-the-client-have-two-offsets.pt-BR.md) deixou abertas. O offset que decide é o que foi lido, e o cliente do Kafka ouve o que `saved_up_to` dá, e nada mais.
+
+**Um teste achou um erro que a prova tinha aceitado.** Entre duas partes, o programa procurava um sinal com uma espera que já tinha acabado, e essa espera voltava antes de perguntar ao Linux. Por isso, um SIGTERM só era visto depois da entrega inteira, ou na espera seguinte. O contrato não dizia nada disso. Agora o programa pergunta direto ao Linux, e o contrato diz que não há outra parte sem essa pergunta.
+
+**Um script novo, `check_consumer.py`,** inicia o programa com um Kafka e sete servidores PostgreSQL só dele: 42 casos, em cerca de 40 segundos.
+
+| O que foi feito | O que se viu |
+|---|---|
+| Uma entrega só com o registro já conhecido | Nada é escrito, e o próximo registro é salvo |
+| O registro conhecido, com um novo | Só o novo é salvo |
+| Outro registro no lugar do último | Ele para, e nada é escrito |
+| Uma versão desconhecida logo no primeiro registro | Ele para, e nada é escrito |
+| SIGTERM durante a leitura do offset, e logo antes dela | Sai em menos de 10 segundos, e não diz que vai tentar de novo |
+| SIGTERM na primeira parte de 1.500 registros | Essa parte termina com 1.000 registros, e o resto fica para o próximo programa |
+| A conexão perdida, no começo e em cada `COMMIT` | Cada espera do log é o tempo até a próxima conexão, com uma margem de 0,5 s |
+
+**Os três consumers deixam o mesmo,** no `compare_consumers.py`, com os exemplos e terremotos reais, e com uma versão desconhecida.
+
+**Para a regra da [decisão 60](../adr/0060-the-two-offsets-follow-each-other.pt-BR.md)** faltava uma verificação, que só esta máquina pode fazer: o `check_try.py` com o programa provado. Ele rodou com a migration 0005: 70 de 70 casos, em 26 segundos.
+
+Quebras de propósito: 31 mudanças, cada uma em uma cópia, e uma cópia sem mudança, que passou.
+
+| Onde estava o erro | Quantas | A prova recusou | Só os testes viram | Ninguém viu |
+|---|---|---|---|---|
+| No caminho do offset, e na pergunta sobre os sinais | 16 | 16 | 0 | 0 |
+| No que a especificação deixa de fora | 15 | 0 | 15 | 0 |
+
+- **A prova recusou,** por exemplo: o offset de antes mantido depois de uma parte salva, a entrega inteira dada por salva, "não se sabe" tratado como salvo, e uma pergunta sobre os sinais que pede outra coisa.
+- **A especificação deixa de fora** a comparação do primeiro registro, as linhas do log, as esperas do começo e o fim do programa. Uma especificação disso repetiria o código.
+- **Uma das 15 passou em todos os testes no começo:** a primeira entrega inteira tratada como conhecida, o que perde os registros novos. O caso do registro conhecido com um novo existe por causa dela.
+- **Duas das 15** só são vistas pelos testes do pacote: a conta de uma parte salva só até o meio. Esse caso com servidores reais fica para a próxima parte.
+- **Outras duas não contam.** Elas também mudavam a especificação, e a prova parou só porque os passos dela não se encaixavam. A que tira a pergunta sobre os sinais é o erro contado acima, que a prova tinha mesmo aceitado.
+
+**No CI,** que não tem o compilador, o consumer em Python fica no lugar do de Rattle em três dos sete grupos. Um programa errado passa por todos, e cada um o vê.

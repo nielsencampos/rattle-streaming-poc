@@ -6,11 +6,11 @@
 
 ## Contexto
 
-Las piezas del consumer en Rattle se probaron una por una: cómo se corta una parte, cómo se guarda ([59](0059-the-eight-seconds-are-of-the-whole-try.es-419.md)), qué significa un offset y qué oye el cliente de Kafka ([57](0057-the-database-and-the-client-have-two-offsets.es-419.md)). Nada decía todavía que el programa las une bien. Podría leer un offset y decidir con otro, o decirle al cliente que hay más records guardados de los que hay.
+Las piezas del consumer en Rattle se probaron una por una: cómo se corta una parte, cómo se guarda ([59](0059-the-eight-seconds-are-of-the-whole-try.es-419.md)), qué significa un offset y qué oye el cliente de Kafka ([57](0057-the-database-and-the-client-have-two-offsets.es-419.md)). Nada decía todavía que el programa las une bien. Podría leer un offset y decidir con otro, o decirle al cliente que hay más registros guardados de los que hay.
 
 ## Opciones
 
-- **Dejar el programa a las pruebas con servidores.** Es corto, pero los errores de este lugar pierden records.
+- **Dejar el programa a las pruebas con servidores.** Es corto, pero los errores de este lugar pierden registros.
 - **Demostrar todo el programa,** con cada línea del log. La especificación repetiría el código.
 - **Demostrar el camino del offset,** desde lo que PostgreSQL respondió hasta lo que oye el cliente, y verificar el resto con servidores.
 
@@ -18,7 +18,7 @@ Las piezas del consumer en Rattle se probaron una por una: cómo se corta una pa
 
 **El camino del offset está demostrado.** Entre dos partes, el programa lleva la conexión y el offset que tiene la base de datos. Su contrato dice, sobre las llamadas al sistema:
 
-- Cada intento recibe la conexión y el offset que dejó el anterior, y los records siguientes, en orden. Solo una respuesta de PostgreSQL mueve el offset, o la cuenta de lo que está guardado.
+- Cada intento recibe la conexión y el offset que dejó el anterior, y los registros siguientes, en orden. Solo una respuesta de PostgreSQL mueve el offset, o la cuenta de lo que está guardado.
 - Lo que oye el cliente es lo que `saved_up_to` da para esa cuenta.
 - Después de una parte que guardó algo, solo hay otra si se le preguntó a Linux por las señales, y no había ninguna.
 
@@ -28,12 +28,12 @@ Las piezas del consumer en Rattle se probaron una por una: cómo se corta una pa
 
 **Con PostgreSQL caído al comienzo,** todavía no hay cliente. El programa espera por su cuenta: 1 segundo, y luego el doble cada vez, hasta 30.
 
-**Un record de antes del offset de la base de datos** detiene el programa, con la frase de un record fuera de orden. El contrato del cliente no lo excluye de un modo que nuestra demostración pueda usar. Por eso el código lo verifica, y nada se guarda encima de lo que ya está allí.
+**Un registro de antes del offset de la base de datos** detiene el programa, con la frase de un registro fuera de orden. El contrato del cliente no lo excluye de un modo que nuestra demostración pueda usar. Por eso el código lo verifica, y nada se guarda encima de lo que ya está allí.
 
 **El programa sale con el código 1** si la salida de errores está cerrada, o si no puede escuchar las señales. Sin la primera verificación, una conexión podría recibir el número 2, y las líneas del log irían a PostgreSQL.
 
 ## Consecuencias
 
-- Con la decisión 59, ningún record se da por guardado sin una respuesta de PostgreSQL, de la primera parte a la última. La única excepción es el record que se guardó antes de que el programa empezara ([41](0041-the-consumer-recognizes-the-log.es-419.md)).
-- No está demostrado, pero sí verificado con servidores reales: que ese primer record se compara, qué líneas van al log y cuándo, las esperas del comienzo, y cómo termina el programa.
+- Con la decisión 59, ningún registro se da por guardado sin una respuesta de PostgreSQL, de la primera parte a la última. La única excepción es el registro que se guardó antes de que el programa empezara ([41](0041-the-consumer-recognizes-the-log.es-419.md)).
+- No está demostrado, pero sí verificado con servidores reales: que ese primer registro se compara, qué líneas van al log y cuándo, las esperas del comienzo, y cómo termina el programa.
 - Lo que Linux dice de las señales solo se mira entre dos partes. La parte que se está guardando termina antes ([35](0035-a-signal-does-not-stop-a-save.es-419.md)).

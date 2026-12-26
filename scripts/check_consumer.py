@@ -20,6 +20,7 @@ import re
 import shlex
 import signal
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -75,11 +76,18 @@ def says(program: Program, text: str) -> bool:
     return until(lambda: any(line.startswith(text) for line in texts(program)))
 
 
-def leave(program: Program) -> tuple[int, object]:
+def ends(program: Program) -> int | None:
+    """Waits until the program leaves, and gives its code, or None if it is still there."""
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        return program.process.wait(LIMIT_S)
+    return None
+
+
+def leave(program: Program) -> tuple[int | None, object]:
     """Sends SIGTERM, and gives the code, and whether it left in time, or how long it took."""
     start = time.monotonic()
     program.process.send_signal(signal.SIGTERM)
-    code = program.process.wait(LIMIT_S)
+    code = ends(program)
     seconds = time.monotonic() - start
     return code, seconds < LEAVES_IN_S or seconds
 
@@ -107,9 +115,10 @@ def make(kafka: Broker, topic: str, records: Iterable[Record]) -> dict[str, str]
 
 def known(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -> Iterator[Case]:
     """Starts again after all is saved: the only record that comes is the one that is known. Then
-    another one comes, and then another program finds another record in the place of the last one.
+    another one comes. The next program gets the known one and a new one together. The last program
+    finds another record in the place of the last one.
     """
-    records = [version(offset, name, 1) for offset, name in enumerate(("a", "b", "c", "d"))]
+    records = [version(offset, name, 1) for offset, name in enumerate(("a", "b", "c", "d", "e"))]
     where = make(kafka, "known", records[:3])
     with started(path, variables | where) as program:
         yield "three records", says(program, "INFO batch saved: 3 records, next offset 3"), True
@@ -123,21 +132,27 @@ def known(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -> 
         again = until(lambda: len(between.asked(FETCH)) > 1)
         yield "only the record that is known: it goes on", again, True
         yield "    no row was written", rows(admin) == before, True
-        kafka.fill("known", raw(records[3:]))
+        kafka.fill("known", raw(records[3:4]))
         yield "    the next one", says(program, "INFO batch saved: "), True
         yield "    how it left", leave(program), (0, True)
     wanted = [
         START.format("known", "offset 3"), "INFO batch saved: 1 records, next offset 4", END,
     ]  # fmt: skip
     yield "    its log", texts(program), wanted
+    yield "    the tables", wrong_rows(admin, records[:4]), []
+    kafka.fill("known", raw(records[4:]))
+    with started(path, variables | where) as program:
+        saved = says(program, "INFO batch saved: 1 records, next offset 5")
+        yield "the known one and a new one together", saved, True
+        yield "    how it left", leave(program), (0, True)
     yield "    the tables", wrong_rows(admin, records), []
     admin.execute("UPDATE consumer_offsets SET last_record_key = 'other'")
     before = rows(admin)
     with started(path, variables | where) as program:
-        code = program.process.wait(LIMIT_S)
+        code = ends(program)
     why = "is not the one that was saved: the topic was made again, or lost its end"
     wanted = [
-        START.format("known", "offset 4"), f"ERROR stopped: the record at offset 3 {why}",
+        START.format("known", "offset 5"), f"ERROR stopped: the record at offset 4 {why}",
     ]  # fmt: skip
     yield "another record in its place", (code, texts(program)), (0, wanted)
     yield "    no row was written", rows(admin) == before, True
@@ -160,7 +175,7 @@ def unknown(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -
     ):
         where = make(kafka, topic, records)
         with started(path, variables | where) as program:
-            code = program.process.wait(LIMIT_S)
+            code = ends(program)
         place = len(records) - 1 if lines else 0
         end = f"ERROR stopped: offset {place}: version 9 is unknown"
         wanted = [START.format(topic, "the start"), *lines, end]
@@ -289,11 +304,11 @@ def settings(path: str, variables: dict[str, str], _: Admin, __: Broker) -> Iter
         ("a wrong password", {"POSTGRES_CONSUMER_PASSWORD": "no"}, "PostgreSQL 28P01: "),
     ):
         with started(path, variables | changed) as program:
-            code = program.process.wait(LIMIT_S)
+            code = ends(program)
         lines = [text.startswith(f"ERROR stopped: {why}") for text in texts(program)]
         yield about, (code, lines), (0, [True])
     with started(shlex.join(["sh", "-c", f"exec {path} 2>&-"]), variables) as program:
-        yield "nowhere to write the log", program.process.wait(LIMIT_S), 1
+        yield "nowhere to write the log", ends(program), 1
 
 
 GROUPS: list[Group] = [known, unknown, no_answer, between, waiting, without_kafka, settings]

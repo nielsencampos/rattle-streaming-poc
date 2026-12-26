@@ -932,3 +932,42 @@ Roturas a propósito: 32 cambios, cada uno en una copia, y una copia sin cambios
 **Las pruebas enteras del programa en Python** se ejecutaron con la regla, lo que la revisión no había terminado: 93 de 93. `compare_consumers.py` con Python y Go dio igual.
 
 **Todavía sin probar:** `check_try.py` con el programa demostrado. Solo la máquina con el compilador puede hacerlo.
+
+## El programa del consumer en Rattle
+
+26/12/2026, en la mini PC, con el compilador. La cuarta parte une las piezas: la configuración, la primera lectura, las partes de cada entrega, el log y las señales. La [decisión 61](../adr/0061-what-the-program-carries-to-the-next-part.es-419.md) tiene las reglas y lo que está demostrado. Lo que ya estaba aprobado no cambió.
+
+**La demostración une los extremos** que la [decisión 57](../adr/0057-the-database-and-the-client-have-two-offsets.es-419.md) dejó abiertos. El offset que decide es el que se leyó, y el cliente de Kafka oye lo que `saved_up_to` da, y nada más.
+
+**Una prueba encontró un error que la demostración había aceptado.** Entre dos partes, el programa buscaba una señal con una espera que ya había terminado, y esa espera volvía antes de preguntarle a Linux. Por eso, un SIGTERM solo se veía después de toda la entrega, o en la espera siguiente. El contrato no decía nada de eso. Ahora el programa le pregunta directamente a Linux, y el contrato dice que no hay otra parte sin esa pregunta.
+
+**Un script nuevo, `check_consumer.py`,** inicia el programa con un Kafka y siete servidores de PostgreSQL propios: 42 casos, en unos 40 segundos.
+
+| Lo que se hizo | Lo que se vio |
+|---|---|
+| Una entrega solo con el registro ya conocido | No se escribe nada, y el registro siguiente se guarda |
+| El registro conocido y uno nuevo juntos | Solo se guarda el nuevo |
+| Otro registro en el lugar del último | Se detiene, y no se escribe nada |
+| Una versión desconocida en el primer registro de todos | Se detiene, y no se escribe nada |
+| SIGTERM durante la lectura del offset, y justo antes | Sale en menos de 10 segundos, y no dice que va a intentar otra vez |
+| SIGTERM en la primera parte de 1.500 registros | Esa parte termina con 1.000 registros, y el resto queda para el programa siguiente |
+| La conexión perdida, al comienzo y en cada `COMMIT` | Cada espera del log es el tiempo hasta la conexión siguiente, con un margen de 0,5 s |
+
+**Los tres consumers dejan lo mismo,** en `compare_consumers.py`, con los ejemplos y terremotos reales, y con una versión desconocida.
+
+**Para la regla de la [decisión 60](../adr/0060-the-two-offsets-follow-each-other.es-419.md)** faltaba una verificación, que solo esta máquina puede hacer: `check_try.py` con el programa demostrado. Se ejecutó con la migration 0005: 70 de 70 casos, en 26 segundos.
+
+Roturas a propósito: 31 cambios, cada uno en una copia, y una copia sin cambios, que pasó.
+
+| Dónde estaba el error | Cuántos | La demostración rechazó | Solo las pruebas vieron | Nadie vio |
+|---|---|---|---|---|
+| En el camino del offset, y en la pregunta sobre las señales | 16 | 16 | 0 | 0 |
+| En lo que la especificación deja afuera | 15 | 0 | 15 | 0 |
+
+- **La demostración rechazó,** por ejemplo: el offset de antes que queda después de una parte guardada, toda la entrega dada por guardada, "no se sabe" tratado como guardado, y una pregunta sobre las señales que pide otra cosa.
+- **La especificación deja afuera** la comparación del primer registro, las líneas del log, las esperas del comienzo y el final del programa. Una especificación de eso repetiría el código.
+- **Uno de los 15 pasó todas las pruebas al principio:** toda la primera entrega tratada como conocida, lo que pierde los registros nuevos. El caso con el registro conocido y uno nuevo juntos existe por eso.
+- **Dos de los 15** solo los ven las pruebas del paquete: la cuenta de una parte que se guardó hasta la mitad. Ese caso con servidores reales queda para la parte siguiente.
+- **Otros dos no cuentan.** También cambiaban la especificación, y la demostración se detuvo solo porque sus pasos no encajaban. El que quita la pregunta sobre las señales es el error de arriba, que la demostración sí había aceptado.
+
+**En el CI,** que no tiene el compilador, el consumer en Python toma el lugar del de Rattle en tres de los siete grupos. Un programa incorrecto pasa por todos, y cada uno lo ve.

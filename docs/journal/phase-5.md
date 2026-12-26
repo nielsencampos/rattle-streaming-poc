@@ -932,3 +932,42 @@ Broken on purpose: 32 changes, each one in a copy, and a copy with no change, wh
 **The whole tests of the program in Python** ran with the rule, which the review had not finished: 93 of 93. `compare_consumers.py` with Python and Go came out equal.
 
 **Not tried yet:** `check_try.py` with the proved program. Only the machine with the compiler can do it.
+
+## The program of the consumer in Rattle
+
+2026-12-26, on the mini PC, with the compiler. The fourth part joins the pieces: the settings, the first reading, the parts of each delivery, the log and the signals. [Decision 61](../adr/0061-what-the-program-carries-to-the-next-part.md) has the rules and what is proved. What was approved before did not change.
+
+**The proof joins the ends** that [decision 57](../adr/0057-the-database-and-the-client-have-two-offsets.md) left open. The offset that decides is the one that was read, and the client of Kafka hears what `saved_up_to` gives, and nothing else.
+
+**A test found a mistake that the proof had accepted.** Between two parts, the program looked for a signal with a wait that had already ended, and that wait returned before it asked Linux. So a SIGTERM was only seen after the whole delivery, or in the next wait. The contract said nothing of it. Now the program asks Linux directly, and the contract says that there is no other part without that question.
+
+**A new script, `check_consumer.py`,** starts the program with a Kafka and seven servers of PostgreSQL of its own: 42 cases, in about 40 seconds.
+
+| What was done | What was seen |
+|---|---|
+| A delivery with only the record that is known | Nothing is written, and the next record is saved |
+| The known record and a new one together | Only the new one is saved |
+| Another record in the place of the last one | It stops, and nothing is written |
+| An unknown version in the first record of all | It stops, and nothing is written |
+| SIGTERM while the offset is read, and right before that | It leaves in less than 10 seconds, and does not say that it will try again |
+| SIGTERM in the first part of 1,500 records | That part ends with 1,000 records, and the rest is for the next program |
+| The connection lost, at the start and at each `COMMIT` | Each wait of the log is the time until the next connection, with a margin of 0.5 s |
+
+**The three consumers leave the same,** in `compare_consumers.py`, with the examples and real earthquakes, and with an unknown version.
+
+**The rule of [decision 60](../adr/0060-the-two-offsets-follow-each-other.md)** was missing one check, which only this machine can do: `check_try.py` with the proved program. It ran with the migration 0005: 70 of 70 cases, in 26 seconds.
+
+Broken on purpose: 31 changes, each one in a copy, and a copy with no change, which passed.
+
+| Where the mistake was | How many | The proof refused | Only the tests saw | Nobody saw |
+|---|---|---|---|---|
+| In the path of the offset, and in the question about the signals | 16 | 16 | 0 | 0 |
+| In what the specification leaves out | 15 | 0 | 15 | 0 |
+
+- **The proof refused,** for example: the offset of before kept after a part that was saved, all the delivery told as saved, "not known" taken as saved, and a question about the signals that asks for another thing.
+- **The specification leaves out** the comparison of the first record, the lines of the log, the waits at the start and the end of the program. A specification of that would repeat the code.
+- **One of the 15 passed all the tests at first:** the whole first delivery taken as known, which loses its new records. The case with the known record and a new one together exists because of it.
+- **Two of the 15** are only seen by the tests of the package: the count of a part that was saved to the middle. That case with real servers is for the next part.
+- **Two others do not count.** They also changed the specification, and the proof stopped only because its steps did not fit. The one without the question about the signals is the mistake above, which the proof had really accepted.
+
+**In the CI,** which does not have the compiler, the consumer in Python takes the place of the one in Rattle in three of the seven groups. A wrong program goes through all of them, and each one sees it.

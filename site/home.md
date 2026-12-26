@@ -75,7 +75,7 @@ Phases 0 to 4 are done, and the [plan](../docs/plan.md) describes them all. Phas
 
 **Not proved:**
 
-- The consumer. It does not exist yet, so the tables of PostgreSQL are empty.
+- The whole consumer in Rattle, which is in progress. The path of the offset is proved. Its log and its waits are only tested.
 - What the Kafka client cannot see: if the topic is made again, or Kafka loses the end of the log, and the log then grows past the saved offset, [records are missed with no warning](../docs/adr/0022-where-the-client-connects-and-starts.md).
 - The compiler. The one built here comes with no proof about itself, and we trust it.
 - The world outside: the network, Kafka and PostgreSQL. A proof covers what our code does with what they answer.

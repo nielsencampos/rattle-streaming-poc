@@ -75,7 +75,7 @@ As Fases 0 a 4 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas
 
 **Não provado:**
 
-- O consumer. Ele ainda não existe, então as tabelas do PostgreSQL estão vazias.
+- Todo o consumer em Rattle, que está em andamento. O caminho do offset está provado. O log e as esperas dele são só testados.
 - O que o cliente Kafka não consegue ver: se o tópico é refeito, ou se o Kafka perde o fim do log, e o log depois cresce além do offset salvo, [records se perdem sem aviso](../docs/adr/0022-where-the-client-connects-and-starts.pt-BR.md).
 - O compilador. O que foi compilado aqui vem sem prova sobre ele mesmo, e nós confiamos nele.
 - O mundo lá fora: a rede, o Kafka e o PostgreSQL. Uma prova cobre o que o nosso código faz com o que eles respondem.
