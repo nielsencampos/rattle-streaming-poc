@@ -6,8 +6,10 @@ constants for their tests in `src/captured.rt`, since Rattle has no `include_byt
 Kafka also as lists for the lemmas that check its specs against them in `lemmas/CapturedBytes.antt`.
 The examples of log lines and of messages become tests of `log` and of `event`, in
 `src/examples.rt`, and the records of the three consumers in `src/records.rt`. What is UTF-8 for
-Python goes to `event` too, in `src/utf8.rt`. A test in Python fails if a copy is not what this
-script writes. In `python/`:
+Python goes to `event` too, in `src/utf8.rt`. The settings of the consumers become tests of
+`consumer`, in `src/environments.rt`, and so do the sentences of docs/consumer.md, in `src/page.rt`:
+a sentence of the page with no example here is an error. A test in Python fails if a copy is not
+what this script writes. In `python/`:
 
     uv run python ../scripts/rattle_testdata.py
 """
@@ -39,6 +41,10 @@ MESSAGE_TARGET: Final[Path] = ROOT / "rattle" / "event" / "src" / "examples.rt"
 UTF8_TARGET: Final[Path] = MESSAGE_TARGET.with_name("utf8.rt")
 RECORDS: Final[Path] = ROOT / "testdata" / "records-v1.json"
 RECORDS_TARGET: Final[Path] = MESSAGE_TARGET.with_name("records.rt")
+SETTINGS: Final[Path] = ROOT / "testdata" / "settings-v1.json"
+SETTINGS_TARGET: Final[Path] = ROOT / "rattle" / "consumer" / "src" / "environments.rt"
+PAGE: Final[Path] = ROOT / "docs" / "consumer.md"
+PAGE_TARGET: Final[Path] = SETTINGS_TARGET.with_name("page.rt")
 WIDTH: Final[int] = 100
 
 HEADER: Final[
@@ -482,9 +488,290 @@ def generate_utf8() -> str:
     return "\n".join((UTF8_HEADER.lstrip(), *rows))
 
 
+SETTINGS_HEADER: Final[
+    str
+] = """//! The settings of the three consumers, each case one test of `settings`: written by
+//! `scripts/rattle_testdata.py` from `testdata/settings-v1.json`. Do not edit: run the script.
+
+use crate::Found;
+use crate::tests_sentences::{stops, uses};
+"""
+VARIABLES: Final[dict[str, str]] = {
+    "password": "POSTGRES_CONSUMER_PASSWORD",
+    "topic": "TREMOR_TOPIC",
+    "kafka_port": "TREMOR_KAFKA_PORT",
+    "postgres_port": "TREMOR_POSTGRES_PORT",
+}
+LONGEST: Final[int] = 40
+
+
+def byte_text(data: bytes) -> str:
+    """
+    Write bytes as Rattle does in quotes.
+
+    Args:
+        data (bytes): The bytes.
+
+    Returns:
+        str: The text, with what is not printable ASCII as two hexadecimal digits.
+    """
+    plain = (
+        chr(byte) if 32 <= byte < 127 and byte not in b'"\\' else f"\\x{byte:02x}" for byte in data
+    )
+    return f'b"{"".join(plain)}"'
+
+
+def settings_test(place: int, one: dict[str, Any]) -> str:
+    """
+    Write the Rattle test of one case. A long value is a constant, since a line has a limit.
+
+    Args:
+        place (int): Its place in the file, from 1.
+        one (dict[str, Any]): The case.
+
+    Returns:
+        str: The constants, and the test.
+    """
+    constants: dict[str, str] = {}
+
+    def value(name: str, text: str) -> str:
+        """
+        Write a value, or the name of its constant.
+
+        Args:
+            name (str): The setting.
+            text (str): Its value.
+
+        Returns:
+            str: The bytes in Rattle.
+        """
+        data = text.encode()
+        if len(data) <= LONGEST:
+            return byte_text(data)
+        constant = f"{name.upper()}_{place}"
+        constants[constant] = array(constant, f"{sentence(one['name'])} The {name}.", data)
+        return f"&{constant}"
+
+    fields = []
+    for name, variable in VARIABLES.items():
+        text = one["variables"].get(variable)
+        fields.append(f"{name}: " + ("None" if text is None else f"Some({value(name, text)})"))
+    lines = ["let found = Found {", *(f"    {field}," for field in fields), "};"]
+    if "error" in one:
+        lines += [f"let text = {byte_text(f'stopped: {one["error"]}'.encode())};"]
+        lines += ["stops(found, text);"]
+    else:
+        used = one["settings"]
+        texts = ", ".join(value(name, used[name]) for name in ("password", "topic"))
+        lines += [f"uses(found, {texts}, {used['kafka_port']}, {used['postgres_port']});"]
+    name = re.sub(r"[^a-z0-9]+", "_", one["name"].lower())
+    body = "\n".join(f"    {line}" for line in lines)
+    doc = comment("///", sentence(one["name"]))
+    test = f"{doc}\n#[test]\n#[partial]\nfn {name}() {{\n{body}\n}}\n"
+    return "\n".join((*constants.values(), test))
+
+
+def generate_settings(examples: Path = SETTINGS) -> str:
+    """
+    Write the Rattle tests of the settings.
+
+    Args:
+        examples (Path): The JSON file.
+
+    Returns:
+        str: The text of `environments.rt`.
+    """
+    cases = json.loads(examples.read_text(encoding="utf-8"))["cases"]
+    return "\n".join((SETTINGS_HEADER, *(settings_test(*one) for one in enumerate(cases, 1))))
+
+
+PAGE_HEADER: Final[
+    str
+] = """//! The sentences of the log in `docs/consumer.md`, each one a test of `sentence`: written by
+//! `scripts/rattle_testdata.py` from the page. Do not edit: run the script.
+
+use crate::tests_sentences::{SHUTDOWN, error, says};
+use crate::{Sentence, Stop, Wrong};
+use client::{Broken, Fault, Place};
+use event::Reason;
+use log::Level;
+"""
+"""How to make each sentence of the page in Rattle, and what its words in capitals are then."""
+SAID: Final[dict[str, tuple[str, list[str]]]] = {
+    "started: topic TOPIC, from the start": (
+        'Sentence::FromTheStart { topic: b"quakes" }',
+        ["TOPIC=quakes"],
+    ),
+    "started: topic TOPIC, from offset OFFSET": (
+        'Sentence::FromOffset { topic: b"quakes", offset: 120 }',
+        ["TOPIC=quakes", "OFFSET=120"],
+    ),
+    "batch saved: RECORDS records, next offset OFFSET, MS ms": (
+        "Sentence::Saved { records: 37, next: 120, ms: 45 }",
+        ["RECORDS=37", "OFFSET=120", "MS=45"],
+    ),
+    "stopped: a signal asked for it": ("Sentence::Signal", []),
+    "refused: offset OFFSET, REASON": (
+        "Sentence::Refused { offset: 7, reason: Reason::NoDepth }",
+        ["OFFSET=7", "REASON=no depth"],
+    ),
+    "trying again in SECONDS s: WHY": (
+        "Sentence::TryingAgain { wait_ms: 16_000, cause: &SHUTDOWN }",
+        ["SECONDS=16", "WHY=PostgreSQL connection: the other side closed the connection"],
+    ),
+    "Kafka: WHY": (
+        "Sentence::Kafka { fault: Fault::Connect { why: Broken::Lost { errno: 111 } } }",
+        ["WHY=it did not connect: error 111 of Linux"],
+    ),
+    "LINES log lines lost": ("Sentence::LinesLost { lines: 3 }", ["LINES=3"]),
+    "POSTGRES_CONSUMER_PASSWORD is missing or empty": (
+        "Stop::Setting { wrong: Wrong::NoPassword }",
+        [],
+    ),
+    "POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII": (
+        "Stop::Setting { wrong: Wrong::Password }",
+        [],
+    ),
+    "TREMOR_TOPIC is not a name of a topic": ("Stop::Setting { wrong: Wrong::Topic }", []),
+    "TREMOR_KAFKA_PORT is not a port": ("Stop::Setting { wrong: Wrong::KafkaPort }", []),
+    "TREMOR_POSTGRES_PORT is not a port": ("Stop::Setting { wrong: Wrong::PostgresPort }", []),
+    "offset OFFSET: version VERSION is unknown": (
+        "Stop::UnknownVersion { offset: 8, version: 2 }",
+        ["OFFSET=8", "VERSION=2"],
+    ),
+    "the record at offset OFFSET is not the one that was saved: the topic was made again, or lost "
+    "its end": ("Stop::AnotherRecord { offset: 119 }", ["OFFSET=119"]),
+    "offset OFFSET is not in the log, WHY": (
+        "Stop::NotInTheLog { offset: 5, numbers: Some((9, 30, Place::Discarded { gone: 4 })) }",
+        ["OFFSET=5", "WHY=which goes from 9 to 30: 4 offsets were discarded"],
+    ),
+    "there is no partition 0 of a topic TOPIC": (
+        'Stop::NoPartition { topic: b"quakes" }',
+        ["TOPIC=quakes"],
+    ),
+    "a refused record from OFFSET to OFFSET is already there, and the offset is not: is it another "
+    "log with the same name?": (
+        "Stop::RefusalThere { first: 10, last: 12 }",
+        ["OFFSET=10", "OFFSET=12"],
+    ),
+    "the offset is OFFSET, and not from OFFSET to OFFSET: somebody else moves it": (
+        "Stop::Moved { found: None, from: 10, to: 13 }",
+        ["OFFSET=missing", "OFFSET=10", "OFFSET=13"],
+    ),
+    "Stop Kafka: WHY": (
+        "Stop::Kafka { fault: Fault::Code { api: 1, code: 29 } }",
+        ["WHY=error 29 in request 1"],
+    ),
+    "PostgreSQL CODE: WHY": (
+        'Stop::Postgres { cause: &error(b"28P01") }',
+        ["CODE=28P01", "WHY=the password is wrong"],
+    ),
+}
+OF_ONE_LINE: Final[int] = 18
+
+
+def laid_out(made: str) -> str:
+    """
+    Lay out a value as `rattle_format` does: fields of more than 18 characters go one on each line.
+
+    Args:
+        made (str): The value, in one line, with no comma nor brace in its texts.
+
+    Returns:
+        str: The value, whose first line has no indentation.
+    """
+    start, brace, rest = made.partition(" { ")
+    fields, after = rest.rpartition(" }")[::2]
+    if not brace or len(fields) <= OF_ONE_LINE or "(" in start:
+        return made
+    parts, depth = [""], 0
+    for letter in fields:
+        depth += (letter in "{(") - (letter in "})")
+        if letter == "," and depth == 0:
+            parts.append("")
+        else:
+            parts[-1] += letter
+    lines = []
+    for part in parts:
+        name, value = part.strip().split(": ", 1)
+        lines += f"{name}: {laid_out(value)},".split("\n")
+    return "\n".join((f"{start} {{", *(f"    {line}" for line in lines), f"}}{after}"))
+
+
+OF_ANOTHER_TABLE: Final[str] = "stopped: WHY"
+
+
+def page_sentences(page: str) -> list[tuple[str, str, str]]:
+    """
+    Read the two tables of sentences that the consumer in Rattle writes.
+
+    Args:
+        page (str): The text of docs/consumer.md.
+
+    Returns:
+        list[tuple[str, str, str]]: The level, the sentence of the table, and what comes before it.
+    """
+    log, rest = page.split("## Sentences of the log")[1].split("## Why it stopped")
+    why = rest.split("| Sentence | Program |")[0]
+    said = re.findall(r"^\| `(INFO|WARNING|ERROR)` \| `([^`]+)` \|", log, re.MULTILINE)
+    stops = re.findall(r"^\| `([^`]+)` \|", why, re.MULTILINE)
+    return [(level, text, "") for level, text in said if text != OF_ANOTHER_TABLE] + [
+        ("ERROR", text, "stopped: ") for text in stops
+    ]
+
+
+def page_test(level: str, text: str, before: str) -> str:
+    """
+    Write the Rattle test of one sentence of the page.
+
+    Args:
+        level (str): Its level.
+        text (str): The sentence, with words in capitals.
+        before (str): What comes before it in the log.
+
+    Returns:
+        str: The test.
+    """
+    twice = f"Stop {text}"
+    how, words = SAID[twice if before and twice in SAID else text]
+    whole = before + text
+    for word in words:
+        name, value = word.split("=")
+        whole = whole.replace(name, value, 1)
+    if before:
+        how = f"Sentence::Stopped {{ why: {how} }}"
+    name = re.sub(r"[^a-z0-9]+", "_", f"{before}{text}".lower())[:LONGEST].strip("_")
+    doc = comment("///", f"`{before}{text}`")
+    said = laid_out(how).replace("\n", "\n    ")
+    line = f"    let text = {byte_text(whole.encode())};"
+    constant = ""
+    if len(line) > WIDTH:
+        constant = array(name.upper()[:LONGEST].strip("_"), f"{sentence(whole)}", whole.encode())
+        line = f"    let text = &{name.upper()[:LONGEST].strip('_')};"
+    return (
+        f"{constant}{chr(10) if constant else ''}{doc}\n#[test]\n#[partial]\nfn {name}() {{\n"
+        f"    let said = {said};\n{line}\n"
+        f"    says(said, Level::{level.capitalize()}, text);\n}}\n"
+    )
+
+
+def generate_page(page: Path = PAGE) -> str:
+    """
+    Write the Rattle tests of the sentences of the page.
+
+    Args:
+        page (Path): docs/consumer.md.
+
+    Returns:
+        str: The text of `page.rt`.
+    """
+    listed = page_sentences(page.read_text(encoding="utf-8"))
+    return "\n".join((PAGE_HEADER, *(page_test(*one) for one in listed)))
+
+
 def main() -> int:
     """
-    Write the ten files. The login goes to two libraries: the tests of each one read their own.
+    Write the twelve files. The login goes to two libraries: the tests of each one read their own.
 
     Returns:
         int: 0.
@@ -500,6 +787,8 @@ def main() -> int:
         MESSAGE_TARGET: generate_messages(),
         UTF8_TARGET: generate_utf8(),
         RECORDS_TARGET: generate_records(),
+        SETTINGS_TARGET: generate_settings(),
+        PAGE_TARGET: generate_page(),
     }
     for path, text in files.items():
         path.write_text(text, encoding="utf-8")

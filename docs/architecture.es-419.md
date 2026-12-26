@@ -199,6 +199,7 @@ El [modelo de datos](data-model.es-419.md) describe cada tabla, columna y permis
 | El validador, que guarda, rechaza o detiene | Rattle | 5 | Probado, y puesto a prueba con los `records` de los tres consumers |
 | Lo que el consumer en Rattle guarda en PostgreSQL, en partes | Rattle | 5 | Los comandos están probados, y su SQL, puesto a prueba con un PostgreSQL real |
 | Lo que el consumer en Rattle hace después de cada parte, y lo que le dice al cliente de Kafka | Rattle | 5 | Demostrado, sin IO. Falta el programa que lo usa |
+| La configuración y las frases del log del consumer en Rattle | Rattle | 5 | La configuración está demostrada, y las frases, puestas a prueba con la página |
 | Consumer | Rattle | 5 | En curso |
 | Las verificaciones de cada record, para el consumer en Python | Python | 5 | Puestas a prueba con los ejemplos compartidos |
 | Lo que el consumer en Python guarda en PostgreSQL, en partes | Python | 5 | Puesto a prueba con un PostgreSQL real |

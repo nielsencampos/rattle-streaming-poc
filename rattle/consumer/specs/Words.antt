@@ -1,0 +1,18 @@
+-- What the log may say of an error of PostgreSQL: its code, and nothing else that the server wrote.
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use None, Option, Some
+from native.Bool use eqb, leb
+from native.List use length
+from std.Bool use Bool, cond, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+
+-- Capital letters and digits, as in every code of PostgreSQL.
+abbrev pub all_of_a_code : List ℕ → Bool
+all_of_a_code [] = true
+all_of_a_code (byte ∷ rest) =
+    ((leb 48 byte && leb byte 57) || (leb 65 byte && leb byte 90)) && all_of_a_code rest
+
+-- A code that the log may have: 5 characters, and only those.
+abbrev pub code : List ℕ → Option (List ℕ)
+code text = cond (eqb (length text) 5 && all_of_a_code text) (Some text) None

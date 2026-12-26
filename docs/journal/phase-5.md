@@ -727,3 +727,23 @@ The tenth is the test program with no check at all. A specification that accepts
 - **Only the tests saw,** with the specification changed: a refusal of another log that is ignored, a last record compared without its key, and a part thrown away because of an unknown version after it.
 
 **Four of the refusals did not count at first.** The change had only taken away a name that the proof used, so the build failed for the wrong reason. They were made again, with the proof adapted. Three were still refused, or shown to be impossible. The fourth, the part that is thrown away, passed the proof, and the tests saw it.
+
+## The settings and the sentences of the consumer in Rattle
+
+2026-12-26, on the mini PC, with the compiler. The second part of the program, still with no IO: what it reads from the environment, and what it writes in the log. The rules and the words are the ones of [the page of the consumer](../consumer.md).
+
+- **The settings are proved.** What is taken is always good, whatever the environment has: a password with something in it and only printable ASCII, a topic from 1 to 249 characters that it may have, and ports from 1 to 65535. If more than one is wrong, the first one of the page gives the error, and the error never has the value.
+- **The numbers of the log are proved** to be the ones that they should be, in decimal digits. Rattle's library already says what those are.
+- **The words are tested, and not proved.** A script takes each sentence from the page and writes a test for it, as it does with the 66 cases of `settings-v1.json`. If somebody changes the page, or adds a sentence, a test in Python fails until the one in Rattle follows it.
+- **Of an error of PostgreSQL, only the code goes out,** if it is 5 capital letters or digits. If not, the log says `connection` in its place. That check is proved. That nothing else of the server goes out is tested, with an error whose text has a password.
+
+Broken on purpose: 25 changes, each one in a copy, and a copy with no change, which passed.
+
+| Where the mistake was | How many | The proof refused | Only the tests saw | Nobody saw |
+|---|---|---|---|---|
+| In the program, where it is proved | 13 | 13 | 0 | 0 |
+| In the words, which are not proved | 6 | 0 | 6 | 0 |
+| In the specification too | 6 | 3 | 3 | 0 |
+
+- **The proof refused,** also with the specification changed: port 0, a topic of 250 characters, and a password that is not ASCII. The lemma that says what good settings are has these limits.
+- **Only the tests saw,** with the specification changed: a topic called `..`, a port of 6 digits, and a code with small letters. No lemma states these rules, which come from the page.

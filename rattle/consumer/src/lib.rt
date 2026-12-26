@@ -9,6 +9,9 @@
 //! `commands` gives them to the client of PostgreSQL. `STATEMENTS` has all the SQL, which is fixed:
 //! what comes from Kafka is only in the values. `specs/Part.antt` says which commands a part has,
 //! and `lemmas/` what follows from it (ADR 56).
+//!
+//! `settings` checks the environment, and `sentence` makes the texts of the log, both by the rules
+//! of `docs/consumer.md`. Of an error of PostgreSQL, a sentence has only the code.
 
 #![targets("x86_64-linux")]
 #![total]
@@ -16,16 +19,28 @@
 mod array;
 #[cfg(test)]
 mod decisions;
+mod digits;
+#[cfg(test)]
+mod environments;
 mod item;
+#[cfg(test)]
+mod page;
 mod part;
+mod sentences;
+mod settings;
 mod settling;
 mod statements;
 mod taking;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_sentences;
+mod words;
 
 pub use item::{Item, What, read};
 pub use part::{Partition, Row, commands, rows};
+pub use sentences::{Sentence, Stop, sentence};
+pub use settings::{Found, Settings, Wrong, settings};
 pub use settling::{Settled, saved_up_to, settle};
 pub use statements::STATEMENTS;
 pub use taking::{Last, PART, is_last, take_part};

@@ -1,0 +1,95 @@
+//! What the tests of the settings and of the sentences share, and the sentences that no page has:
+//! numbers at their limits, and an error of a server that tries to say more than its code.
+
+use crate::{Found, Sentence, Stop, sentence, settings};
+use log::Level;
+use pg_client::{Broken, Cause, Problem};
+
+/// PostgreSQL closed the connection.
+pub(crate) const SHUTDOWN: Cause = Cause::Line {
+    why: Broken::Closed,
+};
+
+/// An error of PostgreSQL with this code, and a text that must never go out.
+#[partial]
+pub(crate) fn error(code: &[u8]) -> Cause {
+    Cause::Server {
+        problem: Problem {
+            severity: b"FATAL".to_vec(),
+            code: code.to_vec(),
+            text: b"Key (password)=(made-up)".to_vec(),
+        },
+    }
+}
+
+/// Checks the level and the text of a sentence.
+#[partial]
+pub(crate) fn says(said: Sentence, level: Level, text: &[u8]) {
+    let (its_level, its_text) = sentence(said);
+    assert!(its_level == level);
+    assert!(its_text[..] == *text);
+}
+
+/// Checks that these variables are good, and what the consumer uses then.
+#[partial]
+pub(crate) fn uses(found: Found, password: &[u8], topic: &[u8], kafka: u16, postgres: u16) {
+    let Ok(made) = settings(found) else {
+        panic!("the settings were refused");
+    };
+    assert!(made.password[..] == *password);
+    assert!(made.topic[..] == *topic);
+    assert!(made.kafka_port == kafka);
+    assert!(made.postgres_port == postgres);
+}
+
+/// Checks that these variables stop the consumer, and what it says.
+#[partial]
+pub(crate) fn stops(found: Found, text: &[u8]) {
+    let Err(wrong) = settings(found) else {
+        panic!("the settings were taken");
+    };
+    let why = Stop::Setting { wrong };
+    says(Sentence::Stopped { why }, Level::Error, text);
+}
+
+/// Checks what the log has of an error of PostgreSQL with this code.
+#[partial]
+fn shows(code: &[u8], text: &[u8]) {
+    let cause = error(code);
+    let why = Stop::Postgres { cause: &cause };
+    says(Sentence::Stopped { why }, Level::Error, text);
+}
+
+/// Of an error, only its code goes out, and only if it looks like one.
+#[test]
+#[partial]
+fn only_a_code_of_the_server_goes_out() {
+    shows(
+        b"28P01",
+        b"stopped: PostgreSQL 28P01: the password is wrong",
+    );
+    shows(b"XX000", b"stopped: PostgreSQL XX000: it gave this error");
+    let none = b"stopped: PostgreSQL connection: it gave this error";
+    shows(b"", none);
+    shows(b"28P0", none);
+    shows(b"28P011", none);
+    shows(b"28p01", none);
+    shows(b"28P0\n", none);
+}
+
+/// The smallest and the largest numbers are whole.
+#[test]
+#[partial]
+fn numbers_at_their_limits() {
+    let topic = b"quakes";
+    let least = Sentence::FromOffset {
+        topic,
+        offset: i64::MIN,
+    };
+    let text = b"started: topic quakes, from offset -9223372036854775808";
+    says(least, Level::Info, text);
+    let zero = Sentence::LinesLost { lines: 0 };
+    says(zero, Level::Warning, b"0 log lines lost");
+    let most = Sentence::LinesLost { lines: u64::MAX };
+    says(most, Level::Warning, b"18446744073709551615 log lines lost");
+}

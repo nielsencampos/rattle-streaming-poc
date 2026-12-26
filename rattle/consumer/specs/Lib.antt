@@ -5,10 +5,15 @@
 --
 -- `Taking` is how the next part is cut, and `Settling` what to do after a try and what the Kafka
 -- client is told. The lemmas of the same names say what they mean.
+--
+-- `Settings` is what the environment may have, and `Lemmas.Settings` what good settings are.
+-- `Words` is what the log may have of an error of PostgreSQL.
 
 pub mod Array
 pub mod Item
 pub mod Lemmas
 pub mod Part
+pub mod Settings
 pub mod Settling
 pub mod Taking
+pub mod Words
