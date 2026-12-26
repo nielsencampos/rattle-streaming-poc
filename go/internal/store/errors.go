@@ -1,0 +1,79 @@
+// What an error of PostgreSQL means: whether it passes by itself, and whether a transaction may
+// have been saved in spite of it.
+
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"slices"
+	"strings"
+	"syscall"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// Error is a problem with PostgreSQL. If it Passes, Save can be called again after a wait, and if
+// not, the consumer stops.
+type Error struct {
+	// Code is the SQLSTATE, or "connection" if PostgreSQL gave none.
+	Code string
+	// Why is only the main message: the detail of PostgreSQL has the whole row.
+	Why    string
+	Passes bool
+}
+
+// Error gives the sentence of docs/consumer.md.
+func (e *Error) Error() string {
+	return fmt.Sprintf("PostgreSQL %s: %s", e.Code, e.Why)
+}
+
+// passingClasses and passingCodes are the list of ADR 30.
+var (
+	passingClasses = []string{"53", "40"}
+	passingCodes   = []string{"57P01", "57P02", "57P03", "55P03", "57014", "25P03"}
+)
+
+// lostConnection has the errors of Linux that mean a connection that was lost (ADRs 24 and 25).
+var lostConnection = []syscall.Errno{
+	syscall.ENOMEM, syscall.ENFILE, syscall.EPIPE, syscall.EADDRNOTAVAIL, syscall.ENETDOWN,
+	syscall.ENETUNREACH, syscall.ENETRESET, syscall.ECONNABORTED, syscall.ECONNRESET,
+	syscall.ENOBUFS, syscall.ETIMEDOUT, syscall.ECONNREFUSED, syscall.EHOSTDOWN,
+	syscall.EHOSTUNREACH,
+}
+
+// explain turns an error of pgx into ours.
+func explain(err error) *Error {
+	if refused, ok := errors.AsType[*pgconn.PgError](err); ok {
+		passes := slices.Contains(passingCodes, refused.Code) ||
+			slices.ContainsFunc(passingClasses, func(class string) bool {
+				return strings.HasPrefix(refused.Code, class)
+			})
+		return &Error{Code: refused.Code, Why: refused.Message, Passes: passes}
+	}
+	return &Error{Code: "connection", Why: err.Error(), Passes: isLost(err)}
+}
+
+// isLost says whether an error with no SQLSTATE is a connection that broke, never opened or ran out
+// of time. Any other, such as a server that does not sign (ADR 36), does not pass.
+func isLost(err error) bool {
+	if number, ok := errors.AsType[syscall.Errno](err); ok {
+		return slices.Contains(lostConnection, number)
+	}
+	return slices.ContainsFunc(
+		[]error{context.DeadlineExceeded, io.EOF, io.ErrUnexpectedEOF, net.ErrClosed},
+		func(lost error) bool { return errors.Is(err, lost) })
+}
+
+// maybeSaved says whether the transaction may be there after an error of COMMIT. Only an answer of
+// a PostgreSQL that still works says that it is not (ADR 34).
+func maybeSaved(err error) bool {
+	if refused, ok := errors.AsType[*pgconn.PgError](err); ok {
+		return refused.SeverityUnlocalized != "ERROR"
+	}
+	return !errors.Is(err, pgx.ErrTxCommitRollback)
+}

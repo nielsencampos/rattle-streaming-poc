@@ -200,6 +200,7 @@ O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permiss�
 | O que o consumer em Python salva no PostgreSQL, em partes | Python | 5 | Testado com um PostgreSQL real |
 | O programa do consumer em Python | Python | 5 | Testado com um Kafka e um PostgreSQL reais, também parados e mortos |
 | As verificações de cada record e as linhas de log, para o consumer em Go | Go | 5 | Testadas com os exemplos compartilhados |
+| O que o consumer em Go salva no PostgreSQL, em partes | Go | 5 | Testado com um PostgreSQL real |
 | Os outros dois consumers, que o conferem | Python e Go | 5 | Em andamento |
 | Servidores MCP | Rattle, Go e Python | 6 | Planejada |
 

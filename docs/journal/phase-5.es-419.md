@@ -256,3 +256,31 @@ El primer consejo de la sesión de planificación fue poner `_DESTROY_BROKER` en
 **El producer que queda mudo tiene dos correcciones,** todavía abiertas en la biblioteca: sus pull requests 5714 y 5715. En la misma prueba, ningún producer quedó mudo con ellas, 0 de 90 con cada una. La candidata de la 2.17.0, en las rondas entre ellas, tuvo 15 de 90. El responsable del proyecto autorizó esta prueba, ya que ejecuta código que los autores de la biblioteca todavía no aceptaron. Todo quedó en el contenedor, y no está en el proyecto.
 
 **Una prueba que casi nunca falla dice poco.** Con la máquina libre, el nuevo script del producer mudo tuvo 1 de 30 con la 2.16.0. Con la máquina ocupada, tuvo 15 de 30. Por eso, las correcciones se probaron de las dos maneras.
+
+## El consumer en Go: guardar en PostgreSQL
+
+26/12/2026, en un contenedor en la nube con 4 núcleos, con Docker y sin el compilador de Rattle. Como antes, el asistente leyó los textos, y nada del código de los otros dos consumers.
+
+**Lo que existe:** `go/internal/store` guarda los `records` en partes, según las reglas de las decisiones 5, 35, 42, 43 y 47. La [decisión 51](../adr/0051-how-go-sees-postgresql.es-419.md) dice cómo usa `pgx`. El programa y Kafka todavía no existen.
+
+**Los textos tenían dos vacíos,** y el responsable del proyecto los cerró antes del código. Las frases con `from OFFSET to OFFSET` no decían cuál era cada offset. Y nada decía lo que cuenta el log de una parte ya guardada hasta la mitad: cuenta la parte entera, una vez. Los dos están en [la página del consumer](../consumer.es-419.md).
+
+**La primera ejecución** dio las tablas que espera el archivo compartido, en partes de 1, 7 y 1.000 `records`, y la regla de los ID fue igual a la de un modelo sin SQL en 150 historiales al azar, después de cada mensaje. Antes de ella, una segunda lectura del código había encontrado un error: una fila que ya existía, dos veces en el mismo intento, detendría al consumer.
+
+**El offset dentro de una parte,** que la [decisión 42](../adr/0042-after-not-known-read-the-offset.es-419.md) solo tenía por la lectura de las reglas, se hizo de verdad: un `COMMIT` espera, un segundo consumer lee el offset viejo y tiene más `records`, y entonces el primero termina. El segundo sigue desde allí, y cuenta la parte entera.
+
+**Un `COMMIT` que se queda sin tiempo se guarda.** `pgx` pide a PostgreSQL que cancele, PostgreSQL deja de esperar al segundo servidor, y la fila está allí. Se vio una vez con un programa desechable, con un límite de 1 segundo, y después en cada ejecución de la prueba que lo repite, más de 25. El siguiente intento lee el offset y encuentra la parte guardada. Para mantener un `COMMIT` en espera, las otras pruebas pasan por un intermediario que corta la conexión y no deja pasar ningún pedido de cancelación.
+
+**Cada parte tardaba más que la anterior,** y ninguna prueba lo vio: de 0,25 s en los primeros 1.000 eventos a 1,92 s en los octavos. Lo vio una medición desechable. El índice estaba allí, pero PostgreSQL había guardado un plan de cuando la tabla estaba vacía. Ahora el tiempo queda entre 0,17 y 0,20 s, y una prueba cuenta las filas leídas sin índice.
+
+**Roto a propósito:** 31 cambios, uno a la vez. La primera ronda encontró tres huecos en las pruebas: una duda que nunca termina, una señal que llega antes de la primera parte y un offset de antes de la parte. Cada uno ahora tiene una prueba, y 30 de los 31 se ven. El otro es `COLLATE "C"`, por el motivo que está [arriba](#pull-request-2-la-migration). Dos de los cambios son el `WHERE` de las versiones y el del offset, y esos quedaron como pruebas.
+
+**Pruebas que fallaron, y por qué.** Todas las causas se conocen:
+
+- **`pg_stat_activity` se quedó quieto:** dentro de una transacción, siempre da la primera respuesta. La prueba retenía una tabla y preguntaba en la misma conexión.
+- **Pruebas sin relación fallaron juntas** en dos de las rondas con el código roto. Docker no tenía más direcciones: cada prueba creaba una red, y caben unas 30. Uno de los programas rotos había terminado sin limpiar nada, y dejó 12. Las pruebas ahora usan la red que Docker ya tiene.
+- **El orden de un `map` de Go,** que es aleatorio, decidía si una prueba pasaba.
+
+**Todavía sin probar:** PostgreSQL detenido o muerto en medio de una parte, y Kafka. Los dos vienen con el programa.
+
+**Tiempo:** unos 40 minutos, con las roturas y los textos. La espera por el responsable del proyecto no cuenta.

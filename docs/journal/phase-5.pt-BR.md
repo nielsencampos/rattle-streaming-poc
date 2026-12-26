@@ -256,3 +256,31 @@ O primeiro conselho da sessão de planejamento foi pôr o `_DESTROY_BROKER` na l
 **O producer que fica mudo tem duas correções,** ainda abertas na biblioteca, nos números 5714 e 5715 dela. No mesmo teste, nenhum producer ficou mudo com elas, 0 de 90 com cada uma. A candidata da 2.17.0, nas rodadas entre eles, teve 15 de 90. O mantenedor autorizou esse teste, já que ele roda código que os autores da biblioteca ainda não aceitaram. Tudo ficou no contêiner, e não está no projeto.
 
 **Um teste que raramente falha diz pouco.** Com a máquina livre, o novo script do producer mudo teve 1 de 30 com a 2.16.0. Com ela ocupada, teve 15 de 30. Por isso, as correções foram testadas dos dois jeitos.
+
+## O consumer em Go: a gravação no PostgreSQL
+
+26/12/2026, em um contêiner na nuvem com 4 núcleos, com Docker e sem o compilador de Rattle. Como antes, o assistente leu os textos, e nada do código dos outros dois consumers.
+
+**O que existe:** `go/internal/store` salva os records em partes, pelas regras das decisões 5, 35, 42, 43 e 47. A [decisão 51](../adr/0051-how-go-sees-postgresql.pt-BR.md) diz como ele usa o `pgx`. O programa e o Kafka ainda não existem.
+
+**Os textos tinham duas lacunas,** e o mantenedor as fechou antes do código. As frases com `from OFFSET to OFFSET` não diziam quais eram os offsets. E nada dizia o que o log conta de uma parte já salva até o meio: ele conta a parte inteira, uma vez. As duas estão na [página do consumer](../consumer.pt-BR.md).
+
+**A primeira execução** deu as tabelas que o arquivo compartilhado espera, em partes de 1, 7 e 1.000 records, e a regra dos IDs foi igual à de um modelo sem SQL em 150 históricos sorteados, depois de cada mensagem. Antes dela, uma segunda leitura do código tinha encontrado um erro: uma linha que já existia, duas vezes na mesma tentativa, pararia o consumer.
+
+**O offset no meio de uma parte,** que a [decisão 42](../adr/0042-after-not-known-read-the-offset.pt-BR.md) só tinha pela leitura das regras, foi feito de verdade: um `COMMIT` espera, um segundo consumer lê o offset antigo e tem mais records, e então o primeiro termina. O segundo segue dali, e conta a parte inteira.
+
+**Um `COMMIT` que fica sem tempo é salvo.** O `pgx` pede ao PostgreSQL que cancele, o PostgreSQL para de esperar o segundo servidor, e a linha está lá. Isso foi visto uma vez com um programa descartável, com um limite de 1 segundo, e depois em cada execução do teste que o repete, mais de 25. A tentativa seguinte lê o offset e encontra a parte salva. Para manter um `COMMIT` esperando, os outros testes passam por um intermediário que corta a conexão e não deixa passar nenhum pedido de cancelamento.
+
+**Cada parte demorava mais que a anterior,** e nenhum teste viu: de 0,25 s nos primeiros 1.000 eventos a 1,92 s nos oitavos. Quem viu foi uma medição descartável. O índice estava lá, mas o PostgreSQL tinha guardado um plano de quando a tabela estava vazia. Agora o tempo fica entre 0,17 e 0,20 s, e um teste conta as linhas lidas sem índice.
+
+**Quebrado de propósito:** 31 mudanças, uma de cada vez. A primeira rodada encontrou três buracos nos testes: uma dúvida que nunca termina, um sinal que chega antes da primeira parte e um offset de antes da parte. Cada um agora tem um teste, e 30 das 31 são vistas. A outra é o `COLLATE "C"`, pelo motivo que está [acima](#pull-request-2-a-migration). Duas das mudanças são o `WHERE` das versões e o do offset, e essas ficaram como testes.
+
+**Testes que falharam, e por quê.** Todas as causas são conhecidas:
+
+- **O `pg_stat_activity` ficou parado:** em uma transação, ele sempre dá a primeira resposta. O teste segurava uma tabela e perguntava na mesma conexão.
+- **Testes sem relação falharam juntos** em duas das rodadas com o código quebrado. O Docker não tinha mais endereços: cada teste criava uma rede, e cabem cerca de 30. Um dos programas quebrados tinha terminado sem limpar nada, e deixou 12. Os testes agora usam a rede que o Docker já tem.
+- **A ordem de um `map` do Go,** que é aleatória, decidia se um teste passava.
+
+**Ainda não testado:** o PostgreSQL parado ou morto no meio de uma parte, e o Kafka. Os dois vêm com o programa.
+
+**Tempo:** cerca de 40 minutos, com as quebras e os textos. A espera pelo mantenedor não conta.

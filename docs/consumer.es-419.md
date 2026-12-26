@@ -25,15 +25,17 @@ La [decisión 45](adr/0045-one-line-that-may-be-lost.es-419.md) dice cómo se es
 |---|---|---|
 | `INFO` | `started: topic TOPIC, from the start` | Nunca se guardó nada de este tópico. |
 | `INFO` | `started: topic TOPIC, from offset OFFSET` | Sigue desde donde se detuvo. |
-| `INFO` | `batch saved: RECORDS records, next offset OFFSET, MS ms` | Una línea para cada transacción, después de su `COMMIT`. En `RECORDS` cuentan los guardados y los rechazados. |
+| `INFO` | `batch saved: RECORDS records, next offset OFFSET, MS ms` | Una línea para cada parte, cuando toda ella está guardada. Una parte tiene hasta 1.000 `records`, y normalmente es una transacción ([decisión 40](adr/0040-a-large-response-is-saved-in-parts.es-419.md)). En `RECORDS` cuentan los guardados y los rechazados. |
 | `INFO` | `stopped: a signal asked for it` | SIGTERM o SIGINT. |
-| `WARNING` | `refused: offset OFFSET, REASON` | Una línea para cada record rechazado, antes de la línea de su transacción. `REASON` es uno de los motivos de la [lista](message-format.es-419.md#lo-que-rechaza-un-consumer-y-en-qué-orden). |
+| `WARNING` | `refused: offset OFFSET, REASON` | Una línea para cada record rechazado, antes de la línea de su parte. `REASON` es uno de los motivos de la [lista](message-format.es-419.md#lo-que-rechaza-un-consumer-y-en-qué-orden). |
 | `WARNING` | `trying again in SECONDS s: WHY` | PostgreSQL no aceptó una parte, y eso puede pasar. |
 | `WARNING` | `Kafka: WHY` | Un problema con Kafka que pasa. El cliente se conecta otra vez solo. |
 | `WARNING` | `LINES log lines lost` | Líneas que no encontraron espacio, como se explica abajo. |
 | `ERROR` | `stopped: WHY` | Se detuvo del todo, y alguien tiene que mirar. |
 
 `MS` es el tiempo del último intento, en milisegundos enteros, redondeado hacia abajo: desde su comienzo, con la conexión nueva si hizo falta, hasta la respuesta a `COMMIT`. Si el intento solo descubrió que la parte ya estaba guardada, termina cuando eso se sabe.
+
+**Una parte que ya estaba guardada hasta la mitad** ([decisión 42](adr/0042-after-not-known-read-the-offset.es-419.md)) solo tiene sus líneas cuando el resto también está guardado: una por cada record rechazado, y un solo `batch saved`, que los cuenta a todos.
 
 ## Por qué se detuvo
 
@@ -46,8 +48,8 @@ Lo que viene después de `stopped: `, como error. El código del programa es 0 e
 | `the record at offset OFFSET is not the one that was saved: the topic was made again, or lost its end` | Otro log ([decisión 41](adr/0041-the-consumer-recognizes-the-log.es-419.md)). |
 | `offset OFFSET is not in the log, WHY` | El log es más corto que lo guardado, o su comienzo ya no está. |
 | `there is no partition 0 of a topic TOPIC` | Durante 60 segundos. |
-| `a refused record from OFFSET to OFFSET is already there, and the offset is not: is it another log with the same name?` | También otro log ([decisión 47](adr/0047-a-row-that-is-already-there.es-419.md)). |
-| `the offset is OFFSET, and not from OFFSET to OFFSET: somebody else moves it` | Dos consumers al mismo tiempo. Si la fila ya no está, el primer `OFFSET` es `missing`. |
+| `a refused record from OFFSET to OFFSET is already there, and the offset is not: is it another log with the same name?` | También otro log ([decisión 47](adr/0047-a-row-that-is-already-there.es-419.md)). Los dos son el primer y el último record de la parte. |
+| `the offset is OFFSET, and not from OFFSET to OFFSET: somebody else moves it` | Dos consumers al mismo tiempo. El primer `OFFSET` es el de la base de datos, o `missing` si la fila ya no está. El segundo es el que estaba guardado antes de la parte, o el de su primer record si no había nada. El tercero es el que sigue a su último record. |
 | `Kafka: WHY` | Kafka o su cliente dio un error que no pasa. |
 | `PostgreSQL CODE: WHY` | PostgreSQL dio un error que no pasa. `CODE` tiene 5 caracteres, o es `connection` si no hay código. |
 
