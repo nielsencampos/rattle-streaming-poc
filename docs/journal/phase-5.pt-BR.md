@@ -284,3 +284,23 @@ O primeiro conselho da sessão de planejamento foi pôr o `_DESTROY_BROKER` na l
 **Não conferido:** um consumer que roda em seu próprio contêiner. Se o script precisar matar esse consumer, ele mata o comando `docker`, e o contêiner pode ficar. Ele também não confere as outras linhas do log, como os avisos.
 
 **Tempo:** o script leva cerca de 25 segundos para um consumer, e os testes dele, cerca de 1 minuto. Eles rodam no CI depois dos testes do cliente Kafka, que eram os primeiros a terminar.
+
+**Um limite que ninguém escreveu na hora:** 137 das 1.854 mensagens reais têm outros IDs, mas nenhum deles é outra linha do arquivo. Então só os exemplos do `records-v1.json` testam os IDs que mudam.
+
+## Um teste que falhou uma vez na `main`
+
+26/12/2026. O CI da `main` falhou depois do merge do pull request 71, que só tem textos. Foi o `test_the_right_client_passes`, do `check_run.py`: um cliente que tem de esperar 100 ms antes de uma nova tentativa pareceu esperar 41. A sessão de planejamento só tinha olhado o CI do pull request. Quem viu foi a sessão do consumer em Python.
+
+**A causa, até onde se sabe, está no teste, e não no cliente.** O teste conta a partir de quando lê a linha do cliente, e não de quando o cliente a escreve. Se a leitura atrasa, a espera parece mais curta. O limite era de 50 ms, e dessa vez foram 59.
+
+| O que foi rodado | A menor espera, vista pelo teste | A menor espera, pelo relógio do cliente |
+|---|---|---|
+| Uma máquina livre, 132 esperas | 0,6 ms a menos que o pedido | Nunca menos que o pedido |
+| Uma máquina ocupada, 288 esperas | 12 ms a menos | Nunca menos que o pedido |
+| A linha lida 60 ms depois, de propósito, 54 esperas | 60 ms a menos, com o mesmo erro do CI | Nunca menos que o pedido |
+
+**O que não se sabe:** ninguém viu a leitura atrasada no próprio CI e, sem forçar, um atraso de 59 ms não apareceu aqui.
+
+**A primeira correção estava errada.** Com um limite de 150 ms, um teste falhou: um cliente que não espera nada tinha passado. Isso mostrou um furo mais antigo na conferência. Ela procurava a primeira conexão depois da leitura da linha, e um cliente que não espera pode se conectar antes disso. Então ela pegava uma conexão posterior, ou nenhuma. Em uma máquina ocupada, a conferência que estava na `main` deixou passar esse cliente em 149 de 272 rodadas.
+
+**A correção** tem duas partes. A conferência agora pega a próxima conexão pela ordem, e não pela hora. E o limite tem um nome, e é de 90 ms nos testes do CI, abaixo da menor espera. Com o cliente de verdade, na máquina que tem o compilador, ele continua em 50 ms. Em uma máquina ocupada, ela então recusou o cliente que não espera em todas as 152 rodadas, e nenhuma das 168 esperas do cliente certo. Com o cliente de verdade, ela ainda não rodou de novo. O cliente que falhou é um pequeno, em Python, que fica no lugar do cliente em Rattle só para testar o próprio teste.
