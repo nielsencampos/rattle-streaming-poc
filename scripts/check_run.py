@@ -38,7 +38,9 @@ HUNG_AFTER_S = 8.0
 # How long the kills at random may go on with nothing new in the file. A right client may lose many
 # times in a row, so it is much more than it needs.
 STUCK_AFTER_S = 30.0
-LATE_S = 1.0
+# How much sooner, and later, than it said the client may seem to come back. This program reads the
+# line after it was written, so a wait may look shorter than it was.
+EARLY_S, LATE_S = 0.05, 1.0
 LINES = re.compile(r"(connected|retry|again|stopping|save|end) ?.*")
 # The calls that `strace` writes: enough to pair each connection with its event.
 CALLS = "socket,close,write,poll,recvfrom"
@@ -699,16 +701,20 @@ def check_waits(case: Case, story: Story) -> None:
     """Checks that the client came back after the wait that its event said, and not before."""
     lines = story.of_program()
     accepted = [at for at, _ in story.of_broker("> accept")]
+    tries = 0
     for place, (at, line) in enumerate(lines[:-2]):
         found = re.match(r"(retry|again) \d+ in (\d+)", line)
+        tries += line.startswith("retry")
         if not found or lines[place + 1][1].startswith("stopping"):
             continue
-        back = accepted if found[1] == "retry" else [lines[place + 1][0]]
-        asked = [when for when, _ in story.of_broker("> asked 1 ")]
-        after = [when for when in back + asked * (found[1] == "again") if when > at]
+        if found[1] == "retry":
+            # Its connection by the order, and not by the time: it may come before the line is read.
+            after = accepted[tries : tries + 1]
+        else:
+            asked = [when for when, _ in story.of_broker("> asked 1 ")]
+            after = [when for when in [lines[place + 1][0], *asked] if when > at]
         wait = int(found[2]) / 1000
-        # The two times drop their part of a millisecond, and this program may see the line late.
-        if after and not wait - 0.05 <= min(after) - at <= wait + LATE_S:
+        if after and not wait - EARLY_S <= min(after) - at <= wait + LATE_S:
             case.problems.append(f"{line!r} took {min(after) - at:.3f} s")
 
 

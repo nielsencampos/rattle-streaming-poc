@@ -58,6 +58,8 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(check_run, "WORKERS", 2)
     # Python starts slowly, so nothing has to come at once.
     monkeypatch.setattr(check_run, "LATE_S", 5.0)
+    # The CI once read a line 59 ms late. It has to be less than the shortest wait, of 100 ms.
+    monkeypatch.setattr(check_run, "EARLY_S", 0.09)
     program = tmp_path / "reader"
     write(program, PROGRAM)
     monkeypatch.setattr(sys, "argv", ["check_run.py", str(program), "1"])

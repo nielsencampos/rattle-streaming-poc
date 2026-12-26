@@ -285,6 +285,26 @@ El primer consejo de la sesión de planificación fue poner `_DESTROY_BROKER` en
 
 **Tiempo:** el script tarda unos 25 segundos con un consumer, y sus pruebas, alrededor de 1 minuto. Se ejecutan en el CI después de las del cliente Kafka, que eran las primeras en terminar.
 
+**Un límite que nadie escribió en su momento:** 137 de los 1.854 mensajes reales tienen otros ID, pero ninguno de ellos es otra fila del archivo. Así que solo los ejemplos de `records-v1.json` prueban los ID que cambian.
+
+## Una prueba que falló una vez en `main`
+
+26/12/2026. La CI de `main` falló después del merge del pull request 71, que solo tiene textos. Fue `test_the_right_client_passes`, de `check_run.py`: un cliente que tiene que esperar 100 ms antes de un nuevo intento pareció esperar 41. La sesión de planificación solo había mirado la CI del pull request. Quien lo vio fue la sesión del consumer en Python.
+
+**La causa, hasta donde se sabe, está en la prueba, y no en el cliente.** La prueba cuenta desde que lee la línea del cliente, y no desde que el cliente la escribe. Si la lectura se atrasa, la espera parece más corta. El límite era de 50 ms, y esta vez fueron 59.
+
+| Lo que se ejecutó | La espera más corta, vista por la prueba | La espera más corta, por el reloj del cliente |
+|---|---|---|
+| Una máquina libre, 132 esperas | 0,6 ms menos de lo pedido | Nunca menos de lo pedido |
+| Una máquina ocupada, 288 esperas | 12 ms menos | Nunca menos de lo pedido |
+| La línea leída 60 ms después, a propósito, 54 esperas | 60 ms menos, con el mismo error de la CI | Nunca menos de lo pedido |
+
+**Lo que no se sabe:** nadie vio la lectura atrasada en la propia CI y, sin forzarla, un atraso de 59 ms no apareció aquí.
+
+**La primera corrección estaba equivocada.** Con un límite de 150 ms, una prueba falló: un cliente que no espera nada había pasado. Eso mostró un hueco más antiguo en la verificación. Buscaba la primera conexión después de la lectura de la línea, y un cliente que no espera puede conectarse antes de eso. Entonces tomaba una conexión posterior, o ninguna. En una máquina ocupada, la verificación que estaba en `main` dejó pasar a ese cliente en 149 de 272 ejecuciones.
+
+**La corrección** tiene dos partes. La verificación ahora toma la conexión siguiente por el orden, y no por la hora. Y el límite tiene un nombre, y es de 90 ms en las pruebas de la CI, por debajo de la espera más corta. Con el cliente de verdad, en la máquina que tiene el compilador, sigue en 50 ms. En una máquina ocupada, rechazó entonces al cliente que no espera en las 152 ejecuciones, y ninguna de las 168 esperas del cliente correcto. Con el cliente de verdad, todavía no se ejecutó de nuevo. El cliente que falló es uno pequeño, en Python, que ocupa el lugar del cliente en Rattle solo para probar la propia prueba.
+
 ## El consumer en Go: guardar en PostgreSQL
 
 26/12/2026, en un contenedor en la nube con 4 núcleos, con Docker y sin el compilador de Rattle. Como antes, el asistente leyó los textos, y nada del código de los otros dos consumers.
