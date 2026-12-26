@@ -457,3 +457,33 @@ An extra run, which nobody had asked for, changed one number of the fake broker:
 **The probable cause** is the order of two things when Kafka goes on: the heartbeat of the broker, and the check of how late it is. If the heartbeat comes first, there is nothing late to mark. This was not confirmed.
 
 **The correction:** how many times it was marked is now a note of the case, and not a failure. That the client comes back, with nothing lost and nothing repeated, is still required. In the 18 runs, it did. A Kafka that is not marked did not come up on the mini PC, so there the client in Rattle was not seen with one.
+
+## The consumer in Go: Kafka and the program
+
+2026-12-26, in a container in the cloud with 4 cores, with Docker and no Rattle compiler. As before, the assistant did not read the code of the other two consumers.
+
+**The library was chosen by its outages.** `franz-go` went through 15 of a real Kafka before the plan, and no reader stayed behind. [Decision 53](../adr/0053-how-go-reads-kafka.md) has the numbers, and what the library does that our decisions do not want.
+
+**What the maintainer changed in the plan:** a reader that stands still ends the program only after two questions in a row, and the marks of transactions may not look like records that wait. Both have a test.
+
+**A limit that would never end.** The first version stopped for a missing topic after 60 seconds, by reading the code. The test waited without end: each time that our own wait for records ended, the library gave that as an error, and the count started again. The question that was going to confirm it had another problem: the library asks again by itself for the end of a log that does not exist, and never says that the topic is missing. Now it asks for the topic by its name.
+
+**An index that was read whole.** The consumer in Python found in pull request 75 that a condition of the rule of the IDs made PostgreSQL read a whole index for each event, and the planning session measured the same here. [Decision 51](../adr/0051-how-go-sees-postgresql.md) said that turning `enable_seqscan` off was enough, and it was not. The first test for this did not see the condition come back: none of its events had changed its ID, so that index was empty. Now half of the events have another ID.
+
+**The sentence of the offset** now has the offset from before the part, also after one inside it.
+
+**With real servers:** PostgreSQL stopped and killed in the middle of a part, twice each; Kafka killed twice and stopped once with the consumer reading; the program killed up to 8 times; a signal at five moments; a wrong password, with one try; another log; and a topic that is made again. No event was missing or repeated.
+
+**What only a look at the real log showed:** with a frozen Kafka, the program took 2 seconds to leave, all of them to close the library. After a slow save, that could pass the 10 seconds of `docker stop`. Now it waits half a second.
+
+**A test that failed once** showed a defect of the program. While it closed the library, a warning came out after the last line, which has to say why the program stopped ([decision 44](../adr/0044-when-docker-starts-it-again.md)). The library tells of a connection from a goroutine of its own, and it was slower on a busy machine. Now nothing more is told from the moment that the closing starts.
+
+**The first run of the CI failed,** in the test that kills the program: after 8 kills, nothing was saved. The defect was in the test. It killed at most 0.9 s after a transaction started, and a busy computer takes longer for each part. With 50 processes that ask for the processor, 6 of 8 lives saved nothing here too. And the transaction that the test saw was sometimes the one that the program before had left. The planning session had the same failure. Now half of the lives end only after the offset moves, and the others in the middle of the first part, after the transaction of the program before is gone. It passed 3 times in 3 with those 50 processes.
+
+**Broken on purpose:** 22 changes in the reader and in the program, one at a time. The first round missed one, the wait for the library to close. It has a test now, and all of them are seen.
+
+**The consumers in Python and Go were compared** by `scripts/compare_consumers.py`, one after the other: the examples, a week of real earthquakes and the unknown version. Every column of every table, the refusals, the count and the last line were equal, to each other and to what is expected.
+
+**Not tested:** a quota, a wrong CRC, a power cut, Docker starting the program again, and the library mute by itself, which was never seen.
+
+**Time:** about 90 minutes, with the breaks and the texts, without the measurements of the plan.

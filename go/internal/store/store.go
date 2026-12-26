@@ -80,8 +80,10 @@ type Store struct {
 
 	conn *pgx.Conn
 	// next is the last offset that the database confirmed, or nil if it has none.
-	next  *int64
-	doubt doubt
+	next *int64
+	// before is the one that was there before the part, also if next is already inside it.
+	before *int64
+	doubt  doubt
 }
 
 // New prepares a Store, with no connection yet. The password has to be checked before.
@@ -113,6 +115,7 @@ func (s *Store) Start(ctx context.Context) (*Position, error) {
 		next := position.Next
 		s.next = &next
 	}
+	s.before = s.next
 	return position, nil
 }
 
@@ -133,6 +136,7 @@ func (s *Store) Save(ctx context.Context, records []Record, saved func(Part)) ([
 			if err != nil {
 				return records, err
 			}
+			s.before = s.next
 			saved(describe(part, took))
 			records = records[len(part):]
 		}
@@ -271,8 +275,8 @@ func (s *Store) settle(ctx context.Context, part []checked) (bool, error) {
 	}
 	refusal := s.doubt == refusalThere
 	first, end := part[0].Offset, after(part)
-	if s.next != nil {
-		first = *s.next
+	if s.before != nil {
+		first = *s.before
 	}
 	before := position == nil && s.next == nil ||
 		position != nil && s.next != nil && position.Next == *s.next

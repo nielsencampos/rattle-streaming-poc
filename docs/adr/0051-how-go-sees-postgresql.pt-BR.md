@@ -44,10 +44,13 @@ O caso do `COMMIT` que espera foi visto com um `COMMIT` que esperava um servidor
 | Com vetores, e um plano novo para cada comando | 0,74 s | 0,48 s |
 | Com vetores, e `enable_seqscan` desligado | 0,18 s | 0,17 s |
 
+**Um índice também pode ser o errado.** Isso não bastou. A regra dos IDs tinha `AND superseded_by IS NOT NULL`, e com uma tabela pequena que acabou de passar pelo `ANALYZE`, o PostgreSQL usava o índice dos ponteiros para isso, e lia esse índice inteiro para cada evento. A sessão de planejamento mediu, depois que o consumer em Python teve o mesmo problema: 1.799.400 linhas para 6.000 eventos. A condição saiu. Um nulo na lista não encontra nada, então o resultado é o mesmo: as tabelas compartilhadas e o modelo dos IDs confirmam.
+
 ## Consequências
 
 - O pedido de cancelamento não desfaz uma transação cujo `COMMIT` está esperando. O consumer não conta com ele: lê o offset, como depois de qualquer outro "não se sabe".
 - Nesse caso, o PostgreSQL desiste de esperar o servidor de reserva. O nosso não tem nenhum, então isso só importa se um for criado.
 - Um servidor falso pode pedir 1 iteração, e depois testar senhas contra a prova no computador dele. Também pode pedir 10.000.000, e segurar o consumer além do limite de tempo: o cálculo não olha o relógio.
 - **Sem saída de erros,** o Go abre `/dev/null` no lugar dela antes de o programa começar. Nada mais recebe o número 2, como pede a [decisão 45](0045-one-line-that-may-be-lost.pt-BR.md), mas as linhas não vão a lugar nenhum e contam como escritas.
+- Um teste conta as linhas que o PostgreSQL lê, com cada índice e sem nenhum, a partir de uma tabela vazia e de uma pequena. Com a condição de volta, 2.000 eventos leem 1.005.000 linhas pelos ponteiros, e ele falha.
 - Os testes precisam do Docker e também do `uv`, porque as tabelas vêm das migrations reais.

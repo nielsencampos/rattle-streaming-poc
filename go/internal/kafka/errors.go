@@ -1,0 +1,66 @@
+// What an error of Kafka, or of its library, means: whether it passes, and what the log says of it.
+
+package kafka
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"slices"
+	"syscall"
+
+	"github.com/twmb/franz-go/pkg/kerr"
+
+	"github.com/nielsencampos/rattle-streaming-poc/go/internal/store"
+)
+
+// passing has the errors of Kafka that are tried again without end (ADR 21).
+var passing = []error{
+	kerr.LeaderNotAvailable, kerr.NotLeaderForPartition, kerr.ReplicaNotAvailable,
+	kerr.KafkaStorageError, kerr.FencedLeaderEpoch, kerr.UnknownLeaderEpoch,
+	kerr.OffsetNotAvailable, kerr.UnknownServerError,
+}
+
+// missing has the ones that are tried again for a while. The last two are of a topic that was
+// made again: the library asks by the identity of the topic, and a Kafka that starts may not know
+// it yet.
+var missing = []error{
+	kerr.UnknownTopicOrPartition, kerr.UnknownTopicID, kerr.InconsistentTopicID,
+}
+
+// isOne says whether an error is in a list.
+func isOne(err error, list []error) bool {
+	return slices.ContainsFunc(list, func(one error) bool { return errors.Is(err, one) })
+}
+
+// why gives the words of an error for the log. Those of a lost connection are ours: the ones of the
+// library have the port, which changes each time, or guess that TLS is missing.
+func why(err error) string {
+	if number, ok := errors.AsType[syscall.Errno](err); ok {
+		return number.Error()
+	}
+	switch {
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return "the connection was closed"
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, os.ErrDeadlineExceeded):
+		return "no answer in time"
+	}
+	return err.Error()
+}
+
+// StopError is an error of Kafka, or of its library, that does not pass.
+type StopError struct {
+	why string
+}
+
+// Error gives the sentence of docs/consumer.md.
+func (e StopError) Error() string { return "Kafka: " + e.why }
+
+// stops gives the error that stops the consumer.
+func stops(err error) error { return StopError{why: why(err)} }
+
+// passes says whether an error goes away by itself.
+func passes(err error) bool {
+	return isOne(err, passing) || store.IsLost(err)
+}

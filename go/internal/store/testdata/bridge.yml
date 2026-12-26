@@ -1,5 +1,0 @@
-# On top of docker/docker-compose.yml, for the tests: the network that Docker already has. A new
-# one for each container would use up the addresses of Docker, which are enough for about 30.
-services:
-  postgres:
-    network_mode: bridge

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"strings"
 	"syscall"
 	"testing"
@@ -14,13 +15,15 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgproto3"
+
+	"github.com/nielsencampos/rattle-streaming-poc/go/internal/servers"
 )
 
 // TestWrongPassword stops with the code of PostgreSQL, after one try in its log.
 func TestWrongPassword(t *testing.T) {
 	t.Parallel()
 	db := newDatabase(t)
-	_, err := newStore(t, db.port, "wrong").Start(context.Background())
+	_, err := newStore(t, db.Port, "wrong").Start(context.Background())
 	problem, ok := errors.AsType[*Error](err)
 	if !ok || problem.Code != "28P01" || problem.Passes {
 		t.Fatalf("%v", err)
@@ -28,8 +31,7 @@ func TestWrongPassword(t *testing.T) {
 	if strings.Contains(err.Error(), "wrong") {
 		t.Errorf("the password is in %q", err)
 	}
-	log := run(t, "", nil, "sh", "-c", "docker logs $(docker ps -q -f publish="+
-		fmt.Sprint(db.port)+") 2>&1")
+	log := db.Log(t)
 	if tries := strings.Count(log, "password authentication failed"); tries != 1 {
 		t.Errorf("%d tries in the log of PostgreSQL", tries)
 	}
@@ -41,13 +43,13 @@ func TestFalseServer(t *testing.T) {
 	enters := []pgproto3.BackendMessage{&pgproto3.AuthenticationOk{},
 		&pgproto3.ReadyForQuery{TxStatus: 'I'}}
 	asks := &pgproto3.AuthenticationSASL{AuthMechanisms: []string{"SCRAM-SHA-256"}}
-	servers := map[string][]pgproto3.BackendMessage{
+	kinds := map[string][]pgproto3.BackendMessage{
 		"asks for nothing":          enters,
 		"wants the password itself": {&pgproto3.AuthenticationCleartextPassword{}},
 		"leaves the signature out":  append([]pgproto3.BackendMessage{asks}, enters...),
 	}
-	for name, answers := range servers {
-		port := serve(t, func(client net.Conn) {
+	for name, answers := range kinds {
+		port := servers.Serve(t, func(client net.Conn) {
 			defer client.Close()
 			server := pgproto3.NewBackend(client, client)
 			if _, err := server.ReceiveStartupMessage(); err != nil {
@@ -59,7 +61,7 @@ func TestFalseServer(t *testing.T) {
 			_ = server.Flush()
 			_, _ = server.Receive()
 		})
-		_, err := newStore(t, port, consumerPassword).Start(context.Background())
+		_, err := newStore(t, port, servers.ConsumerPassword).Start(context.Background())
 		problem, ok := errors.AsType[*Error](err)
 		if !ok || problem.Passes || problem.Code != "connection" {
 			t.Errorf("a server that %s: %v", name, err)
@@ -71,11 +73,11 @@ func TestFalseServer(t *testing.T) {
 func TestSignalWhileOpening(t *testing.T) {
 	t.Parallel()
 	arrived := make(chan struct{})
-	port := serve(t, func(client net.Conn) {
+	port := servers.Serve(t, func(client net.Conn) {
 		close(arrived)
 		t.Cleanup(func() { client.Close() })
 	})
-	s := newStore(t, port, consumerPassword)
+	s := newStore(t, port, servers.ConsumerPassword)
 	wantStopsAtOnce(t, "opening", func(ctx context.Context) error {
 		_, err := s.Start(ctx)
 		return err
@@ -97,7 +99,8 @@ func TestWhichErrorsPass(t *testing.T) {
 		{code("15300"), false},
 		{syscall.ECONNREFUSED, true}, {syscall.ECONNRESET, true}, {syscall.EPIPE, true},
 		{syscall.ENFILE, true}, {syscall.EMFILE, false}, {syscall.EINVAL, false},
-		{context.DeadlineExceeded, true}, {net.ErrClosed, true}, {errors.New("else"), false},
+		{context.DeadlineExceeded, true}, {os.ErrDeadlineExceeded, true},
+		{net.ErrClosed, true}, {errors.New("else"), false},
 	} {
 		problem := explain(fmt.Errorf("around: %w", c.err))
 		if problem.Passes != c.passes || strings.Contains(problem.Error(), "whole row") {
