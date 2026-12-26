@@ -198,6 +198,7 @@ El [modelo de datos](data-model.es-419.md) describe cada tabla, columna y permis
 | Consumer | Rattle | 5 | En curso |
 | Las verificaciones de cada record, para el consumer en Python | Python | 5 | Puestas a prueba con los ejemplos compartidos |
 | Lo que el consumer en Python guarda en PostgreSQL, en partes | Python | 5 | Puesto a prueba con un PostgreSQL real |
+| El programa del consumer en Python | Python | 5 | Puesto a prueba con Kafka y PostgreSQL reales, también detenidos y muertos |
 | Los otros dos consumers, que lo verifican | Python y Go | 5 | En curso |
 | Servidores MCP | Rattle, Go y Python | 6 | Planeada |
 

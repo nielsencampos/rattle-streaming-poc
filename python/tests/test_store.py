@@ -85,6 +85,13 @@ class Database:
             autocommit=True,
         )
 
+    def reconnect(self) -> None:
+        """
+        Connect again, after PostgreSQL started again.
+        """
+        self.admin.close()
+        self.admin = self.connect()
+
     def store(self, save_seconds: float = 8) -> Store:
         """
         Start a consumer.

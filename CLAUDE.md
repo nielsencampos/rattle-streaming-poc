@@ -16,6 +16,7 @@ Rules for AI assistants, and people, who work on this project. Read [docs/plan.m
 - A new table, view or column needs its `COMMENT ON` and its place in `docs/data-model.md`, in the three languages. Tests compare them.
 - The message changes in four places at once: `message.py`, `testdata/message-v1.json`, `docs/message-format.md` and the Rattle code.
 - The reasons to refuse a record, and their order, change together in `docs/message-format.md`, `testdata/records-v1.json` and the three consumers.
+- The settings and the log sentences of the consumers change together in `docs/consumer.md`, `.env.example` and the three consumers.
 - A migration that is on `main` never changes: write a new one.
 - `docs/plan.md` changes only in the maintainer's planning session. Its translations follow it.
 - Before a pull request: the ADRs, the journal of the phase and `docs/architecture.md`, then `/ponytail-review`. At the end of a phase, `/ponytail-audit`. They only report.
@@ -46,6 +47,7 @@ uv run python ../scripts/rattle_testdata.py                      # copy them to 
 uv run --env-file ../.env alembic upgrade head                   # the tables, on the local PostgreSQL
 uv run --env-file ../.env produce --once                         # read the feeds and publish, once
 uv run --env-file ../.env show-messages --last 5                 # what is in the topic
+uv run --env-file ../.env consume                                # the consumer in Python, until Ctrl+C
 ../scripts/languagetool.sh --background                          # needs Java 17+, downloads once
 uv run python ../scripts/check_text.py                           # grammar in the three languages
 ```

@@ -142,3 +142,23 @@ Las tres últimas necesitan `check_log.py`, que no corre en el CI, porque el CI 
 **Todavía sin probar:** PostgreSQL detenido o muerto en medio de una parte, y Kafka. Los dos vienen con el programa.
 
 **Tiempo:** unos 20 minutos, con las roturas y los textos.
+
+### El programa
+
+25 y 26/12/2026. El comando `consume` lee Kafka y guarda en PostgreSQL. La [decisión 49](../adr/0049-how-python-reads-kafka.es-419.md) dice cómo usa `librdkafka`, y [la página del consumer](../consumer.es-419.md) tiene la configuración y las frases del log, para los tres consumers. El mantenedor pidió esa lista, la prueba de una transacción cancelada y una línea propia para las líneas perdidas.
+
+**Con el feed real:** el producer envió los 1.854 eventos de una semana, y el consumer guardó todos en dos partes, de 510 y 540 ms. Ninguno fue rechazado.
+
+**Puesto a prueba con Kafka y PostgreSQL reales:** los ejemplos compartidos de punta a punta, una transacción cancelada, un consumer muerto varias veces en 8.000 `records`, cada servidor detenido y muerto en medio del trabajo, una señal en tres momentos, otro log con el mismo nombre y un tópico que no existe o que llega tarde. Con `read_committed` en lugar de nuestra configuración, la prueba de la transacción cancelada falla, como debe.
+
+**Lo que solo apareció al mirar el log real.** Las pruebas pasaban, y una caída corta de Kafka había llenado el log con más de 100 líneas iguales. Y una pregunta a Kafka esperaba detrás de una lectura que él retenía, así que un Kafka sano parecía lento. Ahora cada tipo de error sale una vez en una caída, y la pregunta tiene una conexión propia.
+
+**Una lectura que nunca volvió.** Después de una caída de Kafka, `librdkafka` no leyó otra vez, con Kafka de vuelta y un record a la espera. Parece ser el defecto que la [decisión 11](../adr/0011-confluent-kafka-for-the-producer.es-419.md) encontró en el producer. El consumer ya tenía la verificación que encuentra eso. Cambió el cliente 28 segundos después del comienzo de la caída, y siguió.
+
+**Un límite demasiado corto** nunca dejaba terminar la lectura: con menos que los 5 segundos en que Kafka puede retenerla, la verificación la empezaba otra vez sin fin. Una prueba lo mostró. El límite ahora es de 30 segundos.
+
+**Ningún `traceback`.** El mantenedor vio que un error guarda el que lo causó, con la fila entera de PostgreSQL. Solo el mensaje del error va al log, y un error que nadie esperaba da solo su tipo y su lugar.
+
+**Sin probar:** una cuota, un CRC incorrecto, Docker iniciando el programa otra vez y un corte de energía. Todavía no hay una imagen de este programa.
+
+**Tiempo:** unos 35 minutos, con las pruebas y los textos.
