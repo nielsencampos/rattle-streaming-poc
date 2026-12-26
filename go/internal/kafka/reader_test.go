@@ -101,17 +101,13 @@ func wantError(t *testing.T, r *Reader, sentence string) {
 // requests counts the questions of where the log ends, and holds the answers of the readings.
 type requests struct{ questions atomic.Int64 }
 
-// kind gives the kind of a request, which comes after its size, or -1.
-func kind(sent []byte) kmsg.Key {
-	if len(sent) < 6 {
-		return -1
-	}
-	return kmsg.Key(binary.BigEndian.Uint16(sent[4:]))
-}
-
-// judge holds the answers of the readings, and counts the questions.
+// judge holds the answers of the readings, and counts the questions. The kind of a request comes
+// after its size.
 func (r *requests) judge(sent []byte) servers.Verdict {
-	switch kind(sent) {
+	if len(sent) < 6 {
+		return servers.Pass
+	}
+	switch kmsg.Key(binary.BigEndian.Uint16(sent[4:])) {
 	case kmsg.Fetch:
 		return servers.Hold
 	case kmsg.ListOffsets:
@@ -138,44 +134,27 @@ func TestMute(t *testing.T) {
 	}
 }
 
-// TestCloseWithFrozenKafka stops every answer after the first records. The library then takes a
-// second or two to close, and the end of the program may not wait for it. The library of another
-// reader closes beside this one, so that a busy computer makes both slower.
-func TestCloseWithFrozenKafka(t *testing.T) {
+// TestCloseDoesNotWait has a library that never ends to close, as one with a frozen Kafka seems to
+// do for a while. The end of the program may not wait for it.
+func TestCloseDoesNotWait(t *testing.T) {
 	t.Parallel()
-	var frozen atomic.Bool
-	var readings atomic.Int64
-	k := servers.NewKafka(t, func(sent []byte) servers.Verdict {
-		if !frozen.Load() {
-			return servers.Pass
-		}
-		if kind(sent) == kmsg.Fetch {
-			readings.Add(1)
-		}
-		return servers.Hold
-	})
-	k.Send(t, servers.Quake(1, "a"))
-	r, _ := open(t, k.Port, nil, patient)
-	other, _ := open(t, k.Port, nil, patient)
-	offsets(t, r, 1)
-	offsets(t, other, 1)
-	frozen.Store(true)
-	servers.Eventually(t, "a frozen reading of each one", func() bool {
-		return readings.Load() >= 2
-	})
-	first := make(chan string, 2)
-	go func() {
-		other.client.Close()
-		first <- "the library"
-	}()
+	r, _ := open(t, 1, nil, patient)
+	library, stuck := r.closing, make(chan struct{})
+	r.closing = func() {
+		<-stuck
+		library()
+	}
+	t.Cleanup(func() { close(stuck) })
+	closed := make(chan struct{})
 	go func() {
 		r.Close()
-		first <- "the reader"
+		close(closed)
 	}()
-	if closed := <-first; closed != "the reader" {
-		t.Errorf("%s closed first", closed)
+	select {
+	case <-closed:
+	case <-time.After(servers.Patience):
+		t.Error("it waits for the library")
 	}
-	<-first
 }
 
 // TestComesBack lets the answers through after the first question, which has already found records
