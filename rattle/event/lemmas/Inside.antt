@@ -1,0 +1,83 @@
+-- What follows from the answer `Event`: every number is inside its limits, which are accepted, and
+-- the texts are ones that PostgreSQL takes.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.event.specs.Checked use
+    Answer, AnyHasZero, Outside, Record, message_of, texts_of
+from Rattle.event.specs.Judging use same
+from Rattle.event.specs.Lemmas.Judged use same_tells
+from Rattle.event.types use
+    verdict-Checked as Checked, verdict-Event as Event, verdict-Reason as Reason
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIntegers.Integer use negsuc, pos, ℤ, ◌≤ℤ◌
+from native.List use length
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, ◌≡◌
+
+-- A number inside its limits.
+abbrev pub Between : (lowest highest : ℤ) → ℤ → Type 0
+Between lowest highest value = (lowest ≤ℤ value) × (value ≤ℤ highest)
+
+-- The years 1 to 9999.
+abbrev pub InTheYears : ℤ → Type 0
+InTheYears = Between (negsuc 62135596799999) (pos 253402300799999)
+
+-- An event inside all the limits, with the key of its record.
+pub record Inside (key : Option (List ℕ)) (event : Event) : Type 0 where
+  pub published_at : InTheYears event.published_at
+  pub updated : InTheYears event.updated
+  pub time : InTheYears event.time
+  pub latitude : Between (negsuc 89999999) (pos 90000000) event.latitude
+  pub longitude : Between (negsuc 179999999) (pos 180000000) event.longitude
+  pub depth : Between (negsuc 9999) (pos 1000000) event.depth
+  pub magnitude : Between (negsuc 299) (pos 1000) event.magnitude
+  pub key_is_id : key ≡ Some event.event_id
+  pub some_id : 0 < length event.event_id
+  pub short_id : length event.event_id ≤ 255
+  pub no_zero : ¬ AnyHasZero (texts_of (message_of event))
+
+-- What is not outside is inside.
+between : (lowest highest value : ℤ) → ¬ Outside lowest highest value
+    → Between lowest highest value
+between lowest highest value not = grind
+
+-- A key that is there and is not another text is this one.
+key_is : (key : Option (List ℕ)) (id : List ℕ) → ¬ (key ≡ None)
+    → ¬ ((found : List ℕ) × (key ≡ Some found) × (¬ (found ≡ id))) → key ≡ Some id
+key_is None id there _ = absurd (there refl)
+key_is (Some found) id _ equal = by (same found id) refl
+  where
+    by : (test : Bool) → same found id ≡ test → Some found ≡ Some id
+    by true test = ap Some ((same_tells found id).0 test)
+    by false test = absurd (equal (found, refl, (same_tells found id).1 test))
+
+-- An event that may be saved is inside.
+pub event_inside : (came : Record) (event : Event) → Answer came (Checked.Event event)
+    → Inside came.key event
+event_inside came event (is, at, clean) =
+    let message = message_of event in
+    record {
+      published_at = between _ _ _ (λ out.
+        clean Reason.RecordTimeOutOfRange (message, is, (event.published_at, at, out)));
+      updated = between _ _ _ (λ out. clean Reason.UpdatedOutOfRange (message, is, out));
+      time = between _ _ _ (λ out. clean Reason.TimeOutOfRange (message, is, out));
+      latitude = between _ _ _ (λ out. clean Reason.LatitudeOutOfRange (message, is, out));
+      longitude = between _ _ _ (λ out. clean Reason.LongitudeOutOfRange (message, is, out));
+      depth = between _ _ _ (λ out.
+        clean Reason.DepthOutOfRange (message, is, (event.depth, refl, out)));
+      magnitude = between _ _ _ (λ out.
+        clean Reason.MagnitudeOutOfRange (message, is, (event.magnitude, refl, out)));
+      key_is_id = key_is came.key event.event_id
+        (λ none. clean Reason.NoKey (message, is, none))
+        (λ other. clean Reason.KeyIsNotTheEventId (message, is, other));
+      some_id = some_bytes event.event_id (λ empty. clean Reason.EmptyEventId (message, is, empty));
+      short_id = short (λ long. clean Reason.EventIdTooLong (message, is, long));
+      no_zero = λ zero. clean Reason.CharacterZeroInAText (message, is, zero)
+    }
+  where
+    some_bytes : (text : List ℕ) → ¬ (text ≡ []) → 0 < length text
+    some_bytes [] some = absurd (some refl)
+    some_bytes (_ ∷ _) _ = grind
+    short : {size : ℕ} → ¬ (255 < size) → size ≤ 255
+    short not = grind

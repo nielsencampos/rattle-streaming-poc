@@ -1,0 +1,113 @@
+//! What the validator may say of a record, and an event that may be saved.
+
+/// An event that may be saved: the fields of its message, inside every limit, and when its record
+/// entered Kafka.
+#[derive(Drop)]
+pub struct Event {
+    /// When the record entered Kafka, in milliseconds since 1970, in UTC.
+    pub published_at: i64,
+    /// When the USGS last changed the event, in milliseconds since 1970, in UTC.
+    pub updated: i64,
+    /// When the earthquake happened, in milliseconds since 1970, in UTC.
+    pub time: i64,
+    /// Millionths of a degree. Negative is south.
+    pub latitude: i32,
+    /// Millionths of a degree. Negative is west.
+    pub longitude: i32,
+    /// Meters. Negative is above the reference level.
+    pub depth: i32,
+    /// Hundredths. It may be negative.
+    pub magnitude: i16,
+    /// The preferred id, equal to the key of the record. Like every text here, it is in UTF-8 and
+    /// has no character zero.
+    pub event_id: Vec<u8>,
+    /// The other ids of the same event. One may be repeated, be the preferred one, or be empty.
+    pub other_ids: Vec<Vec<u8>>,
+    /// A place near the event. Missing is not the same as empty.
+    pub place: Option<Vec<u8>>,
+    /// How the magnitude was calculated. Missing is not the same as empty.
+    pub magnitude_type: Option<Vec<u8>>,
+    /// Such as `earthquake`. It may be empty, like the two after it.
+    pub event_type: Vec<u8>,
+    /// Such as `automatic` or `reviewed`, but it may be any text.
+    pub status: Vec<u8>,
+    /// The network that is the preferred source.
+    pub network: Vec<u8>,
+}
+
+/// Why a record is refused (docs/message-format.md), in the order in which they are looked for.
+#[derive(Clone, Copy)]
+pub enum Reason {
+    /// The record has no value.
+    NoValue,
+    /// The value has no bytes.
+    EmptyMessage,
+    /// The value starts with 1, and is not a message.
+    MalformedMessage,
+    /// The record has no key.
+    NoKey,
+    /// The key and the id of the event do not have the same bytes.
+    KeyIsNotTheEventId,
+    /// The record came with no time.
+    NoRecordTime,
+    /// The time of the record is not in the years 1 to 9999.
+    RecordTimeOutOfRange,
+    /// The same, for `updated`.
+    UpdatedOutOfRange,
+    /// The same, for `time`.
+    TimeOutOfRange,
+    /// Below -90 or above 90 degrees.
+    LatitudeOutOfRange,
+    /// Below -180 or above 180 degrees.
+    LongitudeOutOfRange,
+    /// The message has no depth.
+    NoDepth,
+    /// Below -10 or above 1,000 km.
+    DepthOutOfRange,
+    /// The message has no magnitude.
+    NoMagnitude,
+    /// Below -3 or above 10.
+    MagnitudeOutOfRange,
+    /// The id of the event has no bytes.
+    EmptyEventId,
+    /// The id of the event has more than 255 bytes.
+    EventIdTooLong,
+    /// A text has the character zero, also one of the other ids.
+    CharacterZeroInAText,
+}
+
+/// What to do with a record.
+#[derive(Drop)]
+pub enum Checked {
+    /// Save this event.
+    Event(Event),
+    /// Refuse the record, for this reason, and go on.
+    Refused(Reason),
+    /// A message of another version, with its number: stop the consumer.
+    UnknownVersion(u8),
+}
+
+/// The text of a reason, as `rejected_events` and the log have it. It is the one of the list of
+/// docs/message-format.md, letter by letter: that is tested, not proved.
+pub fn reason_text(reason: Reason) -> &'static str {
+    match reason {
+        Reason::NoValue => "no value",
+        Reason::EmptyMessage => "empty message",
+        Reason::MalformedMessage => "malformed message",
+        Reason::NoKey => "no key",
+        Reason::KeyIsNotTheEventId => "key is not the event id",
+        Reason::NoRecordTime => "no record time",
+        Reason::RecordTimeOutOfRange => "record time out of range",
+        Reason::UpdatedOutOfRange => "updated out of range",
+        Reason::TimeOutOfRange => "time out of range",
+        Reason::LatitudeOutOfRange => "latitude out of range",
+        Reason::LongitudeOutOfRange => "longitude out of range",
+        Reason::NoDepth => "no depth",
+        Reason::DepthOutOfRange => "depth out of range",
+        Reason::NoMagnitude => "no magnitude",
+        Reason::MagnitudeOutOfRange => "magnitude out of range",
+        Reason::EmptyEventId => "empty event id",
+        Reason::EventIdTooLong => "event id too long",
+        Reason::CharacterZeroInAText => "character zero in a text",
+    }
+}

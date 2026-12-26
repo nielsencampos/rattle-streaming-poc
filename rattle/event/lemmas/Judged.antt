@@ -1,0 +1,222 @@
+-- What `Judging` finds is what `Checked` says: the first defect of the record, or none of the 18.
+
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.event.specs.Checked use
+    Answer, AnyHasZero, First, Has, HasZero, IsMessage, MessageHas, Outside, OutsideTheYears,
+    Record, in_order, texts_of
+from Rattle.event.specs.Judging use
+    Judged, any_has_zero, first, has, has_zero, missing, outside, outside_the_years, same, there_and
+from Rattle.event.specs.Lemmas.OneAnswer use same_message
+use Rattle.event.specs.Written as rules
+from Rattle.event.types use
+    message-Decoded as Decoded, message-Message as Message, verdict-Checked as Checked,
+    verdict-Event as Event, verdict-Reason as Reason
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ◌||◌
+from RattleIntegers.Integer use ℤ
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Path use refl, subst, sym, ◌≡◌
+
+-- A test that is true when something is so, and false when it is not.
+abbrev pub Tells : Bool → Type 0 → Type 0
+Tells test So = (test ≡ true → So) × (test ≡ false → ¬ So)
+
+-- ---- Each test
+
+-- The limits.
+outside_tells : (lowest highest value : ℤ)
+    → Tells (outside lowest highest value) (Outside lowest highest value)
+outside_tells lowest highest value = (λ yes. grind, λ no so. grind)
+
+-- Two texts with the same bytes.
+pub same_tells : (one other : List ℕ) → Tells (same one other) (one ≡ other)
+same_tells [] [] = (λ _. refl, λ no _. absurd (cc no))
+same_tells [] (_ ∷ _) = (λ yes. absurd (cc yes), λ _ so. absurd (cc so))
+same_tells (_ ∷ _) [] = (λ yes. absurd (cc yes), λ _ so. absurd (cc so))
+same_tells (a ∷ others) (b ∷ rest) =
+    let (so, not) = same_tells others rest in (λ test. grind so, λ test is. grind not)
+
+-- The character zero in a text.
+zero_tells : (text : List ℕ) → Tells (has_zero text) (HasZero text)
+zero_tells [] = (λ yes. absurd (cc yes), λ _ so. absurd (cc so.1))
+zero_tells (zero ∷ rest) = (λ _. (0, refl), λ no _. absurd (cc no))
+zero_tells (suc byte ∷ rest) =
+    let (so, not) = zero_tells rest in
+    (λ test. let (place, there) = so (grind_qf test) in (suc place, there),
+      λ test. later (not (grind_qf test)))
+  where
+    later : ¬ HasZero rest → HasZero (suc byte ∷ rest) → ⊥
+    later none (zero, is) = absurd (grind_qf is)
+    later none (suc place, is) = none (place, is)
+
+-- And in any of them.
+any_tells : (texts : List (List ℕ)) → Tells (any_has_zero texts) (AnyHasZero texts)
+any_tells [] = (λ yes. absurd (cc yes), λ _ so. so)
+any_tells (one ∷ others) = by (has_zero one) refl (any_tells others)
+  where
+    by : (test : Bool) → has_zero one ≡ test → Tells (any_has_zero others) (AnyHasZero others)
+        → Tells (any_has_zero (one ∷ others)) (AnyHasZero (one ∷ others))
+    by true is _ = (λ _. inl ((zero_tells one).0 is), λ test _. absurd (grind_qf (is, test)))
+    by false is (so, not) =
+        (λ test. inr (so (grind_qf (is, test))),
+          λ test. elim [ inl here ↦ (zero_tells one).1 is here
+            | inr there ↦ not (grind_qf (is, test)) there ])
+
+-- It is in some of two lists when it is in one of them.
+pub any_append : (some more : List (List ℕ))
+    → any_has_zero (some ++ more) ≡ any_has_zero some || any_has_zero more
+any_append [] more = refl
+any_append (one ∷ others) more = grind_qf (any_append others more)
+
+-- Something that is missing.
+missing_tells : {A : Type 0} (value : Option A) → Tells (missing value) (value ≡ None)
+missing_tells None = (λ _. refl, λ no _. absurd (cc no))
+missing_tells (Some _) = (λ yes. absurd (cc yes), λ _ so. absurd (cc so))
+
+-- Something that is there, and passes a test.
+there_tells : {A : Type 0} (test : A → Bool) (So : A → Type 0)
+    → ((value : A) → Tells (test value) (So value)) → (value : Option A)
+    → Tells (there_and test value) ((found : A) × (value ≡ Some found) × So found)
+there_tells test So each None = (λ yes. absurd (cc yes), λ _ so. absurd (cc so.1))
+there_tells test So each (Some value) =
+    let (so, not) = each value in
+    (λ passed. (value, refl, so passed),
+      λ failed found. not failed (subst So (sym (some_same found.1)) found.2))
+  where
+    some_same : {A : Type 0} {one other : A} → Some one ≡ Some other → one ≡ other
+    some_same is = cc is
+
+-- Each defect of a message.
+has_tells : (reason : Reason) (came : Record) (message : Message)
+    → Tells (has reason came.time came.key message) (MessageHas reason came message)
+has_tells Reason.NoValue _ _ = (λ yes. absurd (cc yes), λ _ so. so)
+has_tells Reason.EmptyMessage _ _ = (λ yes. absurd (cc yes), λ _ so. so)
+has_tells Reason.MalformedMessage _ _ = (λ yes. absurd (cc yes), λ _ so. so)
+has_tells Reason.NoKey came _ = missing_tells came.key
+has_tells Reason.KeyIsNotTheEventId came message =
+    there_tells _ (λ key. key ≢ message.event_id) (λ key. differ key message.event_id) came.key
+  where
+    differ : (one other : List ℕ) → Tells (cond (same one other) false true) (one ≢ other)
+    differ one other =
+        let (so, not) = same_tells one other in
+        (λ test. not (grind_qf test), λ test is. is (so (grind_qf test)))
+has_tells Reason.NoRecordTime came _ = missing_tells came.time
+has_tells Reason.RecordTimeOutOfRange came _ =
+    there_tells outside_the_years OutsideTheYears (outside_tells _ _) came.time
+has_tells Reason.UpdatedOutOfRange _ message = outside_tells _ _ message.updated
+has_tells Reason.TimeOutOfRange _ message = outside_tells _ _ message.time
+has_tells Reason.LatitudeOutOfRange _ message = outside_tells _ _ message.latitude
+has_tells Reason.LongitudeOutOfRange _ message = outside_tells _ _ message.longitude
+has_tells Reason.NoDepth _ message = missing_tells message.depth
+has_tells Reason.DepthOutOfRange _ message = there_tells _ _ (outside_tells _ _) message.depth
+has_tells Reason.NoMagnitude _ message = missing_tells message.magnitude
+has_tells Reason.MagnitudeOutOfRange _ message =
+    there_tells _ _ (outside_tells _ _) message.magnitude
+has_tells Reason.EmptyEventId _ message = no_bytes message.event_id
+  where
+    no_bytes : (text : List ℕ) → Tells (eqb (length text) 0) (text ≡ [])
+    no_bytes [] = (λ _. refl, λ no _. absurd (cc no))
+    no_bytes (_ ∷ _) = (λ yes. absurd (grind_qf yes), λ _ so. absurd (cc so))
+has_tells Reason.EventIdTooLong _ message = (λ yes. grind, λ no so. grind)
+has_tells Reason.CharacterZeroInAText _ message = any_tells (texts_of message)
+
+-- ---- The first one
+
+-- A record whose value is a message has the defects of the message.
+from_message : (reason : Reason) (came : Record) (message : Message) → IsMessage came message
+    → MessageHas reason came message → Has reason came
+from_message Reason.NoValue _ _ _ so = absurd so
+from_message Reason.EmptyMessage _ _ _ so = absurd so
+from_message Reason.MalformedMessage _ _ _ so = absurd so
+from_message reason came message is so = (message, is, so)
+
+-- And no other.
+to_message : (reason : Reason) (came : Record) (message : Message) → IsMessage came message
+    → Has reason came → MessageHas reason came message
+to_message Reason.NoValue came message (_, is) none = absurd (cc (is, none))
+to_message Reason.EmptyMessage came message (_, is) empty = absurd (grind_qf (is, empty))
+to_message Reason.MalformedMessage came message (good, is) (bytes, also, _, none) =
+    absurd (none message good (cc (is, also)))
+to_message reason came message is has =
+    subst (MessageHas reason came) (same_message came has.0 message has.1 is) has.2
+
+-- So a test tells whether the record has the defect.
+record_tells : (reason : Reason) (came : Record) (message : Message) → IsMessage came message
+    → Tells (has reason came.time came.key message) (Has reason came)
+record_tells reason came message is =
+    let (so, not) = has_tells reason came message in
+    (λ test. from_message reason came message is (so test),
+      λ test has. not test (to_message reason came message is has))
+
+-- The first one that is found is the first one.
+pub first_found : (reasons : List Reason) (came : Record) (message : Message) (reason : Reason)
+    → IsMessage came message → first reasons came.time came.key message ≡ Some reason
+    → First reasons came reason
+first_found [] came message reason is found = absurd (cc found)
+first_found (one ∷ others) came message reason is found =
+    by (has one came.time came.key message) refl (first_found others came message reason is)
+  where
+    by : (test : Bool) → has one came.time came.key message ≡ test
+        → (first others came.time came.key message ≡ Some reason → First others came reason)
+        → First (one ∷ others) came reason
+    by true test _ = inl (grind_qf (test, found), (record_tells one came message is).0 test)
+    by false test later =
+        inr ((record_tells one came message is).1 test, later (grind_qf (test, found)))
+
+-- A list has a reason.
+abbrev pub Listed : Reason → List Reason → Type 0
+Listed _ [] = ⊥
+Listed reason (one ∷ others) = (reason ≡ one) ⊎ Listed reason others
+
+-- If none is found, the record has none of the list.
+none_of : (reasons : List Reason) (came : Record) (message : Message) → IsMessage came message
+    → first reasons came.time came.key message ≡ None → (reason : Reason) → Listed reason reasons
+    → ¬ Has reason came
+none_of [] came message is none reason listed = absurd listed
+none_of (one ∷ others) came message is none reason listed =
+    by (has one came.time came.key message) refl (none_of others came message is) listed
+  where
+    by : (test : Bool) → has one came.time came.key message ≡ test
+        → (first others came.time came.key message ≡ None → (reason : Reason)
+          → Listed reason others → ¬ Has reason came)
+        → Listed reason (one ∷ others) → ¬ Has reason came
+    by true test _ _ = absurd (grind_qf (test, none))
+    by false test _ (inl same) =
+        subst (λ r. ¬ Has r came) (sym same) ((record_tells one came message is).1 test)
+    by false test rest (inr later) = rest (grind_qf (test, none)) reason later
+
+-- All the 18 are in the list.
+pub all_listed : (reason : Reason) → Listed reason in_order
+all_listed reason = grind_qf
+
+-- So it has none at all.
+pub none_found : (came : Record) (message : Message) → IsMessage came message
+    → first in_order came.time came.key message ≡ None → (reason : Reason) → ¬ Has reason came
+none_found came message is none reason =
+    none_of in_order came message is none reason (all_listed reason)
+
+-- ---- The answers
+
+-- What to do with it.
+abbrev pub checked : Result Event Reason → Checked
+checked (Ok event) = Checked.Event event
+checked (Err reason) = Checked.Refused reason
+
+-- The answer for a message.
+pub message_answer : (came : Record) (message : Message) (found : Result Event Reason)
+    → IsMessage came message → Judged came.time came.key message found → Answer came (checked found)
+message_answer came message (Ok event) is (none, same, at) =
+    (subst (IsMessage came) (sym same) is, at, none_found came message is none)
+message_answer came message (Err reason) is found =
+    first_found in_order came message reason is found
+
+-- The answer for bytes that are malformed, and are not empty.
+pub malformed_answer : (came : Record) (bytes : List ℕ) → came.value ≡ Some bytes → bytes ≢ []
+    → rules.Answer bytes Decoded.Malformed → Answer came (Checked.Refused Reason.MalformedMessage)
+malformed_answer came bytes is some (inl empty) = absurd (some empty)
+malformed_answer came bytes is some (inr (one, none)) =
+    inr (λ missing. cc (is, missing),
+      inr (λ empty. some (grind_qf (is, empty)), inl (refl, (bytes, is, one, none))))

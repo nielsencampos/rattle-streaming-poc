@@ -9,6 +9,7 @@ the ones of Python.
 import base64
 import hashlib
 import hmac
+import json
 import re
 from pathlib import Path
 
@@ -22,6 +23,8 @@ from rattle_testdata import (
     POSTGRES,
     POSTGRES_HEADER,
     POSTGRES_TARGET,
+    RECORDS,
+    RECORDS_TARGET,
     ROOT,
     SCRAM,
     SCRAM_HEADER,
@@ -39,6 +42,7 @@ from rattle_testdata import (
     generate_lemmas,
     generate_log_lines,
     generate_messages,
+    generate_records,
     generate_utf8,
     last_bytes,
     main,
@@ -113,6 +117,14 @@ def test_the_examples_of_messages_are_up_to_date() -> None:
     assert UTF8_TARGET.read_text(encoding="utf-8") == generate_utf8()
 
 
+def test_the_records_are_up_to_date() -> None:
+    """The tests of `event` have every record of `records-v1.json`, and what is expected of it."""
+    text = generate_records()
+    assert RECORDS_TARGET.read_text(encoding="utf-8") == text
+    listed = json.loads(RECORDS.read_text(encoding="utf-8"))
+    assert text.count("#[test]") == len(listed["records"]) + len(listed["stops"])
+
+
 def test_the_last_bytes_of_utf8() -> None:
     """The rows for `event` say what Unicode does: no surrogate, and nothing above U+10FFFF."""
     assert last_bytes(b"") == b"\x00\x80"
@@ -178,9 +190,11 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     log = tmp_path / "rattle" / "examples.rt"
     messages = tmp_path / "rattle" / "examples_messages.rt"
     utf8 = tmp_path / "rattle" / "utf8.rt"
+    records = tmp_path / "rattle" / "records.rt"
     target.parent.mkdir()
     monkeypatch.setattr("rattle_testdata.MESSAGE_TARGET", messages)
     monkeypatch.setattr("rattle_testdata.UTF8_TARGET", utf8)
+    monkeypatch.setattr("rattle_testdata.RECORDS_TARGET", records)
     monkeypatch.setattr("rattle_testdata.LOG_TARGET", log)
     monkeypatch.setattr("rattle_testdata.POSTGRES_TARGET", postgres)
     monkeypatch.setattr("rattle_testdata.SESSION_TARGET", session)
@@ -199,3 +213,4 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert log.read_text(encoding="utf-8") == generate_log_lines()
     assert messages.read_text(encoding="utf-8") == generate_messages()
     assert utf8.read_text(encoding="utf-8") == generate_utf8()
+    assert records.read_text(encoding="utf-8") == generate_records()

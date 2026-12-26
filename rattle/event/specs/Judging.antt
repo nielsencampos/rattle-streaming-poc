@@ -1,0 +1,88 @@
+-- How to find the first defect of a message. No claim is made with this, as with `Reading`:
+-- `lemmas/` proves that what it finds is what `Checked` says.
+
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Traits.Cmp use list_eq
+from Rattle.event.specs.Checked use in_order, message_of, texts_of
+from Rattle.event.types use
+    message-Message as Message, verdict-Event as Event, verdict-Reason as Reason
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ◌||◌
+from RattleIntegers.Integer use ltb_ℤ, negsuc, pos, ℤ
+from native.Bool use eqb, ltb
+from native.List use length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- Whether a number is outside its limits.
+abbrev pub outside : (lowest highest : ℤ) → ℤ → Bool
+outside lowest highest value = ltb_ℤ value lowest || ltb_ℤ highest value
+
+-- The same, for the years 1 to 9999.
+abbrev pub outside_the_years : ℤ → Bool
+outside_the_years = outside (negsuc 62135596799999) (pos 253402300799999)
+
+-- Whether two texts have the same bytes.
+abbrev pub same : List ℕ → List ℕ → Bool
+same = list_eq eqb
+
+-- Whether a text has the character zero.
+abbrev pub has_zero : List ℕ → Bool
+has_zero [] = false
+has_zero (byte ∷ rest) = cond (eqb byte 0) true (has_zero rest)
+
+-- Whether one of the texts has it.
+abbrev pub any_has_zero : List (List ℕ) → Bool
+any_has_zero [] = false
+any_has_zero (one ∷ others) = has_zero one || any_has_zero others
+
+-- Whether something is missing.
+abbrev pub missing : {A : Type 0} → Option A → Bool
+missing None = true
+missing (Some _) = false
+
+-- Whether something is there, and passes a test.
+abbrev pub there_and : {A : Type 0} → (A → Bool) → Option A → Bool
+there_and _ None = false
+there_and test (Some value) = test value
+
+-- Whether a message has a defect.
+abbrev pub has : Reason → (time : Option ℤ) (key : Option (List ℕ)) → Message → Bool
+has Reason.NoValue _ _ _ = false
+has Reason.EmptyMessage _ _ _ = false
+has Reason.MalformedMessage _ _ _ = false
+has Reason.NoKey _ key _ = missing key
+has Reason.KeyIsNotTheEventId _ key message =
+    there_and (λ bytes. cond (same bytes message.event_id) false true) key
+has Reason.NoRecordTime time _ _ = missing time
+has Reason.RecordTimeOutOfRange time _ _ = there_and outside_the_years time
+has Reason.UpdatedOutOfRange _ _ message = outside_the_years message.updated
+has Reason.TimeOutOfRange _ _ message = outside_the_years message.time
+has Reason.LatitudeOutOfRange _ _ message =
+    outside (negsuc 89999999) (pos 90000000) message.latitude
+has Reason.LongitudeOutOfRange _ _ message =
+    outside (negsuc 179999999) (pos 180000000) message.longitude
+has Reason.NoDepth _ _ message = missing message.depth
+has Reason.DepthOutOfRange _ _ message =
+    there_and (outside (negsuc 9999) (pos 1000000)) message.depth
+has Reason.NoMagnitude _ _ message = missing message.magnitude
+has Reason.MagnitudeOutOfRange _ _ message =
+    there_and (outside (negsuc 299) (pos 1000)) message.magnitude
+has Reason.EmptyEventId _ _ message = eqb (length message.event_id) 0
+has Reason.EventIdTooLong _ _ message = ltb 255 (length message.event_id)
+has Reason.CharacterZeroInAText _ _ message = any_has_zero (texts_of message)
+
+-- The first reason of a list whose defect the message has.
+abbrev pub first : List Reason → (time : Option ℤ) (key : Option (List ℕ)) → Message
+    → Option Reason
+first [] _ _ _ = None
+first (one ∷ others) time key message =
+    cond (has one time key message) (Some one) (first others time key message)
+
+-- What was found in a message: an event with its fields and the time, or its first defect.
+abbrev pub Judged : (time : Option ℤ) (key : Option (List ℕ)) → Message → Result Event Reason
+    → Type 0
+Judged time key message (Ok event) =
+    (first in_order time key message ≡ None) × (message_of event ≡ message)
+    × (time ≡ Some event.published_at)
+Judged time key message (Err reason) = first in_order time key message ≡ Some reason

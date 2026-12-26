@@ -1,9 +1,11 @@
--- The invariant of the loop of `event`.
+-- The invariants of the loops of `event`.
 
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.event.crate.given use texts-read_texts-given
+from Rattle.event.crate.given use
+    check-any_has_zero-given, check-has_zero-given, texts-read_texts-given
+from Rattle.event.specs.Judging use any_has_zero, has_zero
 from Rattle.event.specs.Reading use after_all, items
 from std.Path use ◌≡◌
 
@@ -14,4 +16,16 @@ texts-read_texts = record {
   texts = λ now. after_all now.found (items now.left now.input.old.now)
     ≡ items now.count now.from.now;
   texts-measure = λ now. now.left;
+}
+
+-- The bytes looked at so far are not 0, so the answer is in the ones that are left.
+abbrev pub check-has_zero {𝓁} : check-has_zero-given {𝓁, _}
+check-has_zero = record {
+  loop-byte = λ now. has_zero now.byte-iterator ≡ has_zero now.text.now;
+}
+
+-- The same, text by text.
+abbrev pub check-any_has_zero {𝓁} : check-any_has_zero-given {𝓁, _}
+check-any_has_zero = record {
+  loop-text = λ now. any_has_zero now.text-iterator ≡ any_has_zero now.texts.now;
 }

@@ -1,0 +1,225 @@
+//! What the tests of `records.rt` share, and the limits, each one alone. The records of the file
+//! are the same for the three consumers.
+
+use crate::records::{KEY_1, VALUE_1};
+use crate::{Checked, Decoded, Event, Message, check, decode, reason_text};
+
+/// Whether an event has the fields of a message.
+#[partial]
+fn same_fields(event: &Event, message: &Message) -> bool {
+    event.updated == message.updated
+        && event.time == message.time
+        && event.latitude == message.latitude
+        && event.longitude == message.longitude
+        && Some(event.depth) == message.depth
+        && Some(event.magnitude) == message.magnitude
+        && event.event_id == message.event_id
+        && event.other_ids == message.other_ids
+        && event.place == message.place
+        && event.magnitude_type == message.magnitude_type
+        && event.event_type == message.event_type
+        && event.status == message.status
+        && event.network == message.network
+}
+
+/// The record is saved, with its time and with the fields that `decode` gives.
+#[partial]
+pub(crate) fn saved(time_ms: Option<i64>, key: Option<&[u8]>, value: Option<&[u8]>) {
+    let Checked::Event(event) = check(time_ms, key, value) else {
+        panic!();
+    };
+    let Some(bytes) = value else {
+        panic!();
+    };
+    let Decoded::Message(message) = decode(bytes) else {
+        panic!();
+    };
+    assert!(Some(event.published_at) == time_ms);
+    assert!(same_fields(&event, &message));
+}
+
+/// The record is refused, for the reason that has this text.
+#[partial]
+pub(crate) fn refused(
+    time_ms: Option<i64>,
+    key: Option<&[u8]>,
+    value: Option<&[u8]>,
+    expected: &str,
+) {
+    let Checked::Refused(reason) = check(time_ms, key, value) else {
+        panic!();
+    };
+    assert!(reason_text(reason) == expected);
+}
+
+/// The record stops the consumer, at this version.
+#[partial]
+pub(crate) fn stops(time_ms: Option<i64>, key: Option<&[u8]>, value: Option<&[u8]>, version: u8) {
+    assert!(matches!(check(time_ms, key, value), Checked::UnknownVersion(v) if v == version));
+}
+
+/// The value of a good record, with other bytes from this place on.
+#[partial]
+fn with(place: usize, bytes: &[u8]) -> Vec<u8> {
+    let Some((before, rest)) = VALUE_1.split_at_checked(place) else {
+        panic!();
+    };
+    let Some((_, after)) = rest.split_at_checked(bytes.len()) else {
+        panic!();
+    };
+    let mut value = before.to_vec();
+    value.extend_from_slice(bytes);
+    value.extend_from_slice(after);
+    value
+}
+
+/// The two limits of a time are accepted, and one more is refused.
+#[partial]
+fn time_limits(place: usize, reason: &str) {
+    for time in [-62_135_596_800_000i64, 253_402_300_799_999] {
+        saved(
+            Some(0),
+            Some(&KEY_1),
+            Some(&with(place, &time.to_be_bytes())),
+        );
+    }
+    for time in [
+        -62_135_596_800_001i64,
+        253_402_300_800_000,
+        i64::MIN,
+        i64::MAX,
+    ] {
+        refused(
+            Some(0),
+            Some(&KEY_1),
+            Some(&with(place, &time.to_be_bytes())),
+            reason,
+        );
+    }
+}
+
+/// The same, for a number of 32 bits.
+#[partial]
+fn number_limits(place: usize, lowest: i32, highest: i32, reason: &str) {
+    for value in [lowest, highest, 0] {
+        saved(
+            Some(0),
+            Some(&KEY_1),
+            Some(&with(place, &value.to_be_bytes())),
+        );
+    }
+    for value in [
+        lowest.wrapping_sub(1),
+        highest.wrapping_add(1),
+        i32::MIN,
+        i32::MAX,
+    ] {
+        refused(
+            Some(0),
+            Some(&KEY_1),
+            Some(&with(place, &value.to_be_bytes())),
+            reason,
+        );
+    }
+}
+
+/// The limits of `updated` and of `time`.
+#[test]
+#[partial]
+fn limits_of_the_times() {
+    time_limits(2, "updated out of range");
+    time_limits(10, "time out of range");
+}
+
+/// The limits of the time of the record. -1 is a date here: who calls has to give `None` for it.
+#[test]
+#[partial]
+fn limits_of_the_record_time() {
+    for time in [-62_135_596_800_000i64, -1, 0, 253_402_300_799_999] {
+        saved(Some(time), Some(&KEY_1), Some(&VALUE_1));
+    }
+    for time in [
+        -62_135_596_800_001i64,
+        253_402_300_800_000,
+        i64::MIN,
+        i64::MAX,
+    ] {
+        refused(
+            Some(time),
+            Some(&KEY_1),
+            Some(&VALUE_1),
+            "record time out of range",
+        );
+    }
+}
+
+/// The limits of the place and of the depth.
+#[test]
+#[partial]
+fn limits_of_the_place() {
+    number_limits(18, -90_000_000, 90_000_000, "latitude out of range");
+    number_limits(22, -180_000_000, 180_000_000, "longitude out of range");
+    number_limits(26, -10_000, 1_000_000, "depth out of range");
+}
+
+/// The limits of the magnitude.
+#[test]
+#[partial]
+fn limits_of_the_magnitude() {
+    for value in [-300i16, 0, 1_000] {
+        saved(Some(0), Some(&KEY_1), Some(&with(30, &value.to_be_bytes())));
+    }
+    for value in [-301i16, 1_001, i16::MIN, i16::MAX] {
+        refused(
+            Some(0),
+            Some(&KEY_1),
+            Some(&with(30, &value.to_be_bytes())),
+            "magnitude out of range",
+        );
+    }
+}
+
+/// The good record, with a hundred thousand more ids and then this one, on the fixed stack of the
+/// loops.
+#[partial]
+fn with_ids(last: u8) -> Vec<u8> {
+    let Some((before, rest)) = VALUE_1.split_at_checked(37) else {
+        panic!();
+    };
+    let Some((_, after)) = rest.split_at_checked(4) else {
+        panic!();
+    };
+    let mut value = before.to_vec();
+    value.extend_from_slice(&100_001u32.to_be_bytes());
+    for _ in 0..100_000u32 {
+        value.extend_from_slice(&[0, 1, b'x']);
+    }
+    value.extend_from_slice(&[0, 1, last]);
+    value.extend_from_slice(after);
+    value
+}
+
+/// Many other ids are accepted, and the character zero is found in the last one.
+#[test]
+#[partial]
+fn many_ids() {
+    saved(Some(0), Some(&KEY_1), Some(&with_ids(b'x')));
+    refused(
+        Some(0),
+        Some(&KEY_1),
+        Some(&with_ids(0)),
+        "character zero in a text",
+    );
+}
+
+/// Every version but 1 stops, with no key and no time too.
+#[test]
+#[partial]
+fn every_other_version_stops() {
+    for version in 0..=255u8 {
+        if version != 1 {
+            stops(None, None, Some(&with(0, &[version])), version);
+            stops(None, None, Some(&[version]), version);
+        }
+    }
+}

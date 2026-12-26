@@ -516,3 +516,39 @@ Una ejecución extra, que nadie había pedido, cambió un número del broker fal
 **Dos de los 24 estaban mal al principio:** el build falló porque la copia cambiada no compilaba, y no por la demostración. Se hicieron de nuevo.
 
 **Tiempo:** unos 20 minutos desde el primer archivo hasta los textos, con unos 16 intentos de la demostración. La especificación no se cronometró.
+
+## El validador
+
+26/12/2026, en el mini PC, con el compilador. `check`, en `rattle/event`, dice qué hacer con un record: guardar el evento, rechazarlo por uno de los 18 motivos, o detenerse. La [decisión 54](../adr/0054-each-defect-is-defined-alone.es-419.md) tiene las respuestas y lo que está demostrado. Quien mantiene el proyecto aprobó la especificación antes de cualquier código, y primero se compiló sola: nada tuvo que cambiar. El asistente no leyó nada del código de los otros consumers.
+
+**La definición dice cada defecto solo, y su orden aparte.** La demostración pasa por una segunda definición, que encuentra el primer defecto, y muestra que es el de la primera definición.
+
+**Un hueco en el archivo compartido:** ningún record de `testdata/records-v1.json` tiene el `time` del terremoto exactamente en un límite. Las pruebas en Rattle ahora intentan los dos límites de cada número, y uno más de cada lado. El archivo no cambió, porque es de los tres consumers.
+
+**Roturas a propósito.** 67 cambios, cada uno en una copia:
+
+| Dónde estaba el error | Cuántos | La demostración rechazó | Solo las pruebas lo vieron |
+|---|---|---|---|
+| Solo en el programa | 38 | 38 | 0 |
+| También en la definición que encuentra | 5 | 5 | 0 |
+| También en toda la especificación, o en los textos de los motivos | 24 | 1 | 23 |
+
+La primera línea tiene la clave y la hora del record revisadas antes de la versión, cada una sola y las dos juntas.
+
+En la última línea, la demostración rechazó latitud y longitud intercambiadas. Los límites de un `Event` se demuestran a partir de una lista escrita aparte, y una longitud no cabe en los de una latitud. Aceptó todos los demás, como tiene que ser:
+
+| El mismo error en todo | Cuántas pruebas fallaron |
+|---|---|
+| Un límite equivocado por uno, 9 cambios: los dos años, la latitud, la longitud, los dos de la profundidad, los dos de la magnitud y los bytes del ID | 2 a 8 en cada uno |
+| `time` antes de `updated` | 2 |
+| Longitud antes de latitud | 2 |
+| El carácter cero antes de un ID largo | 1 |
+| La hora del record antes de la clave | 5 |
+| El carácter cero no se busca en uno de los textos, 7 cambios | 1 en cada uno, y 2 en `other_ids` |
+| Se busca el carácter `0` en su lugar | 8 |
+| `place` y `magnitude_type` intercambiados | 30 |
+| Los textos de dos motivos intercambiados | 4 |
+
+**Dos cambios estaban mal al principio.** Un ID vacío después de uno largo no cambia nada, porque ningún ID es las dos cosas. Y latitud y longitud se intercambiaron primero solo en una parte de los lemas. El primero se reemplazó, el segundo se completó, y todos se ejecutaron otra vez.
+
+**Tiempo:** unos 50 minutos desde el primer archivo hasta el final de los cambios, con unos 18 intentos de la demostración. La especificación no se cronometró.

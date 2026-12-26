@@ -59,3 +59,4 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 51 | [How the consumer in Go sees PostgreSQL](0051-how-go-sees-postgresql.md) |
 | 52 | [With no broker and no error, the client tries again](0052-no-broker-and-no-error.md) |
 | 53 | [How the consumer in Go reads Kafka](0053-how-go-reads-kafka.md) |
+| 54 | [Each defect is defined alone](0054-each-defect-is-defined-alone.md) |
