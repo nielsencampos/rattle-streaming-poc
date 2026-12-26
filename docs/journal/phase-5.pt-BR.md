@@ -458,6 +458,36 @@ Uma rodada extra, que ninguém tinha pedido, mudou um número do broker falso: n
 
 **A correção:** quantas vezes ele foi marcado é agora uma nota do caso, e não uma falha. Que o cliente volte, sem perder nem repetir nada, continua obrigatório. Nas 18 rodadas, ele voltou. Um Kafka que não é marcado não apareceu no mini PC, então ali o cliente em Rattle não foi visto com um.
 
+## O consumer em Go: o Kafka e o programa
+
+26/12/2026, em um contêiner na nuvem com 4 núcleos, com Docker e sem o compilador de Rattle. Como antes, o assistente não leu o código dos outros dois consumers.
+
+**A biblioteca foi escolhida pelas quedas.** A `franz-go` passou por 15 de um Kafka real antes do plano, e nenhum leitor ficou para trás. A [decisão 53](../adr/0053-how-go-reads-kafka.pt-BR.md) tem os números, e o que a biblioteca faz que as nossas decisões não querem.
+
+**O que o mantenedor mudou no plano:** um leitor parado só encerra o programa depois de duas perguntas seguidas, e as marcas de transação não podem parecer records que esperam. Os dois casos têm um teste.
+
+**Um limite que nunca acabaria.** A primeira versão parava por um tópico que falta depois de 60 segundos, pela leitura do código. O teste esperou sem fim: cada vez que a nossa própria espera por records acabava, a biblioteca dava isso como um erro, e a conta recomeçava. A pergunta que ia confirmar tinha outro problema: a biblioteca pergunta de novo sozinha pelo fim de um log que não existe, e nunca diz que o tópico falta. Agora ela pergunta pelo tópico, pelo nome.
+
+**Um índice lido inteiro.** O consumer em Python achou, no pull request 75, que uma condição da regra dos IDs fazia o PostgreSQL ler um índice inteiro para cada evento, e a sessão de planejamento mediu o mesmo aqui. A [decisão 51](../adr/0051-how-go-sees-postgresql.pt-BR.md) dizia que desligar o `enable_seqscan` bastava, e não bastava. O primeiro teste para isso não viu a condição voltar: nenhum evento dele tinha trocado de ID, então esse índice estava vazio. Agora metade dos eventos tem outro ID.
+
+**A frase do offset** agora tem o offset de antes da parte, mesmo depois de um no meio dela.
+
+**Com servidores reais:** o PostgreSQL parado e morto no meio de uma parte, duas vezes cada; o Kafka morto duas vezes e parado uma, com o consumer lendo; o programa morto até 8 vezes; um sinal em cinco momentos; uma senha errada, com uma tentativa; outro log; e um tópico recriado. Nenhum evento faltou nem se repetiu.
+
+**O que só um olhar no log real mostrou:** com o Kafka congelado, o programa levava 2 segundos para sair, todos para fechar a biblioteca. Depois de uma gravação lenta, isso podia passar dos 10 segundos do `docker stop`. Agora ele espera meio segundo.
+
+**Um teste que falhou uma vez** mostrou um defeito do programa. Enquanto ele fechava a biblioteca, um aviso saiu depois da última linha, que tem de dizer por que o programa parou ([decisão 44](../adr/0044-when-docker-starts-it-again.pt-BR.md)). A biblioteca avisa de uma conexão a partir de uma goroutine própria, e ela foi mais lenta com a máquina ocupada. Agora nada mais é avisado desde o momento em que o fechamento começa.
+
+**A primeira execução do CI falhou,** no teste que mata o programa: depois de 8 mortes, nada estava salvo. O defeito era do teste. Ele matava no máximo 0,9 s depois do começo de uma transação, e um computador ocupado leva mais que isso para cada parte. Com 50 processos disputando o processador, 6 de 8 vidas também não salvaram nada aqui. E a transação que o teste via era, às vezes, a que o programa anterior tinha deixado. A sessão de planejamento teve a mesma falha. Agora metade das vidas só termina depois que o offset avança, e as outras no meio da primeira parte, depois que a transação do programa anterior some. Passou 3 vezes em 3 com aqueles 50 processos.
+
+**Quebrado de propósito:** 22 mudanças no leitor e no programa, uma de cada vez. A primeira rodada não viu uma, a espera para fechar a biblioteca. Agora ela tem um teste, e todas são vistas.
+
+**Os consumers em Python e em Go foram comparados** pelo `scripts/compare_consumers.py`, um depois do outro: os exemplos, uma semana de terremotos reais e a versão desconhecida. Cada coluna de cada tabela, as recusas, a contagem e a última linha foram iguais, entre si e ao que se espera.
+
+**Não testado:** uma cota, um CRC errado, uma queda de energia, o Docker iniciando o programa de novo e a biblioteca muda por si só, o que nunca foi visto.
+
+**Tempo:** cerca de 90 minutos, com as quebras e os textos, sem as medições do plano.
+
 ## O decodificador das mensagens
 
 25/12/2026, no mini PC, com o compilador. `rattle/event` transforma os bytes de um record nos campos da versão 1, ou diz que eles são malformados ou de outra versão. A [decisão 50](../adr/0050-the-proof-is-against-how-a-message-is-written.pt-BR.md) tem as três respostas e o que está provado. O mantenedor aprovou a especificação antes de qualquer código. O assistente leu só os textos e os exemplos, e nada do código do producer nem dos outros consumers.

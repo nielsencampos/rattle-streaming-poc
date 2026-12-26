@@ -2,7 +2,7 @@
 
 [English](consumer.md) · **Português (Brasil)** · [Español (Latinoamérica)](consumer.es-419.md)
 
-Os três consumers, em Rattle, Python e Go, leem a mesma configuração e escrevem as mesmas frases no log. Esta página é o contrato entre eles. O de Rattle e o de Go ainda não estão prontos.
+Os três consumers, em Rattle, Python e Go, leem a mesma configuração e escrevem as mesmas frases no log. Esta página é o contrato entre eles. O de Rattle ainda não está pronto.
 
 ## Configuração
 
@@ -15,7 +15,7 @@ São variáveis de ambiente. Elas estão no `.env.example`, e o producer também
 | `TREMOR_KAFKA_PORT` | `9092` | A porta do Kafka neste computador. |
 | `TREMOR_POSTGRES_PORT` | `5432` | A porta do PostgreSQL neste computador. |
 
-O endereço é sempre `127.0.0.1`, o banco é `tremor` e a partição é a 0. Para iniciar o de Python, em `python/`: `uv run --env-file ../.env consume`. Só um consumer roda de cada vez.
+O endereço é sempre `127.0.0.1`, o banco é `tremor` e a partição é a 0. Para iniciar o de Python, em `python/`: `uv run --env-file ../.env consume`. O de Go, em `go/`: `(set -a; . ../.env; go run ./cmd/consume)`. Só um consumer roda de cada vez.
 
 ## Frases do log
 
@@ -55,7 +55,12 @@ O que vem depois de `stopped: `, como erro. O código do programa é 0 em todos 
 
 Onde há `WHY`, cada consumer tem as palavras do próprio cliente. Nenhuma frase tem uma senha, nem nada de uma mensagem. De um erro do PostgreSQL só sai a mensagem principal: o detalhe tem a linha inteira.
 
-O programa em Python tem mais uma, para um erro que ninguém esperava: `broke: KIND at PLACE`, como erro. Ele sai com o código 1 e inicia de novo.
+Mais duas frases, também como erro, são para o que um novo início pode resolver. O programa sai com o código 1, e o Docker o inicia de novo:
+
+| Frase | Programa | Quando |
+|---|---|---|
+| `broke: KIND at PLACE` | Python e Go | Um erro que ninguém esperava. Só tem o tipo e o lugar, e nada do próprio erro. |
+| `broke: records are waiting from offset OFFSET, and the client of Kafka does not bring them` | Só Go | Duas vezes seguidas, com 30 segundos entre elas, o Kafka disse que há records, e nenhum chegou ([decisão 53](adr/0053-how-go-reads-kafka.pt-BR.md)). |
 
 ## Linhas que se perderam
 

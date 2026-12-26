@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"slices"
 	"strings"
 	"syscall"
@@ -55,17 +56,18 @@ func explain(err error) *Error {
 			})
 		return &Error{Code: refused.Code, Why: refused.Message, Passes: passes}
 	}
-	return &Error{Code: "connection", Why: err.Error(), Passes: isLost(err)}
+	return &Error{Code: "connection", Why: err.Error(), Passes: IsLost(err)}
 }
 
-// isLost says whether an error with no SQLSTATE is a connection that broke, never opened or ran out
-// of time. Any other, such as a server that does not sign (ADR 36), does not pass.
-func isLost(err error) bool {
+// IsLost says whether an error with no code of a server is a connection that broke, never opened or
+// ran out of time. Any other, such as a server that does not sign (ADR 36), does not pass.
+func IsLost(err error) bool {
 	if number, ok := errors.AsType[syscall.Errno](err); ok {
 		return slices.Contains(lostConnection, number)
 	}
 	return slices.ContainsFunc(
-		[]error{context.DeadlineExceeded, io.EOF, io.ErrUnexpectedEOF, net.ErrClosed},
+		[]error{context.DeadlineExceeded, os.ErrDeadlineExceeded, io.EOF, io.ErrUnexpectedEOF,
+			net.ErrClosed},
 		func(lost error) bool { return errors.Is(err, lost) })
 }
 

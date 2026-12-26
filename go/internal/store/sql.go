@@ -64,7 +64,7 @@ WITH known AS (
     SELECT unnest($1::text[]) AS id
     UNION
     SELECT superseded_by FROM earthquakes
-    WHERE event_id = ANY ($1::text[]) AND superseded_by IS NOT NULL
+    WHERE event_id = ANY ($1::text[])
 ), members AS (
     SELECT event_id, updated_at FROM earthquakes
     WHERE event_id = ANY (ARRAY(SELECT id FROM known))

@@ -44,10 +44,13 @@ El caso del `COMMIT` que espera se vio con un `COMMIT` que esperaba un servidor 
 | Con arreglos, y un plan nuevo para cada comando | 0,74 s | 0,48 s |
 | Con arreglos, y `enable_seqscan` apagado | 0,18 s | 0,17 s |
 
+**Un índice también puede ser el equivocado.** Eso no bastó. La regla de los ID tenía `AND superseded_by IS NOT NULL`, y con una tabla pequeña que acababa de pasar por `ANALYZE`, PostgreSQL usaba el índice de los punteros para eso, y leía todo ese índice para cada evento. La sesión de planificación lo midió, después de que el consumer en Python tuvo el mismo problema: 1.799.400 filas para 6.000 eventos. La condición ya no está. Un nulo en la lista no encuentra nada, así que el resultado es el mismo: las tablas compartidas y el modelo de los ID lo confirman.
+
 ## Consecuencias
 
 - El pedido de cancelación no deshace una transacción cuyo `COMMIT` está esperando. El consumer no cuenta con él: lee el offset, como después de cualquier otro "no se sabe".
 - En ese caso, PostgreSQL deja de esperar el servidor de respaldo. El nuestro no tiene ninguno, así que eso solo importa si se crea uno.
 - Un servidor falso puede pedir 1 iteración, y después probar contraseñas contra la prueba en su propia computadora. También puede pedir 10.000.000, y retener al consumer más allá de su límite de tiempo: el cálculo no mira el reloj.
 - **Sin salida de errores,** Go abre `/dev/null` en su lugar antes de que empiece el programa. Nada más recibe el número 2, como pide la [decisión 45](0045-one-line-that-may-be-lost.es-419.md), pero las líneas no van a ningún lado y cuentan como escritas.
+- Una prueba cuenta las filas que PostgreSQL lee, con cada índice y sin ninguno, a partir de una tabla vacía y de una pequeña. Con la condición de vuelta, 2.000 eventos leen 1.005.000 filas por los punteros, y falla.
 - Las pruebas necesitan Docker y también `uv`, porque las tablas vienen de las migrations reales.

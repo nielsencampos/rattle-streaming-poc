@@ -4,11 +4,9 @@ package store
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -16,55 +14,11 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/nielsencampos/rattle-streaming-poc/go/internal/event"
+	"github.com/nielsencampos/rattle-streaming-poc/go/internal/servers"
 )
-
-// sharedRecord is a record of testdata/records-v1.json.
-type sharedRecord struct {
-	Offset   int64
-	Time     *int64
-	Key      *string
-	Value    *string
-	Expected string
-}
 
 // row is a row of a table, as in the file.
 type row = map[string]any
-
-// shared is testdata/records-v1.json.
-type shared struct {
-	Records []sharedRecord
-	Tables  map[string][]row
-}
-
-// readShared reads the file, and gives its records as they would come from Kafka.
-func readShared(t *testing.T) (shared, []Record) {
-	t.Helper()
-	text, err := os.ReadFile("../../../testdata/records-v1.json")
-	must(t, err)
-	var file shared
-	must(t, json.Unmarshal(text, &file))
-	var records []Record
-	for _, r := range file.Records {
-		record := event.Record{Time: event.NoTime}
-		record.Key, record.Value = fromHex(t, r.Key), fromHex(t, r.Value)
-		if r.Time != nil {
-			record.Time = *r.Time
-		}
-		records = append(records, Record{Offset: r.Offset, Record: record})
-	}
-	return file, records
-}
-
-// fromHex gives nil for nil, and bytes that are never nil for a text.
-func fromHex(t *testing.T, text *string) []byte {
-	t.Helper()
-	if text == nil {
-		return nil
-	}
-	decoded, err := hex.DecodeString(*text)
-	must(t, err)
-	return decoded
-}
 
 // questions gives each table as JSON, with the columns, the names and the order of the file.
 var questions = map[string]string{
@@ -92,15 +46,15 @@ func (db *database) tables(t *testing.T) map[string][]row {
 	t.Helper()
 	found := map[string][]row{}
 	for name, question := range questions {
-		rows, err := db.admin.Query(context.Background(), question)
-		must(t, err)
+		rows, err := db.Admin.Query(context.Background(), question)
+		servers.Must(t, err)
 		read, err := pgx.CollectRows(rows, pgx.RowToMap)
-		must(t, err)
+		servers.Must(t, err)
 		// Through JSON, so that the numbers have the same type as the ones of the file.
 		text, err := json.Marshal(read)
-		must(t, err)
+		servers.Must(t, err)
 		var same []row
-		must(t, json.Unmarshal(text, &same))
+		servers.Must(t, json.Unmarshal(text, &same))
 		found[name] = same
 	}
 	return found
@@ -124,11 +78,15 @@ func saveIn(s *Store, records []Record, size int) ([]Part, error) {
 // to come out wrong.
 func TestSharedTables(t *testing.T) {
 	t.Parallel()
-	file, records := readShared(t)
+	file, came := servers.ReadShared(t)
+	var records []Record
+	for i, record := range came {
+		records = append(records, Record{Offset: int64(i), Record: record})
+	}
 	db := newDatabase(t)
 	for _, size := range []int{1, 7, maxPart} {
-		db.empty(t)
-		told, err := saveIn(db.store(t, db.port), records, size)
+		db.Empty(t)
+		told, err := saveIn(started(t, db.Port), records, size)
 		if err == nil || err.Error() != "offset 94: version 2 is unknown" {
 			t.Fatalf("parts of %d: %v", size, err)
 		}
@@ -141,8 +99,8 @@ func TestSharedTables(t *testing.T) {
 		}
 	}
 
-	db.empty(t)
-	s := db.store(t, db.port)
+	db.Empty(t)
+	s := started(t, db.Port)
 	s.sql.upsertEvent = without(t, s.sql.upsertEvent,
 		"WHERE earthquakes.updated_at < excluded.updated_at")
 	_, _ = saveIn(s, records, maxPart)
@@ -161,7 +119,7 @@ func without(t *testing.T, sql, piece string) string {
 }
 
 // checkTold compares what was told of the parts with the file.
-func checkTold(t *testing.T, file shared, told []Part) {
+func checkTold(t *testing.T, file servers.Shared, told []Part) {
 	t.Helper()
 	total, refused, next := 0, []Refusal(nil), int64(0)
 	for _, part := range told {
@@ -180,27 +138,61 @@ func checkTold(t *testing.T, file shared, told []Part) {
 	}
 }
 
-// TestLargePart saves more than one part in one call, and never reads the whole table.
+// TestLargePart saves more than one part in one call, into an empty table and into a small one that
+// PostgreSQL has just analyzed: the plans are made then, and kept. The rows that it reads for each
+// event may not grow with the table, by an index or by none (ADR 51).
 func TestLargePart(t *testing.T) {
 	t.Parallel()
 	db := newDatabase(t)
-	records := []Record{bad(0)}
-	for offset := int64(1); offset < 2*maxPart; offset++ {
-		records = append(records, quake(offset, 1, fmt.Sprint("e", offset)))
+	for _, first := range []int64{0, 6} {
+		db.Empty(t)
+		small := []Record{bad(0)}
+		for offset := int64(1); offset <= first; offset++ {
+			small = append(small, renamed(offset))
+		}
+		_, err := saveIn(started(t, db.Port), small, len(small))
+		servers.Must(t, err)
+		db.Exec(t, "ANALYZE")
+		db.Exec(t, "SELECT pg_stat_reset()")
+
+		var records []Record
+		for offset := first + 1; offset <= first+2*maxPart; offset++ {
+			records = append(records, renamed(offset))
+		}
+		records = append(records, bad(first+2*maxPart+1))
+		s := started(t, db.Port)
+		told, err := saveIn(s, records, len(records))
+		servers.Must(t, err)
+		if len(told) != 3 || told[0].Records != maxPart || told[2].Records != 1 {
+			t.Errorf("told %v", told)
+		}
+		s.Close() // PostgreSQL then gives its counts
+		db.wantFewRowsRead(t, 2*maxPart)
 	}
-	records = append(records, bad(2*maxPart))
-	told, err := saveIn(db.store(t, db.port), records, len(records))
-	must(t, err)
-	if len(told) != 3 || told[0].Records != maxPart || told[2].Records != 1 {
-		t.Errorf("told %v", told)
+}
+
+// renamed gives an event for each odd offset, and a new ID of the same event for the next one. So
+// half of the rows point to another, and the index of the pointers grows too.
+func renamed(offset int64) Record {
+	if offset%2 == 1 {
+		return quake(offset, 1, fmt.Sprint("old", offset))
 	}
-	const counts = " FROM pg_stat_user_tables WHERE relname = 'earthquakes'"
-	db.until(t, 2*maxPart-1, "SELECT n_tup_ins"+counts)
-	if read := db.number(t, "SELECT seq_tup_read"+counts); read != 0 {
-		t.Errorf("%d rows read with no index: each part would take longer than the last", read)
-	}
-	if events := db.number(t, "SELECT count(*) FROM earthquakes"); events != 2*maxPart-1 {
-		t.Errorf("%d events", events)
+	return quake(offset, 2, fmt.Sprint("new", offset), fmt.Sprint("old", offset-1))
+}
+
+// wantFewRowsRead checks the counts of PostgreSQL after so many new events. The rule of the IDs
+// finds the few rows of each group, by their key and by the pointers.
+func (db *database) wantFewRowsRead(t *testing.T, events int64) {
+	t.Helper()
+	const table = " FROM pg_stat_user_tables WHERE relname = 'earthquakes'"
+	const index = "SELECT idx_tup_read FROM pg_stat_user_indexes WHERE indexrelname = "
+	db.Until(t, events, "SELECT n_tup_ins"+table)
+	none := db.Number(t, "SELECT seq_tup_read"+table)
+	pointers := db.Number(t, index+"'earthquakes_superseded_by_idx'")
+	keys := db.Number(t, index+"'earthquakes_pkey'")
+	if none != 0 || pointers > 5*events || keys > 5*events {
+		t.Errorf("%d events read %d rows with no index, %d by the pointers and %d by the key",
+			events, none, pointers, keys)
 	}
 }
 
@@ -252,7 +244,7 @@ func (m *model) current() map[string]string {
 func TestIDsFollowTheModel(t *testing.T) {
 	t.Parallel()
 	db := newDatabase(t)
-	s := db.store(t, db.port)
+	s := started(t, db.Port)
 	offset := int64(0)
 	for history := range 150 {
 		random := rand.New(rand.NewPCG(5, uint64(history)))
@@ -266,7 +258,7 @@ func TestIDsFollowTheModel(t *testing.T) {
 			}
 			version := random.Int64N(6)
 			_, err := saveIn(s, []Record{quake(offset, version, ids...)}, 1)
-			must(t, err)
+			servers.Must(t, err)
 			offset++
 			m.read(step, version, ids)
 			found, expected := db.current(t, prefix), m.current()
@@ -280,17 +272,17 @@ func TestIDsFollowTheModel(t *testing.T) {
 // current gives, for each ID with a prefix, the one that is current by the table.
 func (db *database) current(t *testing.T, prefix string) map[string]string {
 	t.Helper()
-	rows, err := db.admin.Query(context.Background(), `
+	rows, err := db.Admin.Query(context.Background(), `
 SELECT event_id, coalesce(superseded_by, event_id) FROM earthquakes
 WHERE starts_with(event_id, $1)`,
 		prefix)
-	must(t, err)
+	servers.Must(t, err)
 	found := map[string]string{}
 	var id, current string
 	_, err = pgx.ForEachRow(rows, []any{&id, &current}, func() error {
 		found[id] = current
 		return nil
 	})
-	must(t, err)
+	servers.Must(t, err)
 	return found
 }

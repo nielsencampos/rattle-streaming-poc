@@ -202,8 +202,9 @@ O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permiss�
 | O programa do consumer em Python | Python | 5 | Testado com um Kafka e um PostgreSQL reais, também parados e mortos |
 | As verificações de cada record e as linhas de log, para o consumer em Go | Go | 5 | Testadas com os exemplos compartilhados |
 | O que o consumer em Go salva no PostgreSQL, em partes | Go | 5 | Testado com um PostgreSQL real |
-| A comparação do que os consumers deixam | Python | 5 | Testada com o de Python e com outros errados. Os três ainda não foram comparados |
-| Os outros dois consumers, que o conferem | Python e Go | 5 | Em andamento |
+| O programa do consumer em Go | Go | 5 | Testado com um Kafka e um PostgreSQL reais, também parados e mortos |
+| A comparação do que os consumers deixam | Python | 5 | O de Python e o de Go deixam o mesmo. Também testada com outros errados. Falta o de Rattle |
+| Os outros dois consumers, que o conferem | Python e Go | 5 | Prontos |
 | Servidores MCP | Rattle, Go e Python | 6 | Planejada |
 
 Os motivos de cada escolha estão nas [decisões](adr/README.pt-BR.md), e a ordem do trabalho está no [plano](plan.pt-BR.md).

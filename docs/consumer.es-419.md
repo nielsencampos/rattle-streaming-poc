@@ -2,7 +2,7 @@
 
 [English](consumer.md) · [Português (Brasil)](consumer.pt-BR.md) · **Español (Latinoamérica)**
 
-Los tres consumers, en Rattle, Python y Go, leen la misma configuración y escriben las mismas frases en el log. Esta página es el contrato entre ellos. El de Rattle y el de Go todavía no están listos.
+Los tres consumers, en Rattle, Python y Go, leen la misma configuración y escriben las mismas frases en el log. Esta página es el contrato entre ellos. El de Rattle todavía no está listo.
 
 ## Configuración
 
@@ -15,7 +15,7 @@ Son variables de entorno. Están en `.env.example`, y el producer también usa e
 | `TREMOR_KAFKA_PORT` | `9092` | El puerto de Kafka en esta computadora. |
 | `TREMOR_POSTGRES_PORT` | `5432` | El puerto de PostgreSQL en esta computadora. |
 
-La dirección es siempre `127.0.0.1`, la base de datos es `tremor` y la partición es la 0. Para iniciar el de Python, en `python/`: `uv run --env-file ../.env consume`. Solo un consumer se ejecuta a la vez.
+La dirección es siempre `127.0.0.1`, la base de datos es `tremor` y la partición es la 0. Para iniciar el de Python, en `python/`: `uv run --env-file ../.env consume`. El de Go, en `go/`: `(set -a; . ../.env; go run ./cmd/consume)`. Solo un consumer se ejecuta a la vez.
 
 ## Frases del log
 
@@ -55,7 +55,12 @@ Lo que viene después de `stopped: `, como error. El código del programa es 0 e
 
 Donde hay `WHY`, cada consumer tiene las palabras de su propio cliente. Ninguna frase tiene una contraseña, ni nada de un mensaje. De un error de PostgreSQL solo sale el mensaje principal: el detalle tiene la fila entera.
 
-El programa en Python tiene una más, para un error que nadie esperaba: `broke: KIND at PLACE`, como error. Sale con el código 1 y se inicia otra vez.
+Dos frases más, también como error, son para lo que un nuevo inicio puede resolver. El programa sale con el código 1, y Docker lo inicia otra vez:
+
+| Frase | Programa | Cuándo |
+|---|---|---|
+| `broke: KIND at PLACE` | Python y Go | Un error que nadie esperaba. Solo tiene el tipo y el lugar, y nada del propio error. |
+| `broke: records are waiting from offset OFFSET, and the client of Kafka does not bring them` | Solo Go | Dos veces seguidas, con 30 segundos entre ellas, Kafka dijo que hay `records`, y ninguno llegó ([decisión 53](adr/0053-how-go-reads-kafka.es-419.md)). |
 
 ## Líneas que se perdieron
 
