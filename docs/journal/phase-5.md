@@ -552,3 +552,18 @@ In the last line, the proof refused latitude and longitude swapped. The limits o
 **Two changes were wrong at first.** An empty ID after a long one changes nothing, since no ID is both. And latitude and longitude were first swapped in only a part of the lemmas. The first was replaced, the second was completed, and all were run again.
 
 **Time:** about 50 minutes from the first file to the end of the changes, with about 18 tries of the proof. The specification was not timed.
+
+## The earthquake's time exactly at the limits
+
+2026-12-26, on the mini PC. This closes the gap that [the validator](#the-validator) found. `testdata/records-v1.json` has two more records, both saved: an earthquake at the first millisecond of the year 1, and one at the last millisecond of the year 9999. There are 98 in all, and the consumer now stops at offset 96. The three consumers accepted the new records, and no code of theirs changed.
+
+**Broken on purpose:** the limits of the earthquake's time, and only of it, each one wrong by one, in copies of the consumers in Python and Go. The shared tests ran with the new file and with the old one, and gave the same in the two languages:
+
+| The change | With the old file | With the new file |
+|---|---|---|
+| The first year starts 1 ms late | Not seen | Seen |
+| The first year starts 1 ms early | Seen | Seen |
+| The last year ends 1 ms early | Not seen | Seen |
+| The last year ends 1 ms late | Seen | Seen |
+
+With the new file, the tests of the tables saw the four too.
