@@ -244,3 +244,15 @@ El primer consejo de la sesión de planificación fue poner `_DESTROY_BROKER` en
 **Un primer intento engañó.** Con 8 intentos de cada versión, el producer quedó mudo en 3 con la 2.16.0 y en ninguno con la candidata, y la sesión de planificación se lo dio al responsable del proyecto como buena noticia. Con 60 de cada una, no hubo diferencia.
 
 **Todavía no se sabe:** la causa de la lectura que, una vez, no volvió. Todos los 16 consumers recibieron el nuevo record después de cada una de las 10 caídas, con las dos versiones. Y nadie confirmó que la segunda dirección del CI fue lo que falló allí: aquí se simuló con `127.0.0.2`, ya que el contenedor no tiene IPv6. El cliente en Rattle todavía no se midió.
+
+### La segunda ronda, y la causa de uno de ellos
+
+26/12/2026, el mismo día. Los scripts se escribieron de nuevo, completos, para que cualquiera los ejecute, y los tres problemas vinieron otra vez. Los números y los scripts están en [un comentario de la issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70#issuecomment-8094830693).
+
+**La causa del segundo problema se conoce.** El log de la biblioteca la muestra. Kafka muere, la pregunta falla, y la biblioteca va a preguntar otra vez. Antes de eso, empieza de nuevo por sus primeras direcciones y descarta el broker que tenía la pregunta en espera. La pregunta entonces falla con `_DESTROY_BROKER`, y no lo intenta otra vez después de ese error.
+
+**El consumer del pull request 69, antes y después de su cambio,** con 8 lectores que preguntan sin pausa, y Kafka muerto 30 veces con cada código: antes, un lector se detuvo 6 veces. Después, ninguno se detuvo, y el error vino 5 veces. Todos los lectores recibieron todos los `records` nuevos.
+
+**El producer que queda mudo tiene dos correcciones,** todavía abiertas en la biblioteca: sus pull requests 5714 y 5715. En la misma prueba, ningún producer quedó mudo con ellas, 0 de 90 con cada una. La candidata de la 2.17.0, en las rondas entre ellas, tuvo 15 de 90. El responsable del proyecto autorizó esta prueba, ya que ejecuta código que los autores de la biblioteca todavía no aceptaron. Todo quedó en el contenedor, y no está en el proyecto.
+
+**Una prueba que casi nunca falla dice poco.** Con la máquina libre, el nuevo script del producer mudo tuvo 1 de 30 con la 2.16.0. Con la máquina ocupada, tuvo 15 de 30. Por eso, las correcciones se probaron de las dos maneras.

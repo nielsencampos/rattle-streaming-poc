@@ -244,3 +244,15 @@ O primeiro conselho da sessão de planejamento foi pôr o `_DESTROY_BROKER` na l
 **Uma primeira tentativa enganou.** Com 8 tentativas de cada versão, o producer ficou mudo em 3 com a 2.16.0 e em nenhuma com a candidata, e a sessão de planejamento deu isso ao mantenedor como boa notícia. Com 60 de cada, não houve diferença.
 
 **Ainda não se sabe:** a causa da leitura que, uma vez, não voltou. Todos os 16 consumers receberam o novo record depois de cada uma das 10 quedas, com as duas versões. E ninguém confirmou que o segundo endereço do CI foi o que falhou lá: aqui ele foi simulado com `127.0.0.2`, já que o contêiner não tem IPv6. O cliente em Rattle ainda não foi medido.
+
+### A segunda rodada, e a causa de um deles
+
+26/12/2026, no mesmo dia. Os scripts foram escritos de novo, completos, para qualquer pessoa rodar, e os três problemas vieram outra vez. Os números e os scripts estão em [um comentário da issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70#issuecomment-8094830693).
+
+**A causa do segundo problema é conhecida.** O log da biblioteca a mostra. O Kafka morre, a pergunta falha, e a biblioteca vai perguntar de novo. Antes disso, ela recomeça pelos primeiros endereços e joga fora o broker que estava com a pergunta à espera. A pergunta então falha com `_DESTROY_BROKER`, e ela não tenta de novo depois desse erro.
+
+**O consumer do pull request 69, antes e depois da mudança,** com 8 leitores que perguntam sem pausa, e o Kafka morto 30 vezes com cada código: antes, um leitor parou 6 vezes. Depois, nenhum parou, e o erro veio 5 vezes. Todos os leitores receberam todos os records novos.
+
+**O producer que fica mudo tem duas correções,** ainda abertas na biblioteca, nos números 5714 e 5715 dela. No mesmo teste, nenhum producer ficou mudo com elas, 0 de 90 com cada uma. A candidata da 2.17.0, nas rodadas entre eles, teve 15 de 90. O mantenedor autorizou esse teste, já que ele roda código que os autores da biblioteca ainda não aceitaram. Tudo ficou no contêiner, e não está no projeto.
+
+**Um teste que raramente falha diz pouco.** Com a máquina livre, o novo script do producer mudo teve 1 de 30 com a 2.16.0. Com ela ocupada, teve 15 de 30. Por isso, as correções foram testadas dos dois jeitos.

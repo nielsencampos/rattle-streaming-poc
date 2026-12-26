@@ -244,3 +244,15 @@ The first advice of the planning session was to put `_DESTROY_BROKER` in the lis
 **A first try misled.** With 8 producers of each version, 3 went mute with 2.16.0 and none with the candidate, and the planning session told the maintainer that it was good news. With 60 of each, there was no difference.
 
 **Still not known:** the cause of the read that once did not come back. All the 16 consumers got the new record after each of the 10 outages, with both versions. And nobody confirmed that the second address of the CI is what failed there: here it was simulated with `127.0.0.2`, since the container has no IPv6. The client in Rattle was not measured yet.
+
+### The second round, and the cause of one of them
+
+2026-12-26, the same day. The scripts were written again, complete, so that anybody can run them, and the three problems came again. The numbers and the scripts are in [a comment of issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70#issuecomment-8094830693).
+
+**The cause of the second problem is known.** The log of the library shows it. Kafka dies, the question fails, and the library is going to ask again. Before that, it starts over with its first addresses, and throws away the broker that had the question waiting. The question then fails with `_DESTROY_BROKER`, which it does not try again.
+
+**The consumer of pull request 69, before and after its change,** with 8 readers that ask without pause, and Kafka killed 30 times with each code: before, a reader stopped 6 times. After, none did, and the error came 5 times. Every reader got every new record.
+
+**The producer that goes mute has two corrections,** still open in the library: its pull requests 5714 and 5715. In the same test, no producer went mute with them, 0 of 90 with each. The candidate of 2.17.0, in the runs between them, had 15 of 90. The maintainer allowed this test, since it runs code that the authors of the library did not accept yet. It stayed in the container, and is not in the project.
+
+**A test that almost never fails says little.** With an idle machine, the new script for the mute producer had 1 of 30 with 2.16.0. With a busy one, it had 15 of 30. So the corrections were tested in both.
