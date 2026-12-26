@@ -100,6 +100,7 @@ A proof covers only what its specification says: if the specification is wrong, 
 
 Phase 7 measures the speed of the three consumers. Before Phase 5 ends, each one runs once, almost as it will run there, so that what has to change shows up while the code is still being made.
 
+- **Before it, a review of everything.** When the three consumers are done and leave the same tables, `ponytail-audit` reads the whole project, and small pull requests fix what it finds. It also puts the SQL of the three side by side: Phase 7 asks for the same one, and the texts are different today, so the maintainer decides what to do. Only then come the Docker images, each one reviewed in its own pull request.
 - **As in Phase 7:** one at a time, on the mini PC, each in its own container with 2 CPUs and at most 16 GiB of memory. There is one PostgreSQL and one database, with the schemas `go_1`, `python_1` and `rattle_1`, and it starts again before each run.
 - **The load:** real earthquakes, a part of the historical catalog of the USGS, downloaded once and kept in a file. The same messages go to the three.
 - **The measurements:** events saved per second, CPU time, peak memory and bytes written to disk.

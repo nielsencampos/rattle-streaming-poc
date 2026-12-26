@@ -100,6 +100,7 @@ Una prueba formal solo cubre lo que dice su especificación: si la especificaci�
 
 La Fase 7 mide la velocidad de los tres consumers. Antes de que termine la Fase 5, cada uno corre una vez, casi como va a correr allá, para que lo que hay que cambiar aparezca mientras el código todavía se está haciendo.
 
+- **Antes, una revisión de todo.** Cuando los tres consumers estén listos y dejen las mismas tablas, `ponytail-audit` lee el proyecto entero, y pull requests pequeños corrigen lo que encuentre. También compara el SQL de los tres: la Fase 7 pide el mismo, y hoy los textos son diferentes, así que el responsable decide qué hacer. Solo después vienen las imágenes Docker, cada una revisada en su pull request.
 - **Como en la Fase 7:** uno a la vez, en el mini PC, cada uno en su contenedor con 2 CPU y como máximo 16 GiB de memoria. Hay un PostgreSQL y una sola base de datos, con los esquemas `go_1`, `python_1` y `rattle_1`, y se reinicia antes de cada ejecución.
 - **La carga:** terremotos reales, una parte del catálogo histórico del USGS, descargada una vez y guardada en un archivo. Los mismos mensajes van a los tres.
 - **Las medidas:** eventos guardados por segundo, tiempo de CPU, pico de memoria y bytes escritos en el disco.
