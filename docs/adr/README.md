@@ -63,3 +63,4 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 55 | [The client asks not to read whole tables, as it enters](0055-the-client-asks-not-to-read-whole-tables.md) |
 | 56 | [The proof says which commands a part has, and the tables test the SQL](0056-the-proof-says-the-commands-the-tables-test-the-sql.md) |
 | 57 | [The database and the client of Kafka have two offsets](0057-the-database-and-the-client-have-two-offsets.md) |
+| 58 | [One command for the rule of the IDs](0058-one-command-for-the-rule-of-the-ids.md) |
