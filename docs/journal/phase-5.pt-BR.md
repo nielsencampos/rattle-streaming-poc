@@ -932,3 +932,11 @@ O `scripts/check_try.py` precisa da linha, para ver que o programa em Rattle par
 **Os testes inteiros do programa em Python** rodaram com a regra, o que a revisão não tinha terminado: 93 de 93. O `compare_consumers.py` com Python e Go deu igual.
 
 **Ainda não testado:** o `check_try.py` com o programa provado. Só a máquina com o compilador pode fazer isso.
+
+## O servidor da verificação do site continua vivo depois de um erro
+
+Em uma máquina em que o navegador não abria, o `test_a_full_pipe_waits_for_nobody`, que não tem nada a ver com o site, falhou na mesma execução que os cinco testes do navegador. Sozinho, ele passava.
+
+**A causa:** o `serve`, no `scripts/check_site.py`, só parava o seu servidor se nada quebrasse. Depois de um erro, a thread dele continuava a vigiar o número de um socket já fechado. O Linux dá esse número ao próximo arquivo aberto. Quando era o pipe do outro teste, a thread o mantinha aberto, e uma escrita sem leitor dava certo.
+
+Depende do número, e por isso só acontece às vezes. Com o número forçado, a escrita deu certo 3 vezes em 3, e nenhuma com o servidor parado. Agora ele para em todos os casos, com um `finally`, e um teste vê que nenhuma thread fica. **Quebrado de propósito:** sem o `finally`, esse teste falha.

@@ -932,3 +932,11 @@ Broken on purpose: 32 changes, each one in a copy, and a copy with no change, wh
 **The whole tests of the program in Python** ran with the rule, which the review had not finished: 93 of 93. `compare_consumers.py` with Python and Go came out equal.
 
 **Not tried yet:** `check_try.py` with the proved program. Only the machine with the compiler can do it.
+
+## The server of the site check stays alive after an error
+
+On a machine where the browser did not open, `test_a_full_pipe_waits_for_nobody`, which has nothing to do with the site, failed together with the five browser tests. Alone it passed.
+
+**The cause:** `serve`, in `scripts/check_site.py`, only stopped its server if nothing broke. After an error, its thread went on watching the number of a socket that was closed. Linux gives that number to the next file that is opened. When it was the pipe of the other test, the thread kept it open, and writing with no reader worked.
+
+It depends on the number, so it happens only sometimes. With the number forced, writing worked 3 times in 3, and never with the server stopped. Now it stops in every case, with a `finally`, and a test sees that no thread stays. **Broken on purpose:** without the `finally`, that test fails.

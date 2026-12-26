@@ -188,8 +188,11 @@ def serve(dist: Path, base: str) -> Iterator[str]:
 
         with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             Thread(target=server.serve_forever, daemon=True).start()
-            yield f"http://127.0.0.1:{server.server_port}{base}"
-            server.shutdown()
+
+            try:
+                yield f"http://127.0.0.1:{server.server_port}{base}"
+            finally:
+                server.shutdown()
 
 
 def draw(browser: Browser, url: str, count: int, timeout: int) -> list[str]:
