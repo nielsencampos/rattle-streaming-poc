@@ -187,3 +187,72 @@ Las tres últimas necesitan `check_log.py`, que no corre en el CI, porque el CI 
 **Todavía sin probar:** Kafka y PostgreSQL, que vienen con los próximos pull requests.
 
 **Tiempo:** unos 10 minutos para el código, sus pruebas y estos textos. Antes de eso, unos 5 minutos para leer y proponer. La espera por el responsable del proyecto no cuenta.
+
+## La biblioteca de Kafka en Python, y qué mirar primero
+
+26/12/2026, en la sesión de planificación, en un contenedor en la nube, con Docker. El responsable del proyecto detuvo el día aquí: algo no olía bien, y nada más entra en `main` antes de medir esto.
+
+**El síntoma:** en el CI del [pull request 69](https://github.com/nielsencampos/rattle-streaming-poc/pull/69), el programa en Python, 2 de las 34 pruebas fallaron antes de empezar. `librdkafka`, la biblioteca en C que está debajo de `confluent-kafka`, dio el error `_DESTROY_BROKER` mientras la prueba creaba su tópico.
+
+**No es solo en las pruebas.** La sesión de planificación detuvo o mató Kafka 6 veces, con la configuración del consumer, y el mismo error vino dos veces. El consumer lo trata como definitivo: se detiene, con código 0, y Docker no lo inicia de nuevo. Ningún dato se pierde, pero nada se lee hasta que alguien lo inicie. La revisión de la sesión de planificación había aprobado ese pull request sin ver esto.
+
+**Un defecto conocido coincide con el CI.** Desde la 2.16.0, la versión usada aquí, un broker cuyo nombre tiene dos direcciones cuenta como caído cuando la primera falla, y la biblioteca descarta la conexión ([issue 5665](https://github.com/confluentinc/librdkafka/issues/5665)). `localhost` muchas veces es `127.0.0.1` y también `::1`, y Docker solo abre el puerto en la primera. La corrección está en las notas de la 2.17.0, que todavía no tiene versión final en PyPI.
+
+**No explica el consumer,** que solo usa IPv4. Allí, el código de la biblioteca muestra que también descarta la conexión cuando Kafka se cae, y el pedido en curso recibe ese error. En los pedidos de administración, la propia biblioteca lo llama conexión perdida, para intentar de nuevo.
+
+**La pista ya estaba en el diario,** y el responsable del proyecto la recordó. En la [Fase 1](phase-1.es-419.md), el CI había intentado la dirección IPv6 de `localhost`, y el producer y `show-messages` pasaron a usar solo IPv4. Las herramientas de las pruebas, escritas después, no. En la [Fase 3](phase-3.es-419.md), el producer de una prueba dejó de enviar después de una caída, porque `librdkafka` había quitado el único broker que conocía. El cliente en Rattle, probado en las mismas caídas, guardó exactamente lo que estaba en el log. No se hizo para evitar ese defecto: solo llama a `127.0.0.1`, por IPv4, así que no tiene una segunda dirección que intentar.
+
+**Todavía no se sabe:**
+
+- Si el defecto conocido es lo que pasó en el CI. Coincide, y nadie lo probó.
+- Por qué una lectura, una vez, no volvió después de una caída, y si la [decisión 11](../adr/0011-confluent-kafka-for-the-producer.es-419.md) tiene la misma causa.
+- Si importa que Kafka se anuncie como `localhost` mientras el consumer llama a `127.0.0.1`. El cliente en Rattle ignora la dirección anunciada ([decisión 22](../adr/0022-where-the-client-connects-and-starts.es-419.md)).
+
+**El plan,** en este orden:
+
+1. Medir, un caso a la vez: `localhost` con IPv4 e IPv6, y solo con IPv4; Kafka anunciado como `localhost` y como `127.0.0.1`; la biblioteca de hoy y la candidata de la 2.17.0, solo para comparar; y el cliente en Rattle, que no tiene `librdkafka`.
+2. Decidir con los números. La apuesta de hoy: el consumer espera después de ese error, y las pruebas usan solo IPv4. La dirección anunciada solo cambia si eso ayuda, ya que las capturas de Rattle la tienen dentro.
+3. Corregir el pull request 69, con una prueba que falla sin la corrección.
+4. Después, el decoder en Rattle, la próxima parte en Go, y el resto. Los tres programas se comparan uno a la vez, nunca juntos.
+
+### Esto iba a quedar oculto
+
+El primer consejo de la sesión de planificación fue poner `_DESTROY_BROKER` en la lista de los errores que pasan, con una prueba. El CI quedaría verde, el pull request entraría en `main`, y nadie buscaría la causa. El consumer volvería por sí solo, y el defecto conocido, la relación con la Fase 3 y la lectura que nunca volvió quedarían fuera de la vista.
+
+**El responsable del proyecto cambió el rumbo, tres veces:** dijo que algo andaba mal cuando el asistente ya se estaba despidiendo; pidió mirar IPv4 e IPv6, lo que llevó al defecto conocido; y mandó leer el diario, donde la pista estaba desde la Fase 1. El asistente tenía este diario a mano cuando revisó el pull request, y no vio la relación.
+
+**La regla de aquí en adelante:** un error que solo aparece a veces se cierra con su causa, o con "causa desconocida" escrito en el diario. Se puede rodear, siempre que el texto diga que es un rodeo.
+
+### Las mediciones
+
+26/12/2026, en el mismo tipo de contenedor, con 4 núcleos. El responsable del proyecto las pidió antes de corregir nada o de contarlo a otros: al menos 1 error en 10 rondas, y la batería entera 3 veces. Todos los números, y el script más pequeño, están en la [issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70), la primera de este proyecto. Sigue abierta.
+
+**Eran tres problemas, y no uno:**
+
+| Problema | 2.16.0, usada aquí | 2.17.0-RC2 |
+|---|---|---|
+| Crear un tópico, cuando `localhost` tiene dos direcciones y una rechaza | 28 errores en 1.020 | 0 en 1.020 |
+| Preguntar dónde empieza y termina el log mientras se mata a Kafka | en 10 de 30 caídas | en 6 de 30 caídas |
+| Un producer que nunca más se conecta, después de que Kafka dice que no tiene ningún broker | 28 de 60 | 26 de 60 |
+
+- **El primero coincide con el CI.** Necesita las dos direcciones: con una sola, 0 en 1.020. Viene unas 3 veces en 100, así que ejecutar el CI otra vez podía dar verde por suerte.
+- **El segundo puede detener el consumer.** Vino en 23 de 45 caídas con `docker kill`, y en ninguna de 45 con `docker stop`. Kafka anunciado como `127.0.0.1` también lo tuvo, en 7 de 30, así que la dirección anunciada queda como está.
+- **El tercero es el de la Fase 3,** y la versión candidata no lo corrigió. Un producer nuevo siempre escribió, así que la [decisión 11](../adr/0011-confluent-kafka-for-the-producer.es-419.md) sigue siendo necesaria.
+
+**A su propio ritmo, el consumer no se detuvo:** 8 lectores, en 10 caídas, con cada versión. Pregunta dónde empieza y termina el log pocas veces, y la prueba de arriba pregunta sin pausa. El riesgo es real, y pequeño.
+
+**Un primer intento engañó.** Con 8 intentos de cada versión, el producer quedó mudo en 3 con la 2.16.0 y en ninguno con la candidata, y la sesión de planificación se lo dio al responsable del proyecto como buena noticia. Con 60 de cada una, no hubo diferencia.
+
+**Todavía no se sabe:** la causa de la lectura que, una vez, no volvió. Todos los 16 consumers recibieron el nuevo record después de cada una de las 10 caídas, con las dos versiones. Y nadie confirmó que la segunda dirección del CI fue lo que falló allí: aquí se simuló con `127.0.0.2`, ya que el contenedor no tiene IPv6. El cliente en Rattle todavía no se midió.
+
+### La segunda ronda, y la causa de uno de ellos
+
+26/12/2026, el mismo día. Los scripts se escribieron de nuevo, completos, para que cualquiera los ejecute, y los tres problemas vinieron otra vez. Los números y los scripts están en [un comentario de la issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70#issuecomment-8094830693).
+
+**La causa del segundo problema se conoce.** El log de la biblioteca la muestra. Kafka muere, la pregunta falla, y la biblioteca va a preguntar otra vez. Antes de eso, empieza de nuevo por sus primeras direcciones y descarta el broker que tenía la pregunta en espera. La pregunta entonces falla con `_DESTROY_BROKER`, y no lo intenta otra vez después de ese error.
+
+**El consumer del pull request 69, antes y después de su cambio,** con 8 lectores que preguntan sin pausa, y Kafka muerto 30 veces con cada código: antes, un lector se detuvo 6 veces. Después, ninguno se detuvo, y el error vino 5 veces. Todos los lectores recibieron todos los `records` nuevos.
+
+**El producer que queda mudo tiene dos correcciones,** todavía abiertas en la biblioteca: sus pull requests 5714 y 5715. En la misma prueba, ningún producer quedó mudo con ellas, 0 de 90 con cada una. La candidata de la 2.17.0, en las rondas entre ellas, tuvo 15 de 90. El responsable del proyecto autorizó esta prueba, ya que ejecuta código que los autores de la biblioteca todavía no aceptaron. Todo quedó en el contenedor, y no está en el proyecto.
+
+**Una prueba que casi nunca falla dice poco.** Con la máquina libre, el nuevo script del producer mudo tuvo 1 de 30 con la 2.16.0. Con la máquina ocupada, tuvo 15 de 30. Por eso, las correcciones se probaron de las dos maneras.

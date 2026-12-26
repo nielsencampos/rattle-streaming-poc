@@ -187,3 +187,72 @@ The last three need `check_log.py`, which does not run in the CI, since the CI h
 **Not tried yet:** Kafka and PostgreSQL, which come with the next pull requests.
 
 **Time:** about 10 minutes for the code, its tests and these texts. Before that, about 5 minutes to read and propose. The wait for the maintainer is not counted.
+
+## The Kafka library of Python, and what to look at first
+
+2026-12-26, in the planning session, in a container in the cloud, with Docker. The maintainer stopped the day here: something did not smell right, and nothing else is merged before this is measured.
+
+**The symptom:** in the CI of [pull request 69](https://github.com/nielsencampos/rattle-streaming-poc/pull/69), the program in Python, 2 of its 34 tests failed before they started. `librdkafka`, the C library under `confluent-kafka`, gave the error `_DESTROY_BROKER` while the test created its topic.
+
+**It is not only in the tests.** The planning session stopped or killed Kafka 6 times, with the settings of the consumer, and the same error came twice. The consumer takes it as final: it stops, with code 0, and Docker does not start it again. No data is lost, but nothing is read until somebody starts it. The review of the planning session had passed this pull request without seeing it.
+
+**A known defect fits the CI.** Since 2.16.0, the version used here, a broker whose name has two addresses counts as down when the first one fails, and the library throws the connection away ([issue 5665](https://github.com/confluentinc/librdkafka/issues/5665)). `localhost` is often both `127.0.0.1` and `::1`, and Docker opens the port only on the first. The fix is in the notes of 2.17.0, which has no final version on PyPI yet.
+
+**It does not explain the consumer,** which uses IPv4 only. There, the code of the library shows that it also throws the connection away when Kafka goes down, and the request on its way gets this error. For the requests of administration, the library itself calls it a lost connection, to be tried again.
+
+**The clue was already in the journal,** and the maintainer remembered it. In [Phase 1](phase-1.md), the CI had tried the IPv6 address of `localhost`, and the producer and `show-messages` went to IPv4 only. The tools of the tests, written later, did not. In [Phase 3](phase-3.md), the producer of a test stopped sending after an outage, since `librdkafka` had removed the only broker that it knew. The client in Rattle, tested in the same outages, saved exactly what was in the log. It was not made to avoid this defect: it calls only `127.0.0.1`, over IPv4, so it has no second address to try.
+
+**Not known yet:**
+
+- That the known defect is what happened in the CI. It fits, and nobody proved it.
+- Why a read once did not come back after an outage, and whether [decision 11](../adr/0011-confluent-kafka-for-the-producer.md) has the same cause.
+- Whether it matters that Kafka announces itself as `localhost` while the consumer calls `127.0.0.1`. The client in Rattle ignores the announced address ([decision 22](../adr/0022-where-the-client-connects-and-starts.md)).
+
+**The plan,** in this order:
+
+1. Measure, one case at a time: `localhost` with IPv4 and IPv6, and with IPv4 only; Kafka announced as `localhost` and as `127.0.0.1`; the library of today and the candidate of 2.17.0, only to compare; and the client in Rattle, which has no `librdkafka`.
+2. Decide with the numbers. The guess of today: the consumer waits after this error, and the tests use IPv4 only. The announced address changes only if that helps, since the captures of Rattle have it inside.
+3. Correct pull request 69, with a test that fails without the correction.
+4. Then the decoder in Rattle, the next part in Go, and the rest. The three programs are compared one at a time, never together.
+
+### It was going to be hidden
+
+The first advice of the planning session was to put `_DESTROY_BROKER` in the list of the errors that pass, with a test. The CI would be green, the pull request merged, and nobody would look for the cause. The consumer would come back by itself, and the known defect, the link with Phase 3 and the read that never came back would stay out of sight.
+
+**The maintainer changed the course, three times:** they said that something was wrong when the assistant was already saying good night; they asked to look at IPv4 and IPv6, which led to the known defect; and they said to read the journal, where the clue had been since Phase 1. The assistant had this journal at hand when it reviewed the pull request, and did not make the link.
+
+**The rule from here on:** an error that comes only sometimes is closed with its cause, or with "cause not known" written in the journal. A way around it is fine, if the text says that it is one.
+
+### The measurements
+
+2026-12-26, in the same kind of container, with 4 cores. The maintainer asked for them before anything is corrected or told to others: at least 1 error in 10 runs, and the whole battery 3 times. All the numbers, and the smallest script, are in [issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70), the first one of this project. It stays open.
+
+**There were three problems, and not one:**
+
+| Problem | 2.16.0, used here | 2.17.0-RC2 |
+|---|---|---|
+| Creating a topic, when `localhost` has two addresses and one refuses | 28 errors in 1,020 | 0 in 1,020 |
+| Asking for the offsets while Kafka is killed | in 10 of 30 outages | in 6 of 30 outages |
+| A producer that never connects again, after Kafka says that it has no brokers | 28 of 60 | 26 of 60 |
+
+- **The first fits the CI.** It needs the two addresses: with only one, 0 in 1,020. It comes about 3 times in 100, so running the CI again could give green by luck.
+- **The second can stop the consumer.** It came in 23 of 45 outages by `docker kill`, and in none of 45 by `docker stop`. Kafka announced as `127.0.0.1` had it too, in 7 of 30, so the announced address stays as it is.
+- **The third is the one of Phase 3,** and the candidate did not correct it. A new producer always wrote, so [decision 11](../adr/0011-confluent-kafka-for-the-producer.md) is still needed.
+
+**At its own pace, the consumer did not stop:** 8 readers, in 10 outages, with each version. It asks for the offsets rarely, and the test above asks without pause. The risk is real, and small.
+
+**A first try misled.** With 8 producers of each version, 3 went mute with 2.16.0 and none with the candidate, and the planning session told the maintainer that it was good news. With 60 of each, there was no difference.
+
+**Still not known:** the cause of the read that once did not come back. All the 16 consumers got the new record after each of the 10 outages, with both versions. And nobody confirmed that the second address of the CI is what failed there: here it was simulated with `127.0.0.2`, since the container has no IPv6. The client in Rattle was not measured yet.
+
+### The second round, and the cause of one of them
+
+2026-12-26, the same day. The scripts were written again, complete, so that anybody can run them, and the three problems came again. The numbers and the scripts are in [a comment of issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70#issuecomment-8094830693).
+
+**The cause of the second problem is known.** The log of the library shows it. Kafka dies, the question fails, and the library is going to ask again. Before that, it starts over with its first addresses, and throws away the broker that had the question waiting. The question then fails with `_DESTROY_BROKER`, which it does not try again.
+
+**The consumer of pull request 69, before and after its change,** with 8 readers that ask without pause, and Kafka killed 30 times with each code: before, a reader stopped 6 times. After, none did, and the error came 5 times. Every reader got every new record.
+
+**The producer that goes mute has two corrections,** still open in the library: its pull requests 5714 and 5715. In the same test, no producer went mute with them, 0 of 90 with each. The candidate of 2.17.0, in the runs between them, had 15 of 90. The maintainer allowed this test, since it runs code that the authors of the library did not accept yet. It stayed in the container, and is not in the project.
+
+**A test that almost never fails says little.** With an idle machine, the new script for the mute producer had 1 of 30 with 2.16.0. With a busy one, it had 15 of 30. So the corrections were tested in both.
