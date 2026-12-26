@@ -405,11 +405,13 @@ Dez partes de 1.000 eventos novos, em uma conexão, cada rodada com um PostgreSQ
 
 **A frase do offset** agora tem o offset de antes da parte, mesmo depois de um no meio dela.
 
-**Com servidores reais:** o PostgreSQL parado e morto no meio de uma parte, duas vezes cada; o Kafka morto duas vezes e parado uma, com o consumer lendo; o programa morto 8 vezes enquanto gravava; um sinal em cinco momentos; uma senha errada, com uma tentativa; outro log; e um tópico recriado. Nenhum evento faltou nem se repetiu.
+**Com servidores reais:** o PostgreSQL parado e morto no meio de uma parte, duas vezes cada; o Kafka morto duas vezes e parado uma, com o consumer lendo; o programa morto até 8 vezes; um sinal em cinco momentos; uma senha errada, com uma tentativa; outro log; e um tópico recriado. Nenhum evento faltou nem se repetiu.
 
 **O que só um olhar no log real mostrou:** com o Kafka congelado, o programa levava 2 segundos para sair, todos para fechar a biblioteca. Depois de uma gravação lenta, isso podia passar dos 10 segundos do `docker stop`. Agora ele espera meio segundo.
 
 **Um teste que falhou uma vez** mostrou um defeito do programa. Enquanto ele fechava a biblioteca, um aviso saiu depois da última linha, que tem de dizer por que o programa parou ([decisão 44](../adr/0044-when-docker-starts-it-again.pt-BR.md)). A biblioteca avisa de uma conexão a partir de uma goroutine própria, e ela foi mais lenta com a máquina ocupada. Agora nada mais é avisado desde o momento em que o fechamento começa.
+
+**A primeira execução do CI falhou,** no teste que mata o programa: depois de 8 mortes, nada estava salvo. O defeito era do teste. Ele matava no máximo 0,9 s depois do começo de uma transação, e um computador ocupado leva mais que isso para cada parte. Com 50 processos disputando o processador, 6 de 8 vidas também não salvaram nada aqui. E a transação que o teste via era, às vezes, a que o programa anterior tinha deixado. A sessão de planejamento teve a mesma falha. Agora metade das vidas só termina depois que o offset avança, e as outras no meio da primeira parte, depois que a transação do programa anterior some. Passou 3 vezes em 3 com aqueles 50 processos.
 
 **Quebrado de propósito:** 22 mudanças no leitor e no programa, uma de cada vez. A primeira rodada não viu uma, a espera para fechar a biblioteca. Agora ela tem um teste, e todas são vistas.
 

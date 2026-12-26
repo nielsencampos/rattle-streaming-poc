@@ -59,7 +59,12 @@ func program(t *testing.T, environment []string) (*exec.Cmd, *bytes.Buffer) {
 	return command, &log
 }
 
-const offset = "SELECT coalesce(max(next_offset), 0) FROM consumer_offsets"
+const (
+	offset = "SELECT coalesce(max(next_offset), 0) FROM consumer_offsets"
+	// saving counts the programs in the middle of a part.
+	saving = "SELECT count(*) FROM pg_stat_activity WHERE usename = 'tremor_consumer' " +
+		"AND xact_start IS NOT NULL AND query LIKE '%INSERT%'"
+)
 
 // wantAll checks that each event is there once.
 func wantAll(t *testing.T, db *servers.Postgres, count int64) {
@@ -71,9 +76,10 @@ func wantAll(t *testing.T, db *servers.Postgres, count int64) {
 	}
 }
 
-// TestKilledAgainAndAgain kills the program at random moments of its savings. There are always more
-// than 1 MiB left, so that Kafka does not wait for more. The variables of PostgreSQL itself, which
-// would stop or change the connection, are there all the time.
+// TestKilledAgainAndAgain kills the program at random moments: half of the times after it saved a
+// part, and half in the middle of the first one. It stops half way, so that records are left for
+// the last program. The variables of PostgreSQL itself, which would stop or change the connection,
+// are there all the time.
 func TestKilledAgainAndAgain(t *testing.T) {
 	t.Parallel()
 	const count = 24_000
@@ -81,16 +87,21 @@ func TestKilledAgainAndAgain(t *testing.T) {
 	environment = append(environment, "PGSERVICE=nobody",
 		"PGOPTIONS=-c default_transaction_read_only=on")
 	random := rand.New(rand.NewPCG(53, 0))
-	for range 8 {
+	for life := 0; life < 8 && db.Number(t, offset) < count/2; life++ {
+		// The transaction that the last program left would look like one of the next program.
+		servers.Eventually(t, "no saving", func() bool { return db.Number(t, saving) == 0 })
+		before := db.Number(t, offset)
 		command, _ := program(t, environment)
-		db.Until(t, 1, "SELECT count(*) FROM pg_stat_activity WHERE usename = 'tremor_consumer' "+
-			"AND xact_start IS NOT NULL AND query LIKE '%INSERT%'")
-		time.Sleep(time.Duration(random.IntN(900)) * time.Millisecond)
+		if life%2 == 0 {
+			// However slow this computer is, one part is saved, and the next one is under way.
+			db.Until(t, before+1, offset)
+			time.Sleep(time.Duration(random.IntN(900)) * time.Millisecond)
+		} else {
+			db.Until(t, 1, saving)
+			time.Sleep(time.Duration(random.IntN(300)) * time.Millisecond)
+		}
 		servers.Must(t, command.Process.Kill())
 		_ = command.Wait()
-	}
-	if at := db.Number(t, offset); at == 0 || at == count {
-		t.Errorf("after the kills, the offset is %d", at)
 	}
 	command, log := program(t, environment)
 	db.Until(t, count, offset)

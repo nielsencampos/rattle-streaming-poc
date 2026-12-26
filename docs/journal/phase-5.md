@@ -405,11 +405,13 @@ Ten parts of 1,000 new events, on one connection, each run with a PostgreSQL of 
 
 **The sentence of the offset** now has the offset from before the part, also after one inside it.
 
-**With real servers:** PostgreSQL stopped and killed in the middle of a part, twice each; Kafka killed twice and stopped once with the consumer reading; the program killed 8 times while it saved; a signal at five moments; a wrong password, with one try; another log; and a topic that is made again. No event was missing or repeated.
+**With real servers:** PostgreSQL stopped and killed in the middle of a part, twice each; Kafka killed twice and stopped once with the consumer reading; the program killed up to 8 times; a signal at five moments; a wrong password, with one try; another log; and a topic that is made again. No event was missing or repeated.
 
 **What only a look at the real log showed:** with a frozen Kafka, the program took 2 seconds to leave, all of them to close the library. After a slow save, that could pass the 10 seconds of `docker stop`. Now it waits half a second.
 
 **A test that failed once** showed a defect of the program. While it closed the library, a warning came out after the last line, which has to say why the program stopped ([decision 44](../adr/0044-when-docker-starts-it-again.md)). The library tells of a connection from a goroutine of its own, and it was slower on a busy machine. Now nothing more is told from the moment that the closing starts.
+
+**The first run of the CI failed,** in the test that kills the program: after 8 kills, nothing was saved. The defect was in the test. It killed at most 0.9 s after a transaction started, and a busy computer takes longer for each part. With 50 processes that ask for the processor, 6 of 8 lives saved nothing here too. And the transaction that the test saw was sometimes the one that the program before had left. The planning session had the same failure. Now half of the lives end only after the offset moves, and the others in the middle of the first part, after the transaction of the program before is gone. It passed 3 times in 3 with those 50 processes.
 
 **Broken on purpose:** 22 changes in the reader and in the program, one at a time. The first round missed one, the wait for the library to close. It has a test now, and all of them are seen.
 

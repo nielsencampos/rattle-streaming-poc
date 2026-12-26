@@ -405,11 +405,13 @@ Diez partes de 1.000 eventos nuevos, en una conexión, cada ronda con un Postgre
 
 **La frase del offset** ahora tiene el offset de antes de la parte, también después de uno dentro de ella.
 
-**Con servidores reales:** PostgreSQL detenido y muerto en medio de una parte, dos veces cada uno; Kafka muerto dos veces y detenido una, con el consumer leyendo; el programa muerto 8 veces mientras guardaba; una señal en cinco momentos; una contraseña incorrecta, con un intento; otro log; y un tópico creado de nuevo. Ningún evento faltó ni se repitió.
+**Con servidores reales:** PostgreSQL detenido y muerto en medio de una parte, dos veces cada uno; Kafka muerto dos veces y detenido una, con el consumer leyendo; el programa muerto hasta 8 veces; una señal en cinco momentos; una contraseña incorrecta, con un intento; otro log; y un tópico creado de nuevo. Ningún evento faltó ni se repitió.
 
 **Lo que solo mostró una mirada al log real:** con Kafka congelado, el programa tardaba 2 segundos en salir, todos para cerrar la biblioteca. Después de guardar con lentitud, eso podía pasar de los 10 segundos de `docker stop`. Ahora espera medio segundo.
 
 **Una prueba que falló una vez** mostró un defecto del programa. Mientras cerraba la biblioteca, un aviso salió después de la última línea, que tiene que decir por qué se detuvo el programa ([decisión 44](../adr/0044-when-docker-starts-it-again.es-419.md)). La biblioteca avisa de una conexión desde una goroutine propia, y fue más lenta con la máquina ocupada. Ahora no se avisa nada más desde el momento en que empieza el cierre.
+
+**La primera ejecución de la CI falló,** en la prueba que mata el programa: después de 8 muertes, no había nada guardado. El defecto era de la prueba. Mataba como máximo 0,9 s después del comienzo de una transacción, y una computadora ocupada tarda más que eso en cada parte. Con 50 procesos que piden el procesador, 6 de 8 vidas tampoco guardaron nada aquí. Y la transacción que veía la prueba era, a veces, la que había dejado el programa anterior. La sesión de planificación tuvo la misma falla. Ahora la mitad de las vidas termina solo después de que el offset avanza, y las otras en medio de la primera parte, después de que desaparece la transacción del programa anterior. Pasó 3 veces de 3 con esos 50 procesos.
 
 **Roto a propósito:** 22 cambios en el lector y en el programa, uno a la vez. La primera ronda no vio uno, la espera para cerrar la biblioteca. Ahora tiene una prueba, y todos se ven.
 
