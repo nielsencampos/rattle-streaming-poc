@@ -834,6 +834,28 @@ The most time still counts from the line. The limit of 50 or 90 ms is gone. What
 
 **Time:** about 20 minutes.
 
+## Two cases after "not known", in the consumer in Go
+
+2026-12-26, in a container in the cloud with 4 cores. [Decision 42](../adr/0042-after-not-known-read-the-offset.md) did not speak of one case. Nothing was ever saved, a `COMMIT` ended with "not known", and the database then has exactly the first offset of the part. The consumers in Go and Rattle went on from there, and the one in Python stopped. The maintainer decided that the three go on. The text of the decision changes with the consumer in Python, in another pull request.
+
+**The code in Go does not change:** it already did this, but no test showed it. The new one uses a real PostgreSQL. It loses the first `COMMIT` of a program, and another program saves records in the meantime. The part has the offsets 2 and 3:
+
+| The offset that it then finds | What the test asks for |
+|---|---|
+| 1, before the part | It stops |
+| 2, the first of the part | The whole part is saved, and told once |
+| 5, after the end | It stops |
+
+**Broken on purpose,** in three ways, with all the tests of the package:
+
+| What was changed | What saw it |
+|---|---|
+| The first offset also stops (`<=` in the place of `<`) | Only the new test |
+| An offset before the part does not stop | The new test and two others |
+| An offset after the end does not stop | The new test: the program panics |
+
+**The second case** is the same offset with another `last_record_time_ms`, when something was already saved. The code only looks at the offset, and tries again. The maintainer decided that this stays, and that the consumer in Python does the same. A new test changes that time in the database after the lost `COMMIT`: the part is saved, and told once. A copy of the code that also compared the time stopped there, and only this test of the package saw it.
+
 ## The offset after "not known", the same in the three consumers
 
 2026-12-26, in a container in the cloud with 4 cores and 15 GiB. A point of the general review, made earlier. The one in Python did not do the same as the other two in two cases of [decision 42](../adr/0042-after-not-known-read-the-offset.md).
