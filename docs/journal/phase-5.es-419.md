@@ -807,3 +807,17 @@ El tiempo máximo se sigue contando desde la línea. El límite de 50 o 90 ms ya
 **Lo que no se sabe:** nadie vio el atraso en el propio CI, así que esta es solo la causa probable allí. Tampoco se sabe por qué queda tan cerca de 100 ms.
 
 **Todavía sin probar:** el cliente en Rattle con la cuenta nueva. Solo la máquina con el compilador puede hacerlo.
+
+## El primer offset, igual en los tres consumers
+
+26/12/2026, en un contenedor en la nube con 4 núcleos y 15 GiB. Un punto de la revisión general, hecho antes. Los tres consumers hacían cosas diferentes en un caso de la [decisión 42](../adr/0042-after-not-known-read-the-offset.es-419.md), y el texto no decía cuál era la correcta.
+
+**El caso:** nunca se guardó nada, la primera parte termina en "no se sabe" y, cuando el consumer lee otra vez, la base de datos tiene exactamente el offset del primer record de esa parte. El de Python se detenía. Los de Go y Rattle siguen desde ahí. La frase del de Python se contradecía: `the offset is 5, and not from 5 to 8`.
+
+**El responsable del proyecto decidió que los tres siguen.** Nada de la parte está guardado en ese momento, así que nada se pierde ni se repite. La decisión ahora lo dice, y nada más cambió en ella: un offset antes del primer record, o después del final de la parte, sigue deteniendo al consumer.
+
+**Con un PostgreSQL real,** una prueba nueva hace fallar el primer intento y después pone el offset ahí. La parte entera se guarda, una sola vez. Con el código de antes, se detiene. Otra prueba tiene un rechazo de otro log en el mismo lugar: el consumer lo intenta una vez más y se detiene, y no sigue sin fin.
+
+**Roto a propósito:** 7 cambios, como aceptar el offset antes del primero, o la misma regla para una parte que no es la primera. Las pruebas los vieron todos. Para uno de ellos, faltaba un caso: el mismo offset, con otro último record. Se detiene, como antes.
+
+**No está aquí:** los de Go y Rattle tienen una prueba del mismo caso en sus propias sesiones.

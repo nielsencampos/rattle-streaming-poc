@@ -807,3 +807,17 @@ The most time still counts from the line. The limit of 50 or 90 ms is gone. What
 **What is not known:** nobody saw the delay in the CI itself, so this is only the likely cause there. Nor is it known why it stays so close to 100 ms.
 
 **Not tried yet:** the client in Rattle with the new counting. Only the machine with the compiler can do it.
+
+## The first offset, the same in the three consumers
+
+2026-12-26, in a container in the cloud with 4 cores and 15 GiB. A point of the general review, made earlier. The three consumers did different things in one case of [decision 42](../adr/0042-after-not-known-read-the-offset.md), and the text did not say which one was right.
+
+**The case:** nothing was ever saved, the first part ends in "not known", and when the consumer reads again, the database has exactly the offset of the first record of that part. The one in Python stopped. The ones in Go and Rattle go on from there. The sentence of the one in Python contradicted itself: `the offset is 5, and not from 5 to 8`.
+
+**The maintainer decided that the three go on.** Nothing of the part is saved at that moment, so nothing is lost or repeated. The decision now says it, and nothing else in it changed: an offset before the first record, or beyond the part, still stops the consumer.
+
+**With a real PostgreSQL,** in a new test the first try fails, and then the offset is put there. The whole part is saved, once. With the code of before, it stops. Another test has a refusal of another log in the same place: the consumer tries once more and stops, and not without end.
+
+**Broken on purpose:** 7 changes, such as accepting the offset before the first one, or the same rule for a part that is not the first. The tests saw all of them. For one of them, a case was missing: the same offset, with another last record. It stops, as before.
+
+**Not here:** the ones in Go and Rattle get a test of the same case in their own sessions.

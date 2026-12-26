@@ -27,7 +27,7 @@ Depois de "não se sabe", e também quando o comando do offset muda 0 linhas, a 
 | Dentro da parte | Os records antes dele estão salvos | Segue dali |
 | Qualquer outro | Outro programa muda o offset | Para, com um erro |
 
-Se não consegue ler, ela responde `TryAgain`, e a próxima chamada começa por essa mesma leitura. Para a primeira parte de todas, "antes" é não haver nenhuma linha ali.
+Se não consegue ler, ela responde `TryAgain`, e a próxima chamada começa por essa mesma leitura. Para a primeira parte de todas, "antes" é não haver nenhuma linha ali. Se a linha aparece mesmo assim, com exatamente o offset do primeiro record dessa parte, nada da parte está salvo: a função segue dali.
 
 Os outros fins seguem a [decisão 30](0030-which-errors-of-postgresql-pass.pt-BR.md): uma conexão perdida, um limite de tempo ou um erro que passa dá `TryAgain`, e qualquer outro dá `Stop`.
 

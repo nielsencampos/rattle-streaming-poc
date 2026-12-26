@@ -27,7 +27,7 @@ After "not known", and also when the command of the offset changes 0 rows, the f
 | Inside the part | The records before it are saved | Goes on from there |
 | Any other | Somebody else moves the offset | Stops, with an error |
 
-If it cannot read it, it answers `TryAgain`, and the next call starts with that same reading. For the first part of all, "before" is having no row there.
+If it cannot read it, it answers `TryAgain`, and the next call starts with that same reading. For the first part of all, "before" is having no row there. If the row is there after all, with exactly the offset of the first record of that part, nothing of the part is saved: the function goes on from there.
 
 The other ends follow [decision 30](0030-which-errors-of-postgresql-pass.md): a lost connection, a time limit or an error that passes gives `TryAgain`, and any other gives `Stop`.
 
