@@ -69,7 +69,8 @@ pub enum Fault {
     /// The topic exists, with this many partitions, and the one asked for is not among them. It is
     /// as error 3: the client tries again for up to 60 seconds.
     NoPartition { partitions: usize },
-    /// The cluster does not have exactly one broker. The client stops.
+    /// Kafka gave no error code, and the cluster does not have exactly one broker. With none, the
+    /// client tries again, as after error 5. With more than one, it stops.
     Brokers { count: usize },
     /// The leader of the partition is not the only broker. The client stops.
     Leader { leader: i32, broker: i32 },

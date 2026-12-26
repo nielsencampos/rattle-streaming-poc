@@ -390,3 +390,70 @@ Ten parts of 1,000 new events, on one connection, each run with a PostgreSQL of 
 **Not tried:** a table with more than 10,000 events, and a topic that is large enough to pass the limit of time.
 
 **Time:** about 15 minutes, with the measurements and the texts.
+
+## The Kafka client in outages, and the case that nobody had foreseen
+
+2026-12-26, on the mini PC. `librdkafka` had failed in outages of Kafka ([issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70)). The maintainer asked for the other side: the same outages, with the client in Rattle, which does not use it.
+
+### The measurement
+
+One outage at a time, with nothing else running, and the client as it was in `main` (`bcf6eea`). After each one, its file was compared with what `kafka-dump-log.sh` says of the log. Half of the outages found the client reading, and half waiting for new records.
+
+| Outage | How many | Came back by itself | The longest return |
+|---|---|---|---|
+| Kafka killed | 30 | 30 | 15.31 s |
+| Kafka stopped | 30 | 30 | 4.74 s |
+| Kafka killed, announced as `127.0.0.1` | 10 | 10 | 15.22 s |
+| Kafka killed, announced as `localhost` | 10 | 10 | 15.21 s |
+| A fake broker with error 5, no broker and no leader, gone for 2 s, on an idle machine | 30 | 30 | 1.01 s |
+| The same, on a busy machine | 30 | 30 | 1.03 s |
+
+**In the 140 outages, nothing was lost and nothing was repeated.** The time of a real Kafka counts from its start. It needed up to 12.6 of those seconds to be ready after a kill, and the client came back at most 3.0 seconds after that. For the fake broker, the time counts from when it answers again.
+
+**The control of the fake broker:** in 2 runs apart, `strace` saw the exact bytes of the answer with no broker reach the client. In the 2 runs without that answer, the client did not write its line.
+
+**What to keep in mind:**
+
+- The outages use `librdkafka` too: a producer all the time and, after the outage, a consumer that reads the log for a moment. No other client was running.
+- One of the three rounds of kills and stops was on the network of the host. The others went through Docker's proxy.
+- The fake broker takes connections and drops them. It does not refuse them.
+
+**Not measured:** `librdkafka` in the same outages on this machine, other versions of Kafka, more than one broker, a power cut, a real network and long runs.
+
+### The case that nobody had foreseen
+
+An extra run, which nobody had asked for, changed one number of the fake broker: no error in place of error 5. The client stopped for good, and its test program only said `another fault`.
+
+**The proof was right, and the rule was not.** The client did what the specification says: it stops if there is not exactly one broker. The rule was made for a cluster with more than one, and nobody thought of none. The code of Kafka 4.4.0 allows an empty list with no error for a very short time, so an outage that passes by itself could leave the client stopped. The maintainer decided that it tries again ([decision 52](../adr/0052-no-broker-and-no-error.md)).
+
+**A real Kafka was not seen doing it.** It was frozen for 20 seconds with `docker pause`, 8 times, with 4,000 questions waiting for it each time. Its own log says that it was marked as unavailable each time, and the client came back each time. Each of the 32,000 answers had one broker. The first two versions of this experiment were wrong: one asked nothing that Kafka could read, and the other asked too late.
+
+**The change** is one line of the specification and one of the code. The three laws came first, and with them the old code was refused.
+
+**Broken on purpose:** 9 changes, all refused.
+
+| What was changed | Who refused it |
+|---|---|
+| The code: the old one, any number of brokers, only one broker, a limit of 60 seconds, and also another leader | The proof of the code |
+| The code and the specification, with the same mistake: any number of brokers, a limit of 60 seconds, and also another leader | The three laws |
+| The specification without the `import` of `zero`, which then would be any number | The checker itself, and the laws |
+
+**Tested:** `check_run.py` has 5 new cases, and now has 45. With no broker and no error, with the leader -1 and with the leader 1, the old client stops and the new one goes on from the same offset. With 8 of those answers in a row, the waits grow to 5 seconds, and a SIGTERM ends the last one. Two brokers, or another leader, still stop it. `check_kafka.py` has the frozen Kafka, and now has 15 cases. The test program says the reason.
+
+**Not proved:** that Kafka never gives such an answer for another reason. Then the client tries forever, and only its events say so.
+
+### The frozen Kafka failed in the CI
+
+2026-12-26. After the merge of `main` into this pull request, the CI failed in the case of the frozen Kafka: `Kafka never marked the broker as unavailable`. The client, which in the CI is the small one in Python, had come back, with nothing lost and nothing repeated.
+
+**The mistake was in the check.** It required something of Kafka that Kafka does not always do, and that no client decides.
+
+| Where Kafka was frozen for 20 s | Times | Marked as unavailable |
+|---|---|---|
+| The mini PC, in the experiment above | 8 | 8 |
+| The planning session, with no client of ours | 12 | 10 |
+| The mini PC, with the client in Rattle and the corrected check | 18 | 18 |
+
+**The probable cause** is the order of two things when Kafka goes on: the heartbeat of the broker, and the check of how late it is. If the heartbeat comes first, there is nothing late to mark. This was not confirmed.
+
+**The correction:** how many times it was marked is now a note of the case, and not a failure. That the client comes back, with nothing lost and nothing repeated, is still required. In the 18 runs, it did. A Kafka that is not marked did not come up on the mini PC, so there the client in Rattle was not seen with one.

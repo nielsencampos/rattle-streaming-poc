@@ -1,7 +1,7 @@
 -- The loop: what is asked of Kafka, which records are handed over, when to try again and when to
 -- stop, from decisions 17 to 26. The first part is about offsets, the second about time.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌
 from Rattle.client.specs.Answer use Seen, answer, failed, quota, records
 from Rattle.client.specs.Choice use HandedView, Rising, chosen, handed_seen
 from Rattle.client.specs.Connection use QueriedIn, QueryingIn
@@ -240,7 +240,8 @@ course_of_code After.TryAgain = again
 course_of_code After.TryForAMinute = for_a_minute
 course_of_code _ = stop
 
--- Every fault. What arrived whole and is wrong stops, since the same would come again.
+-- Every fault. What arrived whole and is wrong stops, since the same would come again. The
+-- exception is Metadata with no error and no broker: Kafka may say so for a moment (decision 52).
 abbrev pub course : Fault → Course
 course (Fault.Connect why) = course_of_broken why
 course Fault.Itself = again
@@ -248,6 +249,7 @@ course (Fault.Request _ why) = course_of_broken why
 course (Fault.Code _ code) = course_of_code (after_code code)
 course (Fault.NoPartition _) = for_a_minute
 course (Fault.Quota throttle) = again_after (count throttle)
+course (Fault.Brokers zero) = again
 course _ = stop
 
 -- ---- The waits

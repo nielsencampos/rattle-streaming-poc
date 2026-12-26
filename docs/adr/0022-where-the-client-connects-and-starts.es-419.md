@@ -23,6 +23,7 @@ Metadata trae la dirección que el broker anuncia, y un cliente común sigue hac
 ## Consecuencias
 
 - Un clúster con más de un broker necesita una nueva decisión.
+- Sin ningún broker y sin error, el cliente lo intenta de nuevo ([decisión 52](0052-no-broker-and-no-error.es-419.md)).
 - **Un punto ciego:** si el tópico se borra y se hace de nuevo, y pasa del offset guardado, el cliente sigue desde ahí y pierde lo que vino antes. Metadata v4 no trae la identidad del tópico, así que nada lo muestra. Si el tópico nuevo todavía es más corto, el error 1 detiene al cliente.
 - **Lo mismo pasa si Kafka pierde el final del log,** como en un corte de energía, y el log después crece más allá del offset guardado. Los `records` que vinieron en lugar de los perdidos nunca se entregan.
 - Un Kafka 4.4.0 real mostró los dos, tres veces cada uno. Un tópico hecho de nuevo, con el offset guardado en 5 y 8 `records` nuevos: solo vinieron los del 5, el 6 y el 7, sin ningún aviso. Un log cortado de 10 `records` a 8, y después 4 más: el cliente siguió desde el 10, y los nuevos del 8 y el 9 nunca vinieron. Mientras el log era más corto que el offset guardado, el error 1 detuvo al cliente. El log se cortó a mano, con Kafka muerto. No fue un corte de energía de verdad.

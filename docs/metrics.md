@@ -22,7 +22,7 @@ How much each module of `rattle/` took to write and to prove. Each pull request 
 | `crc32c` | 2 | 69, and 55 of tests | 48 | 196 | 3 s | about 20, and 11 broken on purpose |
 | `codec` | 2 | 1,936, and 1,815 of tests | 1,389 | 2,500 | 17 s | about 165, and 71 broken on purpose |
 | Phase 2, in all | 2 | 2,406, and 2,041 of tests | 1,517 | 2,809 | 5 min 56 s from empty caches, with 4 jobs | about 200, and 95 broken on purpose |
-| `client` | 3 | 2,074, and 968 of tests | 1,187 | 2,880 | 13 s | about 165, and 186 broken on purpose |
+| `client` | 3 | 2,076, and 968 of tests | 1,189 | 2,896 | 13 s | about 168, and 195 broken on purpose |
 | Phase 3, in all | 3 | 2,538, and 968 of tests | 1,670 | 4,979 | 6 min 21 s from empty caches, with 4 jobs, and with Phase 2 | about 160, and 182 broken on purpose |
 | `line` | 4 | 588 | 533 | 2,163 | 4 s | 3, and 6 broken on purpose |
 | `pg_codec` | 4 | 793, and 634 of tests | 640 | 513 | 7 s | about 25, and 15 broken on purpose |

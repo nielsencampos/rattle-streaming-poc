@@ -60,6 +60,7 @@ fn course(fault: Fault) -> Course
         },
         Fault::NoPartition { partitions: _ } => Course::ForAMinute,
         Fault::Quota { throttle_ms } => Course::AgainAfter { throttle_ms },
+        Fault::Brokers { count: 0 } => Course::Again,
         _ => Course::Stop,
     }
 }
