@@ -124,3 +124,21 @@ As três últimas precisam de `check_log.py`, que não roda no CI, porque o CI n
 **O arquivo consegue ver um erro?** Cada limite foi movido em um, para cada lado, um de cada vez: 22 mudanças, e os exemplos falharam em todas. Depois, 300.000 mensagens, feitas ao mudar bytes dos exemplos ao acaso, deram um motivo, um evento ou uma parada, e nunca outro erro.
 
 **Tempo:** cerca de 3 minutos para o código e os testes dele.
+
+### A gravação no PostgreSQL
+
+25/12/2026. O `tremor_consumer/store.py` salva os records em partes, pelas regras das decisões 5, 41, 42, 43 e 47. A [decisão 48](../adr/0048-how-python-sees-time-and-errors.pt-BR.md) diz onde o Python difere do Rattle. As tabelas dos exemplos saíram como esperado, em partes de 1, 7 e 1.000 records.
+
+**O `COMMIT` que ninguém ouviu** foi feito de verdade: o PostgreSQL esperou por um segundo servidor que não existe, o tempo acabou, e a tentativa seguinte chegou com a primeira transação ainda aberta. Com e sem records recusados, na primeira parte e em uma posterior, nada foi salvo duas vezes, e não houve `23505`.
+
+**Os exemplos compartilhados tinham dois buracos.** O código foi quebrado de propósito, um lugar de cada vez, 17 vezes. Sem a regra de que uma versão mais antiga não substitui uma mais nova, nenhuma tabela mudou: um record posterior escondia o erro. O mesmo aconteceu com um consumer que esquece os IDs que apontavam para um ID substituído. O `testdata/records-v1.json` agora tem mais 4 records, 96 no total, e os offsets depois do 20 mudaram. Um consumer em Go ou Rattle com esses erros também teria passado.
+
+**Um buraco estava nos testes desta parte:** uma recusa que já existia precisava ser esquecida depois da leitura do offset, e nada falhava sem isso. Agora um teste falha. Uma das 17 quebras, uma conexão que nunca é fechada, não deu falha: os testes ficaram parados, à espera das tabelas que ela segurava.
+
+**Um teste que falhou 2 vezes em 12.** O PostgreSQL começa a esperar pelo segundo servidor algum tempo depois de ler a configuração, então algum `COMMIT` não esperava. O teste agora aguarda até que um espere. Depois disso, passou 12 vezes em 12.
+
+**O que quase foi para o log:** o erro do PostgreSQL para uma linha recusada tem a linha inteira no detalhe. Agora só sai a mensagem principal.
+
+**Ainda não testado:** o PostgreSQL parado ou morto no meio de uma parte, e o Kafka. Os dois vêm com o programa.
+
+**Tempo:** cerca de 20 minutos, com as quebras e os textos.

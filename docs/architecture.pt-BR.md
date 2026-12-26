@@ -197,6 +197,7 @@ O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permiss�
 | As linhas de log dos programas | Rattle | 5 | Provado, e testado com um pipe cheio, um fechado e um disco cheio |
 | Consumer | Rattle | 5 | Em andamento |
 | As verificações de cada record, para o consumer em Python | Python | 5 | Testadas com os exemplos compartilhados |
+| O que o consumer em Python salva no PostgreSQL, em partes | Python | 5 | Testado com um PostgreSQL real |
 | Os outros dois consumers, que o conferem | Python e Go | 5 | Em andamento |
 | Servidores MCP | Rattle, Go e Python | 6 | Planejada |
 

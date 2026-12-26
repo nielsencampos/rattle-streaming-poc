@@ -197,6 +197,7 @@ The [data model](data-model.md) describes each table, column and permission.
 | The log lines of the programs | Rattle | 5 | Proved, and tested with a full pipe, a closed one and a full disk |
 | Consumer | Rattle | 5 | In progress |
 | The checks of each record, for the consumer in Python | Python | 5 | Tested with the shared examples |
+| What the consumer in Python saves in PostgreSQL, in parts | Python | 5 | Tested with a real PostgreSQL |
 | The other two consumers, which check it | Python and Go | 5 | In progress |
 | MCP servers | Rattle, Go and Python | 6 | Planned |
 
