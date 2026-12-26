@@ -165,6 +165,47 @@ func TestOffsetInsideThePart(t *testing.T) {
 	db.wantRows(t, 3, 2, 5)
 }
 
+// TestOffsetAtTheStartOfThePart loses a COMMIT when nothing was ever saved, and then finds the
+// offset of another program. At the first record of the part, it saves the whole part, once. Before
+// it, or after the end, it stops.
+func TestOffsetAtTheStartOfThePart(t *testing.T) {
+	t.Parallel()
+	db, background := newDatabase(t), context.Background()
+	log := []Record{quake(0, 1, "x"), quake(1, 1, "y"), quake(2, 1, "a"), bad(3), quake(4, 1, "z")}
+	for _, next := range []int64{1, 2, 5} {
+		db.Empty(t)
+		s := started(t, atCommit(t, db.Port, servers.Drop))
+		wantPasses(t, save(background, s, log[2:4]))
+		db.wantRows(t, 0, 0, -1)
+		servers.Must(t, save(background, started(t, db.Port), log[:next]).err)
+		again := save(background, s, log[2:4])
+		if next != 2 {
+			wantStops(t, again, fmt.Sprintf(
+				"the offset is %d, and not from 2 to 4: somebody else moves it", next))
+			continue
+		}
+		refused := []Refusal{{Offset: 3, Reason: "no value"}}
+		wantSaved(t, again, Part{Records: 2, Refused: refused, Next: 4})
+		db.wantRows(t, 3, 1, 4)
+	}
+}
+
+// TestSameOffsetWithAnotherTime loses a COMMIT after something was saved, and then finds the same
+// offset with another time of the last record. Only the offset decides: the part is saved, once.
+func TestSameOffsetWithAnotherTime(t *testing.T) {
+	t.Parallel()
+	db, background := newDatabase(t), context.Background()
+	servers.Must(t, save(background, started(t, db.Port), []Record{quake(0, 1, "z")}).err)
+	s := started(t, atCommit(t, db.Port, servers.Drop))
+	records := []Record{quake(1, 1, "a"), bad(2)}
+	wantPasses(t, save(background, s, records))
+	db.wantRows(t, 1, 0, 1)
+	db.Exec(t, "UPDATE consumer_offsets SET last_record_time_ms = last_record_time_ms + 1")
+	refused := []Refusal{{Offset: 2, Reason: "no value"}}
+	wantSaved(t, save(background, s, records), Part{Records: 2, Refused: refused, Next: 3})
+	db.wantRows(t, 2, 1, 3)
+}
+
 // TestSentenceAfterAnOffsetInside goes on from inside a part, and then finds an offset that is not
 // of the part. The sentence has the offset from before the part, and not the one inside it.
 func TestSentenceAfterAnOffsetInside(t *testing.T) {

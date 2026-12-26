@@ -833,3 +833,78 @@ O tempo máximo continua contado da linha. O limite de 50 ou 90 ms saiu. O que s
 | 15 s para sair depois de um sinal | O teste do sinal |
 
 **Tempo:** cerca de 20 minutos.
+
+## Dois casos depois de "não se sabe", no consumer em Go
+
+26/12/2026, em um contêiner na nuvem com 4 núcleos. A [decisão 42](../adr/0042-after-not-known-read-the-offset.pt-BR.md) não falava de um caso. Nada tinha sido salvo, um `COMMIT` terminou com "não se sabe", e o banco tem então exatamente o primeiro offset da parte. Os consumers em Go e em Rattle seguiam dali, e o consumer em Python parava. O mantenedor decidiu que os três seguem. O texto da decisão muda com o consumer em Python, em outro pull request.
+
+**O código em Go não muda:** ele já fazia isso, mas nenhum teste mostrava. O novo usa um PostgreSQL real. Ele perde o primeiro `COMMIT` de um programa, e outro programa salva records nesse meio-tempo. A parte tem os offsets 2 e 3:
+
+| O offset que ele encontra então | O que o teste exige |
+|---|---|
+| 1, antes da parte | Ele para |
+| 2, o primeiro da parte | A parte inteira é salva, e contada uma vez só |
+| 5, depois do fim | Ele para |
+
+**Quebrado de propósito,** de três formas, com todos os testes do pacote:
+
+| O que foi mudado | O que viu |
+|---|---|
+| O primeiro offset também para (`<=` no lugar de `<`) | Só o teste novo |
+| Um offset antes da parte não para | O teste novo e outros dois |
+| Um offset depois do fim não para | O teste novo: o programa entra em pânico |
+
+**O segundo caso** é o mesmo offset com outro `last_record_time_ms`, quando já havia algo salvo. O código só olha o offset, e tenta de novo. O mantenedor decidiu que isso fica assim, e que o consumer em Python faz igual. Um teste novo muda esse horário no banco depois do `COMMIT` perdido: a parte é salva, e contada uma vez só. Uma cópia do código que também comparava o horário parou ali, e só este teste do pacote viu.
+
+## O offset depois do "não se sabe", igual nos três consumers
+
+26/12/2026, em um contêiner na nuvem com 4 núcleos e 15 GiB. Um ponto da revisão geral, feito antes. O de Python não fazia o mesmo que os outros dois em dois casos da [decisão 42](../adr/0042-after-not-known-read-the-offset.pt-BR.md).
+
+**O primeiro offset:** nada nunca foi salvo, a primeira parte termina em "não se sabe" e, quando o consumer lê de novo, o banco tem exatamente o offset do primeiro record dessa parte. O de Python parava. Os de Go e de Rattle seguem dali. A frase do de Python se contradizia: `the offset is 5, and not from 5 to 8`.
+
+**O mantenedor decidiu que os três seguem.** Nada da parte está salvo nesse momento, então nada se perde nem se repete. A decisão agora diz isso, e nada mais mudou nela: um offset antes do primeiro record, ou depois do fim da parte, continua parando o consumer.
+
+**O mesmo offset, com outro último record.** Algo já estava salvo, uma tentativa falha, e o banco tem o mesmo offset, mas não o mesmo último record. O de Python também parava aqui, com uma frase do mesmo tipo: `the offset is 10, and not from 10 to 20`. Ele comparava a linha inteira, e a decisão 42 decide só pelo offset. Agora ele faz o mesmo, e segue.
+
+**O que isso custa:** o de Python não nota mais essa mudança enquanto roda. A [decisão 41](../adr/0041-the-consumer-recognizes-the-log.pt-BR.md) já diz que o último record só é comparado quando o programa inicia.
+
+**Com um PostgreSQL real,** um teste novo faz a primeira tentativa falhar e depois põe o offset lá. A parte inteira é salva, uma vez só. Com o código de antes, ele para. Outro teste tem uma recusa de outro log no mesmo lugar: o consumer tenta mais uma vez e para, e não fica tentando sem fim. Um terceiro muda o último record: a parte é salva, uma vez só, e o último record passa a ser o dela.
+
+**Estragado de propósito:** 8 mudanças, como as duas regras de antes, aceitar o offset antes do primeiro, ou um depois do fim da parte. Os testes viram todas.
+
+**Não está aqui:** os de Go e de Rattle ganham um teste do primeiro caso nas sessões deles.
+
+## O consumer em Rattle conversa com o PostgreSQL
+
+26/12/2026, no mini PC, com o compilador. A terceira parte do programa: ele lê onde a última parte terminou, e tenta uma vez salvar uma parte. A [decisão 59](../adr/0059-the-eight-seconds-are-of-the-whole-try.pt-BR.md) tem as regras e o que está provado. Os dois clientes não mudaram.
+
+**O contrato diz quais chamadas são feitas, e em que ordem.** Uma parte só é dada como salva depois de uma resposta do PostgreSQL, ao `COMMIT` ou à pergunta do offset. Sem conexão, nada é salvo antes dessa pergunta.
+
+**Um script novo, `check_try.py`,** tem 70 casos em 26 segundos, em oito PostgreSQL reais, quatro de cada vez. Entre o programa e o PostgreSQL fica um proxy, um programa nosso que repassa os bytes. Ele perde ou corta um `COMMIT`, segura a resposta dele, corta a conexão depois de um número de bytes, ou atrasa tudo. Dentro do PostgreSQL, travas o fazem esperar na pergunta, em um comando ou no `COMMIT`.
+
+| O que foi feito | O que se viu |
+|---|---|
+| A conexão cortada em 77 pontos, cada um depois de um `COMMIT` sem resposta | Todas as partes salvas, uma vez |
+| Um `COMMIT` que espera mais de 8 segundos, e uma tentativa seguinte com um registro a mais | O primeiro `COMMIT` termina no meio da parte nova, que continua dali |
+| O login, a pergunta e um comando, todos lentos | 8 segundos no total, e não para cada um |
+| SIGTERM no login e na pergunta | Sai em menos de 1 segundo |
+| SIGTERM em uma transação | A transação termina, e fica salva |
+| SIGTERM logo depois de um `COMMIT` sem resposta | Sai em menos de 9 segundos |
+
+**Um offset que já é o do primeiro registro,** sem nenhum offset antes da parte, quer dizer que 0 registros estão salvos. Isso está provado, e foi testado aqui: nada conta como salvo, e a parte inteira segue daquele offset.
+
+Quebras de propósito: 32 mudanças, cada uma em uma cópia, e uma cópia sem mudança, que passou.
+
+| Onde estava o erro | Quantas | A prova recusou | Só os testes viram | Ninguém viu |
+|---|---|---|---|---|
+| No programa, onde há prova | 19 | 19 | 0 | 0 |
+| No que a especificação deixa de fora | 4 | 0 | 4 | 0 |
+| Também na especificação | 9 | 4 | 5 | 0 |
+
+- **A especificação deixa de fora** a ordem das colunas, o `WHERE` da pergunta, o nome do usuário e a lista de comandos que a conexão prepara.
+- **A prova recusou,** também com a especificação mudada: uma parte dada como salva depois de um `COMMIT` sem resposta, ou com 0 dos registros salvos, uma decisão com o offset que o programa lembra e não com o que ele leu, e uma linha com dois offsets que não são seguidos.
+- **Só os testes viram,** com a especificação mudada: 8 segundos para cada passo, um limite de 9,5 segundos, um limite de tempo que para o consumer, 0 linhas que o param, e uma recusa de outro log que é esquecida.
+
+**Uma das 4 passou em todos os testes no começo:** uma pergunta que lê o offset de qualquer tópico. A tabela dos testes só tinha linhas de um. Agora ela também tem uma linha de outro tópico, e uma de outra partição.
+
+**O cliente provado passa na nova conferência das esperas.** Depois [daquela mudança](#a-conferência-das-esperas-falhou-de-novo), o `check_run.py` rodou uma vez aqui com o cliente em Rattle, sem mais nada rodando: 45 de 45 casos, em 67 segundos. Nenhuma espera foi recusada, com uma folga de 1 ms para cada uma.

@@ -388,6 +388,84 @@ def test_somebody_else_moves_the_offset(database: Database, change: str | None) 
         store.save(CHECKED[10:20])
 
 
+FIRST, AFTER = CHECKED[10][0].offset, CHECKED[39][0].offset + 1
+
+
+@pytest.mark.parametrize("offset", [FIRST - 1, FIRST, AFTER + 1])
+def test_the_first_part_and_an_offset_that_was_not_there(database: Database, offset: int) -> None:
+    """
+    Nothing was saved, the first try fails, and then the database has an offset. At the first record
+    of the part, all of it is still to be saved. Before it, or beyond the part, somebody else moves
+    it.
+    """
+    part, store = CHECKED[10:40], database.store(save_seconds=0.5)
+
+    with database.admin.transaction():
+        database.admin.execute("LOCK TABLE consumer_offsets IN SHARE MODE")
+
+        with pytest.raises(TryAgain, match="connection"):
+            store.save(part)
+
+    database.admin.execute(
+        "INSERT INTO consumer_offsets VALUES ('earthquakes', 0, %s, %s)", [offset, offset - 1]
+    )
+    store.save_seconds = 8
+
+    if offset != FIRST:
+        with pytest.raises(CannotSave, match=f"the offset is {offset}, and not from {FIRST} to"):
+            store.save(part)
+
+        assert not database.tables()["rejected_events"]
+        return
+
+    store.save(part)
+    tables = database.tables()
+
+    assert database.next_offset() == AFTER
+    assert [one["record_offset"] for one in tables["rejected_events"]] == [
+        record.offset for record, outcome in part if isinstance(outcome, Reason)
+    ]
+    assert {(one["event_id"], one["updated_at"]) for one in tables["earthquake_revisions"]} == {
+        (outcome.event_id, outcome.updated) for _, outcome in part if isinstance(outcome, Event)
+    }
+
+
+def test_the_first_part_and_a_refusal_of_another_log(database: Database) -> None:
+    """
+    The offset is at the first record of the part, and one of its refusals is already there. It
+    stops, and does not try without end.
+    """
+    database.store().save(REFUSED[:1])
+    offset = REFUSED[0][0].offset
+    store = database.store()
+    store.place = None
+    store.close()
+    database.admin.execute("UPDATE consumer_offsets SET next_offset = %s", [offset])
+
+    with pytest.raises(TryAgain, match="already saved"):
+        store.save(REFUSED[:3])
+
+    with pytest.raises(CannotSave, match="another log"):
+        store.save(REFUSED[:3])
+
+
+def test_the_same_offset_with_another_last_record(database: Database) -> None:
+    """
+    Only the offset decides after a failure: the part is saved, once, and the last record is then
+    the one of the part.
+    """
+    store = database.store()
+    store.save(CHECKED[:10])
+    store.close()
+    database.admin.execute(
+        "UPDATE consumer_offsets SET last_record_offset = 1, last_record_time_ms = 1,"
+        " last_record_key = 'x'"
+    )
+    store.save(CHECKED[10:])
+
+    assert database.tables() == EXAMPLES["tables"]
+
+
 def test_another_log_with_the_same_name(database: Database) -> None:
     """
     A refusal is there and the offset is not after it: the second try stops, and saves nothing.

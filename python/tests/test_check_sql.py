@@ -38,8 +38,8 @@ BREAKS = {
         undone,
     ),
     "the offset before the events": (
-        "said = save(database, made)",
-        "said = save(database, made[-1:] + made[:-1])",
+        "return self.save(made)",
+        "return self.save(made[-1:] + made[:-1])",
         undone,
     ),
     "an offset that is the last record": ("offset + 1, offset,", "offset, offset,", undone),

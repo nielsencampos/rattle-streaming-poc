@@ -833,3 +833,78 @@ The most time still counts from the line. The limit of 50 or 90 ms is gone. What
 | 15 s to leave after a signal | The test of the signal |
 
 **Time:** about 20 minutes.
+
+## Two cases after "not known", in the consumer in Go
+
+2026-12-26, in a container in the cloud with 4 cores. [Decision 42](../adr/0042-after-not-known-read-the-offset.md) did not speak of one case. Nothing was ever saved, a `COMMIT` ended with "not known", and the database then has exactly the first offset of the part. The consumers in Go and Rattle went on from there, and the one in Python stopped. The maintainer decided that the three go on. The text of the decision changes with the consumer in Python, in another pull request.
+
+**The code in Go does not change:** it already did this, but no test showed it. The new one uses a real PostgreSQL. It loses the first `COMMIT` of a program, and another program saves records in the meantime. The part has the offsets 2 and 3:
+
+| The offset that it then finds | What the test asks for |
+|---|---|
+| 1, before the part | It stops |
+| 2, the first of the part | The whole part is saved, and told once |
+| 5, after the end | It stops |
+
+**Broken on purpose,** in three ways, with all the tests of the package:
+
+| What was changed | What saw it |
+|---|---|
+| The first offset also stops (`<=` in the place of `<`) | Only the new test |
+| An offset before the part does not stop | The new test and two others |
+| An offset after the end does not stop | The new test: the program panics |
+
+**The second case** is the same offset with another `last_record_time_ms`, when something was already saved. The code only looks at the offset, and tries again. The maintainer decided that this stays, and that the consumer in Python does the same. A new test changes that time in the database after the lost `COMMIT`: the part is saved, and told once. A copy of the code that also compared the time stopped there, and only this test of the package saw it.
+
+## The offset after "not known", the same in the three consumers
+
+2026-12-26, in a container in the cloud with 4 cores and 15 GiB. A point of the general review, made earlier. The one in Python did not do the same as the other two in two cases of [decision 42](../adr/0042-after-not-known-read-the-offset.md).
+
+**The first offset:** nothing was ever saved, the first part ends in "not known", and when the consumer reads again, the database has exactly the offset of the first record of that part. The one in Python stopped. The ones in Go and Rattle go on from there. The sentence of the one in Python contradicted itself: `the offset is 5, and not from 5 to 8`.
+
+**The maintainer decided that the three go on.** Nothing of the part is saved at that moment, so nothing is lost or repeated. The decision now says it, and nothing else in it changed: an offset before the first record, or beyond the part, still stops the consumer.
+
+**The same offset, with another last record.** Something was already saved, a try fails, and the database has the same offset, and not the same last record. The one in Python also stopped here, with a sentence of the same kind: `the offset is 10, and not from 10 to 20`. It compared the whole row, and decision 42 decides only by the offset. Now it does the same, and goes on.
+
+**What this costs:** the one in Python no longer notices that change while it runs. [Decision 41](../adr/0041-the-consumer-recognizes-the-log.md) already says that the last record is only compared when the program starts.
+
+**With a real PostgreSQL,** in a new test the first try fails, and then the offset is put there. The whole part is saved, once. With the code of before, it stops. Another test has a refusal of another log in the same place: the consumer tries once more and stops, and not without end. A third one changes the last record: the part is saved, once, and the last record is then the one of the part.
+
+**Broken on purpose:** 8 changes, such as the two rules of before, accepting the offset before the first one, or one beyond the part. The tests saw all of them.
+
+**Not here:** the ones in Go and Rattle get a test of the first case in their own sessions.
+
+## The consumer in Rattle talks to PostgreSQL
+
+2026-12-26, on the mini PC, with the compiler. The third part of the program: it reads where the last part ended, and tries once to save a part. [Decision 59](../adr/0059-the-eight-seconds-are-of-the-whole-try.md) has the rules and what is proved. The two clients did not change.
+
+**The contract says which calls are made, and in which order.** A part is only called saved after an answer of PostgreSQL, to `COMMIT` or to the question of the offset. With no connection, nothing is saved before that question.
+
+**A new script, `check_try.py`,** has 70 cases in 26 seconds, in eight real servers of PostgreSQL, four at a time. Between the program and PostgreSQL there is a proxy, a program of ours that passes the bytes on. It loses or cuts a `COMMIT`, keeps its answer, cuts the connection after a number of bytes, or lets everything come late. Inside PostgreSQL, locks make it wait in the question, in a command or in `COMMIT`.
+
+| What was done | What was seen |
+|---|---|
+| The connection cut at 77 points, each one after a `COMMIT` with no answer | Every part saved, once |
+| A `COMMIT` that waits for more than 8 seconds, and a next try with one record more | The first `COMMIT` ends in the middle of the new part, which goes on from there |
+| The login, the question and a command, all slow | 8 seconds in all, and not for each one |
+| SIGTERM in the login and in the question | It leaves in less than 1 second |
+| SIGTERM in a transaction | The transaction ends, and is saved |
+| SIGTERM right after a `COMMIT` with no answer | It leaves in less than 9 seconds |
+
+**An offset that is already the one of the first record,** with no offset before the part, means that 0 records are saved. That is proved, and tested here: nothing is called saved, and the whole part goes on from that offset.
+
+Broken on purpose: 32 changes, each one in a copy, and a copy with no change, which passed.
+
+| Where the mistake was | How many | The proof refused | Only the tests saw | Nobody saw |
+|---|---|---|---|---|
+| In the program, where it is proved | 19 | 19 | 0 | 0 |
+| In what the specification leaves out | 4 | 0 | 4 | 0 |
+| In the specification too | 9 | 4 | 5 | 0 |
+
+- **The specification leaves out** which column is which, the `WHERE` of the question, the name of the user, and the list of commands that the connection prepares.
+- **The proof refused,** also with the specification changed: a part called saved after a `COMMIT` with no answer, or with 0 of its records saved, a decision with the offset that the program remembers and not the one that it read, and a row with two offsets that do not follow.
+- **Only the tests saw,** with the specification changed: 8 seconds for each step, a limit of 9.5 seconds, a time limit that stops the consumer, 0 rows that stop it, and a refusal of another log that is forgotten.
+
+**One of the 4 passed all the tests at first:** a question that reads the offset of any topic. The table of the tests only had rows of one. Now it also has a row of another topic, and one of another partition.
+
+**The proved client passes the new check of the waits.** After that [change](#the-check-of-the-waits-failed-again), `check_run.py` ran once here with the client in Rattle, with nothing else running: 45 of 45 cases, in 67 seconds. No wait was refused, with a margin of 1 ms for each one.

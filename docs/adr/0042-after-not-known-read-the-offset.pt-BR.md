@@ -27,7 +27,7 @@ Depois de "não se sabe", e também quando o comando do offset muda 0 linhas, a 
 | Dentro da parte | Os records antes dele estão salvos | Segue dali |
 | Qualquer outro | Outro programa muda o offset | Para, com um erro |
 
-Se não consegue ler, ela responde `TryAgain`, e a próxima chamada começa por essa mesma leitura. Para a primeira parte de todas, "antes" é não haver nenhuma linha ali.
+Se não consegue ler, ela responde `TryAgain`, e a próxima chamada começa por essa mesma leitura. Para a primeira parte de todas, "antes" é não haver nenhuma linha ali. Se a linha aparece mesmo assim, com exatamente o offset do primeiro record dessa parte, nada da parte está salvo: a função segue dali.
 
 Os outros fins seguem a [decisão 30](0030-which-errors-of-postgresql-pass.pt-BR.md): uma conexão perdida, um limite de tempo ou um erro que passa dá `TryAgain`, e qualquer outro dá `Stop`.
 
@@ -40,3 +40,4 @@ Os outros fins seguem a [decisão 30](0030-which-errors-of-postgresql-pass.pt-BR
 - A provar: a função só diz que uma parte está salva depois de uma resposta do PostgreSQL que diz isso, ao `COMMIT` ou à leitura do offset.
 - Um teste tira o `WHERE` de propósito, e tem de ver o mesmo evento duas vezes.
 - A [decisão 47](0047-a-row-that-is-already-there.pt-BR.md) corrige esta: antes do comando do offset, uma recusa que já existe daria um erro que para o consumer. A linha do primeiro offset também.
+- A [decisão 59](0059-the-eight-seconds-are-of-the-whole-try.pt-BR.md) diz como o programa faz essa leitura, e quanto ela pode demorar. O `COMMIT` que termina no meio de uma parte foi testado ali.

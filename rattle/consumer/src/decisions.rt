@@ -83,6 +83,7 @@ fn the_first_part_has_no_offset_before_it() {
     assert!(settle(None, &items, false, None) == Settled::Again);
     assert!(settle(None, &items, false, Some(12)) == Settled::Saved);
     assert!(settle(None, &items, false, Some(11)) == Settled::Inside { count: 1 });
+    assert!(settle(None, &items, false, Some(10)) == Settled::Inside { count: 0 });
     assert!(settle(None, &items, false, Some(9)) == Settled::Moved);
     assert!(settle(None, &items, false, Some(13)) == Settled::Moved);
 }

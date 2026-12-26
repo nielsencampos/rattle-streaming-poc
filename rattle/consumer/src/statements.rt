@@ -1,8 +1,10 @@
-//! All the SQL that saves a part. It is fixed: no text of it comes from Kafka.
+//! All the SQL that saves a part, and the question that finds where the last one ended. It is
+//! fixed: no text of it comes from Kafka.
 //!
 //! What PostgreSQL does with it is not proved, and neither is which column each `$` goes to.
-//! `scripts/check_sql.py` tests both with a real one. The rows are looked for by arrays, and not by
-//! joins, so that PostgreSQL uses an index for each one (ADR 48 and 51).
+//! `scripts/check_sql.py` and `scripts/check_try.py` test both with a real one. The rows
+//! are looked for by arrays, and not by joins, so that PostgreSQL uses an index for each one (ADR
+//! 48 and 51).
 
 use session::Statement;
 
@@ -78,6 +80,19 @@ const NEXT_OFFSET_SQL: &[u8] = b"\
 UPDATE consumer_offsets SET next_offset = $3, last_record_offset = $4, \
 last_record_time_ms = $5, last_record_key = $6 \
 WHERE topic = $1 AND partition_id = $2 AND next_offset = $7";
+
+/// Where the last part ended: the offset, and the record before it (ADR 41). It is a question, and
+/// not a command, so it goes outside a transaction (ADR 35).
+const PLACE_SQL: [u8; 137] = *b"\
+SELECT next_offset, last_record_offset, last_record_time_ms, last_record_key \
+FROM consumer_offsets WHERE topic = $1 AND partition_id = $2";
+
+/// The question to give with `STATEMENTS`. The client gives it a name of its own.
+pub(crate) const QUESTION: Statement<'static> = Statement {
+    name: b"",
+    sql: &PLACE_SQL,
+    types: &[TEXT, INTEGER],
+};
 
 /// The commands to prepare when the connection opens: all that the rows of a part may name.
 pub const STATEMENTS: [Statement<'static>; 6] = [

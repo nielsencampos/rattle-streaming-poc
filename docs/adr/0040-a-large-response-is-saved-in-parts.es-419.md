@@ -38,3 +38,4 @@ Cada `save` tiene un límite de 8 segundos. Con el segundo de la despedida, toda
 - Una respuesta deja de ser todo o nada. Cada parte sí lo es, y eso es lo que pide la [decisión 5](0005-the-offset-lives-with-the-data.es-419.md).
 - Más transacciones cuestan más escrituras en el disco. Con unos 250 eventos por día, eso no cambia nada. La comparación de la Fase 7 usa las mismas partes en los tres consumers.
 - Por demostrar: que cada record de una parte está en sus comandos, guardado o rechazado, y que el último comando es el offset, con exactamente 1 fila.
+- La [decisión 59](0059-the-eight-seconds-are-of-the-whole-try.es-419.md) corrige el límite: los 8 segundos son de todo el intento, con la conexión nueva y la lectura del offset, y no solo de `save`.

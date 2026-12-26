@@ -1,0 +1,155 @@
+-- What the calls of a try mean (ADR 59). A part is only called saved by an answer of PostgreSQL,
+-- and the time of a try is one for all its steps.
+
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.consumer.specs.Lemmas.Settling use saved_is_read
+from Rattle.consumer.specs.Part use command_of, last_of, part_rows
+from Rattle.consumer.specs.Place use Left, Looked, number, number_or_null, place_of, placed, try_ms
+from Rattle.consumer.specs.Settling use settled
+from Rattle.consumer.specs.Trying use
+    LookedFirst, TriedOnce, after_offset, after_save, at_once, by_offset, ended, ended_by, failed,
+    next_of, not_read, said, stopped, worth
+from Rattle.consumer.types use
+    item-Item as Item, part-Partition as Partition, part-Row as Row, place-Place as Place,
+    place-Server as Server, settling-Settled as Settled,
+    trying-First as First, trying-Link as Link, trying-Tried as Tried
+from Rattle.line.specs.Line use clock, deadline_after, time_in
+from Rattle.pg_client.specs.Connection use Finished
+from Rattle.pg_client.types use
+    cause-Cause as Cause, connection-Connection as Connection, connection-Save as Save
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends
+from RattleGenerated.Prelude use Err, None, Ok, Option, Some, ◌≢◌
+from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌
+from native.Decide use dec_le
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], map, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- Saved
+
+-- An error never says that the part is saved,
+not_by_worth : (it : Bool) (why : Cause)
+    → cond it (Tried.Again why) (Tried.Stop why) ≢ Tried.Saved
+not_by_worth true _ is = absurd (cc is)
+not_by_worth false _ is = absurd (cc is)
+
+pub not_saved_by_an_error : (why : Cause) → failed why ≢ Tried.Saved
+not_saved_by_an_error (Cause.Rows _ zero) is = absurd (cc is)
+not_saved_by_an_error (Cause.Rows _ (suc _)) is = absurd (cc is)
+not_saved_by_an_error why is = absurd (not_by_worth (worth why) why is)
+
+-- so, after a transaction, only its COMMIT does.
+by_commit : (rows : List Row) (end : Save) → (after_save rows end).0 ≡ Tried.Saved
+    → (left : Option Connection) × (end ≡ Save.Saved left)
+by_commit _ (Save.Saved (Some it)) _ = (Some it, refl)
+by_commit _ (Save.Saved None) _ = (None, refl)
+by_commit _ (Save.NotSaved why) is = absurd (not_saved_by_an_error why is)
+by_commit _ (Save.NotKnown _) is = absurd (cc is)
+
+-- And before one, only an offset that is the one after the last record of the part.
+only_saved : (what : Settled) (found : Option ℤ) → ended_by what found ≡ Some Tried.Saved
+    → what ≡ Settled.Saved
+only_saved Settled.Saved _ _ = refl
+only_saved Settled.Again _ is = absurd (cc is)
+only_saved Settled.OtherLog _ is = absurd (cc is)
+only_saved Settled.Moved _ is = absurd (cc is)
+only_saved (Settled.Inside _) None is = absurd (cc is)
+only_saved (Settled.Inside _) (Some _) is = absurd (cc is)
+
+-- PostgreSQL answered COMMIT of a transaction with the commands of this part, and only those.
+abbrev pub ByCommit : Partition → (before : Option ℤ) → List Item → (from after : List Exchange)
+    → Type 0
+ByCommit partition before items from after =
+    (one : List Exchange) × (it : Connection) × (wait : ℕ) × (left : Option Connection)
+    × Finished it (record { now = map command_of (part_rows partition before items) }) wait
+        one after (Save.Saved left)
+
+-- It answered the question of the offset, and it is the one after the last record of the part.
+abbrev pub ByOffset : Server → Partition → (last : Item) → (from after : List Exchange) → Type 0
+ByOffset server partition last from after =
+    (one : List Exchange) × (it : Connection) × (place : Option Place) × (deadline : ℕ)
+    × Looked server partition from one (Ok (it, place, deadline))
+    × (next_of place ≡ Some (last.offset +ℤ pos 1))
+
+-- The place that was read said so,
+said_so : (server : Server) (partition : Partition) (before : Option ℤ) (first : Item)
+    (items : List Item) (there : Bool) (from one after : List Exchange) (it : Connection)
+    (place : Option Place) (deadline : ℕ) (tried : Tried)
+    → Looked server partition from one (Ok (it, place, deadline))
+    → said before (first ∷ items) there place ≡ Some tried → tried ≡ Tried.Saved
+    → ByOffset server partition (last_of first items) from after
+said_so server partition before first items there from one after it place deadline tried did says
+    is =
+    let what = only_saved (settled before (first ∷ items) there (next_of place)) (next_of place)
+          (cc (says, is)) in
+    (one, it, place, deadline, did, saved_is_read before first items there (next_of place) what)
+
+-- since nothing else ends a try as saved before the transaction.
+by_place : (server : Server) (partition : Partition) (before : Option ℤ) (first : Item)
+    (items : List Item) (there : Bool) (from after : List Exchange) (tried : Tried) (left : Link)
+    → LookedFirst server partition before (first ∷ items) there from after (First.End tried left)
+    → tried ≡ Tried.Saved → ByOffset server partition (last_of first items) from after
+by_place _ _ _ _ _ _ _ _ _ _ (not_read _ why _) is = absurd (not_saved_by_an_error why is)
+by_place server partition before first items there from after _ _
+    (ended _ it place deadline tried did says _) is =
+    said_so server partition before first items there from after after it place deadline tried did
+      says is
+by_place server partition before first items there from after _ _
+    (stopped one _ it place deadline tried did says _ _) is =
+    said_so server partition before first items there from one after it place deadline tried did
+      says is
+
+-- A try that says that the part is saved had one of these two answers (ADR 42).
+pub saved_by_an_answer : (link : Link) (server : Server) (partition : Partition)
+    (before : Option ℤ) (first : Item) (items : List Item) (from after : List Exchange)
+    (result : Tried × Link)
+    → TriedOnce link server partition before (first ∷ items) from after result
+    → result.0 ≡ Tried.Saved
+    → ByCommit partition before (first ∷ items) from after
+      ⊎ ByOffset server partition (last_of first items) from after
+saved_by_an_answer _ _ partition before first items from _ _ (at_once it _ (end, did, same)) is =
+    let (left, saved) = by_commit (part_rows partition before (first ∷ items)) end
+        (cc (same, is)) in
+    inl (from, it, try_ms, left, rw saved at did)
+saved_by_an_answer _ _ partition before first items _ _ _
+    (after_offset _ one it wait _ _ (end, did, same)) is =
+    let (left, saved) = by_commit (part_rows partition before (first ∷ items)) end
+        (cc (same, is)) in
+    inl (one, it, wait, left, rw saved at did)
+saved_by_an_answer _ server partition before first items from after _
+    (by_offset there tried _ _ first_did same) is =
+    inr (by_place server partition before first items there from after tried _ first_did
+      (cc (same, is)))
+
+-- ---- The place
+
+-- The offset of a place is the one after its last record.
+placed_follows : (next offset : Option ℤ) (time : Option (Option ℤ)) (key : Option (List ℕ))
+    (place : Place) → placed next offset time key ≡ Some place
+    → place.next ≡ place.last.offset +ℤ pos 1
+placed_follows (Some next) (Some offset) (Some time) key place is = grind (is)
+placed_follows (Some _) (Some _) None _ _ is = absurd (cc is)
+placed_follows (Some _) None _ _ _ is = absurd (cc is)
+placed_follows None _ _ _ _ is = absurd (cc is)
+
+pub place_follows : (row : List (Option (List ℕ))) (place : Place) → place_of row ≡ Some place
+    → place.next ≡ place.last.offset +ℤ pos 1
+place_follows (Some next ∷ Some offset ∷ time ∷ key ∷ []) place is =
+    placed_follows (number next) (number offset) (number_or_null time) key place is
+place_follows _ _ is = absurd (cc is)
+
+-- ---- The time
+
+-- A step after the first one gets no time, or no more than what is left of the 8 seconds of the
+-- try, from its first call to the clock.
+pub within_the_try : (first : Exchange) (before after : List Exchange) (wait : ℕ)
+    → Left (deadline_after try_ms first) before after wait
+    → (wait ≡ 0)
+      ⊎ ((it : Appends clock before after) × (time_in it.call + wait ≤ time_in first + try_ms))
+within_the_try first _ _ wait (Err _, _, is) = inl is
+within_the_try first _ _ wait (Ok now, (it, _, _, same), is) =
+    let at : now ≡ time_in it.call = same in
+    elim (dec_le (time_in it.call + wait) (time_in first + try_ms)) [ yes fits ↦ inr (it, fits)
+    | no late ↦ inl (grind (at, is, late)) ]
