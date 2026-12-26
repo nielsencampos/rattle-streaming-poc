@@ -19,26 +19,30 @@ type settings struct {
 var (
 	// printable is what a password may have (ADR 3).
 	printable = regexp.MustCompile(`^[ -~]+$`)
-	// topicName is what Kafka accepts as the name of a topic.
+	// topicName is what Kafka accepts as the name of a topic, but for "." and "..".
 	topicName = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,249}$`)
+	// portDigits is how a port is written. ParseUint alone takes any number of zeros before it.
+	portDigits = regexp.MustCompile(`^[0-9]{1,5}$`)
 )
 
 // readSettings gives the settings, or an error that names the variable and never shows its value.
+// It checks them in the order of docs/consumer.md.
 func readSettings(getenv func(string) string) (settings, error) {
 	var s settings
 	s.password = getenv("POSTGRES_CONSUMER_PASSWORD")
 	if s.password == "" {
-		return s, fmt.Errorf("POSTGRES_CONSUMER_PASSWORD is missing")
+		return s, fmt.Errorf("POSTGRES_CONSUMER_PASSWORD is missing or empty")
 	}
 	if !printable.MatchString(s.password) {
-		return s, fmt.Errorf("POSTGRES_CONSUMER_PASSWORD has something outside printable ASCII")
+		return s, fmt.Errorf(
+			"POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII")
 	}
 	s.topic = getenv("TREMOR_TOPIC")
 	if s.topic == "" {
 		s.topic = "earthquakes"
 	}
-	if !topicName.MatchString(s.topic) {
-		return s, fmt.Errorf("TREMOR_TOPIC is not a name that Kafka accepts")
+	if !topicName.MatchString(s.topic) || s.topic == "." || s.topic == ".." {
+		return s, fmt.Errorf("TREMOR_TOPIC is not a name of a topic")
 	}
 	var err error
 	if s.kafkaPort, err = readPort(getenv, "TREMOR_KAFKA_PORT", 9092); err != nil {
@@ -55,7 +59,7 @@ func readPort(getenv func(string) string, name string, otherwise uint16) (uint16
 		return otherwise, nil
 	}
 	port, err := strconv.ParseUint(text, 10, 16)
-	if err != nil || port == 0 {
+	if err != nil || port == 0 || !portDigits.MatchString(text) {
 		return 0, fmt.Errorf("%s is not a port", name)
 	}
 	return uint16(port), nil

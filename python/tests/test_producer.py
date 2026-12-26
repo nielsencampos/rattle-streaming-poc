@@ -407,6 +407,19 @@ def test_show_a_message_that_is_not_ours(topic: Stack, capsys: pytest.CaptureFix
     assert json.loads(second)["event_id"] == RECORDS[0].event_id
 
 
+@pytest.mark.parametrize(("port", "address"), [(None, "9092"), ("", "9092"), ("19092", "19092")])
+def test_the_port_of_kafka(monkeypatch: pytest.MonkeyPatch, port: str | None, address: str) -> None:
+    """
+    An empty variable counts as missing, as in the consumers.
+    """
+    if port is None:
+        monkeypatch.delenv("TREMOR_KAFKA_PORT", raising=False)
+    else:
+        monkeypatch.setenv("TREMOR_KAFKA_PORT", port)
+
+    assert main.kafka_address() == f"localhost:{address}"
+
+
 def test_show_without_kafka(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     With no Kafka, the command says so and does not wait forever.

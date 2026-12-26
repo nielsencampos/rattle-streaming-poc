@@ -674,3 +674,21 @@ Mais 10 quebras de propósito, todas recusadas pela prova, e duas cópias certas
 | Em quem chama com os registros errados | Recusou | Recusou | Recusou |
 
 A décima é o programa de teste sem nenhuma conferência. Uma especificação que aceita o mesmo offset duas vezes teria passado no começo. Um lema novo, de que todo registro vem depois de todos os anteriores, é o que a recusa.
+
+## As configurações, com as mesmas regras nos três consumers
+
+26/12/2026, em um contêiner na nuvem com 4 núcleos e 15 GiB. A página do consumer dizia quais são as variáveis, e não o que cada uma aceita. Por isso os consumers em Python e em Go, cada um escrito a partir dos textos, tinham preenchido a lacuna de dois jeitos:
+
+| O valor | Python | Go, antes |
+|---|---|---|
+| `TREMOR_TOPIC` só com `.` ou `..`, que o Kafka recusa | Recusado | Aceito |
+| Uma porta como `000009092` | Recusada | Aceita, como 9092 |
+| As frases de uma senha que falta, de uma errada e de um tópico errado | As dele | As dele |
+
+**As regras e as frases exatas** agora estão na [página do consumer](../consumer.pt-BR.md#configuração), no lugar de `VARIABLE WHY`. As frases são as do consumer em Python. O `testdata/settings-v1.json` tem valores bons e errados de cada variável, e o que tem que sair. Os testes dos dois programas passam por todos, e um teste compara as frases dele com a página nos três idiomas. O consumer em Rattle ainda não tem configurações, e vai ler o mesmo arquivo.
+
+**No producer,** uma `TREMOR_KAFKA_PORT` vazia dava o endereço `localhost:`, sem porta. Agora ela conta como ausente, como a página diz.
+
+**A página também diz duas coisas que os dois programas já faziam:** um problema com o Kafka sai uma vez para cada tipo de erro em uma queda, e de novo a cada 30 segundos; e o `trying again` vale também para um PostgreSQL que não está lá no início.
+
+**Estragado de propósito:** cada limite, caractere, valor padrão, frase e a ordem da conferência, um de cada vez, 46 vezes no Python e 42 no Go. Os testes viram todas.
