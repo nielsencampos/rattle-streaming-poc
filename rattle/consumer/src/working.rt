@@ -12,9 +12,10 @@ use crate::taking::{Last, is_last, take_part};
 use crate::telling::Teller;
 use crate::trying::{Link, Tried, try_part};
 use client::{Event, Handed, Handler, Settings, Verdict};
-use line::{Broken, Line, deadline_in, read_clock, wait_for_it};
+use line::{Broken, read_clock};
 use pg_client::{Cause, Connection, close};
 use std::mem;
+use std::os::linux;
 
 ghost { use Rattle.consumer.specs.Part as parts };
 ghost { use Rattle.consumer.specs.Settling as settling };
@@ -23,7 +24,11 @@ ghost { use Rattle.consumer.specs.Telling as telling };
 ghost { use Rattle.consumer.specs.Working as rules };
 ghost { use Rattle.client.specs.Loop as loops };
 ghost { from Rattle.client.specs.Choice use Rising, handed_seen };
+ghost { from Rattle.std.specs.System.Linux use Appends };
 ghost { from std.List use map };
+
+/// There is something to read, for `poll`.
+const POLLIN: u8 = 1;
 
 /// Why the function stops the client.
 #[derive(Drop)]
@@ -114,22 +119,28 @@ fn time_now() -> u64
     read_clock().unwrap_or(0)
 }
 
-/// Whether a signal asked the program to leave. It does not wait.
+/// What `poll` gets: the signals, to be read.
+fn entry(signals: u32) -> [u8; 8]
+    ensures { result ≡ rules.entry signals }
+{
+    let [a, b, c, d] = signals.to_le_bytes();
+    [a, b, c, d, POLLIN, 0, 0, 0]
+}
+
+/// Whether something came for the program to leave, or its descriptor is not good, which the client
+/// finds out too. It does not wait.
 #[partial]
 #[never_panics]
 #[unconfined]
 fn asked_to_leave(signals: u32) -> bool
     always io { ⊤ }
-    ensures io { telling.Aside io.old io.new }
-{
-    let nobody = Line {
-        socket: u32::MAX,
-        signals,
-    };
-    match deadline_in(0) {
-        Ok(deadline) => wait_for_it(nobody, deadline) == Err(Broken::Signal),
-        Err(_why) => false,
+    ensures io {
+        (it : Appends (rules.asks_signals signals) io.old io.new)
+        × (result ≡ rules.is_news it.call.result)
     }
+{
+    let mut asked = entry(signals);
+    linux::poll(&mut asked, 1, 0) > 0
 }
 
 /// Cuts the next part, and checks that it is after the offset that the database has.
@@ -283,7 +294,13 @@ impl<'a> State<'a> {
                 }
                 Next::AtOnce if !doubted => doubted = true,
                 Next::AtOnce | Next::Later => return (Verdict::TryAgain { saved_to }, link),
-                Next::Over { why } => return (Verdict::Stop { saved_to, reason: why }, link),
+                Next::Over { why } => return (
+                    Verdict::Stop {
+                        saved_to,
+                        reason: why,
+                    },
+                    link,
+                ),
             }
         }
     }
@@ -371,7 +388,12 @@ impl Handler for Worker<'_> {
                 };
             }
         };
-        let link = mem::replace(&mut self.link, Link::Shut { refusal_there: false });
+        let link = mem::replace(
+            &mut self.link,
+            Link::Shut {
+                refusal_there: false,
+            },
+        );
         let (verdict, link) = self.state.work(link, known, records, next);
         match mem::replace(&mut self.link, link) {
             Link::Shut { refusal_there: _ } => {}
@@ -399,7 +421,10 @@ impl Handler for Worker<'_> {
                 if let Some(cause) = self.state.why.take() {
                     if !is_signal(&cause) {
                         let cause = &cause;
-                        let _ = self.state.teller.say(Sentence::TryingAgain { wait_ms, cause });
+                        let _ = self
+                            .state
+                            .teller
+                            .say(Sentence::TryingAgain { wait_ms, cause });
                     }
                 }
             }

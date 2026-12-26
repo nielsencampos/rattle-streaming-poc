@@ -1,24 +1,24 @@
 -- What the work of one call means (ADR 61): no more records are called saved than the ones that
 -- were tried, and each one of them has a try that PostgreSQL answered.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.client.types use choice-Handed as Handed
 from Rattle.consumer.specs.Lemmas.Settling use inside_goes_on
 from Rattle.consumer.specs.Lemmas.Taking use same_length
 from Rattle.consumer.specs.Part use Good
 from Rattle.consumer.specs.Taking use Taken
 from Rattle.consumer.specs.Trying use GoesOn, TriedOnce
-from Rattle.consumer.specs.Working use Worked, aside, begins, gone, tries
+from Rattle.consumer.specs.Working use Worked, aside, begins, gone, looks, tries
 from Rattle.consumer.types use
     item-Item as Item, part-Partition as Partition, place-Server as Server,
     trying-Link as Link, trying-Tried as Tried
 from Rattle.std.specs.System.Io use Exchange
-from RattleGenerated.Prelude use Ok, Option, Some
+from RattleGenerated.Prelude use Ok, Option
 from RattleIntegers.Integer use ℤ
 from native.Decide use dec_lt
 from native.List use drop, length, lengths
+from std.Bool use Bool
 from std.List use List, [], ◌∷◌
-from std.Path use ◌≡◌
 
 -- A try saves no more than its items,
 pub gone_most : (before : Option ℤ) (items : List Item) (tried : Tried) → 0 < length items
@@ -47,8 +47,8 @@ part_fits _ done records before items tried inside (some, _, all, _, _, _) good 
 -- started.
 pub each_was_answered : {server : Server} {partition : Partition} {records : List Handed}
     {first : Link} {start : Option ℤ} {known : ℕ} {from now : List Exchange} {link : Link}
-    {before : Option ℤ} {done : ℕ} → Worked server partition records first start known from now
-      link before done
+    {before : Option ℤ} {done : ℕ} {free : Bool}
+    → Worked server partition records first start known from now link before done free
     → (place : ℕ) → known ≤ place → place < done
     → (one after : List Exchange) × (old left : Link) × (offset : Option ℤ) × (at most : ℕ)
       × (items : List Item) × (tried : Tried)
@@ -56,7 +56,8 @@ pub each_was_answered : {server : Server} {partition : Partition} {records : Lis
       × Taken most (drop at records) (Ok items) × Good offset items
       × (at ≤ place) × (place < at + gone tried items)
 each_was_answered begins place low high = absurd (omega only (low, high))
-each_was_answered (aside _ _ _ _ _ more _) place low high = each_was_answered more place low high
+each_was_answered (aside _ _ _ _ _ _ more _) place low high = each_was_answered more place low high
+each_was_answered (looks _ _ _ _ _ _ more _) place low high = each_was_answered more place low high
 each_was_answered (tries one now old left offset at most items tried more taken good did) place low
     high =
     elim (dec_lt place at) [

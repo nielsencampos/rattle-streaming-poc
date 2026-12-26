@@ -1,0 +1,77 @@
+//! What goes to the log and what does not, in values that a person can check. The calls are tested
+//! by `scripts/check_consumer.py`.
+
+use crate::item::{Item, read};
+use crate::outage::Outage;
+use crate::owed::Owed;
+use crate::taking::PART;
+use client::{Broken, Fault};
+
+/// Nobody listens at the port of Kafka.
+const REFUSED: Fault = Fault::Connect {
+    why: Broken::Lost { errno: 111 },
+};
+/// Kafka hung up.
+const CLOSED: Fault = Fault::Request {
+    api: 18,
+    why: Broken::Closed,
+};
+
+#[test]
+#[partial]
+fn a_problem_goes_out_once_and_again_after_30_seconds() {
+    let mut outage = Outage::new();
+    assert!(outage.is_news(REFUSED, 1, 1_000));
+    assert!(!outage.is_news(REFUSED, 2, 2_000));
+    assert!(!outage.is_news(REFUSED, 3, 30_999));
+    assert!(outage.is_news(REFUSED, 4, 31_000));
+    assert!(!outage.is_news(REFUSED, 5, 60_999));
+}
+
+#[test]
+#[partial]
+fn each_kind_of_problem_goes_out() {
+    let mut outage = Outage::new();
+    assert!(outage.is_news(REFUSED, 1, 0));
+    assert!(outage.is_news(CLOSED, 2, 0));
+    assert!(!outage.is_news(REFUSED, 3, 0));
+    assert!(!outage.is_news(CLOSED, 4, 0));
+    let waits = |throttle_ms: i32| Fault::Quota { throttle_ms };
+    assert!(outage.is_news(waits(10), 5, 0));
+    assert!(!outage.is_news(waits(20), 6, 0));
+}
+
+#[test]
+#[partial]
+fn after_a_good_answer_it_is_another_outage() {
+    let mut outage = Outage::new();
+    assert!(outage.is_news(REFUSED, 1, 0));
+    assert!(outage.is_news(REFUSED, 1, 10));
+}
+
+/// Records with these offsets and nothing in them, which are all refused.
+#[partial]
+fn refused(offsets: &[i64]) -> Vec<Item<'static>> {
+    let mut items = Vec::new();
+    for &offset in offsets {
+        match read(offset, Some(0), None, None) {
+            Ok(item) => items.push(item),
+            Err(_version) => panic!("a version"),
+        }
+    }
+    items
+}
+
+#[test]
+#[partial]
+fn the_lines_of_a_part_wait_for_its_rest() {
+    let mut owed = Owed::nothing();
+    assert!(owed.room() == PART);
+    owed.add(&refused(&[4, 5, 6]), 2);
+    assert!(owed.room() == 1);
+    assert!(owed.saved == 2 && owed.refused.len() == 2);
+    owed.add(&refused(&[6]), 1);
+    assert!(owed.room() == PART);
+    assert!(owed.saved == 3 && owed.refused.len() == 3);
+    assert!(owed.refused.last().map(|one| one.0) == Some(6));
+}

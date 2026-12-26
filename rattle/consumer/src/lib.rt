@@ -47,6 +47,8 @@ mod tests;
 mod tests_sentences;
 #[cfg(test)]
 mod tests_trying;
+#[cfg(test)]
+mod tests_working;
 mod words;
 mod working;
 

@@ -4,7 +4,6 @@ use crate::item::{Item, What};
 use crate::taking::PART;
 use event::Reason;
 
-
 /// What is owed to the log.
 #[derive(Drop)]
 pub(crate) struct Owed {

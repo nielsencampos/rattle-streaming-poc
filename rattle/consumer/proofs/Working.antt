@@ -10,24 +10,26 @@ from Rattle.client.types use choice-Handed as Handed
 from Rattle.consumer.specs.Lemmas.Settling use at_last, last_fits, told_in_range
 from Rattle.consumer.specs.Lemmas.Taking use handing_grows, left_grows
 from Rattle.consumer.specs.Lemmas.Working use part_fits
-from Rattle.consumer.specs.Part use Good, Ready, last_of
+from Rattle.consumer.specs.Part use Good, Ready
 from Rattle.consumer.specs.Settling use saved_up_to
 from Rattle.consumer.specs.Taking use Taken
-from Rattle.consumer.specs.Telling use Aside, silent, timed, waited, wrote
-from Rattle.consumer.specs.Working use Worked, aside, begins, gone, goes_over, moved_to, tries
+from Rattle.consumer.specs.Telling use Aside, silent, timed, wrote
+from Rattle.consumer.specs.Working use
+    Worked, aside, asks_signals, begins, gone, is_news, looks, moved_to, tries
 from Rattle.consumer.specs.Trying use TriedOnce
 from Rattle.consumer.types use
     item-Item as Item, part-Partition as Partition, place-Server as Server, trying-Link as Link,
-    trying-Tried as Tried, working-Ending as Ending, working-Next as Next
-from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+    trying-Tried as Tried, working-Ending as Ending
 from Rattle.line.specs.Line use TimeRead, clock
 from Rattle.line.types use line-Broken as Broken
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends
-from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ⊤
-from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
-from native.List use drop, elements, get_elem?, length, lengths
-from std.Bool use Bool, false, true
+from RattleGenerated.Prelude use Err, Ok, Option, Result, Some
+from RattleIntegers.Integer use ltb_ℤ, negsuc, pos, ℤ, ◌+ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
+from RattleSpecs.SystemCalls use next_entry, no_entries
+from native.Bool use eqb
+from native.List use drop, get_elem?, length, lengths
+from std.Bool use Bool, false, not, true
 from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
@@ -61,27 +63,47 @@ telling-impl-Teller-say-io-returns known =
 
 pub working-time_now-io-returns : needs.working-time_now-io-returns-goal
 working-time_now-io-returns known =
-    record { plain = tt; io = timed _ _ silent (ticks (λ time. time) _ known.read_clock.ensures.io); }
+    record {
+      plain = tt;
+      io = timed _ _ silent (ticks (λ time. time) _ known.read_clock.ensures.io);
+    }
+
+-- Whatever Linux answered, a number above 0 is news.
+news_is : (result : ℤ) → ltb_ℤ (pos 0) result ≡ is_news result
+news_is (pos zero) = refl
+news_is (pos (suc _)) = grind
+news_is (negsuc _) = grind
 
 pub working-asked_to_leave-io-returns : needs.working-asked_to_leave-io-returns-goal
 working-asked_to_leave-io-returns known =
-    let asked = ticks (λ time. min (2 ^ 64 - 1) (time + 0)) _ known.deadline_in.ensures.io in
+    let (it, (same, _)) = known.poll.ensures.io in
     record {
       plain = tt;
-      io = elim known.match-deadline_in.branch [
-          inl way ↦ rw way.io-is
-            (waited _ _ _ _ _ (timed _ _ silent asked)
-              way.wait_for_it.ensures.io)
-        | inr way ↦ rw way.io-is (timed _ _ silent asked)
-        ];
+      io = rw (sym known.entry-asked.ensures.value)
+        (it, news_is known.poll.result ∙ ap is_news same);
     }
+
+pub working-asked_to_leave-io-poll-requires : needs.working-asked_to_leave-io-poll-requires-goal
+working-asked_to_leave-io-poll-requires known =
+    record {
+      plain = record {
+        buffer_1_not_empty = omega;
+        buffer_1 = known.entry-asked.range-length;
+        buffer_1_form = rw known.entry-asked.ensures.value (next_entry no_entries);
+      };
+      io = tt;
+    }
+
+pub working-asked_to_leave-poll-requires-clause-buffer_1_form
+    : needs.working-asked_to_leave-poll-requires-clause-buffer_1_form-goal
+working-asked_to_leave-poll-requires-clause-buffer_1_form known =
+    rw known.entry-asked.ensures.value (next_entry no_entries)
 
 -- One after the other.
 pub and_then : {one two three : List Exchange} → Aside one two → Aside two three → Aside one three
 and_then first silent = first
 and_then first (wrote _ _ _ _ _ more last) = wrote _ _ _ _ _ (and_then first more) last
 and_then first (timed _ _ more last) = timed _ _ (and_then first more) last
-and_then first (waited _ _ _ _ _ more last) = waited _ _ _ _ _ (and_then first more) last
 
 pub working-impl-State-a-tell_saved-io-loop-offset-preserved
     : needs.working-impl-State-a-tell_saved-io-loop-offset-preserved-goal
@@ -207,19 +229,40 @@ at_the_end (_ ∷ _) zero _ all = absurd (grind only (all, lengths))
 at_the_end (_ ∷ records) (suc done) next all =
     at_the_end records done next (grind only (all, lengths))
 
+-- With nothing saved yet, there may be a try.
+may_go : {server : Server} {partition : Partition} {records : List Handed} {first link : Link}
+    {start before : Option ℤ} {known done : ℕ} {from one : List Exchange} {free : Bool}
+    → free ≡ true → Worked server partition records first start known from one link before done free
+    → Worked server partition records first start known from one link before done true
+may_go {server} {partition} {records} {first} {link} {start} {before} {known} {done} {from} {one} =
+    subst (Worked server partition records first start known from one link before done)
+
+-- And after a look that found nothing.
+none_came : {server mine : Server} {partition : Partition} {records : List Handed}
+    {first link : Link} {start before : Option ℤ} {known done : ℕ} {from one now : List Exchange}
+    {free answer : Bool}
+    → Worked server partition records first start known from one link before done free
+    → mine ≡ server
+    → (it : Appends (asks_signals mine.signals) one now) × (answer ≡ is_news it.call.result)
+    → answer ≡ false
+    → Worked server partition records first start known from now link before done true
+none_came so_far server_is asked none =
+    let (it, is) = rw server_is at asked in
+    may_go (ap not (sym is ∙ none)) (looks _ _ _ _ _ _ so_far it)
+
 -- One more try, with lines or the clock before it and after it.
 further : {server mine : Server} {partition its : Partition} {records : List Handed}
     {first link left : Link} {start before then_ : Option ℤ} {known done : ℕ}
     {from one two three four : List Exchange} {items same_items : List Item} {tried : Tried}
-    → Worked server partition records first start known from one link before done
+    → Worked server partition records first start known from one link before done true
     → mine ≡ server → its ≡ partition → Aside one two → Cut records before done items
     → TriedOnce link mine its before items two three (tried, left) → Aside three four
     → same_items ≡ items → then_ ≡ moved_to before tried same_items
     → Worked server partition records first start known from four left then_
-        (done + gone tried items)
+        (done + gone tried items) (eqb (gone tried items) 0)
 further so_far server_is its_is quiet (most, taken, good) did lines same moved =
-    rw (moved, same) (aside _ _ _ _ _
-      (tries _ _ _ _ _ _ most _ _ (aside _ _ _ _ _ so_far quiet) taken good
+    rw (moved, same) (aside _ _ _ _ _ _
+      (tries _ _ _ _ _ _ most _ _ (aside _ _ _ _ _ _ so_far quiet) taken good
         (rw (server_is, its_is) at did)) lines)
 
 pub working-impl-State-a-work-next_part-requires-clause-records
@@ -229,7 +272,8 @@ working-impl-State-a-work-next_part-requires-clause-records known =
     rw same (grind only (known.if-done-len.is, known.len.ensures.value, lengths),
       left_grows known.parts.done known.args.records.now known.requires.records)
 
-pub working-impl-State-a-work-overflow_add-done : needs.working-impl-State-a-work-overflow_add-done-goal
+pub working-impl-State-a-work-overflow_add-done
+    : needs.working-impl-State-a-work-overflow_add-done-goal
 working-impl-State-a-work-overflow_add-done known =
     let slice : known.index.result.now ≡ drop known.parts.done known.args.records.now = grind in
     let lends : known.deref.result.now ≡ known.in-Ok.field-0 = grind in
@@ -250,7 +294,8 @@ working-impl-State-a-work-io-next_part-requires-clause-records known =
     rw same (grind only (known.if-done-len.is, known.len.ensures.value, lengths),
       left_grows known.parts.done known.args.records.now known.requires.plain.records)
 
-pub working-impl-State-a-work-io-overflow_add-done : needs.working-impl-State-a-work-io-overflow_add-done-goal
+pub working-impl-State-a-work-io-overflow_add-done
+    : needs.working-impl-State-a-work-io-overflow_add-done-goal
 working-impl-State-a-work-io-overflow_add-done known =
     let slice : known.index.result.now ≡ drop known.parts.done known.args.records.now = grind in
     let lends : known.deref.result.now ≡ known.in-Ok.field-0 = grind in
@@ -264,7 +309,8 @@ working-impl-State-a-work-io-overflow_add-done known =
         grind only (same, known.after.ensures.plain.over, known.in-On.is) in
     grind only (fewer, count, known.len.ensures.value, known.len.range)
 
-pub working-impl-State-a-work-returns-then-done-len-clause-told : needs.working-impl-State-a-work-returns-then-done-len-clause-told-goal
+pub working-impl-State-a-work-returns-then-done-len-clause-told
+    : needs.working-impl-State-a-work-returns-then-done-len-clause-told-goal
 working-impl-State-a-work-returns-then-done-len-clause-told known =
     (known.parts.done, known.parts.invariant.0,
       at_the_end known.args.records.now known.parts.done known.args.next
@@ -289,49 +335,63 @@ working-impl-State-a-work-parts-preserved known =
     ]
 
 pub working-impl-State-a-work-io-parts-init : needs.working-impl-State-a-work-io-parts-init-goal
-working-impl-State-a-work-io-parts-init known = (omega, known.requires.plain.known, refl, refl, begins)
+working-impl-State-a-work-io-parts-init known =
+    (omega, known.requires.plain.known, refl, refl, true, begins, λ _. refl)
 
-pub working-impl-State-a-work-io-returns-then-done-len : needs.working-impl-State-a-work-io-returns-then-done-len-goal
+pub working-impl-State-a-work-io-returns-then-done-len
+    : needs.working-impl-State-a-work-io-returns-then-done-len-goal
 working-impl-State-a-work-io-returns-then-done-len known =
-    let (low, _, _, _, so_far) = known.parts.invariant in
+    let (low, _, server_is, _, free, so_far, may) = known.parts.invariant in
     let end = at_the_end known.args.records.now known.parts.done known.args.next
           (grind only (known.if-done-len.is, known.len.ensures.value)) in
     record {
       plain = record { told = (known.parts.done, low, end); };
-      io = (known.parts.done, rw known.end-self so_far, end);
+      io = (known.parts.done, free, rw known.end-self so_far, end);
     }
 
-pub working-impl-State-a-work-io-returns-then-asked_to_leave : needs.working-impl-State-a-work-io-returns-then-asked_to_leave-goal
+pub working-impl-State-a-work-io-returns-then-asked_to_leave
+    : needs.working-impl-State-a-work-io-returns-then-asked_to_leave-goal
 working-impl-State-a-work-io-returns-then-asked_to_leave known =
-    let (low, _, _, _, so_far) = known.parts.invariant in
+    let (low, _, server_is, _, free, so_far, may) = known.parts.invariant in
     let told = known.saved_up_to-saved_to.ensures.value in
+    let it = rw server_is at known.asked_to_leave.ensures.io.0 in
     record {
       plain = record { told = (known.parts.done, low, told); };
-      io = (known.parts.done, rw known.end-self
-        (aside _ _ _ _ _ so_far known.asked_to_leave.ensures.io), told);
+      io = (known.parts.done, not (is_news it.call.result),
+        rw known.end-self (looks _ _ _ _ _ _ so_far it), told);
     }
 
-pub working-impl-State-a-work-io-returns-in-Err : needs.working-impl-State-a-work-io-returns-in-Err-goal
+pub working-impl-State-a-work-io-returns-in-Err
+    : needs.working-impl-State-a-work-io-returns-in-Err-goal
 working-impl-State-a-work-io-returns-in-Err known =
-    let (low, _, _, _, so_far) = known.parts.invariant in
+    let (low, _, server_is, _, free, so_far, may) = known.parts.invariant in
     let told = known.saved_up_to-saved_to.ensures.value in
-    let quiet : Aside known.parts.io known.not-then-done-known.io =
+    let ready : Worked known.args.self.old.server known.args.self.old.partition
+          known.args.records.now known.args.link known.args.self.old.before known.args.known
+          known.io.old known.not-then-done-known.io known.parts.link known.parts.self.before
+          known.parts.done true =
         elim known.not-then-done-known.branch [
-          inl way ↦ rw way.io-is silent
-        | inr way ↦ rw way.io-is way.asked_to_leave.ensures.io
+          inl way ↦ rw way.io-is (may_go (may way.if-done-known.is) so_far)
+        | inr way ↦ rw way.io-is (none_came so_far server_is way.asked_to_leave.ensures.io
+              way.if-asked_to_leave.is)
         ] in
     record {
       plain = record { told = (known.parts.done, low, told); };
-      io = (known.parts.done, rw known.end-self (aside _ _ _ _ _ so_far quiet), told);
+      io = (known.parts.done, true, rw known.end-self ready, told);
     }
 
-pub working-impl-State-a-work-io-returns-in-Over : needs.working-impl-State-a-work-io-returns-in-Over-goal
+pub working-impl-State-a-work-io-returns-in-Over
+    : needs.working-impl-State-a-work-io-returns-in-Over-goal
 working-impl-State-a-work-io-returns-in-Over known =
-    let (low, high, server_is, its_is, so_far) = known.parts.invariant in
-    let quiet : Aside known.parts.io known.not-then-done-known.io =
+    let (low, high, server_is, its_is, free, so_far, may) = known.parts.invariant in
+    let ready : Worked known.args.self.old.server known.args.self.old.partition
+          known.args.records.now known.args.link known.args.self.old.before known.args.known
+          known.io.old known.not-then-done-known.io known.parts.link known.parts.self.before
+          known.parts.done true =
         elim known.not-then-done-known.branch [
-          inl way ↦ rw way.io-is silent
-        | inr way ↦ rw way.io-is way.asked_to_leave.ensures.io
+          inl way ↦ rw way.io-is (may_go (may way.if-done-known.is) so_far)
+        | inr way ↦ rw way.io-is (none_came so_far server_is way.asked_to_leave.ensures.io
+              way.if-asked_to_leave.is)
         ] in
     let slice : known.index.result.now ≡ drop known.parts.done known.args.records.now = grind in
     let lends : known.deref.result.now ≡ known.in-Ok.field-0 = grind in
@@ -339,24 +399,30 @@ working-impl-State-a-work-io-returns-in-Over known =
     let cut = cut_of {records = known.args.records.now} {done = known.parts.done}
           known.next_part.ensures.value slice known.in-Ok.is lends in
     let over = known.after.ensures.plain.over in
-    let worked = further so_far server_is its_is
-        (and_then quiet known.time_now-since.ensures.io) cut known.try_part-tried.ensures.io
+    let worked = further ready server_is its_is known.time_now-since.ensures.io cut
+        known.try_part-tried.ensures.io
         known.after.ensures.io same known.after.ensures.plain.moved in
     let told = known.saved_up_to-saved_to.ensures.value in
     let none : known.parts.done + gone known.try_part-tried.result.0 known.deref.result.now
           ≡ known.parts.done = grind only (same, over, known.in-Over.is) in
     record {
       plain = record { told = (known.parts.done, low, told); };
-      io = (known.parts.done, rw known.end-self (rw none at worked), told);
+      io = (known.parts.done,
+        eqb (gone known.try_part-tried.result.0 known.deref.result.now) 0,
+        rw known.end-self (rw none at worked), told);
     }
 
 pub working-impl-State-a-work-io-returns : needs.working-impl-State-a-work-io-returns-goal
 working-impl-State-a-work-io-returns known =
-    let (low, high, server_is, its_is, so_far) = known.parts.invariant in
-    let quiet : Aside known.parts.io known.not-then-done-known.io =
+    let (low, high, server_is, its_is, free, so_far, may) = known.parts.invariant in
+    let ready : Worked known.args.self.old.server known.args.self.old.partition
+          known.args.records.now known.args.link known.args.self.old.before known.args.known
+          known.io.old known.not-then-done-known.io known.parts.link known.parts.self.before
+          known.parts.done true =
         elim known.not-then-done-known.branch [
-          inl way ↦ rw way.io-is silent
-        | inr way ↦ rw way.io-is way.asked_to_leave.ensures.io
+          inl way ↦ rw way.io-is (may_go (may way.if-done-known.is) so_far)
+        | inr way ↦ rw way.io-is (none_came so_far server_is way.asked_to_leave.ensures.io
+              way.if-asked_to_leave.is)
         ] in
     let slice : known.index.result.now ≡ drop known.parts.done known.args.records.now = grind in
     let lends : known.deref.result.now ≡ known.in-Ok.field-0 = grind in
@@ -364,8 +430,8 @@ working-impl-State-a-work-io-returns known =
     let cut = cut_of {records = known.args.records.now} {done = known.parts.done}
           known.next_part.ensures.value slice known.in-Ok.is lends in
     let over = known.after.ensures.plain.over in
-    let worked = further so_far server_is its_is
-        (and_then quiet known.time_now-since.ensures.io) cut known.try_part-tried.ensures.io
+    let worked = further ready server_is its_is known.time_now-since.ensures.io cut
+        known.try_part-tried.ensures.io
         known.after.ensures.io same known.after.ensures.plain.moved in
     let told = known.saved_up_to-saved_to.ensures.value in
     let none : known.parts.done + gone known.try_part-tried.result.0 known.deref.result.now
@@ -375,16 +441,23 @@ working-impl-State-a-work-io-returns known =
         ] in
     record {
       plain = record { told = (known.parts.done, low, told); };
-      io = (known.parts.done, rw known.end-self (rw none at worked), told);
+      io = (known.parts.done,
+        eqb (gone known.try_part-tried.result.0 known.deref.result.now) 0,
+        rw known.end-self (rw none at worked), told);
     }
 
-pub working-impl-State-a-work-io-parts-preserved : needs.working-impl-State-a-work-io-parts-preserved-goal
+pub working-impl-State-a-work-io-parts-preserved
+    : needs.working-impl-State-a-work-io-parts-preserved-goal
 working-impl-State-a-work-io-parts-preserved known =
-    let (low, high, server_is, its_is, so_far) = known.parts.invariant in
-    let quiet : Aside known.parts.io known.not-then-done-known.io =
+    let (low, high, server_is, its_is, free, so_far, may) = known.parts.invariant in
+    let ready : Worked known.args.self.old.server known.args.self.old.partition
+          known.args.records.now known.args.link known.args.self.old.before known.args.known
+          known.io.old known.not-then-done-known.io known.parts.link known.parts.self.before
+          known.parts.done true =
         elim known.not-then-done-known.branch [
-          inl way ↦ rw way.io-is silent
-        | inr way ↦ rw way.io-is way.asked_to_leave.ensures.io
+          inl way ↦ rw way.io-is (may_go (may way.if-done-known.is) so_far)
+        | inr way ↦ rw way.io-is (none_came so_far server_is way.asked_to_leave.ensures.io
+              way.if-asked_to_leave.is)
         ] in
     let slice : known.index.result.now ≡ drop known.parts.done known.args.records.now = grind in
     let lends : known.deref.result.now ≡ known.in-Ok.field-0 = grind in
@@ -392,8 +465,8 @@ working-impl-State-a-work-io-parts-preserved known =
     let cut = cut_of {records = known.args.records.now} {done = known.parts.done}
           known.next_part.ensures.value slice known.in-Ok.is lends in
     let over = known.after.ensures.plain.over in
-    let worked = further so_far server_is its_is
-        (and_then quiet known.time_now-since.ensures.io) cut known.try_part-tried.ensures.io
+    let worked = further ready server_is its_is known.time_now-since.ensures.io cut
+        known.try_part-tried.ensures.io
         known.after.ensures.io same known.after.ensures.plain.moved in
     let (most, taken, good) = cut in
     let fewer = part_fits most known.parts.done known.args.records.now known.parts.self.before
@@ -407,7 +480,8 @@ working-impl-State-a-work-io-parts-preserved known =
         ] in
     let still = known.after.ensures.plain.same in
     (grind only (is, low), grind only (is, fewer), still.0 ∙ server_is, still.1 ∙ its_is,
-      rw is worked)
+      eqb (gone known.try_part-tried.result.0 known.deref.result.now) 0,
+      rw is worked, λ most. grind only (is, low, most))
 
 -- ---- What the client of Kafka calls
 

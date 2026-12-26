@@ -15,13 +15,13 @@ from Rattle.consumer.specs.Array use SmallTexts, items, text_array
 from Rattle.consumer.specs.Lemmas.Taking use Cutting
 from Rattle.consumer.specs.Part use Ready, command_of, items_rows
 from Rattle.consumer.specs.Settling use count_before
-from Rattle.consumer.specs.Taking use Growing
 from Rattle.consumer.specs.Telling use Aside
 from Rattle.consumer.specs.Words use all_of_a_code
 from Rattle.consumer.specs.Working use Worked
 from Rattle.core.specs.Numbers.Decimal use of_natural
 from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from native.List use drop, length
+from std.Bool use Bool, true
 from std.List use map, ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
 from RattleGenerated.Prelude use ⊤
@@ -125,14 +125,17 @@ working-impl-State-a-work = record {
   parts = λ now. (now.args.known ≤ now.done) × (now.done ≤ length now.records.now);
 }
 
--- The same, and all the calls so far are tries of the next records, or say nothing to PostgreSQL.
+-- The same, and all the calls so far are tries of the next records, looks at the signals, or lines
+-- and the clock. Before anything is saved, there is nothing to look at.
 abbrev pub working-impl-State-a-work-io {𝓁} : working-impl-State-a-work-io-given {𝓁, _}
 working-impl-State-a-work-io = record {
   parts = λ now.
     (now.args.known ≤ now.done) × (now.done ≤ length now.records.now)
     × (now.self.old.server ≡ now.args.self.old.server)
     × (now.self.old.partition ≡ now.args.self.old.partition)
+    × (free : Bool)
     × Worked now.args.self.old.server now.args.self.old.partition now.records.now now.args.link
         now.args.self.old.before now.args.known now.io.old now.io.now now.link
-        now.self.old.before now.done;
+        now.self.old.before now.done free
+    × (now.done ≤ now.args.known → free ≡ true);
 }

@@ -149,7 +149,9 @@ fn refused(why: Refused) -> Stop<'static> {
             offset,
             numbers: None,
         },
-        Refused::Topic { .. } => Stop::Setting { wrong: Wrong::Topic },
+        Refused::Topic { .. } => Stop::Setting {
+            wrong: Wrong::Topic,
+        },
         _ => Stop::Setting {
             wrong: Wrong::KafkaPort,
         },
@@ -221,7 +223,9 @@ fn follow(
     let mut worker = Worker::new(server, partition, connection, place, teller);
     let ended = run(&mut worker, &asked_of_kafka(settings, start), signals);
     let Worker {
-        link, mut state, ..
+        link,
+        mut state,
+        ..
     } = worker;
     let _ = state.teller.say(last_line(&ended, &settings.topic));
     let_go(link);
