@@ -64,3 +64,4 @@ Un ADR (registro de decisión de arquitectura) es una nota corta sobre una decis
 | 56 | [La demostración dice qué comandos tiene una parte, y las tablas ponen a prueba el SQL](0056-the-proof-says-the-commands-the-tables-test-the-sql.es-419.md) |
 | 57 | [La base de datos tiene un offset, y el cliente de Kafka tiene otro](0057-the-database-and-the-client-have-two-offsets.es-419.md) |
 | 58 | [Un solo comando para la regla de los ID](0058-one-command-for-the-rule-of-the-ids.es-419.md) |
+| 59 | [Los 8 segundos son de todo el intento](0059-the-eight-seconds-are-of-the-whole-try.es-419.md) |

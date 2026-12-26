@@ -40,3 +40,4 @@ The other ends follow [decision 30](0030-which-errors-of-postgresql-pass.md): a 
 - To be proved: the function only says that a part is saved after an answer of PostgreSQL that says so, to `COMMIT` or to the reading of the offset.
 - A test takes the `WHERE` away on purpose, and has to see the same event twice.
 - [Decision 47](0047-a-row-that-is-already-there.md) corrects this one: before the command of the offset, a refusal that is already there would give an error that stops the consumer. So would the row of the first offset.
+- [Decision 59](0059-the-eight-seconds-are-of-the-whole-try.md) says how the program does this reading, and how long it may take. The `COMMIT` that ends in the middle of a part was tested there.

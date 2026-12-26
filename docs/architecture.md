@@ -200,6 +200,7 @@ The [data model](data-model.md) describes each table, column and permission.
 | What the consumer in Rattle saves in PostgreSQL, in parts | Rattle | 5 | The commands are proved, and their SQL is tested with a real PostgreSQL |
 | What the consumer in Rattle does after each part, and what it tells Kafka's client | Rattle | 5 | Proved, with no IO. The program that uses it is missing |
 | The settings and the log sentences of the consumer in Rattle | Rattle | 5 | The settings are proved, and the sentences are tested with the page |
+| How the consumer in Rattle reads its offset, and tries to save a part in 8 seconds | Rattle | 5 | Proved, and tested with a real PostgreSQL behind a bad network. The program that uses it is missing |
 | Consumer | Rattle | 5 | In progress |
 | The checks of each record, for the consumer in Python | Python | 5 | Tested with the shared examples |
 | What the consumer in Python saves in PostgreSQL, in parts | Python | 5 | Tested with a real PostgreSQL |

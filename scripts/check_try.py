@@ -108,8 +108,9 @@ def at_commit(client: socket.socket, server: socket.socket, data: bytes, how: st
         # Nothing more comes, until the client leaves.
         client.recv(1)
         return False
-    while not data.endswith(b"Z\0\0\0\5I"):
-        data += server.recv(65_536)
+    answer = b""
+    while not answer.endswith(b"Z\0\0\0\5I") and (more := server.recv(65_536)):
+        answer += more
     return False
 
 

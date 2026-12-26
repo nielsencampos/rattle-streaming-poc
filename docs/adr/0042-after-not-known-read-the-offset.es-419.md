@@ -40,3 +40,4 @@ Los otros finales siguen la [decisión 30](0030-which-errors-of-postgresql-pass.
 - Por demostrar: la función solo dice que una parte está guardada después de una respuesta de PostgreSQL que lo dice, al `COMMIT` o a la lectura del offset.
 - Un test quita el `WHERE` a propósito, y tiene que ver el mismo evento dos veces.
 - La [decisión 47](0047-a-row-that-is-already-there.es-419.md) corrige esta: antes del comando del offset, un rechazo que ya existe daría un error que detiene al consumer. La fila del primer offset también.
+- La [decisión 59](0059-the-eight-seconds-are-of-the-whole-try.es-419.md) dice cómo hace el programa esta lectura, y cuánto puede tardar. El `COMMIT` que termina en el medio de una parte se puso a prueba ahí.
