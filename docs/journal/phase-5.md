@@ -257,6 +257,34 @@ The first advice of the planning session was to put `_DESTROY_BROKER` in the lis
 
 **A test that almost never fails says little.** With an idle machine, the new script for the mute producer had 1 of 30 with 2.16.0. With a busy one, it had 15 of 30. So the corrections were tested in both.
 
+## The comparison of the consumers
+
+2026-12-26, in a container in the cloud with 4 cores and 15 GiB. `scripts/compare_consumers.py` runs the consumers one after the other, each with an empty PostgreSQL, and compares all that they leave: every column of every table, except the times of the saving, the refusals in the log, how many records it says that it saved, its last line and its exit code.
+
+**The three were not compared yet.** Only the one in Python exists today. The ones in Go and Rattle come in with their command, and nothing in the script changes.
+
+**Two topics.** One has the examples of `records-v1.json` before the unknown version, and then 1,854 real messages. The other one is the whole file of the examples, where the consumer has to stop at offset 94. The real messages are a week of the USGS, kept in `testdata/feed-week.json`: a day has only about 235, less than a part of 1,000 records ([decision 40](../adr/0040-a-large-response-is-saved-in-parts.md)).
+
+**The real messages have an expected result too.** The planning session asked for it, since comparing one consumer with nobody checks little. The script reads each message with a small decoder of its own, and follows the IDs with the simple model that the tests of the migrations already had. With the examples, that model gives exactly the tables of the file.
+
+**The first difference was a mistake of the script.** It had put the rows of the examples and those of the week together as if they had nothing in common. But the first example is a real event, `av94561928`, and it was in the feed of that day. The first arrival is the one that stays, so the consumer was right.
+
+**Broken on purpose.** The tests change a value, a time by one microsecond and the offset, and take away and add a row, in a real PostgreSQL. The script says the table, the row, the column and the two values, or which side has the row. Then the consumer in Python was changed in three ways:
+
+| What was changed | What the script saw |
+|---|---|
+| One record is dropped from each large part, and the offset goes on | The missing rows, only with the real messages |
+| The longitude goes through a floating point of 32 bits | 1,248 differences |
+| A repeated version changes its row | PostgreSQL does not allow it, and the consumer stopped before the end |
+
+**The first one passes with the examples alone,** since all of them fit in a small part.
+
+**Leaving.** The command gets one SIGTERM, as from Docker, and has 10 seconds. `uv run` hands it over: the last line of the consumer says so. These give an error of their own, with the end of the log: a consumer that leaves before the end, one whose offset stands still for 60 seconds, one that does not hear the signal, and a command that ends and leaves its consumer running. A log that says that it lost lines is an error too, since it cannot be compared. A SIGTERM to the script itself, in the middle of the work, left no process, container, volume or network.
+
+**Not checked:** a consumer inside a container of its own. If the script has to kill it, it kills the `docker` command, and the container may stay. Nor does it check the other lines of the log, such as the warnings.
+
+**Time:** the script takes about 25 seconds for one consumer, and its tests about 1 minute. They run in the CI after those of the Kafka client, which were the first to end.
+
 ## The consumer in Go: saving in PostgreSQL
 
 2026-12-26, in a container in the cloud with 4 cores, with Docker and no Rattle compiler. As before, the assistant read the texts, and none of the code of the other two consumers.
