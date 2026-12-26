@@ -48,6 +48,8 @@ uv run --env-file ../.env alembic upgrade head                   # the tables, o
 uv run --env-file ../.env produce --once                         # read the feeds and publish, once
 uv run --env-file ../.env show-messages --last 5                 # what is in the topic
 uv run --env-file ../.env consume                                # the consumer in Python, until Ctrl+C
+uv run python ../scripts/compare_consumers.py --consumer python='uv run consume'    # what each consumer leaves, compared; one --consumer for each; needs Docker
+uv run python ../scripts/capture_feed.py                         # another week of the USGS for it, only on purpose: it changes testdata/feed-week.json
 ../scripts/languagetool.sh --background                          # needs Java 17+, downloads once
 uv run python ../scripts/check_text.py                           # grammar in the three languages
 ```

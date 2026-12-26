@@ -28,11 +28,15 @@ from confluent_kafka.admin import (  # type: ignore[attr-defined]
 from confluent_kafka.cimpl import TIMESTAMP_NOT_AVAILABLE, KafkaException, NewTopic
 
 from capture_kafka import exchange, string
+from check_run import crc32c, varint
 
 COMPOSE = Path(__file__).resolve().parent.parent / "docker" / "docker-compose.yml"
 BIN, DATA = "/opt/kafka/bin", "/var/lib/kafka/data"
 START_LIMIT_S = 90.0
 READ_LIMIT_S = 30.0
+
+# The time, the key and the value of a record. Any of them may be missing.
+type Raw = tuple[int | None, bytes | None, bytes | None]
 
 
 def image() -> str:
@@ -72,6 +76,25 @@ def line_of(message: Message) -> str:
     parts = [str(message.offset()), when, shown(message.key()), shown(message.value())]
     parts += [f"{shown(key)}:{shown(value)}" for key, value in list(message.headers() or [])]
     return " ".join(parts) + "\n"
+
+
+def batch_of(records: list[Raw]) -> bytes:
+    """Writes a batch with any time, key and value, which no producer would do."""
+
+    def data(content: bytes | None) -> bytes:
+        """Writes bytes that may be null."""
+        return varint(-1) if content is None else varint(len(content)) + content
+
+    times = [-1 if time_ms is None else time_ms for time_ms, _, _ in records]
+    body = b""
+    for index, (_, key, value) in enumerate(records):
+        inside = b"\0" + varint(times[index] - times[0]) + varint(index)
+        inside += data(key) + data(value) + varint(0)
+        body += varint(len(inside)) + inside
+    last = len(records) - 1
+    head = struct.pack(">hiqqqhii", 0, last, times[0], max(times), -1, -1, -1, len(records))
+    checked = head + body
+    return struct.pack(">qiibI", 0, len(checked) + 9, 0, 2, crc32c(checked)) + checked
 
 
 @dataclass
@@ -205,6 +228,13 @@ class Broker:
             answer = exchange(self.port, head + where + batch)
             (code,) = struct.unpack_from(">h", answer, 4 + 4 + 2 + len(topic) + 4 + 4)
         return int(code)
+
+    def fill(self, topic: str, records: list[Raw]) -> None:
+        """Writes records as they are, each one in its batch if there are few."""
+        size = 1 if len(records) < 200 else 500
+        for start in range(0, len(records), size):
+            if code := self.write(topic, batch_of(records[start : start + size])):
+                raise RuntimeError(f"{topic}: Kafka refused a batch, with error {code}")
 
     def run(self, tool: str, *arguments: str) -> str:
         """Runs a tool of Kafka inside the container."""

@@ -256,3 +256,31 @@ El primer consejo de la sesión de planificación fue poner `_DESTROY_BROKER` en
 **El producer que queda mudo tiene dos correcciones,** todavía abiertas en la biblioteca: sus pull requests 5714 y 5715. En la misma prueba, ningún producer quedó mudo con ellas, 0 de 90 con cada una. La candidata de la 2.17.0, en las rondas entre ellas, tuvo 15 de 90. El responsable del proyecto autorizó esta prueba, ya que ejecuta código que los autores de la biblioteca todavía no aceptaron. Todo quedó en el contenedor, y no está en el proyecto.
 
 **Una prueba que casi nunca falla dice poco.** Con la máquina libre, el nuevo script del producer mudo tuvo 1 de 30 con la 2.16.0. Con la máquina ocupada, tuvo 15 de 30. Por eso, las correcciones se probaron de las dos maneras.
+
+## La comparación de los consumers
+
+26/12/2026, en un contenedor en la nube con 4 núcleos y 15 GiB. `scripts/compare_consumers.py` ejecuta los consumers uno después del otro, cada uno con un PostgreSQL vacío, y compara todo lo que dejan: todas las columnas de todas las tablas, menos las horas en que se guardó, los rechazos en el log, cuántos `records` dice que guardó, la última línea y el código de salida.
+
+**Los tres todavía no se compararon.** Hoy solo existe el de Python. Los de Go y Rattle entran con su comando, y nada cambia en el script.
+
+**Dos tópicos.** Uno tiene los ejemplos de `records-v1.json` antes de la versión desconocida, y después 1.854 mensajes reales. El otro es el archivo entero de los ejemplos, donde el consumer tiene que detenerse en el offset 94. Los mensajes reales son una semana del USGS, guardada en `testdata/feed-week.json`: un día tiene solo unos 235, menos que una parte de 1.000 `records` ([decisión 40](../adr/0040-a-large-response-is-saved-in-parts.es-419.md)).
+
+**Los mensajes reales también tienen un resultado esperado.** La sesión de planificación lo pidió, ya que comparar un consumer con nadie verifica poco. El script lee cada mensaje con un pequeño decoder propio, y sigue los ID con el modelo simple que las pruebas de las migrations ya tenían. Con los ejemplos, ese modelo da exactamente las tablas del archivo.
+
+**La primera diferencia fue un error del script.** Había juntado las filas de los ejemplos y las de la semana como si no tuvieran nada en común. Pero el primer ejemplo es un evento real, `av94561928`, y estaba en el feed de ese día. La primera llegada es la que queda, así que el consumer tenía razón.
+
+**Roto a propósito.** Las pruebas cambian un valor, una hora en un microsegundo y el offset, y quitan y agregan una fila, en un PostgreSQL real. El script dice la tabla, la fila, la columna y los dos valores, o qué lado tiene la fila. Después, el consumer en Python se cambió de tres maneras:
+
+| Qué se cambió | Qué vio el script |
+|---|---|
+| Un record desaparece de cada parte grande, y el offset sigue | Las filas que faltan, solo con los mensajes reales |
+| La longitud pasa por un punto flotante de 32 bits | 1.248 diferencias |
+| Una versión repetida cambia su fila | PostgreSQL no lo permite, y el consumer se detuvo antes del final |
+
+**El primero pasa solo con los ejemplos,** ya que todos caben en una parte pequeña.
+
+**La salida.** El comando recibe un SIGTERM, como el de Docker, y tiene 10 segundos. `uv run` reenvía la señal: la última línea del consumer lo dice. Estos casos dan un error propio, con el final del log: un consumer que sale antes del final, uno con el offset quieto por 60 segundos, uno que no escucha la señal, y un comando que termina y deja su consumer en marcha. Un log que dice que perdió líneas también es un error, ya que no se puede comparar. Un SIGTERM al propio script, en medio del trabajo, no dejó proceso, contenedor, volumen ni red.
+
+**No verificado:** un consumer dentro de un contenedor propio. Si el script tiene que matarlo, mata el comando `docker`, y el contenedor puede quedar. Tampoco verifica las otras líneas del log, como los avisos.
+
+**Tiempo:** el script tarda unos 25 segundos con un consumer, y sus pruebas, alrededor de 1 minuto. Se ejecutan en el CI después de las del cliente Kafka, que eran las primeras en terminar.
