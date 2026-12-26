@@ -135,6 +135,7 @@ def test_a_slow_client_gets_the_signal_when_it_is_ready(
 GROWS = "a good Fetch starts the waits again, also with nothing in it"
 SAME = "the same offset again after a lost connection"
 AGAIN = "the function tries again"
+IN_A_WAIT = "SIGTERM in the wait of a new try"
 MEMORY = "SIGTERM in the wait of the function, with records in memory"
 
 
@@ -210,6 +211,7 @@ def test_a_wrong_client_is_refused(
     ("case", "right", "wrong"),
     [
         (GROWS, "self.pause(wait)", "self.pause(0 * wait)"),
+        (IN_A_WAIT, "self.pause(wait)", "self.pause(0 * wait)"),
         (AGAIN, "self.pause(again[1])", "self.pause(again[1] // 2)"),
     ],
 )

@@ -794,7 +794,11 @@ Quebras de propósito: 28 mudanças, cada uma em uma cópia, e uma cópia sem mu
 
 O tempo máximo continua contado da linha. O limite de 50 ou 90 ms saiu. O que sobra é 1 ms para cada espera: o relógio do cliente em Rattle só tem milissegundos inteiros, então uma espera certa de 100 ms pode levar 99,1.
 
-**Com as linhas lidas 120 ms depois, de propósito,** em um teste, o cliente certo passa, e com a conta de antes ele falhava. À mão, ele também passou com 400 ms. Com 120 ms, foram recusados um cliente que não espera e um que espera só a metade.
+**Com as linhas lidas 120 ms depois, de propósito,** em um teste, o cliente certo passa, e com a conta de antes ele falhava. Foram recusados um cliente que não espera e um que espera só a metade.
+
+**Mais um caso tinha a mesma causa,** e foi a sessão de planejamento que o achou: `SIGTERM in the wait of a new try`. Ele mandava o sinal ao ler o primeiro `retry`, cuja espera tem só 100 ms. Com a linha atrasada, a espera já tinha acabado, e o cliente certo foi recusado em 10 de 10 rodadas. Agora o sinal vai na quinta espera, de 1,6 segundo, e o caso está no teste das linhas atrasadas.
+
+**Todos os 26 casos que rodam no CI** foram então testados à mão com todas as linhas atrasadas, 3 vezes cada um. Com 120 ms, o cliente certo passou em todos. Com 200 ms, passou em 25: `SIGTERM in the function, which saved all` foi recusado uma vez em 3, e 16 vezes em mais 20 rodadas. Com 150 ms, ele passou em todas as 20. Com 400 ms, passou em 23. Os outros três mandam o sinal em um momento que aí já acabou: `nobody listens`, `SIGTERM in the function, which saved all` e `SIGTERM in the wait of the function, with records in memory`. Eles ficam como estão, já que o maior atraso no CI foi de 104 ms.
 
 **Com a máquina ocupada,** com 8 programas que nunca param em 4 núcleos: o cliente certo passou em todas as 75 rodadas, o que não espera foi recusado em todas as 50, e o que espera metade do que a função pediu, em todas as 12.
 

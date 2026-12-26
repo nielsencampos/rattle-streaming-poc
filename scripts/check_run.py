@@ -346,10 +346,12 @@ CASES = [
     ),
     # SIGTERM at each point.
     Case(
+        # In the fifth wait, of 1.6 seconds: the first is over if its line is read late.
         "SIGTERM in the wait of a new try",
-        [C, *waits(f"request 1 {LOST}"), *stopped(7, "signal in a wait")],
-        ["1"],
-        stop_at=("retry 1", 1, 0),
+        [*waits(*[f"request 18 {LOST}"] * 5), *stopped(7, "signal in a wait")],
+        ["18"] * 5,
+        stop_at=("retry 5", 1, 0),
+        seconds=(1.5, 6),
     ),
     Case(
         "SIGTERM in the connect",

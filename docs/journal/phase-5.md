@@ -794,7 +794,11 @@ Broken on purpose: 28 changes, each one in a copy, and a copy with no change, wh
 
 The most time still counts from the line. The limit of 50 or 90 ms is gone. What is left is 1 ms for each wait: the clock of the client in Rattle has only whole milliseconds, so a right wait of 100 ms may take 99.1.
 
-**With the lines read 120 ms late on purpose,** in a test, the right client passes, and it failed with the counting of before. By hand, it also passed with 400 ms. These were refused with 120 ms: a client that does not wait, and one that waits half of the time.
+**With the lines read 120 ms late on purpose,** in a test, the right client passes, and it failed with the counting of before. These were refused: a client that does not wait, and one that waits half of the time.
+
+**One more case had the same cause,** and the planning session found it: `SIGTERM in the wait of a new try`. It sent the signal when it read the first `retry`, whose wait has only 100 ms. With the line late, the wait was over, and the right client was refused in 10 of 10 runs. Now the signal goes in the fifth wait, of 1.6 seconds, and the case is in the test of the late lines.
+
+**All the 26 cases that run in the CI** were then tried by hand with every line late, 3 times each. With 120 ms, the right client passed in all. With 200 ms, it passed in 25: `SIGTERM in the function, which saved all` was refused once in 3, and 16 times in 20 more runs. With 150 ms, it passed in all of 20. With 400 ms, it passed in 23. The other three send the signal in a moment that is then over: `nobody listens`, `SIGTERM in the function, which saved all`, and `SIGTERM in the wait of the function, with records in memory`. They stay as they are, since the longest delay in the CI was 104 ms.
 
 **On a busy machine,** with 8 programs that never stop on 4 cores: the right client passed in all of 75 runs, the one that does not wait was refused in all of 50, and the one that waits half of what the function asked, in all of 12.
 
