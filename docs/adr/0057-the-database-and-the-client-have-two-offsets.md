@@ -25,12 +25,12 @@ The program also has to decide what to do after a try that did not say that it s
 
 **The decisions are functions with no IO**, in `rattle/consumer`: `take_part` cuts the next part, `is_last` recognizes the last record, `settle` is the table of the decisions 42 and 47, and `saved_up_to` is the answer to the client. The program only does what they say.
 
-**The order is not checked while running.** The contract of the client already gives records whose offsets grow, and the proof uses that. Decision 56 left this open.
+**The order is not checked while running.** The contract of the client already gives records whose offsets grow, and a lemma says that this is what `take_part` asks for, also of the records that are left after a part. Decision 56 left this open.
 
 ## Consequences
 
 - Proved, for any records: a part has the first ones, in order, at least one and at most what was asked. It only ends before that at the end of the records, or before one of an unknown version. The error of an unknown version only comes when it is the first record, and so everything before it is already saved.
 - Proved: `settle` only says that a part is saved if the offset that was read is the one after its last record. With an offset in the middle, the records before it are the ones that it counts, and the others, at least one, may be a part after it.
-- Proved: what the client is told is between the start and the next offset. All that is saved is before it, and all the rest is at it or after it. It is never less than the offset of the database, and no record is between the two.
+- Proved: what the client is told is between the start and the next offset. All that is saved is before it, and all the rest is at it or after it. After a part of these records is saved, it is never less than the offset of the database, and none of them is between the two.
 - Not proved here: that the offset that was read is the one that the database has, and that the program asks these functions. That comes with the program.
 - After a restart, the client reads the marks of transactions again, which does no harm.

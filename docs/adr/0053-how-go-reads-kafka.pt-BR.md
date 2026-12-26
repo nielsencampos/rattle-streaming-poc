@@ -39,6 +39,8 @@ Zero em 120 é um bom sinal, e não uma prova. Pelo código e em testes, a bibli
 
 **As marcas de transação também vêm, e só movem a posição.** Elas contam no fim do log. Sem elas, um log que termina com uma pareceria ter records que nunca chegam, e o programa iniciaria de novo sem fim.
 
+**Um offset nunca volta.** Cada record que a biblioteca entrega, também as marcas, tem de vir depois do anterior. Se não vier, o consumer para com `stopped: Kafka: offset N came after M`, e não salva nada dessa entrega. Lacunas são normais. Ele não põe os records em ordem nem deixa um de fora, o que esconderia um erro. Isto foi acrescentado em 26/12/2026.
+
 **Um tópico recriado** dá o erro `UNKNOWN_TOPIC_ID`. Um Kafka que está iniciando também poderia dar esse erro, então ele tem os 60 segundos de um tópico que falta. Depois disso, o consumer para com `stopped: Kafka: UNKNOWN_TOPIC_ID: …`. No próximo início, a [decisão 41](0041-the-consumer-recognizes-the-log.pt-BR.md) diz que é outro log.
 
 **Um erro que ninguém esperava** é `broke: KIND at PLACE`, com o código 1, como em Python.
@@ -49,7 +51,7 @@ Zero em 120 é um bom sinal, e não uma prova. Pelo código e em testes, a bibli
 
 - Um leitor mudo de verdade leva cerca de 60 segundos para sair, e volta pelo Docker. Isso foi testado segurando as respostas de um Kafka real, porque a biblioteca nunca foi vista muda.
 - **Um pânico em uma goroutine da biblioteca não pode ser capturado.** Ele encerra o programa com o código 2 e o texto do Go, em muitas linhas e fora do nosso formato. O Docker o inicia de novo.
-- Um lote comprimido é lido, e um offset repetido se perde em silêncio. O cliente em Rattle para nos dois casos. O nosso tópico não tem compressão, e o nosso producer não repete offsets. Se outro repetisse no fim do log, o consumer veria records que nunca chegam, e iniciaria de novo a cada minuto até alguém olhar.
+- Um lote comprimido é lido, e um offset repetido em um lote se perde em silêncio: a biblioteca o deixa de fora antes da nossa conferência, que só vê o que ela entrega. O cliente em Rattle para nos dois casos. O nosso tópico não tem compressão, e o nosso producer não repete offsets. Se outro repetisse no fim do log, o consumer veria records que nunca chegam, e iniciaria de novo a cada minuto até alguém olhar.
 - Depois de uma marca, o offset no banco é o seguinte ao último record, e não à marca. O próximo início lê a marca de novo.
 - Uma queda é contada uma vez para cada tipo de erro, e de novo a cada 30 segundos.
 - Fechar a biblioteca pode levar 2 segundos com um Kafka que não responde. O programa só espera meio segundo, para ficar nos 10 do `docker stop`.

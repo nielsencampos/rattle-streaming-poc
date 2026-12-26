@@ -626,7 +626,7 @@ The last two are mistakes of the client, and the bytes of libpq only test the me
 | 2 | 12 | 103, 113 and 104 s |
 | 1 | 6 | 157 s |
 
-It is now 2. With 16, the slowest part of `TestLargePart` took 2.1 and 2.0 s, in two runs. With 2, it took 0.4 and 0.3 s. The CI has another machine, so its time is still to be seen.
+It is now 2. With 16, the slowest part of `TestLargePart` took 2.1 and 2.0 s, in two runs. With 2, it took 0.4 and 0.3 s. In the CI, the 10 runs that passed with 16 took from 2 min 13 s to 3 min 45 s, 2 min 52 s on average. The first 6 with 2 took from 2 min 9 s to 3 min 20 s, 2 min 38 s on average. The machine of the CI varies a lot, and these are too few to say that it got faster there.
 
 **Time:** about 50 minutes, most of them for the measurements.
 
@@ -674,6 +674,38 @@ It is now 2. With 16, the slowest part of `TestLargePart` took 2.1 and 2.0 s, in
 | In a caller with the wrong records | Refused | Refused | Refused |
 
 The tenth is the test program with no check at all. A specification that accepts the same offset twice would have passed at first. A new lemma, that every record is after all the ones before it, is what refuses it.
+
+## The settings, with the same rules in the three consumers
+
+2026-12-26, in a container in the cloud with 4 cores and 15 GiB. The page of the consumer said which variables there are, and not what each one accepts. So the consumers in Python and Go, each written from the texts, had filled the gap in two ways:
+
+| The value | Python | Go, before |
+|---|---|---|
+| `TREMOR_TOPIC` with only `.` or `..`, which Kafka refuses | Refused | Accepted |
+| A port such as `000009092` | Refused | Accepted, as 9092 |
+| The sentences of a missing password, a wrong one and a wrong topic | Its own | Its own |
+
+**The rules and the exact sentences** are now in [the page of the consumer](../consumer.md#settings), in the place of `VARIABLE WHY`. The sentences are those of the one in Python. `testdata/settings-v1.json` has good and wrong values of each variable, and what has to come out. The tests of both programs try all of them, and a test compares its sentences with the page in the three languages. The consumer in Rattle has no settings yet, and will read the same file.
+
+**In the producer,** an empty `TREMOR_KAFKA_PORT` gave the address `localhost:`, with no port. Now it counts as missing, as the page says.
+
+**The page also says two things that both programs already did:** a problem with Kafka goes out once for each kind of error in an outage, and again every 30 seconds; and `trying again` is also for a PostgreSQL that is not there at the start.
+
+**Broken on purpose:** each limit, character, default value, sentence and the order of the checks, one at a time, 46 times in Python and 42 in Go. The tests saw all of them.
+
+## The consumer in Go checks the order of the records
+
+2026-12-26, in a container in the cloud with 4 cores. The one in Python already checked each record, and the one in Rattle proves it. The one in Go believed the library. Now it stops if an offset goes back, and saves nothing of that delivery ([decision 53](../adr/0053-how-go-reads-kafka.md)).
+
+**What it does not see:** by its code, `franz-go` leaves out by itself a record with an offset below the one that it expects. An offset repeated inside a batch never gets to our check. The check is for a library that hands over again what it already gave, which was never seen.
+
+**Tested:** an offset that repeats and one that goes back, in one delivery and from one to the next, also in marks of real transactions, and gaps that pass.
+
+**Broken on purpose,** in three ways: with no check, with one that accepts the same offset twice, and with one that refuses gaps. The tests saw all of them.
+
+**No false alarm in outages.** Each of three real brokers was killed twice and stopped twice, with 8 readers and records arriving until the moment of the outage. In the 12 outages, every reader got every record, in order: about 80,000 in each broker. This ran once.
+
+**Time:** about 25 minutes.
 
 ## The decisions of the program in Rattle
 

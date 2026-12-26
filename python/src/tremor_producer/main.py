@@ -28,7 +28,7 @@ def kafka_address() -> str:
     Returns:
         str: The address.
     """
-    return f"localhost:{os.environ.get('TREMOR_KAFKA_PORT', '9092')}"
+    return f"localhost:{os.environ.get('TREMOR_KAFKA_PORT') or '9092'}"
 
 
 def read_once(source: Source, publisher: Publisher) -> bool:

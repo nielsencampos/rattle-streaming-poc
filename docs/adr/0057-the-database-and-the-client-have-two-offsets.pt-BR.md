@@ -25,12 +25,12 @@ O programa também precisa decidir o que fazer depois de uma tentativa que não 
 
 **As decisões são funções sem IO**, em `rattle/consumer`: `take_part` corta a próxima parte, `is_last` reconhece o último registro, `settle` é a tabela das decisões 42 e 47, e `saved_up_to` é a resposta ao cliente. O programa só faz o que elas dizem.
 
-**A ordem não é conferida durante a execução.** O contrato do cliente já entrega registros com offsets que crescem, e a prova usa isso. A decisão 56 tinha deixado esse ponto em aberto.
+**A ordem não é conferida durante a execução.** O contrato do cliente já entrega registros com offsets que crescem, e um lema diz que é isso que `take_part` exige, também dos registros que sobram depois de uma parte. A decisão 56 tinha deixado esse ponto em aberto.
 
 ## Consequências
 
 - Provado, para quaisquer registros: uma parte tem os primeiros, em ordem, pelo menos um e no máximo o que foi pedido. Ela só termina antes disso quando os registros acabam, ou quando o seguinte é de uma versão desconhecida. O erro de versão desconhecida só vem quando ele é o primeiro registro, e por isso tudo antes dele já está salvo.
 - Provado: `settle` só diz que uma parte está salva se o offset lido é o que vem depois do último registro dela. Com um offset no meio, os registros antes dele são os que ela conta, e os outros, pelo menos um, podem ser uma parte depois dele.
-- Provado: o que se diz ao cliente fica entre o começo e o próximo offset. Tudo o que está salvo fica antes, e o que falta fica ali ou depois. Nunca é menor que o offset do banco, e nenhum registro fica entre os dois.
+- Provado: o que se diz ao cliente fica entre o começo e o próximo offset. Tudo o que está salvo fica antes, e o que falta fica ali ou depois. Depois que uma parte desses registros é salva, nunca é menor que o offset do banco, e nenhum deles fica entre os dois.
 - Não provado aqui: que o offset lido é o que o banco tem, e que o programa chama essas funções. Isso vem com o programa.
 - Depois de reiniciar, o cliente lê de novo as marcas de transações, o que não faz mal.

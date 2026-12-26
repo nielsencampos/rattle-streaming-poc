@@ -6,14 +6,14 @@ Os três consumers, em Rattle, Python e Go, leem a mesma configuração e escrev
 
 ## Configuração
 
-São variáveis de ambiente. Elas estão no `.env.example`, e o producer também usa a porta do Kafka e o tópico. Uma variável vazia conta como ausente.
+São variáveis de ambiente. Elas estão no `.env.example`, e o producer também usa a porta do Kafka e o tópico. Uma variável vazia conta como ausente. Elas são conferidas na ordem da tabela, e a primeira errada para o consumer, com uma [destas frases](#por-que-parou). O `testdata/settings-v1.json` tem valores bons e errados de cada uma, e os testes dos consumers passam por todos.
 
 | Variável | Padrão | O que é |
 |---|---|---|
 | `POSTGRES_CONSUMER_PASSWORD` | nenhum | A senha do usuário `tremor_consumer`. Sem ela, o consumer para antes de se conectar. Só ASCII imprimível ([decisão 3](adr/0003-scram-written-in-rattle.pt-BR.md)). |
-| `TREMOR_TOPIC` | `earthquakes` | O tópico. Só muda quando o log é outro ([decisão 41](adr/0041-the-consumer-recognizes-the-log.pt-BR.md)). |
-| `TREMOR_KAFKA_PORT` | `9092` | A porta do Kafka neste computador. |
-| `TREMOR_POSTGRES_PORT` | `5432` | A porta do PostgreSQL neste computador. |
+| `TREMOR_TOPIC` | `earthquakes` | O tópico: de 1 a 249 letras sem acento, algarismos, `.`, `_` ou `-`, mas não só `.` ou `..`. Só muda quando o log é outro ([decisão 41](adr/0041-the-consumer-recognizes-the-log.pt-BR.md)). |
+| `TREMOR_KAFKA_PORT` | `9092` | A porta do Kafka neste computador: de 1 a 5 algarismos, e de 1 a 65535. |
+| `TREMOR_POSTGRES_PORT` | `5432` | A porta do PostgreSQL neste computador, com a mesma regra. |
 
 O endereço é sempre `127.0.0.1`, o banco é `tremor` e a partição é a 0. Para iniciar o de Python, em `python/`: `uv run --env-file ../.env consume`. O de Go, em `go/`: `(set -a; . ../.env; go run ./cmd/consume)`. Só um consumer roda de cada vez.
 
@@ -28,8 +28,8 @@ A [decisão 45](adr/0045-one-line-that-may-be-lost.pt-BR.md) diz como uma linha 
 | `INFO` | `batch saved: RECORDS records, next offset OFFSET, MS ms` | Uma linha para cada parte, quando ela inteira está salva. Uma parte tem até 1.000 records, e normalmente é uma transação ([decisão 40](adr/0040-a-large-response-is-saved-in-parts.pt-BR.md)). `RECORDS` conta os salvos e os recusados. |
 | `INFO` | `stopped: a signal asked for it` | SIGTERM ou SIGINT. |
 | `WARNING` | `refused: offset OFFSET, REASON` | Uma linha para cada record recusado, antes da linha da parte dele. `REASON` é um dos motivos da [lista](message-format.pt-BR.md#o-que-um-consumer-recusa-e-em-que-ordem). |
-| `WARNING` | `trying again in SECONDS s: WHY` | O PostgreSQL não aceitou uma parte, e isso pode passar. |
-| `WARNING` | `Kafka: WHY` | Um problema com o Kafka que passa. O cliente se conecta de novo sozinho. |
+| `WARNING` | `trying again in SECONDS s: WHY` | O PostgreSQL não aceitou uma parte, ou não está lá quando o consumer inicia, e isso pode passar. |
+| `WARNING` | `Kafka: WHY` | Um problema com o Kafka que passa. O cliente se conecta de novo sozinho. Cada tipo de erro sai uma vez em uma queda, e de novo a cada 30 segundos enquanto ela dura. |
 | `WARNING` | `LINES log lines lost` | Linhas que não acharam espaço, como explicado abaixo. |
 | `ERROR` | `stopped: WHY` | Parou de vez, e alguém precisa olhar. |
 
@@ -43,7 +43,11 @@ O que vem depois de `stopped: `, como erro. O código do programa é 0 em todos 
 
 | Frase | Quando |
 |---|---|
-| `VARIABLE WHY` | Uma variável falta ou está errada. O valor dela nunca aparece. |
+| `POSTGRES_CONSUMER_PASSWORD is missing or empty` | Não há senha. |
+| `POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII` | Qualquer caractere que não está entre o espaço e o `~`. |
+| `TREMOR_TOPIC is not a name of a topic` | Não segue a [regra](#configuração). |
+| `TREMOR_KAFKA_PORT is not a port` | O mesmo. |
+| `TREMOR_POSTGRES_PORT is not a port` | O mesmo. |
 | `offset OFFSET: version VERSION is unknown` | Uma mensagem de outra versão. Tudo antes dela está salvo. |
 | `the record at offset OFFSET is not the one that was saved: the topic was made again, or lost its end` | Outro log ([decisão 41](adr/0041-the-consumer-recognizes-the-log.pt-BR.md)). |
 | `offset OFFSET is not in the log, WHY` | O log é mais curto do que o que foi salvo, ou o começo dele sumiu. |
@@ -53,7 +57,7 @@ O que vem depois de `stopped: `, como erro. O código do programa é 0 em todos 
 | `Kafka: WHY` | O Kafka ou o cliente dele deu um erro que não passa. |
 | `PostgreSQL CODE: WHY` | O PostgreSQL deu um erro que não passa. `CODE` tem 5 caracteres, ou é `connection` se não houver código. |
 
-Onde há `WHY`, cada consumer tem as palavras do próprio cliente. Nenhuma frase tem uma senha, nem nada de uma mensagem. De um erro do PostgreSQL só sai a mensagem principal: o detalhe tem a linha inteira.
+Onde há `WHY`, cada consumer tem as palavras do próprio cliente. Nenhuma frase tem uma senha, nem nada de uma mensagem, e a de uma variável errada nunca tem o valor dela. De um erro do PostgreSQL só sai a mensagem principal: o detalhe tem a linha inteira.
 
 Mais duas frases, também como erro, são para o que um novo início pode resolver. O programa sai com o código 1, e o Docker o inicia de novo:
 

@@ -25,12 +25,12 @@ El programa también tiene que decidir qué hacer después de un intento que no 
 
 **Las decisiones son funciones sin IO**, en `rattle/consumer`: `take_part` corta la próxima parte, `is_last` reconoce el último registro, `settle` es la tabla de las decisiones 42 y 47, y `saved_up_to` es la respuesta al cliente. El programa solo hace lo que ellas dicen.
 
-**El orden no se verifica durante la ejecución.** El contrato del cliente ya entrega registros en orden, cada offset mayor que el anterior, y la demostración usa eso. La decisión 56 había dejado este punto abierto.
+**El orden no se verifica durante la ejecución.** El contrato del cliente ya entrega registros en orden, cada offset mayor que el anterior, y un lema dice que eso es lo que `take_part` exige, también de los registros que quedan después de una parte. La decisión 56 había dejado este punto abierto.
 
 ## Consecuencias
 
 - Demostrado, para cualquier registro: una parte tiene los primeros, en orden, al menos uno y como máximo lo que se pidió. Solo termina antes de eso al final de los registros, o antes de uno de versión desconocida. El error de versión desconocida solo viene cuando ese es el primer registro, y por eso todo lo anterior ya está guardado.
 - Demostrado: `settle` solo dice que una parte está guardada si el offset que se leyó es el que sigue a su último registro. Con un offset en el medio, los registros anteriores a él son los que cuenta, y los otros, al menos uno, pueden ser una parte después de él.
-- Demostrado: lo que se le dice al cliente está entre el comienzo y el próximo offset. Todo lo guardado está antes, y todo el resto está ahí o después. Nunca es menor que el offset de la base de datos, y ningún registro queda entre los dos.
+- Demostrado: lo que se le dice al cliente está entre el comienzo y el próximo offset. Todo lo guardado está antes, y todo el resto está ahí o después. Después de que una parte de esos registros se guarda, nunca es menor que el offset de la base de datos, y ninguno de ellos queda entre los dos.
 - No demostrado aquí: que el offset que se leyó es el que tiene la base de datos, y que el programa llama a estas funciones. Eso viene con el programa.
 - Después de reiniciar, el cliente lee otra vez las marcas de transacciones, lo que no hace daño.

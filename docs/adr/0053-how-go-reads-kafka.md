@@ -39,6 +39,8 @@ Zero in 120 is a good sign, and not a proof. By its code and in tests, the libra
 
 **The marks of transactions come too, and only move the position.** They count in the end of the log. Without them, a log that ends with one would look like records that never come, and the program would start again without end.
 
+**An offset never goes back.** Each record that the library hands over, marks included, has to come after the one before it. If not, the consumer stops with `stopped: Kafka: offset N came after M`, and saves nothing of that delivery. Gaps are normal. It neither puts them in order nor leaves one out, which would hide a mistake. This was added on 2026-12-26.
+
 **A topic that was made again** gives the error `UNKNOWN_TOPIC_ID`. A Kafka that starts could also give it, so it has the 60 seconds of a missing topic. Then the consumer stops with `stopped: Kafka: UNKNOWN_TOPIC_ID: …`. At the next start, [decision 41](0041-the-consumer-recognizes-the-log.md) says that it is another log.
 
 **An error that nobody expected** is `broke: KIND at PLACE`, with code 1, as in Python.
@@ -49,7 +51,7 @@ Zero in 120 is a good sign, and not a proof. By its code and in tests, the libra
 
 - A reader that is really mute takes about 60 seconds to leave, and comes back by Docker. This was tested by holding the answers of a real Kafka, since the library was never seen mute.
 - **A panic inside a goroutine of the library cannot be caught.** It ends the program with code 2 and the text of Go, in many lines and out of our format. Docker starts it again.
-- A compressed batch is read, and a repeated offset is lost in silence. The client in Rattle stops at both. Our topic has no compression, and our producer repeats no offset. If another one did it at the end of the log, the consumer would find records that never come, and would start again each minute until somebody looks.
+- A compressed batch is read, and an offset repeated in a batch is lost in silence: the library leaves it out before our check, which only sees what the library hands over. The client in Rattle stops at both. Our topic has no compression, and our producer repeats no offset. If another one did it at the end of the log, the consumer would find records that never come, and would start again each minute until somebody looks.
 - After a mark, the offset in the database is the one after the last record, and not after the mark. The next start reads the mark again.
 - An outage is told once for each kind of error, and again every 30 seconds.
 - Closing the library may take 2 seconds with a Kafka that does not answer. The program waits only half a second, to stay within the 10 of `docker stop`.

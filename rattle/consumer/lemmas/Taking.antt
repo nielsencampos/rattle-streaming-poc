@@ -3,7 +3,8 @@
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.client.specs.Choice use Rising, handed_seen
-from Rattle.client.types use choice-Handed as Handed
+from Rattle.client.specs.Loop use Handing
+from Rattle.client.types use choice-Handed as Handed, run-Settings as Settings
 from Rattle.consumer.specs.Item use Judged
 from Rattle.consumer.specs.Lemmas.Facts use ready_push
 from Rattle.consumer.specs.Lemmas.Order use next_of, next_push, order_push
@@ -14,7 +15,7 @@ from Rattle.event.specs.Checked use Answer, came_as
 from Rattle.event.types use verdict-Checked as Checked
 from RattleGenerated.Prelude use None, Ok, Option, Some
 from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
-from native.List use get_elem?, length, take
+from native.List use drop, get_elem?, length, lengths, take
 from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Logic use inl, inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
@@ -124,3 +125,26 @@ cut_ends most records items rest (done, is, all, ready, order, _) some fits why 
 pub may_follow : (before : Option ℤ) (item : Item) (items : List Item) → Ready (item ∷ items)
     → InOrder None (item ∷ items) → NotBefore before item.offset → Good before (item ∷ items)
 may_follow _ _ _ ready order after = (ready, (after, order.1))
+
+-- ---- Who calls `take_part`
+
+-- What the contract of the Kafka client says of the records that it hands over is enough.
+pub handing_grows : (settings : Settings) (start next : ℤ) (records : List Handed)
+    → Handing settings start next (map handed_seen records) → next ≤ℤ pos 9223372036854775807
+    → (0 < length records) × Growing records
+handing_grows _ _ _ [] (_, some, _) _ = absurd (grind only (some, lengths))
+handing_grows _ start next (first ∷ records) (_, _, rising) fits =
+    (grind only (lengths), (start, next, fits, rising))
+
+-- And so is it for what is left after the first ones.
+pub left_grows : (count : ℕ) (records : List Handed) → Growing records
+    → Growing (drop count records)
+left_grows count records (low, high, fits, rising) =
+    let (from, still) = go low count records rising in (from, high, fits, still)
+  where
+    go : (low : ℤ) (count : ℕ) (records : List Handed) → Rising low high (map handed_seen records)
+        → (from : ℤ) × Rising from high (map handed_seen (drop count records))
+    go low zero _ rising = (low, rising)
+    go low (suc _) [] _ = (low, tt)
+    go _ (suc count) (first ∷ records) rising =
+        go (first.offset +ℤ pos 1) count records rising.2

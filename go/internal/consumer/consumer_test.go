@@ -307,33 +307,3 @@ func TestPanic(t *testing.T) {
 		}
 	}
 }
-
-// TestSettings has the defaults, and what each wrong variable says.
-func TestSettings(t *testing.T) {
-	t.Parallel()
-	const password = "POSTGRES_CONSUMER_PASSWORD"
-	with := func(more ...string) func(string) string {
-		values := map[string]string{password: "a b~"}
-		for i := 0; i < len(more); i += 2 {
-			values[more[i]] = more[i+1]
-		}
-		return func(name string) string { return values[name] }
-	}
-	got, err := readSettings(with("TREMOR_TOPIC", "", "TREMOR_KAFKA_PORT", ""))
-	if want := (settings{"a b~", "earthquakes", 9092, 5432}); err != nil || got != want {
-		t.Errorf("%+v, %v", got, err)
-	}
-	for _, c := range [][3]string{
-		{password, "", "is missing"},
-		{password, "senhã", "has something outside printable ASCII"},
-		{password, "a\n", "has something outside printable ASCII"},
-		{"TREMOR_TOPIC", "a b", "is not a name that Kafka accepts"},
-		{"TREMOR_KAFKA_PORT", "0", "is not a port"},
-		{"TREMOR_KAFKA_PORT", "65536", "is not a port"},
-		{"TREMOR_POSTGRES_PORT", "x", "is not a port"},
-	} {
-		if _, err := readSettings(with(c[0], c[1])); err == nil || err.Error() != c[0]+" "+c[2] {
-			t.Errorf("%v: %v", c, err)
-		}
-	}
-}
