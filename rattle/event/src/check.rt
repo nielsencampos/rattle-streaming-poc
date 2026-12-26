@@ -1,0 +1,205 @@
+//! From what Kafka gave of a record to an event that may be saved, or to why there is none.
+
+use crate::decode::decode;
+use crate::message::{Decoded, Message};
+use crate::verdict::{Checked, Event, Reason};
+
+ghost { use Rattle.event.specs.Checked as rules };
+ghost { use Rattle.event.specs.Judging as judging };
+
+/// The first moment of the year 1, in milliseconds since 1970.
+const FIRST_MS: i64 = -62_135_596_800_000;
+/// The last moment of the year 9999.
+const LAST_MS: i64 = 253_402_300_799_999;
+/// The largest latitude, in millionths of a degree. The smallest is its negative.
+const LATITUDE: i32 = 90_000_000;
+/// The same, for the longitude.
+const LONGITUDE: i32 = 180_000_000;
+/// The least deep an earthquake may be, in meters: 10 km above the reference level.
+const HIGHEST_M: i32 = -10_000;
+/// The deepest it may be, in meters.
+const DEEPEST_M: i32 = 1_000_000;
+/// The smallest magnitude, in hundredths.
+const WEAKEST: i16 = -300;
+/// The largest magnitude, in hundredths.
+const STRONGEST: i16 = 1_000;
+/// The largest id of an event, in bytes.
+const ID_BYTES: usize = 255;
+
+/// Whether a time is not in the years 1 to 9999.
+fn outside_the_years(time: i64) -> bool
+    ensures { result ≡ judging.outside_the_years time }
+{
+    time < FIRST_MS || time > LAST_MS
+}
+
+/// Whether a number is below the lowest limit or above the highest one.
+fn outside(value: i32, lowest: i32, highest: i32) -> bool
+    ensures { result ≡ judging.outside lowest highest value }
+{
+    value < lowest || value > highest
+}
+
+/// Whether two texts have the same bytes.
+fn same(one: &[u8], other: &[u8]) -> bool
+    ensures { result ≡ judging.same one.now other.now }
+{
+    one == other
+}
+
+/// Whether a text has the character zero, which in UTF-8 is a byte 0.
+fn has_zero(text: &[u8]) -> bool
+    ensures { result ≡ judging.has_zero text.now }
+{
+    for &byte in text {
+        if byte == 0 {
+            return true;
+        }
+    }
+    false
+}
+
+/// The same, for a text that may be missing.
+fn has_zero_if_there(text: &Option<Vec<u8>>) -> bool
+    ensures { result ≡ judging.any_has_zero (rules.if_there text.now) }
+{
+    match text {
+        Some(text) => has_zero(text),
+        None => false,
+    }
+}
+
+/// Whether one of the texts has the character zero.
+fn any_has_zero(texts: &[Vec<u8>]) -> bool
+    ensures { result ≡ judging.any_has_zero texts.now }
+{
+    for text in texts {
+        if has_zero(text) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether any text of a message has the character zero.
+fn message_has_zero(message: &Message) -> bool
+    ensures { result ≡ judging.any_has_zero (rules.texts_of message.now) }
+{
+    has_zero(&message.event_id)
+        || any_has_zero(&message.other_ids)
+        || has_zero_if_there(&message.place)
+        || has_zero_if_there(&message.magnitude_type)
+        || has_zero(&message.event_type)
+        || has_zero(&message.status)
+        || has_zero(&message.network)
+}
+
+/// The event of a message, once its depth and its magnitude are known to be there.
+fn event_of(message: Message, published_at: i64, depth: i32, magnitude: i16) -> Event
+    requires { (message.depth ≡ Some depth) × (message.magnitude ≡ Some magnitude) }
+    ensures { (rules.message_of result ≡ message) × (result.published_at ≡ published_at) }
+{
+    Event {
+        published_at,
+        updated: message.updated,
+        time: message.time,
+        latitude: message.latitude,
+        longitude: message.longitude,
+        depth,
+        magnitude,
+        event_id: message.event_id,
+        other_ids: message.other_ids,
+        place: message.place,
+        magnitude_type: message.magnitude_type,
+        event_type: message.event_type,
+        status: message.status,
+        network: message.network,
+    }
+}
+
+/// The event of a message, or its first defect, in the order of the list of the format. The checks
+/// are one after the other, as in the list, to be read against it.
+fn judge(message: Message, time_ms: Option<i64>, key: Option<&[u8]>) -> Result<Event, Reason>
+    ensures { judging.Judged time_ms (rules.bytes_of key) message result }
+{
+    let Some(key) = key else {
+        return Err(Reason::NoKey);
+    };
+    if !same(key, &message.event_id) {
+        return Err(Reason::KeyIsNotTheEventId);
+    }
+    let Some(published_at) = time_ms else {
+        return Err(Reason::NoRecordTime);
+    };
+    if outside_the_years(published_at) {
+        return Err(Reason::RecordTimeOutOfRange);
+    }
+    if outside_the_years(message.updated) {
+        return Err(Reason::UpdatedOutOfRange);
+    }
+    if outside_the_years(message.time) {
+        return Err(Reason::TimeOutOfRange);
+    }
+    if outside(message.latitude, -LATITUDE, LATITUDE) {
+        return Err(Reason::LatitudeOutOfRange);
+    }
+    if outside(message.longitude, -LONGITUDE, LONGITUDE) {
+        return Err(Reason::LongitudeOutOfRange);
+    }
+    let Some(depth) = message.depth else {
+        return Err(Reason::NoDepth);
+    };
+    if outside(depth, HIGHEST_M, DEEPEST_M) {
+        return Err(Reason::DepthOutOfRange);
+    }
+    let Some(magnitude) = message.magnitude else {
+        return Err(Reason::NoMagnitude);
+    };
+    if magnitude < WEAKEST || magnitude > STRONGEST {
+        return Err(Reason::MagnitudeOutOfRange);
+    }
+    if message.event_id.is_empty() {
+        return Err(Reason::EmptyEventId);
+    }
+    if message.event_id.len() > ID_BYTES {
+        return Err(Reason::EventIdTooLong);
+    }
+    if message_has_zero(&message) {
+        return Err(Reason::CharacterZeroInAText);
+    }
+    Ok(event_of(message, published_at, depth, magnitude))
+}
+
+/// Says what to do with a record: save its event, refuse it, or stop. It does no IO.
+///
+/// - Takes: `time_ms`, when the record entered Kafka, `key` and `value`. Each one may be missing,
+///   and missing is not the same as empty.
+/// - Gives: `UnknownVersion`, with the first byte of the value, if that is not 1, whatever the key
+///   and the time are; `Refused`, with the first reason of the list of docs/message-format.md that
+///   the record has; and `Event`, with the fields of the message and the time, if it has none.
+/// - Always: only one answer fits each record, so a good event is never refused. The reasons from
+///   `NoKey` on are only given for a value that is a message of version 1. An `Event` is inside
+///   every limit of the list, and its id is the key.
+/// - Errors: none besides those answers. It always ends and never panics. That it does not run out
+///   of memory or stack is only tested, not proved.
+/// - Up to who calls: Kafka writes -1 for a record with no time, and that has to come here as
+///   `None`, as the Kafka client gives it. `Some(-1)` is taken as a date, the last millisecond of
+///   1969, and is accepted.
+pub fn check(time_ms: Option<i64>, key: Option<&[u8]>, value: Option<&[u8]>) -> Checked
+    ensures { rules.Answer (rules.came_as time_ms key value) result }
+{
+    let Some(bytes) = value else {
+        return Checked::Refused(Reason::NoValue);
+    };
+    if bytes.is_empty() {
+        return Checked::Refused(Reason::EmptyMessage);
+    }
+    match decode(bytes) {
+        Decoded::Message(message) => match judge(message, time_ms, key) {
+            Ok(event) => Checked::Event(event),
+            Err(reason) => Checked::Refused(reason),
+        },
+        Decoded::UnknownVersion(version) => Checked::UnknownVersion(version),
+        Decoded::Malformed => Checked::Refused(Reason::MalformedMessage),
+    }
+}

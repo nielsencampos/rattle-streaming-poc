@@ -7,11 +7,14 @@ from Rattle.core.specs.Lemmas.Text.Str use test_in, test_out
 from Rattle.core.specs.Text.Str use is_utf8
 from Rattle.core.specs.Text.Utf8 use IsUtf8
 from Rattle.event.crate.needs use
-    decode-decode-returns-clause-answer-goal, decode-decode-returns-clause-good-goal,
+    check-check-returns-goal, decode-decode-returns-clause-answer-goal,
+    decode-decode-returns-clause-good-goal,
     texts-read_body-returns-goal, texts-read_body-returns-then-is_err-goal
+use Rattle.event.specs.Checked as checking
 use Rattle.event.specs.Reading as reading
 use Rattle.event.specs.Written as rules
 from Rattle.event.specs.Lemmas.Back use message_back
+from Rattle.event.specs.Lemmas.Judged use any_append, malformed_answer, message_answer
 from Rattle.event.specs.Lemmas.Forth use AreBytes, are_bytes, byte_forth, message_forth
 from Rattle.event.types use message-Decoded as Decoded, message-Message as Message
 from Rattle.wire.specs.Wire use unsigned
@@ -20,10 +23,10 @@ from RattleGenerated.Prelude use None, Option, Some
 from native.List use get_elem?
 from std.Bool use Bool, false, true
 from std.List use List, [], ◌∷◌, append-nil, append_assoc
-from std.Logic use inr
+from std.Logic use inl, inr, ◌≢◌
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub ruleset default_tactic = (auto, append-nil, append_assoc)
+pub ruleset default_tactic = (auto, append-nil, append_assoc, any_append)
 
 -- What fails the test of the library is not UTF-8 for it.
 not_utf8 : (text : List ℕ) → ¬ IsUtf8 text → is_utf8 text ≡ false
@@ -79,3 +82,28 @@ decode-decode-returns-clause-good known m good written =
     let (start, _) = byte_forth bytes 1 input (are_bytes bytes known.ranges.bytes-items) read in
     let found = message_back m input good (written ∙ start) in
     grind_qf only (found, known.read_message.ensures.value, known.match-read_message.branch)
+
+-- Each answer of `decode`, and what is found in a message, as the answer of the validator.
+pub check-check-returns {𝓁} : check-check-returns-goal {𝓁}
+check-check-returns known =
+    let came = checking.came_as known.args.time_ms known.args.key known.args.value in
+    let bytes = known.in-Some.field-0.now in
+    let is : came.value ≡ Some bytes = ap checking.bytes_of known.in-Some.is in
+    let some : bytes ≢ [] = grind_qf in
+    let read = known.decode.ensures.answer in
+    elim known.match-decode.branch [
+      inl way ↦
+        let message = way.in-Message.field-0 in
+        let (good, same) = subst (rules.Answer bytes) way.in-Message.is read in
+        let found = message_answer came message way.judge.result
+          (good, is ∙ ap Some (sym same)) way.judge.ensures.value in
+        elim way.match-judge.branch [
+          inl fine ↦ subst (checking.Answer came) grind_qf found
+        | inr wrong ↦ subst (checking.Answer came) grind_qf found ]
+    | inr (inl way) ↦
+        let means = subst (rules.Answer bytes) way.in-UnknownVersion.is read in
+        subst (checking.Answer came) (sym way.value-is) (bytes, is, means.0, means.1)
+    | inr (inr way) ↦
+        let means = subst (rules.Answer bytes) way.in-Malformed.is read in
+        subst (checking.Answer came) (sym way.value-is)
+          (malformed_answer came bytes is some means) ]

@@ -196,6 +196,7 @@ El [modelo de datos](data-model.es-419.md) describe cada tabla, columna y permis
 | Cliente de PostgreSQL | Rattle | 4 | Demostrado, y puesto a prueba con un servidor real que se detiene y muere |
 | Las líneas de log de los programas | Rattle | 5 | Probado, y puesto a prueba con un pipe lleno, uno cerrado y un disco lleno |
 | Los mensajes del tópico, de los bytes a los campos | Rattle | 5 | Probado, y puesto a prueba con los ejemplos compartidos y con el UTF-8 de Python |
+| El validador, que guarda, rechaza o detiene | Rattle | 5 | Probado, y puesto a prueba con los `records` de los tres consumers |
 | Consumer | Rattle | 5 | En curso |
 | Las verificaciones de cada record, para el consumer en Python | Python | 5 | Puestas a prueba con los ejemplos compartidos |
 | Lo que el consumer en Python guarda en PostgreSQL, en partes | Python | 5 | Puesto a prueba con un PostgreSQL real |

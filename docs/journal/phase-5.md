@@ -516,3 +516,39 @@ An extra run, which nobody had asked for, changed one number of the fake broker:
 **Two of the 24 were wrong at first:** the build failed because the changed copy did not compile, and not because of the proof. They were made again.
 
 **Time:** about 20 minutes from the first file to the texts, with about 16 tries of the proof. The specification was not timed.
+
+## The validator
+
+2026-12-26, on the mini PC, with the compiler. `check`, in `rattle/event`, says what to do with a record: save its event, refuse it for one of the 18 reasons, or stop. [Decision 54](../adr/0054-each-defect-is-defined-alone.md) has the answers and what is proved. The maintainer approved the specification before any code, and it was compiled alone first: nothing in it had to change. The assistant read none of the code of the other consumers.
+
+**The definition says each defect alone, and their order apart.** The proof goes through a second definition, which finds the first defect, and shows that it is the one of the first definition.
+
+**A gap in the shared file:** no record of `testdata/records-v1.json` has the `time` of the earthquake exactly at a limit. The tests in Rattle now try both limits of each number, and one more on each side. The file did not change, since it belongs to the three consumers.
+
+**Broken on purpose.** 67 changes, each one in a copy:
+
+| Where the mistake was | How many | The proof refused | Only the tests saw |
+|---|---|---|---|
+| Only in the program | 38 | 38 | 0 |
+| Also in the definition that finds | 5 | 5 | 0 |
+| In the whole specification too, or in the texts of the reasons | 24 | 1 | 23 |
+
+The first line has the key and the time of the record looked at before the version, each one alone and the two together.
+
+In the last line, the proof refused latitude and longitude swapped. The limits of an `Event` are proved from a list written apart, and a longitude does not fit in the ones of a latitude. It accepted all the others, as it must:
+
+| The same mistake in all | How many tests failed |
+|---|---|
+| A limit off by one, 9 changes: the two years, the latitude, the longitude, the two of the depth, the two of the magnitude and the bytes of the ID | 2 to 8 each |
+| `time` before `updated` | 2 |
+| Longitude before latitude | 2 |
+| The character zero before a long ID | 1 |
+| The time of the record before the key | 5 |
+| The character zero not looked for in one of the texts, 7 changes | 1 each, and 2 in `other_ids` |
+| The character `0` looked for in its place | 8 |
+| `place` and `magnitude_type` swapped | 30 |
+| The texts of two reasons swapped | 4 |
+
+**Two changes were wrong at first.** An empty ID after a long one changes nothing, since no ID is both. And latitude and longitude were first swapped in only a part of the lemmas. The first was replaced, the second was completed, and all were run again.
+
+**Time:** about 50 minutes from the first file to the end of the changes, with about 18 tries of the proof. The specification was not timed.

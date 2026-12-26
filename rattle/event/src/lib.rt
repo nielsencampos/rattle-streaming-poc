@@ -3,22 +3,32 @@
 //!
 //! `decode` tells three cases apart: a message, bytes that are not one, and another version, which
 //! stops the consumer (ADR 39). `specs/Written.antt` says how a message is written, byte by byte,
-//! and the proof compares `decode` with that (ADR 50). It does not say whether an earthquake may be
-//! saved: that is up to the validator.
+//! and the proof compares `decode` with that (ADR 50).
+//!
+//! `check` says what to do with a whole record: save its event, refuse it for one of 18 reasons, or
+//! stop. `specs/Checked.antt` says what each defect is, and their order (ADR 54).
 
 #![targets("x86_64-linux")]
 #![total]
 
+mod check;
 mod decode;
 #[cfg(test)]
 mod examples;
 mod message;
 mod numbers;
 #[cfg(test)]
+mod records;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_check;
 mod texts;
 #[cfg(test)]
 mod utf8;
+mod verdict;
 
+pub use check::check;
 pub use decode::decode;
 pub use message::{Decoded, Message};
+pub use verdict::{Checked, Event, Reason, reason_text};

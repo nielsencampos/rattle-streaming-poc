@@ -1,0 +1,150 @@
+-- What each answer of `check` means, as the list of docs/message-format.md says: what each of the
+-- 18 defects is, one by one, their order, and what an event that may be saved is.
+
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.event.specs.Written use Valid, written
+from Rattle.event.types use
+    message-Message as Message, verdict-Checked as Checked, verdict-Event as Event,
+    verdict-Reason as Reason
+from RattleGenerated.Prelude use None, Option, Some
+from RattleOwnership.References use RefValue
+from RattleIntegers.Integer use negsuc, pos, ℤ, ◌<ℤ◌
+from native.List use get_elem?, length
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌, ◌⊎◌
+from std.Path use ◌≡◌
+
+-- ---- What comes
+
+-- What the validator gets of a record. A time, a key or a value may be missing.
+pub record Record : Type 0 where
+  pub time : Option ℤ
+  pub key : Option (List ℕ)
+  pub value : Option (List ℕ)
+
+-- A slice that may be missing, as its bytes.
+abbrev pub bytes_of : Option (RefValue (List ℕ)) → Option (List ℕ)
+bytes_of None = None
+bytes_of (Some slice) = Some slice.now
+
+-- The record that `check` gets.
+abbrev pub came_as : Option ℤ → (key value : Option (RefValue (List ℕ))) → Record
+came_as time key value = record { time = time; key = bytes_of key; value = bytes_of value }
+
+-- The value of the record is this message: a valid one, written with exactly these bytes.
+abbrev pub IsMessage : Record → Message → Type 0
+IsMessage came message = Valid message × (came.value ≡ Some (written message))
+
+-- ---- The limits, which are accepted
+
+-- A number below the lowest one or above the highest one.
+abbrev pub Outside : (lowest highest : ℤ) → ℤ → Type 0
+Outside lowest highest value = (value <ℤ lowest) ⊎ (highest <ℤ value)
+
+-- The years 1 to 9999, in ms since 1970.
+abbrev pub OutsideTheYears : ℤ → Type 0
+OutsideTheYears = Outside (negsuc 62135596799999) (pos 253402300799999)
+
+-- A text with the character zero, which in UTF-8 is a byte 0, and no other character has one.
+abbrev pub HasZero : List ℕ → Type 0
+HasZero text = (place : ℕ) × (get_elem? text place ≡ Some 0)
+
+-- One of the texts has it.
+abbrev pub AnyHasZero : List (List ℕ) → Type 0
+AnyHasZero [] = ⊥
+AnyHasZero (one ∷ others) = HasZero one ⊎ AnyHasZero others
+
+-- A text that may be missing, as a list of none or one.
+abbrev pub if_there : Option (List ℕ) → List (List ℕ)
+if_there None = []
+if_there (Some text) = [ text ]
+
+-- Every text of a message.
+abbrev pub texts_of : Message → List (List ℕ)
+texts_of message =
+    [ message.event_id ] ++ message.other_ids ++ if_there message.place
+    ++ if_there message.magnitude_type ++ [ message.event_type, message.status, message.network ]
+
+-- ---- The defects
+
+-- What defect a message has, with the key and the time of its record. The first three reasons are
+-- not about a message, so no message has them.
+abbrev pub MessageHas : Reason → Record → Message → Type 0
+MessageHas Reason.NoValue _ _ = ⊥
+MessageHas Reason.EmptyMessage _ _ = ⊥
+MessageHas Reason.MalformedMessage _ _ = ⊥
+MessageHas Reason.NoKey came _ = came.key ≡ None
+MessageHas Reason.KeyIsNotTheEventId came message =
+    (key : List ℕ) × (came.key ≡ Some key) × (key ≢ message.event_id)
+MessageHas Reason.NoRecordTime came _ = came.time ≡ None
+MessageHas Reason.RecordTimeOutOfRange came _ =
+    (time : ℤ) × (came.time ≡ Some time) × OutsideTheYears time
+MessageHas Reason.UpdatedOutOfRange _ message = OutsideTheYears message.updated
+MessageHas Reason.TimeOutOfRange _ message = OutsideTheYears message.time
+MessageHas Reason.LatitudeOutOfRange _ message =
+    Outside (negsuc 89999999) (pos 90000000) message.latitude
+MessageHas Reason.LongitudeOutOfRange _ message =
+    Outside (negsuc 179999999) (pos 180000000) message.longitude
+MessageHas Reason.NoDepth _ message = message.depth ≡ None
+MessageHas Reason.DepthOutOfRange _ message =
+    (depth : ℤ) × (message.depth ≡ Some depth) × Outside (negsuc 9999) (pos 1000000) depth
+MessageHas Reason.NoMagnitude _ message = message.magnitude ≡ None
+MessageHas Reason.MagnitudeOutOfRange _ message =
+    (magnitude : ℤ) × (message.magnitude ≡ Some magnitude)
+    × Outside (negsuc 299) (pos 1000) magnitude
+MessageHas Reason.EmptyEventId _ message = message.event_id ≡ []
+MessageHas Reason.EventIdTooLong _ message = 255 < length message.event_id
+MessageHas Reason.CharacterZeroInAText _ message = AnyHasZero (texts_of message)
+
+-- What defect a record has, whatever else is wrong with it. Only a record whose value is a valid
+-- message has the ones from `NoKey` on. So an unknown version has no defect at all, also with no
+-- key and no time, and neither do they count in a value that is missing, empty or malformed.
+abbrev pub Has : Reason → Record → Type 0
+Has Reason.NoValue came = came.value ≡ None
+Has Reason.EmptyMessage came = came.value ≡ Some []
+Has Reason.MalformedMessage came =
+    (bytes : List ℕ) × (came.value ≡ Some bytes) × (get_elem? bytes 0 ≡ Some 1)
+    × ((message : Message) → Valid message → written message ≢ bytes)
+Has reason came = (message : Message) × IsMessage came message × MessageHas reason came message
+
+-- ---- The order
+
+-- The 18 reasons, from the first that is looked for to the last.
+abbrev pub in_order : List Reason
+in_order =
+    [ Reason.NoValue, Reason.EmptyMessage, Reason.MalformedMessage, Reason.NoKey,
+      Reason.KeyIsNotTheEventId, Reason.NoRecordTime, Reason.RecordTimeOutOfRange,
+      Reason.UpdatedOutOfRange, Reason.TimeOutOfRange, Reason.LatitudeOutOfRange,
+      Reason.LongitudeOutOfRange, Reason.NoDepth, Reason.DepthOutOfRange, Reason.NoMagnitude,
+      Reason.MagnitudeOutOfRange, Reason.EmptyEventId, Reason.EventIdTooLong,
+      Reason.CharacterZeroInAText ]
+
+-- The first reason of a list that the record has: it has this one, and none of those before it.
+abbrev pub First : List Reason → Record → Reason → Type 0
+First [] _ _ = ⊥
+First (one ∷ others) came reason =
+    ((reason ≡ one) × Has one came) ⊎ ((¬ Has one came) × First others came reason)
+
+-- ---- What each answer means
+
+-- The message of an event: the same fields, with a depth and a magnitude that are there.
+abbrev pub message_of : Event → Message
+message_of event = record {
+  updated = event.updated; time = event.time; latitude = event.latitude;
+  longitude = event.longitude; depth = Some event.depth; magnitude = Some event.magnitude;
+  event_id = event.event_id; other_ids = event.other_ids; place = event.place;
+  magnitude_type = event.magnitude_type; event_type = event.event_type; status = event.status;
+  network = event.network
+}
+
+-- An event has the fields of the valid message that is the value, and the time of the record, which
+-- has none of the 18 defects. A refusal has the first defect. And another version is a first byte
+-- that is not 1, whatever the key, the time and the other bytes are.
+abbrev pub Answer : Record → Checked → Type 0
+Answer came (Checked.Event event) =
+    IsMessage came (message_of event) × (came.time ≡ Some event.published_at)
+    × ((reason : Reason) → ¬ Has reason came)
+Answer came (Checked.Refused reason) = First in_order came reason
+Answer came (Checked.UnknownVersion version) =
+    (bytes : List ℕ) × (came.value ≡ Some bytes) × (get_elem? bytes 0 ≡ Some version)
+    × (version ≢ 1)

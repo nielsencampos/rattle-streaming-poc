@@ -1,7 +1,12 @@
 -- What `event` claims: `Written` says how a message is written, byte by byte, and what each answer
 -- of `decode` means. `Reading` is only the way to the proof: how to find the message of some bytes.
 -- `Lemmas` proves that the two agree.
+--
+-- In the same way, `Checked` says what each answer of `check` means, with the 18 defects and their
+-- order, and `Judging` is only how to find the first one.
 
+pub mod Checked
+pub mod Judging
 pub mod Lemmas
 pub mod Reading
 pub mod Written

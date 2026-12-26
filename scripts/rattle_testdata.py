@@ -5,8 +5,9 @@ Write the bytes captured from Kafka 4.4.0 and from PostgreSQL 19.0 for the Rattl
 constants for their tests in `src/captured.rt`, since Rattle has no `include_bytes!`, and those of
 Kafka also as lists for the lemmas that check its specs against them in `lemmas/CapturedBytes.antt`.
 The examples of log lines and of messages become tests of `log` and of `event`, in
-`src/examples.rt`. What is UTF-8 for Python goes to `event` too, in `src/utf8.rt`. A test in Python
-fails if a copy is not what this script writes. In `python/`:
+`src/examples.rt`, and the records of the three consumers in `src/records.rt`. What is UTF-8 for
+Python goes to `event` too, in `src/utf8.rt`. A test in Python fails if a copy is not what this
+script writes. In `python/`:
 
     uv run python ../scripts/rattle_testdata.py
 """
@@ -36,6 +37,8 @@ LOG_TARGET: Final[Path] = ROOT / "rattle" / "log" / "src" / "examples.rt"
 MESSAGES: Final[Path] = ROOT / "testdata" / "message-v1.json"
 MESSAGE_TARGET: Final[Path] = ROOT / "rattle" / "event" / "src" / "examples.rt"
 UTF8_TARGET: Final[Path] = MESSAGE_TARGET.with_name("utf8.rt")
+RECORDS: Final[Path] = ROOT / "testdata" / "records-v1.json"
+RECORDS_TARGET: Final[Path] = MESSAGE_TARGET.with_name("records.rt")
 WIDTH: Final[int] = 100
 
 HEADER: Final[
@@ -339,6 +342,72 @@ def generate_messages(examples: Path = MESSAGES) -> str:
     return "\n".join(parts)
 
 
+RECORDS_HEADER: Final[
+    str
+] = """//! The records of the topic of the three consumers, each one a test of `check`: written by
+//! `scripts/rattle_testdata.py` from `testdata/records-v1.json`. Do not edit: run the script.
+
+use crate::tests_check::{refused, saved, stops};
+"""
+
+
+# Where `rattle_format` breaks the arguments of a call, one in each line.
+CALL_WIDTH: Final[int] = 60
+
+
+def record_test(place: int, one: dict[str, Any]) -> str:
+    """
+    Write the Rattle test of one record, with the bytes of its key and of its value.
+
+    Args:
+        place (int): Its place in the file, for the names.
+        one (dict[str, Any]): The record. One after the stop is a good one that nobody reads.
+
+    Returns:
+        str: The constants and the test.
+    """
+    parts = []
+    arguments = ["None" if one["time"] is None else f"Some({one['time']})"]
+    for field in ("key", "value"):
+        if one[field] is None:
+            arguments.append("None")
+            continue
+        constant = f"{field.upper()}_{place}"
+        what = f"{sentence(one['name'])} The {field}."
+        parts.append(array(constant, what, bytes.fromhex(one[field])))
+        arguments.append(f"Some(&{constant})")
+    expected = one.get("expected", "stop")
+    if expected in ("saved", "not read"):
+        call = "saved"
+    elif expected == "stop":
+        call = "stops"
+        arguments.append(str(int(one["value"][:2], 16)))
+    else:
+        call = "refused"
+        arguments.append(quoted(expected))
+    line = ", ".join(arguments)
+    if len(line) > CALL_WIDTH:
+        line = "".join(f"\n        {each}," for each in arguments) + "\n    "
+    doc = comment("///", sentence(one["name"]))
+    parts.append(f"{doc}\n#[test]\n#[partial]\nfn record_{place}() {{\n    {call}({line});\n}}\n")
+    return "\n".join(parts)
+
+
+def generate_records(examples: Path = RECORDS) -> str:
+    """
+    Write the Rattle tests of the records: the ones of the topic, and the others that stop.
+
+    Args:
+        examples (Path): The JSON file.
+
+    Returns:
+        str: The text of `records.rt`.
+    """
+    listed = json.loads(examples.read_text(encoding="utf-8"))
+    tests = (record_test(*one) for one in enumerate(listed["records"] + listed["stops"]))
+    return "\n".join((RECORDS_HEADER, *tests))
+
+
 UTF8_HEADER: Final[str] = """
 //! What is UTF-8 for Python, to compare with `decode`. Written by `scripts/rattle_testdata.py`: do
 //! not edit, run the script. Each row has the first bytes of a sequence, and then which last bytes
@@ -415,7 +484,7 @@ def generate_utf8() -> str:
 
 def main() -> int:
     """
-    Write the nine files. The login goes to two libraries: the tests of each one read their own.
+    Write the ten files. The login goes to two libraries: the tests of each one read their own.
 
     Returns:
         int: 0.
@@ -430,6 +499,7 @@ def main() -> int:
         LOG_TARGET: generate_log_lines(),
         MESSAGE_TARGET: generate_messages(),
         UTF8_TARGET: generate_utf8(),
+        RECORDS_TARGET: generate_records(),
     }
     for path, text in files.items():
         path.write_text(text, encoding="utf-8")

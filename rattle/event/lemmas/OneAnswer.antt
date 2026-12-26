@@ -1,0 +1,129 @@
+-- What `Checked` says fits only one answer for each record. So a program that meets it cannot
+-- refuse a good event, nor give another reason.
+
+from Prim.Native.Nat use ℕ
+from Rattle.event.specs.Checked use
+    Answer, First, Has, IsMessage, Record, in_order, message_of
+from Rattle.event.specs.Lemmas.Back use one_message
+from Rattle.event.specs.Written use written
+from Rattle.event.types use
+    message-Message as Message, verdict-Checked as Checked, verdict-Event as Event,
+    verdict-Reason as Reason
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIntegers.Integer use pos, ℤ
+from native.List use get_elem?
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- What a message and another version exclude
+
+-- The first byte of a message is 1.
+first_byte : (message : Message) → get_elem? (written message) 0 ≡ Some 1
+first_byte message = refl
+
+-- A value is only one message.
+pub same_message : (came : Record) (one other : Message) → IsMessage came one
+    → IsMessage came other → one ≡ other
+same_message came one other (good, is) (fine, also) =
+    let same : written one ≡ written other = cc in one_message one other good fine same
+
+-- What each defect says of the value: there is none, it has no bytes, or its first byte is 1.
+about_value : (came : Record) (reason : Reason) → Has reason came
+    → (came.value ≡ None) ⊎ (came.value ≡ Some [])
+      ⊎ ((bytes : List ℕ) × (came.value ≡ Some bytes) × (get_elem? bytes 0 ≡ Some 1))
+about_value came Reason.NoValue has = inl has
+about_value came Reason.EmptyMessage has = inr (inl has)
+about_value came Reason.MalformedMessage has = inr (inr (has.0, has.1, has.2))
+about_value came reason has = inr (inr (written has.0, has.1.1, first_byte has.0))
+
+-- A record of another version has none of the 18 defects, whatever its key and its time are.
+pub no_defect : (came : Record) (version : ℕ) → Answer came (Checked.UnknownVersion version)
+    → (reason : Reason) → ¬ Has reason came
+no_defect came version (bytes, is, byte, other) reason has =
+    elim (about_value came reason has) [
+      inl none ↦ absurd (cc none)
+    | inr (inl empty) ↦ absurd (grind_qf (is, empty, byte))
+    | inr (inr (found, there, one)) ↦ absurd (grind_qf (is, there, byte, one, other)) ]
+
+-- And it is no message.
+no_message : (came : Record) (version : ℕ) → Answer came (Checked.UnknownVersion version)
+    → (message : Message) → ¬ IsMessage came message
+no_message came version (bytes, is, byte, other) message (good, there) =
+    absurd (grind_qf (is, there, byte, other, first_byte message))
+
+-- ---- The first of the defects
+
+-- The first one is one of them.
+pub first_has : (reasons : List Reason) (came : Record) (reason : Reason)
+    → First reasons came reason → Has reason came
+first_has [] came reason has = elim has [ ]
+first_has (one ∷ others) came reason (inl (is, has)) = subst (λ r. Has r came) (sym is) has
+first_has (one ∷ others) came reason (inr (_, later)) = first_has others came reason later
+
+-- There is only one first.
+one_first : (reasons : List Reason) (came : Record) (reason other : Reason)
+    → First reasons came reason → First reasons came other → reason ≡ other
+one_first [] came reason other has _ = elim has [ ]
+one_first (one ∷ others) came reason other (inl (is, _)) (inl (also, _)) = is ∙ sym also
+one_first (one ∷ others) came reason other (inl (_, has)) (inr (not, _)) = absurd (not has)
+one_first (one ∷ others) came reason other (inr (not, _)) (inl (_, has)) = absurd (not has)
+one_first (one ∷ others) came reason other (inr (_, first)) (inr (_, second)) =
+    one_first others came reason other first second
+
+-- ---- One event
+
+-- A number, or 0 if it is missing.
+or_zero : Option ℤ → ℤ
+or_zero None = pos 0
+or_zero (Some value) = value
+
+-- The event of a message and a time.
+event_of : Message → ℤ → Event
+event_of message published = record {
+  published_at = published; updated = message.updated; time = message.time;
+  latitude = message.latitude; longitude = message.longitude; depth = or_zero message.depth;
+  magnitude = or_zero message.magnitude; event_id = message.event_id;
+  other_ids = message.other_ids; place = message.place; magnitude_type = message.magnitude_type;
+  event_type = message.event_type; status = message.status; network = message.network
+}
+
+-- An event is the one of its message and its time.
+event_again : (event : Event) → event_of (message_of event) event.published_at ≡ event
+unfolding event_of or_zero
+event_again event = refl
+
+-- The same message and the same time are the same event.
+one_event : (one other : Event) → message_of one ≡ message_of other
+    → one.published_at ≡ other.published_at → one ≡ other
+one_event one other message time =
+    sym (event_again one)
+    ∙ ap (λ m. event_of m one.published_at) message
+    ∙ ap (event_of (message_of other)) time
+    ∙ event_again other
+
+-- ---- One answer
+
+-- Two answers that fit the same record are the same.
+pub one_answer : (came : Record) (one other : Checked) → Answer came one → Answer came other
+    → one ≡ other
+one_answer came (Checked.Event one) (Checked.Event other) (is, at, _) (also, then, _) =
+    let times : one.published_at ≡ other.published_at = cc (at, then) in
+    ap Checked.Event (one_event one other (same_message came _ _ is also) times)
+one_answer came (Checked.Event one) (Checked.Refused reason) (_, _, clean) first =
+    absurd (clean reason (first_has in_order came reason first))
+one_answer came (Checked.Event one) (Checked.UnknownVersion version) (is, _, _) unknown =
+    absurd (no_message came version unknown (message_of one) is)
+one_answer came (Checked.Refused reason) (Checked.Event other) first (_, _, clean) =
+    absurd (clean reason (first_has in_order came reason first))
+one_answer came (Checked.Refused reason) (Checked.Refused other) first second =
+    ap Checked.Refused (one_first in_order came reason other first second)
+one_answer came (Checked.Refused reason) (Checked.UnknownVersion version) first unknown =
+    absurd (no_defect came version unknown reason (first_has in_order came reason first))
+one_answer came (Checked.UnknownVersion version) (Checked.Event other) unknown (is, _, _) =
+    absurd (no_message came version unknown (message_of other) is)
+one_answer came (Checked.UnknownVersion version) (Checked.Refused reason) unknown first =
+    absurd (no_defect came version unknown reason (first_has in_order came reason first))
+one_answer came (Checked.UnknownVersion one) (Checked.UnknownVersion other)
+    (_, is, byte, _) (_, also, too, _) =
+    ap Checked.UnknownVersion (cc (is, also, byte, too))
