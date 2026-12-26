@@ -596,7 +596,7 @@ use client::{Broken, Fault, Place};
 use event::Reason;
 use log::Level;
 """
-"""How to make each sentence of the page in Rattle, and what its words in capitals are then."""
+# How to make each sentence of the page in Rattle, and what its words in capitals are then.
 SAID: Final[dict[str, tuple[str, list[str]]]] = {
     "started: topic TOPIC, from the start": (
         'Sentence::FromTheStart { topic: b"quakes" }',

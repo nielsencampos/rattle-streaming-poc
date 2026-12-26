@@ -737,12 +737,12 @@ The tenth is the test program with no check at all. A specification that accepts
 - **The words are tested, and not proved.** A script takes each sentence from the page and writes a test for it, as it does with the 66 cases of `settings-v1.json`. If somebody changes the page, or adds a sentence, a test in Python fails until the one in Rattle follows it.
 - **Of an error of PostgreSQL, only the code goes out,** if it is 5 capital letters or digits. If not, the log says `connection` in its place. That check is proved. That nothing else of the server goes out is tested, with an error whose text has a password.
 
-Broken on purpose: 25 changes, each one in a copy, and a copy with no change, which passed.
+Broken on purpose: 28 changes, each one in a copy, and a copy with no change, which passed.
 
 | Where the mistake was | How many | The proof refused | Only the tests saw | Nobody saw |
 |---|---|---|---|---|
 | In the program, where it is proved | 13 | 13 | 0 | 0 |
-| In the words, which are not proved | 6 | 0 | 6 | 0 |
+| In the words, which are not proved | 9 | 0 | 9 | 0 |
 | In the specification too | 6 | 3 | 3 | 0 |
 
 - **The proof refused,** also with the specification changed: port 0, a topic of 250 characters, and a password that is not ASCII. The lemma that says what good settings are has these limits.

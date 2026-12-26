@@ -737,12 +737,12 @@ A décima é o programa de teste sem nenhuma conferência. Uma especificação q
 - **As palavras são testadas, e não provadas.** Um script pega cada frase da página e escreve um teste para ela, como faz com os 66 casos de `settings-v1.json`. Se alguém mudar a página, ou acrescentar uma frase, um teste em Python falha até que a do Rattle acompanhe.
 - **De um erro do PostgreSQL, só sai o código,** se ele tiver 5 letras maiúsculas ou dígitos. Se não, o log diz `connection` no lugar dele. Essa conferência está provada. Que nada mais do servidor sai está testado, com um erro que tem uma senha no texto.
 
-Quebras de propósito: 25 mudanças, cada uma em uma cópia, e uma cópia sem mudança, que passou.
+Quebras de propósito: 28 mudanças, cada uma em uma cópia, e uma cópia sem mudança, que passou.
 
 | Onde estava o erro | Quantas | A prova recusou | Só os testes viram | Ninguém viu |
 |---|---|---|---|---|
 | No programa, onde há prova | 13 | 13 | 0 | 0 |
-| Nas palavras, que não são provadas | 6 | 0 | 6 | 0 |
+| Nas palavras, que não são provadas | 9 | 0 | 9 | 0 |
 | Também na especificação | 6 | 3 | 3 | 0 |
 
 - **A prova recusou,** também com a especificação mudada: a porta 0, um tópico de 250 caracteres e uma senha que não é ASCII. O lema que diz o que são configurações boas tem esses limites.

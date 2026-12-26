@@ -2,6 +2,7 @@
 //! numbers at their limits, and an error of a server that tries to say more than its code.
 
 use crate::{Found, Sentence, Stop, sentence, settings};
+use client::{Fault, NotAsked, Place, Wrong};
 use log::Level;
 use pg_client::{Broken, Cause, Problem};
 
@@ -92,4 +93,92 @@ fn numbers_at_their_limits() {
     says(zero, Level::Warning, b"0 log lines lost");
     let most = Sentence::LinesLost { lines: u64::MAX };
     says(most, Level::Warning, b"18446744073709551615 log lines lost");
+}
+
+/// Checks why the consumer stops, after `stopped: `.
+#[partial]
+fn because(why: Stop, text: &[u8]) {
+    let mut whole = b"stopped: ".to_vec();
+    whole.extend_from_slice(text);
+    says(Sentence::Stopped { why }, Level::Error, &whole);
+}
+
+/// The first command is number 1, and each number is where it belongs.
+#[test]
+#[partial]
+fn the_numbers_of_postgres() {
+    let rows = Cause::Rows {
+        command: 0,
+        count: 5,
+    };
+    let text = b"PostgreSQL connection: command 1 changed 5 rows";
+    because(Stop::Postgres { cause: &rows }, text);
+    let size = Cause::Size {
+        kind: 90,
+        size: 3,
+        limit: 9,
+    };
+    let text = b"PostgreSQL connection: a message says that it has 3 bytes";
+    because(Stop::Postgres { cause: &size }, text);
+}
+
+/// The API, the size and the offset are not mixed up.
+#[test]
+#[partial]
+fn the_numbers_of_kafka() {
+    let kafka = |fault: Fault, text: &[u8]| because(Stop::Kafka { fault }, text);
+    let why = Broken::TimedOut;
+    kafka(
+        Fault::Request { api: 1, why },
+        b"Kafka: request 1 broke: the time passed",
+    );
+    let size = Fault::Size {
+        api: 1,
+        size: 2,
+        limit: 9,
+    };
+    kafka(size, b"Kafka: a response says that it has 2 bytes");
+    let why = NotAsked::Missing;
+    let text = b"Kafka: the response to request 3 has no partition";
+    kafka(Fault::NotAsked { api: 3, why }, text);
+    let text = b"Kafka: the cluster has 2 brokers, and not 1";
+    kafka(Fault::Brokers { count: 2 }, text);
+    let wrong = Wrong::RecordOrder {
+        offset: 7,
+        lowest: 8,
+        last: 9,
+    };
+    let text = b"Kafka: a record is out of order at offset 7";
+    kafka(Fault::Records { wrong }, text);
+}
+
+/// Where the log is, when Kafka says it and when it does not, and an offset that somebody moved.
+#[test]
+#[partial]
+fn the_offsets_of_a_stop() {
+    let numbers = Some((9, 30, Place::AboveTheEnd));
+    let text = b"offset 31 is not in the log, which goes from 9 to 30";
+    because(
+        Stop::NotInTheLog {
+            offset: 31,
+            numbers,
+        },
+        text,
+    );
+    let numbers = None;
+    let text = b"offset 31 is not in the log, and Kafka did not say where the log is";
+    because(
+        Stop::NotInTheLog {
+            offset: 31,
+            numbers,
+        },
+        text,
+    );
+    let moved = Stop::Moved {
+        found: Some(4),
+        from: 10,
+        to: 13,
+    };
+    let text = b"the offset is 4, and not from 10 to 13: somebody else moves it";
+    because(moved, text);
 }

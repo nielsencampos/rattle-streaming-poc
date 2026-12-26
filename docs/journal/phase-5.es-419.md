@@ -737,12 +737,12 @@ La décima es el programa de prueba sin ninguna verificación. Una especificaci�
 - **Las palabras se ponen a prueba, y no se demuestran.** Un script toma cada frase de la página y escribe una prueba para ella, como hace con los 66 casos de `settings-v1.json`. Si alguien cambia la página, o agrega una frase, una prueba en Python falla hasta que la de Rattle la siga.
 - **De un error de PostgreSQL solo sale el código,** si tiene 5 letras mayúsculas o dígitos. Si no, el log dice `connection` en su lugar. Esa verificación está demostrada. Que no sale nada más del servidor está puesto a prueba, con un error que tiene una contraseña en su texto.
 
-Roturas a propósito: 25 cambios, cada uno en una copia, y una copia sin cambios, que pasó.
+Roturas a propósito: 28 cambios, cada uno en una copia, y una copia sin cambios, que pasó.
 
 | Dónde estaba el error | Cuántos | La demostración rechazó | Solo las pruebas lo vieron | Nadie lo vio |
 |---|---|---|---|---|
 | En el programa, donde hay demostración | 13 | 13 | 0 | 0 |
-| En las palabras, que no se demuestran | 6 | 0 | 6 | 0 |
+| En las palabras, que no se demuestran | 9 | 0 | 9 | 0 |
 | También en la especificación | 6 | 3 | 3 | 0 |
 
 - **La demostración rechazó,** también con la especificación cambiada: el puerto 0, un tópico de 250 caracteres y una contraseña que no es ASCII. El lema que dice qué es una buena configuración tiene esos límites.
