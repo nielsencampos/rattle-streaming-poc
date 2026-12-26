@@ -774,6 +774,40 @@ Roturas a propósito: 28 cambios, cada uno en una copia, y una copia sin cambios
 
 **El resultado no cambió:** los 150 historiales aleatorios de los ID, las tablas de los ejemplos compartidos, y `compare_consumers.py` con Python y Go, que dio igual.
 
+## La verificación de las esperas falló otra vez
+
+26/12/2026, en un contenedor en la nube con 4 núcleos y 15 GiB. `test_the_right_client_passes` falló dos veces más en el CI, en cambios que no lo tocan. Es el error de la [primera vez](#una-prueba-que-falló-una-vez-en-main): la línea del cliente se lee con atraso, así que su espera parece más corta.
+
+| Dónde | La espera | Lo que vio la verificación | De cuánto fue el atraso, si la causa es esta |
+|---|---|---|---|
+| `main`, después del pull request 71 | 100 ms | 41 ms | 59 ms |
+| `main`, después del pull request 90 | 100 ms | 0 ms | 100 ms |
+| Pull request 91 | 200 ms | 96 ms | 104 ms |
+| Pull request 91 | 1.500 ms | 1.399 ms | 101 ms |
+
+**Un límite mayor no era la respuesta.** La primera corrección aceptaba 90 ms menos que la espera, y el atraso no tenía motivo para quedar por debajo de eso. El límite tampoco podía crecer: con 100 ms, un cliente que no espera nada pasaría. La sesión de planificación repitió el error leyendo las líneas con 120 ms de atraso, y esta también.
+
+**El tiempo mínimo ahora cuenta desde algo que viene siempre antes de la espera,** y no desde la línea. Así, una línea atrasada solo hace más largo el tiempo:
+
+- **Antes de una nueva conexión,** cuenta desde lo último que el broker falso hizo en la que se perdió.
+- **Cuando la función pide intentar de nuevo,** cuenta desde el Fetch que trajo los `records`. Puede haber muchas esperas antes del próximo Fetch, así que se suman.
+
+El tiempo máximo se sigue contando desde la línea. El límite de 50 o 90 ms ya no está. Lo que queda es 1 ms por cada espera: el reloj del cliente en Rattle solo tiene milisegundos enteros, así que una espera correcta de 100 ms puede tardar 99,1.
+
+**Con las líneas leídas 120 ms después, a propósito,** en una prueba, el cliente correcto pasa, y con la cuenta de antes fallaba. Se rechazaron un cliente que no espera y uno que espera solo la mitad.
+
+**Un caso más tenía la misma causa,** y lo encontró la sesión de planificación: `SIGTERM in the wait of a new try`. Mandaba la señal al leer el primer `retry`, cuya espera tiene solo 100 ms. Con la línea atrasada, la espera ya había terminado, y el cliente correcto se rechazó en 10 de 10 rondas. Ahora la señal va en la quinta espera, de 1,6 segundos, y el caso está en la prueba de las líneas atrasadas.
+
+**Los 26 casos que se ejecutan en el CI** se probaron entonces a mano con todas las líneas atrasadas, 3 veces cada uno. Con 120 ms, el cliente correcto pasó en todos. Con 200 ms, pasó en 25: `SIGTERM in the function, which saved all` se rechazó una vez en 3, y 16 veces en otras 20 rondas. Con 150 ms, pasó en las 20. Con 400 ms, pasó en 23. Los otros tres mandan la señal en un momento que entonces ya terminó: `nobody listens`, `SIGTERM in the function, which saved all` y `SIGTERM in the wait of the function, with records in memory`. Quedan como están, ya que el mayor atraso en el CI fue de 104 ms.
+
+**Con la máquina ocupada,** con 8 programas que nunca paran en 4 núcleos: el cliente correcto pasó en las 75 rondas, el que no espera se rechazó en las 50, y el que espera la mitad de lo que pidió la función, en las 12.
+
+**De dónde viene el atraso, aquí.** Sin forzar nada, la lectura se atrasó hasta 91 ms con la máquina libre, y hasta 109 con la máquina ocupada. Mientras Python crea un proceso, nada más se ejecuta en él, ni quien lee las líneas, y esta prueba crea unos 80 en pocos segundos. La mayoría de los mayores atrasos cayó dentro de uno de esos momentos, y con la máquina ocupada los tres más largos tardaron 100 ms cada uno. Otra idea, el turno de cada `thread`, se probó y no cambió el atraso.
+
+**Lo que no se sabe:** nadie vio el atraso en el propio CI, así que esta es solo la causa probable allí. Tampoco se sabe por qué queda tan cerca de 100 ms.
+
+**Todavía sin probar:** el cliente en Rattle con la cuenta nueva. Solo la máquina con el compilador puede hacerlo.
+
 ## El consumer en Go usa el SQL del consumer en Rattle
 
 26/12/2026, en un contenedor en la nube con 4 núcleos. El responsable del proyecto decidió que los tres consumers usan el mismo texto para la regla de los ID, por la [decisión 58](../adr/0058-one-command-for-the-rule-of-the-ids.es-419.md), para que la Fase 7 compare los programas. Para eso, el asistente leyó ese texto en el código en Rattle. También vio los otros comandos del mismo archivo, y no usó nada de ellos.
