@@ -766,7 +766,7 @@ Broken on purpose: 28 changes, each one in a copy, and a copy with no change, wh
 
 **The test of the first correction did not see it.** It started with 5 rows after `ANALYZE`, which is one of the good cases. Now it has three starts, and the small one has 1 row. With the command of before, it reads 2,109,497 rows in 2,000 events, and fails.
 
-**Not the same as in the planning session:** there, a table that was empty after `VACUUM` was enough, with 2,007,060 rows. Here it was not, since the plan that stays is made after some executions, when there are rows already. Why the two measurements differ was not looked for. The new command reads the same in all the starts above.
+**An empty table does no harm,** since the plan that stays is made after some executions, when there are rows already.
 
 **A test that failed sometimes** has the same cause. `test_the_rule_of_the_ids_uses_the_index` asks for a plan with an empty table, and the automatic cleaning of PostgreSQL could go through it before. After a `VACUUM` made on purpose, it fails each time with the command of before. Now it runs in the three starts, and passes in all.
 

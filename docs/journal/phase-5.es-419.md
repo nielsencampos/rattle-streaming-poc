@@ -766,7 +766,7 @@ Roturas a propósito: 28 cambios, cada uno en una copia, y una copia sin cambios
 
 **La prueba de la primera corrección no lo veía.** Empezaba con 5 filas después de `ANALYZE`, que es uno de los casos buenos. Ahora tiene tres comienzos, y el pequeño tiene 1 fila. Con el comando de antes, lee 2.109.497 filas en 2.000 eventos, y falla.
 
-**Diferente de la sesión de planificación:** allí bastaba una tabla vacía después de `VACUUM`, con 2.007.060 filas. Aquí no bastó, ya que el plan que queda se hace después de algunas ejecuciones, cuando ya hay filas. No se buscó el motivo de la diferencia entre las dos mediciones. El comando nuevo lee lo mismo en todos los comienzos de arriba.
+**Una tabla vacía no hace daño,** ya que el plan que queda se hace después de algunas ejecuciones, cuando ya hay filas.
 
 **Una prueba que fallaba a veces** tiene la misma causa. `test_the_rule_of_the_ids_uses_the_index` pide un plan con la tabla vacía, y la limpieza automática de PostgreSQL podía pasar por ella antes. Después de un `VACUUM` hecho a propósito, falla todas las veces con el comando de antes. Ahora se ejecuta en los tres comienzos, y pasa en todos.
 

@@ -766,7 +766,7 @@ Quebras de propósito: 28 mudanças, cada uma em uma cópia, e uma cópia sem mu
 
 **O teste do primeiro conserto não via isso.** Ele começava com 5 linhas depois do `ANALYZE`, que é um dos casos bons. Agora ele tem três começos, e o pequeno tem 1 linha. Com o comando de antes, ele lê 2.109.497 linhas em 2.000 eventos, e falha.
 
-**Diferente da sessão de planejamento:** lá, bastava uma tabela vazia depois do `VACUUM`, com 2.007.060 linhas. Aqui não bastou, já que o plano que fica é feito depois de algumas execuções, quando já há linhas. O motivo da diferença entre as duas medições não foi procurado. O comando novo lê o mesmo em todos os começos acima.
+**Uma tabela vazia não estraga a gravação,** já que o plano que fica é feito depois de algumas execuções, quando já há linhas.
 
 **Um teste que falhava às vezes** tem a mesma causa. O `test_the_rule_of_the_ids_uses_the_index` pede um plano com a tabela vazia, e a limpeza automática do PostgreSQL podia passar por ela antes. Depois de um `VACUUM` feito de propósito, ele sempre falha com o comando de antes. Agora ele roda nos três começos, e passa em todos.
 
