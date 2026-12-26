@@ -148,7 +148,8 @@ MEMORY = "SIGTERM in the wait of the function, with records in memory"
             "if",
             "retry 3 in 400",
         ),
-        (GROWS, "        self.pause(wait)", "        self.pause(0 * wait)", "took 0."),
+        # The time may be a little below 0: the next connection may come before the line is read.
+        (GROWS, "        self.pause(wait)", "        self.pause(0 * wait)", "closed' took "),
         (
             SAME,
             'part + struct.pack(">iiqi", 1, 0, start',

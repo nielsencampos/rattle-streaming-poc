@@ -60,6 +60,8 @@ El responsable del proyecto aprobó las decisiones, que son los ADR 39 a 44.
 
 El plan también recibió las columnas y el índice de la migration 0004.
 
+El 26/12/2026, el responsable del proyecto pidió un paso más al final de esta fase: un [ensayo de la Fase 7](../plan.es-419.md#un-ensayo-de-la-fase-7), con una ejecución de cada consumer, para que nada grande tenga que cambiar allá. Con solo escribirlo, ya apareció una cosa: el plan de la Fase 7 tenía un usuario de PostgreSQL para cada consumer, y los textos de esta fase les dan el mismo a todos. El responsable del proyecto eligió un solo usuario. Los registros de las ejecuciones también quedan guardados en el repositorio, aquí y en la Fase 7.
+
 ## Pull request 3: las líneas de log
 
 25/12/2026, en el mini PC, con el compilador. `rattle/log` arma una línea y se la entrega a Linux, o la pierde. La [decisión 45](../adr/0045-one-line-that-may-be-lost.es-419.md) tiene el formato y los motivos. Quien mantiene el proyecto aprobó la especificación antes de cualquier código, con el corte en 512 bytes en lugar de 1.000, para que la línea más larga pase de 4.037 a 2.085 bytes, muy por debajo de los 4.096 que Linux escribe en un pipe de una vez.
@@ -320,6 +322,12 @@ El primer consejo de la sesión de planificación fue poner `_DESTROY_BROKER` en
 | La prueba corregida, 6.720 veces | Todas la vieron, y ninguna antes de tiempo |
 
 **La corrección:** la prueba compara cuáles son las conexiones, y no cuántas. Una prueba nueva repite las líneas a propósito, y falla sin ella. Con el cliente de verdad, `check_run.py` pasó entonces en 40 de 40 casos, y `check_connect.py`, que usa la misma función, en 51 de 51.
+
+### La prueba de esa verificación también estaba mal
+
+26/12/2026. El CI falló una vez más, en un pull request que solo tenía textos. Esta vez la verificación estaba bien: rechazó al cliente que no espera. Pero su prueba buscaba `took 0.` en el mensaje, y este decía `took -0.001 s`. La nueva conexión había llegado antes de que se leyera la línea, algo que la primera corrección había aprendido a aceptar, y la prueba no. El error es de la sesión de planificación, y viene de esa misma corrección.
+
+En una máquina ocupada, con 4 núcleos, la prueba anterior falló 5 veces en 25, y la nueva, 0 en 24. Ahora busca el rechazo, y no el número.
 
 ## El consumer en Go: guardar en PostgreSQL
 
