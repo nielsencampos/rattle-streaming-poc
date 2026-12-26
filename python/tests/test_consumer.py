@@ -24,7 +24,7 @@ import tremor_consumer.reader as reader_module
 from check_run import crc32c, varint
 from conftest import Stack
 from doc_files import ENGLISH, ROOT, TRANSLATIONS, translate
-from real_kafka import Broker
+from real_kafka import Broker, address_of
 from test_records import EXAMPLES, RECORDS
 from test_store import Database, database
 from test_validate import to_record
@@ -146,9 +146,7 @@ def kafka(migrated: Stack) -> Broker:
     port = int(migrated.environment["TREMOR_KAFKA_PORT"])
     name = migrated.compose("ps", "--quiet", "kafka").strip()
 
-    return Broker(
-        name, port, AdminClient({"bootstrap.servers": f"localhost:{port}", "log_level": 0})
-    )
+    return Broker(name, port, AdminClient(address_of(port)))
 
 
 @pytest.fixture
