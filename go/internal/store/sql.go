@@ -56,27 +56,23 @@ INSERT INTO earthquake_revisions (event_id, updated_at, magnitude, status, publi
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (event_id, updated_at) DO NOTHING`,
 
-	// The rule of the IDs (ADR 43). known: the IDs of the message, and the ones that they point to.
-	// members: the rows of those, and the rows that point to them. As arrays, and not as joins, so
-	// that PostgreSQL looks for each one in an index.
+	// The rule of the IDs (ADR 43), with the same text as the consumer in Rattle (ADR 58). named:
+	// the IDs of the message, and the ones that their rows point to. family: also the rows that
+	// point to any of them. The newest row of the family is the current one, or the smallest ID in
+	// a tie.
 	linkIDs: `
-WITH known AS (
-    SELECT unnest($1::text[]) AS id
-    UNION
-    SELECT superseded_by FROM earthquakes
-    WHERE event_id = ANY ($1::text[])
-), members AS (
-    SELECT event_id, updated_at FROM earthquakes
-    WHERE event_id = ANY (ARRAY(SELECT id FROM known))
-        OR superseded_by = ANY (ARRAY(SELECT id FROM known))
-), winner AS (
-    SELECT event_id FROM members ORDER BY updated_at DESC, event_id COLLATE "C" LIMIT 1
+WITH named AS MATERIALIZED (
+    SELECT $1 || ARRAY(SELECT superseded_by FROM earthquakes WHERE event_id = ANY ($1)) AS ids
+), family AS MATERIALIZED (
+    SELECT ids || ARRAY(SELECT event_id FROM earthquakes WHERE superseded_by = ANY (ids)) AS ids
+    FROM named
+), latest AS MATERIALIZED (
+    SELECT event_id FROM earthquakes WHERE event_id = ANY ((SELECT ids FROM family)::text[])
+    ORDER BY updated_at DESC, event_id COLLATE "C" LIMIT 1
 )
-UPDATE earthquakes AS e
-SET superseded_by = nullif(w.event_id, e.event_id)
-FROM winner AS w
-WHERE e.event_id = ANY (ARRAY(SELECT event_id FROM members))
-    AND e.superseded_by IS DISTINCT FROM nullif(w.event_id, e.event_id)`,
+UPDATE earthquakes SET superseded_by = nullif((SELECT event_id FROM latest), event_id)
+WHERE event_id = ANY ((SELECT ids FROM family)::text[])
+    AND superseded_by IS DISTINCT FROM nullif((SELECT event_id FROM latest), event_id)`,
 
 	// No columns after ON CONFLICT: naming them needs SELECT, which this user does not have
 	// (ADR 47).

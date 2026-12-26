@@ -727,3 +727,26 @@ The tenth is the test program with no check at all. A specification that accepts
 - **Only the tests saw,** with the specification changed: a refusal of another log that is ignored, a last record compared without its key, and a part thrown away because of an unknown version after it.
 
 **Four of the refusals did not count at first.** The change had only taken away a name that the proof used, so the build failed for the wrong reason. They were made again, with the proof adapted. Three were still refused, or shown to be impossible. The fourth, the part that is thrown away, passed the proof, and the tests saw it.
+
+## The consumer in Go uses the SQL of the one in Rattle
+
+2026-12-26, in a container in the cloud with 4 cores. The maintainer decided that the three consumers use the same text for the rule of the IDs, by decision 58, so that Phase 7 compares the programs. For this, the assistant read that text in the code in Rattle. It also saw the other commands of the same file, and used nothing of them.
+
+**The text in Go had no defect.** The planning session measured both with 200,000 rows and the same client: the median of 1,000 events was 427 ms with the one in Go, and 317 ms with the one in Rattle.
+
+**`pgx` takes the text as it is,** with no type added. A test reads the file in Rattle and compares both. The shared tables, the 150 random histories and `compare_consumers.py`, with Python and Go, came out the same as before.
+
+**The rows that are read** are now counted from three starts: a new table, an empty one after `VACUUM`, and a small one after `ANALYZE`. The test checks how many rows PostgreSQL thinks that there are, and turns its own cleaning off for that table. From the three, 2,000 events read 9,000 rows by the key and none in any other way.
+
+**A signal has 10 seconds,** the limit of `docker stop`, in the tests of the whole program. They waited up to 90 s, so a program that is slow to leave would pass.
+
+**Broken on purpose,** in four ways, and the tests saw all of them:
+
+| What was changed | What saw it |
+|---|---|
+| `AND superseded_by IS NOT NULL` in the rule | The comparison with Rattle, and 1,005,000 rows by the pointers |
+| `enable_seqscan` on | More than 8,000,000 rows with no index, in two of the three starts |
+| The oldest version wins | The comparison with Rattle, the histories and the shared tables |
+| 15 s to leave after a signal | The test of the signal |
+
+**Time:** about 20 minutes.

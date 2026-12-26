@@ -46,11 +46,14 @@ O caso do `COMMIT` que espera foi visto com um `COMMIT` que esperava um servidor
 
 **Um índice também pode ser o errado.** Isso não bastou. A regra dos IDs tinha `AND superseded_by IS NOT NULL`, e com uma tabela pequena que acabou de passar pelo `ANALYZE`, o PostgreSQL usava o índice dos ponteiros para isso, e lia esse índice inteiro para cada evento. A sessão de planejamento mediu, depois que o consumer em Python teve o mesmo problema: 1.799.400 linhas para 6.000 eventos. A condição saiu. Um nulo na lista não encontra nada, então o resultado é o mesmo: as tabelas compartilhadas e o modelo dos IDs confirmam.
 
+**O texto da regra agora é o do consumer em Rattle,** desde 26/12/2026, pela decisão 58: os três consumers usam o mesmo, para que a Fase 7 compare os programas, e não o SQL. O que estava aqui não tinha defeito. O `pgx` aceita o novo sem nenhuma mudança, e o `enable_seqscan` continua desligado. A tabela acima foi medida com o texto de antes.
+
 ## Consequências
 
 - O pedido de cancelamento não desfaz uma transação cujo `COMMIT` está esperando. O consumer não conta com ele: lê o offset, como depois de qualquer outro "não se sabe".
 - Nesse caso, o PostgreSQL desiste de esperar o servidor de reserva. O nosso não tem nenhum, então isso só importa se um for criado.
 - Um servidor falso pode pedir 1 iteração, e depois testar senhas contra a prova no computador dele. Também pode pedir 10.000.000, e segurar o consumer além do limite de tempo: o cálculo não olha o relógio.
 - **Sem saída de erros,** o Go abre `/dev/null` no lugar dela antes de o programa começar. Nada mais recebe o número 2, como pede a [decisão 45](0045-one-line-that-may-be-lost.pt-BR.md), mas as linhas não vão a lugar nenhum e contam como escritas.
-- Um teste conta as linhas que o PostgreSQL lê, com cada índice e sem nenhum, a partir de uma tabela vazia e de uma pequena. Com a condição de volta, 2.000 eventos leem 1.005.000 linhas pelos ponteiros, e ele falha.
+- Um teste conta as linhas que o PostgreSQL lê, com cada índice e sem nenhum, a partir de uma tabela nova, de uma vazia depois do `VACUUM` e de uma pequena depois do `ANALYZE`. Com a condição de volta, 2.000 eventos leem 1.005.000 linhas pelos ponteiros, e ele falha.
+- Um teste compara o texto da regra com o do código em Rattle, sem contar os espaços e os tipos.
 - Os testes precisam do Docker e também do `uv`, porque as tabelas vêm das migrations reais.

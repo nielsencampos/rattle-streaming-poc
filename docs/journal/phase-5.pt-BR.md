@@ -727,3 +727,26 @@ A décima é o programa de teste sem nenhuma conferência. Uma especificação q
 - **Só os testes viram,** com a especificação mudada: uma recusa de outro log que é ignorada, um último registro comparado sem a chave, e uma parte jogada fora quando o registro seguinte é de uma versão desconhecida.
 
 **Quatro das recusas não valeram no começo.** A mudança só tinha tirado um nome que a prova usava, então o build falhou pelo motivo errado. Elas foram feitas de novo, com a prova adaptada. Três continuaram recusadas, ou se mostraram impossíveis. A quarta, a da parte jogada fora, passou na prova, e os testes viram.
+
+## O consumer em Go usa o SQL do consumer em Rattle
+
+26/12/2026, em um contêiner na nuvem com 4 núcleos. O mantenedor decidiu que os três consumers usam o mesmo texto para a regra dos IDs, pela decisão 58, para que a Fase 7 compare os programas. Para isso, o assistente leu esse texto no código em Rattle. Ele também viu os outros comandos do mesmo arquivo, e não usou nada deles.
+
+**O texto em Go não tinha defeito.** A sessão de planejamento mediu os dois com 200.000 linhas e o mesmo cliente: a mediana de 1.000 eventos foi de 427 ms com o de Go e de 317 ms com o de Rattle.
+
+**O `pgx` aceita o texto como está,** sem nenhum tipo a mais. Um teste lê o arquivo em Rattle e compara os dois. As tabelas compartilhadas, os 150 históricos sorteados e o `compare_consumers.py`, com Python e Go, saíram iguais a antes.
+
+**As linhas lidas** agora são contadas a partir de três começos: uma tabela nova, uma vazia depois do `VACUUM` e uma pequena depois do `ANALYZE`. O teste confere quantas linhas o PostgreSQL acha que existem, e desliga a limpeza automática nessa tabela. Nos três, 2.000 eventos leem 9.000 linhas pela chave, e nenhuma de outro jeito.
+
+**Um sinal tem 10 segundos,** o limite do `docker stop`, nos testes do programa inteiro. Eles esperavam até 90 s, então um programa lento para sair passaria.
+
+**Quebrado de propósito,** de quatro maneiras, e os testes viram todas:
+
+| O que foi mudado | O que viu |
+|---|---|
+| `AND superseded_by IS NOT NULL` na regra | A comparação com o Rattle, e 1.005.000 linhas pelos ponteiros |
+| `enable_seqscan` ligado | Mais de 8.000.000 de linhas sem índice, em dois dos três começos |
+| A versão mais antiga vence | A comparação com o Rattle, os históricos e as tabelas compartilhadas |
+| 15 s para sair depois de um sinal | O teste do sinal |
+
+**Tempo:** cerca de 20 minutos.
