@@ -200,3 +200,25 @@ El primer consejo de la sesión de planificación fue poner `_DESTROY_BROKER` en
 **El responsable del proyecto cambió el rumbo, tres veces:** dijo que algo andaba mal cuando el asistente ya se estaba despidiendo; pidió mirar IPv4 e IPv6, lo que llevó al defecto conocido; y mandó leer el diario, donde la pista estaba desde la Fase 1. El asistente tenía este diario a mano cuando revisó el pull request, y no vio la relación.
 
 **La regla de aquí en adelante:** un error que solo aparece a veces se cierra con su causa, o con "causa desconocida" escrito en el diario. Se puede rodear, siempre que el texto diga que es un rodeo.
+
+### Las mediciones
+
+26/12/2026, en el mismo tipo de contenedor, con 4 núcleos. El responsable del proyecto las pidió antes de corregir nada o de contarlo a otros: al menos 1 error en 10 rondas, y la batería entera 3 veces. Todos los números, y el script más pequeño, están en la [issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70), la primera de este proyecto. Sigue abierta.
+
+**Eran tres problemas, y no uno:**
+
+| Problema | 2.16.0, usada aquí | 2.17.0-RC2 |
+|---|---|---|
+| Crear un tópico, cuando `localhost` tiene dos direcciones y una rechaza | 28 errores en 1.020 | 0 en 1.020 |
+| Preguntar dónde empieza y termina el log mientras se mata a Kafka | en 10 de 30 caídas | en 6 de 30 caídas |
+| Un producer que nunca más se conecta, después de que Kafka dice que no tiene ningún broker | 28 de 60 | 26 de 60 |
+
+- **El primero coincide con el CI.** Necesita las dos direcciones: con una sola, 0 en 1.020. Viene unas 3 veces en 100, así que ejecutar el CI otra vez podía dar verde por suerte.
+- **El segundo puede detener el consumer.** Vino en 23 de 45 caídas con `docker kill`, y en ninguna de 45 con `docker stop`. Kafka anunciado como `127.0.0.1` también lo tuvo, en 7 de 30, así que la dirección anunciada queda como está.
+- **El tercero es el de la Fase 3,** y la versión candidata no lo corrigió. Un producer nuevo siempre escribió, así que la [decisión 11](../adr/0011-confluent-kafka-for-the-producer.es-419.md) sigue siendo necesaria.
+
+**A su propio ritmo, el consumer no se detuvo:** 8 lectores, en 10 caídas, con cada versión. Pregunta dónde empieza y termina el log pocas veces, y la prueba de arriba pregunta sin pausa. El riesgo es real, y pequeño.
+
+**Un primer intento engañó.** Con 8 intentos de cada versión, el producer quedó mudo en 3 con la 2.16.0 y en ninguno con la candidata, y la sesión de planificación se lo dio al responsable del proyecto como buena noticia. Con 60 de cada una, no hubo diferencia.
+
+**Todavía no se sabe:** la causa de la lectura que, una vez, no volvió. Todos los 16 consumers recibieron el nuevo record después de cada una de las 10 caídas, con las dos versiones. Y nadie confirmó que la segunda dirección del CI fue lo que falló allí: aquí se simuló con `127.0.0.2`, ya que el contenedor no tiene IPv6. El cliente en Rattle todavía no se midió.

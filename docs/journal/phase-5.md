@@ -200,3 +200,25 @@ The first advice of the planning session was to put `_DESTROY_BROKER` in the lis
 **The maintainer changed the course, three times:** they said that something was wrong when the assistant was already saying good night; they asked to look at IPv4 and IPv6, which led to the known defect; and they said to read the journal, where the clue had been since Phase 1. The assistant had this journal at hand when it reviewed the pull request, and did not make the link.
 
 **The rule from here on:** an error that comes only sometimes is closed with its cause, or with "cause not known" written in the journal. A way around it is fine, if the text says that it is one.
+
+### The measurements
+
+2026-12-26, in the same kind of container, with 4 cores. The maintainer asked for them before anything is corrected or told to others: at least 1 error in 10 runs, and the whole battery 3 times. All the numbers, and the smallest script, are in [issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70), the first one of this project. It stays open.
+
+**There were three problems, and not one:**
+
+| Problem | 2.16.0, used here | 2.17.0-RC2 |
+|---|---|---|
+| Creating a topic, when `localhost` has two addresses and one refuses | 28 errors in 1,020 | 0 in 1,020 |
+| Asking for the offsets while Kafka is killed | in 10 of 30 outages | in 6 of 30 outages |
+| A producer that never connects again, after Kafka says that it has no brokers | 28 of 60 | 26 of 60 |
+
+- **The first fits the CI.** It needs the two addresses: with only one, 0 in 1,020. It comes about 3 times in 100, so running the CI again could give green by luck.
+- **The second can stop the consumer.** It came in 23 of 45 outages by `docker kill`, and in none of 45 by `docker stop`. Kafka announced as `127.0.0.1` had it too, in 7 of 30, so the announced address stays as it is.
+- **The third is the one of Phase 3,** and the candidate did not correct it. A new producer always wrote, so [decision 11](../adr/0011-confluent-kafka-for-the-producer.md) is still needed.
+
+**At its own pace, the consumer did not stop:** 8 readers, in 10 outages, with each version. It asks for the offsets rarely, and the test above asks without pause. The risk is real, and small.
+
+**A first try misled.** With 8 producers of each version, 3 went mute with 2.16.0 and none with the candidate, and the planning session told the maintainer that it was good news. With 60 of each, there was no difference.
+
+**Still not known:** the cause of the read that once did not come back. All the 16 consumers got the new record after each of the 10 outages, with both versions. And nobody confirmed that the second address of the CI is what failed there: here it was simulated with `127.0.0.2`, since the container has no IPv6. The client in Rattle was not measured yet.

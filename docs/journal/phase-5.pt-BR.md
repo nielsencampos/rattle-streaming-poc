@@ -200,3 +200,25 @@ O primeiro conselho da sessão de planejamento foi pôr o `_DESTROY_BROKER` na l
 **O mantenedor mudou o rumo, três vezes:** disse que havia algo errado quando o assistente já estava dando boa noite; pediu para olhar o IPv4 e o IPv6, o que levou ao defeito conhecido; e mandou ler o diário, onde a pista estava desde a Fase 1. O assistente tinha este diário à mão quando revisou o pull request, e não ligou os pontos.
 
 **A regra daqui em diante:** um erro que só aparece às vezes se fecha com a causa, ou com "causa não conhecida" escrito no diário. Contornar pode, desde que o texto diga que é um contorno.
+
+### As medições
+
+26/12/2026, no mesmo tipo de contêiner, com 4 núcleos. O mantenedor as pediu antes de corrigir qualquer coisa ou contar a outros: pelo menos 1 erro em 10 rodadas, e a bateria inteira 3 vezes. Todos os números, e o menor script, estão na [issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70), a primeira deste projeto. Ela continua aberta.
+
+**Eram três problemas, e não um:**
+
+| Problema | 2.16.0, usada aqui | 2.17.0-RC2 |
+|---|---|---|
+| Criar um tópico, quando `localhost` tem dois endereços e só responde em um deles | 28 erros em 1.020 | 0 em 1.020 |
+| Perguntar os offsets enquanto o Kafka é morto | em 10 de 30 quedas | em 6 de 30 quedas |
+| Um producer que nunca mais se conecta, depois que o Kafka diz que não tem brokers | 28 de 60 | 26 de 60 |
+
+- **O primeiro combina com o CI.** Ele precisa dos dois endereços: com um só, 0 em 1.020. Vem cerca de 3 vezes em 100, então rodar o CI de novo podia dar verde por sorte.
+- **O segundo pode parar o consumer.** Veio em 23 de 45 quedas com `docker kill`, e em nenhuma de 45 com `docker stop`. O Kafka anunciado como `127.0.0.1` também o teve, em 7 de 30, então o endereço anunciado fica como está.
+- **O terceiro é o da Fase 3,** e a versão candidata não o corrigiu. Um producer novo sempre escreveu, então a [decisão 11](../adr/0011-confluent-kafka-for-the-producer.pt-BR.md) continua necessária.
+
+**No seu próprio ritmo, o consumer não parou:** 8 leitores, em 10 quedas, com cada versão. Ele pergunta os offsets raramente, e o teste acima pergunta sem pausa. O risco é real, e pequeno.
+
+**Uma primeira tentativa enganou.** Com 8 tentativas de cada versão, o producer ficou mudo em 3 com a 2.16.0 e em nenhuma com a candidata, e a sessão de planejamento deu isso ao mantenedor como boa notícia. Com 60 de cada, não houve diferença.
+
+**Ainda não se sabe:** a causa da leitura que, uma vez, não voltou. Todos os 16 consumers receberam o novo record depois de cada uma das 10 quedas, com as duas versões. E ninguém confirmou que o segundo endereço do CI foi o que falhou lá: aqui ele foi simulado com `127.0.0.2`, já que o contêiner não tem IPv6. O cliente em Rattle ainda não foi medido.
