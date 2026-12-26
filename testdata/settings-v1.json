@@ -1,0 +1,618 @@
+{
+ "about": "The settings of the consumers in Python, Go and Rattle (docs/consumer.md). variables: the environment, and nothing else is in it. settings: what the consumer uses. error: why it stops, which comes after `stopped: ` in its log. If more than one is wrong, the first of the page gives the error. The passwords are made up.",
+ "cases": [
+  {
+   "name": "only the password",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up"
+   },
+   "settings": {
+    "password": "made-up",
+    "topic": "earthquakes",
+    "kafka_port": 9092,
+    "postgres_port": 5432
+   }
+  },
+  {
+   "name": "all of them",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_TOPIC": "other",
+    "TREMOR_KAFKA_PORT": "19092",
+    "TREMOR_POSTGRES_PORT": "15432"
+   },
+   "settings": {
+    "password": "made-up",
+    "topic": "other",
+    "kafka_port": 19092,
+    "postgres_port": 15432
+   }
+  },
+  {
+   "name": "a password with the 95 printable characters",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+   },
+   "settings": {
+    "password": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~",
+    "topic": "earthquakes",
+    "kafka_port": 9092,
+    "postgres_port": 5432
+   }
+  },
+  {
+   "name": "a password of one space",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": " "
+   },
+   "settings": {
+    "password": " ",
+    "topic": "earthquakes",
+    "kafka_port": 9092,
+    "postgres_port": 5432
+   }
+  },
+  {
+   "name": "nothing",
+   "variables": {},
+   "error": "POSTGRES_CONSUMER_PASSWORD is missing or empty"
+  },
+  {
+   "name": "an empty password",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": ""
+   },
+   "error": "POSTGRES_CONSUMER_PASSWORD is missing or empty"
+  },
+  {
+   "name": "a password with a letter outside ASCII",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "senh\u00e3"
+   },
+   "error": "POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII"
+  },
+  {
+   "name": "a password with a line break at its end",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up\n"
+   },
+   "error": "POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII"
+  },
+  {
+   "name": "a password with a tab",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made\tup"
+   },
+   "error": "POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII"
+  },
+  {
+   "name": "a password with the character 127",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up\u007f"
+   },
+   "error": "POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII"
+  },
+  {
+   "name": "a password with the character 31",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up\u001f"
+   },
+   "error": "POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII"
+  },
+  {
+   "name": "an empty topic",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_TOPIC": ""
+   },
+   "settings": {
+    "password": "made-up",
+    "topic": "earthquakes",
+    "kafka_port": 9092,
+    "postgres_port": 5432
+   }
+  },
+  {
+   "name": "a topic of one character",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_TOPIC": "x"
+   },
+   "settings": {
+    "password": "made-up",
+    "topic": "x",
+    "kafka_port": 9092,
+    "postgres_port": 5432
+   }
+  },
+  {
+   "name": "a topic with all that it may have",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_TOPIC": "azAZ09._-"
+   },
+   "settings": {
+    "password": "made-up",
+    "topic": "azAZ09._-",
+    "kafka_port": 9092,
+    "postgres_port": 5432
+   }
+  },
+  {
+   "name": "a topic of 249 characters",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_TOPIC": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+   },
+   "settings": {
+    "password": "made-up",
+    "topic": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+    "kafka_port": 9092,
+    "postgres_port": 5432
+   }
+  },
+  {
+   "name": "a topic of three points",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_TOPIC": "..."
+   },
+   "settings": {
+    "password": "made-up",
+    "topic": "...",
+    "kafka_port": 9092,
+    "postgres_port": 5432
+   }
+  },
+  {
+   "name": "a topic that starts with a point",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_TOPIC": ".x"
+   },
+   "settings": {
+    "password": "made-up",
+    "topic": ".x",
+    "kafka_port": 9092,
+    "postgres_port": 5432
+   }
+  },
+  {
+   "name": "a topic of one point",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_TOPIC": "."
+   },
+   "error": "TREMOR_TOPIC is not a name of a topic"
+  },
+  {
+   "name": "a topic of two points",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_TOPIC": ".."
+   },
+   "error": "TREMOR_TOPIC is not a name of a topic"
+  },
+  {
+   "name": "a topic of 250 characters",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_TOPIC": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+   },
+   "error": "TREMOR_TOPIC is not a name of a topic"
+  },
+  {
+   "name": "a topic with a space",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_TOPIC": "two words"
+   },
+   "error": "TREMOR_TOPIC is not a name of a topic"
+  },
+  {
+   "name": "a topic of one space",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_TOPIC": " "
+   },
+   "error": "TREMOR_TOPIC is not a name of a topic"
+  },
+  {
+   "name": "a topic with a slash",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_TOPIC": "one/two"
+   },
+   "error": "TREMOR_TOPIC is not a name of a topic"
+  },
+  {
+   "name": "a topic with a letter outside ASCII",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_TOPIC": "s\u00e3o"
+   },
+   "error": "TREMOR_TOPIC is not a name of a topic"
+  },
+  {
+   "name": "a topic with a line break at its end",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_TOPIC": "other\n"
+   },
+   "error": "TREMOR_TOPIC is not a name of a topic"
+  },
+  {
+   "name": "an empty port of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": ""
+   },
+   "settings": {
+    "password": "made-up",
+    "topic": "earthquakes",
+    "kafka_port": 9092,
+    "postgres_port": 5432
+   }
+  },
+  {
+   "name": "the smallest port, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "1"
+   },
+   "settings": {
+    "password": "made-up",
+    "topic": "earthquakes",
+    "kafka_port": 1,
+    "postgres_port": 5432
+   }
+  },
+  {
+   "name": "the largest port, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "65535"
+   },
+   "settings": {
+    "password": "made-up",
+    "topic": "earthquakes",
+    "kafka_port": 65535,
+    "postgres_port": 5432
+   }
+  },
+  {
+   "name": "a port of 5 digits that starts with 0, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "09092"
+   },
+   "settings": {
+    "password": "made-up",
+    "topic": "earthquakes",
+    "kafka_port": 9092,
+    "postgres_port": 5432
+   }
+  },
+  {
+   "name": "port 0, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "0"
+   },
+   "error": "TREMOR_KAFKA_PORT is not a port"
+  },
+  {
+   "name": "a port of five zeros, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "00000"
+   },
+   "error": "TREMOR_KAFKA_PORT is not a port"
+  },
+  {
+   "name": "a port after the largest one, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "65536"
+   },
+   "error": "TREMOR_KAFKA_PORT is not a port"
+  },
+  {
+   "name": "a port of 6 digits, with a right number, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "009092"
+   },
+   "error": "TREMOR_KAFKA_PORT is not a port"
+  },
+  {
+   "name": "a port of 9 digits, with a right number, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "000009092"
+   },
+   "error": "TREMOR_KAFKA_PORT is not a port"
+  },
+  {
+   "name": "a port larger than 64 bits, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "99999999999999999999"
+   },
+   "error": "TREMOR_KAFKA_PORT is not a port"
+  },
+  {
+   "name": "a negative port, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "-9092"
+   },
+   "error": "TREMOR_KAFKA_PORT is not a port"
+  },
+  {
+   "name": "a port with a plus, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "+9092"
+   },
+   "error": "TREMOR_KAFKA_PORT is not a port"
+  },
+  {
+   "name": "a port with a space, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "9092 "
+   },
+   "error": "TREMOR_KAFKA_PORT is not a port"
+  },
+  {
+   "name": "a port with a line break at its end, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "9092\n"
+   },
+   "error": "TREMOR_KAFKA_PORT is not a port"
+  },
+  {
+   "name": "a port with a point, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "9092.0"
+   },
+   "error": "TREMOR_KAFKA_PORT is not a port"
+  },
+  {
+   "name": "a port with an underscore, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "9_092"
+   },
+   "error": "TREMOR_KAFKA_PORT is not a port"
+  },
+  {
+   "name": "a port in hexadecimal, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "0x2384"
+   },
+   "error": "TREMOR_KAFKA_PORT is not a port"
+  },
+  {
+   "name": "a port in letters, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "kafka"
+   },
+   "error": "TREMOR_KAFKA_PORT is not a port"
+  },
+  {
+   "name": "a port in digits outside ASCII, of Kafka",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "\u0661\u0662"
+   },
+   "error": "TREMOR_KAFKA_PORT is not a port"
+  },
+  {
+   "name": "an empty port of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": ""
+   },
+   "settings": {
+    "password": "made-up",
+    "topic": "earthquakes",
+    "kafka_port": 9092,
+    "postgres_port": 5432
+   }
+  },
+  {
+   "name": "the smallest port, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "1"
+   },
+   "settings": {
+    "password": "made-up",
+    "topic": "earthquakes",
+    "kafka_port": 9092,
+    "postgres_port": 1
+   }
+  },
+  {
+   "name": "the largest port, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "65535"
+   },
+   "settings": {
+    "password": "made-up",
+    "topic": "earthquakes",
+    "kafka_port": 9092,
+    "postgres_port": 65535
+   }
+  },
+  {
+   "name": "a port of 5 digits that starts with 0, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "09092"
+   },
+   "settings": {
+    "password": "made-up",
+    "topic": "earthquakes",
+    "kafka_port": 9092,
+    "postgres_port": 9092
+   }
+  },
+  {
+   "name": "port 0, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "0"
+   },
+   "error": "TREMOR_POSTGRES_PORT is not a port"
+  },
+  {
+   "name": "a port of five zeros, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "00000"
+   },
+   "error": "TREMOR_POSTGRES_PORT is not a port"
+  },
+  {
+   "name": "a port after the largest one, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "65536"
+   },
+   "error": "TREMOR_POSTGRES_PORT is not a port"
+  },
+  {
+   "name": "a port of 6 digits, with a right number, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "009092"
+   },
+   "error": "TREMOR_POSTGRES_PORT is not a port"
+  },
+  {
+   "name": "a port of 9 digits, with a right number, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "000009092"
+   },
+   "error": "TREMOR_POSTGRES_PORT is not a port"
+  },
+  {
+   "name": "a port larger than 64 bits, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "99999999999999999999"
+   },
+   "error": "TREMOR_POSTGRES_PORT is not a port"
+  },
+  {
+   "name": "a negative port, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "-9092"
+   },
+   "error": "TREMOR_POSTGRES_PORT is not a port"
+  },
+  {
+   "name": "a port with a plus, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "+9092"
+   },
+   "error": "TREMOR_POSTGRES_PORT is not a port"
+  },
+  {
+   "name": "a port with a space, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "9092 "
+   },
+   "error": "TREMOR_POSTGRES_PORT is not a port"
+  },
+  {
+   "name": "a port with a line break at its end, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "9092\n"
+   },
+   "error": "TREMOR_POSTGRES_PORT is not a port"
+  },
+  {
+   "name": "a port with a point, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "9092.0"
+   },
+   "error": "TREMOR_POSTGRES_PORT is not a port"
+  },
+  {
+   "name": "a port with an underscore, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "9_092"
+   },
+   "error": "TREMOR_POSTGRES_PORT is not a port"
+  },
+  {
+   "name": "a port in hexadecimal, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "0x2384"
+   },
+   "error": "TREMOR_POSTGRES_PORT is not a port"
+  },
+  {
+   "name": "a port in letters, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "kafka"
+   },
+   "error": "TREMOR_POSTGRES_PORT is not a port"
+  },
+  {
+   "name": "a port in digits outside ASCII, of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_POSTGRES_PORT": "\u0661\u0662"
+   },
+   "error": "TREMOR_POSTGRES_PORT is not a port"
+  },
+  {
+   "name": "all wrong: the password is the first",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "\u00e3",
+    "TREMOR_TOPIC": "..",
+    "TREMOR_KAFKA_PORT": "0",
+    "TREMOR_POSTGRES_PORT": "0"
+   },
+   "error": "POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII"
+  },
+  {
+   "name": "the topic comes before the ports",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_TOPIC": "..",
+    "TREMOR_KAFKA_PORT": "0",
+    "TREMOR_POSTGRES_PORT": "0"
+   },
+   "error": "TREMOR_TOPIC is not a name of a topic"
+  },
+  {
+   "name": "the port of Kafka comes before the one of PostgreSQL",
+   "variables": {
+    "POSTGRES_CONSUMER_PASSWORD": "made-up",
+    "TREMOR_KAFKA_PORT": "0",
+    "TREMOR_POSTGRES_PORT": "0"
+   },
+   "error": "TREMOR_KAFKA_PORT is not a port"
+  }
+ ]
+}
