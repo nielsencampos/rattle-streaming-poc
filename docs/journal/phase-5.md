@@ -773,3 +773,37 @@ Broken on purpose: 28 changes, each one in a copy, and a copy with no change, wh
 **Broken on purpose:** the session with no `enable_seqscan` off, the joins of the first version, and two small changes in the text of the command. The tests saw each one.
 
 **The result did not change:** the 150 random histories of the IDs, the tables of the shared examples, and `compare_consumers.py` with Python and Go, which came out equal.
+
+## The check of the waits failed again
+
+2026-12-26, in a container in the cloud with 4 cores and 15 GiB. `test_the_right_client_passes` failed twice more in the CI, in changes that do not touch it. It is the mistake of [the first time](#a-test-that-failed-once-in-main): the line of the client is read late, so its wait looks shorter.
+
+| Where | The wait | What the check saw | How late, if this is the cause |
+|---|---|---|---|
+| `main`, after pull request 71 | 100 ms | 41 ms | 59 ms |
+| `main`, after pull request 90 | 100 ms | 0 ms | 100 ms |
+| Pull request 91 | 200 ms | 96 ms | 104 ms |
+| Pull request 91 | 1,500 ms | 1,399 ms | 101 ms |
+
+**A larger limit was not the answer.** The first correction accepted 90 ms less than the wait, and the delay had no reason to stay below that. It could not go further either: with 100 ms, a client that does not wait at all would pass. The planning session made the error again by reading the lines 120 ms late, and so did this one.
+
+**The least time now counts from something that is always before the wait,** and not from the line. So a late line only makes the time longer:
+
+- **Before a new connection,** from the last thing that the fake broker did in the one that was lost.
+- **When the function asks to try again,** from the Fetch that brought the records. There may be many waits before the next Fetch, so they add up.
+
+The most time still counts from the line. The limit of 50 or 90 ms is gone. What is left is 1 ms for each wait: the clock of the client in Rattle has only whole milliseconds, so a right wait of 100 ms may take 99.1.
+
+**With the lines read 120 ms late on purpose,** in a test, the right client passes, and it failed with the counting of before. These were refused: a client that does not wait, and one that waits half of the time.
+
+**One more case had the same cause,** and the planning session found it: `SIGTERM in the wait of a new try`. It sent the signal when it read the first `retry`, whose wait has only 100 ms. With the line late, the wait was over, and the right client was refused in 10 of 10 runs. Now the signal goes in the fifth wait, of 1.6 seconds, and the case is in the test of the late lines.
+
+**All the 26 cases that run in the CI** were then tried by hand with every line late, 3 times each. With 120 ms, the right client passed in all. With 200 ms, it passed in 25: `SIGTERM in the function, which saved all` was refused once in 3, and 16 times in 20 more runs. With 150 ms, it passed in all of 20. With 400 ms, it passed in 23. The other three send the signal in a moment that is then over: `nobody listens`, `SIGTERM in the function, which saved all`, and `SIGTERM in the wait of the function, with records in memory`. They stay as they are, since the longest delay in the CI was 104 ms.
+
+**On a busy machine,** with 8 programs that never stop on 4 cores: the right client passed in all of 75 runs, the one that does not wait was refused in all of 50, and the one that waits half of what the function asked, in all of 12.
+
+**Where the delay comes from, here.** With nothing forced, the reading was up to 91 ms late with an idle machine, and up to 109 with a busy one. While Python makes a process, nothing else runs in it, not even who reads the lines, and this test makes about 80 in a few seconds. Most of the largest delays were inside one of those moments, and on the busy machine the three longest ones took 100 ms each. Another idea, the turn of each thread, was tried and did not change the delay.
+
+**What is not known:** nobody saw the delay in the CI itself, so this is only the likely cause there. Nor is it known why it stays so close to 100 ms.
+
+**Not tried yet:** the client in Rattle with the new counting. Only the machine with the compiler can do it.

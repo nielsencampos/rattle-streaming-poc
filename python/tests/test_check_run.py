@@ -58,8 +58,6 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(check_run, "WORKERS", 2)
     # Python starts slowly, so nothing has to come at once.
     monkeypatch.setattr(check_run, "LATE_S", 5.0)
-    # The CI once read a line 59 ms late. It has to be less than the shortest wait, of 100 ms.
-    monkeypatch.setattr(check_run, "EARLY_S", 0.09)
     program = tmp_path / "reader"
     write(program, PROGRAM)
     monkeypatch.setattr(sys, "argv", ["check_run.py", str(program), "1"])
@@ -136,6 +134,8 @@ def test_a_slow_client_gets_the_signal_when_it_is_ready(
 
 GROWS = "a good Fetch starts the waits again, also with nothing in it"
 SAME = "the same offset again after a lost connection"
+AGAIN = "the function tries again"
+IN_A_WAIT = "SIGTERM in the wait of a new try"
 MEMORY = "SIGTERM in the wait of the function, with records in memory"
 
 
@@ -148,14 +148,21 @@ MEMORY = "SIGTERM in the wait of the function, with records in memory"
             "if",
             "retry 3 in 400",
         ),
-        # The time may be a little below 0: the next connection may come before the line is read.
-        (GROWS, "        self.pause(wait)", "        self.pause(0 * wait)", "closed' took "),
+        (
+            GROWS,
+            "        self.pause(wait)",
+            "        self.pause(0 * wait)",
+            "closed' came back ",
+        ),
+        (AGAIN, "    self.pause(again[1])", "    self.pause(again[1] // 2)", "saved 7' came back "),
         (
             SAME,
             'part + struct.pack(">iiqi", 1, 0, start',
             'part + struct.pack(">iiqi", 1, 0, start - self.number',
             "in place of",
         ),
+        (SAME, "    self.pause(wait)", "    say('retry'); self.pause(wait)", "it said 'retry'"),
+        (SAME, 'say(f"save', 'say("save"); say(f"save', "it said 'save'"),
         (SAME, 'say(f"connected', 'say("connected 1"); say(f"connected', "it said 'connected 1'"),
         (MEMORY, "os._exit(0)\n", "os._exit(3)\n", "exit code 3"),
         (MEMORY, "    self.pause(again[1])", "    time.sleep(60)", "it did not end"),
@@ -198,6 +205,50 @@ def test_a_wrong_client_is_refused(
     check_run.check(str(client), one)
 
     assert problem in " ".join(one.problems)
+
+
+@pytest.mark.parametrize(
+    ("case", "right", "wrong"),
+    [
+        (GROWS, "self.pause(wait)", "self.pause(0 * wait)"),
+        (IN_A_WAIT, "self.pause(wait)", "self.pause(0 * wait)"),
+        (AGAIN, "self.pause(again[1])", "self.pause(again[1] // 2)"),
+    ],
+)
+def test_lines_that_are_read_late(
+    case: str, right: str, wrong: str, client: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    A busy machine reads a line when its wait is already going on. The right client passes all the
+    same, and one that waits too little does not.
+
+    Args:
+        case (str): The case with the waits.
+        right (str): The part of the client that waits.
+        wrong (str): What takes its place in the wrong one.
+        client (Path): The right client, which is broken here at the end.
+        monkeypatch (pytest.MonkeyPatch): Makes the reading late.
+    """
+    tell = check_run.Story.tell
+
+    def tell_late(story: check_run.Story, line: str) -> None:
+        """
+        Keeps a line of the program 120 ms after it came, and one of the broker at once.
+        """
+        time.sleep(0 if line.startswith(">") else 0.12)
+        tell(story, line)
+
+    monkeypatch.setattr(check_run.Story, "tell", tell_late)
+    use_cases(monkeypatch, case)
+    (one,) = check_run.CASES
+    check_run.check(str(client), one)
+
+    assert one.problems == []
+
+    write(client, PROGRAM.replace(right, wrong))
+    check_run.check(str(client), one)
+
+    assert "came back" in " ".join(one.problems)
 
 
 @pytest.mark.parametrize(
