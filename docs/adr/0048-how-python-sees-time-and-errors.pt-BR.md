@@ -29,4 +29,4 @@ O consumer em Python usa o `psycopg`, que usa a libpq, o cliente do próprio Pos
 - Os textos estão em inglês porque a nossa imagem está. Em outro idioma, um servidor que inicia pararia o consumer, o que aparece.
 - Uma gravação lenta é "não se sabe", e nunca "não foi salvo". A decisão 42 já cobre isso.
 - Testado com um PostgreSQL real: uma senha errada, nenhuma conexão livre, uma tabela que alguém segura e uma conexão que o administrador encerra. Testado com um servidor falso: nenhuma pergunta sobre a senha e uma assinatura errada.
-- Não testado: os textos de um servidor que inicia ou para. O próximo pull request tem as quedas.
+- PostgreSQL parado e morto com o programa trabalhando: ele sempre continuou sozinho. No único log lido, o servidor cortou a conexão, recusou ou deu `57P01`. Os textos de um servidor que inicia ou para não apareceram, então continuam sem teste.

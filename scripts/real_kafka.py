@@ -96,6 +96,16 @@ class Dump:
     records: list[tuple[int, str]]
 
 
+def address_of(port: int) -> dict[str, str | int | float | bool]:
+    """Where a broker of this computer is. Only in IPv4: Docker does not open the port on ::1, and
+    `librdkafka` may drop a request when one address of `localhost` refuses it."""
+    return {
+        "bootstrap.servers": f"127.0.0.1:{port}",
+        "broker.address.family": "v4",
+        "log_level": 0,
+    }
+
+
 @dataclass
 class Broker:
     """One Kafka in a container."""
@@ -105,9 +115,9 @@ class Broker:
     admin: AdminClient
 
     @property
-    def address(self) -> dict[str, str | int]:
+    def address(self) -> dict[str, str | int | float | bool]:
         """Where it is, for `librdkafka`, which says nothing by itself: a broker is killed here."""
-        return {"bootstrap.servers": f"127.0.0.1:{self.port}", "log_level": 0}
+        return address_of(self.port)
 
     def wait_ready(self) -> None:
         """Waits until it answers."""
@@ -271,7 +281,7 @@ def broker(name: str, host: bool = False) -> Iterator[Broker]:
     env = [f"--env=KAFKA_{key}={value}" for key, value in values]
     try:
         docker("run", "-d", "--name", named, *network, *env, image())
-        admin = AdminClient({"bootstrap.servers": f"127.0.0.1:{port}", "log_level": 0})
+        admin = AdminClient(address_of(port))
         started = Broker(named, port, admin)
         started.wait_ready()
         yield started

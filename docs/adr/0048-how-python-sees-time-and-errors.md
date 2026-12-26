@@ -29,4 +29,4 @@ The consumer in Python uses `psycopg`, which uses libpq, the client of PostgreSQ
 - The texts are in English because our image is. In another language, a server that starts would stop the consumer, which shows up.
 - A save that is slow is "not known", and never "not saved". Decision 42 already covers it.
 - Tested with a real PostgreSQL: a wrong password, no more connections, a table that somebody holds, and a connection that the administrator ends. Tested with a fake server: no question about the password, and a wrong signature.
-- Not tested: the texts of a server that starts or stops. The next pull request has the outages.
+- PostgreSQL stopped and killed with the program working: each time it went on by itself. In the one log that was read, the server cut the connection, refused it, or gave `57P01`. The texts of a server that starts or stops did not come, so they are still not tested.

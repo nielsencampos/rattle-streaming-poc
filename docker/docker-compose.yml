@@ -55,7 +55,7 @@ services:
       - --bootstrap-server=localhost:${TREMOR_KAFKA_PORT:-9092}
       - --create
       - --if-not-exists
-      - --topic=earthquakes
+      - --topic=${TREMOR_TOPIC:-earthquakes}
       - --partitions=1
       - --replication-factor=1
       - --config=compression.type=uncompressed

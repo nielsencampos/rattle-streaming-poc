@@ -3,6 +3,7 @@ Sends the messages to Kafka, and remembers which ones the broker confirmed.
 """
 
 import logging
+import os
 from collections import Counter
 from collections.abc import Iterable
 from functools import partial
@@ -14,7 +15,8 @@ from tremor_producer.feed import Record
 
 log: Final[logging.Logger] = logging.getLogger(__name__)
 
-TOPIC: Final[str] = "earthquakes"
+# After the log of Kafka is made again, the topic needs a new name (ADR 41).
+TOPIC: Final[str] = os.environ.get("TREMOR_TOPIC") or "earthquakes"
 FLUSH_SECONDS: Final[float] = 30
 # Docker opens the port on 127.0.0.1, and on many machines "localhost" is also ::1, in IPv6.
 IPV4: Final[str] = "v4"
