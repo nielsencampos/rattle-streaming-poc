@@ -1,0 +1,65 @@
+-- Which records go in the next part, and when a record is the last one that was saved (ADR 40 and
+-- 41).
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.client.specs.Choice use Rising, handed_seen
+from Rattle.client.types use choice-Handed as Handed
+from Rattle.consumer.specs.Part use InOrder, Ready
+from Rattle.consumer.types use item-Item as Item, taking-Last as Last
+from Rattle.event.specs.Checked use Answer, came_as
+from Rattle.event.types use verdict-Checked as Checked
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ⊤
+from RattleIntegers.Integer use pos, ℤ, ◌≤ℤ◌
+from RattleOwnership.References use RefValue
+from native.List use get_elem?, length, take
+from std.List use List, [], map, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- Bytes that may be missing, as a record of a part has them.
+abbrev pub lent : Option (List ℕ) → Option (RefValue (List ℕ))
+lent None = None
+lent (Some bytes) = Some (record { now = bytes })
+
+-- The records of the Kafka client: each offset is after the one before it, and all of them are
+-- before one that fits in 64 bits.
+abbrev pub Growing : List Handed → Type 0
+Growing records =
+    (low high : ℤ) × (high ≤ℤ pos 9223372036854775807) × Rising low high (map handed_seen records)
+
+-- An item is this record.
+abbrev pub Of : Handed → Item → Type 0
+Of record_ item =
+    (item.offset ≡ record_.offset) × (item.time_ms ≡ record_.time_ms)
+    × (item.key ≡ lent record_.key) × (item.value ≡ lent record_.value)
+
+-- These items are these records, one by one, in the same order.
+abbrev pub AllOf : List Handed → List Item → Type 0
+AllOf [] [] = ⊤
+AllOf [] (_ ∷ _) = ⊥
+AllOf (_ ∷ _) [] = ⊥
+AllOf (first ∷ records) (item ∷ items) = Of first item × AllOf records items
+
+-- The record at this place is of a version that nobody knows.
+abbrev pub UnknownAt : List Handed → (place version : ℕ) → Type 0
+UnknownAt records place version =
+    (it : Handed) × (get_elem? records place ≡ Some it)
+    × Answer (came_as it.time_ms (lent it.key) (lent it.value)) (Checked.UnknownVersion version)
+
+-- Why a part ends after so many records: there is no room, there are no more records, or the next
+-- one is of a version that nobody knows.
+abbrev pub EndsAfter : (most : ℕ) → List Handed → (count : ℕ) → Type 0
+EndsAfter most records count =
+    (count ≡ most) ⊎ ((count ≡ length records) ⊎ ((version : ℕ) × UnknownAt records count version))
+
+-- What `take_part` gives: the first records, or the version of the first one.
+abbrev pub Taken : (most : ℕ) → List Handed → Result (List Item) ℕ → Type 0
+Taken most records (Ok items) =
+    (0 < length items) × (length items ≤ most) × AllOf (take (length items) records) items
+    × Ready items × InOrder None items × EndsAfter most records (length items)
+Taken _ records (Err version) = UnknownAt records 0 version
+
+-- A record is the last one that was saved, by all that the database has of it.
+abbrev pub Same : Last → Handed → Type 0
+Same last it =
+    (last.offset ≡ it.offset) × (last.time_ms ≡ it.time_ms) × (last.key ≡ it.key)

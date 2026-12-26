@@ -674,3 +674,24 @@ Mais 10 quebras de propósito, todas recusadas pela prova, e duas cópias certas
 | Em quem chama com os registros errados | Recusou | Recusou | Recusou |
 
 A décima é o programa de teste sem nenhuma conferência. Uma especificação que aceita o mesmo offset duas vezes teria passado no começo. Um lema novo, de que todo registro vem depois de todos os anteriores, é o que a recusa.
+
+## As decisões do programa em Rattle
+
+26/12/2026, no mini PC, com o compilador. O programa do consumer está dividido em cinco partes, cada uma com o seu pull request. Esta é a primeira: o que fazer em seguida, sem IO. A [decisão 57](../adr/0057-the-database-and-the-client-have-two-offsets.pt-BR.md) tem as regras e o que está provado.
+
+**Primeiro, um rascunho que não foi para a `main`.** A função que salva precisa guardar uma conexão com o PostgreSQL entre duas chamadas, e o cliente do Kafka só empresta o programa a ela. Uma conexão tem de ser fechada exatamente uma vez, e o compilador recusa um programa que esquece alguma. Ninguém tinha tentado as duas coisas juntas aqui. Cabe: a função tira a conexão, usa, e devolve o que sobrou. A prova diz que o lugar está vazio nesse momento, então nenhuma conexão se perde ali. Um contrato com as chamadas de sistema diz que cada vez usa a conexão que tem, ou abre uma nova só se não tiver nenhuma.
+
+- **Quebras de propósito:** 8 mudanças, todas recusadas. O compilador recusou 4: a última conexão esquecida, fechada duas vezes, nunca tirada, e uma nova aberta por cima da antiga. A prova recusou as outras 4.
+- **Com um Kafka e um PostgreSQL reais:** duas execuções, cada uma com a conexão cortada 3 vezes e o PostgreSQL morto uma vez. O `strace` viu 11 conexões, também as recusadas, cada uma fechada uma vez, e nenhum `close` de algo que já estava fechado.
+
+**As decisões,** quebradas de propósito: 17 mudanças, cada uma em uma cópia, e uma cópia sem mudança, que passou.
+
+| Onde estava o erro | Quantas | A prova recusou | Só os testes viram | Ninguém viu |
+|---|---|---|---|---|
+| Só no programa | 11 | 11 | 0 | 0 |
+| Também na especificação | 6 | 3 | 3 | 0 |
+
+- **A prova recusou,** também com a especificação mudada: uma parte dada como salva com um offset além do fim dela, um registro a mais contado como salvo, e o próximo offset dito ao cliente com registros por salvar.
+- **Só os testes viram,** com a especificação mudada: uma recusa de outro log que é ignorada, um último registro comparado sem a chave, e uma parte jogada fora quando o registro seguinte é de uma versão desconhecida.
+
+**Quatro das recusas não valeram no começo.** A mudança só tinha tirado um nome que a prova usava, então o build falhou pelo motivo errado. Elas foram feitas de novo, com a prova adaptada. Três continuaram recusadas, ou se mostraram impossíveis. A quarta, a da parte jogada fora, passou na prova, e os testes viram.

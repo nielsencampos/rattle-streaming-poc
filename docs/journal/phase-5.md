@@ -674,3 +674,24 @@ It is now 2. With 16, the slowest part of `TestLargePart` took 2.1 and 2.0 s, in
 | In a caller with the wrong records | Refused | Refused | Refused |
 
 The tenth is the test program with no check at all. A specification that accepts the same offset twice would have passed at first. A new lemma, that every record is after all the ones before it, is what refuses it.
+
+## The decisions of the program in Rattle
+
+2026-12-26, on the mini PC, with the compiler. The program of the consumer comes in five pull requests, and this is the first one: what to do next, with no IO. [Decision 57](../adr/0057-the-database-and-the-client-have-two-offsets.md) has the rules and what is proved.
+
+**First, a draft that did not go to `main`.** The function that saves has to hold a connection to PostgreSQL between two calls, and Kafka's client only lends the program to it. A connection has to be closed exactly once, and the compiler refuses a program that forgets one. Nobody had tried the two together here. It fits: the function takes the connection out, uses it, and puts back what is left. The proof says that the place is empty at that moment, so no connection is lost there. A contract with the system calls says that a turn uses the connection that it has, or opens a new one only if it has none.
+
+- **Broken on purpose:** 8 changes, all refused. The compiler refused 4: the last connection forgotten, closed twice, never taken out, and a new one opened over the old one. The proof refused the other 4.
+- **With a real Kafka and a real PostgreSQL:** two runs, each one with the connection cut 3 times and PostgreSQL killed once. `strace` saw 11 connections opened, also the ones that were refused, each one closed once, and no `close` of something that was already closed.
+
+**The decisions,** broken on purpose: 17 changes, each one in a copy, and a copy with no change, which passed.
+
+| Where the mistake was | How many | The proof refused | Only the tests saw | Nobody saw |
+|---|---|---|---|---|
+| Only in the program | 11 | 11 | 0 | 0 |
+| In the specification too | 6 | 3 | 3 | 0 |
+
+- **The proof refused,** also with the specification changed: a part called saved with an offset beyond its end, one more record counted as saved, and the next offset told to the client with records left.
+- **Only the tests saw,** with the specification changed: a refusal of another log that is ignored, a last record compared without its key, and a part thrown away because of an unknown version after it.
+
+**Four of the refusals did not count at first.** The change had only taken away a name that the proof used, so the build failed for the wrong reason. They were made again, with the proof adapted. Three were still refused, or shown to be impossible. The fourth, the part that is thrown away, passed the proof, and the tests saw it.

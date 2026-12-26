@@ -1,0 +1,126 @@
+-- What cutting a part means: the records that are done, and then the ones that are left, are all of
+-- them, once and in order.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.client.specs.Choice use Rising, handed_seen
+from Rattle.client.types use choice-Handed as Handed
+from Rattle.consumer.specs.Item use Judged
+from Rattle.consumer.specs.Lemmas.Facts use ready_push
+from Rattle.consumer.specs.Lemmas.Order use next_of, next_push, order_push
+from Rattle.consumer.specs.Part use Good, InOrder, NotBefore, Ready
+from Rattle.consumer.specs.Taking use AllOf, EndsAfter, Growing, Of, Taken, UnknownAt, lent
+from Rattle.consumer.types use item-Item as Item
+from Rattle.event.specs.Checked use Answer, came_as
+from Rattle.event.types use verdict-Checked as Checked
+from RattleGenerated.Prelude use None, Ok, Option, Some
+from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
+from native.List use get_elem?, length, take
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- The records that are left may come after these items.
+abbrev pub After : List Item → List Handed → Type 0
+After items rest =
+    (low high : ℤ) × (high ≤ℤ pos 9223372036854775807) × NotBefore (next_of None items) low
+    × Rising low high (map handed_seen rest)
+
+-- In the middle of a cut: the records are the ones of the items, and then the ones that are left.
+abbrev pub Cutting : List Handed → List Item → List Handed → Type 0
+Cutting records items rest =
+    (done : List Handed) × (records ≡ done ++ rest) × AllOf done items × Ready items
+    × InOrder None items × After items rest
+
+-- At the start, nothing is done.
+pub cut_starts : (records : List Handed) → Growing records → Cutting records [] records
+cut_starts _ (low, high, fits, rising) = ([], refl, tt, tt, tt, (low, high, fits, tt, rising))
+
+all_push : (records : List Handed) (items : List Item) (it : Handed) (item : Item)
+    → AllOf records items → Of it item → AllOf (records ++ [ it ]) (items ++ [ item ])
+all_push [] [] _ _ _ same = (same, tt)
+all_push [] (_ ∷ _) _ _ none _ = absurd none
+all_push (_ ∷ _) [] _ _ none _ = absurd none
+all_push (_ ∷ records) (_ ∷ items) it item all same =
+    (all.0, all_push records items it item all.1 same)
+
+one_by_one : (done : List Handed) (it : Handed) (rest : List Handed)
+    → done ++ (it ∷ rest) ≡ (done ++ [ it ]) ++ rest
+one_by_one [] _ _ = refl
+one_by_one (first ∷ done) it rest = ap (λ all. first ∷ all) (one_by_one done it rest)
+
+below : (one two three : ℤ) → one <ℤ two → two ≤ℤ three → one <ℤ three
+below _ _ _ less most = omega only (less, most)
+
+-- One more record goes in.
+pub cut_goes_on : (records : List Handed) (items : List Item) (it : Handed) (rest : List Handed)
+    (item : Item) → Cutting records items (it ∷ rest) → Of it item → Judged item
+    → Cutting records (items ++ [ item ]) rest
+cut_goes_on records items it rest item
+    (done, is, all, ready, order, (low, high, fits, after, rising)) same judged =
+    let here : item.offset ≡ it.offset = same.0 in
+    let last : item.offset <ℤ pos 9223372036854775807 =
+        rw here (below it.offset high (pos 9223372036854775807) rising.1 fits) in
+    let later : NotBefore (next_of None items) item.offset =
+        rw here (not_before (next_of None items) low it.offset after rising.0) in
+    (done ++ [ it ], is ∙ one_by_one done it rest, all_push done items it item all same,
+      ready_push items item ready judged last, order_push None items item order later,
+      (it.offset +ℤ pos 1, high, fits,
+        rw (next_push None items item, here) (at_itself (it.offset +ℤ pos 1)), rising.2))
+  where
+    not_before : (start : Option ℤ) (one two : ℤ) → NotBefore start one → one ≤ℤ two
+        → NotBefore start two
+    not_before None _ _ _ _ = tt
+    not_before (Some start) one two first second = omega only (first, second)
+    at_itself : (one : ℤ) → one ≤ℤ one
+    at_itself _ = omega
+
+same_length : (records : List Handed) (items : List Item) → AllOf records items
+    → length records ≡ length items
+same_length [] [] _ = refl
+same_length [] (_ ∷ _) none = absurd none
+same_length (_ ∷ _) [] none = absurd none
+same_length (_ ∷ records) (_ ∷ items) all = ap suc (same_length records items all.1)
+
+taken_back : (done : List Handed) (items : List Item) (rest : List Handed) → AllOf done items
+    → AllOf (take (length items) (done ++ rest)) items
+taken_back [] [] _ _ = tt
+taken_back [] (_ ∷ _) _ none = absurd none
+taken_back (_ ∷ _) [] _ none = absurd none
+taken_back (_ ∷ done) (_ ∷ items) rest all = (all.0, taken_back done items rest all.1)
+
+at_the_place : (done : List Handed) (items : List Item) (it : Handed) (rest : List Handed)
+    → AllOf done items → get_elem? (done ++ (it ∷ rest)) (length items) ≡ Some it
+at_the_place [] [] _ _ _ = refl
+at_the_place [] (_ ∷ _) _ _ none = absurd none
+at_the_place (_ ∷ _) [] _ _ none = absurd none
+at_the_place (_ ∷ done) (_ ∷ items) it rest all = at_the_place done items it rest all.1
+
+-- The next record is of a version that nobody knows.
+pub cut_at_unknown : (records : List Handed) (items : List Item) (it : Handed)
+    (rest : List Handed) (version : ℕ) → Cutting records items (it ∷ rest)
+    → Answer (came_as it.time_ms (lent it.key) (lent it.value)) (Checked.UnknownVersion version)
+    → UnknownAt records (length items) version
+cut_at_unknown records items it rest version (done, is, all, _, _, _) unknown =
+    (it, rw is (at_the_place done items it rest all), unknown)
+
+-- With nothing left, the part has all the records.
+pub cut_at_end : (records : List Handed) (items : List Item) → Cutting records items []
+    → length items ≡ length records
+cut_at_end records items (done, is, all, _, _, _) =
+    sym (same_length done items all) ∙ ap length (sym (append_nothing done) ∙ sym is)
+  where
+    append_nothing : (all : List Handed) → all ++ [] ≡ all
+    append_nothing [] = refl
+    append_nothing (first ∷ all) = ap (λ rest. first ∷ rest) (append_nothing all)
+
+-- The part, when the cut ends for one of its reasons.
+pub cut_ends : (most : ℕ) (records : List Handed) (items : List Item) (rest : List Handed)
+    → Cutting records items rest → 0 < length items → length items ≤ most
+    → EndsAfter most records (length items) → Taken most records (Ok items)
+cut_ends most records items rest (done, is, all, ready, order, _) some fits why =
+    (some, fits, rw is (taken_back done items rest all), ready, order, why)
+
+-- A part may go after the offset that the database has, if that one is not after its first record.
+pub may_follow : (before : Option ℤ) (item : Item) (items : List Item) → Ready (item ∷ items)
+    → InOrder None (item ∷ items) → NotBefore before item.offset → Good before (item ∷ items)
+may_follow _ _ _ ready order after = (ready, (after, order.1))

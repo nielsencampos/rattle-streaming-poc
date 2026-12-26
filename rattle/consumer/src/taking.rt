@@ -1,0 +1,77 @@
+//! Which records go in the next transaction, and whether the log is still the same one.
+
+use crate::item::{Item, read};
+use client::Handed;
+
+ghost { use Rattle.consumer.specs.Taking as rules };
+
+/// The most records of one transaction (ADR 40).
+pub const PART: usize = 1000;
+
+/// The last record that was saved, as the database has it.
+#[derive(Drop)]
+pub struct Last {
+    /// Its offset.
+    pub offset: i64,
+    /// Its time, in milliseconds since 1970, if it has one.
+    pub time_ms: Option<i64>,
+    /// Its key. Missing is not the same as empty.
+    pub key: Option<Vec<u8>>,
+}
+
+/// Lends the bytes, if they are there.
+fn lent<'a>(bytes: &'a Option<Vec<u8>>) -> Option<&'a [u8]>
+    ensures { result ≡ rules.lent bytes.now }
+{
+    match bytes {
+        Some(bytes) => Some(bytes),
+        None => None,
+    }
+}
+
+/// Cuts the next part from the records that are not saved yet.
+///
+/// - Takes: `records`, at least one, as the Kafka client hands them over, or what is left of them;
+///   and `most`, how many may go in the part, at least one. It is `PART`, or fewer to end a part
+///   that was saved up to the middle.
+/// - Gives: the first records, in order, with what to do with each one, ready for `rows`. They are
+///   at least one and at most `most`. It only stops before that at the end of the records, or at
+///   one of an unknown version, which does not go in the part.
+/// - Errors: the number of the version, only if the first record is the one of an unknown version.
+///   The consumer stops there, and everything before it is saved.
+pub fn take_part<'a>(records: &'a [Handed], most: usize) -> Result<Vec<Item<'a>>, u8>
+    requires some { 0 < most }
+    requires records { (0 < length records.now) × rules.Growing records.now }
+    ensures { rules.Taken most records.now result }
+{
+    let mut items = Vec::new();
+    for record in records {
+        if items.len() == most {
+            break;
+        }
+        let key = lent(&record.key);
+        let value = lent(&record.value);
+        match read(record.offset, record.time_ms, key, value) {
+            Ok(item) => items.push(item),
+            Err(version) => {
+                if items.is_empty() {
+                    return Err(version);
+                }
+                break;
+            }
+        }
+    }
+    Ok(items)
+}
+
+/// Whether a record is the last one that was saved (ADR 41).
+///
+/// - Takes: `last`, what the database has of it, and `record`, the first one that Kafka gave.
+/// - Gives: true only if the offset, the time and the key are all the same. A missing time or key
+///   is only the same as a missing one. The value is not compared, since the database does not
+///   have it.
+pub fn is_last(last: &Last, record: &Handed) -> bool
+    ensures { result ≡ true ↔ rules.Same last.now record.now }
+{
+    last.offset == record.offset && last.time_ms == record.time_ms && last.key == record.key
+}
