@@ -60,6 +60,8 @@ The maintainer approved the decisions, which are the ADRs 39 to 44.
 
 The plan also got the columns and the index of migration 0004.
 
+On 2026-12-26, the maintainer asked for one more step at the end of this phase: a [rehearsal of Phase 7](../plan.md#a-rehearsal-of-phase-7), with one run of each consumer, so that nothing big has to change there. Writing it down already showed one thing: the plan of Phase 7 had a user of PostgreSQL for each consumer, and the texts of this phase give all of them the same one. The maintainer chose a single user. The logs of the runs are kept in the repository too, here and in Phase 7.
+
 ## Pull request 3: the log lines
 
 2026-12-25, on the mini PC, with the compiler. `rattle/log` makes a line and hands it to Linux, or loses it. [Decision 45](../adr/0045-one-line-that-may-be-lost.md) has the format and the reasons. The maintainer approved the specification before any code, with the cut at 512 bytes in place of 1,000, so that the longest line goes from 4,037 to 2,085 bytes, well under the 4,096 that Linux writes to a pipe at once.
@@ -320,6 +322,12 @@ The first advice of the planning session was to put `_DESTROY_BROKER` in the lis
 | The corrected check, 6,720 times | All saw it, and none too early |
 
 **The correction:** the check compares which connections there are, and not how many. A test repeats the rows on purpose, and fails without it. With the real client, `check_run.py` then passed in 40 of 40 cases, and `check_connect.py`, which uses the same function, in 51 of 51.
+
+### The test of that check was wrong too
+
+2026-12-26. The CI failed once more, in a pull request that only had texts. This time the check was right: it refused the client that does not wait. But its test looked for `took 0.` in the message, and it said `took -0.001 s`. The new connection had come before the line was read, which is what the first correction had learned to accept, and the test had not learned it. It is a mistake of the planning session, made in that same correction.
+
+On a busy machine with 4 cores, the old test failed 5 times in 25, and the new one 0 in 24. It now looks for the refusal, and not for the number.
 
 ## The consumer in Go: saving in PostgreSQL
 
