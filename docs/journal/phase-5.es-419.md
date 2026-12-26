@@ -626,7 +626,7 @@ Los dos últimos son errores del cliente, y los bytes de libpq solo prueban el m
 | 2 | 12 | 103, 113 y 104 s |
 | 1 | 6 | 157 s |
 
-Ahora es 2. Con 16, la parte más lenta de `TestLargePart` tardó 2,1 y 2,0 s, en dos ejecuciones. Con 2, tardó 0,4 y 0,3 s. La CI tiene otra máquina, así que su tiempo todavía está por verse.
+Ahora es 2. Con 16, la parte más lenta de `TestLargePart` tardó 2,1 y 2,0 s, en dos ejecuciones. Con 2, tardó 0,4 y 0,3 s. En la CI, el job tardó 2 min 9 s en su primera ejecución con 2. Con 16, había tardado de 3 min 1 s a 3 min 45 s.
 
 **Tiempo:** unos 50 minutos, la mayor parte en las mediciones.
 
@@ -674,3 +674,17 @@ Otras 10 roturas a propósito, todas rechazadas por la demostración, y dos copi
 | En quien llama con los registros equivocados | Rechazó | Rechazó | Rechazó |
 
 La décima es el programa de prueba sin ninguna verificación. Una especificación que acepta el mismo offset dos veces habría pasado al principio. Un lema nuevo, que dice que todo registro viene después de todos los anteriores, es lo que la rechaza.
+
+## El consumer en Go comprueba el orden de cada record
+
+26/12/2026, en un contenedor en la nube con 4 núcleos. El de Python ya comprobaba cada record, y el de Rattle lo prueba. El de Go le creía a la biblioteca. Ahora se detiene si un offset vuelve atrás, y no guarda nada de esa entrega ([decisión 53](../adr/0053-how-go-reads-kafka.es-419.md)).
+
+**Lo que no ve:** por su código, la propia `franz-go` deja fuera un record con un offset menor que el que espera. Un offset repetido en un lote nunca llega a nuestra comprobación. Esta sirve para una biblioteca que entrega otra vez lo que ya dio, lo que nunca se vio.
+
+**Puesto a prueba:** un offset que se repite y uno que vuelve atrás, en una entrega y de una a la otra, también en marcas de transacciones reales, y huecos que pasan.
+
+**Roto a propósito,** de tres maneras: sin la comprobación, con una que acepta el mismo offset dos veces y con una que rechaza los huecos. Las pruebas las vieron todas.
+
+**Ninguna falsa alarma en las caídas.** Cada uno de tres servidores reales de Kafka fue muerto dos veces y detenido dos veces, con 8 lectores y `records` que llegaban hasta el momento de la caída. En las 12 caídas, todos los lectores recibieron todos los `records`, en orden: unos 80.000 en cada servidor. Esto se ejecutó una vez.
+
+**Tiempo:** unos 25 minutos.

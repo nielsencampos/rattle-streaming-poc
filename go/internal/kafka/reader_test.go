@@ -228,6 +228,7 @@ func TestMarksOfTransactions(t *testing.T) {
 	if r.next != 4 {
 		t.Errorf("the next offset is %d, and the last mark is at 3", r.next)
 	}
+	wantOrderOfMarks(t, k)
 	// The same after the program starts again: the database only knows the last record.
 	when := int64(servers.RecordTime)
 	last := &store.Position{Next: 3, LastOffset: 2, LastTime: &when, LastKey: []byte("t10")}
@@ -237,6 +238,92 @@ func TestMarksOfTransactions(t *testing.T) {
 		return len(records) == 0 && errors.Is(err, context.DeadlineExceeded) && again.next == 4
 	})
 	wantQuiet(t, again)
+}
+
+// wantOrderOfMarks takes the four records of the transactions as they are in Kafka, two of them
+// marks, and gives them to a reader in another order.
+func wantOrderOfMarks(t *testing.T, k *servers.Kafka) {
+	t.Helper()
+	client := k.Client(t, kgo.KeepControlRecords(), kgo.ConsumePartitions(
+		map[string]map[int32]kgo.Offset{servers.Topic: {0: kgo.NewOffset().AtStart()}}))
+	var all []*kgo.Record
+	for ctx := within(t, servers.Patience); len(all) < 4 && ctx.Err() == nil; {
+		all = append(all, client.PollFetches(ctx).Records()...)
+	}
+	if len(all) != 4 || !all[1].Attrs.IsControl() || !all[3].Attrs.IsControl() {
+		t.Fatalf("%d records", len(all))
+	}
+	for sentence, order := range map[string][]*kgo.Record{
+		"Kafka: offset 1 came after 2": {all[0], all[2], all[1]},
+		"Kafka: offset 1 came after 1": {all[0], all[1], all[1]},
+		"Kafka: offset 2 came after 3": {all[0], all[3], all[2]},
+	} {
+		records, err := orphan(nil).take(context.Background(), delivery(order...))
+		if err == nil || err.Error() != sentence || records != nil {
+			t.Errorf("%d records and %v, want %q", len(records), err, sentence)
+		}
+	}
+}
+
+// orphan gives a reader with no library, for what a test hands to it.
+func orphan(last *store.Position) *Reader {
+	r := &Reader{last: last, reports: &reports{warn: func(string) {}, said: map[string]time.Time{}}}
+	if last != nil {
+		r.next = last.LastOffset
+	}
+	return r
+}
+
+// delivery gives records as the library does, in one answer.
+func delivery(records ...*kgo.Record) kgo.Fetches {
+	partition := kgo.FetchPartition{Records: records}
+	topic := kgo.FetchTopic{Topic: servers.Topic, Partitions: []kgo.FetchPartition{partition}}
+	return kgo.Fetches{{Topics: []kgo.FetchTopic{topic}}}
+}
+
+// at gives good records at these offsets.
+func at(offsets ...int64) kgo.Fetches {
+	var records []*kgo.Record
+	for _, offset := range offsets {
+		record := servers.ForKafka(servers.Quakes("a", 1))[0]
+		record.Offset = offset
+		records = append(records, record)
+	}
+	return delivery(records...)
+}
+
+// TestOrder has offsets that repeat, that go back in one delivery and from one to the next, and
+// gaps, which are normal. The delivery with the wrong one hands over nothing.
+func TestOrder(t *testing.T) {
+	t.Parallel()
+	when := int64(servers.RecordTime)
+	last := &store.Position{Next: 6, LastOffset: 5, LastTime: &when, LastKey: []byte("a0")}
+	for name, c := range map[string]struct {
+		last       *store.Position
+		deliveries []kgo.Fetches
+		sentence   string
+	}{
+		"gaps":                   {nil, []kgo.Fetches{at(0, 1, 5), at(9), at(100, 102)}, ""},
+		"repeated":               {nil, []kgo.Fetches{at(0, 1, 1)}, "offset 1 came after 1"},
+		"back in a delivery":     {nil, []kgo.Fetches{at(0, 4, 3, 5)}, "offset 3 came after 4"},
+		"repeated in the next":   {nil, []kgo.Fetches{at(0, 1), at(1, 2)}, "offset 1 came after 1"},
+		"back in the next one":   {nil, []kgo.Fetches{at(0, 7), at(3)}, "offset 3 came after 7"},
+		"gap after the last one": {last, []kgo.Fetches{at(5, 9)}, ""},
+		"the last one twice":     {last, []kgo.Fetches{at(5, 5)}, "offset 5 came after 5"},
+		"back from the last one": {last, []kgo.Fetches{at(5, 6), at(4)}, "offset 4 came after 6"},
+	} {
+		r := orphan(c.last)
+		for i, came := range c.deliveries {
+			records, err := r.take(context.Background(), came)
+			if c.sentence == "" || i < len(c.deliveries)-1 {
+				if err != nil || len(records) == 0 {
+					t.Errorf("%s: %d records and %v", name, len(records), err)
+				}
+			} else if err == nil || err.Error() != "Kafka: "+c.sentence || records != nil {
+				t.Errorf("%s: %d records and %v", name, len(records), err)
+			}
+		}
+	}
 }
 
 // TestLastRecord starts from the last record that was saved. It is left out if it is the same, and

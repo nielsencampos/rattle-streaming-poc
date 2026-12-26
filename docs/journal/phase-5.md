@@ -626,7 +626,7 @@ The last two are mistakes of the client, and the bytes of libpq only test the me
 | 2 | 12 | 103, 113 and 104 s |
 | 1 | 6 | 157 s |
 
-It is now 2. With 16, the slowest part of `TestLargePart` took 2.1 and 2.0 s, in two runs. With 2, it took 0.4 and 0.3 s. The CI has another machine, so its time is still to be seen.
+It is now 2. With 16, the slowest part of `TestLargePart` took 2.1 and 2.0 s, in two runs. With 2, it took 0.4 and 0.3 s. In the CI, the job took 2 min 9 s in its first run with 2. With 16, it had taken from 3 min 1 s to 3 min 45 s.
 
 **Time:** about 50 minutes, most of them for the measurements.
 
@@ -674,3 +674,17 @@ It is now 2. With 16, the slowest part of `TestLargePart` took 2.1 and 2.0 s, in
 | In a caller with the wrong records | Refused | Refused | Refused |
 
 The tenth is the test program with no check at all. A specification that accepts the same offset twice would have passed at first. A new lemma, that every record is after all the ones before it, is what refuses it.
+
+## The consumer in Go checks the order of the records
+
+2026-12-26, in a container in the cloud with 4 cores. The one in Python already checked each record, and the one in Rattle proves it. The one in Go believed the library. Now it stops if an offset goes back, and saves nothing of that delivery ([decision 53](../adr/0053-how-go-reads-kafka.md)).
+
+**What it does not see:** by its code, `franz-go` leaves out by itself a record with an offset below the one that it expects. An offset repeated inside a batch never gets to our check. The check is for a library that hands over again what it already gave, which was never seen.
+
+**Tested:** an offset that repeats and one that goes back, in one delivery and from one to the next, also in marks of real transactions, and gaps that pass.
+
+**Broken on purpose,** in three ways: with no check, with one that accepts the same offset twice, and with one that refuses gaps. The tests saw all of them.
+
+**No false alarm in outages.** Each of three real brokers was killed twice and stopped twice, with 8 readers and records arriving until the moment of the outage. In the 12 outages, every reader got every record, in order: about 80,000 in each broker. This ran once.
+
+**Time:** about 25 minutes.
