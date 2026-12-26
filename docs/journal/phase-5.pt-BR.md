@@ -60,6 +60,8 @@ O mantenedor aprovou as decisões: são os ADRs 39 a 44.
 
 O plano também ganhou as colunas e o índice da migration 0004.
 
+Em 26/12/2026, o mantenedor pediu mais um passo no fim desta fase: um [ensaio da Fase 7](../plan.pt-BR.md#um-ensaio-da-fase-7), com uma execução de cada consumer, para que nada grande precise mudar lá. Só de escrever isso, uma coisa já apareceu: o plano da Fase 7 tinha um usuário do PostgreSQL para cada consumer, e os textos desta fase dão o mesmo para todos. O mantenedor escolheu um usuário só. Os logs das execuções também ficam guardados no repositório, aqui e na Fase 7.
+
 ## Pull request 3: as linhas de log
 
 25/12/2026, no mini PC, com o compilador. `rattle/log` monta uma linha e a entrega ao Linux, ou a perde. A [decisão 45](../adr/0045-one-line-that-may-be-lost.pt-BR.md) tem o formato e os motivos. O mantenedor aprovou a especificação antes de qualquer código, com o corte em 512 bytes no lugar de 1.000, para que a linha mais longa passe de 4.037 para 2.085 bytes, bem abaixo dos 4.096 que o Linux escreve em um pipe de uma vez.
@@ -320,6 +322,12 @@ O primeiro conselho da sessão de planejamento foi pôr o `_DESTROY_BROKER` na l
 | O teste corrigido, 6.720 vezes | Todas viram, e nenhuma antes da hora |
 
 **A correção:** o teste compara quais são as conexões, e não quantas. Um teste novo repete as linhas de propósito, e falha sem ela. Com o cliente de verdade, o `check_run.py` passou então em 40 de 40 casos, e o `check_connect.py`, que usa a mesma função, em 51 de 51.
+
+### O teste dessa conferência também estava errado
+
+26/12/2026. O CI falhou mais uma vez, em um pull request que só tinha textos. Desta vez a conferência estava certa: ela recusou o cliente que não espera. Mas o teste dela procurava `took 0.` na mensagem, e ela dizia `took -0.001 s`. A nova conexão tinha chegado antes de a linha ser lida, o que a primeira correção tinha aprendido a aceitar, e o teste não. O erro é da sessão de planejamento, feito naquela mesma correção.
+
+Em uma máquina ocupada, com 4 núcleos, o teste antigo falhou 5 vezes em 25, e o novo, 0 em 24. Agora ele procura a recusa, e não o número.
 
 ## O consumer em Go: a gravação no PostgreSQL
 
