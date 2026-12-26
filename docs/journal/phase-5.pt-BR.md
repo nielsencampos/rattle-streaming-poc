@@ -626,7 +626,7 @@ Os dois últimos são erros do cliente, e os bytes da libpq só testam a mensage
 | 2 | 12 | 103, 113 e 104 s |
 | 1 | 6 | 157 s |
 
-Agora é 2. Com 16, a parte mais lenta do `TestLargePart` levou 2,1 e 2,0 s, em duas execuções. Com 2, levou 0,4 e 0,3 s. No CI, o job levou 2 min 9 s na primeira execução com 2. Com 16, tinha levado de 3 min 1 s a 3 min 45 s.
+Agora é 2. Com 16, a parte mais lenta do `TestLargePart` levou 2,1 e 2,0 s, em duas execuções. Com 2, levou 0,4 e 0,3 s. No CI, as 10 execuções que passaram com 16 levaram de 2 min 13 s a 3 min 45 s, com média de 2 min 52 s. As 6 primeiras com 2 levaram de 2 min 9 s a 3 min 20 s, com média de 2 min 38 s. O tempo muda muito de uma máquina do CI para outra, e são poucas execuções para afirmar que ali ficou mais rápido.
 
 **Tempo:** cerca de 50 minutos, quase todos nas medições.
 

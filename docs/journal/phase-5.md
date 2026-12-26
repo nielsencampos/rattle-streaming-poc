@@ -626,7 +626,7 @@ The last two are mistakes of the client, and the bytes of libpq only test the me
 | 2 | 12 | 103, 113 and 104 s |
 | 1 | 6 | 157 s |
 
-It is now 2. With 16, the slowest part of `TestLargePart` took 2.1 and 2.0 s, in two runs. With 2, it took 0.4 and 0.3 s. In the CI, the job took 2 min 9 s in its first run with 2. With 16, it had taken from 3 min 1 s to 3 min 45 s.
+It is now 2. With 16, the slowest part of `TestLargePart` took 2.1 and 2.0 s, in two runs. With 2, it took 0.4 and 0.3 s. In the CI, the 10 runs that passed with 16 took from 2 min 13 s to 3 min 45 s, 2 min 52 s on average. The first 6 with 2 took from 2 min 9 s to 3 min 20 s, 2 min 38 s on average. The machine of the CI varies a lot, and these are too few to say that it got faster there.
 
 **Time:** about 50 minutes, most of them for the measurements.
 
