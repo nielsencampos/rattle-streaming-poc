@@ -1,0 +1,24 @@
+//! The message of the topic `earthquakes`, version 1 (docs/message-format.md): from its bytes to
+//! its fields.
+//!
+//! `decode` tells three cases apart: a message, bytes that are not one, and another version, which
+//! stops the consumer (ADR 39). `specs/Written.antt` says how a message is written, byte by byte,
+//! and the proof compares `decode` with that (ADR 50). It does not say whether an earthquake may be
+//! saved: that is up to the validator.
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod decode;
+#[cfg(test)]
+mod examples;
+mod message;
+mod numbers;
+#[cfg(test)]
+mod tests;
+mod texts;
+#[cfg(test)]
+mod utf8;
+
+pub use decode::decode;
+pub use message::{Decoded, Message};

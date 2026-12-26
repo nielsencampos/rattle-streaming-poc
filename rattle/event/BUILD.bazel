@@ -1,0 +1,18 @@
+"""The message of the topic, version 1: from its bytes to its fields."""
+
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "event",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//wire",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "event_test",
+    size = "small",
+    crate = ":event",
+)

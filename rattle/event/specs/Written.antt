@@ -1,0 +1,118 @@
+-- How a message of version 1 is written, field by field, as the table of docs/message-format.md
+-- says, and what each answer of `decode` means. Nothing here reads.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.core.specs.Numbers.Int use Fits, unsigned as twos_complement
+from Rattle.core.specs.Text.Utf8 use IsUtf8
+from Rattle.event.types use message-Decoded as Decoded, message-Message as Message
+from RattleGenerated.Prelude use None, Option, Some, ⊤
+from RattleIntegers.Integer use pos, ℤ
+from native.List use get_elem?, length
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌, ◌⊎◌
+from std.Path use ◌≡◌
+
+-- ---- The pieces
+
+-- Bytes one after the other, with nothing between them.
+abbrev pub joined : List (List ℕ) → List ℕ
+joined [] = []
+joined (part ∷ parts) = part ++ joined parts
+
+-- An integer in `count` bytes, big-endian, in two's complement.
+abbrev pub number : (count : ℕ) → ℤ → List ℕ
+number count value = big_endian count (twos_complement (8 * count) value)
+
+-- A number that may be missing: then it is 0.
+abbrev pub number_or_zero : (count : ℕ) → Option ℤ → List ℕ
+number_or_zero count None = number count (pos 0)
+number_or_zero count (Some value) = number count value
+
+-- A string: its size in bytes, as an i16, and then the text.
+abbrev pub text : List ℕ → List ℕ
+text bytes = number 2 (pos (length bytes)) ++ bytes
+
+-- A string that may be null: then it has size -1 and no text.
+abbrev pub optional_text : Option (List ℕ) → List ℕ
+optional_text None = [ 255, 255 ]
+optional_text (Some bytes) = text bytes
+
+-- The items of an array, one after the other.
+abbrev pub items : List (List ℕ) → List ℕ
+items [] = []
+items (one ∷ others) = text one ++ items others
+
+-- An array of strings: how many, as an i32, and then each one.
+abbrev pub texts : List (List ℕ) → List ℕ
+texts all = number 4 (pos (length all)) ++ items all
+
+-- What a flag adds if the number is there.
+abbrev pub flag : (worth : ℕ) → Option ℤ → ℕ
+flag _ None = 0
+flag worth (Some _) = worth
+
+-- ---- The message
+
+-- A whole message: the version, the flags, bit 0 for the magnitude and bit 1 for the depth, and the
+-- fields.
+abbrev pub written : Message → List ℕ
+written message =
+    joined [
+      [ 1 ], [ flag 1 message.magnitude + flag 2 message.depth ],
+      number 8 message.updated, number 8 message.time,
+      number 4 message.latitude, number 4 message.longitude,
+      number_or_zero 4 message.depth, number_or_zero 2 message.magnitude,
+      text message.event_id, texts message.other_ids,
+      optional_text message.place, optional_text message.magnitude_type,
+      text message.event_type, text message.status, text message.network ]
+
+-- A number that fits, if it is there.
+abbrev pub FitsIfThere : (bits : ℕ) → Option ℤ → Type 0
+FitsIfThere _ None = ⊤
+FitsIfThere bits (Some value) = Fits bits value
+
+-- UTF-8, whose size fits in an i16.
+abbrev pub IsText : List ℕ → Type 0
+IsText bytes = (length bytes < 2 ^ 15) × IsUtf8 bytes
+
+-- A text, if it is there.
+abbrev pub IsTextIfThere : Option (List ℕ) → Type 0
+IsTextIfThere None = ⊤
+IsTextIfThere (Some bytes) = IsText bytes
+
+-- Every item is a text.
+abbrev pub AreTexts : List (List ℕ) → Type 0
+AreTexts [] = ⊤
+AreTexts (one ∷ others) = IsText one × AreTexts others
+
+-- Which messages there are: the numbers fit in their types, and so do the sizes. There is no other
+-- rule: an empty id, a repeated one and any status are in.
+pub record Valid (message : Message) : Type 0 where
+  pub updated : Fits 64 message.updated
+  pub time : Fits 64 message.time
+  pub latitude : Fits 32 message.latitude
+  pub longitude : Fits 32 message.longitude
+  pub depth : FitsIfThere 32 message.depth
+  pub magnitude : FitsIfThere 16 message.magnitude
+  pub event_id : IsText message.event_id
+  pub few_ids : length message.other_ids < 2 ^ 31
+  pub other_ids : AreTexts message.other_ids
+  pub place : IsTextIfThere message.place
+  pub magnitude_type : IsTextIfThere message.magnitude_type
+  pub event_type : IsText message.event_type
+  pub status : IsText message.status
+  pub network : IsText message.network
+
+-- ---- What each answer means
+
+-- A message is the one that is written with exactly these bytes. Another version is a first byte
+-- that is not 1. And malformed bytes are none at all, or start with 1 and no message has them.
+abbrev pub Answer : (bytes : List ℕ) → Decoded → Type 0
+Answer bytes (Decoded.Message message) = Valid message × (written message ≡ bytes)
+Answer bytes (Decoded.UnknownVersion version) =
+    (get_elem? bytes 0 ≡ Some version) × (version ≢ 1)
+Answer bytes Decoded.Malformed =
+    (bytes ≡ [])
+    ⊎ ((get_elem? bytes 0 ≡ Some 1)
+      × ((message : Message) → Valid message → written message ≢ bytes))

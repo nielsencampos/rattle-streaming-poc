@@ -142,3 +142,32 @@ The last three need `check_log.py`, which does not run in the CI, since the CI h
 **Not tried yet:** PostgreSQL stopped or killed in the middle of a part, and Kafka. Both come with the program.
 
 **Time:** about 20 minutes, with the breaks and the texts.
+
+## The decoder of the messages
+
+2026-12-25, on the mini PC, with the compiler. `rattle/event` turns the bytes of a record into the fields of version 1, or says that they are malformed or of another version. [Decision 50](../adr/0050-the-proof-is-against-how-a-message-is-written.md) has the three answers and what is proved. The maintainer approved the specification before any code. The assistant read only the texts and the examples, and none of the code of the producer or of the other consumers.
+
+**The definition says how a message is written, and not how it is read.** The proof goes through a second definition, which reads, and shows that the two agree in both directions. The loop of the other IDs needed no proof by hand.
+
+**What came out of the texts:** decision 12 and the page of the format said that the strings of the Kafka client could be read by the same code. They can't, since for Kafka a size of -2 is also null.
+
+**UTF-8 against Python.** 413 rows, written by `scripts/rattle_testdata.py`, say which last bytes Python accepts after the first ones. `decode` tries all the 256 in each row, 105,728 texts in all, and gave the same answer in every one.
+
+**Broken on purpose.** 24 changes in the program alone: the proof refused all of them. Then 4 with the same mistake also in the definition that reads, which the one that writes can't say: a size of -2 as null, an unknown flag ignored, a missing number that is not 0, and the last ID lost. The proof refused these too. The last 10 had the mistake in the program and in both definitions, and the proof accepted all of them:
+
+| The same mistake in all | How many tests failed |
+|---|---|
+| Latitude and longitude swapped | 7 |
+| `updated` and `time` swapped | 7 |
+| `place` and `magnitude_type` swapped | 8 |
+| `event_type` and `status` swapped | 8 |
+| The two flags swapped | 4 |
+| A missing number is -1 | 2 |
+| A null string has size -2 | 4 |
+| UTF-8 is not checked | 5 |
+| Version 0 is malformed | 2 |
+| The number of the unknown version is lost | 2 |
+
+**Two of the 24 were wrong at first:** the build failed because the changed copy did not compile, and not because of the proof. They were made again.
+
+**Time:** about 20 minutes from the first file to the texts, with about 16 tries of the proof. The specification was not timed.

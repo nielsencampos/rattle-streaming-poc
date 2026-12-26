@@ -1,0 +1,76 @@
+//! From the bytes of a record to a message, or to why there is none.
+
+use crate::message::{Decoded, Message};
+use crate::numbers::read_numbers;
+use crate::texts::{read_optional_text, read_text, read_texts};
+use wire::read_u8;
+
+ghost { use Rattle.event.specs.Reading as reading };
+ghost { use Rattle.event.specs.Written as rules };
+
+/// A message of version 1, without its first byte, up to the last one.
+fn read_message(bytes: &[u8]) -> Option<Message>
+    ensures { result ≡ reading.message bytes.now }
+{
+    let mut input = bytes;
+    let numbers = read_numbers(&mut input)?;
+    let event_id = read_text(&mut input)?;
+    let other_ids = read_texts(&mut input)?;
+    let place = read_optional_text(&mut input)?;
+    let magnitude_type = read_optional_text(&mut input)?;
+    let event_type = read_text(&mut input)?;
+    let status = read_text(&mut input)?;
+    let network = read_text(&mut input)?;
+    if input.len() > 0 {
+        return None;
+    }
+    Some(Message {
+        updated: numbers.updated,
+        time: numbers.time,
+        latitude: numbers.latitude,
+        longitude: numbers.longitude,
+        depth: numbers.depth,
+        magnitude: numbers.magnitude,
+        event_id,
+        other_ids,
+        place,
+        magnitude_type,
+        event_type,
+        status,
+        network,
+    })
+}
+
+/// Reads the bytes of a record as a message of version 1. It does no IO.
+///
+/// - Takes: `bytes`, the whole value of a record, whatever it has.
+/// - Gives: `Message`, with every field, if `bytes` are a message from the first byte to the last;
+///   `UnknownVersion`, with the first byte, if that is not 1, even if the rest is wrong too; and
+///   `Malformed` in any other case, without saying what is wrong.
+/// - Always: the bytes of every message of version 1 give `Message`, and no two messages have the
+///   same bytes. A message that is given has only texts in UTF-8, each with at most 32,767 bytes.
+/// - Errors: none besides those answers. It always ends and never panics. That it does not run out
+///   of memory or stack is only tested, not proved.
+/// - Up to who calls: a value with no bytes also gives `Malformed`, but its reason is another one,
+///   `empty message` (ADR 46). Look at it before calling. The limits of the numbers, an empty id,
+///   a repeated one and the character zero are for the validator: here they are accepted.
+pub fn decode(bytes: &[u8]) -> Decoded
+    ensures answer { rules.Answer bytes.now result }
+    ensures good {
+        (message : types.message-Message) → rules.Valid message
+            → rules.written message ≡ bytes.now
+            → result ≡ types.message-Decoded.Message message
+    }
+{
+    let mut input = bytes;
+    let Ok(version) = read_u8(&mut input) else {
+        return Decoded::Malformed;
+    };
+    if version != 1 {
+        return Decoded::UnknownVersion(version);
+    }
+    match read_message(input) {
+        Some(message) => Decoded::Message(message),
+        None => Decoded::Malformed,
+    }
+}

@@ -32,5 +32,6 @@ Quanto cada módulo de `rattle/` levou para ser escrito e provado. Cada pull req
 | `scram` | 4 | 712, e 461 de testes | 430 | 1.115 | 12 s | umas 37, e 66 quebras de propósito |
 | Fase 4, no total | 4 | 3.827, e 2.431 de testes | 2.732 | 6.739 | 7 min 33 s com caches vazios, com 4 processos, e com as Fases 2 e 3 | umas 140, e 173 quebras de propósito |
 | `log` | 5 | 295, e 751 de testes | 245 | 740 | 4 s | umas 18, e 31 quebras de propósito |
+| `event`, só o decodificador | 5 | 282, e 797 de testes | 261 | 803 | 5 s | umas 16, e 38 quebras de propósito |
 
 Até a Fase 4, `line` era uma parte de `client`, então a linha da Fase 3 conta os dois, como eram no fim dela. As tentativas que `line` levou naquela época estão nas de `client`. A linha da primeira parte da Fase 4 também conta `line`, e 4 quebras de propósito que estão nas de `client`. A linha da Fase 4 conta tudo das duas partes, e cada quebra de propósito uma vez só, mesmo quando ela está nas linhas de dois módulos.

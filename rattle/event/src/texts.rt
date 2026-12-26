@@ -1,0 +1,64 @@
+//! The texts of a message: each one has its size before it, and is in UTF-8.
+
+use wire::{read_bytes, read_i16, read_i32, write_bytes};
+
+ghost { use Rattle.event.specs.Reading as reading };
+ghost { from Rattle.event.specs.Reading use ◌leaving◌ };
+
+/// The bytes of a text, once its size is known, in a `Vec` of their own. A negative size is
+/// refused, and so is what is not UTF-8.
+fn read_body(input: &mut &[u8], size: i16) -> Option<Vec<u8>>
+    ensures { result leaving input.new.now ≡ reading.body size input.old.now }
+{
+    if size < 0 {
+        return None;
+    }
+    let bytes = read_bytes(input, size as usize).ok()?;
+    if std::str::from_utf8(bytes).is_err() {
+        return None;
+    }
+    let mut text = Vec::new();
+    write_bytes(&mut text, bytes);
+    Some(text)
+}
+
+/// A text that may not be null.
+pub(crate) fn read_text(input: &mut &[u8]) -> Option<Vec<u8>>
+    ensures { result leaving input.new.now ≡ reading.text input.old.now }
+{
+    let size = read_i16(input).ok()?;
+    read_body(input, size)
+}
+
+/// A text that may be null, which has size -1.
+pub(crate) fn read_optional_text(input: &mut &[u8]) -> Option<Option<Vec<u8>>>
+    ensures { result leaving input.new.now ≡ reading.optional_text input.old.now }
+{
+    let size = read_i16(input).ok()?;
+    if size == -1 {
+        return Some(None);
+    }
+    let text = read_body(input, size)?;
+    Some(Some(text))
+}
+
+/// A list of texts, read by a loop. The count comes from the message, so it reserves no memory: the
+/// loop ends at the first text that is not there.
+pub(crate) fn read_texts(input: &mut &[u8]) -> Option<Vec<Vec<u8>>>
+    ensures { result leaving input.new.now ≡ reading.texts input.old.now }
+{
+    let size = read_i32(input).ok()?;
+    if size < 0 {
+        return None;
+    }
+    let count = size as u32;
+    let from = *input;
+    let mut found = Vec::new();
+    let mut left = count;
+    'texts: while left > 0 {
+        let text = read_text(input)?;
+        found.push(text);
+        left -= 1;
+    }
+    Some(found)
+}

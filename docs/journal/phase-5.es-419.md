@@ -142,3 +142,32 @@ Las tres últimas necesitan `check_log.py`, que no corre en el CI, porque el CI 
 **Todavía sin probar:** PostgreSQL detenido o muerto en medio de una parte, y Kafka. Los dos vienen con el programa.
 
 **Tiempo:** unos 20 minutos, con las roturas y los textos.
+
+## El decodificador de los mensajes
+
+25/12/2026, en el mini PC, con el compilador. `rattle/event` convierte los bytes de un record en los campos de la versión 1, o dice que están mal formados o que son de otra versión. La [decisión 50](../adr/0050-the-proof-is-against-how-a-message-is-written.es-419.md) tiene las tres respuestas y lo que está demostrado. Quien mantiene el proyecto aprobó la especificación antes de cualquier código. El asistente leyó solo los textos y los ejemplos, y nada del código del producer ni de los otros consumers.
+
+**La definición dice cómo se escribe un mensaje, y no cómo se lee.** La demostración pasa por una segunda definición, que lee, y muestra que las dos coinciden en ambos sentidos. El bucle de los otros ID no necesitó ninguna demostración a mano.
+
+**Lo que apareció en los textos:** la decisión 12 y la página del formato decían que el mismo código podía leer las strings del cliente de Kafka. No puede, porque para Kafka un tamaño de -2 también es nulo.
+
+**UTF-8 contra Python.** 413 filas, escritas por `scripts/rattle_testdata.py`, dicen qué últimos bytes acepta Python después de los primeros. `decode` intenta los 256 en cada fila, 105.728 textos en total, y dio la misma respuesta en todos.
+
+**Roturas a propósito.** 24 cambios solo en el programa: la demostración rechazó todos. Después, 4 con el mismo error también en la definición que lee, y que la que escribe no puede decir: un tamaño de -2 como nulo, un bit desconocido de `flags` ignorado, un número que falta y no es 0, y el último ID perdido. La demostración también rechazó estos. Los últimos 10 tenían el error en el programa y en las dos definiciones, y la demostración aceptó todos:
+
+| El mismo error en todo | Cuántas pruebas fallaron |
+|---|---|
+| Latitud y longitud intercambiadas | 7 |
+| `updated` y `time` intercambiados | 7 |
+| `place` y `magnitude_type` intercambiados | 8 |
+| `event_type` y `status` intercambiados | 8 |
+| Los dos bits de `flags` intercambiados | 4 |
+| Un número que falta es -1 | 2 |
+| Una string nula tiene tamaño -2 | 4 |
+| No se revisa el UTF-8 | 5 |
+| La versión 0 está mal formada | 2 |
+| Se pierde el número de la versión desconocida | 2 |
+
+**Dos de los 24 estaban mal al principio:** el build falló porque la copia cambiada no compilaba, y no por la demostración. Se hicieron de nuevo.
+
+**Tiempo:** unos 20 minutos desde el primer archivo hasta los textos, con unos 16 intentos de la demostración. La especificación no se cronometró.

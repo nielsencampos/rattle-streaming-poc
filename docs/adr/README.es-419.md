@@ -54,3 +54,4 @@ Un ADR (registro de decisión de arquitectura) es una nota corta sobre una decis
 | 46 | [El primer defecto da el motivo](0046-the-first-defect-gives-the-reason.es-419.md) |
 | 47 | [Una fila que ya existe lleva al consumer al offset](0047-a-row-that-is-already-there.es-419.md) |
 | 48 | [Cómo ve el consumer en Python el tiempo y los errores](0048-how-python-sees-time-and-errors.es-419.md) |
+| 50 | [La demostración es contra la forma de escribir el mensaje](0050-the-proof-is-against-how-a-message-is-written.es-419.md) |

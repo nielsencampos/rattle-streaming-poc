@@ -27,7 +27,7 @@ La clave del mensaje es el `event_id`, en UTF-8. El valor es la versión 1 de es
 - **String:** el tamaño en bytes, como `i16`, y después el texto en UTF-8. Una nula tiene tamaño -1 y ningún texto. Una vacía tiene tamaño 0.
 - **Array:** cuántos elementos, como `i32`, y después cada uno. Uno vacío tiene 0 elementos y nunca es nulo.
 
-Son las strings y los arrays de las versiones anteriores del protocolo de Kafka, así que el código en Rattle del cliente de Kafka se puede usar aquí otra vez.
+Son las strings y los arrays de las versiones anteriores del protocolo de Kafka, con una diferencia: aquí solo -1 es nulo, y cualquier otro tamaño negativo es un error. Por eso, el código en Rattle que lee las strings de Kafka no sirve aquí, y solo se comparte el que lee números y bytes ([ADR 50](adr/0050-the-proof-is-against-how-a-message-is-written.es-419.md)).
 
 ## Lo que rechaza un decoder
 
@@ -102,7 +102,7 @@ El evento `av94561928`, con magnitud negativa, ocupa 110 bytes:
 | `0008 7265766965776564` | `status` | 8 bytes: `reviewed` |
 | `0002 6176` | `network` | 2 bytes: `av` |
 
-`testdata/message-v1.json` tiene este ejemplo y otros: `valid` tiene el evento del feed, los campos y los bytes. En cambio, `invalid` tiene bytes que se deben rechazar. Las pruebas en Python usan ese archivo, y las pruebas en Rattle también lo van a usar.
+`testdata/message-v1.json` tiene este ejemplo y otros: `valid` tiene el evento del feed, los campos y los bytes. En cambio, `invalid` tiene bytes que se deben rechazar. Las pruebas en Python y en Rattle usan ese archivo.
 
 `testdata/records-v1.json` tiene un tópico completo para los tres consumers: `records` para guardar y para rechazar, con el motivo de cada uno, `records` con dos defectos, ID que cambian, y una versión desconocida cerca del final. También tiene las tablas que tienen que dejar en una base de datos vacía.
 

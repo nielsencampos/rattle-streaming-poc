@@ -27,7 +27,7 @@ The key of the message is the `event_id`, in UTF-8. The value is version 1 of th
 - **String:** the size in bytes, as an `i16`, and then the text in UTF-8. A null one has size -1 and no text. An empty one has size 0.
 - **Array:** how many items, as an `i32`, and then each one. An empty one has 0 items, and is never null.
 
-These are the strings and arrays of the older versions of the Kafka protocol, so the Rattle code of the Kafka client can be used here again.
+These are the strings and arrays of the older versions of the Kafka protocol, with one difference: here only -1 is null, and any other negative size is an error. So the Rattle code that reads the strings of Kafka does not serve here, and only the one that reads numbers and bytes is shared ([ADR 50](adr/0050-the-proof-is-against-how-a-message-is-written.md)).
 
 ## What a decoder refuses
 
@@ -102,7 +102,7 @@ The event `av94561928`, with a negative magnitude, takes 110 bytes:
 | `0008 7265766965776564` | `status` | 8 bytes: `reviewed` |
 | `0002 6176` | `network` | 2 bytes: `av` |
 
-`testdata/message-v1.json` has this example and others: `valid` has the event of the feed, the fields and the bytes, and `invalid` has bytes that must be refused. The tests in Python use this file, and the ones in Rattle will use it too.
+`testdata/message-v1.json` has this example and others: `valid` has the event of the feed, the fields and the bytes, and `invalid` has bytes that must be refused. The tests in Python and in Rattle use this file.
 
 `testdata/records-v1.json` has a whole topic for the three consumers: records to save and to refuse, with the reason of each one, records with two defects, IDs that change, and an unknown version near the end. It also has the tables that they have to leave in an empty database.
 
