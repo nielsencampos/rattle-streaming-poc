@@ -38,14 +38,16 @@ HUNG_AFTER_S = 8.0
 # How long the kills at random may go on with nothing new in the file. A right client may lose many
 # times in a row, so it is much more than it needs.
 STUCK_AFTER_S = 30.0
-LATE_S = 1.0
+# How much sooner, and later, than it said the client may seem to come back. This program reads the
+# line after it was written, so a wait may look shorter than it was.
+EARLY_S, LATE_S = 0.05, 1.0
 LINES = re.compile(r"(connected|retry|again|stopping|save|end) ?.*")
 # The calls that `strace` writes: enough to pair each connection with its event.
 CALLS = "socket,close,write,poll,recvfrom"
 # Those that the program makes in its loop, to be killed before each one.
 KILL_AT = "socket,connect,poll,sendto,recvfrom,close,openat,write,rename,renameat,renameat2"
 WORKERS, ROUNDS_S = 6, 40.0
-FAULT = re.compile(r"(\+*)(accept|18|3|2|1)(?:([=q~?<h])(-?\d*))?")
+FAULT = re.compile(r"(\+*)(accept|18|3|2|1)(?:([=q~?<hb])(-?\d*))?")
 
 
 def crc_table() -> list[int]:
@@ -145,8 +147,9 @@ class Case:
     `faults` has one item for each connection: when it goes wrong, and how. `accept` drops it at
     once. A number is an API: it drops the connection when that is asked, or, with `=` and a code,
     answers an error; with `q`, a quota; with `~`, the number of another request; with `?`, bytes
-    that were changed; with `<`, batches out of order; with `h`, half of the answer. Each `+` in
-    front is a good Fetch before that. After the last item nothing goes wrong.
+    that were changed; with `<`, batches out of order; with `h`, half of the answer; with `b` and a
+    leader, no broker at all and no error. Each `+` in front is a good Fetch before that. After the
+    last item nothing goes wrong.
     """
 
     name: str
@@ -184,6 +187,7 @@ LOST = "(closed|lost 104)"
 FIRST_SAVE, SECOND_SAVE = "save 7 11: 4 records", "save 11 15: 4 records"
 ALL = [C, FIRST_SAVE, SECOND_SAVE]
 PARKED = ("> parked", 1, 0.05)
+REFUSED = "request 1 code 6"
 # Error 3 until it has been 60 seconds: 17 waits, the last 11 of 5 seconds.
 GONE = "request 3 code 3"
 MINUTE = (61, 70)
@@ -276,6 +280,27 @@ CASES = [
         stop_at=("retry 1", 1, 0.2),
         seconds=(0, 4),
     ),
+    # No broker and no error, whoever leads: it passes, and it is not the end (decision 52).
+    *(
+        Case(
+            f"no broker and no error, with the leader {leader}",
+            [C, FIRST_SAVE, *waits(REFUSED, "0 brokers"), C, SECOND_SAVE]
+            + stopped(15, "signal in request 1 signal", 16),
+            ["+1=6", f"3b{leader}"],
+            stop_at=PARKED,
+            asked=[7, 11, 11, 15, 16],
+        )
+        for leader in (-1, 1)
+    ),
+    Case(
+        "no broker many times: the waits grow to 5 seconds, and SIGTERM ends one of them",
+        [*waits(*["0 brokers"] * 8), *stopped(7, "signal in a wait")],
+        ["3b-1"] * 8,
+        stop_at=("retry 8", 1, 0.1),
+        seconds=(11.3, 16),
+    ),
+    Case("two brokers", stopped(7, "fault 2 brokers"), known=Broker(brokers=check_connect.TWO)),
+    Case("another leader", stopped(7, "fault leader 2, broker 1"), known=Broker(leader=2)),
     # The 60 seconds of what does not exist, which are real.
     *(
         Case(
@@ -493,6 +518,14 @@ class Story:
         return [(at, line) for at, line in self.lines if line.startswith(start)]
 
 
+def no_broker(leader: int) -> bytes:
+    """Writes the body of Metadata version 4 with no broker, no controller and no error."""
+    topic = struct.pack(">h", 0) + text(check_connect.TOPIC) + struct.pack(">bi", 0, 1)
+    # The partition: no error, its number, the leader, one replica and one in sync.
+    part = struct.pack(">h6i", 0, 0, leader, 1, 1, 1, 1)
+    return struct.pack(">ii", 0, 0) + text("fake") + struct.pack(">ii", -1, 1) + topic + part
+
+
 @dataclass
 class Fake:
     """The fake broker of one run."""
@@ -535,6 +568,8 @@ class Fake:
             # The same bytes, with no partition: 18 fewer at the end, and a count of 0.
             whole = check_connect.answer(self.known, api, request)
             return whole[:-22] + struct.pack(">i", 0)
+        if api == 3 and kind == "b":
+            return no_broker(int(value))
         broker = Broker(topic_code=int(value)) if kind == "=" else self.known
         return check_connect.answer(broker, api, request)
 
@@ -699,16 +734,20 @@ def check_waits(case: Case, story: Story) -> None:
     """Checks that the client came back after the wait that its event said, and not before."""
     lines = story.of_program()
     accepted = [at for at, _ in story.of_broker("> accept")]
+    tries = 0
     for place, (at, line) in enumerate(lines[:-2]):
         found = re.match(r"(retry|again) \d+ in (\d+)", line)
+        tries += line.startswith("retry")
         if not found or lines[place + 1][1].startswith("stopping"):
             continue
-        back = accepted if found[1] == "retry" else [lines[place + 1][0]]
-        asked = [when for when, _ in story.of_broker("> asked 1 ")]
-        after = [when for when in back + asked * (found[1] == "again") if when > at]
+        if found[1] == "retry":
+            # Its connection by the order, and not by the time: it may come before the line is read.
+            after = accepted[tries : tries + 1]
+        else:
+            asked = [when for when, _ in story.of_broker("> asked 1 ")]
+            after = [when for when in [lines[place + 1][0], *asked] if when > at]
         wait = int(found[2]) / 1000
-        # The two times drop their part of a millisecond, and this program may see the line late.
-        if after and not wait - 0.05 <= min(after) - at <= wait + LATE_S:
+        if after and not wait - EARLY_S <= min(after) - at <= wait + LATE_S:
             case.problems.append(f"{line!r} took {min(after) - at:.3f} s")
 
 

@@ -60,6 +60,8 @@ O mantenedor aprovou as decisões: são os ADRs 39 a 44.
 
 O plano também ganhou as colunas e o índice da migration 0004.
 
+Em 26/12/2026, o mantenedor pediu mais um passo no fim desta fase: um [ensaio da Fase 7](../plan.pt-BR.md#um-ensaio-da-fase-7), com uma execução de cada consumer, para que nada grande precise mudar lá. Só de escrever isso, uma coisa já apareceu: o plano da Fase 7 tinha um usuário do PostgreSQL para cada consumer, e os textos desta fase dão o mesmo para todos. O mantenedor escolheu um usuário só. Os logs das execuções também ficam guardados no repositório, aqui e na Fase 7.
+
 ## Pull request 3: as linhas de log
 
 25/12/2026, no mini PC, com o compilador. `rattle/log` monta uma linha e a entrega ao Linux, ou a perde. A [decisão 45](../adr/0045-one-line-that-may-be-lost.pt-BR.md) tem o formato e os motivos. O mantenedor aprovou a especificação antes de qualquer código, com o corte em 512 bytes no lugar de 1.000, para que a linha mais longa passe de 4.037 para 2.085 bytes, bem abaixo dos 4.096 que o Linux escreve em um pipe de uma vez.
@@ -142,6 +144,319 @@ As três últimas precisam de `check_log.py`, que não roda no CI, porque o CI n
 **Ainda não testado:** o PostgreSQL parado ou morto no meio de uma parte, e o Kafka. Os dois vêm com o programa.
 
 **Tempo:** cerca de 20 minutos, com as quebras e os textos.
+
+### O programa
+
+25 e 26/12/2026. O `consume` lê o Kafka e salva no PostgreSQL. A [decisão 49](../adr/0049-how-python-reads-kafka.pt-BR.md) diz como ele usa a `librdkafka`, e [a página do consumer](../consumer.pt-BR.md) tem a configuração e as frases do log, para os três consumers. O mantenedor pediu essa lista, o teste de uma transação cancelada e uma linha própria para as linhas perdidas.
+
+**Com o feed real:** o producer enviou os 1.854 eventos de uma semana, e o consumer salvou todos em duas partes, de 510 e 540 ms. Nenhum foi recusado.
+
+**Testado com um Kafka e um PostgreSQL reais:** os exemplos compartilhados de ponta a ponta, uma transação cancelada, um consumer morto várias vezes em 8.000 records, cada servidor parado e morto no meio do trabalho, um sinal em três momentos, outro log com o mesmo nome e um tópico que não existe ou que chega tarde. Com `read_committed` no lugar da nossa configuração, o teste da transação cancelada falha, como deve.
+
+**O que só apareceu ao olhar o log real.** Os testes passavam, e uma queda curta do Kafka tinha enchido o log com mais de 100 linhas iguais. E uma pergunta ao Kafka esperava atrás de uma leitura que ele segurava, então um Kafka saudável parecia lento. Agora cada tipo de erro sai uma vez em uma queda, e a pergunta tem uma conexão própria.
+
+**Uma leitura que nunca voltou.** Depois de uma queda do Kafka, a `librdkafka` não leu de novo, com ele já de volta e um record à espera. Parece ser o defeito que a [decisão 11](../adr/0011-confluent-kafka-for-the-producer.pt-BR.md) encontrou no producer. O consumer já tinha a verificação que encontra isso. Ele trocou o cliente 28 segundos depois do começo da queda e continuou.
+
+**A primeira execução do CI falhou,** na preparação de 2 dos 34 testes, com o erro `_DESTROY_BROKER` da `librdkafka`. A sessão de planejamento o mediu, e as evidências estão na [issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70). O mesmo erro tem dois casos aqui. Nos testes, o cliente que cria os tópicos tentava `localhost`, que pode ter dois endereços: agora ele usa só IPv4, como os programas. No programa, um Kafka que é morto podia dar o mesmo erro à pergunta de onde o log termina, e o consumer parava de vez. Agora ele continua ([decisão 49](../adr/0049-how-python-reads-kafka.pt-BR.md)). Um teste dá esse erro a ele, e falha sem a mudança. No código da biblioteca, nenhum outro erro próprio dela que chega ao consumer em uma queda faltava na lista.
+
+**Um limite curto demais** nunca deixava a leitura terminar: com menos que os 5 segundos em que o Kafka pode segurá-la, a verificação a recomeçava sem fim. Um teste mostrou isso. O limite agora é de 30 segundos.
+
+**Nenhum `traceback`.** O mantenedor viu que um erro guarda o que o causou, com a linha inteira do PostgreSQL. Só a mensagem do erro vai para o log, e um erro que ninguém esperava dá só o tipo e o lugar dele.
+
+**Não testado:** uma cota, um CRC errado, o Docker iniciando o programa de novo e uma queda de energia. Ainda não há uma imagem deste programa.
+
+**Tempo:** cerca de 35 minutos, com os testes e os textos.
+
+## O consumer em Go: as verificações e as linhas de log
+
+26/12/2026, em um contêiner na nuvem com 4 núcleos e 15 GiB, com Docker e sem o compilador de Rattle. O assistente leu os textos, e nada do código dos consumers em Rattle e em Python. Esta própria página contou a ele que o de Python usa o decoder do producer, então ele também não leu esse código. A regra dos IDs, escrita em SQL, que está nos testes das migrations, também ficou sem ler.
+
+**O que existe:** `go/internal/event`, uma função sem IO que dá o evento, um motivo ou uma parada, com um decoder próprio; e `go/internal/logline`, o formatador que dá a `log/slog` o formato da [decisão 45](../adr/0045-one-line-that-may-be-lost.pt-BR.md). O programa ainda não existe. Um comando só, `scripts/check_go.sh`, confere tudo, aqui e no CI.
+
+**A primeira execução** deu o que os arquivos compartilhados esperam, em todos os records, mensagens e linhas. O que falhou estava nos testes: um contava com a linha mais longa de 2.085 bytes, e com o nível `INFO` ela tem 2.082. Algumas linhas também passavam de 100 caracteres, e o novo teste das regras as encontrou.
+
+**O que o Go faz sozinho,** e o formato precisa saber:
+
+- **Um pipe que ninguém lê encerra o programa,** se ele escreve com `os.Stderr`: o Go lhe dá um SIGPIPE. O formatador chama `write` diretamente, e só recebe um erro. Um teste inicia um programa com um pipe assim, e ele segue em frente.
+- **Sem saída de erros,** o Go abre `/dev/null` no lugar dela antes de o programa começar. Assim nada mais recebe o número 2, mas as linhas contam como escritas.
+
+**Quebrado de propósito:** 60 mudanças, uma de cada vez, como um limite movido em um, um texto que não é olhado, ou `WARN` no lugar de `WARNING`. Os testes viram todas. Depois, cada motivo foi movido para antes de outro, de 105 maneiras: só 4 não foram vistas, e são pares que nunca podem vir juntos. E cerca de 1.900.000 mensagens mudadas ao acaso não deram nenhum pânico, e cada uma que foi aceita voltou igual ao ser escrita de novo.
+
+**A revisão encontrou** que uma mudança nos arquivos compartilhados podia passar sem ser vista. O Go guarda o resultado de um teste, e o repete se nada mudou em `go/`. Os arquivos ficam em `testdata/`, fora dali. Quando o pull request do consumer em Python mudou `records-v1.json`, os testes em Go disseram "ok" sem ler o arquivo. O comando agora sempre os executa, e os novos records também passaram.
+
+**Uma pergunta para os textos:** a decisão 45 manda dizer quantas linhas se perderam na próxima linha que sair, e também corta o texto em 512 bytes. Se a contagem vier no fim de um texto longo, o corte a leva embora. Isso fica para decidir com os textos das linhas, antes do programa.
+
+**Ainda não testado:** Kafka e PostgreSQL. Isso fica para as próximas partes.
+
+**Tempo:** cerca de 10 minutos para o código, os testes e estes textos. Antes disso, cerca de 5 minutos para ler e propor. A espera pelo mantenedor não conta.
+
+## A biblioteca do Kafka no Python, e o que olhar primeiro
+
+26/12/2026, na sessão de planejamento, em um contêiner na nuvem, com Docker. O mantenedor parou o dia aqui: alguma coisa não cheirava bem, e nada mais entra na `main` antes de isto ser medido.
+
+**O sintoma:** no CI do [pull request 69](https://github.com/nielsencampos/rattle-streaming-poc/pull/69), o programa em Python, 2 dos 34 testes falharam antes de começar. A `librdkafka`, a biblioteca em C que fica por baixo do `confluent-kafka`, deu o erro `_DESTROY_BROKER` enquanto o teste criava o seu tópico.
+
+**Não é só nos testes.** A sessão de planejamento parou ou matou o Kafka 6 vezes, com a configuração do consumer, e o mesmo erro veio duas vezes. O consumer o trata como definitivo: ele para, com código 0, e o Docker não o inicia de novo. Nenhum dado se perde, mas nada é lido até alguém o iniciar. A revisão da sessão de planejamento tinha aprovado esse pull request sem ver isso.
+
+**Um defeito conhecido combina com o CI.** Desde a 2.16.0, a versão usada aqui, um broker cujo nome tem dois endereços conta como fora do ar quando o primeiro falha, e a biblioteca descarta a conexão ([issue 5665](https://github.com/confluentinc/librdkafka/issues/5665)). `localhost` muitas vezes é `127.0.0.1` e também `::1`, e o Docker só abre a porta no primeiro. A correção está nas notas da 2.17.0, que ainda não tem versão final no PyPI.
+
+**Ele não explica o consumer,** que só usa IPv4. Ali, o código da biblioteca mostra que ela também descarta a conexão quando o Kafka cai, e o pedido em andamento recebe esse erro. Nos pedidos de administração, a própria biblioteca o chama de conexão perdida, a tentar de novo.
+
+**A pista já estava no diário,** e o mantenedor se lembrou dela. Na [Fase 1](phase-1.pt-BR.md), o CI tinha tentado o endereço IPv6 de `localhost`, e o producer e o `show-messages` passaram a usar só IPv4. As ferramentas dos testes, escritas depois, não. Na [Fase 3](phase-3.pt-BR.md), o producer de um teste parou de enviar depois de uma queda, porque a `librdkafka` tinha removido o único broker que conhecia. O cliente em Rattle, testado nas mesmas quedas, gravou exatamente o que estava no log. Ele não foi feito para evitar esse defeito: só chama `127.0.0.1`, por IPv4, então não tem um segundo endereço para tentar.
+
+**Ainda não se sabe:**
+
+- Se o defeito conhecido é o que aconteceu no CI. Ele combina, e ninguém provou.
+- A causa de uma leitura que, uma vez, não voltou depois de uma queda, e se a [decisão 11](../adr/0011-confluent-kafka-for-the-producer.pt-BR.md) tem a mesma causa.
+- Se importa que o Kafka se anuncie como `localhost` enquanto o consumer chama `127.0.0.1`. O cliente em Rattle ignora o endereço anunciado ([decisão 22](../adr/0022-where-the-client-connects-and-starts.pt-BR.md)).
+
+**O plano,** nesta ordem:
+
+1. Medir, um caso de cada vez: `localhost` com IPv4 e IPv6, e só com IPv4; o Kafka anunciado como `localhost` e como `127.0.0.1`; a biblioteca de hoje e a candidata da 2.17.0, só para comparar; e o cliente em Rattle, que não tem a `librdkafka`.
+2. Decidir com os números. O palpite de hoje: o consumer espera depois desse erro, e os testes usam só IPv4. O endereço anunciado só muda se isso ajudar, já que as capturas do Rattle o têm dentro.
+3. Corrigir o pull request 69, com um teste que falha sem a correção.
+4. Depois, o decoder em Rattle, a próxima parte em Go, e o resto. Os três programas são comparados um de cada vez, nunca juntos.
+
+### Isso ia ficar mascarado
+
+O primeiro conselho da sessão de planejamento foi pôr o `_DESTROY_BROKER` na lista dos erros que passam, com um teste. O CI ficaria verde, o pull request entraria na `main`, e ninguém procuraria a causa. O consumer voltaria sozinho, e o defeito conhecido, a ligação com a Fase 3 e a leitura que nunca voltou ficariam fora de vista.
+
+**O mantenedor mudou o rumo, três vezes:** disse que havia algo errado quando o assistente já estava dando boa noite; pediu para olhar o IPv4 e o IPv6, o que levou ao defeito conhecido; e mandou ler o diário, onde a pista estava desde a Fase 1. O assistente tinha este diário à mão quando revisou o pull request, e não ligou os pontos.
+
+**A regra daqui em diante:** um erro que só aparece às vezes se fecha com a causa, ou com "causa não conhecida" escrito no diário. Contornar pode, desde que o texto diga que é um contorno.
+
+### As medições
+
+26/12/2026, no mesmo tipo de contêiner, com 4 núcleos. O mantenedor as pediu antes de corrigir qualquer coisa ou contar a outros: pelo menos 1 erro em 10 rodadas, e a bateria inteira 3 vezes. Todos os números, e o menor script, estão na [issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70), a primeira deste projeto. Ela continua aberta.
+
+**Eram três problemas, e não um:**
+
+| Problema | 2.16.0, usada aqui | 2.17.0-RC2 |
+|---|---|---|
+| Criar um tópico, quando `localhost` tem dois endereços e só responde em um deles | 28 erros em 1.020 | 0 em 1.020 |
+| Perguntar os offsets enquanto o Kafka é morto | em 10 de 30 quedas | em 6 de 30 quedas |
+| Um producer que nunca mais se conecta, depois que o Kafka diz que não tem brokers | 28 de 60 | 26 de 60 |
+
+- **O primeiro combina com o CI.** Ele precisa dos dois endereços: com um só, 0 em 1.020. Vem cerca de 3 vezes em 100, então rodar o CI de novo podia dar verde por sorte.
+- **O segundo pode parar o consumer.** Veio em 23 de 45 quedas com `docker kill`, e em nenhuma de 45 com `docker stop`. O Kafka anunciado como `127.0.0.1` também o teve, em 7 de 30, então o endereço anunciado fica como está.
+- **O terceiro é o da Fase 3,** e a versão candidata não o corrigiu. Um producer novo sempre escreveu, então a [decisão 11](../adr/0011-confluent-kafka-for-the-producer.pt-BR.md) continua necessária.
+
+**No seu próprio ritmo, o consumer não parou:** 8 leitores, em 10 quedas, com cada versão. Ele pergunta os offsets raramente, e o teste acima pergunta sem pausa. O risco é real, e pequeno.
+
+**Uma primeira tentativa enganou.** Com 8 tentativas de cada versão, o producer ficou mudo em 3 com a 2.16.0 e em nenhuma com a candidata, e a sessão de planejamento deu isso ao mantenedor como boa notícia. Com 60 de cada, não houve diferença.
+
+**Ainda não se sabe:** a causa da leitura que, uma vez, não voltou. Todos os 16 consumers receberam o novo record depois de cada uma das 10 quedas, com as duas versões. E ninguém confirmou que o segundo endereço do CI foi o que falhou lá: aqui ele foi simulado com `127.0.0.2`, já que o contêiner não tem IPv6. O cliente em Rattle ainda não foi medido.
+
+### A segunda rodada, e a causa de um deles
+
+26/12/2026, no mesmo dia. Os scripts foram escritos de novo, completos, para qualquer pessoa rodar, e os três problemas vieram outra vez. Os números e os scripts estão em [um comentário da issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70#issuecomment-8094830693).
+
+**A causa do segundo problema é conhecida.** O log da biblioteca a mostra. O Kafka morre, a pergunta falha, e a biblioteca vai perguntar de novo. Antes disso, ela recomeça pelos primeiros endereços e joga fora o broker que estava com a pergunta à espera. A pergunta então falha com `_DESTROY_BROKER`, e ela não tenta de novo depois desse erro.
+
+**O consumer do pull request 69, antes e depois da mudança,** com 8 leitores que perguntam sem pausa, e o Kafka morto 30 vezes com cada código: antes, um leitor parou 6 vezes. Depois, nenhum parou, e o erro veio 5 vezes. Todos os leitores receberam todos os records novos.
+
+**O producer que fica mudo tem duas correções,** ainda abertas na biblioteca, nos números 5714 e 5715 dela. No mesmo teste, nenhum producer ficou mudo com elas, 0 de 90 com cada uma. A candidata da 2.17.0, nas rodadas entre eles, teve 15 de 90. O mantenedor autorizou esse teste, já que ele roda código que os autores da biblioteca ainda não aceitaram. Tudo ficou no contêiner, e não está no projeto.
+
+**Um teste que raramente falha diz pouco.** Com a máquina livre, o novo script do producer mudo teve 1 de 30 com a 2.16.0. Com ela ocupada, teve 15 de 30. Por isso, as correções foram testadas dos dois jeitos.
+
+## A comparação dos consumers
+
+26/12/2026, em um contêiner na nuvem com 4 núcleos e 15 GiB. O `scripts/compare_consumers.py` roda um consumer de cada vez, cada um com um PostgreSQL vazio, e compara tudo o que eles deixam: todas as colunas de todas as tabelas, menos as horas da gravação, as recusas no log, quantos records ele diz que salvou, a última linha e o código de saída.
+
+**Os três ainda não foram comparados.** Hoje só existe o de Python. Os de Go e de Rattle entram com o comando deles, e nada muda no script.
+
+**Dois tópicos.** Um tem os exemplos do `records-v1.json` antes da versão desconhecida, e depois 1.854 mensagens reais. O outro é o arquivo inteiro dos exemplos, em que o consumer tem que parar no offset 94. As mensagens reais são uma semana do USGS, guardada em `testdata/feed-week.json`: um dia tem só umas 235, menos que uma parte de 1.000 records ([decisão 40](../adr/0040-a-large-response-is-saved-in-parts.pt-BR.md)).
+
+**As mensagens reais também têm um resultado esperado.** A sessão de planejamento pediu isso, já que comparar um consumer com ninguém confere pouco. O script lê cada mensagem com um pequeno decoder próprio, e segue os IDs com o modelo simples que os testes das migrations já tinham. Com os exemplos, esse modelo dá exatamente as tabelas do arquivo.
+
+**A primeira diferença foi um erro do script.** Ele tinha juntado as linhas dos exemplos e as da semana como se não tivessem nada em comum. Mas o primeiro exemplo é um evento real, `av94561928`, e estava no feed daquele dia. A primeira chegada é a que fica, então o certo era o consumer.
+
+**Estragado de propósito.** Os testes mudam um valor, uma hora em um microssegundo e o offset, e tiram e acrescentam uma linha, em um PostgreSQL real. O script diz a tabela, a linha, a coluna e os dois valores, ou qual lado tem a linha. Depois, o consumer em Python foi mudado de três jeitos:
+
+| O que foi mudado | O que o script viu |
+|---|---|
+| Um record some de cada parte grande, e o offset segue | As linhas que faltam, só com as mensagens reais |
+| A longitude passa por um ponto flutuante de 32 bits | 1.248 diferenças |
+| Uma versão repetida muda a sua linha | O PostgreSQL não deixa, e o consumer parou antes do fim |
+
+**O primeiro passa só com os exemplos,** já que todos cabem em uma parte pequena.
+
+**A saída.** O comando recebe um SIGTERM, como o do Docker, e tem 10 segundos. O `uv run` repassa o sinal: a última linha do consumer diz isso. Estes casos dão um erro próprio, com o fim do log: um consumer que sai antes do fim, um com o offset parado por 60 segundos, um que não ouve o sinal, e um comando que termina e deixa o seu consumer rodando. Um log que diz que perdeu linhas também é um erro, já que não dá para comparar. Um SIGTERM no próprio script, no meio do trabalho, não deixou processo, contêiner, volume nem rede.
+
+**Não conferido:** um consumer que roda em seu próprio contêiner. Se o script precisar matar esse consumer, ele mata o comando `docker`, e o contêiner pode ficar. Ele também não confere as outras linhas do log, como os avisos.
+
+**Tempo:** o script leva cerca de 25 segundos para um consumer, e os testes dele, cerca de 1 minuto. Eles rodam no CI depois dos testes do cliente Kafka, que eram os primeiros a terminar.
+
+**Um limite que ninguém escreveu na hora:** 137 das 1.854 mensagens reais têm outros IDs, mas nenhum deles é outra linha do arquivo. Então só os exemplos do `records-v1.json` testam os IDs que mudam.
+
+## Um teste que falhou uma vez na `main`
+
+26/12/2026. O CI da `main` falhou depois do merge do pull request 71, que só tem textos. Foi o `test_the_right_client_passes`, do `check_run.py`: um cliente que tem de esperar 100 ms antes de uma nova tentativa pareceu esperar 41. A sessão de planejamento só tinha olhado o CI do pull request. Quem viu foi a sessão do consumer em Python.
+
+**A causa, até onde se sabe, está no teste, e não no cliente.** O teste conta a partir de quando lê a linha do cliente, e não de quando o cliente a escreve. Se a leitura atrasa, a espera parece mais curta. O limite era de 50 ms, e dessa vez foram 59.
+
+| O que foi rodado | A menor espera, vista pelo teste | A menor espera, pelo relógio do cliente |
+|---|---|---|
+| Uma máquina livre, 132 esperas | 0,6 ms a menos que o pedido | Nunca menos que o pedido |
+| Uma máquina ocupada, 288 esperas | 12 ms a menos | Nunca menos que o pedido |
+| A linha lida 60 ms depois, de propósito, 54 esperas | 60 ms a menos, com o mesmo erro do CI | Nunca menos que o pedido |
+
+**O que não se sabe:** ninguém viu a leitura atrasada no próprio CI e, sem forçar, um atraso de 59 ms não apareceu aqui.
+
+**A primeira correção estava errada.** Com um limite de 150 ms, um teste falhou: um cliente que não espera nada tinha passado. Isso mostrou um furo mais antigo na conferência. Ela procurava a primeira conexão depois da leitura da linha, e um cliente que não espera pode se conectar antes disso. Então ela pegava uma conexão posterior, ou nenhuma. Em uma máquina ocupada, a conferência que estava na `main` deixou passar esse cliente em 149 de 272 rodadas.
+
+**A correção** tem duas partes. A conferência agora pega a próxima conexão pela ordem, e não pela hora. E o limite tem um nome, e é de 90 ms nos testes do CI, abaixo da menor espera. Com o cliente de verdade, na máquina que tem o compilador, ele continua em 50 ms. Em uma máquina ocupada, ela então recusou o cliente que não espera em todas as 152 rodadas, e nenhuma das 168 esperas do cliente certo. Com o cliente de verdade, ela ainda não rodou de novo. O cliente que falhou é um pequeno, em Python, que fica no lugar do cliente em Rattle só para testar o próprio teste.
+
+### A mesma conferência, com o cliente de verdade
+
+26/12/2026. Na máquina que tem o compilador, a conferência corrigida rodou com o cliente em Rattle: 39 de 40 casos passaram. O que falhou foi outro, `SIGTERM in the connect`, e de novo o erro estava no teste.
+
+**O que aconteceu.** O caso enche a fila de um servidor, espera até ver o cliente tentando se conectar, e só então envia o SIGTERM. Ele não viu isso em 20 segundos. Enquanto isso, o cliente fez o que devia: desistiu depois de 10 segundos, tentou de novo e parou com o sinal.
+
+**A causa.** O teste conta as conexões à espera em `/proc/net/tcp` antes de o cliente chegar, e procura uma contagem maior. Enquanto outras conexões vão e vêm, o Linux pode dar a mesma linha mais de uma vez. Então a primeira contagem fica alta demais, e o cliente nunca é visto. Na rodada que falhou, ninguém anotou a contagem: a causa combina com os tempos dela.
+
+| O que foi rodado, sem nenhum cliente nosso | Resultado |
+|---|---|
+| 29.280 leituras da tabela, com 3 conexões à espera | 1.944 com linhas repetidas, e sempre as mesmas 3 conexões |
+| O teste antigo, 5.040 vezes | 10 não viram a conexão nova |
+| O teste corrigido, 6.720 vezes | Todas viram, e nenhuma antes da hora |
+
+**A correção:** o teste compara quais são as conexões, e não quantas. Um teste novo repete as linhas de propósito, e falha sem ela. Com o cliente de verdade, o `check_run.py` passou então em 40 de 40 casos, e o `check_connect.py`, que usa a mesma função, em 51 de 51.
+
+### O teste dessa conferência também estava errado
+
+26/12/2026. O CI falhou mais uma vez, em um pull request que só tinha textos. Desta vez a conferência estava certa: ela recusou o cliente que não espera. Mas o teste dela procurava `took 0.` na mensagem, e ela dizia `took -0.001 s`. A nova conexão tinha chegado antes de a linha ser lida, o que a primeira correção tinha aprendido a aceitar, e o teste não. O erro é da sessão de planejamento, feito naquela mesma correção.
+
+Em uma máquina ocupada, com 4 núcleos, o teste antigo falhou 5 vezes em 25, e o novo, 0 em 24. Agora ele procura a recusa, e não o número.
+
+## O consumer em Go: a gravação no PostgreSQL
+
+26/12/2026, em um contêiner na nuvem com 4 núcleos, com Docker e sem o compilador de Rattle. Como antes, o assistente leu os textos, e nada do código dos outros dois consumers.
+
+**O que existe:** `go/internal/store` salva os records em partes, pelas regras das decisões 5, 35, 42, 43 e 47. A [decisão 51](../adr/0051-how-go-sees-postgresql.pt-BR.md) diz como ele usa o `pgx`. O programa e o Kafka ainda não existem.
+
+**Os textos tinham duas lacunas,** e o mantenedor as fechou antes do código. As frases com `from OFFSET to OFFSET` não diziam quais eram os offsets. E nada dizia o que o log conta de uma parte já salva até o meio: ele conta a parte inteira, uma vez. As duas estão na [página do consumer](../consumer.pt-BR.md).
+
+**A primeira execução** deu as tabelas que o arquivo compartilhado espera, em partes de 1, 7 e 1.000 records, e a regra dos IDs foi igual à de um modelo sem SQL em 150 históricos sorteados, depois de cada mensagem. Antes dela, uma segunda leitura do código tinha encontrado um erro: uma linha que já existia, duas vezes na mesma tentativa, pararia o consumer.
+
+**O offset no meio de uma parte,** que a [decisão 42](../adr/0042-after-not-known-read-the-offset.pt-BR.md) só tinha pela leitura das regras, foi feito de verdade: um `COMMIT` espera, um segundo consumer lê o offset antigo e tem mais records, e então o primeiro termina. O segundo segue dali, e conta a parte inteira.
+
+**Um `COMMIT` que fica sem tempo é salvo.** O `pgx` pede ao PostgreSQL que cancele, o PostgreSQL para de esperar o segundo servidor, e a linha está lá. Isso foi visto uma vez com um programa descartável, com um limite de 1 segundo, e depois em cada execução do teste que o repete, mais de 25. A tentativa seguinte lê o offset e encontra a parte salva. Para manter um `COMMIT` esperando, os outros testes passam por um intermediário que corta a conexão e não deixa passar nenhum pedido de cancelamento.
+
+**Cada parte demorava mais que a anterior,** e nenhum teste viu: de 0,25 s nos primeiros 1.000 eventos a 1,92 s nos oitavos. Quem viu foi uma medição descartável. O índice estava lá, mas o PostgreSQL tinha guardado um plano de quando a tabela estava vazia. Agora o tempo fica entre 0,17 e 0,20 s, e um teste conta as linhas lidas sem índice.
+
+**Quebrado de propósito:** 31 mudanças, uma de cada vez. A primeira rodada encontrou três buracos nos testes: uma dúvida que nunca termina, um sinal que chega antes da primeira parte e um offset de antes da parte. Cada um agora tem um teste, e 30 das 31 são vistas. A outra é o `COLLATE "C"`, pelo motivo que está [acima](#pull-request-2-a-migration). Duas das mudanças são o `WHERE` das versões e o do offset, e essas ficaram como testes.
+
+**Testes que falharam, e por quê.** Todas as causas são conhecidas:
+
+- **O `pg_stat_activity` ficou parado:** em uma transação, ele sempre dá a primeira resposta. O teste segurava uma tabela e perguntava na mesma conexão.
+- **Testes sem relação falharam juntos** em duas das rodadas com o código quebrado. O Docker não tinha mais endereços: cada teste criava uma rede, e cabem cerca de 30. Um dos programas quebrados tinha terminado sem limpar nada, e deixou 12. Os testes agora usam a rede que o Docker já tem.
+- **A ordem de um `map` do Go,** que é aleatória, decidia se um teste passava.
+
+**Ainda não testado:** o PostgreSQL parado ou morto no meio de uma parte, e o Kafka. Os dois vêm com o programa.
+
+**Tempo:** cerca de 40 minutos, com as quebras e os textos. A espera pelo mantenedor não conta.
+
+## O consumer em Python ficava mais lento a cada parte
+
+26/12/2026, em um contêiner na nuvem com 4 núcleos e 15 GiB. A sessão do consumer em Go achou isso no próprio código, a sessão de planejamento mediu no de Python, e o mantenedor pediu o conserto. O código em Go não foi lido, só a [decisão 51](../adr/0051-how-go-sees-postgresql.pt-BR.md).
+
+**O problema:** o PostgreSQL lia a tabela `earthquakes` inteira a cada evento. Nenhum dado errado foi visto. O risco é um tópico grande lido de novo: uma parte poderia passar do seu limite de 8 segundos e ser tentada de novo sem fim. Ninguém fez isso acontecer.
+
+Dez partes de 1.000 eventos novos, em uma conexão, cada rodada com um PostgreSQL próprio e nada mais rodando:
+
+| | A primeira parte | A última parte | Linhas lidas sem índice |
+|---|---|---|---|
+| Antes, 2 rodadas | 0,30 e 0,33 s | 2,27 e 2,13 s | 200.019.910 |
+| Depois, 2 rodadas | 0,21 e 0,17 s | 0,21 e 0,20 s | 0 |
+
+**O conserto** está na [decisão 48](../adr/0048-how-python-sees-time-and-errors.pt-BR.md): a sessão tem o `enable_seqscan` desligado, e a regra dos IDs procura as suas linhas por arrays. Cada um sozinho também foi medido:
+
+- **Só o `enable_seqscan` desligado:** nenhuma linha é lida sem índice, e continua lento. O `JOIN` lê o índice inteiro, 94.755.837 linhas.
+- **Só os arrays:** depende do que o PostgreSQL sabe da tabela quando faz o plano. Com uma tabela nunca usada, foi rápido. Com uma vazia depois do `ANALYZE`, ou uma com 5 eventos, ficou lento de novo. A primeira medição daqui só mostrou o caso rápido, e não batia com a da sessão de planejamento.
+
+**Uma terceira causa, que ninguém tinha visto.** Com os dois consertos, e uma tabela que tinha 5 eventos no começo, o índice dos IDs trocados era lido inteiro a cada evento: 1.797.000 linhas em 6.000 eventos, e mais a cada ID trocado. O tempo ainda não mostrava isso. O motivo era um `IS NOT NULL` na regra dos IDs, a mesma condição que o índice tem. Ele não era necessário, e saiu.
+
+**O teste conta as linhas,** por um índice ou não, em 1.000 eventos depois de uma tabela pequena: cerca de 3 para cada evento, com um limite de 10. Cada conserto foi desfeito, um de cada vez:
+
+| O que foi desfeito | Linhas lidas |
+|---|---|
+| O `enable_seqscan` desligado | 2.022.000 |
+| Os arrays | 1.158.172 |
+| A saída do `IS NOT NULL` | 52.100 |
+
+**O resultado não mudou:** as tabelas dos exemplos compartilhados, os 150 históricos aleatórios dos IDs contra o modelo, e o `compare_consumers.py` com o consumer em Python.
+
+**Não testado:** uma tabela com mais de 10.000 eventos, e um tópico grande o bastante para passar do limite de tempo.
+
+**Tempo:** cerca de 15 minutos, com as medições e os textos.
+
+## O cliente Kafka nas quedas, e o caso que ninguém tinha previsto
+
+26/12/2026, no mini PC. A `librdkafka` tinha falhado em quedas do Kafka ([issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70)). O mantenedor pediu a contraprova: as mesmas quedas, com o cliente em Rattle, que não a usa.
+
+### A medição
+
+Uma queda de cada vez, sem mais nada rodando, e com o cliente como ele estava na `main` (`bcf6eea`). Depois de cada uma, o arquivo dele foi comparado com o que o `kafka-dump-log.sh` diz do log. Metade das quedas pegou o cliente lendo, e metade esperando records novos.
+
+| Queda | Quantas | Voltou sozinho | A volta mais demorada |
+|---|---|---|---|
+| Kafka morto | 30 | 30 | 15,31 s |
+| Kafka parado | 30 | 30 | 4,74 s |
+| Kafka morto, anunciado como `127.0.0.1` | 10 | 10 | 15,22 s |
+| Kafka morto, anunciado como `localhost` | 10 | 10 | 15,21 s |
+| Um broker falso com o erro 5, sem broker e sem líder, sumido por 2 s, com a máquina livre | 30 | 30 | 1,01 s |
+| O mesmo, com a máquina ocupada | 30 | 30 | 1,03 s |
+
+**Nas 140 quedas, nada se perdeu e nada se repetiu.** O tempo de um Kafka de verdade conta desde que ele é iniciado. Ele precisou de até 12,6 desses segundos para ficar pronto depois de morto, e o cliente voltou no máximo 3,0 segundos depois disso. No broker falso, o tempo conta desde que ele volta a responder.
+
+**O controle do broker falso:** em 2 rodadas à parte, o `strace` viu os bytes exatos da resposta sem broker chegarem ao cliente. Nas 2 rodadas sem essa resposta, o cliente não escreveu a linha dela.
+
+**O que ter em mente:**
+
+- As quedas também usam a `librdkafka`: um producer o tempo todo e, depois da queda, um consumer que lê o log por um momento. Nenhum outro cliente estava rodando.
+- Uma das três rodadas de mortes e paradas foi na rede do host. As outras passaram pelo proxy do Docker.
+- O broker falso aceita as conexões e as derruba. Ele não as recusa.
+
+**Não medido:** a `librdkafka` nas mesmas quedas nesta máquina, outras versões do Kafka, mais de um broker, uma queda de energia, uma rede de verdade e execuções longas.
+
+### O caso que ninguém tinha previsto
+
+Uma rodada extra, que ninguém tinha pedido, mudou um número do broker falso: nenhum erro no lugar do erro 5. O cliente parou de vez, e o programa de teste dele só dizia `another fault`.
+
+**A prova estava certa, e a regra não.** O cliente fez o que a especificação diz: para se não houver exatamente um broker. A regra foi feita para um cluster com mais de um, e ninguém pensou em nenhum. O código do Kafka 4.4.0 permite uma lista vazia sem erro por um tempo muito curto, então uma queda que passa sozinha poderia deixar o cliente parado. O mantenedor decidiu que ele tenta de novo ([decisão 52](../adr/0052-no-broker-and-no-error.pt-BR.md)).
+
+**Um Kafka de verdade não foi visto fazendo isso.** Ele foi congelado por 20 segundos com `docker pause`, 8 vezes, com 4.000 perguntas à espera dele em cada uma. O próprio log dele diz que ele foi marcado como indisponível em todas, e o cliente voltou em todas. Todas as 32.000 respostas tinham um broker. As duas primeiras versões desta experiência estavam erradas: uma não perguntava nada que o Kafka pudesse ler, e a outra perguntava tarde demais.
+
+**A mudança** é uma linha da especificação e uma do código. As três leis vieram antes, e com elas o código antigo foi recusado.
+
+**Quebrado de propósito:** 9 mudanças, todas recusadas.
+
+| O que foi mudado | Quem recusou |
+|---|---|
+| O código: o antigo, qualquer número de brokers, só um broker, um limite de 60 segundos, e também outro líder | A prova do código |
+| O código e a especificação, com o mesmo erro: qualquer número de brokers, um limite de 60 segundos, e também outro líder | As três leis |
+| A especificação sem o `import` de `zero`, que aí seria qualquer número | O próprio verificador, e as leis |
+
+**Testado:** o `check_run.py` tem 5 casos novos, e agora são 45. Sem broker e sem erro, com o líder -1 e com o líder 1, o cliente antigo para e o novo continua do mesmo offset. Com 8 dessas respostas seguidas, as esperas crescem até 5 segundos, e um SIGTERM encerra a última. Dois brokers, ou outro líder, continuam parando o cliente. O `check_kafka.py` tem o Kafka congelado, e agora são 15 casos. O programa de teste diz o motivo.
+
+**Não provado:** que o Kafka nunca dê essa resposta por outro motivo. Nesse caso o cliente tenta para sempre, e só os eventos dele dizem isso.
+
+### O Kafka congelado falhou no CI
+
+26/12/2026. Depois do merge da `main` neste pull request, o CI falhou no caso do Kafka congelado: `Kafka never marked the broker as unavailable`. O cliente, que no CI é o pequeno em Python, tinha voltado, sem perder nem repetir nada.
+
+**O erro estava no teste.** Ele exigia do Kafka algo que o Kafka nem sempre faz, e que nenhum cliente decide.
+
+| Onde o Kafka ficou congelado por 20 s | Vezes | Marcado como indisponível |
+|---|---|---|
+| O mini PC, na experiência acima | 8 | 8 |
+| A sessão de planejamento, sem nenhum cliente nosso | 12 | 10 |
+| O mini PC, com o cliente em Rattle e o teste corrigido | 18 | 18 |
+
+**A causa provável** é a ordem de duas coisas quando o Kafka descongela: o `heartbeat` do broker, e a checagem do atraso dele. Se o `heartbeat` vem primeiro, não há atraso para marcar. Isso não foi confirmado.
+
+**A correção:** quantas vezes ele foi marcado é agora uma nota do caso, e não uma falha. Que o cliente volte, sem perder nem repetir nada, continua obrigatório. Nas 18 rodadas, ele voltou. Um Kafka que não é marcado não apareceu no mini PC, então ali o cliente em Rattle não foi visto com um.
 
 ## O decodificador das mensagens
 

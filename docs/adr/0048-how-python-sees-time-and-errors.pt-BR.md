@@ -11,10 +11,13 @@ O consumer em Python usa o `psycopg`, que usa a libpq, o cliente do próprio Pos
 - **Nenhum código quando uma conexão não abre.** A libpq só dá um texto, tanto para uma senha errada quanto para um servidor que está iniciando. A [decisão 30](0030-which-errors-of-postgresql-pass.pt-BR.md) precisa do código.
 - **Nenhum limite de tempo para uma transação inteira.** O `transaction_timeout`, no servidor, termina a transação com `25P04`, que não está na lista da decisão 30. Ele também não faz nada se o servidor ou a rede ficar em silêncio.
 
+**Os planos dos comandos** entraram em 26/12/2026. O `psycopg` prepara um comando que se repete, e então o PostgreSQL guarda o plano dele. Um plano feito para uma tabela pequena lê a tabela inteira a cada evento, também depois que ela cresce.
+
 ## Opções
 
 - **Para os erros:** pedir o código de outro jeito, tentar tudo de novo ou ler o texto.
 - **Para o tempo:** o limite do servidor, um limite para cada espera ou um timer no cliente que derruba a conexão.
+- **Para os planos:** um plano novo para cada comando, ou uma sessão e um comando que sempre vão por um índice.
 
 ## Decisão
 
@@ -24,9 +27,12 @@ O consumer em Python usa o `psycopg`, que usa a libpq, o cliente do próprio Pos
 
 **O erro no log só tem a mensagem principal do PostgreSQL,** e não o detalhe, que tem a linha inteira.
 
+**Sempre por um índice.** A sessão tem o `enable_seqscan` desligado, e a regra dos IDs ([decisão 43](0043-an-old-id-points-to-the-current-one.pt-BR.md)) acha as suas linhas por arrays, e não por `JOIN`. Cada um sozinho não basta: com o `JOIN`, o PostgreSQL lê o índice inteiro no lugar da tabela inteira. Isso muda só o caminho, e não o resultado.
+
 ## Consequências
 
+- Um teste começa com uma tabela pequena e conta as linhas lidas, por um índice ou não: cerca de 3 para cada evento. Ele falha se qualquer parte desta decisão sair.
 - Os textos estão em inglês porque a nossa imagem está. Em outro idioma, um servidor que inicia pararia o consumer, o que aparece.
 - Uma gravação lenta é "não se sabe", e nunca "não foi salvo". A decisão 42 já cobre isso.
 - Testado com um PostgreSQL real: uma senha errada, nenhuma conexão livre, uma tabela que alguém segura e uma conexão que o administrador encerra. Testado com um servidor falso: nenhuma pergunta sobre a senha e uma assinatura errada.
-- Não testado: os textos de um servidor que inicia ou para. O próximo pull request tem as quedas.
+- PostgreSQL parado e morto com o programa trabalhando: ele sempre continuou sozinho. No único log lido, o servidor cortou a conexão, recusou ou deu `57P01`. Os textos de um servidor que inicia ou para não apareceram, então continuam sem teste.

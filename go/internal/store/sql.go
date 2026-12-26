@@ -1,0 +1,173 @@
+// The SQL of the consumer, whole and fixed: every value goes as a parameter.
+
+package store
+
+import (
+	"errors"
+	"math/big"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/nielsencampos/rattle-streaming-poc/go/internal/event"
+)
+
+// partition is the only one of the topic.
+const partition = 0
+
+// selectOffset reads where the consumer stopped, with the last record before it (ADR 41).
+const selectOffset = `
+SELECT next_offset, last_record_offset, last_record_time_ms, last_record_key
+FROM consumer_offsets
+WHERE topic = $1 AND partition_id = $2`
+
+// commands has what goes in a transaction. It is a value so that a test can break one of them.
+type commands struct {
+	upsertEvent, insertRevision, linkIDs, insertRefusal, insertOffset, updateOffset string
+}
+
+// ourCommands are the ones of the program.
+var ourCommands = commands{
+	// A newer version replaces an older one, never the reverse. The same version changes nothing.
+	upsertEvent: `
+INSERT INTO earthquakes (
+    event_id, occurred_at, updated_at, latitude, longitude, depth_km, magnitude,
+    magnitude_type, event_type, status, network, place
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+ON CONFLICT (event_id) DO UPDATE SET
+    occurred_at = excluded.occurred_at,
+    updated_at = excluded.updated_at,
+    latitude = excluded.latitude,
+    longitude = excluded.longitude,
+    depth_km = excluded.depth_km,
+    magnitude = excluded.magnitude,
+    magnitude_type = excluded.magnitude_type,
+    event_type = excluded.event_type,
+    status = excluded.status,
+    network = excluded.network,
+    place = excluded.place
+WHERE earthquakes.updated_at < excluded.updated_at`,
+
+	// The first arrival of a version is the one that counts.
+	insertRevision: `
+INSERT INTO earthquake_revisions (event_id, updated_at, magnitude, status, published_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (event_id, updated_at) DO NOTHING`,
+
+	// The rule of the IDs (ADR 43). known: the IDs of the message, and the ones that they point to.
+	// members: the rows of those, and the rows that point to them. As arrays, and not as joins, so
+	// that PostgreSQL looks for each one in an index.
+	linkIDs: `
+WITH known AS (
+    SELECT unnest($1::text[]) AS id
+    UNION
+    SELECT superseded_by FROM earthquakes
+    WHERE event_id = ANY ($1::text[]) AND superseded_by IS NOT NULL
+), members AS (
+    SELECT event_id, updated_at FROM earthquakes
+    WHERE event_id = ANY (ARRAY(SELECT id FROM known))
+        OR superseded_by = ANY (ARRAY(SELECT id FROM known))
+), winner AS (
+    SELECT event_id FROM members ORDER BY updated_at DESC, event_id COLLATE "C" LIMIT 1
+)
+UPDATE earthquakes AS e
+SET superseded_by = nullif(w.event_id, e.event_id)
+FROM winner AS w
+WHERE e.event_id = ANY (ARRAY(SELECT event_id FROM members))
+    AND e.superseded_by IS DISTINCT FROM nullif(w.event_id, e.event_id)`,
+
+	// No columns after ON CONFLICT: naming them needs SELECT, which this user does not have
+	// (ADR 47).
+	insertRefusal: `
+INSERT INTO rejected_events (topic, partition_id, record_offset, reason, payload)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT DO NOTHING`,
+
+	insertOffset: `
+INSERT INTO consumer_offsets (
+    topic, partition_id, next_offset, last_record_offset, last_record_time_ms, last_record_key
+) VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT DO NOTHING`,
+
+	// The offset only moves from the one that this consumer knows: this is what protects the data.
+	updateOffset: `
+UPDATE consumer_offsets
+SET next_offset = $3, last_record_offset = $4, last_record_time_ms = $5, last_record_key = $6
+WHERE topic = $1 AND partition_id = $2 AND next_offset = $7`,
+}
+
+// errRefusalThere and errOffsetMoved are the two commands that changed 0 rows (ADR 47).
+var (
+	errRefusalThere = errors.New("a refused record is already there")
+	errOffsetMoved  = errors.New("the offset is not the one that was read")
+)
+
+// batch gives the commands of the records, in order, and the offset after them as the last one.
+func (s *Store) batch(records []checked) *pgx.Batch {
+	batch := &pgx.Batch{}
+	for _, record := range records {
+		if record.reason != "" {
+			s.queueRefusal(batch, record)
+		} else {
+			s.queueEvent(batch, record)
+		}
+	}
+	last := records[len(records)-1]
+	args := []any{s.topic, partition, last.Offset + 1, last.Offset, timeOrNull(last.Time), last.Key}
+	command := s.sql.insertOffset
+	if s.next != nil {
+		command = s.sql.updateOffset
+		args = append(args, *s.next)
+	}
+	batch.Queue(command, args...).Exec(oneRow(errOffsetMoved))
+	return batch
+}
+
+// queueRefusal adds the row of a refused record. The payload of no value has no bytes, and is not
+// null.
+func (s *Store) queueRefusal(batch *pgx.Batch, r checked) {
+	payload := append([]byte{}, r.Value...)
+	batch.Queue(s.sql.insertRefusal, s.topic, partition, r.Offset, string(r.reason), payload).
+		Exec(oneRow(errRefusalThere))
+}
+
+// queueEvent adds the row of the event, the one of its version, and the rule of its IDs.
+func (s *Store) queueEvent(batch *pgx.Batch, r checked) {
+	e := r.event
+	updated, magnitude := instant(e.Updated), decimal(int64(e.Magnitude), 2)
+	batch.Queue(s.sql.upsertEvent, e.ID, instant(e.Time), updated, decimal(int64(e.Latitude), 6),
+		decimal(int64(e.Longitude), 6), decimal(int64(e.Depth), 3), magnitude, e.MagnitudeType,
+		e.Type, e.Status, e.Network, e.Place)
+	batch.Queue(s.sql.insertRevision, e.ID, updated, magnitude, e.Status, instant(r.Time))
+	batch.Queue(s.sql.linkIDs, append([]string{e.ID}, e.OtherIDs...))
+}
+
+// oneRow gives the error if a command did not change exactly one row.
+func oneRow(otherwise error) func(pgconn.CommandTag) error {
+	return func(tag pgconn.CommandTag) error {
+		if tag.RowsAffected() != 1 {
+			return otherwise
+		}
+		return nil
+	}
+}
+
+// decimal gives an integer as a numeric with that many decimal places, with no floating point.
+func decimal(value int64, places int32) pgtype.Numeric {
+	return pgtype.Numeric{Int: big.NewInt(value), Exp: -places, Valid: true}
+}
+
+// instant gives a time, which event.Check has already limited to the years 1 to 9999.
+func instant(ms int64) time.Time {
+	return time.UnixMilli(ms).UTC()
+}
+
+// timeOrNull gives the time of a record as a number, or null if it came with none.
+func timeOrNull(ms int64) *int64 {
+	if ms == event.NoTime {
+		return nil
+	}
+	return &ms
+}

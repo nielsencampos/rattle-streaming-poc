@@ -1,0 +1,66 @@
+# O consumer: configuração e log
+
+[English](consumer.md) · **Português (Brasil)** · [Español (Latinoamérica)](consumer.es-419.md)
+
+Os três consumers, em Rattle, Python e Go, leem a mesma configuração e escrevem as mesmas frases no log. Esta página é o contrato entre eles. O de Rattle e o de Go ainda não estão prontos.
+
+## Configuração
+
+São variáveis de ambiente. Elas estão no `.env.example`, e o producer também usa a porta do Kafka e o tópico. Uma variável vazia conta como ausente.
+
+| Variável | Padrão | O que é |
+|---|---|---|
+| `POSTGRES_CONSUMER_PASSWORD` | nenhum | A senha do usuário `tremor_consumer`. Sem ela, o consumer para antes de se conectar. Só ASCII imprimível ([decisão 3](adr/0003-scram-written-in-rattle.pt-BR.md)). |
+| `TREMOR_TOPIC` | `earthquakes` | O tópico. Só muda quando o log é outro ([decisão 41](adr/0041-the-consumer-recognizes-the-log.pt-BR.md)). |
+| `TREMOR_KAFKA_PORT` | `9092` | A porta do Kafka neste computador. |
+| `TREMOR_POSTGRES_PORT` | `5432` | A porta do PostgreSQL neste computador. |
+
+O endereço é sempre `127.0.0.1`, o banco é `tremor` e a partição é a 0. Para iniciar o de Python, em `python/`: `uv run --env-file ../.env consume`. Só um consumer roda de cada vez.
+
+## Frases do log
+
+A [decisão 45](adr/0045-one-line-that-may-be-lost.pt-BR.md) diz como uma linha é escrita. Estes são os textos, depois do nível. As palavras em maiúsculas mudam.
+
+| Nível | Frase | Quando |
+|---|---|---|
+| `INFO` | `started: topic TOPIC, from the start` | Nada foi salvo deste tópico até hoje. |
+| `INFO` | `started: topic TOPIC, from offset OFFSET` | Segue de onde parou. |
+| `INFO` | `batch saved: RECORDS records, next offset OFFSET, MS ms` | Uma linha para cada parte, quando ela inteira está salva. Uma parte tem até 1.000 records, e normalmente é uma transação ([decisão 40](adr/0040-a-large-response-is-saved-in-parts.pt-BR.md)). `RECORDS` conta os salvos e os recusados. |
+| `INFO` | `stopped: a signal asked for it` | SIGTERM ou SIGINT. |
+| `WARNING` | `refused: offset OFFSET, REASON` | Uma linha para cada record recusado, antes da linha da parte dele. `REASON` é um dos motivos da [lista](message-format.pt-BR.md#o-que-um-consumer-recusa-e-em-que-ordem). |
+| `WARNING` | `trying again in SECONDS s: WHY` | O PostgreSQL não aceitou uma parte, e isso pode passar. |
+| `WARNING` | `Kafka: WHY` | Um problema com o Kafka que passa. O cliente se conecta de novo sozinho. |
+| `WARNING` | `LINES log lines lost` | Linhas que não acharam espaço, como explicado abaixo. |
+| `ERROR` | `stopped: WHY` | Parou de vez, e alguém precisa olhar. |
+
+`MS` é o tempo da última tentativa, em milissegundos inteiros, arredondado para baixo: do começo dela, com a conexão nova se foi preciso, até a resposta ao `COMMIT`. Se a tentativa só descobriu que a parte já estava salva, ela termina quando isso é conhecido.
+
+**Uma parte já salva até o meio** ([decisão 42](adr/0042-after-not-known-read-the-offset.pt-BR.md)) só ganha linhas quando o resto também está salvo: uma para cada record recusado, e um só `batch saved`, que conta todos.
+
+## Por que parou
+
+O que vem depois de `stopped: `, como erro. O código do programa é 0 em todos ([decisão 44](adr/0044-when-docker-starts-it-again.pt-BR.md)).
+
+| Frase | Quando |
+|---|---|
+| `VARIABLE WHY` | Uma variável falta ou está errada. O valor dela nunca aparece. |
+| `offset OFFSET: version VERSION is unknown` | Uma mensagem de outra versão. Tudo antes dela está salvo. |
+| `the record at offset OFFSET is not the one that was saved: the topic was made again, or lost its end` | Outro log ([decisão 41](adr/0041-the-consumer-recognizes-the-log.pt-BR.md)). |
+| `offset OFFSET is not in the log, WHY` | O log é mais curto do que o que foi salvo, ou o começo dele sumiu. |
+| `there is no partition 0 of a topic TOPIC` | Por 60 segundos. |
+| `a refused record from OFFSET to OFFSET is already there, and the offset is not: is it another log with the same name?` | Também outro log ([decisão 47](adr/0047-a-row-that-is-already-there.pt-BR.md)). Os dois são o primeiro e o último record da parte. |
+| `the offset is OFFSET, and not from OFFSET to OFFSET: somebody else moves it` | Dois consumers ao mesmo tempo. O primeiro `OFFSET` é o do banco, ou `missing` se a linha sumiu. O segundo é o que estava salvo antes da parte, ou o do primeiro record dela se nada estava. O terceiro é o seguinte ao último record dela. |
+| `Kafka: WHY` | O Kafka ou o cliente dele deu um erro que não passa. |
+| `PostgreSQL CODE: WHY` | O PostgreSQL deu um erro que não passa. `CODE` tem 5 caracteres, ou é `connection` se não houver código. |
+
+Onde há `WHY`, cada consumer tem as palavras do próprio cliente. Nenhuma frase tem uma senha, nem nada de uma mensagem. De um erro do PostgreSQL só sai a mensagem principal: o detalhe tem a linha inteira.
+
+O programa em Python tem mais uma, para um erro que ninguém esperava: `broke: KIND at PLACE`, como erro. Ele sai com o código 1 e inicia de novo.
+
+## Linhas que se perderam
+
+Isto completa a [decisão 45](adr/0045-one-line-that-may-be-lost.pt-BR.md), para os três consumers. Ela diz que a próxima linha a sair leva o número de linhas perdidas. Ele tem uma linha só dele, já que o fim de um texto longo é cortado em 512 bytes:
+
+- Antes da próxima linha, o consumer escreve `LINES log lines lost`, como em `3 log lines lost`.
+- A contagem só volta a 0 se essa linha sair.
+- Se ela não sair, a próxima linha não é tentada e soma um à contagem. A própria linha da contagem nunca conta.

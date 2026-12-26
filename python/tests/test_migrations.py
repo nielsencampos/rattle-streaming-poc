@@ -10,6 +10,7 @@ from alembic import command
 from alembic.config import Config
 from psycopg import errors
 
+from compare_consumers import current_ids
 from conftest import Connect
 from tremor_consumer.statements import LINK
 
@@ -194,32 +195,6 @@ def test_last_record_may_be_a_refused_one(
     ).fetchall() == [(time_ms, key)]
 
 
-def expected(messages: list[tuple[str, int, list[str]]]) -> dict[str, tuple[int, str | None]]:
-    """
-    The rule of the ids (ADR 43) as a simple model, with a set for each group.
-
-    Args:
-        messages (list[tuple[str, int, list[str]]]): The id, the day and the other ids of each one.
-
-    Returns:
-        dict[str, tuple[int, str | None]]: The day of each row, and the id that took its place.
-    """
-    days: dict[str, int] = {}
-    groups: list[set[str]] = []
-
-    for event_id, day, others in messages:
-        days[event_id] = max(day, days.get(event_id, day))
-        mentioned = {event_id, *others}
-        joined = {event_id}.union(*(group for group in groups if group & mentioned))
-        groups = [group for group in groups if not group & mentioned] + [joined]
-
-    current = {
-        one: min(group, key=lambda name: (-days[name], name)) for group in groups for one in group
-    }
-
-    return {one: (days[one], None if head == one else head) for one, head in current.items()}
-
-
 @pytest.mark.parametrize("seed", range(150))
 def test_ids_that_change(connect: Connect, seed: int) -> None:
     """
@@ -240,7 +215,7 @@ def test_ids_that_change(connect: Connect, seed: int) -> None:
             "SELECT event_id, extract(day FROM updated_at)::integer, superseded_by FROM earthquakes"
         )
 
-        assert {one: (day, head) for one, day, head in rows} == expected(messages), messages
+        assert {one: (day, head) for one, day, head in rows} == current_ids(messages), messages
 
 
 def test_the_rule_of_the_ids_uses_the_index(connect: Connect) -> None:

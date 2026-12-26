@@ -285,10 +285,13 @@ def serve(listener: socket.socket, broker: Broker) -> None:
                 talk(client, broker)
 
 
-def connecting(port: int) -> int:
-    """Counts the sockets of this computer that wait for an answer from this port."""
-    lines = Path("/proc/net/tcp").read_text().splitlines()[1:]
-    return sum(line.split()[2:4] == [f"0100007F:{port:04X}", "02"] for line in lines)
+def connecting(port: int) -> set[str]:
+    """Gives the addresses of the sockets that wait for an answer from this port.
+
+    They are a set, and not a count: Linux may give the same row more than once.
+    """
+    rows = [line.split() for line in Path("/proc/net/tcp").read_text().splitlines()[1:]]
+    return {row[1] for row in rows if row[2:4] == [f"0100007F:{port:04X}", "02"]}
 
 
 @contextlib.contextmanager
@@ -304,7 +307,7 @@ def full(port: int, came: Callable[[], None]) -> Iterator[None]:
         def watch() -> None:
             """Looks until one more tries, or nobody needs to know."""
             while not over.wait(0.01):
-                if connecting(port) > before:
+                if connecting(port) - before:
                     came()
                     return
 

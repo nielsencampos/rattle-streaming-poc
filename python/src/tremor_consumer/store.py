@@ -8,7 +8,7 @@ anything else, so it does not matter whether the last COMMIT was heard (ADR 42).
 
 import os
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -174,7 +174,15 @@ def time_limit(connection: Connection, seconds: float) -> Iterator[None]:
     """
     # A descriptor of its own: the connection may close its one, and Linux give the number away.
     with socket(fileno=os.dup(connection.fileno())) as line:
-        timer: Timer = Timer(seconds, line.shutdown, [SHUT_RDWR])
+
+        def shut_down() -> None:
+            """
+            End the connection, if PostgreSQL did not do it before.
+            """
+            with suppress(OSError):
+                line.shutdown(SHUT_RDWR)
+
+        timer: Timer = Timer(seconds, shut_down)
         timer.start()
 
         try:
@@ -271,6 +279,8 @@ class Store:
                 sslmode="disable",
                 gssencmode="disable",
                 connect_timeout=OPEN_SECONDS,
+                # A plan made for a small table would read all of it, also after it grows (ADR 48).
+                options="-c enable_seqscan=off",
                 autocommit=True,  # BEGIN and COMMIT are written here, and nowhere else
             )
 
@@ -340,8 +350,8 @@ class Store:
             self.close()
 
             raise CannotSave(
-                f"the offset is {found and found.next_offset}, and not from {before} to {last + 1}:"
-                " somebody else moves it"
+                f"the offset is {'missing' if found is None else found.next_offset}, and not from"
+                f" {before} to {last + 1}: somebody else moves it"
             )
 
         self.place = found

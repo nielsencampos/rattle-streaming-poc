@@ -14,6 +14,7 @@ import os
 import random
 import re
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -36,6 +37,9 @@ SEED = time.time_ns() % 1_000_000
 # How long each case goes on.
 KILLS_S, WORKERS, ENOUGH_KILLS = 40.0, 4, 100
 HELD_S, LATE_TOPIC_S = 60.0, 20.0
+# Longer than the 9 seconds after which Kafka may mark a broker as unavailable, and than the 15
+# that the client waits for a Fetch.
+FROZEN_S = 20.0
 PARKED = 20
 LEAVES_IN_S = 0.1
 # How long a client that has to stop by itself may take.
@@ -43,9 +47,9 @@ ENDS_IN_S = 20.0
 LIMIT_S = 60.0
 # How long a producer may take to send what is left, once Kafka is back.
 FLUSH_S = 30
-# The faults of an outage that decision 21 says to try again.
+# The faults of an outage that decisions 21 and 52 say to try again.
 PASSES = re.compile(
-    r"(connect|request \d+) (closed|timed out|lost \d+|code (-1|3|5|6|9|56|74|75|78))"
+    r"(connect|request \d+) (closed|timed out|lost \d+|code (-1|3|5|6|9|56|74|75|78))|0 brokers"
 )
 RATE = 10_000
 # The end of a client that got SIGTERM while the broker held its Fetch.
@@ -245,7 +249,7 @@ def end_to_end(case: Case) -> None:
         case.expect(len(truth.lines) == count, f"the log has {len(truth.lines)} records")
         with relay(case.kafka.port) as wire:
             case.whole(topic, truth, port=wire.port)
-        answers = [answer for _, answer in wire.fetches() if answer]
+        answers = [answer for _, answer in wire.asked(1) if answer]
         cut = sum(cut_at_end(answer) for answer in answers)
         big = sum(len(answer) > 100_000 for answer in answers)
         case.expect(cut > 0, f"{topic}: no response ended in the middle of a batch")
@@ -274,7 +278,7 @@ def write_after(case: Case, topic: str, producer: Producer, errors: Sequence[str
     return values[-1]
 
 
-def outage(case: Case, how: str, reading: bool) -> None:
+def outage(case: Case, how: str, reading: bool, port: int = 0) -> None:
     """The broker goes away and comes back, with a producer that never stops."""
     kafka, topic = case.kafka, f"{how}-{'reading' if reading else 'parked'}"
     kafka.topic(topic)
@@ -298,7 +302,7 @@ def outage(case: Case, how: str, reading: bool) -> None:
             producer.poll(0)
 
     writer = threading.Thread(target=write)
-    client = case.client(topic, wait_ms=5000, slow_ms=100 if reading else 0)
+    client = case.client(topic, wait_ms=5000, slow_ms=100 if reading else 0, port=port)
     client.story.wait_for("save", 3 if reading else 1, LIMIT_S)
     time.sleep(0 if reading else 1)
     if reading:
@@ -308,8 +312,8 @@ def outage(case: Case, how: str, reading: bool) -> None:
     kafka.down(how)
     if not reading:
         writer.start()
-    time.sleep(1)
-    kafka.up()
+    time.sleep(FROZEN_S if how == "pause" else 1)
+    kafka.up(how)
     start = time.monotonic()
     client.story.wait_for("connected", 2, LIMIT_S)
     back = time.monotonic() - start
@@ -340,6 +344,24 @@ def outages(case: Case) -> None:
     for how in ("stop", "kill"):
         for reading in (True, False):
             outage(case, how, reading)
+
+
+def frozen(case: Case) -> None:
+    """The broker stands still for longer than Kafka accepts, as when a computer sleeps.
+
+    When it goes on, Kafka may mark it as unavailable for a moment, but not always: how many times
+    it did is only told, since the client does not decide that. It also says how many brokers each
+    answer to Metadata had. No broker is possible, by the code of Kafka, but it was never seen here
+    (decision 52): the fake broker of `check_run.py` tests that.
+    """
+    with relay(case.kafka.port) as between:
+        outage(case, "pause", False, between.port)
+        answers = [answer for _, answer in between.asked(3) if answer]
+    counts = [struct.unpack_from(">i", answer, 8)[0] for answer in answers]
+    case.notes.append(
+        f"marked as unavailable {case.kafka.times_fenced()} times, and how many brokers each "
+        f"answer to Metadata had: {counts}"
+    )
 
 
 # ---- 3. The client is killed at random
@@ -676,7 +698,7 @@ def parked(case: Case) -> None:
             case.expect(client.reach(5), "it did not get to the end")
             time.sleep(later)
             took = client.leave()
-            fetches = wire.fetches()
+            fetches = wire.asked(1)
         case.expect(len(fetches) == 2 and fetches[-1][1] is None, "no Fetch was at the broker")
         case.expect(took < LEAVES_IN_S, f"it took {took:.3f} s to leave")
         case.same(client, truth)
@@ -722,6 +744,7 @@ CASES: dict[str, tuple[str, Callable[[Case], None]]] = {
     "1 end to end": ("main", end_to_end),
     "2 outages, through Docker's proxy": ("proxy", outages),
     "2 outages, straight on the host": ("host", outages),
+    "2 frozen, and let go": ("frozen", frozen),
     "3 kill -9 at random": ("main", kills),
     "4a a quota that the batches fit in": ("quota", fits),
     "4b a batch above the quota": ("held", above),

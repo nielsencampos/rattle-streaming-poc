@@ -28,11 +28,15 @@ from confluent_kafka.admin import (  # type: ignore[attr-defined]
 from confluent_kafka.cimpl import TIMESTAMP_NOT_AVAILABLE, KafkaException, NewTopic
 
 from capture_kafka import exchange, string
+from check_run import crc32c, varint
 
 COMPOSE = Path(__file__).resolve().parent.parent / "docker" / "docker-compose.yml"
 BIN, DATA = "/opt/kafka/bin", "/var/lib/kafka/data"
 START_LIMIT_S = 90.0
 READ_LIMIT_S = 30.0
+
+# The time, the key and the value of a record. Any of them may be missing.
+type Raw = tuple[int | None, bytes | None, bytes | None]
 
 
 def image() -> str:
@@ -74,6 +78,25 @@ def line_of(message: Message) -> str:
     return " ".join(parts) + "\n"
 
 
+def batch_of(records: list[Raw]) -> bytes:
+    """Writes a batch with any time, key and value, which no producer would do."""
+
+    def data(content: bytes | None) -> bytes:
+        """Writes bytes that may be null."""
+        return varint(-1) if content is None else varint(len(content)) + content
+
+    times = [-1 if time_ms is None else time_ms for time_ms, _, _ in records]
+    body = b""
+    for index, (_, key, value) in enumerate(records):
+        inside = b"\0" + varint(times[index] - times[0]) + varint(index)
+        inside += data(key) + data(value) + varint(0)
+        body += varint(len(inside)) + inside
+    last = len(records) - 1
+    head = struct.pack(">hiqqqhii", 0, last, times[0], max(times), -1, -1, -1, len(records))
+    checked = head + body
+    return struct.pack(">qiibI", 0, len(checked) + 9, 0, 2, crc32c(checked)) + checked
+
+
 @dataclass
 class Truth:
     """What is in a partition, as somebody else read it: where it starts and ends, and each line."""
@@ -96,6 +119,16 @@ class Dump:
     records: list[tuple[int, str]]
 
 
+def address_of(port: int) -> dict[str, str | int | float | bool]:
+    """Where a broker of this computer is. Only in IPv4: Docker does not open the port on ::1, and
+    `librdkafka` may drop a request when one address of `localhost` refuses it."""
+    return {
+        "bootstrap.servers": f"127.0.0.1:{port}",
+        "broker.address.family": "v4",
+        "log_level": 0,
+    }
+
+
 @dataclass
 class Broker:
     """One Kafka in a container."""
@@ -105,9 +138,9 @@ class Broker:
     admin: AdminClient
 
     @property
-    def address(self) -> dict[str, str | int]:
+    def address(self) -> dict[str, str | int | float | bool]:
         """Where it is, for `librdkafka`, which says nothing by itself: a broker is killed here."""
-        return {"bootstrap.servers": f"127.0.0.1:{self.port}", "log_level": 0}
+        return address_of(self.port)
 
     def wait_ready(self) -> None:
         """Waits until it answers."""
@@ -196,6 +229,13 @@ class Broker:
             (code,) = struct.unpack_from(">h", answer, 4 + 4 + 2 + len(topic) + 4 + 4)
         return int(code)
 
+    def fill(self, topic: str, records: list[Raw]) -> None:
+        """Writes records as they are, each one in its batch if there are few."""
+        size = 1 if len(records) < 200 else 500
+        for start in range(0, len(records), size):
+            if code := self.write(topic, batch_of(records[start : start + size])):
+                raise RuntimeError(f"{topic}: Kafka refused a batch, with error {code}")
+
     def run(self, tool: str, *arguments: str) -> str:
         """Runs a tool of Kafka inside the container."""
         server = f"--bootstrap-server=localhost:{self.port}"
@@ -226,12 +266,18 @@ class Broker:
         return Dump(batches, [(int(offset), payload) for offset, payload in records])
 
     def down(self, how: str) -> None:
-        """Takes it down: `stop`, which lets it finish, or `kill`, which is `kill -9`."""
-        docker(*(["stop", "-t", "30"] if how == "stop" else ["kill"]), self.name)
+        """Takes it down: `stop`, which lets it finish, `kill`, which is `kill -9`, or `pause`."""
+        docker(*(["stop", "-t", "30"] if how == "stop" else [how]), self.name)
 
-    def up(self) -> None:
-        """Starts it again, with the same files."""
-        docker("start", self.name)
+    def up(self, how: str) -> None:
+        """Starts it again, with the same files, or lets it go on after a `pause`."""
+        docker("unpause" if how == "pause" else "start", self.name)
+
+    def times_fenced(self) -> int:
+        """Counts how many times Kafka marked this broker as unavailable, by its own log."""
+        files = f"$(echo {DATA}/__cluster_metadata-0/*.log | tr ' ' ,)"
+        tool = f"{BIN}/kafka-dump-log.sh --cluster-metadata-decoder --files {files}"
+        return docker("exec", self.name, "sh", "-c", tool).count('"fenced":1}')
 
 
 def settings(port: int, controller: int, host: bool) -> dict[str, str | int]:
@@ -271,7 +317,7 @@ def broker(name: str, host: bool = False) -> Iterator[Broker]:
     env = [f"--env=KAFKA_{key}={value}" for key, value in values]
     try:
         docker("run", "-d", "--name", named, *network, *env, image())
-        admin = AdminClient({"bootstrap.servers": f"127.0.0.1:{port}", "log_level": 0})
+        admin = AdminClient(address_of(port))
         started = Broker(named, port, admin)
         started.wait_ready()
         yield started
@@ -328,14 +374,14 @@ class Relay:
     port: int
     talks: list[Talk] = field(default_factory=list)
 
-    def fetches(self) -> list[tuple[bytes, bytes | None]]:
-        """Gives each Fetch that the client sent, with its response, or none if none came whole."""
+    def asked(self, api: int) -> list[tuple[bytes, bytes | None]]:
+        """Gives each request to an API, with its response, or none if none came whole."""
         found: list[tuple[bytes, bytes | None]] = []
         for talk in self.talks:
             requests, answers = framed(bytes(talk.sent)), framed(bytes(talk.came))
             answered = [*answers, *[None] * (len(requests) - len(answers))]
             pairs = zip(requests, answered, strict=True)
-            found += [(asked, came) for asked, came in pairs if asked[:2] == b"\0\1"]
+            found += [(asked, came) for asked, came in pairs if asked[:2] == struct.pack(">h", api)]
         return found
 
 
