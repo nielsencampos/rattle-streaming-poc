@@ -305,6 +305,22 @@ The first advice of the planning session was to put `_DESTROY_BROKER` in the lis
 
 **The correction** has two parts. The check now takes the next connection by its order, and not by the time. And the limit has a name, and is 90 ms in the tests of the CI, below the shortest wait. With the real client, on the machine that has the compiler, it stays at 50 ms. On a busy machine, it then refused the client that does not wait in all of 152 runs, and none of the 168 waits of the right one. With the real client, it was not run again yet. The client that failed is a small one in Python, which takes the place of the one in Rattle only to test the check.
 
+### The same check, with the real client
+
+2026-12-26. On the machine that has the compiler, the corrected check ran with the client in Rattle: 39 of 40 cases passed. The one that failed was another, `SIGTERM in the connect`, and again the mistake was in the check.
+
+**What happened.** The case makes the queue of a server full, waits until it sees the client trying to connect, and only then sends the SIGTERM. It did not see it in 20 seconds. Meanwhile, the client did what it should: it gave up after 10 seconds, tried again, and stopped at the signal.
+
+**The cause.** The check counts the waiting connections in `/proc/net/tcp` before the client comes, and looks for a higher count. While other connections come and go, Linux may give the same row more than once. Then the first count is too high, and the client is never seen. In the run that failed, nobody wrote down the count: the cause fits its times.
+
+| What was run, with no client of ours | Result |
+|---|---|
+| 29,280 readings of the table, with 3 connections waiting | 1,944 with repeated rows, and always the same 3 connections |
+| The old check, 5,040 times | 10 did not see the new connection |
+| The corrected check, 6,720 times | All saw it, and none too early |
+
+**The correction:** the check compares which connections there are, and not how many. A test repeats the rows on purpose, and fails without it. With the real client, `check_run.py` then passed in 40 of 40 cases, and `check_connect.py`, which uses the same function, in 51 of 51.
+
 ## The consumer in Go: saving in PostgreSQL
 
 2026-12-26, in a container in the cloud with 4 cores, with Docker and no Rattle compiler. As before, the assistant read the texts, and none of the code of the other two consumers.
