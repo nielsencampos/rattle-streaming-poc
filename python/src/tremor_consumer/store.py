@@ -279,6 +279,8 @@ class Store:
                 sslmode="disable",
                 gssencmode="disable",
                 connect_timeout=OPEN_SECONDS,
+                # A plan made for a small table would read all of it, also after it grows (ADR 48).
+                options="-c enable_seqscan=off",
                 autocommit=True,  # BEGIN and COMMIT are written here, and nowhere else
             )
 

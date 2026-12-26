@@ -332,3 +332,37 @@ El primer consejo de la sesión de planificación fue poner `_DESTROY_BROKER` en
 **Todavía sin probar:** PostgreSQL detenido o muerto en medio de una parte, y Kafka. Los dos vienen con el programa.
 
 **Tiempo:** unos 40 minutos, con las roturas y los textos. La espera por el responsable del proyecto no cuenta.
+
+## El consumer en Python se volvía más lento con cada parte
+
+26/12/2026, en un contenedor en la nube con 4 núcleos y 15 GiB. La sesión del consumer en Go encontró esto en su propio código, la sesión de planificación lo midió en el de Python, y el responsable del proyecto pidió la corrección. El código en Go no se leyó, solo la [decisión 51](../adr/0051-how-go-sees-postgresql.es-419.md).
+
+**El problema:** PostgreSQL leía la tabla `earthquakes` entera con cada evento. No se vio ningún dato incorrecto. El riesgo es un tópico grande que se lee otra vez: una parte podría pasar su límite de 8 segundos e intentarse de nuevo sin fin. Nadie hizo que eso pasara.
+
+Diez partes de 1.000 eventos nuevos, en una conexión, cada ronda con un PostgreSQL propio y nada más en marcha:
+
+| | La primera parte | La última parte | Filas leídas sin índice |
+|---|---|---|---|
+| Antes, 2 rondas | 0,30 y 0,33 s | 2,27 y 2,13 s | 200.019.910 |
+| Después, 2 rondas | 0,21 y 0,17 s | 0,21 y 0,20 s | 0 |
+
+**La corrección** está en la [decisión 48](../adr/0048-how-python-sees-time-and-errors.es-419.md): la sesión tiene `enable_seqscan` apagado, y la regla de los ID busca sus filas por arrays. Cada uno por sí solo también se midió:
+
+- **Solo `enable_seqscan` apagado:** ninguna fila se lee sin índice, y sigue lento. El `JOIN` lee el índice entero, 94.755.837 filas.
+- **Solo los arrays:** depende de lo que PostgreSQL sabe de la tabla cuando hace el plan. Con una tabla que nunca se usó, fue rápido. Con una vacía después de `ANALYZE`, o una con 5 eventos, fue lento otra vez. La primera medición de aquí dio solo el caso rápido, y no coincidía con la de la sesión de planificación.
+
+**Una tercera causa, que nadie había visto.** Con las dos correcciones, y una tabla que tenía 5 eventos al principio, el índice de los ID reemplazados se leía entero con cada evento: 1.797.000 filas en 6.000 eventos, y más con cada ID que se reemplaza. El tiempo todavía no lo mostraba. El motivo era un `IS NOT NULL` en la regla de los ID, la misma condición que tiene el índice. No hacía falta, y salió.
+
+**La prueba cuenta las filas,** por un índice o no, en 1.000 eventos después de una tabla pequeña: unas 3 por cada evento, con un límite de 10. Cada corrección se deshizo, una a la vez:
+
+| Qué se deshizo | Filas leídas |
+|---|---|
+| `enable_seqscan` apagado | 2.022.000 |
+| Los arrays | 1.158.172 |
+| La salida del `IS NOT NULL` | 52.100 |
+
+**El resultado no cambió:** las tablas de los ejemplos compartidos, los 150 historiales aleatorios de los ID contra el modelo, y `compare_consumers.py` con el consumer en Python.
+
+**Sin probar:** una tabla con más de 10.000 eventos, y un tópico lo bastante grande para pasar el límite de tiempo.
+
+**Tiempo:** unos 15 minutos, con las mediciones y los textos.

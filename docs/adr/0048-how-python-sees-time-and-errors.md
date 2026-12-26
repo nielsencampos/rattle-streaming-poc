@@ -11,10 +11,13 @@ The consumer in Python uses `psycopg`, which uses libpq, the client of PostgreSQ
 - **No code when a connection does not open.** libpq gives only a text, both for a wrong password and for a server that is starting. [Decision 30](0030-which-errors-of-postgresql-pass.md) needs the code.
 - **No time limit for a whole transaction.** `transaction_timeout`, in the server, ends it with `25P04`, which is not in the list of decision 30. It also does nothing if the server or the network goes silent.
 
+**The plans of the commands** were added on 2026-12-26. `psycopg` prepares a command that comes again, and PostgreSQL then keeps its plan. One made for a small table reads the whole table for each event, also after it grows.
+
 ## Options
 
 - **For the errors:** ask for the code in some other way, try everything again, or read the text.
 - **For the time:** the limit of the server, a limit for each wait, or a timer in the client that shuts the connection down.
+- **For the plans:** a new plan for each command, or a session and a command that always go by an index.
 
 ## Decision
 
@@ -24,8 +27,11 @@ The consumer in Python uses `psycopg`, which uses libpq, the client of PostgreSQ
 
 **The error in the log has only the main message of PostgreSQL,** and not its detail, which has the whole row.
 
+**Always by an index.** The session has `enable_seqscan` off, and the rule of the IDs ([decision 43](0043-an-old-id-points-to-the-current-one.md)) finds its rows by arrays and not by joins. Each one alone is not enough: with the joins, PostgreSQL reads the whole index in place of the whole table. This changes only the way, and not the result.
+
 ## Consequences
 
+- A test starts with a small table and counts the rows that are read, by an index or not: about 3 for each event. It fails if any part of this decision is taken away.
 - The texts are in English because our image is. In another language, a server that starts would stop the consumer, which shows up.
 - A save that is slow is "not known", and never "not saved". Decision 42 already covers it.
 - Tested with a real PostgreSQL: a wrong password, no more connections, a table that somebody holds, and a connection that the administrator ends. Tested with a fake server: no question about the password, and a wrong signature.
