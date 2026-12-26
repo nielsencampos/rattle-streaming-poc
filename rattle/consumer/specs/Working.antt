@@ -1,0 +1,70 @@
+-- The work on the records that Kafka's client hands over: one part after the other, each one after
+-- the offset that the last one left, and what the client is told at the end (ADR 17, 57 and 61).
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from Rattle.client.types use choice-Handed as Handed, run-Verdict as Verdict
+from Rattle.client.specs.Loop use saved_to
+from Rattle.consumer.specs.Part use Good, last_of
+from Rattle.consumer.specs.Settling use saved_up_to
+from Rattle.consumer.specs.Taking use Taken
+from Rattle.consumer.specs.Telling use Aside
+from Rattle.consumer.specs.Trying use TriedOnce
+from Rattle.consumer.types use
+    item-Item as Item, part-Partition as Partition, place-Server as Server,
+    trying-Link as Link, trying-Tried as Tried, working-Next as Next
+from Rattle.std.specs.System.Io use Exchange
+from RattleGenerated.Prelude use None, Ok, Option, Some
+from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌
+from native.List use drop, length
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- How many records of a part are saved after a try, as PostgreSQL answered.
+abbrev pub gone : Tried → List Item → ℕ
+gone Tried.Saved items = length items
+gone (Tried.Inside count _) _ = count
+gone _ _ = 0
+
+-- The offset that the database has after a try, for the next one. A try that did not save leaves
+-- the one that was there.
+abbrev pub moved_to : (before : Option ℤ) → Tried → List Item → Option ℤ
+moved_to _ Tried.Saved (first ∷ items) = Some ((last_of first items).offset +ℤ pos 1)
+moved_to before Tried.Saved [] = before
+moved_to _ (Tried.Inside _ next) _ = Some next
+moved_to before _ _ = before
+
+-- How many records what comes next goes over.
+abbrev pub goes_over : Next → ℕ
+goes_over (Next.On count) = count
+goes_over _ = 0
+
+-- What was done so far: which connection there is, the offset that the database has, and how many
+-- of the records are saved.
+--
+-- Each try is one of `try_part`, with the connection and the offset that the one before left, so
+-- `settle` always decides with the offset that was read and the one of the last answer. Its items
+-- are the next records, in order. Only the answer to a try makes `done` or the offset move.
+pub data Worked (server : Server) (partition : Partition) (records : List Handed)
+    (first : Link) (start : Option ℤ) (known : ℕ) (from : List Exchange)
+    : (now : List Exchange) → Link → (before : Option ℤ) → (done : ℕ) → Type 0 where
+  begins : Worked server partition records first start known from from first start known
+  aside : (one now : List Exchange) (link : Link) (before : Option ℤ) (done : ℕ)
+      → Worked server partition records first start known from one link before done
+      → Aside one now
+      → Worked server partition records first start known from now link before done
+  tries : (one now : List Exchange) (link left : Link) (before : Option ℤ) (done most : ℕ)
+      (items : List Item) (tried : Tried)
+      → Worked server partition records first start known from one link before done
+      → Taken most (drop done records) (Ok items) → Good before items
+      → TriedOnce link server partition before items one now (tried, left)
+      → Worked server partition records first start known from now left
+          (moved_to before tried items) (done + gone tried items)
+
+-- All the work of one call, and what the client is told: exactly what `saved_up_to` gives for the
+-- records that are saved.
+abbrev pub Answers : {R : Type 0} → Server → Partition → List Handed → (next : ℤ) → Link
+    → (start : Option ℤ) → (known : ℕ) → (from after : List Exchange) → Verdict R × Link
+    → (before : Option ℤ) → Type 0
+Answers server partition records next first start known from after result before =
+    (done : ℕ) × Worked server partition records first start known from after result.1 before done
+    × (saved_to next result.0 ≡ saved_up_to records done next)

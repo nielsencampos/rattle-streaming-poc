@@ -17,5 +17,7 @@ pub mod Place
 pub mod Settings
 pub mod Settling
 pub mod Taking
+pub mod Telling
 pub mod Trying
 pub mod Words
+pub mod Working

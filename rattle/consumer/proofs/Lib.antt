@@ -4,6 +4,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 pub mod Calls
+pub mod Working
 
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements
 from Rattle.consumer.crate.needs use
@@ -26,6 +27,37 @@ pub from Rattle.consumer.crate.proofs.Calls use
     trying-look_first-returns-in-Err-clause-inside, trying-try_part-returns-in-End-clause-inside,
     trying-try_part-io-keep-always, trying-try_part-io-look_first-always,
     trying-try_part-io-returns, trying-try_part-io-returns-in-End, place-enter-io-returns
+pub from Rattle.consumer.crate.proofs.Working use
+    working-impl-Handler-for-Worker-save-returns,
+    working-impl-Handler-for-Worker-save-returns-in-Err,
+    working-impl-Handler-for-Worker-save-work-verdict-requires-clause-records,
+    telling-impl-Teller-say-io-returns,
+    telling-impl-Teller-say-io-returns-then-not-write,
+    working-asked_to_leave-io-returns,
+    working-impl-State-a-after-io-overflow_add-before,
+    working-impl-State-a-after-io-overflow_add-last,
+    working-impl-State-a-after-io-overflow_add-result,
+    working-impl-State-a-after-io-returns,
+    working-impl-State-a-after-overflow_add-before,
+    working-impl-State-a-after-overflow_add-last,
+    working-impl-State-a-after-overflow_add-result,
+    working-impl-State-a-after-returns-clause-moved,
+    working-impl-State-a-tell_saved-io-loop-offset-preserved,
+    working-impl-State-a-tell_saved-io-returns,
+    working-impl-State-a-work-io-next_part-requires-clause-records,
+    working-impl-State-a-work-io-overflow_add-done,
+    working-impl-State-a-work-io-parts-init,
+    working-impl-State-a-work-io-parts-preserved,
+    working-impl-State-a-work-io-returns,
+    working-impl-State-a-work-io-returns-in-Err,
+    working-impl-State-a-work-io-returns-in-Over,
+    working-impl-State-a-work-io-returns-then-asked_to_leave,
+    working-impl-State-a-work-io-returns-then-done-len,
+    working-impl-State-a-work-next_part-requires-clause-records,
+    working-impl-State-a-work-overflow_add-done,
+    working-impl-State-a-work-parts-preserved,
+    working-impl-State-a-work-returns-then-done-len-clause-told,
+    working-time_now-io-returns
 from Rattle.consumer.specs.Item use Read
 from Rattle.consumer.specs.Lemmas.Digits use one_more, the_first, written_at
 from Rattle.consumer.specs.Lemmas.Facts use ends_with, event_of_item, ids_fit, nothing

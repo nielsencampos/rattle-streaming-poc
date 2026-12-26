@@ -1,0 +1,22 @@
+-- The calls that say nothing to PostgreSQL: a line of the log, the clock, and a look at the signals.
+
+from Prim.Native.Nat use ℕ
+from Rattle.line.specs.Line use clock
+from Rattle.line.specs.Socket use Waited
+from Rattle.line.types use line-Broken as Broken, line-Line as Line
+from Rattle.log.specs.Output use Wrote
+from Rattle.log.types use text-Level as Level
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends
+from RattleGenerated.Prelude use Result
+from std.Bool use Bool
+from std.List use List
+
+-- Any number of them, one after the other. Each one is whole.
+pub data Aside (from : List Exchange) : (now : List Exchange) → Type 0 where
+  silent : Aside from from
+  wrote : (one now : List Exchange) (level : Level) (text : List ℕ) (went : Bool)
+      → Aside from one → Wrote level text one now went → Aside from now
+  timed : (one now : List Exchange) → Aside from one → Appends clock one now → Aside from now
+  waited : (one now : List Exchange) (line : Line) (deadline : ℕ) (found : Result _ Broken)
+      → Aside from one → Waited line deadline one now found → Aside from now

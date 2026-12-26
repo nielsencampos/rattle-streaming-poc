@@ -1,0 +1,67 @@
+-- What the work of one call means (ADR 61): no more records are called saved than the ones that
+-- were tried, and each one of them has a try that PostgreSQL answered.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.client.types use choice-Handed as Handed
+from Rattle.consumer.specs.Lemmas.Settling use inside_goes_on
+from Rattle.consumer.specs.Lemmas.Taking use same_length
+from Rattle.consumer.specs.Part use Good
+from Rattle.consumer.specs.Taking use Taken
+from Rattle.consumer.specs.Trying use GoesOn, TriedOnce
+from Rattle.consumer.specs.Working use Worked, aside, begins, gone, tries
+from Rattle.consumer.types use
+    item-Item as Item, part-Partition as Partition, place-Server as Server,
+    trying-Link as Link, trying-Tried as Tried
+from Rattle.std.specs.System.Io use Exchange
+from RattleGenerated.Prelude use Ok, Option, Some
+from RattleIntegers.Integer use ℤ
+from native.Decide use dec_lt
+from native.List use drop, length, lengths
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- A try saves no more than its items,
+pub gone_most : (before : Option ℤ) (items : List Item) (tried : Tried) → 0 < length items
+    → Good before items → GoesOn before items tried → gone tried items ≤ length items
+gone_most _ [] _ none _ _ = absurd (grind only (none, lengths))
+gone_most _ (_ ∷ _) Tried.Saved _ _ _ = omega
+gone_most before (first ∷ items) (Tried.Inside count next) _ good (there, is) =
+    let (_, _, fewer) = inside_goes_on before first items there next count good is in
+    omega only (fewer)
+gone_most _ (_ ∷ _) (Tried.Unsure _) _ _ _ = omega
+gone_most _ (_ ∷ _) (Tried.Again _) _ _ _ = omega
+gone_most _ (_ ∷ _) Tried.OtherLog _ _ _ = omega
+gone_most _ (_ ∷ _) (Tried.Moved _) _ _ _ = omega
+gone_most _ (_ ∷ _) (Tried.Stop _) _ _ _ = omega
+
+-- which are no more than the records that are left.
+pub part_fits : (most done : ℕ) (records : List Handed) (before : Option ℤ) (items : List Item)
+    (tried : Tried) → done ≤ length records → Taken most (drop done records) (Ok items)
+    → Good before items → GoesOn before items tried → done + gone tried items ≤ length records
+part_fits _ done records before items tried inside (some, _, all, _, _, _) good goes =
+    let same = same_length _ items all in
+    grind only (inside, same, lengths, gone_most before items tried some good goes)
+
+-- Each record that is called saved, but for the ones that were known, is one of a part that
+-- PostgreSQL saved, or of the start of one that its offset says is saved. `at` is where the part
+-- started.
+pub each_was_answered : {server : Server} {partition : Partition} {records : List Handed}
+    {first : Link} {start : Option ℤ} {known : ℕ} {from now : List Exchange} {link : Link}
+    {before : Option ℤ} {done : ℕ} → Worked server partition records first start known from now
+      link before done
+    → (place : ℕ) → known ≤ place → place < done
+    → (one after : List Exchange) × (old left : Link) × (offset : Option ℤ) × (at most : ℕ)
+      × (items : List Item) × (tried : Tried)
+      × TriedOnce old server partition offset items one after (tried, left)
+      × Taken most (drop at records) (Ok items) × Good offset items
+      × (at ≤ place) × (place < at + gone tried items)
+each_was_answered begins place low high = absurd (omega only (low, high))
+each_was_answered (aside _ _ _ _ _ more _) place low high = each_was_answered more place low high
+each_was_answered (tries one now old left offset at most items tried more taken good did) place low
+    high =
+    elim (dec_lt place at) [
+      yes sooner ↦ each_was_answered more place low sooner
+    | no later ↦
+        (one, now, old, left, offset, at, most, items, tried, did, taken, good,
+          omega only (later), high)
+    ]

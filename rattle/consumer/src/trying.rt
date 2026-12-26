@@ -53,7 +53,7 @@ enum First {
 }
 
 /// Whether it is worth trying again after this error (ADR 24 and 30).
-fn worth(why: &Cause) -> bool
+pub(crate) fn worth(why: &Cause) -> bool
     ensures { result ≡ rules.worth why.now }
 {
     match why {

@@ -1,0 +1,66 @@
+//! What the consumer says, one line for each sentence, and how many of them were lost (ADR 45).
+
+use crate::sentences::{Sentence, sentence};
+use std::os::linux;
+
+ghost { use Rattle.consumer.specs.Telling as rules };
+ghost { from Rattle.std.specs.System.Io use Own };
+
+/// The standard error, and how to ask whether it is open.
+const STANDARD_ERROR: u32 = 2;
+const F_GETFD: u32 = 1;
+
+/// Who writes the log. It counts the lines that found no room.
+#[derive(Drop)]
+pub(crate) struct Teller {
+    /// How many lines were lost since the last one that says so.
+    lost: u64,
+}
+
+/// Whether there is somewhere to write the log. If not, the next file or connection would get its
+/// number, and the lines would go there. So this comes before anything is opened.
+///
+/// - Gives: true only if Linux knows the descriptor 2.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn has_log() -> bool {
+    linux::fcntl_getfd(STANDARD_ERROR, F_GETFD) >= 0
+}
+
+impl Teller {
+    /// Starts with no line lost.
+    pub(crate) fn new() -> Teller
+        ensures { result.lost ≡ 0 }
+    {
+        Teller { lost: 0 }
+    }
+
+    /// Writes a sentence, or counts it as lost. It never waits for who reads the log.
+    ///
+    /// - Takes: `what`, the sentence.
+    /// - Gives: true if its line went out whole. If other lines were lost before, one line says how
+    ///   many first. If that one does not go out, `what` is not tried, and is one more in the
+    ///   count.
+    /// - System calls: only those of `log::write`, for one line or two.
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    pub(crate) fn say(&mut self, what: Sentence) -> bool
+        always io { ⊤ }
+        ensures counted { result ≡ eqb self.new.lost 0 }
+        ensures io { rules.Aside io.old io.new }
+    {
+        if self.lost > 0 {
+            let (level, text) = sentence(Sentence::LinesLost { lines: self.lost });
+            if !log::write(level, &text) {
+                self.lost = self.lost.saturating_add(1);
+                return false;
+            }
+        }
+        let (level, text) = sentence(what);
+        let went = log::write(level, &text);
+        self.lost = if went { 0 } else { 1 };
+        went
+    }
+}

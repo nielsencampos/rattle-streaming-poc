@@ -1,0 +1,409 @@
+//! The function that Kafka's client calls: it saves the records in PostgreSQL, part after part, and
+//! says how far it saved (ADR 17, 40, 57 and 61).
+
+use crate::item::{Item, What};
+use crate::outage::Outage;
+use crate::owed::Owed;
+use crate::part::Partition;
+use crate::place::{Place, Server};
+use crate::sentences::Sentence;
+use crate::settling::saved_up_to;
+use crate::taking::{Last, is_last, take_part};
+use crate::telling::Teller;
+use crate::trying::{Link, Tried, try_part};
+use client::{Event, Handed, Handler, Settings, Verdict};
+use line::{Broken, Line, deadline_in, read_clock, wait_for_it};
+use pg_client::{Cause, Connection, close};
+use std::mem;
+
+ghost { use Rattle.consumer.specs.Part as parts };
+ghost { use Rattle.consumer.specs.Settling as settling };
+ghost { use Rattle.consumer.specs.Taking as taking };
+ghost { use Rattle.consumer.specs.Telling as telling };
+ghost { use Rattle.consumer.specs.Working as rules };
+ghost { use Rattle.client.specs.Loop as loops };
+ghost { from Rattle.client.specs.Choice use Rising, handed_seen };
+ghost { from std.List use map };
+
+/// Why the function stops the client.
+#[derive(Drop)]
+pub(crate) enum Ending {
+    /// The message at this offset is of a version that nobody knows.
+    UnknownVersion { offset: i64, version: u8 },
+    /// The record at this offset is not the one that was saved.
+    AnotherRecord { offset: i64 },
+    /// The client handed over a record from before the offset that the database has.
+    WentBack { offset: i64, before: i64 },
+    /// A refusal of a part, from its first record to its last one, was already there.
+    RefusalThere { first: i64, last: i64 },
+    /// The database has the offset `found`, or none, and not one from `from` to `to`.
+    Moved {
+        found: Option<i64>,
+        from: i64,
+        to: i64,
+    },
+    /// An error of PostgreSQL that does not pass.
+    Postgres { cause: Cause },
+}
+
+/// What comes after a try.
+#[derive(Drop)]
+pub(crate) enum Next {
+    /// This many records more are saved. Go on after them.
+    On { count: usize },
+    /// Nobody knows, so try the same part again, which reads the offset first.
+    AtOnce,
+    /// Wait, and then try the same part again.
+    Later,
+    /// Stop.
+    Over { why: Ending },
+}
+
+/// What the work needs and changes, but for the connection.
+#[derive(Drop)]
+pub(crate) struct State<'a> {
+    /// How to get to PostgreSQL.
+    server: Server<'a>,
+    /// Which records these are.
+    partition: Partition<'a>,
+    /// The offset that the database has, or none if nothing was ever saved.
+    before: Option<i64>,
+    /// Why the last part was not saved, for the line that says how long the wait is.
+    why: Option<Cause>,
+    /// The lines of a part that was saved up to the middle.
+    owed: Owed,
+    /// What was said of the problems with Kafka.
+    outage: Outage,
+    /// Who writes the log.
+    pub(crate) teller: Teller,
+    ghost port: { 0 < server.port },
+}
+
+/// What the function has between two calls. It has a connection, so the compiler refuses a program
+/// that forgets it.
+pub(crate) struct Worker<'a> {
+    /// The connection, if there is one.
+    pub(crate) link: Link,
+    /// The rest.
+    pub(crate) state: State<'a>,
+    /// The last record that was saved before this program, until it comes (ADR 41).
+    expected: Option<Last>,
+    /// What the client was told: everything before it is saved.
+    told: Option<i64>,
+}
+
+/// Closes the connection, if there is one.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub(crate) fn let_go(link: Link) {
+    match link {
+        Link::Open { connection } => close(connection),
+        Link::Shut { refusal_there: _ } => {}
+    }
+}
+
+/// The time of the clock, or 0 if it does not answer. It is only for the log.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn time_now() -> u64
+    always io { ⊤ }
+    ensures io { telling.Aside io.old io.new }
+{
+    read_clock().unwrap_or(0)
+}
+
+/// Whether a signal asked the program to leave. It does not wait.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn asked_to_leave(signals: u32) -> bool
+    always io { ⊤ }
+    ensures io { telling.Aside io.old io.new }
+{
+    let nobody = Line {
+        socket: u32::MAX,
+        signals,
+    };
+    match deadline_in(0) {
+        Ok(deadline) => wait_for_it(nobody, deadline) == Err(Broken::Signal),
+        Err(_why) => false,
+    }
+}
+
+/// Cuts the next part, and checks that it is after the offset that the database has.
+fn next_part<'b>(
+    before: Option<i64>,
+    records: &'b [Handed],
+    most: usize,
+) -> Result<Vec<Item<'b>>, Ending>
+    requires some { 0 < most }
+    requires records { (0 < length records.now) × taking.Growing records.now }
+    ensures {
+        (items : _) → result ≡ Ok items
+        → taking.Taken most records.now (Ok items) × parts.Good before items
+    }
+{
+    let offset = records[0].offset;
+    if let Some(before) = before {
+        if offset < before {
+            return Err(Ending::WentBack { offset, before });
+        }
+    }
+    match take_part(records, most) {
+        Ok(items) => Ok(items),
+        Err(version) => Err(Ending::UnknownVersion { offset, version }),
+    }
+}
+
+impl<'a> State<'a> {
+    /// Says that a part is saved: one line for each refused record, also those of the part that it
+    /// ends, and then one for all of it.
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn tell_saved(&mut self, items: &[Item], next: i64, since: u64)
+        always io { ⊤ }
+        ensures same {
+            (self.new.server ≡ self.old.server) × (self.new.partition ≡ self.old.partition)
+            × (self.new.before ≡ self.old.before)
+        }
+        ensures io { telling.Aside io.old io.new }
+    {
+        let ms = time_now().saturating_sub(since);
+        self.owed.add(items, items.len());
+        let owed = mem::replace(&mut self.owed, Owed::nothing());
+        for &(offset, reason) in &owed.refused {
+            let _ = self.teller.say(Sentence::Refused { offset, reason });
+        }
+        let records = owed.saved;
+        let _ = self.teller.say(Sentence::Saved { records, next, ms });
+    }
+
+    /// Takes note of how a try ended, and says what comes next.
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn after(&mut self, tried: Tried, items: &[Item], since: u64) -> Next
+        requires some { 0 < length items.now }
+        requires ready { parts.Ready items.now }
+        always io { ⊤ }
+        ensures same {
+            (self.new.server ≡ self.old.server) × (self.new.partition ≡ self.old.partition)
+        }
+        ensures moved { self.new.before ≡ rules.moved_to self.old.before tried items.now }
+        ensures over { rules.goes_over result ≡ rules.gone tried items.now }
+        ensures io { telling.Aside io.old io.new }
+    {
+        let first = items[0].offset;
+        let last = items[items.len() - 1].offset;
+        self.why = None;
+        match tried {
+            Tried::Saved => {
+                self.before = Some(last + 1);
+                self.tell_saved(items, last + 1, since);
+                Next::On { count: items.len() }
+            }
+            Tried::Inside { count, next } => {
+                self.before = Some(next);
+                self.owed.add(items, count);
+                Next::On { count }
+            }
+            Tried::Unsure { why } => {
+                self.why = Some(why);
+                Next::AtOnce
+            }
+            Tried::Again { why } => {
+                self.why = Some(why);
+                Next::Later
+            }
+            Tried::OtherLog => Next::Over {
+                why: Ending::RefusalThere { first, last },
+            },
+            Tried::Moved { found } => Next::Over {
+                why: Ending::Moved {
+                    found,
+                    from: self.before.unwrap_or(first),
+                    to: last + 1,
+                },
+            },
+            Tried::Stop { why } => Next::Over {
+                why: Ending::Postgres { cause: why },
+            },
+        }
+    }
+
+    /// Saves the records from the `known`th one on, part after part, until all of them are saved
+    /// or something else has to come first. A signal is only looked at between two parts.
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn work(
+        &mut self,
+        link: Link,
+        known: usize,
+        records: &[Handed],
+        next: i64,
+    ) -> (Verdict<Ending>, Link)
+        requires known { known ≤ length records.now }
+        requires records { taking.Growing records.now }
+        always io { ⊤ }
+        ensures told {
+            (done : ℕ) × (known ≤ done)
+            × (loops.saved_to next result.0 ≡ settling.saved_up_to records.now done next)
+        }
+        ensures io {
+            rules.Answers self.old.server self.old.partition records.now next link self.old.before
+                known io.old io.new result self.new.before
+        }
+    {
+        let mut link = link;
+        let mut done = known;
+        let mut doubted = false;
+        'parts: loop {
+            let saved_to = saved_up_to(records, done, next);
+            if done >= records.len() {
+                return (Verdict::Saved, link);
+            }
+            if done > known && asked_to_leave(self.server.signals) {
+                return (Verdict::TryAgain { saved_to }, link);
+            }
+            let items = match next_part(self.before, &records[done..], self.owed.room()) {
+                Ok(items) => items,
+                Err(reason) => return (Verdict::Stop { saved_to, reason }, link),
+            };
+            let since = time_now();
+            let (tried, left) = try_part(link, &self.server, self.partition, self.before, &items);
+            link = left;
+            match self.after(tried, &items, since) {
+                Next::On { count } => {
+                    done += count;
+                    doubted = false;
+                }
+                Next::AtOnce if !doubted => doubted = true,
+                Next::AtOnce | Next::Later => return (Verdict::TryAgain { saved_to }, link),
+                Next::Over { why } => return (Verdict::Stop { saved_to, reason: why }, link),
+            }
+        }
+    }
+}
+
+/// How many of the first records were already saved: one if a last record is expected, and none if
+/// not. If the first one is not it, this is not the log that it came from (ADR 41).
+fn known_of(expected: Option<Last>, records: &[Handed]) -> Result<usize, Ending>
+    requires { 0 < length records.now }
+    ensures { (known : ℕ) → result ≡ Ok known → known ≤ length records.now }
+{
+    let Some(last) = expected else {
+        return Ok(0);
+    };
+    if is_last(&last, &records[0]) {
+        return Ok(1);
+    }
+    Err(Ending::AnotherRecord {
+        offset: last.offset,
+    })
+}
+
+/// Whether a signal ended it. Then there is no other try, and nothing to say of one.
+pub(crate) fn is_signal(why: &Cause) -> bool {
+    matches!(why, Cause::Line { why: Broken::Signal })
+}
+
+impl<'a> Worker<'a> {
+    /// Starts after the place that was read, with the connection that read it.
+    pub(crate) fn new(
+        server: Server<'a>,
+        partition: Partition<'a>,
+        connection: Connection,
+        place: Option<Place>,
+        teller: Teller,
+    ) -> Worker<'a>
+        requires { 0 < server.port }
+        ensures {
+            result.told ≡ elim place [ Some place ↦ Some place.last.offset | None ↦ None ]
+        }
+    {
+        let (before, told, expected) = match place {
+            Some(Place { next, last }) => (Some(next), Some(last.offset), Some(last)),
+            None => (None, None, None),
+        };
+        Worker {
+            link: Link::Open { connection },
+            state: State {
+                server,
+                partition,
+                before,
+                why: None,
+                owed: Owed::nothing(),
+                outage: Outage::new(),
+                teller,
+            },
+            expected,
+            told,
+        }
+    }
+}
+
+impl Handler for Worker<'_> {
+    type Reason = Ending;
+    ghost position = { λ it. it.told };
+
+    /// Saves the records that are not saved yet.
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn save(
+        &mut self,
+        _settings: &Settings,
+        records: &[Handed],
+        start: i64,
+        next: i64,
+    ) -> Verdict<Ending> {
+        let known = match known_of(self.expected.take(), records) {
+            Ok(known) => known,
+            Err(reason) => {
+                self.told = Some(start);
+                return Verdict::Stop {
+                    saved_to: start,
+                    reason,
+                };
+            }
+        };
+        let link = mem::replace(&mut self.link, Link::Shut { refusal_there: false });
+        let (verdict, link) = self.state.work(link, known, records, next);
+        match mem::replace(&mut self.link, link) {
+            Link::Shut { refusal_there: _ } => {}
+            Link::Open { connection: _left } => unreachable!(),
+        }
+        self.told = Some(match &verdict {
+            Verdict::Saved => next,
+            Verdict::TryAgain { saved_to } | Verdict::Stop { saved_to, .. } => *saved_to,
+        });
+        verdict
+    }
+
+    /// Says how long the wait is, and the problems with Kafka that are news.
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn report(&mut self, event: Event) {
+        match event {
+            Event::Retry { fault, number, .. } => {
+                if self.state.outage.is_news(fault, number, time_now()) {
+                    let _ = self.state.teller.say(Sentence::Kafka { fault });
+                }
+            }
+            Event::AskedAgain { wait_ms, .. } => {
+                if let Some(cause) = self.state.why.take() {
+                    if !is_signal(&cause) {
+                        let cause = &cause;
+                        let _ = self.state.teller.say(Sentence::TryingAgain { wait_ms, cause });
+                    }
+                }
+            }
+            Event::Connected { .. } | Event::Stopping { .. } => {}
+        }
+    }
+}

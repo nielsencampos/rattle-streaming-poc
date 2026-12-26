@@ -1,0 +1,279 @@
+//! The whole program, from the settings to the last line (ADR 44 and 61).
+
+use crate::part::Partition;
+use crate::place::{Place, Server, start};
+use crate::sentences::{Sentence, Stop};
+use crate::settings::{Found, Settings, Wrong, settings};
+use crate::telling::Teller;
+use crate::trying::worth;
+use crate::working::{Ending, State, Worker, is_signal, let_go};
+use client::{Broken, End, Ended, Fault, Refused, Start, run};
+use line::{Line, deadline_in, wait_for_it};
+use pg_client::{Cause, Connection};
+
+ghost { from Rattle.client.specs.Loop use saved_before };
+
+/// The only partition of the topic.
+const PARTITION: i32 = 0;
+/// How long Kafka may wait for more records, in milliseconds.
+const MAX_WAIT_MS: i32 = 5_000;
+/// From how many bytes on it does not wait: 1 MiB.
+const MIN_BYTES: i32 = 1_048_576;
+/// The most that it sends, but for a larger batch, which comes whole: 4 MiB.
+const MAX_BYTES: i32 = 4_194_304;
+/// The largest response that is read: the largest that Kafka takes by default, and some more.
+const LIMIT: u32 = 104_858_624;
+/// The first wait for PostgreSQL when the program starts, in milliseconds. Each one is the double
+/// of the one before it,
+const FIRST_WAIT_MS: u32 = 1_000;
+/// up to this one.
+const LONGEST_WAIT_MS: u32 = 30_000;
+
+/// Why the program ends before it reads anything.
+#[derive(Drop)]
+enum Early {
+    /// A signal asked for it.
+    Signal,
+    /// An error of PostgreSQL that does not pass.
+    Postgres { cause: Cause },
+    /// The clock or the wait failed.
+    Wait { why: Broken },
+}
+
+/// Waits so long, and says why if something else ended the wait.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn pause(signals: u32, wait_ms: u32) -> Option<Early> {
+    let nobody = Line {
+        socket: u32::MAX,
+        signals,
+    };
+    let ended = match deadline_in(wait_ms) {
+        Ok(deadline) => wait_for_it(nobody, deadline),
+        Err(why) => Err(why),
+    };
+    match ended {
+        Ok(()) | Err(Broken::TimedOut) => None,
+        Err(Broken::Signal) => Some(Early::Signal),
+        Err(why) => Some(Early::Wait { why }),
+    }
+}
+
+/// Opens the first connection and reads where the last part ended. While PostgreSQL is out, it
+/// tries again, with a wait that grows.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn begin(
+    server: &Server,
+    partition: Partition,
+    teller: &mut Teller,
+) -> Result<(Connection, Option<Place>), Early>
+    requires { 0 < server.now.port }
+{
+    let mut wait_ms = FIRST_WAIT_MS;
+    'tries: loop {
+        let cause = match start(server, partition) {
+            Ok(found) => return Ok(found),
+            Err(cause) => cause,
+        };
+        if is_signal(&cause) {
+            return Err(Early::Signal);
+        }
+        if !worth(&cause) {
+            return Err(Early::Postgres { cause });
+        }
+        let _ = teller.say(Sentence::TryingAgain {
+            wait_ms: wait_ms as u64,
+            cause: &cause,
+        });
+        if let Some(early) = pause(server.signals, wait_ms) {
+            return Err(early);
+        }
+        wait_ms = wait_ms.saturating_mul(2).min(LONGEST_WAIT_MS);
+    }
+}
+
+/// Says why the program ended early.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn say_early(teller: &mut Teller, early: &Early) {
+    let _ = teller.say(match early {
+        Early::Signal => Sentence::Signal,
+        Early::Postgres { cause } => Sentence::Stopped {
+            why: Stop::Postgres { cause },
+        },
+        Early::Wait { why } => Sentence::Stopped {
+            why: Stop::Wait { why: *why },
+        },
+    });
+}
+
+/// What the log says of the end that our function chose.
+fn stop_of<'b>(why: &'b Ending) -> Stop<'b> {
+    match why {
+        Ending::UnknownVersion { offset, version } => Stop::UnknownVersion {
+            offset: *offset,
+            version: *version,
+        },
+        Ending::AnotherRecord { offset } => Stop::AnotherRecord { offset: *offset },
+        Ending::WentBack { offset, before } => Stop::Kafka {
+            fault: Fault::Records {
+                wrong: client::Wrong::RecordOrder {
+                    offset: *offset,
+                    lowest: *before,
+                    last: *offset,
+                },
+            },
+        },
+        Ending::RefusalThere { first, last } => Stop::RefusalThere {
+            first: *first,
+            last: *last,
+        },
+        Ending::Moved { found, from, to } => Stop::Moved {
+            found: *found,
+            from: *from,
+            to: *to,
+        },
+        Ending::Postgres { cause } => Stop::Postgres { cause },
+    }
+}
+
+/// What the log says of settings that the client of Kafka refused. Those that are constants here
+/// are good, so only an offset below 0 in the database gets here.
+fn refused(why: Refused) -> Stop<'static> {
+    match why {
+        Refused::Offset { offset } => Stop::NotInTheLog {
+            offset,
+            numbers: None,
+        },
+        Refused::Topic { .. } => Stop::Setting { wrong: Wrong::Topic },
+        _ => Stop::Setting {
+            wrong: Wrong::KafkaPort,
+        },
+    }
+}
+
+/// What the log says of how the client of Kafka ended.
+fn last_line<'b>(ended: &'b Ended<Ending>, topic: &'b [u8]) -> Sentence<'b> {
+    let why = match &ended.end {
+        End::Refused { why } => refused(*why),
+        End::Told { reason } => stop_of(reason),
+        End::Own { cause } => match *cause {
+            client::Cause::Signal { .. } => return Sentence::Signal,
+            client::Cause::Fault { fault } => Stop::Kafka { fault },
+            client::Cause::Missing { .. } => Stop::NoPartition { topic },
+            client::Cause::OutOfRange { numbers } => Stop::NotInTheLog {
+                offset: ended.asked.unwrap_or(0),
+                numbers,
+            },
+            client::Cause::Wait { why } => Stop::Wait { why },
+        },
+    };
+    Sentence::Stopped { why }
+}
+
+/// What the client of Kafka is asked for.
+fn asked_of_kafka(settings: &Settings, start: Start) -> client::Settings
+    ensures { result.start ≡ start }
+{
+    let mut topic = Vec::new();
+    topic.extend_from_slice(&settings.topic);
+    client::Settings {
+        port: settings.kafka_port,
+        topic,
+        partition: PARTITION,
+        start,
+        max_wait_ms: MAX_WAIT_MS,
+        min_bytes: MIN_BYTES,
+        partition_max_bytes: MAX_BYTES,
+        max_bytes: MAX_BYTES,
+        limit: LIMIT,
+    }
+}
+
+/// Reads and saves from this place on, until something ends it, and closes the connection.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn follow(
+    settings: &Settings,
+    server: Server,
+    connection: Connection,
+    place: Option<Place>,
+    teller: Teller,
+)
+    requires { 0 < server.port }
+{
+    let partition = Partition {
+        topic: &settings.topic,
+        number: PARTITION,
+    };
+    let start = match &place {
+        Some(place) => Start::At {
+            offset: place.last.offset,
+        },
+        None => Start::Earliest,
+    };
+    let signals = server.signals;
+    let mut worker = Worker::new(server, partition, connection, place, teller);
+    let ended = run(&mut worker, &asked_of_kafka(settings, start), signals);
+    let Worker {
+        link, mut state, ..
+    } = worker;
+    let _ = state.teller.say(last_line(&ended, &settings.topic));
+    let_go(link);
+}
+
+/// Runs the consumer until something ends it. It says why in the last line of the log.
+///
+/// - Takes: `found`, the variables of the environment; and `signals`, the descriptor of the signals
+///   that ask the program to leave. The standard error has to be open: see `has_log`.
+/// - Gives: nothing. When it comes back, every connection is closed, once.
+/// - Errors: they all go to the log, in the words of `docs/consumer.md`. An error that passes is
+///   tried again, with a wait that grows.
+/// - What it calls is proved in `try_part` and `work`: which commands each part has, with which
+///   offset, and that the client of Kafka only hears that a record is saved after an answer of
+///   PostgreSQL said so.
+/// - Not proved, only tested: which line each end has, how long the waits are at the start, and
+///   that it ends.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn consume(found: Found, signals: u32) {
+    let mut teller = Teller::new();
+    let settings = match settings(found) {
+        Ok(settings) => settings,
+        Err(wrong) => {
+            let _ = teller.say(Sentence::Stopped {
+                why: Stop::Setting { wrong },
+            });
+            return;
+        }
+    };
+    let server = Server {
+        port: settings.postgres_port,
+        signals,
+        password: &settings.password,
+    };
+    let partition = Partition {
+        topic: &settings.topic,
+        number: PARTITION,
+    };
+    match begin(&server, partition, &mut teller) {
+        Ok((connection, place)) => {
+            let topic = &settings.topic;
+            let _ = teller.say(match &place {
+                Some(place) => Sentence::FromOffset {
+                    topic,
+                    offset: place.next,
+                },
+                None => Sentence::FromTheStart { topic },
+            });
+            follow(&settings, server, connection, place, teller);
+        }
+        Err(early) => say_early(&mut teller, &early),
+    }
+}

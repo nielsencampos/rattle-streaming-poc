@@ -75,7 +75,7 @@ cut_goes_on records items it rest item
     at_itself : (one : ℤ) → one ≤ℤ one
     at_itself _ = omega
 
-same_length : (records : List Handed) (items : List Item) → AllOf records items
+pub same_length : (records : List Handed) (items : List Item) → AllOf records items
     → length records ≡ length items
 same_length [] [] _ = refl
 same_length [] (_ ∷ _) none = absurd none
