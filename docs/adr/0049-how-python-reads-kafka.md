@@ -40,4 +40,5 @@ The consumer in Python uses `confluent-kafka`, which is `librdkafka`, a client i
 - The next offset may differ from that of another client where there are marks of transactions, which only some clients count. The topic of the comparison has none.
 - A signal waits for the reading under way: about 1 second, or up to 2 while the consumer asks something.
 - The reading that stood still looks like the defect of `librdkafka` that [decision 11](0011-confluent-kafka-for-the-producer.md) found in the producer: it forgets its only broker and never connects again. It was seen once here, and the cause was not looked for.
+- If the log ends with the mark of a transaction, the consumer opens the reading again and repeats the warning every 30 seconds, without end: the mark counts in the end of the log, and never comes as a record. Nothing is lost, and our producer does not use transactions.
 - Not tested: a quota, and a wrong CRC. By the settings, a wrong CRC stops the consumer.

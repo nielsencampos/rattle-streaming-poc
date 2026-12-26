@@ -40,4 +40,5 @@ El consumer en Python usa `confluent-kafka`, que es `librdkafka`, un cliente en 
 - El próximo offset puede ser distinto del de otro cliente donde hay marcas de transacciones, que solo algunos clientes cuentan. El tópico de la comparación no tiene ninguna.
 - Una señal espera la lectura en curso: cerca de 1 segundo, o hasta 2 mientras el consumer pregunta algo.
 - La lectura que se quedó quieta parece ser el defecto de `librdkafka` que la [decisión 11](0011-confluent-kafka-for-the-producer.es-419.md) encontró en el producer: olvida su único broker y nunca más se conecta. Se vio una vez aquí, y la causa no se buscó.
+- Si el log termina con la marca de una transacción, el consumer abre otra vez la lectura y repite el aviso cada 30 segundos, sin fin: la marca cuenta en el final del log, y nunca viene como un record. Nada se pierde, y nuestro producer no usa transacciones.
 - Sin probar: una cuota y un CRC incorrecto. Por la configuración, un CRC incorrecto detiene al consumer.
