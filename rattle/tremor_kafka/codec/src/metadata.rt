@@ -69,12 +69,18 @@ pub struct Metadata {
 
 /// The bytes of a Metadata request v4 for one topic, with its size in front, ready for the socket.
 ///
-/// - Takes: `correlation_id`, the number that the response will repeat; `client_id`, which goes in
-///   the header; and `topic`, the name of the topic. Each is at most 32,767 bytes.
-/// - Gives: the size of the message as an int32, then a request header v1 (API 3, version 4), the
-///   topic as an ARRAY of one STRING, and AllowAutoTopicCreation false, so that the broker never
-///   creates a topic that is missing.
-/// - Errors: none.
+/// Args:
+///     correlation_id: The number that the response will repeat.
+///     client_id: What goes in the header, at most 32,767 bytes.
+///     topic: The name of the topic, at most 32,767 bytes.
+///
+/// Returns:
+///     The size of the message as an int32, then a request header v1 (API 3, version 4), the topic
+///     as an ARRAY of one STRING, and AllowAutoTopicCreation false, so that the broker never
+///     creates a topic that is missing.
+///
+/// Raises:
+///     Nothing.
 pub fn metadata_request(correlation_id: i32, client_id: &[u8], topic: &[u8]) -> Vec<u8>
     requires client { length client_id.now < 2 ^ 15 }
     requires topic { length topic.now < 2 ^ 15 }
@@ -177,18 +183,29 @@ fn read_topic(total: usize, input: &mut &[u8]) -> Result<Topic, Error>
 
 /// Reads a Metadata response v4, without its size in front.
 ///
-/// - Takes: `message`, the bytes of the response after its size.
-/// - Gives: the correlation id of its header v0, the throttle time, the brokers, the cluster id,
-///   the controller, and each topic with its partitions, in the order that the broker sent them.
-/// - Errors: `Wire` if a field is cut short; `Null` if a string or an array that may not be null
-///   has a negative length; `TooMany` if a count is above the bytes left; `Trailing` if bytes
-///   follow the end. Each error has the field and its position.
-/// - What the values mean comes from Kafka and is not proved: a leader of -1 is a partition with no
-///   leader, and an error code other than 0 means that the rest of that topic or partition says
-///   little, such as 3 for a topic that does not exist.
-/// - Never panics, loops forever or reads out of bounds: that is proved. That the stack stays the
-///   same, however many items, is a test and the reading of the code, which loops and does not
-///   recurse.
+/// Args:
+///     message: The bytes of the response after its size.
+///
+/// Returns:
+///     The correlation id of its header v0, the throttle time, the brokers, the cluster id, the
+///     controller, and each topic with its partitions, in the order that the broker sent them.
+///
+/// Raises:
+///     Each has its position, and all but `Trailing` have the field too.
+///     Wire: If a field is cut short.
+///     Null: If a string or an array that may not be null has a negative length.
+///     TooMany: If a count is above the bytes left.
+///     Trailing: If bytes follow the end.
+///
+/// Always:
+///     It never panics, loops forever or reads out of bounds.
+///
+/// Not proved:
+///     What the values mean, which comes from Kafka: a leader of -1 is a partition with no leader,
+///     and an error code other than 0 means that the rest of that topic or partition says little,
+///     such as 3 for a topic that does not exist.
+///     That the stack stays the same, however many items. That is a test and the reading of the
+///     code, which loops and does not recurse.
 pub fn decode_metadata_response(message: &[u8]) -> Result<Metadata, Error>
     ensures { metadata.seen result ≡ metadata.response message.now }
 {

@@ -1317,7 +1317,7 @@ These are one run of each, and the time changes from one run to another. The slo
 
 ## The audit of the whole project
 
-2026-12-27, on `main` at `a3d19e9`. This starts the general review. The whole project was read against its texts: the producer and the three consumers, the clients and the specifications in Rattle, the tables, the scripts, the tests, the CI and the docs. The audit only reports. Each correction is a pull request of its own.
+2026-12-27, on `main` at `a3d19e9`. The whole project was read against its texts: the producer and the three consumers, the clients and the specifications in Rattle, the tables, the scripts, the tests, the CI and the docs. The audit only reports. Each correction is a pull request of its own.
 
 **No defect was found that loses, repeats or saves wrong data,** and no secret in a file or in the log. What was found is weak tests, texts that stayed behind and repeated code.
 
@@ -1326,7 +1326,7 @@ These are one run of each, and the time changes from one run to another. The slo
 | Nothing shows that `no_topic` sees a consumer that gives no warning. The CI would pass if somebody took that check away again | The session of Python |
 | `check_try.py` with the name of a group that does not exist said `0 of 0 cases`, and left with code 0. `check_consumer.py`, `check_outages.py` and `check_stops.py` leave out a wrong name in silence | The session of Python |
 | The lists of the errors of Kafka that pass are tested only in part, in Python and in Go. In Go, the limits of 5, 30 and 60 seconds are not tested either | The sessions of Python and of Go |
-| The job `test` takes up to about 8 minutes of its 10, while two of its three parts stand idle | The session of Python |
+| The job `test` takes up to about 8 minutes of its 10, and two of its three parts end 90 to 200 seconds before the other | The session of Python |
 | No shared check runs with the consumer in Go in the CI | The session of Go |
 | A feed that is all wrong puts a piece of its text in the log of the producer, in several lines | The session of Python |
 | Comments in Rattle that say more than what is proved | The session of Rattle, with the new layout |
@@ -1338,3 +1338,32 @@ These are one run of each, and the time changes from one run to another. The slo
 **The grammar of the comments** was checked once with LanguageTool, in about 460 files. The only real error was a wrong article, in two places. It does not go to the CI: it gave almost 1,900 warnings, nearly all about names in the code.
 
 **Not checked:** no container and no proof ran in the audit. A part of the tests and most of the proofs were not read, nor the translations word by word. The cause of the memory that still rises a little was looked for in the code and not found: it is not known.
+
+## The comments of the Rattle code
+
+2026-12-27, on the mini PC. The general review starts here. The comments with a list take the layout of the Python ones, in three pull requests. Each contract was read before its comment was written again.
+
+- **Only comments change.** Without the lines that start with `///`, each file is identical to the one in `main`.
+- **What Python has no name for** has a block of its own, always with the same name: `System calls:`, `Always:`, `Time:`, `Signals:`, `Not proved:`, `Not checked:` and `Up to who calls:`.
+- **`Always:`** has what is proved of every call, such as that it never panics. Whatever the contract does not say is in `Not proved:`.
+- **A function that cannot fail** says `Nothing.` in `Raises:`, as the old comments said it too.
+
+**Kafka: 25 comments in 15 files.** The three packages, `client`, `codec` and `crc32c`, had lists. No defect was found in the code or in the contracts. These 11 old comments said more than what is proved:
+
+| Function | What it said | What is proved |
+|---|---|---|
+| `run` | Wrong settings are refused before any connection and with no event | Only that they give `Refused`, with the reason. The contract does not say that good settings are never refused |
+| `run` | `asked` is the offset of the last request or of the next one, and after an error that passes the client connects again from there | Only that nothing for the program is between `saved` and `asked` |
+| `save` | After a signal there is no other call | Nothing about signals |
+| `open` | After any error the socket is closed | With no socket from Linux, no `close` is needed |
+| The six decoders of the codec | Each error has the field and the position | `Trailing` and eight errors of a batch, a record or a tag have only the position, and `UnsupportedVersion` has neither |
+| `api_versions_request` | The fields are those of Kafka's JSON files | The fields are those of the specification, which was written from the files |
+| `crc32c` | The definition matches the CRC of Kafka | It gives the examples of RFC 3720. The one of Kafka is a test |
+
+One comment said less than it should: `ask` also gives `Broken` after a signal, or if the time passes.
+
+**What this taught.** The new layout was asked for only to make the comments easier to read. But in a paragraph, a sentence that is proved and one that is only true look the same. With `Returns:`, `Raises:` and `Not proved:`, each line needs a place, and to choose it one has to ask what the contract says. That question found most of the 11.
+
+- **A second reading helped too.** An audit read the comments beside the contracts, and found the one about the refused settings of `run`. It found others in the packages of the next pull requests.
+- **Nobody proves a comment.** The compiler proves that the code does what the contract says. It does not read the `///`, so a comment can be wrong with every check green. Only a person or a review that reads both sees it.
+- **None of the 11 hid a defect in the code.** The code did what the contract says, and the comment promised more. But whoever trusts the comment and does not read AnTT would count on a promise that nobody proved.

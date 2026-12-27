@@ -50,15 +50,25 @@ fn read_partition(found: FetchPartition) -> Answer
 
 /// Reads what a response to Fetch says about the one partition that was asked for (ADR 21).
 ///
-/// - Takes: `correlation_id`, the number of the request; `topic` and `partition`, what it asked
-///   for; and `fetch`, the response.
-/// - Gives: `Quota` if the response has no topic and a throttle time above 0, which is how Kafka
-///   answers a client over its quota; `Failed` with the error code of the partition, if it is not
-///   0; and `Records` otherwise, with none if they are null.
-/// - Errors: `Correlation` if the number is not the one of the request, whatever else came;
-///   `Missing` if there is no topic and no throttle time, or if the topic has no partition; and
-///   `Other` if there is another topic or partition, or more than one.
-/// - Never panics, loops forever or reads out of bounds: that is proved.
+/// Args:
+///     correlation_id: The number of the request.
+///     topic: The topic that it asked for.
+///     partition: The partition that it asked for.
+///     fetch: The response.
+///
+/// Returns:
+///     Quota: If the response has no topic and a throttle time above 0, which is how Kafka answers
+///         a client over its quota.
+///     Failed: With the error code of the partition, if it is not 0.
+///     Records: Otherwise, with none if they are null.
+///
+/// Raises:
+///     Correlation: If the number is not the one of the request, whatever else came.
+///     Missing: If there is no topic and no throttle time, or if the topic has no partition.
+///     Other: If there is another topic or partition, or more than one.
+///
+/// Always:
+///     It never panics, loops forever or reads out of bounds.
 pub fn read_answer(
     correlation_id: i32,
     topic: &[u8],

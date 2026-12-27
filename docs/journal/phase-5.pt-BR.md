@@ -1317,7 +1317,7 @@ Foram 54 rodadas no mini PC, um programa de cada vez e sem mais nada rodando: tr
 
 ## A auditoria do projeto inteiro
 
-27/12/2026, na `main`, no commit `a3d19e9`. Ela começa a revisão geral. O projeto inteiro foi comparado com os seus textos: o producer e os três consumers, os clientes e as especificações em Rattle, as tabelas, os scripts, os testes, o CI e os documentos. A auditoria só relata. Cada correção é um pull request próprio.
+27/12/2026, na `main`, no commit `a3d19e9`. O projeto inteiro foi comparado com os seus textos: o producer e os três consumers, os clientes e as especificações em Rattle, as tabelas, os scripts, os testes, o CI e os documentos. A auditoria só relata. Cada correção é um pull request próprio.
 
 **Não foi achado nenhum defeito que perca, repita ou salve dados errados,** nem segredo em arquivo ou no log. O que apareceu foram testes fracos, textos atrasados e código repetido.
 
@@ -1326,7 +1326,7 @@ Foram 54 rodadas no mini PC, um programa de cada vez e sem mais nada rodando: tr
 | Nada mostra que o `no_topic` vê um consumer que não avisa. O CI passaria se alguém tirasse essa verificação de novo | A sessão do Python |
 | O `check_try.py` com o nome de um grupo que não existe disse `0 of 0 cases` e saiu com o código 0. O `check_consumer.py`, o `check_outages.py` e o `check_stops.py` deixam um nome errado de fora em silêncio | A sessão do Python |
 | As listas dos erros do Kafka que passam só são testadas em parte, em Python e em Go. Em Go, os limites de 5, 30 e 60 segundos também não são testados | As sessões do Python e do Go |
-| O job `test` leva até uns 8 minutos dos seus 10, enquanto duas das suas três partes ficam paradas | A sessão do Python |
+| O job `test` leva até uns 8 minutos dos seus 10, e duas das suas três partes terminam de 90 a 200 segundos antes da outra | A sessão do Python |
 | Nenhuma verificação compartilhada roda com o consumer em Go no CI | A sessão do Go |
 | Um feed todo errado põe um pedaço do seu texto no log do producer, em várias linhas | A sessão do Python |
 | Comentários em Rattle que dizem mais do que está provado | A sessão do Rattle, com o formato novo |
@@ -1338,3 +1338,32 @@ Foram 54 rodadas no mini PC, um programa de cada vez e sem mais nada rodando: tr
 **A gramática dos comentários** foi conferida uma vez com o LanguageTool, em uns 460 arquivos. O único erro real foi um artigo do inglês, em dois lugares. Isso não vai para o CI: deu quase 1.900 avisos, quase todos de nomes do código.
 
 **Não conferido:** nenhum contêiner e nenhuma prova rodaram na auditoria. Muitos testes e quase todas as provas não foram lidos, nem as traduções palavra por palavra. A causa da memória que sobe mais um pouco foi procurada no código e não foi achada: não é conhecida.
+
+## Os comentários do código em Rattle
+
+27/12/2026, no mini PC. A revisão geral começa aqui. Os comentários com lista passam para o formato dos do Python, em três partes, cada uma em um PR. Cada contrato foi lido antes de reescrever o comentário.
+
+- **Só comentários mudam.** Sem as linhas que começam com `///`, cada arquivo é idêntico ao da `main`.
+- **O que não tem nome no Python** ganha um bloco próprio, sempre com o mesmo nome: `System calls:`, `Always:`, `Time:`, `Signals:`, `Not proved:`, `Not checked:` e `Up to who calls:`.
+- **`Always:`** tem o que está provado de toda chamada, como nunca entrar em pânico. O que o contrato não diz fica em `Not proved:`.
+- **Uma função que não pode falhar** diz `Nothing.` em `Raises:`, como os comentários antigos também diziam.
+
+**Kafka: 25 comentários em 15 arquivos.** Os três pacotes, `client`, `codec` e `crc32c`, tinham listas. Nenhum defeito foi achado no código nem nos contratos. Estes 11 comentários antigos diziam mais do que está provado:
+
+| Função | O que dizia | O que está provado |
+|---|---|---|
+| `run` | Configurações erradas são recusadas antes de qualquer conexão e sem nenhum aviso | Só que elas dão `Refused`, com o motivo. O contrato não diz que configurações boas nunca são recusadas |
+| `run` | `asked` é o offset do último pedido ou do próximo, e depois de um erro que passa o cliente se conecta de novo a partir dali | Só que não há nada para o programa entre `saved` e `asked` |
+| `save` | Depois de um sinal não há outra chamada | Nada sobre sinais |
+| `open` | Depois de qualquer erro o socket é fechado | Sem um socket do Linux, não há nada para fechar |
+| Os seis decodificadores do codec | Todo erro tem o campo e a posição | `Trailing` e oito erros de um lote, de um registro ou de uma tag só têm a posição, e `UnsupportedVersion` não tem nenhum dos dois |
+| `api_versions_request` | Os campos são os dos arquivos JSON do Kafka | Os campos são os da especificação, que foi escrita a partir dos arquivos |
+| `crc32c` | A definição bate com o CRC do Kafka | Ela dá os exemplos da RFC 3720. O do Kafka é um teste |
+
+Um comentário dizia menos do que devia: `ask` também dá `Broken` depois de um sinal, ou se o tempo passa.
+
+**O que isso ensinou.** O formato novo foi pedido só para facilitar a leitura. Mas, em um parágrafo, uma frase provada e outra que só é verdade parecem iguais. Com `Returns:`, `Raises:` e `Not proved:`, cada linha precisa de um lugar, e para escolher é preciso perguntar o que o contrato diz. Essa pergunta achou a maioria dos 11.
+
+- **Uma segunda leitura também ajudou.** Uma auditoria leu os comentários com os contratos do lado e achou o das configurações recusadas de `run`. Ela achou outros nos pacotes das próximas partes.
+- **Ninguém prova um comentário.** O compilador prova que o código faz o que o contrato diz. Ele não lê o `///`, então um comentário pode estar errado com tudo verde. Só vê isso uma pessoa ou uma revisão que leia os dois.
+- **Nenhum dos 11 escondia um defeito no código.** O código fazia o que o contrato diz, e o comentário prometia mais. Mas quem confia no comentário e não lê AnTT contaria com uma promessa que ninguém provou.
