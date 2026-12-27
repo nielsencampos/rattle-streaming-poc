@@ -210,9 +210,10 @@ def after(place: Place, said: str, start: int, count: int) -> tuple[int, str]:
         tuple[int, str]: The offset now, and what is wrong, or nothing.
 
     Raises:
+        psycopg.OperationalError: If PostgreSQL still goes away after `WAIT_S`, or as in
+            `Place.connect`.
         IndexError: As in `Place.connect`.
         RuntimeError: As in `Place.connect`.
-        psycopg.OperationalError: As in `Place.connect`.
     """
     deadline = time.monotonic() + WAIT_S
     while True:
