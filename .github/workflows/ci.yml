@@ -72,7 +72,7 @@ jobs:
       # the three end at about the same time. The tests and the coverage of the three scripts of the job
       # `outages` are there. The limit is under the one of the job, which leaves time to show the logs.
       - name: Run tests with coverage
-        timeout-minutes: 9
+        timeout-minutes: 1
         run: |
           part() { COVERAGE_FILE=".coverage.$1" uv run pytest --cov --cov-report= --cov-fail-under=0 "${@:2}"; }
           part kafka tests/test_check_kafka.py tests/test_compare_consumers.py tests/test_check_consumer.py > kafka.log 2>&1 &
