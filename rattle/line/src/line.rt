@@ -92,6 +92,12 @@ pub fn millis(bytes: [u8; 16]) -> u64
 }
 
 /// The number of an error, from the negative answer of a call.
+///
+/// Args:
+///     answer: The answer, from -4095 to -1.
+///
+/// Returns:
+///     The same number with no sign, as `errno` has it.
 pub(crate) fn number(answer: isize) -> u32
     requires { (n : ℕ) × (answer ≡ negsuc n) × (n < 4095) }
     ensures { (n : ℕ) → answer ≡ negsuc n → result ≡ suc n }
@@ -99,7 +105,14 @@ pub(crate) fn number(answer: isize) -> u32
     (0 - answer) as u32
 }
 
-/// Whether an error is of a lost connection, or a defect of ours.
+/// What an error of Linux says of the connection.
+///
+/// Args:
+///     errno: The number of the error.
+///
+/// Returns:
+///     `Lost` if the connection is lost or Linux lacks something for now, such as memory, and
+///     `Defect` for any other error, with the number in both.
 pub(crate) fn reason(errno: u32) -> Broken
     ensures { result ≡ line_rules.reason errno }
 {
@@ -111,8 +124,18 @@ pub(crate) fn reason(errno: u32) -> Broken
     }
 }
 
-/// Goes on after an interruption, or if a sure move found the socket not ready. Any other error
-/// ends the message.
+/// Whether the message goes on after an error of `poll`, or of the call that moves bytes.
+///
+/// Args:
+///     sure: Whether the socket was ready for that call.
+///     errno: The number of the error.
+///
+/// Returns:
+///     Nothing, if a signal interrupted the call, or if a sure move found the socket not ready. The
+///     next turn starts.
+///
+/// Raises:
+///     The reason of the error, as `reason` gives it, for any other one.
 fn after_error(sure: bool, errno: u32) -> Result<(), Broken>
     ensures {
         line_rules.after_error sure errno
@@ -126,6 +149,17 @@ fn after_error(sure: bool, errno: u32) -> Result<(), Broken>
 }
 
 /// What an answer of `poll` with something in it leads to.
+///
+/// Args:
+///     events: What the wait of the socket was for.
+///     both: The two entries, as Linux left them: the socket, and then the signals.
+///
+/// Returns:
+///     `Move`, which is sure if the socket has what the wait was for, and not only an error.
+///
+/// Raises:
+///     Signal: If a signal came. It wins over anything that the socket has.
+///     Descriptor: If one of the two descriptors is wrong, or if the answer has nothing in it.
 fn after_news(events: u8, both: [u8; 16]) -> Result<Ready, Broken>
     ensures { line_rules.after_news events both ≡ line_rules.told result }
 {
@@ -143,6 +177,13 @@ fn after_news(events: u8, both: [u8; 16]) -> Result<Ready, Broken>
 }
 
 /// What `poll` gets: the socket, for `events`, and the signals, to be read.
+///
+/// Args:
+///     line: The two descriptors.
+///     events: What to wait for in the socket.
+///
+/// Returns:
+///     The 16 bytes of the two entries.
 fn entries(line: Line, events: u8) -> [u8; 16]
     ensures { result ≡ line_rules.entries line events }
 {
@@ -151,7 +192,15 @@ fn entries(line: Line, events: u8) -> [u8; 16]
     [a, b, c, d, events, 0, 0, 0, e, f, g, h, POLLIN, 0, 0, 0]
 }
 
-/// How long to wait, in milliseconds: until the deadline, or as long as `poll` can.
+/// How long to wait, in milliseconds.
+///
+/// Args:
+///     now: The time of the clock.
+///     deadline: The deadline, which is after `now`.
+///
+/// Returns:
+///     The time until the deadline, or the longest that `poll` can wait, which is 24 days. It is
+///     never 0.
 fn time_left(now: u64, deadline: u64) -> u32
     requires { now < deadline }
     ensures { result ≡ min (2 ^ 31 - 1) (deadline - now) }
@@ -164,7 +213,13 @@ fn time_left(now: u64, deadline: u64) -> u32
     }
 }
 
-/// How many bytes to ask for: all that are missing, or as many as one call may bring.
+/// How many bytes to ask for in one call.
+///
+/// Args:
+///     missing: How many are missing.
+///
+/// Returns:
+///     All of them, or 64 KiB if they are more.
 fn room_for(missing: usize) -> usize
     ensures { result ≡ min 0x1_0000 missing }
 {
@@ -239,6 +294,24 @@ pub fn deadline_in(limit_ms: u32) -> Result<u64, Broken>
 }
 
 /// The first two calls of a turn: the clock, and then one wait, for the time that is left.
+///
+/// Args:
+///     line: The socket and the signals.
+///     events: What to wait for in the socket.
+///     deadline: The moment to stop at.
+///
+/// Returns:
+///     Again: The wait ended with nothing, or was interrupted. Start another turn.
+///     Move: Try to move bytes.
+///
+/// Raises:
+///     TimedOut: If the deadline came. Then there is no wait.
+///     Signal: If a signal came.
+///     Descriptor: If a descriptor is wrong, or if the answer means nothing.
+///     Lost or Defect: If Linux refused the clock or the wait.
+///
+/// System calls:
+///     `clock_gettime`, and then at most one `poll`.
 #[partial]
 #[never_panics]
 #[unconfined]

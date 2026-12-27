@@ -19,6 +19,12 @@ pub struct Socket {
 impl Socket {
     /// The line to send and receive on. It is a copy, and nothing refuses one that is used after
     /// the socket closed: whoever keeps it takes care of that.
+    ///
+    /// Returns:
+    ///     The descriptors of the socket and of the signals.
+    ///
+    /// Raises:
+    ///     Nothing.
     pub fn line(&self) -> Line
         ensures { result ≡ self.now.line }
     {
@@ -37,6 +43,12 @@ pub enum Unopened {
 }
 
 /// 127.0.0.1 and the port, as Linux takes them.
+///
+/// Args:
+///     port: The port.
+///
+/// Returns:
+///     The 16 bytes of the address.
 fn address(port: u16) -> [u8; 16]
     ensures { result ≡ rules.address port }
 {
@@ -45,6 +57,15 @@ fn address(port: u16) -> [u8; 16]
 }
 
 /// Asks Linux for a socket that never waits.
+///
+/// Returns:
+///     Its descriptor.
+///
+/// Raises:
+///     Refused: With the error of Linux. There is no socket then.
+///
+/// System calls:
+///     `socket`, once.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -61,7 +82,20 @@ fn new_socket() -> Result<u32, Unopened>
     Ok(answer as u32)
 }
 
-/// Starts to connect: one call, which does not wait.
+/// Starts to connect. It does not wait.
+///
+/// Args:
+///     line: The socket and the signals.
+///     port: The port of 127.0.0.1.
+///
+/// Returns:
+///     Nothing, if Linux connected, or goes on by itself after the call.
+///
+/// Raises:
+///     Refused: For any other error of Linux.
+///
+/// System calls:
+///     `connect`, once.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -120,6 +154,18 @@ pub fn wait_for_it(line: Line, deadline: u64) -> Result<(), Broken>
 }
 
 /// Asks how `connect` ended: SO_ERROR.
+///
+/// Args:
+///     line: The socket and the signals.
+///
+/// Returns:
+///     Nothing, if there is a connection.
+///
+/// Raises:
+///     Refused: With the error of `connect`, or the one of the question.
+///
+/// System calls:
+///     `getsockopt`, once.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -144,6 +190,20 @@ fn ask_error(line: Line) -> Result<(), Unopened>
 }
 
 /// Asks for the address of this side, and refuses a socket that is connected to itself.
+///
+/// Args:
+///     line: The socket and the signals.
+///     port: The port that it connected to.
+///
+/// Returns:
+///     Nothing, if the other side is not the socket itself.
+///
+/// Raises:
+///     Itself: If this side has the same address and port.
+///     Refused: If Linux refused the question.
+///
+/// System calls:
+///     `getsockname`, once.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -167,7 +227,23 @@ fn ask_name(line: Line, port: u16) -> Result<(), Unopened>
     Ok(())
 }
 
-/// Takes a socket to a connection: the deadline, one `connect`, the wait, and the two questions.
+/// Takes a socket to a connection: the deadline, one `connect`, the wait, and the two questions. It
+/// ends at the first of them that fails, and does not close the socket.
+///
+/// Args:
+///     line: The socket and the signals.
+///     port: The port of 127.0.0.1.
+///     limit_ms: How long all of it may take, in milliseconds.
+///
+/// Returns:
+///     Nothing, if the socket is connected to another program.
+///
+/// Raises:
+///     Itself: If Linux connected the socket to itself.
+///     Refused: With the reason: an error of Linux, the time limit or a signal.
+///
+/// Not proved:
+///     That it ends, since that needs a clock that moves.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -190,6 +266,15 @@ fn reach(line: Line, port: u16, limit_ms: u32) -> Result<(), Unopened>
 }
 
 /// Closes a socket that has no more use. Linux frees the descriptor also if `close` gives an error.
+///
+/// Args:
+///     socket: The descriptor, which nobody may use after this.
+///
+/// System calls:
+///     `close`, once.
+///
+/// Not proved:
+///     That Linux frees the descriptor after an error. That is what its manual says.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -200,7 +285,18 @@ fn shut(socket: u32)
     unsafe { linux::close(socket) };
 }
 
-/// Closes a socket that did not connect. One connected to itself frees the port at once.
+/// Closes a socket that did not connect. One connected to itself resets first, which frees the port
+/// at once.
+///
+/// Args:
+///     socket: The descriptor, which nobody may use after this.
+///     why: Why it did not connect.
+///
+/// System calls:
+///     `setsockopt`, only for a socket connected to itself, and then `close`, once each.
+///
+/// Not proved:
+///     That the port is free at once. That is what Linux does.
 #[partial]
 #[never_panics]
 #[unconfined]

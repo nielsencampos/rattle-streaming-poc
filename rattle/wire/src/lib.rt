@@ -29,7 +29,14 @@ pub enum Error {
     VarintTooLarge { bits: u32 },
 }
 
-/// The bytes end before `needed` of them.
+/// The error of bytes that end before `needed` of them.
+///
+/// Args:
+///     input: The bytes that are left.
+///     needed: How many the read needs.
+///
+/// Returns:
+///     The error, with the two counts.
 fn short(input: &[u8], needed: usize) -> Error
     ensures { result ≡ specs.short needed input.now }
 {
@@ -416,7 +423,19 @@ pub fn write_i64(out: &mut Vec<u8>, value: i64)
     out.extend_from_slice(&value.to_be_bytes());
 }
 
-/// The groups of 7 bits of a varint, in at most `most` bytes. `u128` holds 10 groups of 7 bits.
+/// Reads the groups of 7 bits of a varint. The recursion is at most `most` calls deep.
+///
+/// Args:
+///     input: The bytes that are left. It moves past the varint. After an error, nothing is
+///         promised about it.
+///     most: How many bytes it may have, at most 10, since `u128` holds 10 groups.
+///
+/// Returns:
+///     The value, with no sign.
+///
+/// Raises:
+///     Short: If the bytes end before the varint does.
+///     VarintTooLong: If the last byte that it may have says that there is another one.
 fn read_groups(input: &mut &[u8], most: u32) -> Result<u128, Error>
     requires { most ≤ 10 }
     ensures parsed { result leaving input.new.now ≡ specs.groups most input.old.now }
@@ -510,7 +529,13 @@ pub fn read_varlong(input: &mut &[u8]) -> Result<i64, Error>
     }
 }
 
-/// Adds the groups of 7 bits of a value, in at most `most` bytes.
+/// Adds the groups of 7 bits of a value. The recursion is at most `most` calls deep.
+///
+/// Args:
+///     out: Where they go, at its end. It keeps what it had.
+///     value: The value.
+///     most: How many bytes to write at most. A part of the value that does not fit in them is not
+///         written.
 fn write_groups(out: &mut Vec<u8>, value: u64, most: u32)
     ensures { out.new ≡ out.old ++ specs.varint_bytes most value }
 {
@@ -589,7 +614,13 @@ pub fn write_varlong(out: &mut Vec<u8>, value: i64)
     write_groups(out, zigzag(value), 10);
 }
 
-/// 0, -1, 1, -2, 2 … as 0, 1, 2, 3, 4 …
+/// A number with a sign as one without it: 0, -1, 1, -2, 2 … as 0, 1, 2, 3, 4 …
+///
+/// Args:
+///     value: The number.
+///
+/// Returns:
+///     Its place in that order.
 fn zigzag(value: i64) -> u64
     ensures { result ≡ specs.zigzag value }
 {
