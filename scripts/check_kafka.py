@@ -57,13 +57,30 @@ PARKED_END = "signal in request 1 signal"
 
 
 def offset_in(kept: str) -> int:
-    """Gives the offset in the first line of a file, or -1 if there is none."""
+    """
+    Reads where a file stopped.
+
+    Args:
+        kept (str): The text of the file.
+
+    Returns:
+        int: The offset in its first line, or -1 if there is none.
+    """
     first = kept.split("\n", 1)[0]
     return int(first) if first.isdigit() else -1
 
 
 def difference(kept: str, wanted: str) -> str:
-    """Says the first line that is not what it has to be, or nothing if there is none."""
+    """
+    Looks for the first line that is not what it has to be.
+
+    Args:
+        kept (str): The text of the file.
+        wanted (str): What it has to be.
+
+    Returns:
+        str: That line and the right one, or nothing if all are equal.
+    """
     lines = itertools.zip_longest(kept.split("\n"), wanted.split("\n"), fillvalue="nothing")
     wrong = ((mine, right) for mine, right in lines if mine != right)
     return next((f"{mine[:60]!r} and not {right[:60]!r}" for mine, right in wrong), "")
@@ -79,22 +96,50 @@ class Client:
     story: Story = field(default_factory=Story)
 
     def lines(self) -> list[str]:
-        """Gives what it said so far."""
+        """
+        Lists what it said so far.
+
+        Returns:
+            list[str]: The lines, without their times.
+        """
         return [line for _, line in self.story.lines]
 
     def saved(self) -> int:
-        """Gives the offset in its file, or -1 if there is no file."""
+        """
+        Reads how far it saved.
+
+        Returns:
+            int: The offset in its file, or -1 if there is no file.
+        """
         return offset_in(self.file.read_text()) if self.file.exists() else -1
 
     def reach(self, offset: int, limit_s: float = LIMIT_S) -> bool:
-        """Waits until the file has this offset."""
+        """
+        Waits until the file has this offset.
+
+        Args:
+            offset (int): The offset.
+            limit_s (float): How long to wait, in seconds.
+
+        Returns:
+            bool: True if the file has exactly this one. It stops waiting if the client ended.
+        """
         late = time.monotonic() + limit_s
         while self.saved() < offset and not self.story.over.is_set() and time.monotonic() < late:
             time.sleep(0.02)
         return self.saved() == offset
 
     def leave(self, limit_s: float = 10.0, tell: bool = True) -> float:
-        """Sends SIGTERM, unless it has to end by itself, and gives how long it took to end."""
+        """
+        Sends SIGTERM, unless it has to end by itself, and waits for the end.
+
+        Args:
+            limit_s (float): After how long it is killed, in seconds.
+            tell (bool): Whether to send the signal.
+
+        Returns:
+            float: How long it took to end, in seconds.
+        """
         killer = threading.Timer(limit_s, self.process.kill)
         killer.start()
         start = time.monotonic()
@@ -121,11 +166,25 @@ class Case:
     clients: list[Client] = field(default_factory=list)
 
     def value(self, about: object = "") -> bytes:
-        """Makes a value that only this run can know."""
+        """
+        Makes a value that only this run can know.
+
+        Args:
+            about (object): How the value starts.
+
+        Returns:
+            bytes: The value, with 16 random digits at the end.
+        """
         return f"{about}-{self.chance.getrandbits(64):016x}".encode()
 
     def expect(self, right: bool, problem: str) -> None:
-        """Takes note of what is wrong."""
+        """
+        Takes note of what is wrong.
+
+        Args:
+            right (bool): Whether it is right.
+            problem (str): What to say if it is not.
+        """
         if not right:
             self.problems.append(problem)
 
@@ -139,7 +198,21 @@ class Case:
         slow_ms: int,
         port: int,
     ) -> list[str]:
-        """Writes the command of the program."""
+        """
+        Writes the command of the program.
+
+        Args:
+            topic (str): What it reads.
+            file (Path): Where it saves.
+            start (object): The offset, or `earliest`.
+            plan (str): What the function does with each part, one letter for each.
+            wait_ms (int): How long the broker may hold a Fetch.
+            slow_ms (int): How long the function takes.
+            port (int): Where Kafka is, or 0 for the one of this case.
+
+        Returns:
+            list[str]: The words of the command.
+        """
         middle = [start, 0, wait_ms, plan, slow_ms]
         return [self.program, str(port or self.kafka.port), str(file), *map(str, middle), topic]
 
@@ -153,7 +226,21 @@ class Case:
         port: int = 0,
         file: str = "",
     ) -> Client:
-        """Starts the program. With the name of a file that exists, it goes on from there."""
+        """
+        Starts the program. With the name of a file that exists, it goes on from there.
+
+        Args:
+            topic (str): What it reads.
+            start (object): The offset, or `earliest`.
+            plan (str): What the function does with each part, one letter for each.
+            wait_ms (int): How long the broker may hold a Fetch.
+            slow_ms (int): How long the function takes.
+            port (int): Where Kafka is, or 0 for the one of this case.
+            file (str): The name of its file, or nothing for a new one.
+
+        Returns:
+            Client: The client, which runs.
+        """
         path = self.folder / (file or f"{topic}-{len(self.clients)}")
         process = subprocess.Popen(
             self.command(topic, path, start, plan, wait_ms, slow_ms, port),
@@ -167,18 +254,42 @@ class Case:
         return self.clients[-1]
 
     def same(self, client: Client, truth: Truth, start: int = 0) -> None:
-        """Checks that the file has exactly the records before its offset."""
+        """
+        Checks that the file has exactly the records before its offset.
+
+        Args:
+            client (Client): The client, which ended.
+            truth (Truth): What the topic has.
+            start (int): From which offset it read.
+        """
         kept = client.file.read_text() if client.file.exists() else ""
         wrong = difference(kept, truth.kept(offset_in(kept), start))
         self.expect(not wrong, f"{client.file.name} has {wrong}")
 
     def ended(self, client: Client, wanted: str) -> None:
-        """Checks the last line of a client."""
+        """
+        Checks the last line of a client.
+
+        Args:
+            client (Client): The client, which ended.
+            wanted (str): What the line has to be, as a regular expression.
+        """
         last = client.lines()[-1] if client.lines() else "nothing"
         self.expect(re.fullmatch(wanted, last) is not None, f"it said {last!r}, not {wanted!r}")
 
     def whole(self, topic: str, truth: Truth, end: int | None = None, **settings: object) -> Client:
-        """Reads a whole topic, compares it, and leaves with the Fetch at the broker."""
+        """
+        Reads a whole topic, compares it, and leaves with the Fetch at the broker.
+
+        Args:
+            topic (str): What it reads.
+            truth (Truth): What the topic has.
+            end (int | None): Up to which offset it saves, or None for the end of the topic.
+            **settings (object): The other arguments of `client`.
+
+        Returns:
+            Client: The client, which ended.
+        """
         end = truth.high if end is None else end
         client = self.client(topic, **settings)  # type: ignore[arg-type]
         self.expect(client.reach(end), f"it did not get to {end}")
@@ -189,14 +300,34 @@ class Case:
         return client
 
     def stops(self, topic: str, wanted: str, **settings: object) -> Client:
-        """Runs a client that has to stop by itself, with this last line."""
+        """
+        Runs a client that has to stop by itself, with this last line.
+
+        Args:
+            topic (str): What it reads.
+            wanted (str): What the last line has to be, as a regular expression.
+            **settings (object): The other arguments of `client`.
+
+        Returns:
+            Client: The client, which ended.
+        """
         client = self.client(topic, **settings)  # type: ignore[arg-type]
         client.leave(ENDS_IN_S, tell=False)
         self.ended(client, wanted)
         return client
 
     def stops_twice(self, topic: str, wanted: str, plan: str = "s") -> Client:
-        """Runs it, and once more from where it stopped: it has to stop at the same place."""
+        """
+        Runs it, and once more from where it stopped: it has to stop at the same place.
+
+        Args:
+            topic (str): What it reads.
+            wanted (str): What the last line has to be, as a regular expression.
+            plan (str): What the function does with each part, one letter for each.
+
+        Returns:
+            Client: The first client, which ended.
+        """
         first = self.stops(topic, wanted, plan=plan, file=f"{topic}-{plan}")
         kept = first.file.read_text() if first.file.exists() else ""
         self.stops(topic, wanted, plan=plan, file=f"{topic}-{plan}")
@@ -208,7 +339,18 @@ class Case:
 def sent(
     producer: Producer, topic: str, values: Sequence[bytes | None], key: bytes | None = None
 ) -> None:
-    """Sends records, and waits until the broker has them."""
+    """
+    Sends records, and waits until the broker has them.
+
+    Args:
+        producer (Producer): Who sends them.
+        topic (str): Where they go.
+        values (Sequence[bytes | None]): The value of each one, or None for a null one.
+        key (bytes | None): The key of all of them.
+
+    Raises:
+        RuntimeError: If the broker did not take all of them in 30 seconds.
+    """
     for value in values:
         producer.produce(topic, value, key)
     if producer.flush(30):
@@ -216,7 +358,12 @@ def sent(
 
 
 def now_ms() -> int:
-    """Gives the time for a record."""
+    """
+    Gives the time for a record.
+
+    Returns:
+        int: Now, in milliseconds since 1970.
+    """
     return time.time_ns() // 1_000_000
 
 
@@ -224,7 +371,14 @@ def now_ms() -> int:
 
 
 def mixed(case: Case, topic: str, count: int) -> None:
-    """Fills a topic with batches of many sizes, null and empty fields, headers and a big batch."""
+    """
+    Fills a topic with batches of many sizes, null and empty fields, headers and a big batch.
+
+    Args:
+        case (Case): Has the broker, and chooses what goes in each record.
+        topic (str): Where they go.
+        count (int): How many records.
+    """
     chance, producer = case.chance, case.kafka.producer(linger_ms=1000, batch_num_messages=500)
     for number in range(count):
         value = case.value(number) * chance.randint(1, 8)
@@ -243,7 +397,12 @@ def mixed(case: Case, topic: str, count: int) -> None:
 
 
 def end_to_end(case: Case) -> None:
-    """A whole topic is the same as `librdkafka` reads it, with either kind of time."""
+    """
+    A whole topic is the same as `librdkafka` reads it, with either kind of time.
+
+    Args:
+        case (Case): Has the broker, and gets what is wrong.
+    """
     for topic, count, config in (
         ("whole", 3000, {}),
         ("append", 600, {"message_timestamp_type": "LogAppendTime"}),
@@ -266,10 +425,23 @@ def end_to_end(case: Case) -> None:
 
 
 def write_after(case: Case, topic: str, producer: Producer, errors: Sequence[str]) -> bytes:
-    """Ends what a producer was writing, writes a few more records, and gives the last value.
+    """
+    Ends what a producer was writing, and writes a few more records.
 
     After an outage, `librdkafka` may never connect again (decision 11). That is not a fault of the
     client that is checked, so another producer takes its place, and the case says so.
+
+    Args:
+        case (Case): Has the broker, and gets a note.
+        topic (str): Where they go.
+        producer (Producer): Who was writing.
+        errors (Sequence[str]): What the producer said of its errors.
+
+    Returns:
+        bytes: The value of the last record.
+
+    Raises:
+        RuntimeError: If the broker did not take the last ones.
     """
     if left := producer.flush(FLUSH_S):
         producer.purge()
@@ -284,7 +456,16 @@ def write_after(case: Case, topic: str, producer: Producer, errors: Sequence[str
 
 
 def outage(case: Case, how: str, reading: bool, port: int = 0) -> None:
-    """The broker goes away and comes back, with a producer that never stops."""
+    """
+    The broker goes away and comes back, with a producer that never stops.
+
+    Args:
+        case (Case): Has the broker, and gets what is wrong.
+        how (str): The way to go away: `stop`, `kill` or `pause`.
+        reading (bool): Whether the client is in the middle of the records, and not with its Fetch
+            at the broker.
+        port (int): Where the client connects, or 0 for the broker itself.
+    """
     kafka, topic = case.kafka, f"{how}-{'reading' if reading else 'parked'}"
     kafka.topic(topic)
     errors: list[str] = []
@@ -346,19 +527,28 @@ def outage(case: Case, how: str, reading: bool, port: int = 0) -> None:
 
 
 def outages(case: Case) -> None:
-    """Each way to go away, with the client reading and with its Fetch at the broker."""
+    """
+    Each way to go away, with the client reading and with its Fetch at the broker.
+
+    Args:
+        case (Case): Has the broker, and gets what is wrong.
+    """
     for how in ("stop", "kill"):
         for reading in (True, False):
             outage(case, how, reading)
 
 
 def frozen(case: Case) -> None:
-    """The broker stands still for longer than Kafka accepts, as when a computer sleeps.
+    """
+    The broker stands still for longer than Kafka accepts, as when a computer sleeps.
 
     When it goes on, Kafka may mark it as unavailable for a moment, but not always: how many times
     it did is only told, since the client does not decide that. It also says how many brokers each
     answer to Metadata had. No broker is possible, by the code of Kafka, but it was never seen here
     (decision 52): the fake broker of `check_run.py` tests that.
+
+    Args:
+        case (Case): Has the broker, and gets what is wrong.
     """
     with relay(case.kafka.port) as between:
         outage(case, "pause", False, between.port)
@@ -374,9 +564,16 @@ def frozen(case: Case) -> None:
 
 
 def killed(case: Case, topic: str) -> tuple[int, int, int]:
-    """Kills the client again and again while the log grows.
+    """
+    Kills the client again and again while the log grows.
 
-    Gives how many times, at how many offsets, and how many records there were.
+    Args:
+        case (Case): Has the broker, and gets what is wrong.
+        topic (str): The log, which is new.
+
+    Returns:
+        tuple[int, int, int]: How many times it was killed, at how many offsets, and how many
+            records there were.
     """
     kafka, chance = case.kafka, random.Random(case.chance.random())
     kafka.topic(topic)
@@ -418,7 +615,12 @@ def killed(case: Case, topic: str) -> tuple[int, int, int]:
 
 
 def kills(case: Case) -> None:
-    """Nothing is lost or repeated by a client killed at random, on many logs at once."""
+    """
+    Nothing is lost or repeated by a client killed at random, on many logs at once.
+
+    Args:
+        case (Case): Has the broker, and gets what is wrong.
+    """
     with ThreadPoolExecutor(WORKERS) as pool:
         each = list(pool.map(lambda number: killed(case, f"kills-{number}"), range(WORKERS)))
     count, places, records = (sum(some) for some in zip(*each, strict=True))
@@ -431,7 +633,12 @@ def kills(case: Case) -> None:
 
 
 def fits(case: Case) -> None:
-    """With a quota that is always exceeded, batches that fit in its window all come."""
+    """
+    With a quota that is always exceeded, batches that fit in its window all come.
+
+    Args:
+        case (Case): Has the broker, and gets what is wrong.
+    """
     kafka, topic = case.kafka, case.kafka.topic("fits")
     for number in range(60):
         sent(kafka.producer(), topic, [case.value(number) + bytes(5000)])
@@ -456,7 +663,12 @@ def fits(case: Case) -> None:
 
 
 def above(case: Case) -> None:
-    """A batch above the window of the quota never comes, until somebody raises the quota."""
+    """
+    A batch above the window of the quota never comes, until somebody raises the quota.
+
+    Args:
+        case (Case): Has the broker, and gets what is wrong.
+    """
     kafka, topic = case.kafka, case.kafka.topic("above")
     producer = kafka.producer()
     for number in range(3):
@@ -487,7 +699,12 @@ def above(case: Case) -> None:
 
 
 def unknown_version(case: Case) -> None:
-    """The client gives the bytes of a version that nobody knows, and the function stops there."""
+    """
+    The client gives the bytes of a version that nobody knows, and the function stops there.
+
+    Args:
+        case (Case): Has the broker, and gets what is wrong.
+    """
     known = bytes.fromhex(json.loads(VECTORS.read_text())["valid"][0]["hex"])
     values: list[bytes | None] = [known, b"\2" + known[1:], known]
     for topic, batches in (("versions-apart", 3), ("versions-together", 1)):
@@ -506,10 +723,14 @@ def unknown_version(case: Case) -> None:
 
 
 def zero_deltas(case: Case) -> None:
-    """A batch whose records all say offset 0: Kafka takes it, and the client stops.
+    """
+    A batch whose records all say offset 0: Kafka takes it, and the client stops.
 
     `librdkafka` and the consumer in Java do not agree on what is in it, so here the one that
     decides is `kafka-dump-log.sh`, which reads the file of the broker.
+
+    Args:
+        case (Case): Has the broker, and gets what is wrong.
     """
     kafka, topic = case.kafka, case.kafka.topic("zeros")
     values = [case.value(letter) for letter in "abc"]
@@ -549,7 +770,12 @@ def zero_deltas(case: Case) -> None:
 
 
 def out_of_range(case: Case) -> None:
-    """An offset that left the log, or that is after its end, is error 1, with the right numbers."""
+    """
+    An offset that left the log, or that is after its end, is error 1, with the right numbers.
+
+    Args:
+        case (Case): Has the broker, and gets what is wrong.
+    """
     kafka, producer = case.kafka, case.kafka.producer()
     deleted, retained = kafka.topic("deleted"), kafka.topic("retained", segment_ms="500")
     for topic in (deleted, retained):
@@ -577,9 +803,13 @@ def out_of_range(case: Case) -> None:
 
 
 def missing(case: Case) -> None:
-    """A topic that is born in time is read; the client gives up on the other, and creates none.
+    """
+    A topic that is born in time is read; the client gives up on the other, and creates none.
 
     The broker creates a topic for whoever asks for it, unless the request says not to.
+
+    Args:
+        case (Case): Has the broker, and gets what is wrong.
     """
     kafka = case.kafka
     never = case.client("never")
@@ -609,7 +839,12 @@ def missing(case: Case) -> None:
 
 
 def transactions(case: Case) -> None:
-    """The records of aborted and open transactions come too, and the control batches never."""
+    """
+    The records of aborted and open transactions come too, and the control batches never.
+
+    Args:
+        case (Case): Has the broker, and gets what is wrong.
+    """
     kafka, topic = case.kafka, case.kafka.topic("transactions")
     producer = kafka.producer(transactional_id="check")
     producer.init_transactions(30)
@@ -644,7 +879,12 @@ def transactions(case: Case) -> None:
 
 
 def compacted(case: Case) -> None:
-    """A compacted topic has holes, and a batch that lost all of its records."""
+    """
+    A compacted topic has holes, and a batch that lost all of its records.
+
+    Args:
+        case (Case): Has the broker, and gets what is wrong.
+    """
     kafka = case.kafka
     topic = kafka.topic(
         "compacted",
@@ -692,13 +932,26 @@ def compacted(case: Case) -> None:
 
 
 def parked(case: Case) -> None:
-    """SIGTERM while the broker holds the Fetch, for up to 20 seconds, ends the client at once."""
+    """
+    SIGTERM while the broker holds the Fetch, for up to 20 seconds, ends the client at once.
+
+    Args:
+        case (Case): Has the broker, and gets what is wrong.
+    """
     kafka, topic = case.kafka, case.kafka.topic("parked")
     sent(kafka.producer(), topic, [case.value(number) for number in range(5)])
     truth = kafka.truth(topic)
 
     def one(later: float) -> float:
-        """Sends SIGTERM this long after the last record came. Gives how long it took to leave."""
+        """
+        Sends SIGTERM some time after the last record came.
+
+        Args:
+            later (float): How long after, in seconds.
+
+        Returns:
+            float: How long the client took to leave, in seconds.
+        """
         with relay(kafka.port) as wire:
             client = case.client(topic, wait_ms=20_000, port=wire.port, file=f"parked-{later}")
             case.expect(client.reach(5), "it did not get to the end")
@@ -718,7 +971,12 @@ def parked(case: Case) -> None:
 
 
 def compression(case: Case) -> None:
-    """The client stops at a compressed batch, unless the topic makes the broker decompress it."""
+    """
+    The client stops at a compressed batch, unless the topic makes the broker decompress it.
+
+    Args:
+        case (Case): Has the broker, and gets what is wrong.
+    """
     kafka = case.kafka
     for number, name in enumerate(("gzip", "snappy", "lz4", "zstd"), 1):
         why = f"fault request 1 compressed by {number}"
@@ -766,7 +1024,17 @@ CASES: dict[str, tuple[str, Callable[[Case], None]]] = {
 
 
 def play(program: str, name: str, kafka: Broker) -> Case:
-    """Runs one case, and leaves no client behind."""
+    """
+    Runs one case, and leaves no client behind.
+
+    Args:
+        program (str): The path of the program.
+        name (str): The name of the case.
+        kafka (Broker): The broker, which other cases may use at the same time.
+
+    Returns:
+        Case: The case, with what is wrong. An error of Python is there too.
+    """
     with tempfile.TemporaryDirectory() as folder:
         case = Case(name, program, kafka, Path(folder), random.Random(f"{SEED} {name}"))
         start = time.monotonic()
@@ -784,14 +1052,28 @@ def play(program: str, name: str, kafka: Broker) -> Case:
 
 
 def on_one(program: str, place: str) -> list[Case]:
-    """Starts a broker and runs all of its cases at once."""
+    """
+    Starts a broker and runs all of its cases at once.
+
+    Args:
+        program (str): The path of the program.
+        place (str): Which broker, as `CASES` says.
+
+    Returns:
+        list[Case]: The cases, with what is wrong in each one.
+    """
     names = [name for name, (where, _) in CASES.items() if where == place]
     with broker(place, host=place == "host") as kafka, ThreadPoolExecutor(len(names)) as pool:
         return list(pool.map(lambda name: play(program, name, kafka), names))
 
 
 def main() -> int:
-    """Runs every case, and returns 1 if any went wrong."""
+    """
+    Runs every case.
+
+    Returns:
+        int: 1 if any went wrong, or 0.
+    """
     program = os.path.abspath(sys.argv[1])
     places = list(dict.fromkeys(where for where, _ in CASES.values()))
     with ThreadPoolExecutor(len(places)) as pool:

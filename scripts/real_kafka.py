@@ -40,14 +40,30 @@ type Raw = tuple[int | None, bytes | None, bytes | None]
 
 
 def image() -> str:
-    """Gives the image of Kafka that the project uses, with its tag and its digest."""
+    """
+    Finds the image of Kafka that the project uses.
+
+    Returns:
+        str: Its name, its tag and its digest.
+    """
     found = re.search(r"apache/kafka:\S+@sha256:[0-9a-f]{64}", COMPOSE.read_text())
     assert found is not None
     return found[0]
 
 
 def docker(*arguments: str) -> str:
-    """Runs Docker, and gives what it printed."""
+    """
+    Runs Docker.
+
+    Args:
+        *arguments (str): What to run.
+
+    Returns:
+        str: What it printed.
+
+    Raises:
+        RuntimeError: If it fails, with what it said.
+    """
     done = subprocess.run(["docker", *arguments], capture_output=True, text=True)
     if done.returncode:
         raise RuntimeError(f"docker {arguments[0]}: {done.stderr or done.stdout}")
@@ -55,7 +71,15 @@ def docker(*arguments: str) -> str:
 
 
 def free_ports(count: int) -> list[int]:
-    """Finds ports that nobody uses."""
+    """
+    Finds ports that nobody uses.
+
+    Args:
+        count (int): How many.
+
+    Returns:
+        list[int]: The ports, all different. Somebody else may take one before it is used.
+    """
     with contextlib.ExitStack() as stack:
         listeners = [stack.enter_context(socket.socket()) for _ in range(count)]
         for listener in listeners:
@@ -64,10 +88,26 @@ def free_ports(count: int) -> list[int]:
 
 
 def line_of(message: Message) -> str:
-    """Writes a record as the reader does, from what `librdkafka` says of it."""
+    """
+    Writes a record as the reader does, from what `librdkafka` says of it.
+
+    Args:
+        message (Message): The record, with no error.
+
+    Returns:
+        str: The offset, the time, the key, the value and the headers, with a line break.
+    """
 
     def shown(data: bytes | str | None) -> str:
-        """Writes some bytes in hexadecimal, or what says that there are none."""
+        """
+        Writes some bytes in hexadecimal, or what says that there are none.
+
+        Args:
+            data (bytes | str | None): The bytes.
+
+        Returns:
+            str: The text.
+        """
         return (
             "-" if data is None else f"x{(data.encode() if isinstance(data, str) else data).hex()}"
         )
@@ -80,10 +120,26 @@ def line_of(message: Message) -> str:
 
 
 def batch_of(records: list[Raw]) -> bytes:
-    """Writes a batch with any time, key and value, which no producer would do."""
+    """
+    Writes a batch with any time, key and value, which no producer would do.
+
+    Args:
+        records (list[Raw]): The records, at least one. Their offsets follow each other.
+
+    Returns:
+        bytes: The bytes, as Kafka keeps them.
+    """
 
     def data(content: bytes | None) -> bytes:
-        """Writes bytes that may be null."""
+        """
+        Writes bytes that may be null.
+
+        Args:
+            content (bytes | None): The bytes, or None.
+
+        Returns:
+            bytes: Their size and them, or the size -1.
+        """
         return varint(-1) if content is None else varint(len(content)) + content
 
     times = [-1 if time_ms is None else time_ms for time_ms, _, _ in records]
@@ -107,7 +163,16 @@ class Truth:
     lines: list[tuple[int, str]]
 
     def kept(self, offset: int, start: int = 0) -> str:
-        """Gives the whole file of a reader that saved all from one offset to before another."""
+        """
+        Writes the whole file of a reader that saved all from one offset to before another.
+
+        Args:
+            offset (int): Where the reader stopped.
+            start (int): Where it started.
+
+        Returns:
+            str: The text of the file: the offset, and a line for each record.
+        """
         lines = (line for at, line in self.lines if start <= at < offset)
         return f"{offset}\n" + "".join(lines)
 
@@ -121,8 +186,16 @@ class Dump:
 
 
 def address_of(port: int) -> dict[str, str | int | float | bool]:
-    """Where a broker of this computer is. Only in IPv4: Docker does not open the port on ::1, and
-    `librdkafka` may drop a request when one address of `localhost` refuses it."""
+    """
+    Says where a broker of this computer is. Only in IPv4: Docker does not open the port on ::1, and
+    `librdkafka` may drop a request when one address of `localhost` refuses it.
+
+    Args:
+        port (int): The port of the broker.
+
+    Returns:
+        dict[str, str | int | float | bool]: The settings for `librdkafka`.
+    """
     return {
         "bootstrap.servers": f"127.0.0.1:{port}",
         "broker.address.family": "v4",
@@ -140,11 +213,21 @@ class Broker:
 
     @property
     def address(self) -> dict[str, str | int | float | bool]:
-        """Where it is, for `librdkafka`, which says nothing by itself: a broker is killed here."""
+        """
+        Says where it is, for `librdkafka`, which says nothing by itself: a broker is killed here.
+
+        Returns:
+            dict[str, str | int | float | bool]: The settings.
+        """
         return address_of(self.port)
 
     def wait_ready(self) -> None:
-        """Waits until it answers."""
+        """
+        Waits until it answers.
+
+        Raises:
+            KafkaException: If it does not answer in `START_LIMIT_S` seconds.
+        """
         late = time.monotonic() + START_LIMIT_S
         while True:
             try:
@@ -156,11 +239,26 @@ class Broker:
                 time.sleep(0.3)
 
     def topics(self) -> set[str]:
-        """Gives the topics that there are. It asks for all, which creates none."""
+        """
+        Lists the topics that there are. It asks for all, which creates none.
+
+        Returns:
+            set[str]: Their names.
+        """
         return set(self.admin.list_topics(timeout=10).topics)
 
     def topic(self, name: str, **config: str) -> str:
-        """Creates a topic that keeps all. Each case has a name of its own."""
+        """
+        Creates a topic that keeps all. Each case has a name of its own.
+
+        Args:
+            name (str): The name.
+            **config (str): Its settings, with `_` in the place of the points. A name with points
+                also works.
+
+        Returns:
+            str: The same name.
+        """
         kept = {"retention.ms": "-1"} | {
             key.replace("_", "."): value for key, value in config.items()
         }
@@ -168,7 +266,13 @@ class Broker:
         return name
 
     def set_config(self, topic: str, **config: str) -> None:
-        """Changes the configuration of a topic."""
+        """
+        Changes the configuration of a topic.
+
+        Args:
+            topic (str): The topic.
+            **config (str): The settings that change, with `_` in the place of the points.
+        """
         entries = [
             ConfigEntry(key.replace("_", "."), value, incremental_operation=AlterConfigOpType.SET)
             for key, value in config.items()
@@ -177,12 +281,28 @@ class Broker:
         self.admin.incremental_alter_configs([resource])[resource].result(20)
 
     def delete_before(self, topic: str, offset: int) -> None:
-        """Deletes the records before an offset, by DeleteRecords."""
+        """
+        Deletes the records before an offset, by DeleteRecords.
+
+        Args:
+            topic (str): The topic.
+            offset (int): The first one that stays.
+        """
         place = TopicPartition(topic, 0, offset)
         self.admin.delete_records([place])[place].result(20)
 
     def producer(self, **config: str | int | Callable[[KafkaError], None]) -> Producer:
-        """Makes a producer."""
+        """
+        Makes a producer.
+
+        Args:
+            **config (str | int | Callable[[KafkaError], None]): Its settings, with `_` in the place
+                of the points, and its callbacks.
+
+        Returns:
+            Producer: The producer, which waits for nothing before it sends, unless the settings say
+                so.
+        """
         # The callbacks are the only names with `_`.
         named = {
             key if callable(value) else key.replace("_", "."): value
@@ -191,7 +311,16 @@ class Broker:
         return Producer({**self.address, "linger.ms": 0, **named})
 
     def consumer(self, topic: str, **config: str | int) -> Consumer:
-        """Makes a consumer of `librdkafka`, at the start of a topic."""
+        """
+        Makes a consumer of `librdkafka`, at the start of a topic.
+
+        Args:
+            topic (str): What it reads.
+            **config (str | int): Its settings, with `_` in the place of the points.
+
+        Returns:
+            Consumer: The consumer, which tells when it gets to the end.
+        """
         named = {key.replace("_", "."): value for key, value in config.items()}
         fixed = {"group.id": "independent", "enable.auto.commit": False}
         shown = {"enable.partition.eof": True, "isolation.level": "read_uncommitted"}
@@ -200,7 +329,19 @@ class Broker:
         return consumer
 
     def truth(self, topic: str, **config: str | int) -> Truth:
-        """Reads a whole topic with `librdkafka`, also what was aborted."""
+        """
+        Reads a whole topic with `librdkafka`, also what was aborted.
+
+        Args:
+            topic (str): The topic.
+            **config (str | int): Other settings for the consumer.
+
+        Returns:
+            Truth: Where the log starts and ends, and its records.
+
+        Raises:
+            RuntimeError: If it does not get to the end in time, or if there is an error.
+        """
         lines: list[tuple[int, str]] = []
         consumer = self.consumer(topic, auto_offset_reset="earliest", **config)
         try:
@@ -220,7 +361,16 @@ class Broker:
         raise RuntimeError(f"{topic}: librdkafka did not get to the end")
 
     def write(self, topic: str, batch: bytes) -> int:
-        """Sends the bytes of a batch as they are, by Produce version 3, and gives the error."""
+        """
+        Sends the bytes of a batch as they are, by Produce version 3.
+
+        Args:
+            topic (str): Where it goes.
+            batch (bytes): The bytes.
+
+        Returns:
+            int: The error that Kafka gave, or 0.
+        """
         head = struct.pack(">hhi", 0, 3, 1) + string("check") + struct.pack(">hhi", -1, -1, 9000)
         where = struct.pack(">i", 1) + string(topic) + struct.pack(">iii", 1, 0, len(batch))
         late, code = time.monotonic() + 10, 3
@@ -231,30 +381,72 @@ class Broker:
         return int(code)
 
     def together(self, topic: str, records: list[Raw]) -> None:
-        """Writes records in one batch, always. A producer of `librdkafka` may divide them on a
-        busy computer, whatever its `linger.ms`: `flush` does not wait for it.
+        """
+        Writes records in one batch, always. A producer of `librdkafka` may divide them on a busy
+        computer, whatever its `linger.ms`: `flush` does not wait for it.
+
+        Args:
+            topic (str): Where they go.
+            records (list[Raw]): The time, the key and the value of each one.
+
+        Raises:
+            RuntimeError: If Kafka refuses the batch.
         """
         if code := self.write(topic, batch_of(records)):
             raise RuntimeError(f"{topic}: Kafka refused a batch, with error {code}")
 
     def fill(self, topic: str, records: list[Raw]) -> None:
-        """Writes records as they are, each one in its batch if there are few."""
+        """
+        Writes records as they are, each one in its batch if there are few.
+
+        Args:
+            topic (str): Where they go.
+            records (list[Raw]): The time, the key and the value of each one.
+
+        Raises:
+            RuntimeError: If Kafka refuses a batch.
+        """
         size = 1 if len(records) < 200 else 500
         for start in range(0, len(records), size):
             self.together(topic, records[start : start + size])
 
     def run(self, tool: str, *arguments: str) -> str:
-        """Runs a tool of Kafka inside the container."""
+        """
+        Runs a tool of Kafka inside the container.
+
+        Args:
+            tool (str): The name of its file, such as `kafka-topics.sh`.
+            *arguments (str): Its options, but for the address of the server.
+
+        Returns:
+            str: What it printed.
+        """
         server = f"--bootstrap-server=localhost:{self.port}"
         return docker("exec", self.name, f"{BIN}/{tool}", server, *arguments)
 
     def quota(self, bytes_per_second: int) -> None:
-        """Limits how much each client may read."""
+        """
+        Limits how much each client may read.
+
+        Args:
+            bytes_per_second (int): How many bytes.
+        """
         change = ["--alter", "--add-config", f"consumer_byte_rate={bytes_per_second}"]
         self.run("kafka-configs.sh", *change, "--entity-type=clients", "--entity-default")
 
     def dump(self, topic: str) -> Dump:
-        """Reads the files of a topic, with the tool that comes with Kafka."""
+        """
+        Reads the files of a topic, with the tool that comes with Kafka.
+
+        Args:
+            topic (str): The topic.
+
+        Returns:
+            Dump: Its batches and its records.
+
+        Raises:
+            RuntimeError: If the files could not be read, three times in a row.
+        """
         files = f"$(echo {DATA}/{topic}-0/*.log | tr ' ' ,)"
         tool = f"{BIN}/kafka-dump-log.sh --print-data-log --files {files}"
         for _ in range(3):
@@ -273,22 +465,47 @@ class Broker:
         return Dump(batches, [(int(offset), payload) for offset, payload in records])
 
     def down(self, how: str) -> None:
-        """Takes it down: `stop`, which lets it finish, `kill`, which is `kill -9`, or `pause`."""
+        """
+        Takes it down.
+
+        Args:
+            how (str): `stop`, which lets it finish, `kill`, which is `kill -9`, or `pause`.
+        """
         docker(*(["stop", "-t", "30"] if how == "stop" else [how]), self.name)
 
     def up(self, how: str) -> None:
-        """Starts it again, with the same files, or lets it go on after a `pause`."""
+        """
+        Starts it again, with the same files, or lets it go on after a `pause`.
+
+        Args:
+            how (str): How it went down.
+        """
         docker("unpause" if how == "pause" else "start", self.name)
 
     def times_fenced(self) -> int:
-        """Counts how many times Kafka marked this broker as unavailable, by its own log."""
+        """
+        Counts how many times Kafka marked this broker as unavailable, by its own log.
+
+        Returns:
+            int: How many times.
+        """
         files = f"$(echo {DATA}/__cluster_metadata-0/*.log | tr ' ' ,)"
         tool = f"{BIN}/kafka-dump-log.sh --cluster-metadata-decoder --files {files}"
         return docker("exec", self.name, "sh", "-c", tool).count('"fenced":1}')
 
 
 def settings(port: int, controller: int, host: bool) -> dict[str, str | int]:
-    """Gives the settings of a broker: as in the project, but it creates topics, and cleans soon."""
+    """
+    Chooses the settings of a broker: as in the project, but it creates topics, and cleans soon.
+
+    Args:
+        port (int): Where the clients connect.
+        controller (int): Where the controller listens.
+        host (bool): Whether it has no network of its own.
+
+    Returns:
+        dict[str, str | int]: The settings, without the `KAFKA_` of their names.
+    """
     here = "127.0.0.1"
     return {
         "NODE_ID": 1,
@@ -313,9 +530,17 @@ def settings(port: int, controller: int, host: bool) -> dict[str, str | int]:
 
 @contextlib.contextmanager
 def broker(name: str, host: bool = False) -> Iterator[Broker]:
-    """Starts a broker, and takes it away at the end with its files.
+    """
+    Starts a broker, and takes it away at the end with its files.
 
     With `host` it has no network of its own, so nothing of Docker is between it and a client.
+
+    Args:
+        name (str): The end of the name of its container.
+        host (bool): Whether it has no network of its own.
+
+    Yields:
+        Broker: The broker, which already answers.
     """
     port, controller = free_ports(2)
     named = f"tremor-check-kafka-{os.getpid()}-{name}"
@@ -344,7 +569,15 @@ class Talk:
 
 
 def framed(data: bytes) -> list[bytes]:
-    """Cuts the bytes of one side in messages. One that is not whole yet is left out."""
+    """
+    Cuts the bytes of one side in messages. One that is not whole yet is left out.
+
+    Args:
+        data (bytes): What one side sent.
+
+    Returns:
+        list[bytes]: The messages, without their sizes.
+    """
     messages, at = [], 0
     while at + 4 <= len(data):
         (size,) = struct.unpack_from(">i", data, at)
@@ -356,7 +589,15 @@ def framed(data: bytes) -> list[bytes]:
 
 
 def cut_at_end(response: bytes) -> bool:
-    """Says if a response of Fetch version 4 ends in the middle of a batch."""
+    """
+    Says if a response of Fetch version 4 ends in the middle of a batch.
+
+    Args:
+        response (bytes): The response, without its size.
+
+    Returns:
+        bool: True if the last batch is not whole.
+    """
     (topics,) = struct.unpack_from(">i", response, 8)
     if not topics:
         return False
@@ -382,7 +623,16 @@ class Relay:
     talks: list[Talk] = field(default_factory=list)
 
     def asked(self, api: int) -> list[tuple[bytes, bytes | None]]:
-        """Gives each request to an API, with its response, or none if none came whole."""
+        """
+        Looks for the requests to an API.
+
+        Args:
+            api (int): The number of the API.
+
+        Returns:
+            list[tuple[bytes, bytes | None]]: Each request, with its response, or None if none came
+                whole.
+        """
         found: list[tuple[bytes, bytes | None]] = []
         for talk in self.talks:
             requests, answers = framed(bytes(talk.sent)), framed(bytes(talk.came))

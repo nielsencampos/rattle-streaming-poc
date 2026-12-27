@@ -50,7 +50,12 @@ FAULT = re.compile(r"(\+*)(accept|18|3|2|1)(?:([=q~?<hb])(-?\d*))?")
 
 
 def crc_table() -> list[int]:
-    """Makes the table of CRC32C, for one byte at a time."""
+    """
+    Makes the table of CRC32C, for one byte at a time.
+
+    Returns:
+        list[int]: What each byte does to the sum.
+    """
     table = []
     for value in range(256):
         for _ in range(8):
@@ -63,7 +68,15 @@ CRC_TABLE = crc_table()
 
 
 def crc32c(data: bytes) -> int:
-    """Gives the CRC32C, which guards each batch."""
+    """
+    Sums some bytes as Kafka does to guard each batch.
+
+    Args:
+        data (bytes): The bytes.
+
+    Returns:
+        int: Their CRC32C.
+    """
     crc = 0xFFFFFFFF
     for byte in data:
         crc = crc >> 8 ^ CRC_TABLE[(crc ^ byte) & 0xFF]
@@ -71,7 +84,15 @@ def crc32c(data: bytes) -> int:
 
 
 def varint(value: int) -> bytes:
-    """Writes a number as the records of Kafka do: zigzag, 7 bits in each byte."""
+    """
+    Writes a number as the records of Kafka do: zigzag, 7 bits in each byte.
+
+    Args:
+        value (int): The number, which may be negative.
+
+    Returns:
+        bytes: Its bytes.
+    """
     left = value << 1 if value >= 0 else (-value << 1) - 1
     data = b""
     while left > 0x7F:
@@ -81,7 +102,18 @@ def varint(value: int) -> bytes:
 
 
 def batch(base: int, last: int, entries: list[tuple[int, bytes]], control: bool = False) -> bytes:
-    """Writes a batch. An offset with no record is as after a compaction."""
+    """
+    Writes a batch. An offset with no record is as after a compaction.
+
+    Args:
+        base (int): The first offset.
+        last (int): The last offset.
+        entries (list[tuple[int, bytes]]): The offset and the value of each record.
+        control (bool): Whether it is a batch of Kafka itself, as at the end of a transaction.
+
+    Returns:
+        bytes: The bytes, as Kafka keeps them.
+    """
     records = b""
     for offset, value in entries:
         body = b"\0" + varint(0) + varint(offset - base) + varint(-1) + varint(len(value)) + value
@@ -103,7 +135,14 @@ class Log:
     whole: int = FIRST
 
     def add(self, count: int, gap: int = 0, control: bool = False) -> None:
-        """Adds a batch, whose last offsets may have no record."""
+        """
+        Adds a batch, whose last offsets may have no record.
+
+        Args:
+            count (int): How many records.
+            gap (int): How many offsets after them have no record.
+            control (bool): Whether it is a batch of Kafka itself, whose records nobody gets.
+        """
         base, last = self.end, self.end + count + gap - 1
         entries = [(offset, f"value-{offset}".encode()) for offset in range(base, base + count)]
         self.batches.append((base, last, batch(base, last, entries, control)))
@@ -113,16 +152,38 @@ class Log:
         self.end = last + 1
 
     def after(self, offset: int, most: int) -> bytes:
-        """Gives up to `most` batches, from the start of the one that has the offset, as Kafka."""
+        """
+        Reads batches from the start of the one that has an offset, as Kafka does.
+
+        Args:
+            offset (int): The offset.
+            most (int): How many batches, at most.
+
+        Returns:
+            bytes: Their bytes.
+        """
         return b"".join([data for _, last, data in self.batches if last >= offset][:most])
 
     def kept(self, offset: int) -> str:
-        """Gives the whole file of a reader that has saved everything before an offset."""
+        """
+        Writes the whole file of a reader that has saved everything before an offset.
+
+        Args:
+            offset (int): The offset.
+
+        Returns:
+            str: The text of the file: the offset, and a line for each record.
+        """
         return f"{offset}\n" + "".join(line for at, line in self.lines.items() if at < offset)
 
 
 def small_log() -> Log:
-    """Makes a log of two batches of 4 records, from 7 to 14, with a control batch at 15."""
+    """
+    Makes a log of two batches of 4 records, from 7 to 14, with a control batch at 15.
+
+    Returns:
+        Log: The log.
+    """
     log = Log()
     log.add(4)
     log.add(4)
@@ -131,7 +192,15 @@ def small_log() -> Log:
 
 
 def random_log(chance: random.Random) -> Log:
-    """Makes a log of many batches: sizes, gaps and control batches by chance."""
+    """
+    Makes a log of many batches: sizes, gaps and control batches by chance.
+
+    Args:
+        chance (random.Random): Chooses. The same one makes the same log.
+
+    Returns:
+        Log: The log.
+    """
     log = Log()
     for _ in range(BATCHES):
         control = chance.random() < 0.2
@@ -173,7 +242,17 @@ class Case:
 
 
 def waits(*each: str, first: int = 1, wait_ms: int = 100) -> list[str]:
-    """Writes the lines of faults in a row, with the waits that double up to 5 seconds."""
+    """
+    Writes the lines of faults in a row, with the waits that double up to 5 seconds.
+
+    Args:
+        *each (str): The faults, in order.
+        first (int): The number of the first one.
+        wait_ms (int): The wait after the first one.
+
+    Returns:
+        list[str]: The lines.
+    """
     lines = []
     for number, why in enumerate(each, first):
         lines.append(f"retry {number} in {wait_ms}: {why}")
@@ -193,12 +272,32 @@ MINUTE = (61, 70)
 
 
 def end(saved: object, why: str, asked: object = None) -> str:
-    """Writes the last line."""
+    """
+    Writes the last line.
+
+    Args:
+        saved (object): The offset that is saved.
+        why (str): Why it ended.
+        asked (object): The offset that is asked for next, or None for the same one.
+
+    Returns:
+        str: The line.
+    """
     return f"end saved {saved} asked {saved if asked is None else asked}: {why}"
 
 
 def stopped(saved: object, why: str, asked: object = None) -> list[str]:
-    """Writes the last two lines, of a client that stopped by itself."""
+    """
+    Writes the last two lines, of a client that stopped by itself.
+
+    Args:
+        saved (object): The offset that is saved.
+        why (str): Why it stopped.
+        asked (object): The offset that is asked for next, or None for the same one.
+
+    Returns:
+        list[str]: The two lines.
+    """
     return [f"stopping: {why}", end(saved, why, asked)]
 
 
@@ -489,16 +588,33 @@ class Story:
     over: threading.Event = field(default_factory=threading.Event)
 
     def tell(self, line: str) -> None:
-        """Adds a line."""
+        """
+        Adds a line.
+
+        Args:
+            line (str): The line. The ones of the broker start with `>`.
+        """
         with self.changed:
             self.lines.append((time.monotonic(), line))
             self.changed.notify_all()
 
     def wait_for(self, start: str, count: int, limit_s: float) -> None:
-        """Waits until a line that starts like this came so many times, or the run is over."""
+        """
+        Waits until a line that starts like this came so many times, or the run is over.
+
+        Args:
+            start (str): How the line starts.
+            count (int): How many times.
+            limit_s (float): How long to wait, in seconds.
+        """
 
         def came() -> bool:
-            """Says whether there is nothing more to wait for."""
+            """
+            Says whether there is nothing more to wait for.
+
+            Returns:
+                bool: True if there were enough lines, or if the run is over.
+            """
             seen = sum(line.startswith(start) for _, line in self.lines)
             return seen >= count or self.over.is_set()
 
@@ -512,16 +628,37 @@ class Story:
             self.changed.notify_all()
 
     def of_program(self) -> list[tuple[float, str]]:
-        """Gives the lines of the program."""
+        """
+        Lists the lines of the program.
+
+        Returns:
+            list[tuple[float, str]]: The lines, each one with the time when it was read.
+        """
         return [(at, line) for at, line in self.lines if line[0] != ">"]
 
     def of_broker(self, start: str) -> list[tuple[float, str]]:
-        """Gives the lines of the broker that start like this."""
+        """
+        Lists the lines of the broker that start in some way.
+
+        Args:
+            start (str): How they start, with the `>`.
+
+        Returns:
+            list[tuple[float, str]]: The lines, each one with its time.
+        """
         return [(at, line) for at, line in self.lines if line.startswith(start)]
 
 
 def no_broker(leader: int) -> bytes:
-    """Writes the body of Metadata version 4 with no broker, no controller and no error."""
+    """
+    Writes the body of Metadata version 4 with no broker, no controller and no error.
+
+    Args:
+        leader (int): The leader of the partition.
+
+    Returns:
+        bytes: The body, without the header of the response.
+    """
     topic = struct.pack(">h", 0) + text(check_connect.TOPIC) + struct.pack(">bi", 0, 1)
     # The partition: no error, its number, the leader, one replica and one in sync.
     part = struct.pack(">h6i", 0, 0, leader, 1, 1, 1, 1)
@@ -539,7 +676,17 @@ class Fake:
     most: int = 1
 
     def fetched(self, request: bytes, kind: str, value: str) -> bytes:
-        """Writes the body of Fetch version 4, right or wrong. At the end of the log it waits."""
+        """
+        Writes the body of Fetch version 4, right or wrong. At the end of the log it waits.
+
+        Args:
+            request (bytes): The request.
+            kind (str): The sign of the fault, or nothing for a right answer.
+            value (str): The number of the fault, if it has one.
+
+        Returns:
+            bytes: The body, without the header of the response.
+        """
         (offset,) = struct.unpack(">q", request[-12:-4])
         (max_wait_ms,) = struct.unpack(">i", request[20:24])
         self.story.tell(f"> asked 1 from {offset}")
@@ -562,7 +709,18 @@ class Fake:
         return head + part + struct.pack(">i", len(data)) + data
 
     def body(self, api: int, request: bytes, kind: str, value: str) -> bytes:
-        """Writes the body of an answer."""
+        """
+        Writes the body of an answer.
+
+        Args:
+            api (int): The number of the request.
+            request (bytes): The request.
+            kind (str): The sign of the fault, or nothing for a right answer.
+            value (str): The number of the fault, if it has one.
+
+        Returns:
+            bytes: The body, without the header of the response.
+        """
         if api == 1:
             return self.fetched(request, kind, value)
         self.story.tell(f"> asked {api}")
@@ -576,7 +734,13 @@ class Fake:
         return check_connect.answer(broker, api, request)
 
     def talk(self, client: socket.socket, fault: str) -> None:
-        """Answers one connection until the client leaves, or until it has to go wrong."""
+        """
+        Answers one connection until the client leaves, or until it has to go wrong.
+
+        Args:
+            client (socket.socket): The connection.
+            fault (str): What goes wrong and when, as `FAULT` reads it, or nothing.
+        """
         found = FAULT.fullmatch(fault)
         good, wrong_at, kind, value = found.groups("") if found else ("", "", "", "")
         fetches = len(good)
@@ -605,11 +769,25 @@ class Fake:
 
     @staticmethod
     def offset_of(api: int, request: bytes) -> str:
-        """Says from which offset a Fetch is."""
+        """
+        Says from which offset a Fetch is, for the line of the story.
+
+        Args:
+            api (int): The number of the request.
+            request (bytes): The request.
+
+        Returns:
+            str: The end of the line, or nothing for any other request.
+        """
         return f" from {struct.unpack('>q', request[-12:-4])[0]}" if api == 1 else ""
 
     def serve(self, listener: socket.socket) -> None:
-        """Takes one client after the other, until the listener closes."""
+        """
+        Takes one client after the other, until the listener closes.
+
+        Args:
+            listener (socket.socket): Where the clients come in.
+        """
         while True:
             try:
                 client, _ = listener.accept()
@@ -624,7 +802,16 @@ class Fake:
 
 @contextlib.contextmanager
 def serving(fake: Fake, listens: str = "yes") -> Iterator[int]:
-    """Gives the port of the fake broker, where it may also not answer."""
+    """
+    Starts the fake broker, where it may also not answer.
+
+    Args:
+        fake (Fake): What it does with each client.
+        listens (str): `yes`, `no` if nobody is at the port, or `full` if nobody gets in.
+
+    Yields:
+        int: The port.
+    """
     if listens == "no":
         with check_connect.place_to_connect(check_connect.Case("", "", listens="no")) as port:
             yield port
@@ -661,7 +848,17 @@ catch syscall clock_gettime
 
 
 def command(program: list[str], case: Case, folder: Path) -> list[str]:
-    """Writes the command: the program, below `strace` or, to break the clock, `gdb`."""
+    """
+    Writes the command: the program, below `strace` or, to break the clock, `gdb`.
+
+    Args:
+        program (list[str]): The words of the command of the program.
+        case (Case): Says what is broken.
+        folder (Path): Where `strace` writes the calls, or where the commands of `gdb` go.
+
+    Returns:
+        list[str]: The words of the command.
+    """
     if case.clock_fails:
         script = folder / "gdb"
         steps = "continue\n" * 2 * case.clock_fails + "set $rax = -22\ndelete\ncontinue\n"
@@ -673,7 +870,13 @@ def command(program: list[str], case: Case, folder: Path) -> list[str]:
 
 
 def listen_to(process: subprocess.Popen[str], story: Story) -> None:
-    """Adds each line of the program to the story, when it comes."""
+    """
+    Adds each line of the program to the story, when it comes.
+
+    Args:
+        process (subprocess.Popen[str]): The program.
+        story (Story): Gets the lines, and is told when there are no more.
+    """
     assert process.stderr is not None
     for line in process.stderr:
         if LINES.fullmatch(line.strip()):
@@ -683,7 +886,14 @@ def listen_to(process: subprocess.Popen[str], story: Story) -> None:
 
 
 def stop(process: subprocess.Popen[str], below: bool, sent: signal.Signals) -> None:
-    """Sends a signal to the program, which may be below `strace`."""
+    """
+    Sends a signal to the program, which may be below `strace`.
+
+    Args:
+        process (subprocess.Popen[str]): The program, or the `strace` above it.
+        below (bool): Whether it is below `strace`.
+        sent (signal.Signals): The signal.
+    """
     pid = process.pid
     with contextlib.suppress(OSError, IndexError):
         if below:
@@ -692,7 +902,17 @@ def stop(process: subprocess.Popen[str], below: bool, sent: signal.Signals) -> N
 
 
 def play(program: str, case: Case) -> tuple[Story, list[str], float]:
-    """Runs one case, and gives its story, its system calls and how long it took."""
+    """
+    Runs one case. What is wrong with its end goes in the case.
+
+    Args:
+        program (str): The path of the program.
+        case (Case): The case.
+
+    Returns:
+        tuple[Story, list[str], float]: Its story, its system calls and how long it took, in
+            seconds.
+    """
     story, limit_s = Story(), case.seconds[1] + HUNG_AFTER_S
     fake = Fake(small_log(), story, case.known, iter(case.faults), case.most)
     fake.is_last = len(case.faults) == 1
@@ -733,20 +953,36 @@ def play(program: str, case: Case) -> tuple[Story, list[str], float]:
 
 
 def wait_of(line: str) -> float:
-    """Gives the least that a wait may take, in seconds. The clock of the client has only whole
-    milliseconds, so a right wait may be almost 1 shorter than what the line says. A line with no
-    number is refused by its text, and not here.
+    """
+    Reads the least that a wait may take. The clock of the client has only whole milliseconds, so a
+    right wait may be almost 1 shorter than what the line says. A line with no number is refused by
+    its text, and not here.
+
+    Args:
+        line (str): The line that says the wait.
+
+    Returns:
+        float: The wait, in seconds, or 0 if the line has none.
     """
     found = re.match(r"\w+ \d+ in (\d+)", line)
     return (int(found[1]) - 1) / 1000 if found else 0.0
 
 
 def judge(case: Case, line: str, least: float, start: float, read: float, back: float) -> None:
-    """Refuses a client that came back too soon or too late.
+    """
+    Refuses a client that came back too soon or too late.
 
     The line may be read when its wait is already going on. So the least time counts from `start`,
     something that the broker did before the wait: a late line only makes that time longer. The most
     time counts from when the line was read.
+
+    Args:
+        case (Case): Gets what is wrong.
+        line (str): The line that says the wait.
+        least (float): The shortest right time, in seconds.
+        start (float): When the broker did the last thing before the wait.
+        read (float): When the line was read.
+        back (float): When the client came back.
     """
     if back - start < least:
         case.problems.append(f"{line!r} came back {back - start:.3f} s after the broker")
@@ -755,8 +991,13 @@ def judge(case: Case, line: str, least: float, start: float, read: float, back: 
 
 
 def check_retries(case: Case, story: Story) -> None:
-    """Checks the wait before each new connection. It counts from the last thing that the broker did
+    """
+    Checks the wait before each new connection. It counts from the last thing that the broker did
     before that connection, which is in the one that was lost.
+
+    Args:
+        case (Case): Gets what is wrong.
+        story (Story): What the program and the broker said.
     """
     broker = story.of_broker(">")
     # By the order, and not by the time: a connection may come before the line of its wait is read.
@@ -772,8 +1013,13 @@ def check_retries(case: Case, story: Story) -> None:
 
 
 def check_agains(case: Case, story: Story) -> None:
-    """Checks the waits that the function asked for. They count from the Fetch that brought the
+    """
+    Checks the waits that the function asked for. They count from the Fetch that brought the
     records, and add up, since the function may ask many times before the next Fetch.
+
+    Args:
+        case (Case): Gets what is wrong.
+        story (Story): What the program and the broker said.
     """
     fetches = [(at, line.rsplit(" ", 1)[1]) for at, line in story.of_broker("> asked 1 ")]
     first = {offset: at for at, offset in reversed(fetches)}
@@ -789,7 +1035,13 @@ def check_agains(case: Case, story: Story) -> None:
 
 
 def check_calls(case: Case, calls: list[str]) -> None:
-    """Checks that each connection closes once, and has one event, which comes right after it."""
+    """
+    Checks that each connection closes once, and has one event, which comes right after it.
+
+    Args:
+        case (Case): Says what was asked, and gets what is wrong.
+        calls (list[str]): The lines of `strace`.
+    """
     steps = ""
     for call in calls:
         if call.startswith("socket(AF_INET"):
@@ -806,7 +1058,16 @@ def check_calls(case: Case, calls: list[str]) -> None:
 
 
 def check(program: str, case: Case) -> str:
-    """Runs one case, and gives a line about it."""
+    """
+    Runs one case. What is wrong goes in the case.
+
+    Args:
+        program (str): The path of the program.
+        case (Case): The case.
+
+    Returns:
+        str: A line about it.
+    """
     story, calls, seconds = play(program, case)
     came = [line for _, line in story.of_program()]
     for wanted, line in itertools.zip_longest(case.lines, came, fillvalue="nothing"):
@@ -832,7 +1093,17 @@ def check(program: str, case: Case) -> str:
 
 
 def is_whole(log: Log, file: Path) -> tuple[int, str]:
-    """Gives the offset in the file, and what is wrong with the records that are before it."""
+    """
+    Compares the file of a program with the log.
+
+    Args:
+        log (Log): What the broker has.
+        file (Path): The file, which may not be there yet.
+
+    Returns:
+        tuple[int, str]: The offset in the file, and what is wrong with the records that are before
+            it, or nothing.
+    """
     if not file.exists():
         return FIRST, ""
     kept = file.read_text()
@@ -844,7 +1115,15 @@ def is_whole(log: Log, file: Path) -> tuple[int, str]:
 
 
 def random_faults(chance: random.Random) -> Iterator[str]:
-    """Gives a fault for each connection, by chance. Two of three connections go wrong."""
+    """
+    Chooses a fault for each connection. Two of three connections go wrong.
+
+    Args:
+        chance (random.Random): Chooses.
+
+    Yields:
+        str: The fault, or nothing. They never end.
+    """
     while True:
         good = "+" * chance.randint(0, 6)
         step = chance.choice(["accept", "18", "3", "2", good + "1", good + "1h", good + "1q1"])
@@ -852,10 +1131,20 @@ def random_faults(chance: random.Random) -> Iterator[str]:
 
 
 def killed_at_random(program: str, seed: int, until: float) -> tuple[str, list[str]]:
-    """Reads a whole log again and again, killed at random moments, with a broker that drops it.
+    """
+    Reads a whole log again and again, killed at random moments, with a broker that drops it.
 
     After each kill, the file must have exactly the records before its offset. The next program
     starts from that offset.
+
+    Args:
+        program (str): The path of the program.
+        seed (int): Chooses the logs, the faults and the moments. The time of the machine counts
+            too.
+        until (float): When to stop, by the clock of `time.monotonic`.
+
+    Returns:
+        tuple[str, list[str]]: A line about it, and what went wrong.
     """
     chance = random.Random(seed)
     kills = drops = logs = 0
@@ -892,8 +1181,18 @@ def killed_at_random(program: str, seed: int, until: float) -> tuple[str, list[s
 
 
 def calls_made(program: str) -> list[tuple[str, int]]:
-    """Runs the program to the end of the small log, and gives each call that it made: the name,
-    and which one of that name it was."""
+    """
+    Runs the program to the end of the small log, and lists the calls that it made.
+
+    Args:
+        program (str): The path of the program.
+
+    Returns:
+        list[tuple[str, int]]: The name of each call, and which one of that name it was.
+
+    Raises:
+        AssertionError: If the program goes wrong when nobody kills it.
+    """
     log, story = small_log(), Story()
     with serving(small_fake(log, story)) as port, tempfile.TemporaryDirectory() as name:
         file, out = Path(name) / "kept", Path(name) / "calls"
@@ -906,19 +1205,47 @@ def calls_made(program: str) -> list[tuple[str, int]]:
 
 
 def small_fake(log: Log, story: Story) -> Fake:
-    """Makes the broker that drops the second connection after one answer."""
+    """
+    Makes the broker that drops the second connection after one answer.
+
+    Args:
+        log (Log): What it has.
+        story (Story): Gets what it does.
+
+    Returns:
+        Fake: The broker.
+    """
     return Fake(log, story, Broker(offsets=((0, FIRST),)), iter(["", "+1"]), most=1)
 
 
 def small_reader(program: str, port: int, file: Path) -> list[str]:
-    """Gives the command that reads the small log, with a try again in the middle."""
+    """
+    Writes the command that reads the small log, with a try again in the middle.
+
+    Args:
+        program (str): The path of the program.
+        port (int): Where the broker is.
+        file (Path): Where the program saves.
+
+    Returns:
+        list[str]: The words of the command.
+    """
     return [program, str(port), str(file), "earliest", "0", "50", "sts", "0", "quakes"]
 
 
 def finish(command: list[str], log: Log, file: Path) -> str:
-    """Runs until the file has the whole log or the program ends, and says if it did neither.
+    """
+    Runs until the file has the whole log or the program ends.
 
     The signals go to the whole group, since `strace` ignores its own SIGTERM.
+
+    Args:
+        command (list[str]): The words of the command.
+        log (Log): What the broker has.
+        file (Path): Where the program saves.
+
+    Returns:
+        str: What it did wrong if it did neither, or if it did not leave, or nothing.
     """
     process = subprocess.Popen(command, stderr=subprocess.DEVNULL, start_new_session=True)
     late = time.monotonic() + HUNG_AFTER_S
@@ -940,10 +1267,19 @@ def finish(command: list[str], log: Log, file: Path) -> str:
 
 
 def killed_before_call(program: str, call: tuple[str, int]) -> tuple[bool, str]:
-    """Kills the program before this system call, and lets another one finish.
+    """
+    Kills the program before a system call, and lets another one finish.
 
-    Says whether the program got as far as that call. `strace` counts the calls of each name apart,
-    so a call is a name and a number: with many names at once, only the first to get there counts.
+    `strace` counts the calls of each name apart, so a call is a name and a number: with many names
+    at once, only the first to get there counts.
+
+    Args:
+        program (str): The path of the program.
+        call (tuple[str, int]): The name of the call, and which one of that name.
+
+    Returns:
+        tuple[bool, str]: Whether the program was killed before the whole log was saved, and what
+            went wrong, or nothing.
     """
     log, story = small_log(), Story()
     named, number = call
@@ -965,7 +1301,16 @@ def killed_before_call(program: str, call: tuple[str, int]) -> tuple[bool, str]:
 
 
 def check_kills(program: str, pool: ThreadPoolExecutor) -> tuple[str, list[str]]:
-    """Kills the program before each system call that it makes in a whole run."""
+    """
+    Kills the program before each system call that it makes in a whole run.
+
+    Args:
+        program (str): The path of the program.
+        pool (ThreadPoolExecutor): Runs many at the same time.
+
+    Returns:
+        tuple[str, list[str]]: A line about it, and what went wrong.
+    """
     calls = calls_made(program)
     results = list(pool.map(lambda call: killed_before_call(program, call), calls))
     killed = [name for (name, _), (was, _) in zip(calls, results, strict=True) if was]
@@ -977,7 +1322,12 @@ def check_kills(program: str, pool: ThreadPoolExecutor) -> tuple[str, list[str]]
 
 
 def main() -> int:
-    """Runs every case, and returns 1 if any went wrong."""
+    """
+    Runs every case.
+
+    Returns:
+        int: 1 if any went wrong, or 0.
+    """
     program = os.path.abspath(sys.argv[1])
     seed = int(sys.argv[2]) if len(sys.argv) > 2 else time.time_ns() % 1_000_000
     results: list[tuple[str, list[str], str]] = []
