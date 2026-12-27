@@ -11,7 +11,7 @@ Rules for AI assistants, and people, who work on this project. Read [docs/plan.m
 - In `rattle/`, at most 100 characters a line, as in the Python. `.rt` files as `rattle_format` lays them out, and `.antt` files as `antt fmt` does, where it can read them; break the rest by hand. Layout never changes what the code says.
 - In Rattle, the `///` of each public function says, in plain English and without the contract's symbols, what it takes, what it gives, when it fails and with which error, and what happens to `input` or `out`, also after an error, so that someone who does not read AnTT can check it. It says nothing that the contract does not prove, unless it says so. An internal, obvious function has one sentence.
 - Never `latest`: images by tag and digest, packages by exact version, actions by commit SHA, runners by version.
-- No secret, no private email and no name of an AI model in files, commits or pull requests. Passwords live only in `.env`.
+- No secret and no private email in files, commits or pull requests, and no name of an AI model in files. The `Co-Authored-By` line of a commit may have it. Passwords live only in `.env`.
 - Never build SQL from strings.
 - A new table, view or column needs its `COMMENT ON` and its place in `docs/data-model.md`, in the three languages. Tests compare them.
 - The message changes in four places at once: `message.py`, `testdata/message-v1.json`, `docs/message-format.md` and the Rattle code.
