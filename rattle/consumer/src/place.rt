@@ -15,9 +15,10 @@ ghost { from Rattle.std.specs.System.Linux use Appends };
 /// How long a whole try may take, in milliseconds: from the new connection, if it needs one, to
 /// the answer to COMMIT. With the second of the goodbye, it is below the 10 of `docker stop`.
 pub(crate) const TRY_MS: u32 = 8_000;
-/// The largest message of PostgreSQL. A row may have the key of a record, which may be as large as
-/// what Kafka's client takes, so this is the same limit.
-const LIMIT: u32 = 104_858_624;
+/// The largest response of Kafka that is read, and the largest message of PostgreSQL. It is the
+/// largest that Kafka takes by default, and some more. A row may have the key of a record, so it
+/// needs the same.
+pub(crate) const LIMIT: u32 = 104_858_624;
 
 /// The user of the consumer, which is also the name that PostgreSQL shows for this program.
 const USER: [u8; 15] = *b"tremor_consumer";

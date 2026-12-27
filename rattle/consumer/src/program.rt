@@ -1,7 +1,7 @@
 //! The whole program, from the settings to the last line (ADR 44 and 61).
 
 use crate::part::Partition;
-use crate::place::{Place, Server, start};
+use crate::place::{LIMIT, Place, Server, start};
 use crate::sentences::{Sentence, Stop};
 use crate::settings::{Found, Settings, Wrong, settings};
 use crate::telling::Teller;
@@ -21,8 +21,6 @@ const MAX_WAIT_MS: i32 = 5_000;
 const MIN_BYTES: i32 = 1_048_576;
 /// The most that it sends, but for a larger batch, which comes whole: 4 MiB.
 const MAX_BYTES: i32 = 4_194_304;
-/// The largest response that is read: the largest that Kafka takes by default, and some more.
-const LIMIT: u32 = 104_858_624;
 /// The first wait for PostgreSQL when the program starts, in milliseconds. Each one is the double
 /// of the one before it,
 const FIRST_WAIT_MS: u32 = 1_000;
