@@ -18,23 +18,44 @@ import check_outages
 import check_postgres
 import check_stops
 from check_outages import Place, group
-from check_stops import GROUPS, cancelled, full_log, kafka_long, no_topic, postgres_late
+from check_stops import GROUPS, Words, kafka_long, no_topic, postgres_late
 from compare_consumers import MARK, Failed, started
 from test_check_consumer import RIGHT, WRONG
 
-# The others look at sentences that are only of the one in Rattle, or measure waits, and the
-# machine of the CI does other things at the same time. The waits of `no_topic` have seconds to
-# spare.
-SHARED = (no_topic, full_log, cancelled)
+# What the one in Python says in its own way: these are the words of `librdkafka` and of `libpq`.
+PYTHON = Words(
+    "which goes from 5 to before 5",
+    "which goes from 0 to before 2",
+    'PostgreSQL connection: connection failed: connection to server at "127.0.0.1", port {port}'
+    ' failed: FATAL:  password authentication failed for user "tremor_consumer"',
+    "PostgreSQL 42501: permission denied for table earthquake_revisions",
+    'PostgreSQL 42P01: relation "earthquake_revisions" does not exist',
+    passing=(
+        "WARNING Kafka: ",
+        "WARNING trying again in 1 s: another transaction has already saved a part of this",
+    ),
+    tail=" (after ",
+    leads=True,
+)
 
 
+@pytest.mark.parametrize("half", [GROUPS[::2], GROUPS[1::2]], ids=["one half", "the other"])
 def test_the_consumer_in_python(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    half: list[check_outages.Group],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """
-    It warns and stops with no topic, loses only lines of the log, and saves what was cancelled.
+    It goes through every group, with its own words. With all at once, the machine of the CI would
+    have 16 servers.
+
+    Args:
+        half (list[check_outages.Group]): The groups that run together.
+        monkeypatch (pytest.MonkeyPatch): Changes the words and the command line.
+        capsys (pytest.CaptureFixture[str]): Reads what the check says.
     """
-    names = [one.__name__ for one in SHARED]
+    names = [one.__name__ for one in half]
+    monkeypatch.setattr(check_stops, "WORDS", PYTHON)
     monkeypatch.setattr(sys, "argv", ["check_stops.py", RIGHT, *names, "--logs"])
     code = check_outages.main(GROUPS)
     said = capsys.readouterr().out

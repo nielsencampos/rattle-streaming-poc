@@ -376,7 +376,7 @@ def cut_at_end(response: bytes) -> bool:
 
 @dataclass
 class Relay:
-    """Stands between a client and a broker, changes nothing, and keeps what goes by."""
+    """Stands between a client and a broker, and keeps what goes by."""
 
     port: int
     talks: list[Talk] = field(default_factory=list)
@@ -392,10 +392,26 @@ class Relay:
         return found
 
 
-def pump(source: socket.socket, target: socket.socket, kept: bytearray) -> None:
-    """Moves bytes from one side to the other until one of them ends."""
+def pump(
+    source: socket.socket,
+    target: socket.socket,
+    kept: bytearray,
+    old: bytes = b"",
+    new: bytes = b"",
+) -> None:
+    """
+    Move bytes from one side to the other until one of them ends.
+
+    Args:
+        source (socket.socket): Where they come from.
+        target (socket.socket): Where they go.
+        kept (bytearray): Gets all that goes by.
+        old (bytes): What to look for in each piece, or nothing.
+        new (bytes): What takes its place, with the same length.
+    """
     with contextlib.suppress(OSError):
         while data := source.recv(1 << 16):
+            data = data.replace(old, new) if old else data
             kept += data
             target.sendall(data)
     for side in (source, target):
@@ -404,12 +420,26 @@ def pump(source: socket.socket, target: socket.socket, kept: bytearray) -> None:
 
 
 @contextlib.contextmanager
-def relay(target: int) -> Iterator[Relay]:
-    """Gives a relay to a port of this machine."""
+def relay(target: int, leads: bool = False) -> Iterator[Relay]:
+    """
+    Give a relay to a port of this machine.
+
+    Args:
+        target (int): The port of the broker.
+        leads (bool): Whether the broker says that it is at the port of the relay. `librdkafka` goes
+            on to the address that the broker gives, and would leave the relay. Without it, nothing
+            that goes by is changed.
+
+    Yields:
+        Relay: The relay, which already takes connections.
+    """
     pumps: list[threading.Thread] = []
     with contextlib.ExitStack() as stack:
         listener = stack.enter_context(socket.create_server(("127.0.0.1", 0)))
         made = Relay(listener.getsockname()[1])
+        # As it goes in a response of Metadata: the host, and then the port.
+        old, new = (b"127.0.0.1" + struct.pack(">i", port) for port in (target, made.port))
+        change = (old, new) if leads else ()
 
         def serve() -> None:
             """Joins each client to a connection of its own, until the port closes."""
@@ -422,7 +452,7 @@ def relay(target: int) -> Iterator[Relay]:
                 server = stack.enter_context(socket.create_connection(("127.0.0.1", target)))
                 talk = Talk()
                 made.talks.append(talk)
-                for ends in ((client, server, talk.sent), (server, client, talk.came)):
+                for ends in ((client, server, talk.sent), (server, client, talk.came, *change)):
                     pumps.append(threading.Thread(target=pump, args=ends))
                     pumps[-1].start()
 
