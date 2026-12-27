@@ -33,7 +33,16 @@ type Relay struct {
 	release chan struct{}
 }
 
-// NewRelay starts a relay to a port. The judge sees each piece that a client sends, and may be nil.
+// NewRelay starts a relay, which works until the test ends.
+//
+// Args:
+//
+//	target: The port of the server.
+//	judge: What to do with each piece that a client sends, or nil to let all of them pass.
+//
+// Returns:
+//
+//	The relay, with a port of its own.
 func NewRelay(t *testing.T, target uint16, judge func(sent []byte) Verdict) *Relay {
 	t.Helper()
 	r := &Relay{judge: judge, release: make(chan struct{})}
@@ -42,13 +51,25 @@ func NewRelay(t *testing.T, target uint16, judge func(sent []byte) Verdict) *Rel
 	return r
 }
 
-// Target changes the port of the server, for the next connections.
+// Target changes the server, for the next connections.
+//
+// Args:
+//
+//	port: The new port of the server.
 func (r *Relay) Target(port uint16) { r.target.Store(uint32(port)) }
 
 // Release lets every answer that was held go, and holds no other.
 func (r *Relay) Release() { close(r.release) }
 
-// Serve gives the port of a server that handles each connection by itself.
+// Serve starts a server, which takes connections until the test ends.
+//
+// Args:
+//
+//	handle: What to do with each connection, in a goroutine of its own.
+//
+// Returns:
+//
+//	The port of the server.
 func Serve(t *testing.T, handle func(net.Conn)) uint16 {
 	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -67,6 +88,10 @@ func Serve(t *testing.T, handle func(net.Conn)) uint16 {
 }
 
 // pass copies one connection, both ways, until it breaks or ends.
+//
+// Args:
+//
+//	client: The connection of the client. The one to the server is made here.
 func (r *Relay) pass(t *testing.T, client net.Conn) {
 	defer client.Close()
 	server, err := net.Dial("tcp4", fmt.Sprintf("127.0.0.1:%d", r.target.Load()))
@@ -105,6 +130,12 @@ func (r *Relay) pass(t *testing.T, client net.Conn) {
 }
 
 // answers copies what the server says, and waits while it is held.
+//
+// Args:
+//
+//	client: Where to write.
+//	server: Where to read.
+//	held: True from the moment that the answers have to wait for Release.
 func (r *Relay) answers(client, server net.Conn, held *atomic.Bool) {
 	defer client.Close()
 	buffer := make([]byte, 1<<16)
