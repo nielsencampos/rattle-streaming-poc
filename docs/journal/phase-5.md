@@ -1479,6 +1479,29 @@ With a producer that sends each record alone, which is the worst case, `5 an unk
 
 **The check does not see if a sentence is true.** Only somebody who reads the code beside it does.
 
+## The consumer in Python goes through all the groups of check_stops.py
+
+2026-12-27. In the CI, it went only through three of the eight groups. The other five looked at sentences that are only of the one in Rattle, or measured waits. Now it goes through all of them, with real servers.
+
+| Group | What it needed |
+|---|---|
+| `postgres_late` | Nothing |
+| `kafka_long` | To leave out the end of a warning of `librdkafka`, which has a time that changes |
+| `refused_by_postgres` | Its own words for three errors of PostgreSQL |
+| `another_log` | Its own words for an offset out of the log, and the warnings that may come before it stops |
+| `together` | To see what its client asks Kafka |
+
+- **The words are in one place,** `Words`, in `check_stops.py`. The ones of the program in Rattle are the default, to the letter, so it is checked as before. The test puts the ones of Python in their place. Each one is a sentence that `docs/consumer.md` allows.
+- **The client left the relay.** Two groups look at what goes by between the program and Kafka. `librdkafka` goes on to the address that Kafka gives, so it left the relay after the first question. For it, the relay now changes that port for its own. For the one in Rattle it still changes nothing.
+- **In the CI,** four groups run at a time, so that there are 8 servers and not 16.
+- **`together` failed once in the CI,** in its third run, and the mistake was of the check. It stops one program in the middle, and took a new question to Kafka as the sign that the first three records were done. `librdkafka` asks by itself, before the program has them. That program had started 1.3 seconds after the other, so it was stopped too early, and later got four records together. It said the right sentence for that: `not from 0 to 4`, and not `from 3 to 4`. With the same delay, the group failed 3 times in 3. Now the check first waits for the program to say that it is past the three, and passes 3 times in 3. The one in Rattle asks only after it saved, so nothing changes for it.
+
+**Seen failing:** seven wrong copies of the program, each one by the case that looks at that. They had the longest wait of 20 seconds, the warning again after 20, no comparison with the last record, no limits in the sentence, no look at an offset that somebody else moved, and a new try after no permission and after a wrong password.
+
+**Not checked:** the program in Rattle with the script as it is now. Its words and its relay are the same, but only the machine with the compiler can run it.
+
+**Not checked either:** a very busy machine. `postgres_late` measures the waits with 0.5 seconds to spare, and in the CI it runs beside three other groups. The rule is that what measures time runs alone, so this may be too short there. It passed in the first run, when the whole job took 240 seconds.
+
 ## The comment of every function in Rattle
 
 2026-12-27, on the mini PC. The same rule as in Go, for the 1,011 functions of `rattle/`.

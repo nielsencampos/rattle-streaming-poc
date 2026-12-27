@@ -1479,6 +1479,29 @@ Con un producer que envía cada registro solo, que es el peor caso, `5 an unknow
 
 **Lo que la verificación no ve:** si una frase es verdad. Solo lo ve quien lee el código al lado.
 
+## El consumer en Python pasa por todos los grupos de check_stops.py
+
+27/12/2026. En el CI, solo pasaba por tres de los ocho grupos. Los otros cinco miraban frases que son solo del consumer en Rattle, o medían esperas. Ahora pasa por todos, con servidores reales.
+
+| Grupo | Lo que necesitó |
+|---|---|
+| `postgres_late` | Nada |
+| `kafka_long` | Dejar fuera el final de un aviso de `librdkafka`, que tiene un tiempo que cambia |
+| `refused_by_postgres` | Sus palabras para tres errores de PostgreSQL |
+| `another_log` | Sus palabras para un offset fuera del log, y los avisos que pueden llegar antes de detenerse |
+| `together` | Ver lo que su cliente le pide a Kafka |
+
+- **Las palabras están en un solo lugar,** `Words`, en `check_stops.py`. Las del programa en Rattle son las iniciales, letra por letra, y por eso se verifica como antes. La prueba pone las de Python en su lugar. Cada una es una frase que `docs/consumer.es-419.md` permite.
+- **El cliente salía del intermediario.** Dos grupos miran lo que pasa entre el programa y Kafka. `librdkafka` sigue hacia la dirección que Kafka informa, y por eso salía del intermediario después de la primera pregunta. Para ella, el intermediario ahora cambia ese puerto por el suyo. Para el de Rattle sigue sin cambiar nada.
+- **En el CI,** cuatro grupos se ejecutan a la vez, para que haya 8 servidores, y no 16.
+- **`together` falló una vez en el CI,** en la tercera ejecución, y el error era de la verificación. Ella detiene un programa en el medio, y tomaba una nueva pregunta a Kafka como señal de que los tres primeros registros estaban listos. `librdkafka` pregunta por sí sola, antes de que el programa los tenga. Ese programa había empezado 1,3 segundos después del otro, y por eso se detuvo demasiado temprano, y después recibió cuatro registros a la vez. Dijo la frase correcta para eso: `not from 0 to 4`, y no `from 3 to 4`. Con la misma demora, el grupo falló 3 veces de 3. Ahora la verificación espera antes a que el programa diga que pasó de los tres, y pasa 3 veces de 3. El de Rattle solo pregunta después de guardar, y por eso nada cambia para él.
+
+**Visto fallar:** siete copias incorrectas del programa, cada una en el caso que mira eso. Tenían la espera más larga de 20 segundos, el aviso de nuevo después de 20, ninguna comparación con el último registro, ningún límite en la frase, ninguna atención a un offset que otra persona movió, y un nuevo intento después de la falta de permiso y después de una contraseña incorrecta.
+
+**Sin verificar:** el programa en Rattle con el script como está ahora. Sus palabras y su intermediario son los mismos, pero solo la máquina que tiene el compilador puede ejecutarlo.
+
+**Tampoco verificado:** una máquina muy ocupada. `postgres_late` mide las esperas con 0,5 segundos de margen, y en el CI se ejecuta al lado de otros tres grupos. La regla es que lo que mide tiempo se ejecuta solo, así que ese margen puede ser corto ahí. Pasó en la primera ejecución, en la que el job entero tardó 240 segundos.
+
 ## El comentario de cada función en Rattle
 
 27/12/2026, en la mini PC. La misma regla de Go, para las 1.011 funciones de `rattle/`.
