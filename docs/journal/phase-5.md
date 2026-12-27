@@ -1315,6 +1315,30 @@ These are one run of each, and the time changes from one run to another. The slo
 
 **The tests that are missing were not written.** The general review decides which ones are worth it.
 
+## The audit of the whole project
+
+2026-12-27, on `main` at `a3d19e9`. The whole project was read against its texts: the producer and the three consumers, the clients and the specifications in Rattle, the tables, the scripts, the tests, the CI and the docs. The audit only reports. Each correction is a pull request of its own.
+
+**No defect was found that loses, repeats or saves wrong data,** and no secret in a file or in the log. What was found is weak tests, texts that stayed behind and repeated code.
+
+| What was found | Who corrects it |
+|---|---|
+| Nothing shows that `no_topic` sees a consumer that gives no warning. The CI would pass if somebody took that check away again | The session of Python |
+| `check_try.py` with the name of a group that does not exist said `0 of 0 cases`, and left with code 0. `check_consumer.py`, `check_outages.py` and `check_stops.py` leave out a wrong name in silence | The session of Python |
+| The lists of the errors of Kafka that pass are tested only in part, in Python and in Go. In Go, the limits of 5, 30 and 60 seconds are not tested either | The sessions of Python and of Go |
+| The job `test` takes up to about 8 minutes of its 10, and two of its three parts end 90 to 200 seconds before the other | The session of Python |
+| No shared check runs with the consumer in Go in the CI | The session of Go |
+| A feed that is all wrong puts a piece of its text in the log of the producer, in several lines | The session of Python |
+| Comments in Rattle that say more than what is proved | The session of Rattle, with the new layout |
+| `docs/metrics.md` has old numbers, and counts the helper programs in two ways | The session of Rattle, after the comments |
+| The README, the site and other pages spoke of the consumer as something to come. Three decisions did not say that later ones changed them. The architecture did not explain the consumer | The pull request of this section |
+
+**The comments that said more than the proof:** `save`, of the PostgreSQL client, said "not saved" if no byte of `COMMIT` went out, and what is proved is "not known". `run`, of the Kafka client, and `say`, of the log of the consumer, promised things that only the tests see. The code of the three is right. The compiler proves the code, and nobody proves a comment: it was found by reading each one beside its contract.
+
+**The grammar of the comments** was checked once with LanguageTool, in about 460 files. The only real error was a wrong article, in two places. It does not go to the CI: it gave almost 1,900 warnings, nearly all about names in the code.
+
+**Not checked:** no container and no proof ran in the audit. A part of the tests and most of the proofs were not read, nor the translations word by word. The cause of the memory that still rises a little was looked for in the code and not found: it is not known.
+
 ## The comments of the Rattle code
 
 2026-12-27, on the mini PC. The general review starts here. The comments with a list take the layout of the Python ones, in three pull requests. Each contract was read before its comment was written again.
@@ -1378,3 +1402,52 @@ One comment said less than it should: `ask` also gives `Broken` after a signal, 
 - **A second reading helped too.** An audit read the comments beside the contracts, and found the refused settings of `run`, the COMMIT of `save` and the `true` of `say`. After the one of `save`, the same mistake was found in `lost`.
 - **Nobody proves a comment.** The compiler proves that the code does what the contract says. It does not read the `///`, so a comment can be wrong with every check green. Only a person or a review that reads both sees it.
 - **None of the 28 hid a defect in the code.** The code did what the contract says, and the comment promised more, or something else. But whoever trusts the comment and does not read AnTT would count on a promise that nobody proved.
+
+## The checks refuse a group that does not exist
+
+2026-12-27. The audit of the project found no defect in the data. It found some in the checks, and each one was confirmed in the code first.
+
+- **A wrong name of a group.** `check_try.py` with only a wrong name said `0 of 0 cases` and left with code 0. `check_consumer.py`, `check_outages.py` and `check_stops.py` broke with an error of Python. With a right name beside the wrong one, the four ignored the wrong one. Now a name that is of no group ends the check before it starts anything, and zero cases is a failure.
+- **One function.** The lines that show `ok` or `WRONG` and choose the exit code were in five scripts. They are in `verdict`, in `check_sql.py`, and the choice of the groups is in `named`.
+- **A silent consumer.** No test showed that `no_topic` sees it. Now one does, with no server: a small program writes a log with the times that the test says. It also tries warnings that come too early, too late or only once, and logs of `kafka_long` and `postgres_late`. In `check_consumer.py`, `without_kafka` got the same. The other groups need a real server to say anything, so they stay as they were.
+- **`docker()` was not the same twice.** The two functions failed with different errors, and `check_kills.py` waited for one of them while PostgreSQL comes back. It now waits for the one that stayed. `free_ports` is also only one.
+- **Small things:** 12 inner functions got a docstring, and three entries that had no more use are out of `text_check.toml`. `a RST` is still in a comment of `rattle/line/specs/Socket.antt`, since `rattle/` did not change here.
+
+**Seen failing:** with the `no_topic` of before the [correction](#the-consumer-in-python-warns-of-a-missing-topic), the four wrong logs of a missing topic pass, and the test fails. Seven other breaks were seen: the names not refused, zero cases as right, a wrong case as right, the time between two warnings of Kafka, the real waits for PostgreSQL, repeated warnings with no Kafka, and the old error in `check_kills.py`.
+
+## Three small corrections in the consumer in Go, after the audit
+
+2026-12-27, in a container in the cloud with 4 cores. The audit at the end of the phase found three points in Go. All three were true in the code.
+
+- **The errors of Kafka that pass:** the tests had tried only one of the 8 of [decision 21](../adr/0021-how-long-to-wait-and-when-to-stop.md). `TestEveryErrorOfKafka` now gives every error of Kafka to the reader, by its number: the 8 pass, the 3 of a missing topic wait for their limit, and the others stop it. The number 1 is left out, since it asks a real Kafka, and `TestNotInLog` has it. `TestDefaultLimits` has the 5, 30 and 60 seconds of the program.
+- **A line that promised another try:** if the signal came during a try that failed, the log said `trying again in 1 s`, and then that the program stopped. Now there is no such line, as in Rattle ([decision 61](../adr/0061-what-the-program-carries-to-the-next-part.md)). The test breaks the connection of a part that is being saved, after the signal.
+- **A test of a text that nobody reads:** a comment said that `unknown version 2 of the message` goes to the log. The log has another sentence, `offset 96: version 2 is unknown`, which `TestSharedTopic` checks. So the test is gone.
+
+**Broken on purpose,** one at a time:
+
+| What was changed | What saw it |
+|---|---|
+| Each of the 8 errors and of the 3, taken out of its list | `TestEveryErrorOfKafka`, all 11 times |
+| A corrupt message passes | `TestEveryErrorOfKafka` |
+| Each of the three limits, with 1 second more | `TestDefaultLimits` |
+| The code of before, with the line after the signal | The new test of the signal, and no other of its package |
+| Another number of the unknown version | `TestSharedTopic`, with no need of the test that is gone |
+
+## The comments of the Go code
+
+2026-12-27, in a container in the cloud. The maintainer wants the layout of the Python comments in Go too, as in Rattle. The code of each function was read before its comment was written again.
+
+- **41 comments in 13 files** have now `Args:`, `Returns:` and `Raises:`, and blocks such as `Time:` and `Up to who calls:` where they are needed. An obvious function keeps its one sentence, and so do the tests and the package `servers`, which only they use.
+- **Only comments change.** The parser of Go read the 35 files with no comments, before and after, and what it printed is the same.
+- **No defect was found in the code.** These 6 old comments were wrong, or left something out:
+
+| Function | What the comment said | What the code does |
+|---|---|---|
+| `kafka.New` | Each problem that passes goes to `warn` | Each kind goes only once in an outage, and again after 30 seconds |
+| `kafka.New` | The reader starts after a position | It starts at the last record that was saved, and does not hand it over |
+| `Reader.Close` | It ends the connections | It waits 500 ms, and the library may still be closing |
+| `Reader.question` | The count starts again in two cases | There is a third one: the topic is missing |
+| `Reader.problem` | It gives no error if this one passes | Nor while the topic is missing for less than 60 seconds |
+| `Store.savePart`, `Store.write` | A row that is already there leads to a new reading of the offset | So does an offset that somebody else moved, with no such row |
+
+**What is not checked:** no tool compares a comment with the code. Only somebody who reads both sees a mistake.

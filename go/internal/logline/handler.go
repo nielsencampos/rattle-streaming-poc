@@ -19,8 +19,12 @@ type Handler struct {
 	write func(line []byte) bool
 }
 
-// NewHandler makes a handler. The writer says whether the whole line went out, and is never called
-// twice at the same time.
+// NewHandler makes a handler.
+//
+// Args:
+//
+//	write: Writes one line, and says whether all of it went out. The handler never calls it
+//	    twice at the same time.
 func NewHandler(write func(line []byte) bool) *Handler {
 	return &Handler{write: write}
 }
@@ -30,7 +34,15 @@ func (h *Handler) Enabled(_ context.Context, level slog.Level) bool {
 	return level >= slog.LevelInfo
 }
 
-// Handle writes one line, or gives ErrLost.
+// Handle writes one line.
+//
+// Args:
+//
+//	record: Only its time, its level and its message are written.
+//
+// Raises:
+//
+//	ErrLost: If the line did not go out whole.
 func (h *Handler) Handle(_ context.Context, record slog.Record) error {
 	line := Line(record.Time, record.Level, record.Message)
 	h.mutex.Lock()

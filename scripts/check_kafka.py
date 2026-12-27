@@ -297,6 +297,7 @@ def outage(case: Case, how: str, reading: bool, port: int = 0) -> None:
     sent(first, topic, [case.value(number) * 150 for number in range(backlog)])
 
     def write() -> None:
+        """Writes a record every 50 ms."""
         while not over.wait(0.05):
             producer.produce(topic, case.value("meanwhile"))
             producer.poll(0)
@@ -377,6 +378,7 @@ def killed(case: Case, topic: str) -> tuple[int, int, int]:
     producer, over = kafka.producer(linger_ms=5), threading.Event()
 
     def write() -> None:
+        """Writes a few records at a time, with pauses of up to 0.1 s."""
         mine = random.Random(chance.random())
         while not over.wait(mine.random() / 10):
             for _ in range(mine.randint(1, 12)):
@@ -693,6 +695,7 @@ def parked(case: Case) -> None:
     truth = kafka.truth(topic)
 
     def one(later: float) -> float:
+        """Sends SIGTERM this long after the last record came. Gives how long it took to leave."""
         with relay(kafka.port) as wire:
             client = case.client(topic, wait_ms=20_000, port=wire.port, file=f"parked-{later}")
             case.expect(client.reach(5), "it did not get to the end")

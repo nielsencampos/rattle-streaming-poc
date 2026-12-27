@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -414,7 +415,49 @@ func TestTopicMadeAgain(t *testing.T) {
 	}
 }
 
-// TestWords has the errors that pass, the ones that do not, and what is told of them.
+// TestEveryErrorOfKafka gives each error that Kafka has to the reader, by its number: the ones of
+// ADR 21 that pass, the ones of a missing topic, and all the others, which stop it.
+func TestEveryErrorOfKafka(t *testing.T) {
+	t.Parallel()
+	pass, noTopic := []int16{5, 6, 9, 56, 74, 75, 78, -1}, []int16{3, 100, 103}
+	found := 0
+	for code := int16(-1); code < 1000; code++ {
+		var known *kerr.Error
+		// An unknown number gives the error -1. The error 1 asks Kafka where the log ends:
+		// TestNotInLog has it.
+		if !errors.As(kerr.ErrorForCode(code), &known) || known.Code != code || code == 1 {
+			continue
+		}
+		told := &warnings{}
+		r := &Reader{limits: DefaultLimits,
+			reports: &reports{warn: told.tell, said: map[string]time.Time{}}}
+		stop := r.problem(context.Background(), fmt.Errorf("%w", known))
+		missing, goesOn := !r.missingSince.IsZero(), stop == nil
+		listed := slices.Contains(pass, code) || slices.Contains(noTopic, code)
+		if missing != slices.Contains(noTopic, code) || goesOn != listed ||
+			told.has(known.Message) != listed {
+			t.Errorf("%v: missing %v, stopped by %v, told %q", known, missing, stop, told.told)
+		}
+		if listed {
+			found++
+		}
+	}
+	if found != len(pass)+len(noTopic) {
+		t.Errorf("only %d of the numbers of the lists are errors of Kafka", found)
+	}
+}
+
+// TestDefaultLimits has the times of the program: 5 seconds to gather records (ADR 19), 30 with
+// nothing before a question (ADR 53), and 60 for a missing topic (ADR 21).
+func TestDefaultLimits(t *testing.T) {
+	t.Parallel()
+	want := Limits{Gather: 5 * time.Second, Quiet: 30 * time.Second, Missing: 60 * time.Second}
+	if DefaultLimits != want {
+		t.Errorf("%+v", DefaultLimits)
+	}
+}
+
+// TestWords has errors that pass, others that do not, and what is told of them.
 func TestWords(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

@@ -11,6 +11,7 @@ Rules for AI assistants, and people, who work on this project. Read [docs/plan.m
 - In `rattle/`, at most 100 characters a line, as in the Python. `.rt` files as `rattle_format` lays them out, and `.antt` files as `antt fmt` does, where it can read them; break the rest by hand. Layout never changes what the code says.
 - In Rattle, the `///` of each public function says, in plain English and without the contract's symbols, what it takes, what it gives, when it fails and with which error, and what happens to `input` or `out`, also after an error, so that someone who does not read AnTT can check it. It says nothing that the contract does not prove, unless it says so. An internal, obvious function has one sentence.
 - A `///` with a list has the layout of the Python docstrings: `Args:`, `Returns:` and `Raises:`, in blocks, with the content indented by 4 spaces. What has no such name in Python gets a block of its own, such as `System calls:` and `Not proved:`. The example is `rattle/tremor_kafka/client/src/connection.rt`.
+- A comment in `go/` with a list has the same layout: its first sentence starts with the name of the function, for `go doc`, and the spaces are the ones of `gofmt`.
 - Never `latest`: images by tag and digest, packages by exact version, actions by commit SHA, runners by version.
 - No secret and no private email in files, commits or pull requests, and no name of an AI model in files. The `Co-Authored-By` line of a commit may have it. Passwords live only in `.env`.
 - Never build SQL from strings.
@@ -22,6 +23,7 @@ Rules for AI assistants, and people, who work on this project. Read [docs/plan.m
 - `docs/plan.md` changes only in the maintainer's planning session. Its translations follow it.
 - Before a pull request: the ADRs, the journal of the phase and `docs/architecture.md`, then `/ponytail-review`. At the end of a phase, `/ponytail-audit`. They only report.
 - Add to `scripts/text_check.toml` only what LanguageTool gets wrong, never a real error.
+- Whoever makes, moves or deletes a folder of the first two levels, or a file that is in the tree of `docs/architecture.md`, updates the tree in the same pull request, in the three languages. `check_docs.py` compares it with the files in Git.
 - `site/` shows the texts where they are. A doc never gets anything only for the site: what does not work there is fixed in `site/prepare.mjs`. The home page, `site/home.md`, says what is done and what is proved: update it at the end of each phase. In `site/package.json`, `overrides` forces the `css-select` and `css-what` that have security fixes: it leaves when `svgo` asks for them by itself.
 - A new CI job goes in the `needs` of `ci-ok`.
 - New tests, checks and CI steps run in parallel as much as they can, from the start: each with its own container, port and folder, and waiting for an event, not for a fixed time. The specification says which cannot, and why. Those that measure time run alone.

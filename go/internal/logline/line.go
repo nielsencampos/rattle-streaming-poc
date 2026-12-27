@@ -20,7 +20,19 @@ var (
 	lastTime  = time.Date(9999, time.December, 31, 23, 59, 59, 999_999_999, time.UTC)
 )
 
-// Line gives a whole line, with its line break: printable ASCII, with no other line break.
+// Line makes a whole line, with its line break.
+//
+// Args:
+//
+//	at: When it happened. A time before 1970 or after the year 9999 becomes the nearest one
+//	    that is not.
+//	level: One of slog, which becomes INFO, WARNING or ERROR.
+//	text: What happened. After 512 bytes, "..." takes the place of the rest.
+//
+// Returns:
+//
+//	The line, only with printable ASCII but for the line break. Any other byte, and the
+//	    backslash, becomes \x and two digits.
 func Line(at time.Time, level slog.Level, text string) []byte {
 	line := clamp(at.UTC()).AppendFormat(nil, timeLayout)
 	line = append(line, ' ')

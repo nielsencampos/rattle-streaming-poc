@@ -25,8 +25,19 @@ var (
 	portDigits = regexp.MustCompile(`^[0-9]{1,5}$`)
 )
 
-// readSettings gives the settings, or an error that names the variable and never shows its value.
-// It checks them in the order of docs/consumer.md.
+// readSettings reads the settings, and checks them in the order of docs/consumer.md.
+//
+// Args:
+//
+//	getenv: Gives the value of a variable, or an empty text if it is missing.
+//
+// Returns:
+//
+//	The settings, which only count if there is no error.
+//
+// Raises:
+//
+//	An error that names the first variable that is wrong, and never shows its value.
 func readSettings(getenv func(string) string) (settings, error) {
 	var s settings
 	s.password = getenv("POSTGRES_CONSUMER_PASSWORD")
@@ -52,7 +63,22 @@ func readSettings(getenv func(string) string) (settings, error) {
 	return s, err
 }
 
-// readPort gives a port, or the default one if the variable is missing or empty.
+// readPort reads the port of one variable.
+//
+// Args:
+//
+//	getenv: As in readSettings.
+//	name: The variable.
+//	otherwise: The port if the variable is missing or empty.
+//
+// Returns:
+//
+//	A port from 1 to 65535, or the one of otherwise.
+//
+// Raises:
+//
+//	An error that names the variable, if its value is not such a port, written in 1 to 5
+//	    digits.
 func readPort(getenv func(string) string, name string, otherwise uint16) (uint16, error) {
 	text := getenv(name)
 	if text == "" {

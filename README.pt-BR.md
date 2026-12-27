@@ -29,11 +29,11 @@ Uma prova de conceito: clientes Kafka e PostgreSQL escritos em [Rattle](https://
 ```mermaid
 flowchart LR
     usgs["Feeds da USGS"] --> producer["Producer<br/>Python"] --> kafka[("Kafka")]
-    kafka -.-> consumer["Consumer<br/>Rattle"] -.-> postgres[("PostgreSQL")]
+    kafka --> consumer["Consumer<br/>Rattle"] --> postgres[("PostgreSQL")]
     postgres -.-> mcp["Servidores MCP<br/>Rattle, Go e Python"] -.-> assistant["Assistente de IA"]
 ```
 
-As linhas cheias já funcionam. As pontilhadas ainda vão chegar. Do consumer, que será todo em Rattle, o cliente Kafka e o cliente PostgreSQL estão prontos.
+As linhas cheias já funcionam. As pontilhadas ainda vão chegar. O consumer é todo em Rattle, e os seus clientes Kafka e PostgreSQL também. Outros dois, em Python e em Go, leem o mesmo tópico para conferi-lo, nunca ao mesmo tempo.
 
 ## Em que pé está
 
@@ -89,6 +89,16 @@ A Fase 4 escreveu o cliente que lê o offset e salva um lote em um PostgreSQL no
 
 Que o PostgreSQL guarda o que confirmou não está provado. Em uma execução com um PostgreSQL 19 real, o cliente foi morto ou avisado para sair mais de 600 vezes, e o servidor caiu 12 vezes: nada se perdeu nem se repetiu. O servidor pedia uma senha, com SCRAM. O [diário](docs/journal/phase-4.pt-BR.md) conta tudo.
 
+## O consumer, provado em parte
+
+A Fase 5 escreveu o programa que junta os dois clientes: ele confere cada terremoto, e o salva ou guarda o motivo da recusa. O compilador prova quais records são salvos e quais são recusados, pelas regras do [formato da mensagem](docs/message-format.pt-BR.md), e o caminho do offset:
+
+- Só uma resposta do PostgreSQL muda o offset, ou a contagem do que está salvo. O cliente Kafka ouve esse número, e nenhum outro.
+- Cada tentativa recebe os próximos records, em ordem, e o offset que a tentativa anterior deixou.
+- No início, o primeiro record só é tido como já salvo se for o último que o banco tem: o mesmo offset, o mesmo horário e a mesma chave.
+
+Três linhas que juntam essas partes ficam fora do alcance da prova, e só os testes veem um erro ali. O que vai para o log e quando, as esperas no início e como o programa termina são só testados, e o SQL também. O programa foi morto, e um Kafka real e um PostgreSQL real foram mortos, parados e congelados: nada se perdeu nem se repetiu. Os consumers em Python e em Go, escritos à parte a partir dos mesmos textos, deixaram as mesmas tabelas com os mesmos tópicos. A fase segue aberta: ainda não há a revisão geral, as imagens nem o ensaio com o catálogo inteiro. O [diário](docs/journal/phase-5.pt-BR.md) conta tudo.
+
 ## Quando ninguém sabe se foi salvo
 
 Se a conexão quebra enquanto o `COMMIT` está a caminho, nenhum cliente consegue dizer se o lote foi salvo. O nosso tem uma resposta própria para isso, "não se sabe", e o compilador prova que ele nunca diz "salvo" ou "não salvo" no lugar dela.
@@ -107,9 +117,11 @@ cd python
 uv sync
 uv run --env-file ../.env alembic upgrade head
 uv run --env-file ../.env produce --once           # each feed once; without --once, until Ctrl+C
-uv run --env-file ../.env consume                  # save them in PostgreSQL, until Ctrl+C
+uv run --env-file ../.env consume                  # the consumer in Python, until Ctrl+C
 uv run --env-file ../.env show-messages --last 5   # what is in the topic
 ```
+
+Esse consumer é o de Python, que não tem prova. A [página do consumer](docs/consumer.pt-BR.md#configuração) diz como iniciar o de Go e o de Rattle, que precisa do compilador do Rattle. Só um roda de cada vez.
 
 Para recomeçar do zero, `docker compose --env-file .env -f docker/docker-compose.yml down --volumes` **apaga tudo** no Kafka e no PostgreSQL. Também é a saída se a primeira execução falhou ou para usar senhas novas.
 

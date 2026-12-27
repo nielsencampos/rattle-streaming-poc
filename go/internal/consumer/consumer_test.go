@@ -260,6 +260,29 @@ func TestSignal(t *testing.T) {
 	reading.wantSignalHeard(t)
 }
 
+// TestSignalInATryThatFails sends the signal while a part is being saved, and then breaks its
+// connection. There is no other try, so no line speaks of one.
+func TestSignalInATryThatFails(t *testing.T) {
+	t.Parallel()
+	k, db := both(t, nil)
+	unlock := db.Lock(t, "earthquakes")
+	k.Send(t, servers.Quake(1, "a"))
+	p := run(t, k.Port, db.Port, nil)
+	const waits = "FROM pg_stat_activity WHERE usename = 'tremor_consumer' " +
+		"AND wait_event_type = 'Lock'"
+	db.Until(t, 1, "SELECT count(*) "+waits)
+	p.signal()
+	db.Exec(t, "SELECT pg_terminate_backend(pid) "+waits)
+	p.wantSignalHeard(t)
+	unlock()
+	if strings.Contains(p.log(), "trying again") {
+		t.Errorf("another try after the signal: %q", p.log())
+	}
+	if next := db.Number(t, offset); next != -1 {
+		t.Errorf("the offset is %d", next)
+	}
+}
+
 // TestStops has what needs a person: a wrong password, with one try, and another log.
 func TestStops(t *testing.T) {
 	t.Parallel()

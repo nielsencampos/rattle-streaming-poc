@@ -16,7 +16,7 @@ O consumer pode morrer a qualquer momento. Nenhum terremoto pode se perder, e ne
 
 ## Decisão
 
-O offset é uma linha em `consumer_offsets` e avança na mesma transação dos eventos. O update exige o offset de onde este consumer partiu. Se nenhuma linha mudar, outro consumer chegou antes, e tudo é desfeito.
+O offset é uma linha em `consumer_offsets` e avança na mesma transação dos eventos. O update exige o offset de onde este consumer partiu. Se nenhuma linha mudar, outro consumer chegou antes, e tudo é desfeito. A [decisão 42](0042-after-not-known-read-the-offset.pt-BR.md) completa isto: também pode ser um `COMMIT` deste mesmo consumer cuja resposta se perdeu, então o consumer lê o offset de novo antes de decidir.
 
 ## Consequências
 

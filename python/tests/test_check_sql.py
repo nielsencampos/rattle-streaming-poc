@@ -8,13 +8,17 @@ but the SQL is the one of `rattle/consumer`.
 
 import re
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 
+import check_consumer
+import check_outages
 import check_sql
+import check_stops
+import check_try
 from check_sql import Admin, counted, group, in_parts, of_the_ids, undone
 from doc_files import ROOT
 
@@ -150,3 +154,37 @@ def test_a_wrong_case_gives_the_code_1(
     monkeypatch.setattr(sys, "argv", ["check_sql.py", write(tmp_path)])
     assert check_sql.main() == 1
     assert "WRONG: a case: 1\n0 of 1 cases" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("names", [["limit"], ["{right}", "limit"]])
+@pytest.mark.parametrize(
+    ("run", "right"),
+    [
+        (check_try.main, "limits"),
+        (check_consumer.main, "known"),
+        (check_outages.main, "kills"),
+        (lambda: check_outages.main(check_stops.GROUPS), "no_topic"),
+    ],
+    ids=["try", "consumer", "outages", "stops"],
+)
+def test_a_group_that_does_not_exist(
+    run: Callable[[], int], right: str, names: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    A wrong name ends the check before it starts anything, also together with a right one.
+    """
+    given = [name.format(right=right) for name in names]
+    monkeypatch.setattr(sys, "argv", ["a check", "/bin/false", *given])
+    monkeypatch.setattr("subprocess.Popen", lambda *_, **__: pytest.fail("it started something"))
+    with pytest.raises(SystemExit, match=f"no such group: limit. There are: .*{right}"):
+        run()
+
+
+def test_no_case_is_no_success(capsys: pytest.CaptureFixture[str]) -> None:
+    """
+    With no case, nothing was checked.
+    """
+    assert check_sql.verdict([("a case", 1, 1)]) == 0
+    assert check_sql.verdict([("a case", 1, 1), ("another", 1, 2)]) == 1
+    assert check_sql.verdict([]) == 1
+    assert capsys.readouterr().out.splitlines()[-1] == "0 of 0 cases"

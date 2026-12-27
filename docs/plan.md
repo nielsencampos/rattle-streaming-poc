@@ -294,23 +294,7 @@ If the same version comes again, the row does not change: the first arrival is t
 
 ## Folders
 
-```text
-rattle/            Bazel module
-  here/            the first proof: TCP with raw system calls
-  wire/            big-endian integers, bounds-checked reader and writer
-  tremor_kafka/    codec/  crc32c/  client/
-  tremor_pg/       codec/  session/  scram/  client/
-  event/           message format and validator
-  log/             the log lines
-  consumer/        the program
-  mcp/             the MCP server, with its JSON
-python/            producer, MCP server, migrations, tests, consumer for the comparison
-docker/            compose files
-docs/              adr/  journal/  architecture, metrics, report, this plan
-go/                consumer and MCP server, for the comparison
-measurements/      logs and raw numbers of the comparisons, phase-5/  phase-7/
-site/              Starlight, built from docs/
-```
+The [tree of the project](architecture.md#the-tree-of-the-project) has the folders of today. Still to come: `rattle/mcp/`, with the MCP server and its JSON, the MCP servers in `python/` and `go/`, `measurements/phase-7/` and `docs/poc-report.md`.
 
 ## The final report
 
