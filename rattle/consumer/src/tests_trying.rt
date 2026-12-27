@@ -125,7 +125,8 @@ fn server(code: &[u8]) -> Cause {
     }
 }
 
-/// A signal, the time, a lost connection, and two codes of the list of ADR 30.
+/// A signal, the time, a lost connection, a socket that connected to itself, and two codes of the
+/// list of ADR 30.
 #[test]
 #[partial]
 fn what_passes_is_tried_again() {
