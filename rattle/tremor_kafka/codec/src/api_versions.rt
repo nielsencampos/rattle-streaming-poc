@@ -82,7 +82,18 @@ pub fn api_versions_request(
 
 use crate::compact::{at, read_compact_length, read_i16_field, read_i32_field, skip_tagged_fields};
 
-/// One API: its key, its lowest and highest versions, and its tagged fields.
+/// Reads one API: its key, its lowest and highest versions, and its tagged fields.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past the API. After an error, nothing is promised
+///         about it.
+///
+/// Returns:
+///     The API, without the tagged fields, which are only skipped.
+///
+/// Raises:
+///     The errors of a field that is cut short, and those of `skip_tagged_fields`.
 fn read_entry(total: usize, input: &mut &[u8]) -> Result<ApiRange, Error>
     ensures { specs.ranged result leaving input.new.now ≡ specs.entry total input.old.now }
 {

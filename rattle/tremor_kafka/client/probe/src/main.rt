@@ -16,7 +16,13 @@ const AF_INET: u32 = 2;
 /// A stream, which is TCP here.
 const SOCK_STREAM: u32 = 1;
 
-/// Gives one of the arguments as a number, or 0.
+/// Reads one of the arguments as a number.
+///
+/// Args:
+///     place: Which one. The first one after the name of the program is 1.
+///
+/// Returns:
+///     The number, or 0 if the argument is missing or is not a number.
 fn argument(place: usize) -> u32 {
     match std::env::args().nth(place) {
         Some(text) => text.parse().unwrap_or(0),
@@ -24,7 +30,13 @@ fn argument(place: usize) -> u32 {
     }
 }
 
-/// Connects to a port of 127.0.0.1, and gives the socket.
+/// Connects to a port of 127.0.0.1.
+///
+/// Args:
+///     port: The port.
+///
+/// Returns:
+///     The socket, or `None` if Linux gave an error.
 fn connected(port: u32) -> Option<u32>
     always io { ⊤ }
 {
@@ -40,7 +52,11 @@ fn connected(port: u32) -> Option<u32>
     Some(answer as u32)
 }
 
-/// Writes all of the bytes to a descriptor, or stops at the first error.
+/// Writes all of the bytes, or stops at the first error.
+///
+/// Args:
+///     descriptor: Where to write.
+///     bytes: The bytes.
 fn write_all(descriptor: u32, bytes: &[u8])
     always io { ⊤ }
 {
@@ -57,6 +73,12 @@ fn write_all(descriptor: u32, bytes: &[u8])
 }
 
 /// Says how a request without a response ended.
+///
+/// Args:
+///     why: The reason.
+///
+/// Returns:
+///     The words for the output.
 fn told(why: Unheard) -> String {
     match why {
         Unheard::Size { size, limit } => format!("size {size} of {limit}"),
@@ -81,7 +103,17 @@ fn told(why: Unheard) -> String {
     }
 }
 
-/// Makes the request that the arguments describe, and gives the exit code.
+/// Makes the request that the arguments describe. The response goes to standard output, and how it
+/// ended to standard error.
+///
+/// Args:
+///     signals: The signals of the program.
+///
+/// Returns:
+///     0: The request was made, however it ended.
+///     102: It did not connect.
+///     103: The descriptor of the signals is wrong.
+///     104: The signal that ended the request could not be read after it.
 fn run(signals: &Signals) -> u8
     always io { ⊤ }
 {
@@ -128,9 +160,12 @@ fn run(signals: &Signals) -> u8
 }
 
 /// Takes a port, the bytes of the request, the milliseconds of the deadline and the largest
-/// response. The response goes to standard output, and how it ended to standard error.
+/// response. A fifth argument is a socket to use in place of the connected one, to test a wrong
+/// number.
 ///
-/// A fifth argument is a socket to use in place of the connected one, to test a wrong number.
+/// Returns:
+///     101: It cannot listen to the signals.
+///     Any other: The code of `run`.
 fn main() -> u8
     always io { ⊤ }
 {

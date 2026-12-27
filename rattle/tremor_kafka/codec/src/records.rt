@@ -87,7 +87,20 @@ pub struct RecordSet {
     pub cut: usize,
 }
 
-/// An int8 field, with its name and position for the error.
+/// Reads an int8 field, with its name and position for the error.
+///
+/// Args:
+///     total: Where the bytes of `input` end, counted from the start of the message, for the
+///         positions in the errors.
+///     input: The bytes that are left. It moves past the number. After an error, nothing is
+///         promised about it.
+///     field: What is read, for the error.
+///
+/// Returns:
+///     The number.
+///
+/// Raises:
+///     Wire: If the bytes end before, with the field and its position.
 fn read_i8_field(total: usize, input: &mut &[u8], field: Field) -> Result<i8, Error>
     ensures {
         result leaving input.new.now
@@ -105,7 +118,20 @@ fn read_i8_field(total: usize, input: &mut &[u8], field: Field) -> Result<i8, Er
     }
 }
 
-/// A varint field, with its name and position for the error.
+/// Reads a varint field, with its name and position for the error.
+///
+/// Args:
+///     total: Where the bytes of `input` end, counted from the start of the message, for the
+///         positions in the errors.
+///     input: The bytes that are left. It moves past the varint. After an error, nothing is
+///         promised about it.
+///     field: What is read, for the error.
+///
+/// Returns:
+///     The number.
+///
+/// Raises:
+///     Wire: If the bytes end before, or the varint is too long, with the field and its position.
 fn read_varint_field(total: usize, input: &mut &[u8], field: Field) -> Result<i32, Error>
     ensures {
         result leaving input.new.now
@@ -123,7 +149,22 @@ fn read_varint_field(total: usize, input: &mut &[u8], field: Field) -> Result<i3
     }
 }
 
-/// A count as a varint: a negative one is refused, and so is one above the bytes left.
+/// Reads a count, as a varint.
+///
+/// Args:
+///     total: Where the bytes of `input` end, counted from the start of the message, for the
+///         positions in the errors.
+///     input: The bytes that are left. It moves past the count. After an error, nothing is promised
+///         about it.
+///     field: What is read, for the error.
+///
+/// Returns:
+///     The count, which is not above the bytes left.
+///
+/// Raises:
+///     Wire: If the bytes end before, or the varint is too long, with the field and its position.
+///     Negative: If it is below 0.
+///     TooMany: If it is above the bytes left. No item was read then.
 fn read_varint_count(total: usize, input: &mut &[u8], field: Field) -> Result<u32, Error>
     ensures { result leaving input.new.now ≡ records.varint_count total field input.old.now }
 {
@@ -148,7 +189,20 @@ fn read_varint_count(total: usize, input: &mut &[u8], field: Field) -> Result<u3
     Ok(count)
 }
 
-/// Bytes with a varint length: a negative length is null.
+/// Reads bytes with a varint length.
+///
+/// Args:
+///     total: Where the bytes of `input` end, counted from the start of the message, for the
+///         positions in the errors.
+///     input: The bytes that are left. It moves past them. After an error, nothing is promised
+///         about it.
+///     field: What is read, for the error.
+///
+/// Returns:
+///     The bytes, or `None` if the length is negative, which is null.
+///
+/// Raises:
+///     Wire: If the bytes end before, or the varint is too long, with the field and its position.
 fn read_var_bytes(total: usize, input: &mut &[u8], field: Field) -> Result<Option<Vec<u8>>, Error>
     ensures { result leaving input.new.now ≡ records.var_bytes total field input.old.now }
 {
@@ -167,7 +221,20 @@ fn read_var_bytes(total: usize, input: &mut &[u8], field: Field) -> Result<Optio
     }
 }
 
-/// A header: its key, which may not be null, and its value, which may.
+/// Reads a header: its key, which may not be null, and its value, which may.
+///
+/// Args:
+///     total: Where the bytes of `input` end, counted from the start of the message, for the
+///         positions in the errors.
+///     input: The bytes that are left. It moves past it. After an error, nothing is promised about
+///         it.
+///
+/// Returns:
+///     The header.
+///
+/// Raises:
+///     Wire: If a field is cut short, or a varint is too long.
+///     Null: If the length of the key is negative.
 fn read_header(total: usize, input: &mut &[u8]) -> Result<Header, Error>
     ensures {
         records.header_read result leaving input.new.now ≡ records.header total input.old.now
@@ -194,7 +261,22 @@ fn read_header(total: usize, input: &mut &[u8]) -> Result<Header, Error>
     Ok(Header { key, value })
 }
 
-/// The fields of a record after its size, with its headers read by a loop.
+/// Reads the fields of a record after its size, with its headers by a loop.
+///
+/// Args:
+///     total: Where the bytes of `input` end, counted from the start of the message, for the
+///         positions in the errors.
+///     input: The bytes that are left. It moves past them. After an error, nothing is promised
+///         about it.
+///
+/// Returns:
+///     The record.
+///
+/// Raises:
+///     Wire: If a field is cut short, or a varint is too long.
+///     Negative: If the count of the headers is below 0.
+///     TooMany: If it is above the bytes left.
+///     Null: If the key of a header is null.
 fn read_record_fields(total: usize, input: &mut &[u8]) -> Result<Record, Error>
     ensures {
         records.record_read result leaving input.new.now
@@ -233,7 +315,22 @@ fn read_record_fields(total: usize, input: &mut &[u8]) -> Result<Record, Error>
     })
 }
 
-/// A record: its size, then its fields, which must take exactly that size.
+/// Reads a record: its size, then its fields, which have to take exactly that size.
+///
+/// Args:
+///     total: Where the bytes of `input` end, counted from the start of the message, for the
+///         positions in the errors.
+///     input: The bytes that are left. It moves past it. After an error, nothing is promised about
+///         it.
+///
+/// Returns:
+///     The record.
+///
+/// Raises:
+///     Wire: If a field is cut short, or a varint is too long.
+///     RecordSize: If the size is negative, or above the bytes left.
+///     RecordLength: If the fields take more or fewer bytes than the size.
+///     The other errors of `read_record_fields`.
 fn read_record(total: usize, input: &mut &[u8]) -> Result<Record, Error>
     ensures {
         records.record_read result leaving input.new.now ≡ records.a_record total input.old.now
@@ -265,7 +362,23 @@ fn read_record(total: usize, input: &mut &[u8]) -> Result<Record, Error>
     Ok(record)
 }
 
-/// The records of a batch, read by a loop, and nothing after them.
+/// Reads the records of a batch, by a loop, and nothing after them.
+///
+/// Args:
+///     total: Where the bytes of `input` end, counted from the start of the message, for the
+///         positions in the errors.
+///     input: The bytes that are left. It moves past all of it. After an error, nothing is promised
+///         about it.
+///
+/// Returns:
+///     The records, in order.
+///
+/// Raises:
+///     Wire: If the count is cut short.
+///     Negative: If the count is below 0.
+///     TooMany: If it is above the bytes left.
+///     BatchLeftover: If bytes follow the last record.
+///     Those of `read_record`.
 fn read_batch_records(total: usize, input: &mut &[u8]) -> Result<Vec<Record>, Error>
     ensures {
         records.records_read result leaving input.new.now
@@ -307,8 +420,24 @@ fn read_batch_records(total: usize, input: &mut &[u8]) -> Result<Vec<Record>, Er
     Ok(found)
 }
 
-/// A batch, the bytes of exactly one. The magic is read before the CRC, and the CRC is checked
-/// before anything after it is read.
+/// Reads a batch. The magic is read before the CRC, and the CRC is checked before anything after it
+/// is read.
+///
+/// Args:
+///     total: Where the bytes of `input` end, counted from the start of the message, for the
+///         positions in the errors.
+///     input: The bytes of exactly one batch. It moves to their end. After an error, nothing is
+///         promised about it.
+///
+/// Returns:
+///     The batch. Its length is not in it: `ahead` has already used it.
+///
+/// Raises:
+///     Wire: If a field is cut short.
+///     UnsupportedMagic: If the magic is not 2.
+///     BadCrc: If the bytes after the CRC have another CRC32C.
+///     Compressed: If the attributes have a codec.
+///     Those of `read_batch_records`.
 fn read_batch(total: usize, input: &mut &[u8]) -> Result<Batch, Error>
     ensures { records.batch_read result leaving input.new.now ≡ records.batch total input.old.now }
 {
@@ -385,8 +514,21 @@ fn read_batch(total: usize, input: &mut &[u8]) -> Result<Batch, Error>
     })
 }
 
-/// What the bytes that follow hold, without reading them: the size of a whole batch, or 0 when
-/// what is left is shorter than one, which is a batch that the broker cut.
+/// What the bytes that follow hold, without reading them.
+///
+/// Args:
+///     total: Where the bytes of `input` end, counted from the start of the message, for the
+///         positions in the errors.
+///     input: The bytes that are left, which stay as they are.
+///
+/// Returns:
+///     The size of a whole batch, or 0 if what is left is shorter than one. That is a batch that
+///     the broker cut, or nothing.
+///
+/// Raises:
+///     BatchTooShort: If the batch says a length below 49, the one of a batch with no record.
+///     UnsupportedMagic: If the batch is cut, and its magic is there and is not 2.
+///     Wire: It cannot come, since the size is checked before each read.
 fn ahead(total: usize, input: &[u8]) -> Result<usize, Error>
     ensures { result leaving input.now ≡ records.ahead total input.now }
 {
@@ -442,7 +584,22 @@ fn ahead(total: usize, input: &[u8]) -> Result<usize, Error>
     Ok(0)
 }
 
-/// The batches of a record set, read by a loop while a whole one follows, and what is left.
+/// Reads the batches of a record set, by a loop while a whole one follows.
+///
+/// Args:
+///     total: Where the bytes of `input` end, counted from the start of the message, for the
+///         positions in the errors.
+///     input: All the bytes of the record set.
+///
+/// Returns:
+///     The batches, in order, and how many bytes are left after them, of a batch that the broker
+///     cut.
+///
+/// Raises:
+///     Those of `ahead` and of `read_batch`. One bad batch is an error for all of them.
+///
+/// Not proved:
+///     Where `input` is after it.
 pub(crate) fn read_record_set(total: usize, input: &mut &[u8]) -> Result<RecordSet, Error>
     ensures {
         records.seen result ≡ records.cut_of (records.batches total (length input.old.now)

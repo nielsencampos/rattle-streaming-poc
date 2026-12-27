@@ -32,7 +32,14 @@ pub struct Announced {
     pub port: i32,
 }
 
-/// The versions of an API that the broker takes, if it has it.
+/// The versions of an API that the broker takes.
+///
+/// Args:
+///     api: The API.
+///     keys: All that the broker informed.
+///
+/// Returns:
+///     The lowest and the highest of the first entry of this API, or `None` if it has none.
 fn taken(api: i16, keys: &[ApiRange]) -> Option<(i16, i16)>
     ensures { result ≡ questions.taken api (map range keys.now) }
 {
@@ -44,7 +51,18 @@ fn taken(api: i16, keys: &[ApiRange]) -> Option<(i16, i16)>
     None
 }
 
-/// Whether the broker takes this version of an API.
+/// Checks that the broker takes a version of an API.
+///
+/// Args:
+///     api: The API.
+///     wanted: The version.
+///     keys: All that the broker informed.
+///
+/// Returns:
+///     Nothing, if it does.
+///
+/// Raises:
+///     Versions: If it does not, with what it takes.
 fn check(api: i16, wanted: i16, keys: &[ApiRange]) -> Result<(), Fault>
     ensures { result ≡ questions.all_taken [ (api, wanted) ] (map range keys.now) }
 {
@@ -62,6 +80,14 @@ fn check(api: i16, wanted: i16, keys: &[ApiRange]) -> Result<(), Fault>
 }
 
 /// The fault for a response to ApiVersions that the decoder refused.
+///
+/// Args:
+///     response: The response.
+///     error: The error of the decoder.
+///
+/// Returns:
+///     `Versions` if the broker does not take our version of ApiVersions, with the ones that it
+///     takes if the response says them, and `Decoder` for any other error.
 fn versions_fault(response: &[u8], error: Error) -> Fault
     ensures { result ≡ questions.versions_fault response.now error }
 {
@@ -82,7 +108,21 @@ fn versions_fault(response: &[u8], error: Error) -> Fault
     }
 }
 
-/// Whether the broker takes the four versions that the client uses, from its response.
+/// Checks, in a response to ApiVersions, that the broker takes the four versions that the client
+/// uses.
+///
+/// Args:
+///     response: The response.
+///
+/// Returns:
+///     Nothing, if it takes all of them.
+///
+/// Raises:
+///     Decoder: If the response cannot be read.
+///     Code: With the error of Kafka.
+///     Versions: For the first version that it does not take: ApiVersions 3, Metadata 4,
+///         ListOffsets 1 and Fetch 4, in this order. Also if the broker does not take our
+///         ApiVersions.
 pub fn read_versions(response: &[u8]) -> Result<(), Fault>
     ensures { result ≡ questions.read_versions response.now }
 {
@@ -102,7 +142,14 @@ pub fn read_versions(response: &[u8]) -> Result<(), Fault>
     check(FETCH, 4, &found.keys)
 }
 
-/// The error code and the leader of the partition with this index, if it is there.
+/// Looks for a partition.
+///
+/// Args:
+///     index: Its index.
+///     partitions: The partitions of the topic.
+///
+/// Returns:
+///     The error code and the leader of the first one with this index, or `None` if there is none.
 fn partition_of(index: i32, partitions: Vec<Partition>) -> Option<(i16, i32)>
     ensures {
         result ≡ questions.code_and_leader
@@ -117,7 +164,24 @@ fn partition_of(index: i32, partitions: Vec<Partition>) -> Option<(i16, i32)>
     None
 }
 
-/// Where the partition is, from the response to Metadata: the error codes first, then the leader.
+/// Where the partition is, from the response to Metadata.
+///
+/// Args:
+///     topic: The topic that was asked for.
+///     partition: The partition that was asked for.
+///     response: The response.
+///
+/// Returns:
+///     The host and the port of the only broker, which leads the partition.
+///
+/// Raises:
+///     The first of these.
+///     Decoder: If the response cannot be read.
+///     NotAsked: If it has another topic, more than one, or none.
+///     Code: With the error of the topic, or the one of the partition.
+///     NoPartition: If the topic does not have it.
+///     Brokers: If the broker is not exactly one.
+///     Leader: If another broker leads the partition.
 pub fn read_place(topic: &[u8], partition: i32, response: &[u8]) -> Result<Announced, Fault>
     ensures {
         questions.announced result ≡ questions.read_place topic.now partition response.now
@@ -178,7 +242,20 @@ pub fn read_place(topic: &[u8], partition: i32, response: &[u8]) -> Result<Annou
     })
 }
 
-/// The offset of the one partition that was asked for: its error code first.
+/// The offset of the one partition that came.
+///
+/// Args:
+///     partition: The partition that was asked for.
+///     only: The one that came.
+///
+/// Returns:
+///     The offset, which is not negative.
+///
+/// Raises:
+///     The first of these.
+///     NotAsked: If it is another partition.
+///     Code: With the error of Kafka.
+///     Offset: If the offset is negative.
 fn offset_of(partition: i32, only: PartitionOffset) -> Result<i64, Fault>
     ensures { result ≡ questions.offset_among partition [ offsets.partition_seen only ] }
 {
@@ -200,6 +277,20 @@ fn offset_of(partition: i32, only: PartitionOffset) -> Result<i64, Fault>
 }
 
 /// The offset in a response to ListOffsets.
+///
+/// Args:
+///     topic: The topic that was asked for.
+///     partition: The partition that was asked for.
+///     response: The response.
+///
+/// Returns:
+///     The offset, which is not negative.
+///
+/// Raises:
+///     Decoder: If the response cannot be read.
+///     NotAsked: If it has another topic or partition, more than one, or none.
+///     Code: With the error of Kafka.
+///     Offset: If the offset is negative.
 pub fn read_offset(topic: &[u8], partition: i32, response: &[u8]) -> Result<i64, Fault>
     ensures { result ≡ questions.read_offset topic.now partition response.now }
 {
@@ -232,7 +323,13 @@ pub fn read_offset(topic: &[u8], partition: i32, response: &[u8]) -> Result<i64,
     offset_of(partition, last)
 }
 
-/// The response has something that was not asked for.
+/// The fault of a response that has something that was not asked for.
+///
+/// Args:
+///     api: The API of the request.
+///
+/// Returns:
+///     The fault.
 fn other(api: i16) -> Fault
     ensures { result ≡ questions.something_else api }
 {
@@ -242,7 +339,13 @@ fn other(api: i16) -> Fault
     }
 }
 
-/// The response lacks what was asked for.
+/// The fault of a response that lacks what was asked for.
+///
+/// Args:
+///     api: The API of the request.
+///
+/// Returns:
+///     The fault.
 fn missing(api: i16) -> Fault
     ensures { result ≡ questions.nothing_there api }
 {

@@ -33,6 +33,13 @@ enum Left<R> {
 }
 
 /// What is wrong with the settings, before any connection.
+///
+/// Args:
+///     settings: The settings.
+///
+/// Returns:
+///     The first thing that is wrong: the partition, the topic, the offset to start at, and then
+///         what `refused` says of the others. It is `None` if all are good.
 fn check_settings(settings: &Settings) -> Option<Refused>
     ensures { result ≡ loops.settings_refused settings.now }
 {
@@ -62,6 +69,12 @@ fn check_settings(settings: &Settings) -> Option<Refused>
 }
 
 /// What is saved before the first request.
+///
+/// Args:
+///     start: Where the client was asked to start.
+///
+/// Returns:
+///     The offset to start at, or `None` for the start of the log, since nothing is saved yet.
 fn saved_before(start: Start) -> Option<i64>
     ensures { result ≡ loops.saved_before start }
 {
@@ -71,7 +84,14 @@ fn saved_before(start: Start) -> Option<i64>
     }
 }
 
-/// How many of the first records are before `start`, which are the ones already saved.
+/// How many of the first records are already saved.
+///
+/// Args:
+///     records: The records, in the order of their offsets.
+///     start: Everything before this offset is saved.
+///
+/// Returns:
+///     How many are before `start`.
 fn before(records: &[Handed], start: i64) -> usize
     requires { (low high : ℤ) × Rising low high (map handed_seen records.now) }
     ensures short { result ≤ length records.now }
@@ -90,8 +110,23 @@ fn before(records: &[Handed], start: i64) -> usize
     count
 }
 
-/// Hands over what one response had, until all of it is saved. Gives why the client stops, or
-/// nothing if it goes on.
+/// Hands over what one response had, until all of it is saved.
+///
+/// Args:
+///     handler: Who saves the records and gets the events.
+///     settings: The settings of the client.
+///     signals: The descriptor of the signals.
+///     from: The offset that was asked for.
+///     chosen: The records that came, and the next offset.
+///     at: Where the client is. It says what the function saved last, and what to ask for next. Its
+///         waits stay.
+///
+/// Returns:
+///     `None` if the client goes on, from the next offset. If not, how it ends: the function said
+///     to stop, or the wait before another try was cut short.
+///
+/// Not proved:
+///     That it ends: the function may ask to try again forever.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -157,7 +192,25 @@ fn hand_over<H: Handler>(
     }
 }
 
-/// Reads on one connection until it fails or the client has to stop. It is closed after this.
+/// Reads on one connection until it fails or the client has to stop. A good answer of Kafka makes
+/// the waits start again.
+///
+/// Args:
+///     handler: Who saves the records and gets the events.
+///     settings: The settings of the client. The topic is shorter than 32,768 bytes.
+///     signals: The descriptor of the signals.
+///     from: The offset to ask for first, which is the one that `at` has.
+///     connection: The connection, which is closed after this.
+///     at: Where the client is, which stays true of what the function saved.
+///
+/// Returns:
+///     Failed: The fault, which may allow another try.
+///     Over: The end: the function said to stop, a wait was cut short, or Kafka says that the
+///         offset is not in the log.
+///
+/// Not proved:
+///     That the connection is closed. That is seen in the code: each call that fails closes it.
+///     That it ends: it reads for as long as nothing stops it.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -212,6 +265,20 @@ fn read_on<H: Handler>(
 
 /// One connection, from the first call to the last: opens it, asks where the log starts if nothing
 /// is known yet, and reads.
+///
+/// Args:
+///     handler: Who saves the records and gets the events.
+///     settings: The settings of the client, which `check_settings` took.
+///     signals: The descriptor of the signals.
+///     at: Where the client is, which stays true of what the function saved.
+///
+/// Returns:
+///     Failed: The fault, which may allow another try.
+///     Over: The end, as `read_on` gives it.
+///
+/// Not proved:
+///     That the connection is closed. That is seen in the code, as in `read_on`.
+///     That it ends: it reads for as long as nothing stops it.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -258,8 +325,20 @@ fn serve<H: Handler>(
     }
 }
 
-/// After a fault, with no connection: reports the new try and waits for it, or says why the client
-/// stops. This is the only way to a new connection.
+/// After a fault, with no connection: reports the new try and waits for it. This is the only way to
+/// a new connection.
+///
+/// Args:
+///     handler: Who gets the event. What it saved does not change.
+///     signals: The descriptor of the signals.
+///     fault: The fault.
+///     pace: The waits so far. It gets the ones after this try.
+///
+/// Returns:
+///     `None` to try again, and if not why the client stops.
+///
+/// Not proved:
+///     What it reports, and that it ends, since that needs a clock that moves.
 #[partial]
 #[never_panics]
 #[unconfined]

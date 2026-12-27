@@ -25,6 +25,9 @@ pub struct Connection {
 
 impl Connection {
     /// The number that the next request has to have.
+    ///
+    /// Returns:
+    ///     The number.
     pub(crate) fn next_id(&self) -> i32
         ensures { result ≡ self.now.next_id }
     {
@@ -83,6 +86,12 @@ pub enum Fault {
 }
 
 /// The fault of a socket that did not open.
+///
+/// Args:
+///     why: Why it did not.
+///
+/// Returns:
+///     `Itself` if it connected to itself, and `Connect` with the reason if not.
 fn fault_of(why: Unopened) -> Fault
     ensures { result ≡ rules.fault_of why }
 {
@@ -125,14 +134,33 @@ pub(crate) fn connect(port: u16, signals: u32, limit_ms: u32) -> Result<Connecti
     }
 }
 
-/// The number of the request after this one. After the largest comes 1 again.
+/// The number of the request after this one.
+///
+/// Args:
+///     id: The number of this one.
+///
+/// Returns:
+///     One more, or 1 after the largest.
 fn after(id: i32) -> i32
     ensures { result ≡ rules.id_after id }
 {
     if id == i32::MAX { 1 } else { id + 1 }
 }
 
-/// The response, if it is to the request with this number, or the fault of this API.
+/// The response, if it is to the request that was sent.
+///
+/// Args:
+///     api: The API of the request, for the fault.
+///     id: The number of the request.
+///     got: What came, with at least 4 bytes if it is a response.
+///
+/// Returns:
+///     The response, with its number still in it.
+///
+/// Raises:
+///     Request: If the connection broke.
+///     Size: If the size was refused.
+///     Correlation: If the response has another number.
 fn heard(api: i16, id: i32, got: Result<Vec<u8>, Unheard>) -> Result<Vec<u8>, Fault>
     requires { (response : _) → got ≡ Ok response → 4 ≤ length response }
     ensures { result ≡ rules.heard api id got }
