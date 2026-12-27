@@ -27,6 +27,14 @@ const (
 
 // connection has what every client here needs. Whatever address Kafka announces, the client only
 // goes to 127.0.0.1, over IPv4 (ADR 22).
+//
+// Args:
+//
+//	port: The one of Kafka.
+//
+// Returns:
+//
+//	The options: the address, the limits of time and the waits between two tries.
 func connection(port uint16) []kgo.Opt {
 	address := fmt.Sprintf("127.0.0.1:%d", port)
 	return []kgo.Opt{
@@ -40,6 +48,14 @@ func connection(port uint16) []kgo.Opt {
 }
 
 // backoff gives the wait before a new try: 100 ms, and then twice as long each time, up to 5 s.
+//
+// Args:
+//
+//	tries: How many failed in a row, from 1 on.
+//
+// Returns:
+//
+//	The wait.
 func backoff(tries int) time.Duration {
 	wait := firstWait
 	for ; tries > 1 && wait < longestWait; tries-- {

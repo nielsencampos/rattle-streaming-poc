@@ -45,20 +45,43 @@ type warnings struct {
 }
 
 // tell keeps one.
+//
+// Args:
+//
+//	text: The whole sentence.
 func (w *warnings) tell(text string) {
 	w.mutex.Lock()
 	defer w.mutex.Unlock()
 	w.told = append(w.told, text)
 }
 
-// has says whether one of them has a text.
+// has looks for a text in all that was told.
+//
+// Args:
+//
+//	text: The text, which may be a part of a sentence.
+//
+// Returns:
+//
+//	True if it is there.
 func (w *warnings) has(text string) bool {
 	w.mutex.Lock()
 	defer w.mutex.Unlock()
 	return strings.Contains(strings.Join(w.told, "\n"), text)
 }
 
-// open gives a reader on a port, and what it tells.
+// open makes a reader, which is closed when the test ends.
+//
+// Args:
+//
+//	port: The one of a Kafka, or of nothing.
+//	last: Where it stopped, or nil for the start of the log.
+//	limits: How long it waits.
+//
+// Returns:
+//
+//	The reader.
+//	What it tells, from now on.
 func open(t *testing.T, port uint16, last *store.Position, limits Limits) (*Reader, *warnings) {
 	t.Helper()
 	told := &warnings{}
@@ -68,7 +91,15 @@ func open(t *testing.T, port uint16, last *store.Position, limits Limits) (*Read
 	return r, told
 }
 
-// within gives a context with a limit, for a reading that may never end.
+// within makes a context with a limit, for a reading that may never end.
+//
+// Args:
+//
+//	limit: How long it lasts.
+//
+// Returns:
+//
+//	The context, which ends with the test, if not before.
 func within(t *testing.T, limit time.Duration) context.Context {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
@@ -76,7 +107,16 @@ func within(t *testing.T, limit time.Duration) context.Context {
 	return ctx
 }
 
-// offsets reads until there are so many records, and gives their offsets.
+// offsets reads until there are enough records. The test stops if the reader gives an error.
+//
+// Args:
+//
+//	r: The reader.
+//	count: The least number of records.
+//
+// Returns:
+//
+//	The offsets of all that came, in order. The last reading may bring more than the count.
 func offsets(t *testing.T, r *Reader, count int) []int64 {
 	t.Helper()
 	var all []int64
@@ -90,7 +130,12 @@ func offsets(t *testing.T, r *Reader, count int) []int64 {
 	return all
 }
 
-// wantError checks the sentence of the error that stops a reader.
+// wantError reads once, and checks that an error stops the reader.
+//
+// Args:
+//
+//	r: The reader.
+//	sentence: The whole text of the error.
 func wantError(t *testing.T, r *Reader, sentence string) {
 	t.Helper()
 	records, err := r.Read(within(t, servers.Patience))
@@ -104,6 +149,14 @@ type requests struct{ questions atomic.Int64 }
 
 // judge holds the answers of the readings, and counts the questions. The kind of a request comes
 // after its size.
+//
+// Args:
+//
+//	sent: One piece of what the client sent. It is taken as the start of a request.
+//
+// Returns:
+//
+//	Hold for a reading, and Pass for anything else.
 func (r *requests) judge(sent []byte) servers.Verdict {
 	if len(sent) < 6 {
 		return servers.Pass
@@ -187,7 +240,12 @@ func TestComesBack(t *testing.T) {
 	wantQuiet(t, r)
 }
 
-// wantQuiet reads for many times the quick limit, with nothing to come.
+// wantQuiet reads for many times the quick limit, with nothing to come. The reader may not take
+// that for a library that is mute.
+//
+// Args:
+//
+//	r: The reader, which has the quick limits from here on.
 func wantQuiet(t *testing.T, r *Reader) {
 	t.Helper()
 	r.limits = quick
@@ -243,6 +301,10 @@ func TestMarksOfTransactions(t *testing.T) {
 
 // wantOrderOfMarks takes the four records of the transactions as they are in Kafka, two of them
 // marks, and gives them to a reader in another order.
+//
+// Args:
+//
+//	k: The Kafka that has those four records.
 func wantOrderOfMarks(t *testing.T, k *servers.Kafka) {
 	t.Helper()
 	client := k.Client(t, kgo.KeepControlRecords(), kgo.ConsumePartitions(
@@ -266,7 +328,15 @@ func wantOrderOfMarks(t *testing.T, k *servers.Kafka) {
 	}
 }
 
-// orphan gives a reader with no library, for what a test hands to it.
+// orphan makes a reader with no library, for what a test hands to it.
+//
+// Args:
+//
+//	last: Where it stopped, or nil for the start of the log.
+//
+// Returns:
+//
+//	The reader, which tells nothing.
 func orphan(last *store.Position) *Reader {
 	r := &Reader{last: last, reports: &reports{warn: func(string) {}, said: map[string]time.Time{}}}
 	if last != nil {
@@ -275,14 +345,30 @@ func orphan(last *store.Position) *Reader {
 	return r
 }
 
-// delivery gives records as the library does, in one answer.
+// delivery puts records in one answer, as the library does.
+//
+// Args:
+//
+//	records: The records, in any order.
+//
+// Returns:
+//
+//	The answer.
 func delivery(records ...*kgo.Record) kgo.Fetches {
 	partition := kgo.FetchPartition{Records: records}
 	topic := kgo.FetchTopic{Topic: servers.Topic, Partitions: []kgo.FetchPartition{partition}}
 	return kgo.Fetches{{Topics: []kgo.FetchTopic{topic}}}
 }
 
-// at gives good records at these offsets.
+// at makes good records, in one answer.
+//
+// Args:
+//
+//	offsets: The offset of each record, in any order.
+//
+// Returns:
+//
+//	The answer.
 func at(offsets ...int64) kgo.Fetches {
 	var records []*kgo.Record
 	for _, offset := range offsets {
