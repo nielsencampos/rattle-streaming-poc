@@ -314,8 +314,8 @@ func isSame(came *kgo.Record, last *store.Position) bool {
 //
 // Raises:
 //
-//	An error that stops the consumer. There is none if err passes, or if the topic is not
-//	    missing for long enough: then it goes to the log.
+//	An error that stops the consumer. There is none if err passes: then it goes to the log.
+//	For a missing topic, what noTopic gives, which may also be the error of the context.
 func (r *Reader) problem(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(err, kerr.OffsetOutOfRange):
