@@ -732,6 +732,11 @@ def main() -> int:
 
     Returns:
         int: The exit code: 0, or 1 if any went wrong.
+
+    Raises:
+        SystemExit: As in `named`.
+        RuntimeError: As in `group`.
+        psycopg.OperationalError: As in `group`.
     """
     path = os.path.abspath(sys.argv[1])
     quick: list[Group] = [places, offsets, errors, cuts]

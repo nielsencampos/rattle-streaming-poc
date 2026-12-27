@@ -225,6 +225,9 @@ def version(offset: int, event_id: str, updated: int, others: Iterable[str] = ()
 
     Returns:
         Record: The record.
+
+    Raises:
+        MessageError: As in `encode`.
     """
     event = Event(
         updated, 1_700_000_000_123, 1_500_001, -2_500_002, 10_003, 404, event_id, tuple(others),
@@ -526,6 +529,10 @@ def group(cases: Group, path: str, which: str = "") -> list[Case]:
 
     Returns:
         list[Case]: What each case is about, what it found and what it wanted.
+
+    Raises:
+        RuntimeError: As in `postgres`.
+        psycopg.OperationalError: As in `postgres`.
     """
     initdb = ENGLISH if cases is of_the_ids else ""
     with postgres(which or cases.__name__, initdb) as (variables, admin):
@@ -576,6 +583,10 @@ def main() -> int:
 
     Returns:
         int: The exit code: 0, or 1 if any went wrong.
+
+    Raises:
+        RuntimeError: As in `group`.
+        psycopg.OperationalError: As in `group`.
     """
     path = os.path.abspath(sys.argv[1])
     together: list[Group] = [in_parts, undone, of_the_ids]

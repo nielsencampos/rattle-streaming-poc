@@ -35,6 +35,9 @@ def capture(source: str, out: Path) -> tuple[int, int]:
 
     Returns:
         tuple[int, int]: How many messages there are, and how many events were bad.
+
+    Raises:
+        ValueError: As in `parse`.
     """
     with urllib.request.urlopen(source, timeout=TIMEOUT_SECONDS) as response:
         records, malformed = parse(response.read())
@@ -59,6 +62,9 @@ def main(arguments: list[str] | None = None) -> int:
 
     Returns:
         int: Always 0. An error ends the script with a traceback.
+
+    Raises:
+        ValueError: As in `capture`.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", default=f"{USGS}/all_week.geojson")

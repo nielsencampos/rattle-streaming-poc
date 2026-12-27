@@ -279,6 +279,9 @@ def refused_entries(
 
     Yields:
         tuple[str, object, object]: What each case is about, what it found and what it wanted.
+
+    Raises:
+        TimeoutError: As in `waits_for_log`.
     """
     admin.execute("alter system set log_connections = 'on'")
     admin.execute("select pg_reload_conf()")
@@ -476,6 +479,9 @@ def unknown(admin: Admin, run: Program) -> Iterator[tuple[str, object, object]]:
 
     Yields:
         tuple[str, object, object]: What each case is about, what it found and what it wanted.
+
+    Raises:
+        TimeoutError: As in `stall`.
     """
     first, said = stall(admin, run, int(str(one(admin, "select next from progress"))))
     yield "the time ends after COMMIT", said, f"offset {first}; not known: timed out"
@@ -622,6 +628,11 @@ def main() -> int:
 
     Returns:
         int: The exit code: 0, or 1 if any went wrong.
+
+    Raises:
+        ValueError: As in `container`.
+        RuntimeError: As in `container` and `port_of`.
+        TimeoutError: As in `container`, `refused_entries` and `unknown`.
     """
     path = os.path.abspath(sys.argv[1])
     cases = failures = 0

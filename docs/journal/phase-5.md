@@ -1509,6 +1509,7 @@ With a producer that sends each record alone, which is the worst case, `5 an unk
 - **696 functions had something missing:** 287 in `python/`, almost all of them tests, and 409 in `scripts/`. They have it now, in two pull requests. The functions of `check_rattle.sh` and of the site have the same blocks.
 - **Only comments changed.** Without its comments, each file is equal to the one of `main`, also in its layout. A script compared them at each commit.
 - **`scripts/check_comments.py` now fails** if a file, a class or a function has no comment, or if a block is missing or does not apply. It also compares the names in `Args:` with the ones of the function, in their order. It runs in the CI in less than a second.
+- **`Raises:` also says what comes from a function that is called,** as in the producer, where the error of `on_delivery` comes out of `flush`. This was looked for once, by following the calls, and the check does not do it.
 - **From the scan of Rattle** it has the shape and the words. The code that reads a function is another one, since Python itself can read Python, with `ast`.
 
 A few old comments were wrong:

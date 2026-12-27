@@ -107,6 +107,9 @@ class Place:
 
         Returns:
             list[str]: The words of the command.
+
+        Raises:
+            RuntimeError: As in `port_of`.
         """
         numbers = (port or port_of(self.name), 5000, 5000, end, count, 0)
         return [self.path, *map(str, numbers)]
@@ -207,7 +210,9 @@ def after(place: Place, said: str, start: int, count: int) -> tuple[int, str]:
         tuple[int, str]: The offset now, and what is wrong, or nothing.
 
     Raises:
-        psycopg.OperationalError: If PostgreSQL still goes away after `WAIT_S`.
+        IndexError: As in `Place.connect`.
+        RuntimeError: As in `Place.connect`.
+        psycopg.OperationalError: As in `Place.connect`.
     """
     deadline = time.monotonic() + WAIT_S
     while True:
@@ -279,6 +284,11 @@ def killed_at_calls(place: Place) -> Found:
 
     Yields:
         Found: What each case is about, what it found and what it wanted.
+
+    Raises:
+        RuntimeError: As in `Place.command` and `after`.
+        IndexError: As in `after`.
+        psycopg.OperationalError: As in `after`.
     """
     with tempfile.TemporaryDirectory() as folder:
         out = Path(folder) / "calls"
@@ -380,6 +390,11 @@ def cut_at_commit(place: Place, admin: Admin) -> Found:
 
     Yields:
         Found: What each case is about, what it found and what it wanted.
+
+    Raises:
+        RuntimeError: As in `Place.command`, `after` and `port_of`.
+        IndexError: As in `after`.
+        psycopg.OperationalError: As in `after`.
     """
     empty(admin)
     start = 0
@@ -406,6 +421,10 @@ def second_try(place: Place, admin: Admin) -> Found:
 
     Yields:
         Found: What each case is about, what it found and what it wanted.
+
+    Raises:
+        RuntimeError: As in `port_of`.
+        TimeoutError: As in `stall`.
     """
     once = program(place.path, port_of(place.name))
     for moves, about in (("", "with the WHERE"), (NO_WHERE, "without the WHERE")):
@@ -438,6 +457,7 @@ def to_the_end(place: Place) -> tuple[list[int], Counter[str]]:
             how many times it ended in each way.
 
     Raises:
+        RuntimeError: As in `Place.command` and `port_of`.
         AssertionError: If it ends in a way that is not expected, or if all of it takes more than a
             minute.
     """
@@ -466,6 +486,10 @@ def together(place: Place, admin: Admin) -> Found:
 
     Yields:
         Found: What each case is about, what it found and what it wanted.
+
+    Raises:
+        AssertionError: As in `to_the_end`.
+        RuntimeError: As in `to_the_end`.
     """
     empty(admin)
     with ThreadPoolExecutor(2) as pool:
@@ -496,6 +520,9 @@ def killed_at_random(place: Place, admin: Admin, seed: int) -> Found:
 
     Yields:
         Found: What each case is about, what it found and what it wanted.
+
+    Raises:
+        RuntimeError: As in `Place.command`.
     """
     empty(admin)
     chance = random.Random(seed)
@@ -539,6 +566,12 @@ def outage(place: Place, how: str) -> None:
     Args:
         place (Place): The PostgreSQL and the program.
         how (str): Which of them: `restart`, `kill` or `process`.
+
+    Raises:
+        IndexError: As in `Place.connect`.
+        RuntimeError: As in `Place.connect` and `docker`.
+        psycopg.OperationalError: As in `Place.connect`.
+        TimeoutError: As in `wait_for`.
     """
     if how == "process":
         with place.connect() as admin:
@@ -562,6 +595,11 @@ def work(place: Place, stop: threading.Event) -> list[str]:
 
     Returns:
         list[str]: What is wrong. The first problem ends it.
+
+    Raises:
+        IndexError: As in `after`.
+        RuntimeError: As in `after`.
+        psycopg.OperationalError: As in `after`.
     """
     start = 0
     while not stop.is_set():
@@ -592,6 +630,12 @@ def outages(place: Place, seed: int) -> Found:
 
     Yields:
         Found: What each case is about, what it found and what it wanted.
+
+    Raises:
+        IndexError: As in `Place.connect`, `outage` and `work`.
+        RuntimeError: As in `Place.connect`, `outage` and `work`.
+        psycopg.OperationalError: As in `Place.connect`, `outage` and `work`.
+        TimeoutError: As in `outage`.
     """
     chance = random.Random(seed)
     with place.connect() as admin:
@@ -627,6 +671,13 @@ def in_order(path: str, seed: int) -> list[tuple[str, object, object]]:
 
     Returns:
         list[tuple[str, object, object]]: What each case is about, what it found and what it wanted.
+
+    Raises:
+        ValueError: As in `container`.
+        RuntimeError: As in `Place.connect`, `container` and `killed_at_calls`.
+        TimeoutError: As in `container`.
+        IndexError: As in `Place.connect` and `killed_at_calls`.
+        psycopg.OperationalError: As in `Place.connect` and `killed_at_calls`.
     """
     with container(PASSWORD) as name:
         place = Place(path, name)
@@ -649,6 +700,13 @@ def by_chance(path: str, seed: int) -> list[tuple[str, object, object]]:
 
     Returns:
         list[tuple[str, object, object]]: What each case is about, what it found and what it wanted.
+
+    Raises:
+        ValueError: As in `container`.
+        RuntimeError: As in `Place.connect`, `container` and `killed_at_random`.
+        TimeoutError: As in `container`.
+        IndexError: As in `Place.connect`.
+        psycopg.OperationalError: As in `Place.connect`.
     """
     with container(PASSWORD) as name:
         place = Place(path, name)
@@ -667,6 +725,13 @@ def without_server(path: str, seed: int) -> list[tuple[str, object, object]]:
 
     Returns:
         list[tuple[str, object, object]]: What each case is about, what it found and what it wanted.
+
+    Raises:
+        ValueError: As in `container`.
+        RuntimeError: As in `container` and `outages`.
+        TimeoutError: As in `container` and `outages`.
+        IndexError: As in `outages`.
+        psycopg.OperationalError: As in `outages`.
     """
     with container(PASSWORD) as name:
         return list(outages(Place(path, name), seed))

@@ -538,6 +538,9 @@ def outcome(
 
     Returns:
         Tables: All that is compared: the tables, and one more for the program.
+
+    Raises:
+        Failed: As in `finish`, `read_log`, `started` and `wait_for_end`.
     """
 
     def offset() -> int | None:
@@ -622,6 +625,10 @@ def postgres(
     Yields:
         tuple[dict[str, str], psycopg.Connection]: The variables that a consumer needs, and a
             connection of the owner of the tables.
+
+    Raises:
+        RuntimeError: As in `run`.
+        psycopg.OperationalError: As in `connect`.
     """
     names = [f"POSTGRES_{user}_PASSWORD" for user in ("ADMIN", "OWNER", "CONSUMER", "MCP")]
     passwords = {name: secrets.token_urlsafe() for name in names}
@@ -651,6 +658,10 @@ def fill(kafka: Broker, case: Case) -> None:
     Args:
         kafka (Broker): The broker.
         case (Case): The topic and its records.
+
+    Raises:
+        RuntimeError: As in `Broker.fill`.
+        ConnectionError: As in `Broker.fill`.
     """
     # By default, Kafka refuses a time far in the future.
     kafka.topic(case.topic, **{"message.timestamp.after.max.ms": str(2**63 - 1)})
@@ -721,6 +732,10 @@ def compare(kafka: Broker, case: Case, consumers: dict[str, str]) -> bool:
 
     Returns:
         bool: True if all was equal.
+
+    Raises:
+        RuntimeError: As in `postgres`.
+        psycopg.OperationalError: As in `postgres`.
     """
     good = True
     found: dict[str, Tables] = {}
@@ -771,6 +786,12 @@ def main(arguments: list[str] | None = None) -> int:
 
     Returns:
         int: The exit code: 0 if all was equal, or 1.
+
+    Raises:
+        KafkaException: As in `broker`.
+        RuntimeError: As in `broker`, `compare` and `fill`.
+        ConnectionError: As in `fill`.
+        psycopg.OperationalError: As in `compare`.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(

@@ -178,6 +178,10 @@ def make(kafka: Broker, topic: str, records: Iterable[Record]) -> dict[str, str]
 
     Returns:
         dict[str, str]: The variables for the topic and for the port of the broker.
+
+    Raises:
+        RuntimeError: As in `Broker.fill`.
+        ConnectionError: As in `Broker.fill`.
     """
     kafka.topic(topic, **{"message.timestamp.after.max.ms": str(2**63 - 1)})
     kafka.fill(topic, raw(records))
@@ -201,6 +205,11 @@ def known(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -> 
 
     Yields:
         Case: What each case is about, what it found and what it wanted.
+
+    Raises:
+        RuntimeError: As in `Broker.fill` and `make`.
+        ConnectionError: As in `Broker.fill` and `make`.
+        Failed: As in `started`.
     """
     records = [
         version(offset, name, 1) for offset, name in enumerate(("a", "b", "c", "d", "e", "f"))
@@ -268,6 +277,11 @@ def unknown(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -
 
     Yields:
         Case: What each case is about, what it found and what it wanted.
+
+    Raises:
+        RuntimeError: As in `make`.
+        ConnectionError: As in `make`.
+        Failed: As in `started`.
     """
     good, other = version(0, "a", 1), version(1, "b", 1)
     assert good.value is not None
@@ -304,6 +318,11 @@ def no_answer(path: str, variables: dict[str, str], admin: Admin, kafka: Broker)
 
     Yields:
         Case: What each case is about, what it found and what it wanted.
+
+    Raises:
+        RuntimeError: As in `make`.
+        ConnectionError: As in `make`.
+        Failed: As in `started`.
     """
     admin.execute(WAITS)
     for topic, reading in (("while-reading", True), ("before-reading", False)):
@@ -336,6 +355,11 @@ def between(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -
 
     Yields:
         Case: What each case is about, what it found and what it wanted.
+
+    Raises:
+        RuntimeError: As in `make`.
+        ConnectionError: As in `make`.
+        Failed: As in `started`.
     """
     admin.execute(WAITS)
     records = [version(offset, f"id{offset}", 1) for offset in range(1_500)]
@@ -374,6 +398,11 @@ def waiting(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -
 
     Yields:
         Case: What each case is about, what it found and what it wanted.
+
+    Raises:
+        RuntimeError: As in `make`.
+        ConnectionError: As in `make`.
+        Failed: As in `started`.
     """
     where = make(kafka, "waiting", [version(0, "a", 1)])
     at_start = [Plan(cut=0), Plan(cut=0)]
@@ -420,6 +449,9 @@ def without_kafka(path: str, variables: dict[str, str], _: Admin, __: Broker) ->
 
     Yields:
         Case: What each case is about, what it found and what it wanted.
+
+    Raises:
+        Failed: As in `started`.
     """
     tries = 0
     with socket.create_server(("127.0.0.1", 0)) as listener:
@@ -455,6 +487,9 @@ def settings(path: str, variables: dict[str, str], _: Admin, __: Broker) -> Iter
 
     Yields:
         Case: What each case is about, what it found and what it wanted.
+
+    Raises:
+        Failed: As in `started`.
     """
     for about, changed, why in (
         ("no password", {"POSTGRES_CONSUMER_PASSWORD": ""}, "POSTGRES_CONSUMER_PASSWORD is "),
@@ -483,6 +518,12 @@ def group(cases: Group, path: str, kafka: Broker) -> list[Case]:
 
     Returns:
         list[Case]: What each case is about, what it found and what it wanted.
+
+    Raises:
+        RuntimeError: As in the cases and `postgres`.
+        psycopg.OperationalError: As in `postgres`.
+        Failed: As in the cases.
+        ConnectionError: As in the cases.
     """
     with postgres(cases.__name__.replace("_", "-")) as (variables, admin):
         return list(cases(path, variables, admin, kafka))
@@ -494,6 +535,14 @@ def main() -> int:
 
     Returns:
         int: The exit code: 0, or 1 if any went wrong.
+
+    Raises:
+        SystemExit: As in `named`.
+        KafkaException: As in `broker`.
+        RuntimeError: As in `broker` and `group`.
+        Failed: As in `group`.
+        ConnectionError: As in `group`.
+        psycopg.OperationalError: As in `group`.
     """
     path, chosen = sys.argv[1], named(GROUPS, sys.argv[2:])
     with broker("consumer") as kafka, ThreadPoolExecutor(len(chosen)) as pool:

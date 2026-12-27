@@ -1509,6 +1509,7 @@ Con un producer que envía cada registro solo, que es el peor caso, `5 an unknow
 - **En 696 funciones faltaba algo:** 287 en `python/`, casi todas pruebas, y 409 en `scripts/`. Ahora no falta, en dos pull requests. Las funciones de `check_rattle.sh` y del sitio tienen los mismos bloques.
 - **Solo cambiaron comentarios.** Sin los comentarios, cada archivo es igual al de `main`, también en su formato. Un script comparó los dos en cada commit.
 - **`scripts/check_comments.py` ahora falla** si un archivo, una clase o una función no tiene comentario, o si un bloque falta o no vale. También compara los nombres en `Args:` con los de la función, en su orden. Se ejecuta en el CI en menos de un segundo.
+- **`Raises:` también dice lo que viene de una función llamada,** como en el productor, donde el error de `on_delivery` sale por `flush`. Eso se buscó una vez, siguiendo las llamadas, y la verificación no lo hace.
 - **De la verificación de Rattle** tiene la forma y las palabras. El código que lee una función es otro, porque el propio Python sabe leer Python, con `ast`.
 
 Algunos comentarios antiguos estaban mal:

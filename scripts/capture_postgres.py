@@ -77,6 +77,11 @@ def container(password: str | None = None, *rules: str) -> Iterator[str]:
 
     Yields:
         str: The name of its container.
+
+    Raises:
+        RuntimeError: As in `docker`.
+        ValueError: As in `image`.
+        TimeoutError: As in `wait_for`.
     """
     method = "trust" if password is None else "scram-sha-256"
     settings = [f"POSTGRES_HOST_AUTH_METHOD={method}", f"POSTGRES_PASSWORD={password or ''}"]
@@ -119,6 +124,9 @@ def port_of(name: str) -> int:
 
     Returns:
         int: Its port on 127.0.0.1.
+
+    Raises:
+        RuntimeError: As in `docker`.
     """
     return int(docker("port", name, "5432/tcp").rsplit(":", 1)[1])
 
@@ -130,6 +138,11 @@ def server() -> Iterator[int]:
 
     Yields:
         int: Its port on 127.0.0.1.
+
+    Raises:
+        ValueError: As in `container`.
+        RuntimeError: As in `container` and `port_of`.
+        TimeoutError: As in `container`.
     """
     with container() as name:
         yield port_of(name)
@@ -298,6 +311,9 @@ def capture(port: int, out: Path = OUT) -> list[Path]:
 
     Returns:
         list[Path]: The files written.
+
+    Raises:
+        ValueError: As in `capture.keep`.
     """
     out.mkdir(parents=True, exist_ok=True)
     written = []
@@ -310,6 +326,9 @@ def capture(port: int, out: Path = OUT) -> list[Path]:
             tap (Tap): The connection.
             name (str): The name of the file.
             what (str): What it is.
+
+        Raises:
+            ValueError: As in `image`.
         """
         request, response = tap.taken()
         record = {
@@ -341,6 +360,11 @@ def main(arguments: list[str] | None = None) -> int:
 
     Returns:
         int: 0.
+
+    Raises:
+        ValueError: As in `capture` and `server`.
+        RuntimeError: As in `server`.
+        TimeoutError: As in `server`.
     """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[1])
     parser.add_argument("--out", type=Path, default=OUT, help="the folder of the JSON files")

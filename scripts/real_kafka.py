@@ -370,6 +370,9 @@ class Broker:
 
         Returns:
             int: The error that Kafka gave, or 0.
+
+        Raises:
+            ConnectionError: As in `exchange`.
         """
         head = struct.pack(">hhi", 0, 3, 1) + string("check") + struct.pack(">hhi", -1, -1, 9000)
         where = struct.pack(">i", 1) + string(topic) + struct.pack(">iii", 1, 0, len(batch))
@@ -390,6 +393,7 @@ class Broker:
             records (list[Raw]): The time, the key and the value of each one.
 
         Raises:
+            ConnectionError: As in `Broker.write`.
             RuntimeError: If Kafka refuses the batch.
         """
         if code := self.write(topic, batch_of(records)):
@@ -404,6 +408,7 @@ class Broker:
             records (list[Raw]): The time, the key and the value of each one.
 
         Raises:
+            ConnectionError: As in `Broker.together`.
             RuntimeError: If Kafka refuses a batch.
         """
         size = 1 if len(records) < 200 else 500
@@ -420,6 +425,9 @@ class Broker:
 
         Returns:
             str: What it printed.
+
+        Raises:
+            RuntimeError: As in `docker`.
         """
         server = f"--bootstrap-server=localhost:{self.port}"
         return docker("exec", self.name, f"{BIN}/{tool}", server, *arguments)
@@ -430,6 +438,9 @@ class Broker:
 
         Args:
             bytes_per_second (int): How many bytes.
+
+        Raises:
+            RuntimeError: As in `Broker.run`.
         """
         change = ["--alter", "--add-config", f"consumer_byte_rate={bytes_per_second}"]
         self.run("kafka-configs.sh", *change, "--entity-type=clients", "--entity-default")
@@ -470,6 +481,9 @@ class Broker:
 
         Args:
             how (str): `stop`, which lets it finish, `kill`, which is `kill -9`, or `pause`.
+
+        Raises:
+            RuntimeError: As in `docker`.
         """
         docker(*(["stop", "-t", "30"] if how == "stop" else [how]), self.name)
 
@@ -479,6 +493,9 @@ class Broker:
 
         Args:
             how (str): How it went down.
+
+        Raises:
+            RuntimeError: As in `docker`.
         """
         docker("unpause" if how == "pause" else "start", self.name)
 
@@ -488,6 +505,9 @@ class Broker:
 
         Returns:
             int: How many times.
+
+        Raises:
+            RuntimeError: As in `docker`.
         """
         files = f"$(echo {DATA}/__cluster_metadata-0/*.log | tr ' ' ,)"
         tool = f"{BIN}/kafka-dump-log.sh --cluster-metadata-decoder --files {files}"
@@ -541,6 +561,10 @@ def broker(name: str, host: bool = False) -> Iterator[Broker]:
 
     Yields:
         Broker: The broker, which already answers.
+
+    Raises:
+        RuntimeError: As in `docker`.
+        KafkaException: As in `Broker.wait_ready`.
     """
     port, controller = free_ports(2)
     named = f"tremor-check-kafka-{os.getpid()}-{name}"

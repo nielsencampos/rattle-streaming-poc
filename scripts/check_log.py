@@ -196,6 +196,9 @@ def to_a_reader(program: str, text: bytes, level: int = 0) -> list[str]:
 
     Returns:
         list[str]: What is wrong, or nothing.
+
+    Raises:
+        subprocess.TimeoutExpired: As in `tell`.
     """
     since = time.time_ns() // 1_000_000
     reader, writer = os.pipe()
@@ -235,6 +238,9 @@ def full(program: str) -> list[str]:
 
     Returns:
         list[str]: What is wrong, or nothing.
+
+    Raises:
+        subprocess.TimeoutExpired: As in `tell`.
     """
     reader, writer = os.pipe()
     size = fill(writer)
@@ -253,6 +259,9 @@ def fills_up(program: str) -> list[str]:
 
     Returns:
         list[str]: What is wrong, or nothing.
+
+    Raises:
+        subprocess.TimeoutExpired: As in `tell`.
     """
     since = time.time_ns() // 1_000_000
     reader, writer = os.pipe()
@@ -273,6 +282,9 @@ def nobody(program: str) -> list[str]:
 
     Returns:
         list[str]: What is wrong, or nothing.
+
+    Raises:
+        subprocess.TimeoutExpired: As in `tell`.
     """
     reader, writer = os.pipe()
     os.close(reader)
@@ -290,6 +302,9 @@ def no_descriptor(program: str) -> list[str]:
 
     Returns:
         list[str]: What is wrong, or nothing.
+
+    Raises:
+        subprocess.TimeoutExpired: As in `tell`.
     """
     told, _ = tell(program, None, EVIL, 3)
     return judge(told, "0 of 3")
@@ -304,6 +319,9 @@ def no_space(program: str) -> list[str]:
 
     Returns:
         list[str]: What is wrong, or nothing.
+
+    Raises:
+        subprocess.TimeoutExpired: As in `tell`.
     """
     with open("/dev/full", "wb") as error:
         told, _ = tell(program, error.fileno(), EVIL, 3)
@@ -319,6 +337,9 @@ def to_a_file(program: str) -> list[str]:
 
     Returns:
         list[str]: What is wrong, or nothing.
+
+    Raises:
+        subprocess.TimeoutExpired: As in `tell`.
     """
     since = time.time_ns() // 1_000_000
     with tempfile.TemporaryFile("a+b") as error:
@@ -344,6 +365,9 @@ def traced(program: str, inject: str, went: str, expected: list[str]) -> list[st
 
     Returns:
         list[str]: What is wrong, or nothing.
+
+    Raises:
+        subprocess.TimeoutExpired: As in `tell`.
     """
     reader, writer = os.pipe()
     told, calls = tell(program, writer, b"seen", 1, 0, inject)
@@ -364,6 +388,9 @@ def cases(program: str) -> dict[str, Callable[[], list[str]]]:
 
     Returns:
         dict[str, Callable[[], list[str]]]: What runs each case, and gives what is wrong.
+
+    Raises:
+        subprocess.TimeoutExpired: As in `tell`, which each case calls.
     """
     both = [ASKS, "write(2"]
     return {
@@ -406,6 +433,9 @@ def main() -> int:
 
     Returns:
         int: 0 if all are right, 1 if any is wrong, or 2 if the command is.
+
+    Raises:
+        subprocess.TimeoutExpired: As in `cases`.
     """
     if len(sys.argv) != 2:
         print("usage: check_log.py PROGRAM", file=sys.stderr)

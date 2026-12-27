@@ -1310,6 +1310,9 @@ def check_kills(program: str, pool: ThreadPoolExecutor) -> tuple[str, list[str]]
 
     Returns:
         tuple[str, list[str]]: A line about it, and what went wrong.
+
+    Raises:
+        AssertionError: As in `calls_made`.
     """
     calls = calls_made(program)
     results = list(pool.map(lambda call: killed_before_call(program, call), calls))
@@ -1327,6 +1330,9 @@ def main() -> int:
 
     Returns:
         int: 1 if any went wrong, or 0.
+
+    Raises:
+        AssertionError: As in `check_kills`.
     """
     program = os.path.abspath(sys.argv[1])
     seed = int(sys.argv[2]) if len(sys.argv) > 2 else time.time_ns() % 1_000_000

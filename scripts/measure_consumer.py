@@ -65,6 +65,9 @@ class Load:
 
         Args:
             event (Event): The event of the message.
+
+        Raises:
+            MessageError: As in `encode`.
         """
         moment = 1_800_000_000_000 + len(self.records)
         self.records.append((moment, event.event_id.encode(), encode(event)))
@@ -89,6 +92,9 @@ def week() -> list[Event]:
 
     Returns:
         list[Event]: Their events.
+
+    Raises:
+        MessageError: As in `decode`.
     """
     text = (ROOT / "testdata" / "feed-week.json").read_text(encoding="utf-8")
     return [decode(bytes.fromhex(one)) for one in json.loads(text)["messages"]]
@@ -319,6 +325,11 @@ def measure(path: str, kafka: Broker, topic: str, made: Load, number: int) -> li
 
     Returns:
         list[str]: What is wrong in the tables or in the log.
+
+    Raises:
+        RuntimeError: As in `postgres`.
+        psycopg.OperationalError: As in `postgres`.
+        Failed: As in `started` and `watch`.
     """
     with postgres(f"measure-{number}") as (variables, admin):
         where = {TOPIC: topic, KAFKA_PORT: str(kafka.port)}
@@ -351,6 +362,13 @@ def main() -> int:
 
     Returns:
         int: The exit code: 0, or 1 if any left something wrong.
+
+    Raises:
+        KafkaException: As in `broker`.
+        RuntimeError: As in `Broker.fill`, `broker` and `measure`.
+        ConnectionError: As in `Broker.fill`.
+        Failed: As in `measure`.
+        psycopg.OperationalError: As in `measure`.
     """
     path, wrong = sys.argv[1], list[str]()
     print(f"{os.cpu_count()} processors, and a load of {os.getloadavg()[0]:.2f} before the start")

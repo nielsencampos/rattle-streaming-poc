@@ -402,6 +402,9 @@ def end_to_end(case: Case) -> None:
 
     Args:
         case (Case): Has the broker, and gets what is wrong.
+
+    Raises:
+        RuntimeError: As in `Broker.truth`.
     """
     for topic, count, config in (
         ("whole", 3000, {}),
@@ -441,7 +444,7 @@ def write_after(case: Case, topic: str, producer: Producer, errors: Sequence[str
         bytes: The value of the last record.
 
     Raises:
-        RuntimeError: If the broker did not take the last ones.
+        RuntimeError: If the broker did not take the last ones, or as in `sent`.
     """
     if left := producer.flush(FLUSH_S):
         producer.purge()
@@ -465,6 +468,10 @@ def outage(case: Case, how: str, reading: bool, port: int = 0) -> None:
         reading (bool): Whether the client is in the middle of the records, and not with its Fetch
             at the broker.
         port (int): Where the client connects, or 0 for the broker itself.
+
+    Raises:
+        RuntimeError: As in `Broker.down`, `Broker.truth`, `Broker.up`, `sent` and `write_after`.
+        KafkaException: As in `Broker.wait_ready`.
     """
     kafka, topic = case.kafka, f"{how}-{'reading' if reading else 'parked'}"
     kafka.topic(topic)
@@ -532,6 +539,10 @@ def outages(case: Case) -> None:
 
     Args:
         case (Case): Has the broker, and gets what is wrong.
+
+    Raises:
+        KafkaException: As in `outage`.
+        RuntimeError: As in `outage`.
     """
     for how in ("stop", "kill"):
         for reading in (True, False):
@@ -549,6 +560,10 @@ def frozen(case: Case) -> None:
 
     Args:
         case (Case): Has the broker, and gets what is wrong.
+
+    Raises:
+        KafkaException: As in `outage`.
+        RuntimeError: As in `Broker.times_fenced` and `outage`.
     """
     with relay(case.kafka.port) as between:
         outage(case, "pause", False, between.port)
@@ -574,6 +589,9 @@ def killed(case: Case, topic: str) -> tuple[int, int, int]:
     Returns:
         tuple[int, int, int]: How many times it was killed, at how many offsets, and how many
             records there were.
+
+    Raises:
+        RuntimeError: As in `Broker.truth`.
     """
     kafka, chance = case.kafka, random.Random(case.chance.random())
     kafka.topic(topic)
@@ -620,6 +638,9 @@ def kills(case: Case) -> None:
 
     Args:
         case (Case): Has the broker, and gets what is wrong.
+
+    Raises:
+        RuntimeError: As in `killed`.
     """
     with ThreadPoolExecutor(WORKERS) as pool:
         each = list(pool.map(lambda number: killed(case, f"kills-{number}"), range(WORKERS)))
@@ -638,6 +659,9 @@ def fits(case: Case) -> None:
 
     Args:
         case (Case): Has the broker, and gets what is wrong.
+
+    Raises:
+        RuntimeError: As in `Broker.quota`, `Broker.truth` and `sent`.
     """
     kafka, topic = case.kafka, case.kafka.topic("fits")
     for number in range(60):
@@ -668,6 +692,9 @@ def above(case: Case) -> None:
 
     Args:
         case (Case): Has the broker, and gets what is wrong.
+
+    Raises:
+        RuntimeError: As in `Broker.quota`, `Broker.truth` and `sent`.
     """
     kafka, topic = case.kafka, case.kafka.topic("above")
     producer = kafka.producer()
@@ -704,6 +731,10 @@ def unknown_version(case: Case) -> None:
 
     Args:
         case (Case): Has the broker, and gets what is wrong.
+
+    Raises:
+        RuntimeError: As in `Broker.dump`, `Broker.together` and `Broker.truth`.
+        ConnectionError: As in `Broker.together`.
     """
     known = bytes.fromhex(json.loads(VECTORS.read_text())["valid"][0]["hex"])
     values: list[bytes | None] = [known, b"\2" + known[1:], known]
@@ -731,6 +762,9 @@ def zero_deltas(case: Case) -> None:
 
     Args:
         case (Case): Has the broker, and gets what is wrong.
+
+    Raises:
+        RuntimeError: As in `Broker.dump`, `Broker.truth` and `sent`.
     """
     kafka, topic = case.kafka, case.kafka.topic("zeros")
     values = [case.value(letter) for letter in "abc"]
@@ -775,6 +809,9 @@ def out_of_range(case: Case) -> None:
 
     Args:
         case (Case): Has the broker, and gets what is wrong.
+
+    Raises:
+        RuntimeError: As in `Broker.truth` and `sent`.
     """
     kafka, producer = case.kafka, case.kafka.producer()
     deleted, retained = kafka.topic("deleted"), kafka.topic("retained", segment_ms="500")
@@ -810,6 +847,10 @@ def missing(case: Case) -> None:
 
     Args:
         case (Case): Has the broker, and gets what is wrong.
+
+    Raises:
+        RuntimeError: As in `Broker.truth` and `sent`.
+        ConnectionError: As in `exchange`.
     """
     kafka = case.kafka
     never = case.client("never")
@@ -844,6 +885,9 @@ def transactions(case: Case) -> None:
 
     Args:
         case (Case): Has the broker, and gets what is wrong.
+
+    Raises:
+        RuntimeError: As in `Broker.dump`, `Broker.truth` and `sent`.
     """
     kafka, topic = case.kafka, case.kafka.topic("transactions")
     producer = kafka.producer(transactional_id="check")
@@ -884,6 +928,10 @@ def compacted(case: Case) -> None:
 
     Args:
         case (Case): Has the broker, and gets what is wrong.
+
+    Raises:
+        RuntimeError: As in `Broker.dump`, `Broker.together`, `Broker.truth` and `sent`.
+        ConnectionError: As in `Broker.together`.
     """
     kafka = case.kafka
     topic = kafka.topic(
@@ -937,6 +985,9 @@ def parked(case: Case) -> None:
 
     Args:
         case (Case): Has the broker, and gets what is wrong.
+
+    Raises:
+        RuntimeError: As in `Broker.truth` and `sent`.
     """
     kafka, topic = case.kafka, case.kafka.topic("parked")
     sent(kafka.producer(), topic, [case.value(number) for number in range(5)])
@@ -976,6 +1027,9 @@ def compression(case: Case) -> None:
 
     Args:
         case (Case): Has the broker, and gets what is wrong.
+
+    Raises:
+        RuntimeError: As in `Broker.dump`, `Broker.truth` and `sent`.
     """
     kafka = case.kafka
     for number, name in enumerate(("gzip", "snappy", "lz4", "zstd"), 1):
@@ -1061,6 +1115,10 @@ def on_one(program: str, place: str) -> list[Case]:
 
     Returns:
         list[Case]: The cases, with what is wrong in each one.
+
+    Raises:
+        KafkaException: As in `broker`.
+        RuntimeError: As in `broker`.
     """
     names = [name for name, (where, _) in CASES.items() if where == place]
     with broker(place, host=place == "host") as kafka, ThreadPoolExecutor(len(names)) as pool:
@@ -1073,6 +1131,10 @@ def main() -> int:
 
     Returns:
         int: 1 if any went wrong, or 0.
+
+    Raises:
+        RuntimeError: As in `on_one`.
+        KafkaException: As in `on_one`.
     """
     program = os.path.abspath(sys.argv[1])
     places = list(dict.fromkeys(where for where, _ in CASES.values()))

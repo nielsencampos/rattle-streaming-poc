@@ -64,6 +64,9 @@ def main() -> int:
 
     Returns:
         int: 1 if any went wrong, or 0.
+
+    Raises:
+        subprocess.TimeoutExpired: As in `run_case`.
     """
     failures = 0
     for name, reply, expected in CASES:

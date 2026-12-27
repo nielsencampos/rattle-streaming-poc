@@ -192,7 +192,12 @@ class Place:
     programs: list[Program] = field(default_factory=list)
 
     def __post_init__(self) -> None:
-        """Makes the topic, which takes any time, and finds the container of PostgreSQL."""
+        """
+        Makes the topic, which takes any time, and finds the container of PostgreSQL.
+
+        Raises:
+            RuntimeError: As in `docker`.
+        """
         self.kafka.topic(self.topic, **{"message.timestamp.after.max.ms": str(2**63 - 1)})
         self.variables = self.variables | {TOPIC: self.topic, KAFKA_PORT: str(self.kafka.port)}
         self.password = self.admin.info.password
@@ -206,6 +211,10 @@ class Place:
         Args:
             count (int): How many records to write.
             make (Callable[[int], Record]): What makes the record of an offset.
+
+        Raises:
+            RuntimeError: As in `Broker.fill`.
+            ConnectionError: As in `Broker.fill`.
         """
         first = len(self.records)
         more = [make(offset) for offset in range(first, first + count)]
@@ -222,6 +231,9 @@ class Place:
 
         Yields:
             Program: The program.
+
+        Raises:
+            Failed: As in `started`.
         """
         with started(self.path, self.variables | more) as program:
             self.programs.append(program)
@@ -293,6 +305,9 @@ class Place:
         Args:
             server (str): Which one: `Kafka` or `PostgreSQL`.
             how (str): The way: `stop`, `kill` or `pause`.
+
+        Raises:
+            RuntimeError: As in `Broker.down` and `docker`.
         """
         if server == "Kafka":
             self.kafka.down(how)
@@ -306,6 +321,11 @@ class Place:
         Args:
             server (str): Which one: `Kafka` or `PostgreSQL`.
             how (str): The way in which it went away.
+
+        Raises:
+            RuntimeError: As in `Broker.up` and `docker`.
+            KafkaException: As in `Broker.wait_ready`.
+            psycopg.OperationalError: As in `connect`.
         """
         if server == "Kafka":
             self.kafka.up(how)
@@ -376,6 +396,9 @@ def killed(place: Place, moves: bool, writes: bool) -> list[str]:
     Returns:
         list[str]: The transactions with rows written that it had then, or none if `writes` is
             false.
+
+    Raises:
+        Failed: As in `Place.running`.
     """
     old = [pid for (pid,) in place.admin.execute(CONNECTED)]
     before, found = place.offset(), list[str]()
@@ -435,6 +458,11 @@ def kills(place: Place) -> Iterator[Case]:
 
     Yields:
         Case: What each case is about, what it found and what it wanted.
+
+    Raises:
+        RuntimeError: As in `Place.fill`.
+        ConnectionError: As in `Place.fill`.
+        Failed: As in `Place.running` and `killed`.
     """
     place.fill(LOAD)
     lost = moved = timeless = lives = 0
@@ -469,6 +497,11 @@ def late_commit(place: Place) -> Iterator[Case]:
 
     Yields:
         Case: What each case is about, what it found and what it wanted.
+
+    Raises:
+        RuntimeError: As in `Place.fill`.
+        ConnectionError: As in `Place.fill`.
+        Failed: As in `Place.running`.
     """
     place.admin.execute(WAITS)
     for about, make in (
@@ -528,6 +561,9 @@ def gone(place: Place, server: str, how: str) -> Iterator[Case]:
 
     Yields:
         Case: What each case is about, what it found and what it wanted.
+
+    Raises:
+        RuntimeError: As in `Place.down`.
     """
     line = "WARNING Kafka: " if server == "Kafka" else "WARNING trying again in "
     # With PostgreSQL, the second time is after a whole try that failed, which is up to 8 s.
@@ -573,6 +609,10 @@ def working(place: Place, server: str) -> Iterator[bool]:
 
     Yields:
         bool: True if it got there.
+
+    Raises:
+        RuntimeError: As in `Place.fill`.
+        ConnectionError: As in `Place.fill`.
     """
     before = len(place.records)
     if server == "Kafka":
@@ -599,6 +639,13 @@ def leaving(place: Place, server: str, how: str, at_once: bool) -> Iterator[Case
 
     Yields:
         Case: What each case is about, what it found and what it wanted.
+
+    Raises:
+        Failed: As in `Place.running`.
+        RuntimeError: As in `Place.down`, `Place.up`, `gone` and `working`.
+        ConnectionError: As in `working`.
+        KafkaException: As in `Place.up`.
+        psycopg.OperationalError: As in `Place.up`.
     """
     with place.running() as program, working(place, server) as there:
         yield f"{server}: in the middle of the work", there, True
@@ -634,6 +681,13 @@ def outages(place: Place, server: str, hows: tuple[str, ...]) -> Iterator[Case]:
 
     Yields:
         Case: What each case is about, what it found and what it wanted.
+
+    Raises:
+        Failed: As in `Place.running` and `leaving`.
+        RuntimeError: As in `Place.fill`, `Place.up`, `gone`, `leaving` and `working`.
+        ConnectionError: As in `Place.fill`, `leaving` and `working`.
+        KafkaException: As in `Place.up` and `leaving`.
+        psycopg.OperationalError: As in `Place.up` and `leaving`.
     """
     place.admin.execute(IN_THE_MIDDLE)
     with place.running() as program:
@@ -669,6 +723,13 @@ def postgres_away(place: Place) -> Iterator[Case]:
 
     Returns:
         Iterator[Case]: What each case is about, what it found and what it wanted.
+
+    Raises:
+        Failed: As in `outages`.
+        RuntimeError: As in `outages`.
+        ConnectionError: As in `outages`.
+        KafkaException: As in `outages`.
+        psycopg.OperationalError: As in `outages`.
     """
     return outages(place, "PostgreSQL", ("stop", "kill"))
 
@@ -682,6 +743,13 @@ def postgres_frozen(place: Place) -> Iterator[Case]:
 
     Returns:
         Iterator[Case]: What each case is about, what it found and what it wanted.
+
+    Raises:
+        Failed: As in `outages`.
+        RuntimeError: As in `outages`.
+        ConnectionError: As in `outages`.
+        KafkaException: As in `outages`.
+        psycopg.OperationalError: As in `outages`.
     """
     return outages(place, "PostgreSQL", ("pause",))
 
@@ -695,6 +763,13 @@ def kafka_away(place: Place) -> Iterator[Case]:
 
     Returns:
         Iterator[Case]: What each case is about, what it found and what it wanted.
+
+    Raises:
+        Failed: As in `outages`.
+        RuntimeError: As in `outages`.
+        ConnectionError: As in `outages`.
+        KafkaException: As in `outages`.
+        psycopg.OperationalError: As in `outages`.
     """
     return outages(place, "Kafka", ("stop", "kill"))
 
@@ -708,6 +783,13 @@ def kafka_frozen(place: Place) -> Iterator[Case]:
 
     Returns:
         Iterator[Case]: What each case is about, what it found and what it wanted.
+
+    Raises:
+        Failed: As in `outages`.
+        RuntimeError: As in `outages`.
+        ConnectionError: As in `outages`.
+        KafkaException: As in `outages`.
+        psycopg.OperationalError: As in `outages`.
     """
     return outages(place, "Kafka", ("pause",))
 
@@ -730,6 +812,13 @@ def group(cases: Group, path: str) -> tuple[list[Case], list[str]]:
     Returns:
         tuple[list[Case], list[str]]: The cases, and the lines of all the logs, without the refused
             records.
+
+    Raises:
+        KafkaException: As in the cases and `broker`.
+        RuntimeError: As in the cases, `broker`, `postgres` and `docker`.
+        psycopg.OperationalError: As in the cases and `postgres`.
+        Failed: As in the cases.
+        ConnectionError: As in the cases.
     """
     name = cases.__name__.replace("_", "-")
     with broker(f"outages-{name}") as kafka, postgres(f"outages-{name}") as (variables, admin):
@@ -750,6 +839,14 @@ def main(groups: list[Group] = GROUPS) -> int:
 
     Returns:
         int: The exit code: 0, or 1 if any went wrong.
+
+    Raises:
+        SystemExit: As in `named`.
+        Failed: As in `group`.
+        RuntimeError: As in `group`.
+        ConnectionError: As in `group`.
+        KafkaException: As in `group`.
+        psycopg.OperationalError: As in `group`.
     """
     path, *names = [one for one in sys.argv[1:] if one != "--logs"]
     chosen = named(groups, names)
