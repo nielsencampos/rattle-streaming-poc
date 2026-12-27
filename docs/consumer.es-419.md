@@ -30,7 +30,7 @@ La [decisión 45](adr/0045-one-line-that-may-be-lost.es-419.md) dice cómo se es
 | `INFO` | `batch saved: RECORDS records, next offset OFFSET, MS ms` | Una línea para cada parte, cuando toda ella está guardada. Una parte tiene hasta 1.000 `records`, y normalmente es una transacción ([decisión 40](adr/0040-a-large-response-is-saved-in-parts.es-419.md)). En `RECORDS` cuentan los guardados y los rechazados. |
 | `INFO` | `stopped: a signal asked for it` | SIGTERM o SIGINT. |
 | `WARNING` | `refused: offset OFFSET, REASON` | Una línea para cada record rechazado, antes de la línea de su parte. `REASON` es uno de los motivos de la [lista](message-format.es-419.md#lo-que-rechaza-un-consumer-y-en-qué-orden). |
-| `WARNING` | `trying again in SECONDS s: WHY` | PostgreSQL no aceptó una parte, o no está cuando el consumer inicia, y eso puede pasar. |
+| `WARNING` | `trying again in SECONDS s: WHY` | PostgreSQL no aceptó una parte, o no está cuando el consumer inicia, y eso puede pasar. Si se pierde la respuesta a un `COMMIT`, el de Rattle intenta otra vez de inmediato, sin línea, y solo escribe esto y espera la segunda vez seguida. Los de Python y Go lo hacen ya la primera vez ([decisión 61](adr/0061-what-the-program-carries-to-the-next-part.es-419.md)). |
 | `WARNING` | `Kafka: WHY` | Un problema con Kafka que pasa. El cliente se conecta otra vez solo. Cada tipo de error sale una vez en una caída, y de nuevo cada 30 segundos mientras dura. |
 | `WARNING` | `LINES log lines lost` | Líneas que no encontraron espacio, como se explica abajo. |
 | `ERROR` | `stopped: WHY` | Se detuvo del todo, y alguien tiene que mirar. |

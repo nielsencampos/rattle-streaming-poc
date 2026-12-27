@@ -41,10 +41,12 @@ The pieces of the consumer in Rattle were proved one by one: how a part is cut, 
 | A record from before the offset | It stops with `Kafka: a record is out of order at offset N`, code 0 | It stops with `Kafka: offset N came after M`, code 0 | The same as Python | From the code: a real Kafka does not do it |
 | The standard error is closed | It leaves at once with code 1, and saves nothing | It goes on with no log, and leaves with code 0 after SIGTERM | The same as Python | All three were run, once each |
 | The signals cannot be heard | It leaves with code 1 | Nothing was found for it | Nothing was found for it | From the code: nobody made it fail |
+| The answer to a `COMMIT` is lost | It tries again at once, with no line in the log. It only writes `trying again` and waits the second time in a row | It writes `trying again` and waits for 1 s the first time | The same as Python | Rattle and Python were run. Go is from the code |
 
 - **The record:** Rattle compares it with the offset of the database, and the other two with the place of their reader.
 - **The standard error:** Rattle stops, and the other two go on with no log. In both, `/dev/null` took its place, so no connection gets the number 2, which is what [decision 45](0045-one-line-that-may-be-lost.md) wants. [Decision 51](0051-how-go-sees-postgresql.md) already said it of Go.
 - **The signals:** Rattle opens a descriptor for them, which may fail. The code of the other two opens none.
+- **The lost answer:** the log of Rattle does not show the first one, so a part that was in doubt only once looks like any other.
 
 They stay different: nothing changes in Python or in Go.
 
