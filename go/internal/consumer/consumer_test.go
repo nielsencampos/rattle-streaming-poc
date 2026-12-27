@@ -17,6 +17,7 @@ import (
 	"github.com/nielsencampos/rattle-streaming-poc/go/internal/kafka"
 	"github.com/nielsencampos/rattle-streaming-poc/go/internal/logline"
 	"github.com/nielsencampos/rattle-streaming-poc/go/internal/servers"
+	"github.com/nielsencampos/rattle-streaming-poc/go/internal/store"
 )
 
 // program is a consumer that runs beside the test.
@@ -258,6 +259,30 @@ func TestSignal(t *testing.T) {
 	reading := run(t, k.Port, db.Port, nil)
 	db.Until(t, 1, offset)
 	reading.wantSignalHeard(t)
+}
+
+// TestSignalInATryThatFails says nothing of another try, since there is none.
+func TestSignalInATryThatFails(t *testing.T) {
+	t.Parallel()
+	for name, wanted := range map[string]string{
+		"a signal":  "",
+		"no signal": "WARNING trying again in 0 s: PostgreSQL connection: gone",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := &program{}
+			c := &Consumer{Log: logline.NewLog(logline.NewHandler(p.keep))}
+			ctx, signal := context.WithCancel(context.Background())
+			defer signal()
+			if wanted == "" {
+				signal()
+			}
+			err := c.pause(ctx, 0, &store.Error{Code: "connection", Why: "gone", Passes: true})
+			if p.log() != wanted || (err != nil) != (wanted == "") {
+				t.Errorf("the log has %q, and the error is %v", p.log(), err)
+			}
+		})
+	}
 }
 
 // TestStops has what needs a person: a wrong password, with one try, and another log.

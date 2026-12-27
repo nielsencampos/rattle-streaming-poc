@@ -1343,3 +1343,15 @@ One comment said less than it should: `ask` also gives `Broken` after a signal, 
 - **A second reading helped too.** An audit read the comments beside the contracts, and found the one about the refused settings of `run`. It found others in the packages of the next pull requests.
 - **Nobody proves a comment.** The compiler proves that the code does what the contract says. It does not read the `///`, so a comment can be wrong with every check green. Only a person or a review that reads both sees it.
 - **None of the 11 hid a defect in the code.** The code did what the contract says, and the comment promised more. But whoever trusts the comment and does not read AnTT would count on a promise that nobody proved.
+
+## What the audit found in the consumer and in the producer
+
+2026-12-27. Three things, each one confirmed in the code first.
+
+- **The errors of Kafka had no test.** Nothing checked the 8 codes that pass, by [ADR 21](../adr/0021-how-long-to-wait-and-when-to-stop.md), nor the ones that count as a missing topic. Now a test of the consumer in Python reads the codes from the ADR. It also tries the ones that stop, a fatal error, and that the 60 seconds start again if Kafka has another problem.
+- **A line about a try that would not come.** If a signal came during a save that failed, the ones in Python and Go wrote `trying again in 1 s`, and then left. Now they write nothing, as the one in Rattle ([ADR 61](../adr/0061-what-the-program-carries-to-the-next-part.md)), and `docs/consumer.md` says it.
+- **A piece of the feed in the log.** If the whole feed came wrong, the producer wrote the error of `pydantic` as it was: many lines, with a part of the text. Now `explain` writes it, in one line and with no value, as it already did for one event. The other errors of a reading also start with their kind, such as `HTTPError`.
+
+**Seen failing:** 17 breaks in Python, among them each one of the 8 codes and each one of the 3 of a missing topic, and one in Go.
+
+**Not checked:** the codes in the program in Go, which have no test of this kind either.

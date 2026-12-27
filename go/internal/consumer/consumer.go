@@ -153,11 +153,15 @@ func (c *Consumer) tell(part store.Part) {
 		part.Records, part.Next, part.Took.Milliseconds())
 }
 
-// pause waits after an error that passes. Any other one, and a signal, come back at once.
+// pause waits after an error that passes. Any other one, and a signal, come back at once. After a
+// signal there is no other try, so there is no line either.
 func (c *Consumer) pause(ctx context.Context, wait time.Duration, err error) error {
 	problem, ok := errors.AsType[*store.Error](err)
 	if !ok || !problem.Passes {
 		return err
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
 	c.Log.Warning("trying again in %d s: %v", int(wait.Seconds()), problem)
 	select {
