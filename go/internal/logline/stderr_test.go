@@ -36,7 +36,16 @@ func TestMain(m *testing.M) {
 	}
 }
 
-// childCommand makes the command of the program that writes, which is killed after 20 seconds.
+// childCommand prepares the program that writes, which is killed after 20 seconds.
+//
+// Args:
+//
+//	name: The program to start: this one, or a shell that starts it.
+//	arguments: The ones of that program.
+//
+// Returns:
+//
+//	The command, not started yet.
 func childCommand(t *testing.T, name string, arguments ...string) *exec.Cmd {
 	t.Helper()
 	limit, cancel := context.WithTimeout(t.Context(), 20*time.Second)
@@ -47,8 +56,16 @@ func childCommand(t *testing.T, name string, arguments ...string) *exec.Cmd {
 	return child
 }
 
-// runChild starts the program that writes 100 lines, and counts the ones that it says it wrote. It
-// has to end by itself, with code 0, even if nobody reads the standard error.
+// runChild runs the program that writes 100 lines. The test stops if it does not end by itself,
+// with code 0, even if nobody reads the standard error.
+//
+// Args:
+//
+//	stderr: Where the lines go.
+//
+// Returns:
+//
+//	How many lines the program says that it wrote.
 func runChild(t *testing.T, stderr *os.File) int {
 	t.Helper()
 	child := childCommand(t, os.Args[0])
@@ -64,6 +81,11 @@ func runChild(t *testing.T, stderr *os.File) int {
 }
 
 // openPipe makes a pipe, and closes both ends when the test ends.
+//
+// Returns:
+//
+//	The end to read from.
+//	The end to write to.
 func openPipe(t *testing.T) (reader, writer *os.File) {
 	t.Helper()
 	reader, writer, err := os.Pipe()
@@ -141,7 +163,15 @@ func TestClosedStderr(t *testing.T) {
 	}
 }
 
-// readAll gives what is in a file or a pipe, from here to its end.
+// readAll reads a file or a pipe, from here to its end.
+//
+// Args:
+//
+//	file: What to read. A pipe ends when nobody has its other end open.
+//
+// Returns:
+//
+//	What was there.
 func readAll(t *testing.T, file *os.File) string {
 	t.Helper()
 	content, err := io.ReadAll(file)

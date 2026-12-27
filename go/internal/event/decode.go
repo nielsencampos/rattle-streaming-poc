@@ -65,7 +65,15 @@ type reader struct {
 	bad  bool
 }
 
-// take gives the next bytes, or nil if there are not so many.
+// take takes bytes from the start of what is left.
+//
+// Args:
+//
+//	size: How many. A negative number is wrong.
+//
+// Returns:
+//
+//	The bytes, or nil if there are not so many. Then nothing else can be taken.
 func (r *reader) take(size int) []byte {
 	if r.bad || size < 0 || size > len(r.left) {
 		r.bad = true
@@ -76,7 +84,15 @@ func (r *reader) take(size int) []byte {
 	return taken
 }
 
-// number gives the next bytes of a number, or zeros if there are not so many.
+// number takes the bytes of a number.
+//
+// Args:
+//
+//	size: How many.
+//
+// Returns:
+//
+//	The bytes, or as many zeros if there are not so many.
 func (r *reader) number(size int) []byte {
 	if taken := r.take(size); taken != nil {
 		return taken
@@ -85,18 +101,38 @@ func (r *reader) number(size int) []byte {
 }
 
 // uint8 reads 1 byte.
+//
+// Returns:
+//
+//	The number, or 0 after anything wrong.
 func (r *reader) uint8() uint8 { return r.number(1)[0] }
 
 // uint16 reads 2 bytes, big-endian.
+//
+// Returns:
+//
+//	The number, or 0 after anything wrong.
 func (r *reader) uint16() uint16 { return binary.BigEndian.Uint16(r.number(2)) }
 
 // uint32 reads 4 bytes, big-endian.
+//
+// Returns:
+//
+//	The number, or 0 after anything wrong.
 func (r *reader) uint32() uint32 { return binary.BigEndian.Uint32(r.number(4)) }
 
 // uint64 reads 8 bytes, big-endian.
+//
+// Returns:
+//
+//	The number, or 0 after anything wrong.
 func (r *reader) uint64() uint64 { return binary.BigEndian.Uint64(r.number(8)) }
 
 // text reads a string that may not be null.
+//
+// Returns:
+//
+//	The string. A null one is wrong, and gives an empty text.
 func (r *reader) text() string {
 	text := r.textOrNull()
 	if text == nil {
@@ -106,7 +142,12 @@ func (r *reader) text() string {
 	return *text
 }
 
-// textOrNull reads a string, or nil for the size -1.
+// textOrNull reads a string that may be null.
+//
+// Returns:
+//
+//	The string, or nil for the size -1. One that is cut or is not UTF-8 is wrong, and does
+//	    not count.
 func (r *reader) textOrNull() *string {
 	size := int16(r.uint16())
 	if size == -1 {
@@ -119,7 +160,12 @@ func (r *reader) textOrNull() *string {
 	return &text
 }
 
-// texts reads an array of strings. Its count reserves no memory: a wrong one ends with the bytes.
+// texts reads an array of strings, none of them null. Its count reserves no memory: a wrong one
+// ends with the bytes.
+//
+// Returns:
+//
+//	The strings, or nil if there are none. They do not count if anything is wrong.
 func (r *reader) texts() []string {
 	count := int32(r.uint32())
 	if count < 0 {

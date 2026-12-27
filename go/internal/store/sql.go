@@ -133,6 +133,11 @@ func (s *Store) batch(records []checked) *pgx.Batch {
 
 // queueRefusal adds the row of a refused record. The payload of no value has no bytes, and is not
 // null.
+//
+// Args:
+//
+//	batch: The commands so far, which get one more.
+//	r: A record with a reason.
 func (s *Store) queueRefusal(batch *pgx.Batch, r checked) {
 	payload := append([]byte{}, r.Value...)
 	batch.Queue(s.sql.insertRefusal, s.topic, partition, r.Offset, string(r.reason), payload).
@@ -140,6 +145,11 @@ func (s *Store) queueRefusal(batch *pgx.Batch, r checked) {
 }
 
 // queueEvent adds the row of the event, the one of its version, and the rule of its IDs.
+//
+// Args:
+//
+//	batch: The commands so far, which get three more.
+//	r: A record with a good event.
 func (s *Store) queueEvent(batch *pgx.Batch, r checked) {
 	e := r.event
 	updated, magnitude := instant(e.Updated), decimal(int64(e.Magnitude), 2)
@@ -155,6 +165,10 @@ func (s *Store) queueEvent(batch *pgx.Batch, r checked) {
 // Args:
 //
 //	otherwise: The error if it does not.
+//
+// Returns:
+//
+//	The check, which pgx calls with what the command did.
 func oneRow(otherwise error) func(pgconn.CommandTag) error {
 	return func(tag pgconn.CommandTag) error {
 		if tag.RowsAffected() != 1 {
@@ -164,17 +178,42 @@ func oneRow(otherwise error) func(pgconn.CommandTag) error {
 	}
 }
 
-// decimal gives an integer as a numeric with that many decimal places, with no floating point.
+// decimal makes a numeric of PostgreSQL from an integer, with no floating point.
+//
+// Args:
+//
+//	value: The number without its decimal point.
+//	places: How many of its digits come after the point.
+//
+// Returns:
+//
+//	The numeric.
 func decimal(value int64, places int32) pgtype.Numeric {
 	return pgtype.Numeric{Int: big.NewInt(value), Exp: -places, Valid: true}
 }
 
-// instant gives a time, which event.Check has already limited to the years 1 to 9999.
+// instant makes a time from a number.
+//
+// Args:
+//
+//	ms: Milliseconds since 1970. event.Check has already limited them to the years 1 to 9999.
+//
+// Returns:
+//
+//	The time, in UTC.
 func instant(ms int64) time.Time {
 	return time.UnixMilli(ms).UTC()
 }
 
-// timeOrNull gives the time of a record as a number, or null if it came with none.
+// timeOrNull gives the time of a record as the table has it.
+//
+// Args:
+//
+//	ms: Milliseconds since 1970, or NoTime.
+//
+// Returns:
+//
+//	The same number, or nil, which is null, if the record came with no time.
 func timeOrNull(ms int64) *int64 {
 	if ms == event.NoTime {
 		return nil

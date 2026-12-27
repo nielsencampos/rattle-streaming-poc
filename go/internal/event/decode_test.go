@@ -38,7 +38,11 @@ type sharedFields struct {
 	Network       string
 }
 
-// message gives the same fields, as the decoder does.
+// message puts the fields of the file in the form of the decoder.
+//
+// Returns:
+//
+//	The message. A depth or a magnitude that is missing is 0, and its flag is false.
 func (f sharedFields) message() message {
 	m := message{hasDepth: f.Depth != nil, hasMagnitude: f.Magnitude != nil}
 	m.Updated, m.Time = f.Updated, f.Time
@@ -58,6 +62,14 @@ func (f sharedFields) message() message {
 }
 
 // encode writes a message again. Each event has only one way to be written.
+//
+// Args:
+//
+//	m: What the decoder gave.
+//
+// Returns:
+//
+//	The bytes of version 1.
 func encode(m message) []byte {
 	flags := byte(0)
 	if m.hasMagnitude {
@@ -84,7 +96,16 @@ func encode(m message) []byte {
 	return out
 }
 
-// appendText writes a string, or the size -1.
+// appendText writes a string of the message.
+//
+// Args:
+//
+//	out: The bytes before it.
+//	text: The string, or nil for a null one.
+//
+// Returns:
+//
+//	Those bytes, with the size and the string after them.
 func appendText(out []byte, text *string) []byte {
 	if text == nil {
 		return append(out, 0xff, 0xff)
