@@ -40,7 +40,17 @@ enum Early {
     Wait { why: Broken },
 }
 
-/// Waits so long, and says why if something else ended the wait.
+/// Waits, or stops at a signal.
+///
+/// Args:
+///     signals: The descriptor of the signals.
+///     wait_ms: How long to wait, in milliseconds.
+///
+/// Returns:
+///     `None` if the time passed, or what else ended the wait: a signal, or an error of Linux.
+///
+/// Not proved:
+///     How long it waits, and what it gives. It has no contract: this is only read and tested.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -61,7 +71,27 @@ fn pause(signals: u32, wait_ms: u32) -> Option<Early> {
 }
 
 /// Opens the first connection and reads where the last part ended. While PostgreSQL is out, it
-/// tries again, with a wait that grows.
+/// tries again.
+///
+/// Args:
+///     server: The server, with a port that is not 0.
+///     partition: The partition.
+///     teller: Who writes the log. It says each try that failed.
+///
+/// Returns:
+///     The connection and the place, as `start` gives them.
+///
+/// Raises:
+///     Signal: If one came.
+///     Postgres: If the error does not pass.
+///     Wait: If Linux refused the wait.
+///
+/// Time:
+///     It waits 1 second after the first try, and then twice the wait before, up to 30 seconds.
+///
+/// Not proved:
+///     The waits, the errors and that it ends. The contract only asks for the port. The rest is
+///     only read and tested.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -95,7 +125,14 @@ fn begin(
     }
 }
 
-/// Says why the program ended early.
+/// Says why the program ended before it began to read.
+///
+/// Args:
+///     teller: Who writes the log.
+///     early: The reason.
+///
+/// Not proved:
+///     Which line it writes.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -112,6 +149,16 @@ fn say_early(teller: &mut Teller, early: &Early) {
 }
 
 /// What the log says of the end that our function chose.
+///
+/// Args:
+///     why: The end.
+///
+/// Returns:
+///     The reason, for `sentence`. An offset that went back is told as an error of the records of
+///     Kafka.
+///
+/// Not proved:
+///     What it gives.
 fn stop_of<'b>(why: &'b Ending) -> Stop<'b> {
     match why {
         Ending::UnknownVersion { offset, version } => Stop::UnknownVersion {
@@ -143,6 +190,15 @@ fn stop_of<'b>(why: &'b Ending) -> Stop<'b> {
 
 /// What the log says of settings that the client of Kafka refused. Those that are constants here
 /// are good, so only an offset below 0 in the database gets here.
+///
+/// Args:
+///     why: What the client refused.
+///
+/// Returns:
+///     The reason, for `sentence`.
+///
+/// Not proved:
+///     What it gives, and that only that offset gets here.
 fn refused(why: Refused) -> Stop<'static> {
     match why {
         Refused::Offset { offset } => Stop::NotInTheLog {
@@ -159,6 +215,16 @@ fn refused(why: Refused) -> Stop<'static> {
 }
 
 /// What the log says of how the client of Kafka ended.
+///
+/// Args:
+///     ended: The end, with the offset that it asked for.
+///     topic: The topic, for the line that says that it is not there.
+///
+/// Returns:
+///     The last line of the program.
+///
+/// Not proved:
+///     What it gives.
 fn last_line<'b>(ended: &'b Ended<Ending>, topic: &'b [u8]) -> Sentence<'b> {
     let why = match &ended.end {
         End::Refused { why } => refused(*why),
@@ -178,6 +244,16 @@ fn last_line<'b>(ended: &'b Ended<Ending>, topic: &'b [u8]) -> Sentence<'b> {
 }
 
 /// What the client of Kafka is asked for.
+///
+/// Args:
+///     settings: The settings of the consumer, for the port and the topic.
+///     start: Where to start.
+///
+/// Returns:
+///     The settings of the client. The others are the constants of this file.
+///
+/// Not proved:
+///     All of them but `start`.
 fn asked_of_kafka(settings: &Settings, start: Start) -> client::Settings
     ensures { result.start ≡ start }
 {
@@ -196,7 +272,21 @@ fn asked_of_kafka(settings: &Settings, start: Start) -> client::Settings
     }
 }
 
-/// Reads and saves from this place on, until something ends it, and closes the connection.
+/// Reads and saves from this place on, until something ends it. Then it writes the last line and
+/// closes the connection.
+///
+/// Args:
+///     settings: The settings of the consumer.
+///     server: The server, with a port that is not 0.
+///     partition: The partition.
+///     connection: The connection that read the place.
+///     place: Where the last part ended, or `None` to read from the start of the log. The client is
+///         asked for the last record that was saved, to compare it.
+///     teller: Who writes the log.
+///
+/// Not proved:
+///     The last line, and that it ends. The contract only asks for the port. The rest is only read
+///     and tested.
 #[partial]
 #[never_panics]
 #[unconfined]

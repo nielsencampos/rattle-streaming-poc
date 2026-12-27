@@ -7,7 +7,10 @@ use std::env::var_bytes;
 use std::os::fd::AsRawFd;
 use std::signal::{Signal, Signals};
 
-/// What the environment has.
+/// Reads the environment.
+///
+/// Returns:
+///     The four variables of the consumer, each one as it is there.
 #[never_panics]
 fn found() -> Found<'static> {
     Found {
@@ -18,9 +21,15 @@ fn found() -> Found<'static> {
     }
 }
 
-/// Runs the consumer. It leaves with 0 whenever the program chose to end, and the last line of the
-/// log says why (ADR 44). Before that, it leaves with 1 if there is nowhere to write the log, or if
-/// it cannot listen to the signals.
+/// Runs the consumer.
+///
+/// Returns:
+///     0: The program chose to end, and the last line of the log says why (ADR 44).
+///     1: There is nowhere to write the log, or it cannot listen to the signals. Nothing was
+///         opened.
+///
+/// Not proved:
+///     What the two codes mean. That is tested.
 #[partial]
 #[never_panics]
 #[unconfined]

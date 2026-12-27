@@ -19,7 +19,13 @@ pub struct Last {
     pub key: Option<Vec<u8>>,
 }
 
-/// Lends the bytes, if they are there.
+/// Lends bytes that may be missing.
+///
+/// Args:
+///     bytes: The bytes, or `None`.
+///
+/// Returns:
+///     The same bytes, not copied, or `None`.
 fn lent<'a>(bytes: &'a Option<Vec<u8>>) -> Option<&'a [u8]>
     ensures { result ≡ rules.lent bytes.now }
 {
