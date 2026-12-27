@@ -1252,3 +1252,18 @@ Foram 54 rodadas no mini PC, um programa de cada vez e sem mais nada rodando: tr
 - **O formatador mantém os blocos.** O `rattle_format` terminou sem erro e não mudou nada no arquivo. Ele corrigiu uma cópia com uma linha fora do lugar, então ele olha mesmo o arquivo.
 - **Uma frase dizia mais do que está provado,** também antes da mudança: que depois de qualquer erro de `connect` o socket é fechado. Se o Linux não dá um socket, não há o que fechar, e a especificação diz isso. Agora o comentário também diz.
 - **Só mudaram comentários.** O código, os contratos e as provas são os mesmos.
+
+## O consumer em Python avisa que o tópico não existe
+
+27/12/2026. A última comparação dos três consumers achou uma diferença. Com um tópico que não existe, o `docs/consumer.md` pede a linha `WARNING Kafka: WHY` uma vez por queda, e de novo a cada 30 segundos. O consumer em Python esperava os seus 60 segundos sem nenhuma linha, e só então dizia por que parou.
+
+- **A causa:** o `judge`, no `reader.py`, só marcava a hora nos erros de tópico ausente, e não os avisava.
+- **O teste não viu,** e o motivo é este: o grupo `no_topic` do `check_stops.py` jogava fora toda linha que começa com `WARNING Kafka: `, porque ali cada consumer tem as suas palavras. Assim, nenhuma linha valia tanto quanto as certas.
+- **O que mudou no programa:** esses erros saem pela regra dos outros. Os 60 segundos e a frase final são os mesmos.
+- **O que mudou na verificação:** ela exige uma linha no começo, outra depois de 30 segundos, e nenhuma antes disso. As palavras são livres. Uma terceira pode vir na hora da parada, depois de 60 segundos: é o que acontece em Python e em Go.
+
+**Mais uma coisa que a verificação nova viu.** Perguntar ao Kafka e ler dele dão dois códigos diferentes para o mesmo tópico ausente. Com um aviso para cada código, saíam duas linhas quase juntas. Agora esses códigos contam como um só tipo de erro.
+
+**Visto falhar:** o grupo `no_topic` com o código antigo, 4 de 6 casos certos, e com o novo, 6 de 6. Outras quatro cópias erradas também foram vistas: um aviso para cada código, um a cada pergunta, um só, e um a cada 20 segundos. O programa em Go passa sem nenhuma mudança.
+
+**Não conferido:** o programa em Rattle com a verificação nova. Só a máquina que tem o compilador pode fazer isso.
