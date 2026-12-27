@@ -5,6 +5,13 @@ use crate::records::{KEY_1, VALUE_1};
 use crate::{Checked, Decoded, Event, Message, check, decode, reason_text};
 
 /// Whether an event has the fields of a message.
+///
+/// Args:
+///     event: The event.
+///     message: The message.
+///
+/// Returns:
+///     True only if all 13 are equal.
 #[partial]
 fn same_fields(event: &Event, message: &Message) -> bool {
     event.updated == message.updated
@@ -22,7 +29,12 @@ fn same_fields(event: &Event, message: &Message) -> bool {
         && event.network == message.network
 }
 
-/// The record is saved, with its time and with the fields that `decode` gives.
+/// Checks that a record is saved, with its time and with the fields that `decode` gives.
+///
+/// Args:
+///     time_ms: The time of the record, or `None`.
+///     key: Its key, or `None`.
+///     value: Its value, or `None`.
 #[partial]
 pub(crate) fn saved(time_ms: Option<i64>, key: Option<&[u8]>, value: Option<&[u8]>) {
     let Checked::Event(event) = check(time_ms, key, value) else {
@@ -38,7 +50,13 @@ pub(crate) fn saved(time_ms: Option<i64>, key: Option<&[u8]>, value: Option<&[u8
     assert!(same_fields(&event, &message));
 }
 
-/// The record is refused, for the reason that has this text.
+/// Checks that a record is refused.
+///
+/// Args:
+///     time_ms: The time of the record, or `None`.
+///     key: Its key, or `None`.
+///     value: Its value, or `None`.
+///     expected: The text of the reason.
 #[partial]
 pub(crate) fn refused(
     time_ms: Option<i64>,
@@ -52,13 +70,26 @@ pub(crate) fn refused(
     assert!(reason_text(reason) == expected);
 }
 
-/// The record stops the consumer, at this version.
+/// Checks that a record stops the consumer.
+///
+/// Args:
+///     time_ms: The time of the record, or `None`.
+///     key: Its key, or `None`.
+///     value: Its value, or `None`.
+///     version: The version that it has to say.
 #[partial]
 pub(crate) fn stops(time_ms: Option<i64>, key: Option<&[u8]>, value: Option<&[u8]>, version: u8) {
     assert!(matches!(check(time_ms, key, value), Checked::UnknownVersion(v) if v == version));
 }
 
-/// The value of a good record, with other bytes from this place on.
+/// The value of a good record, with other bytes in one place.
+///
+/// Args:
+///     place: Where they start.
+///     bytes: The bytes, which take the place of as many others.
+///
+/// Returns:
+///     The value, with the same size.
 #[partial]
 fn with(place: usize, bytes: &[u8]) -> Vec<u8> {
     let Some((before, rest)) = VALUE_1.split_at_checked(place) else {
@@ -73,7 +104,11 @@ fn with(place: usize, bytes: &[u8]) -> Vec<u8> {
     value
 }
 
-/// The two limits of a time are accepted, and one more is refused.
+/// Checks that the two limits of a time are accepted, and that one millisecond more is refused.
+///
+/// Args:
+///     place: Where the time is in the value.
+///     reason: The text of the reason.
 #[partial]
 fn time_limits(place: usize, reason: &str) {
     for time in [-62_135_596_800_000i64, 253_402_300_799_999] {
@@ -98,7 +133,13 @@ fn time_limits(place: usize, reason: &str) {
     }
 }
 
-/// The same, for a number of 32 bits.
+/// Checks that the two limits of a number of 32 bits are accepted, and that one more is refused.
+///
+/// Args:
+///     place: Where the number is in the value.
+///     lowest: The lowest one that is good.
+///     highest: The highest one that is good.
+///     reason: The text of the reason.
 #[partial]
 fn number_limits(place: usize, lowest: i32, highest: i32, reason: &str) {
     for value in [lowest, highest, 0] {
@@ -179,8 +220,14 @@ fn limits_of_the_magnitude() {
     }
 }
 
-/// The good record, with a hundred thousand more ids and then this one, on the fixed stack of the
-/// loops.
+/// The value of the good record, with a hundred thousand more ids and then this one. The tests use
+/// it to see that the loops need no more stack.
+///
+/// Args:
+///     last: The only byte of the last id.
+///
+/// Returns:
+///     The value.
 #[partial]
 fn with_ids(last: u8) -> Vec<u8> {
     let Some((before, rest)) = VALUE_1.split_at_checked(37) else {

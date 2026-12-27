@@ -12,12 +12,26 @@ const START: [u8; 34] = [
 ];
 
 /// Whether a text has these bytes.
+///
+/// Args:
+///     found: The text that was read.
+///     expected: The one that it has to be.
+///
+/// Returns:
+///     True only if they are equal.
 #[partial]
 pub(crate) fn is(found: &Vec<u8>, expected: &str) -> bool {
     found.as_slice() == expected.as_bytes()
 }
 
 /// Whether a text is there, and has these bytes.
+///
+/// Args:
+///     found: The text that was read, or `None`.
+///     expected: The one that it has to be.
+///
+/// Returns:
+///     True only if it is there and they are equal.
 #[partial]
 pub(crate) fn is_there(found: &Option<Vec<u8>>, expected: &str) -> bool {
     match found {
@@ -26,7 +40,13 @@ pub(crate) fn is_there(found: &Option<Vec<u8>>, expected: &str) -> bool {
     }
 }
 
-/// The message of these bytes, that has to be there.
+/// Reads a message, which has to be good. If it is not, the test fails.
+///
+/// Args:
+///     bytes: The bytes of the message.
+///
+/// Returns:
+///     The message.
 #[partial]
 fn message_of(bytes: &[u8]) -> Message {
     let Decoded::Message(message) = decode(bytes) else {
@@ -35,8 +55,14 @@ fn message_of(bytes: &[u8]) -> Message {
     message
 }
 
-/// The message of these bytes. Without the last ones, wherever they are cut, or with one more,
-/// they are malformed.
+/// Checks that a message is malformed without its last bytes, wherever it is cut, and with one
+/// more.
+///
+/// Args:
+///     bytes: The bytes of a good message.
+///
+/// Returns:
+///     The message.
 #[partial]
 pub(crate) fn only_whole(bytes: &[u8]) -> Message {
     for size in 0..bytes.len() {
@@ -48,8 +74,15 @@ pub(crate) fn only_whole(bytes: &[u8]) -> Message {
     message_of(bytes)
 }
 
-/// A message with this count of other ids, these bytes for them, and this network. The other texts
-/// have no bytes.
+/// Makes the bytes of a message where the other texts have no bytes.
+///
+/// Args:
+///     count: The count of the other ids that it says it has.
+///     ids: The bytes for those ids, with their sizes, which may be wrong.
+///     network: The network, with less than 65536 bytes.
+///
+/// Returns:
+///     The bytes.
 #[partial]
 fn message_with(count: u32, ids: &[u8], network: &[u8]) -> Vec<u8> {
     assert!(network.len() < 65536);
@@ -62,7 +95,13 @@ fn message_with(count: u32, ids: &[u8], network: &[u8]) -> Vec<u8> {
     bytes
 }
 
-/// Whether a text is read, and is the same after it.
+/// Whether a text is read. If it is, it has to be the same after it.
+///
+/// Args:
+///     text: The bytes of the text, which goes as the network.
+///
+/// Returns:
+///     True if it is read, and false if the message is malformed.
 #[partial]
 fn accepts(text: &[u8]) -> bool {
     match decode(&message_with(0, &[], text)) {
@@ -75,7 +114,13 @@ fn accepts(text: &[u8]) -> bool {
     }
 }
 
-/// Tries the 256 last bytes of each row of a table. All its rows have this width.
+/// Tries the 256 last bytes of each row of a table, and checks that each one is accepted if Python
+/// accepts it, and refused if not.
+///
+/// Args:
+///     table: The rows. Each has the first bytes of a text, the lowest last byte that is good, and
+///         how many are good from it on.
+///     width: How many bytes each row has.
 #[partial]
 fn as_python(table: &[u8], width: usize) {
     let mut left = table;
