@@ -7,7 +7,14 @@ use crate::sha256::bytes_of;
 ghost { use Rattle.scram.specs.Pbkdf2 as rules };
 ghost { use Rattle.scram.specs.Sha256 as sha };
 
-/// Two texts of 32 bytes, as words, byte xor byte.
+/// Two texts of 32 bytes, byte xor byte.
+///
+/// Args:
+///     x: A text, as words.
+///     y: Another one.
+///
+/// Returns:
+///     The result, as words.
 fn xored(x: [u32; 8], y: [u32; 8]) -> [u32; 8]
     ensures { sha.bytes_of result ≡ rules.xored (sha.bytes_of x) (sha.bytes_of y) }
 {

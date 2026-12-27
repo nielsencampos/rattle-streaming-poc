@@ -61,7 +61,13 @@ pub enum Cause {
     RolledBack,
 }
 
-/// A copy of what PostgreSQL said.
+/// Copies what PostgreSQL said.
+///
+/// Args:
+///     report: The error, still in the bytes of the message.
+///
+/// Returns:
+///     `Server`, with its severity, its code and its text.
 pub(crate) fn problem(report: &Report) -> Cause
     ensures { result ≡ rules.server report.now }
 {
@@ -77,7 +83,17 @@ pub(crate) fn problem(report: &Report) -> Cause
     }
 }
 
-/// The reason of the session. `Lost` never comes from it: this client says itself why it broke.
+/// The reason of the session, as one of this client. `Lost` never comes from the session: this
+/// client says itself why the connection broke.
+///
+/// Args:
+///     why: The reason.
+///
+/// Returns:
+///     The same reason, with a copy of what PostgreSQL said. `Lost` would be `Unexpected`.
+///
+/// Not proved:
+///     That `Lost` never comes. That is seen in the code.
 pub(crate) fn cause_of(why: Why) -> Cause
     ensures { result ≡ rules.cause_of why }
 {
