@@ -1539,3 +1539,30 @@ Three others were not wrong, but not complete: `decode_records`, `skip_tagged_fi
 | `check_outages.py` | `consume` | 107 of 107 |
 
 This closes the first "Not checked" of the section before this one: the program in Rattle passes with `check_stops.py` as it is now.
+
+## The consumer in Go goes through all the groups of check_stops.py too
+
+2026-12-27, in a container in the cloud with 4 cores. The audit saw that no group of `check_stops.py` ran in the CI with the program in Go: they had only been run by hand. Now all eight do, with real servers.
+
+- **No difference was found in the program.** It passed the 68 cases the first time, and nothing in `go/` changes.
+- **Its own words** are in the test, next to the ones of Python: five sentences of `franz-go` and of `pgx`, which `docs/consumer.md` allows. It gets no other exception. In 14 runs of `another_log`, 12 of them four at a time, it gave no warning before it stopped, so the test does not allow any.
+- **`together` waits for it too.** `franz-go` also asks for more by itself, as `librdkafka` does. But it never leaves the port that it got, so the `relay` changes nothing for it, as for the one in Rattle. These are now two fields of `Words`, `asks_ahead` and `leads`. The lines that the check waits for, with `next offset 3` or `from offset 3` at the end, are the ones that the program in Go writes.
+- **Where it runs:** in the job `go`, after `check_go.sh` and not beside it, since `postgres_late` and `kafka_long` measure how long the program waits. Four groups run at a time, so there are 8 servers, a Kafka and a PostgreSQL for each group.
+- **What it costs:** in the CI, the job `go` took 342 seconds, and 159 of them are of the new step. Before, it took 152 and 185 in two runs. The longest one is still `test`, with 378, so the whole CI does not take longer.
+
+**Seen failing:** ten wrong copies of the program, each one by the group that looks at that:
+
+| What was changed | What saw it |
+|---|---|
+| The longest wait is 20 seconds | `postgres_late` |
+| The same warning of Kafka goes out again after 20 seconds | `kafka_long` |
+| It never goes out again | `no_topic` |
+| The first record is not compared with the last one that was saved | `another_log` |
+| The sentence has no limits of the log | `another_log` |
+| An offset after the end of the part is not looked at | `together` |
+| An error of no permission passes | `refused_by_postgres` |
+| A wrong password passes | `refused_by_postgres` |
+| The lost lines are counted only up to 9 | `full_log` |
+| Only the records of finished transactions are read | `cancelled` |
+
+**Not checked:** the program in Rattle with the two new fields of `Words`. Only the machine with the compiler can run it.
