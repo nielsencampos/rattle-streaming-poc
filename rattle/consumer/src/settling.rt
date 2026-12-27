@@ -22,6 +22,12 @@ pub enum Settled {
 }
 
 /// What to do when the offset is still the one before the part.
+///
+/// Args:
+///     refusal_there: Whether the last try found one of the refusals of the part already there.
+///
+/// Returns:
+///     `OtherLog` if so, and `Again` if not.
 fn still(refusal_there: bool) -> Settled
     ensures { result ≡ rules.still refusal_there }
 {
@@ -33,6 +39,13 @@ fn still(refusal_there: bool) -> Settled
 }
 
 /// How many of the first records are before an offset.
+///
+/// Args:
+///     items: The records, in order.
+///     offset: The offset.
+///
+/// Returns:
+///     How many come before the first one that is at the offset or after it.
 fn count_before(items: &[Item], offset: i64) -> usize
     ensures { result ≡ rules.count_before offset items.now }
 {

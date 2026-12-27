@@ -98,6 +98,9 @@ pub(crate) struct Worker<'a> {
 }
 
 /// Closes the connection, if there is one.
+///
+/// Args:
+///     link: What the last try left, which is no more.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -108,7 +111,13 @@ pub(crate) fn let_go(link: Link) {
     }
 }
 
-/// The time of the clock, or 0 if it does not answer. It is only for the log.
+/// Reads the clock, only for the log.
+///
+/// Returns:
+///     The time in milliseconds, or 0 if Linux refuses the clock.
+///
+/// Not proved:
+///     What it gives.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -120,6 +129,12 @@ fn time_now() -> u64
 }
 
 /// What `poll` gets: the signals, to be read.
+///
+/// Args:
+///     signals: The descriptor of the signals.
+///
+/// Returns:
+///     The 8 bytes of the entry.
 fn entry(signals: u32) -> [u8; 8]
     ensures { result ≡ rules.entry signals }
 {
@@ -127,8 +142,17 @@ fn entry(signals: u32) -> [u8; 8]
     [a, b, c, d, POLLIN, 0, 0, 0]
 }
 
-/// Whether something came for the program to leave, or its descriptor is not good, which the client
-/// finds out too. It does not wait.
+/// Whether the program has to leave. It does not wait.
+///
+/// Args:
+///     signals: The descriptor of the signals.
+///
+/// Returns:
+///     True only if `poll` found something: a signal came, or the descriptor is not good, which the
+///     client finds out too.
+///
+/// System calls:
+///     One `poll`, with a wait of 0.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -143,7 +167,23 @@ fn asked_to_leave(signals: u32) -> bool
     linux::poll(&mut asked, 1, 0) > 0
 }
 
-/// Cuts the next part, and checks that it is after the offset that the database has.
+/// Cuts the next part, and checks that it is not before the offset that the database has.
+///
+/// Args:
+///     before: The offset that the database has, or `None` if it has none.
+///     records: The records that are not saved yet, at least one, as the Kafka client hands them
+///         over.
+///     most: How many may go in the part, at least one.
+///
+/// Returns:
+///     The records of the part, as `take_part` gives them, ready for `try_part`.
+///
+/// Raises:
+///     WentBack: If the first record is before `before`.
+///     UnknownVersion: If the first record is of a version that nobody knows.
+///
+/// Not proved:
+///     When it gives an error, and which one.
 fn next_part<'b>(
     before: Option<i64>,
     records: &'b [Handed],
@@ -170,7 +210,16 @@ fn next_part<'b>(
 
 impl<'a> State<'a> {
     /// Says that a part is saved: one line for each refused record, also those of the part that it
-    /// ends, and then one for all of it.
+    /// ends, and then one for all of it. It changes nothing of the server, of the partition or of
+    /// the offset.
+    ///
+    /// Args:
+    ///     items: The records of the last piece of the part.
+    ///     next: The offset after them.
+    ///     since: When the last try began, by `time_now`.
+    ///
+    /// Not proved:
+    ///     Which lines it writes.
     #[partial]
     #[never_panics]
     #[unconfined]
@@ -192,7 +241,23 @@ impl<'a> State<'a> {
         let _ = self.teller.say(Sentence::Saved { records, next, ms });
     }
 
-    /// Takes note of how a try ended, and says what comes next.
+    /// Takes note of how a try ended, and says what comes next. The offset changes only after
+    /// `Saved` and `Inside`.
+    ///
+    /// Args:
+    ///     tried: How it ended.
+    ///     items: The records of the part, at least one.
+    ///     since: When it began, by `time_now`.
+    ///
+    /// Returns:
+    ///     On: So many more records are saved, and the work goes on after them.
+    ///     AtOnce: Nobody knows whether it was saved, or a row was already there. The next try
+    ///         reads the offset.
+    ///     Later: It was not saved, and that may pass.
+    ///     Over: The consumer has to stop, for this reason.
+    ///
+    /// Not proved:
+    ///     Which one it gives when nothing was saved, and which lines it writes.
     #[partial]
     #[never_panics]
     #[unconfined]
@@ -245,8 +310,32 @@ impl<'a> State<'a> {
         }
     }
 
-    /// Saves the records from the `known`th one on, part after part, until all of them are saved
-    /// or something else has to come first. A signal is only looked at between two parts.
+    /// Saves the records of one delivery, part after part, until all of them are saved or something
+    /// else has to come first.
+    ///
+    /// Args:
+    ///     link: What the last try left.
+    ///     known: How many of the first records were already saved.
+    ///     records: Those that the Kafka client handed over.
+    ///     next: The offset after them that the client gave.
+    ///
+    /// Returns:
+    ///     The answer for the client, and the link for the next delivery. The answer never says
+    ///     that a record is saved before it is.
+    ///     Saved: All of them are.
+    ///     TryAgain: The rest may come again: a try failed with an error that passes, two tries in
+    ///         a row did not know, or a signal came.
+    ///     Stop: The consumer has to stop, for this reason.
+    ///
+    /// Signals:
+    ///     One is looked at after each part that was saved, and ends the work there. One that comes
+    ///     in the middle of a transaction waits for its end. While a try opens a connection and
+    ///     reads the offset, one stops it at once: see `try_part`.
+    ///
+    /// Not proved:
+    ///     Which of the three answers it gives. What is proved is up to where it says that all is
+    ///     saved.
+    ///     That it ends, since that needs a clock that moves.
     #[partial]
     #[never_panics]
     #[unconfined]
@@ -308,7 +397,14 @@ impl<'a> State<'a> {
         }
     }
 
-    /// Says how long the wait is, and the problems with Kafka that are news.
+    /// Says how long the wait is, and the problems with Kafka that are news. It changes nothing of
+    /// the server, of the partition or of the offset.
+    ///
+    /// Args:
+    ///     event: What the client tells.
+    ///
+    /// Not proved:
+    ///     Which lines it writes.
     #[partial]
     #[never_panics]
     #[unconfined]
@@ -339,8 +435,20 @@ impl<'a> State<'a> {
     }
 }
 
-/// How many of the first records were already saved: one if a last record is expected, and none if
-/// not. If the first one is not it, this is not the log that it came from (ADR 41).
+/// How many of the first records were already saved when the program started (ADR 41).
+///
+/// Args:
+///     expected: The last record that was saved, or `None` if none is expected.
+///     records: The records that Kafka gave, at least one.
+///
+/// Returns:
+///     1 if a last record is expected and the first one is it, and 0 if none is expected.
+///
+/// Raises:
+///     AnotherRecord: If the first one is not it. Then this is not the log that it came from.
+///
+/// Not proved:
+///     That it gives the error only then.
 fn known_of(expected: Option<Last>, records: &[Handed]) -> Result<usize, Ending>
     requires { 0 < length records.now }
     ensures { (known : ℕ) → result ≡ Ok known → rules.Known expected records.now known }
@@ -357,12 +465,32 @@ fn known_of(expected: Option<Last>, records: &[Handed]) -> Result<usize, Ending>
 }
 
 /// Whether a signal ended it. Then there is no other try, and nothing to say of one.
+///
+/// Args:
+///     why: The error.
+///
+/// Returns:
+///     True only if it is a signal.
+///
+/// Not proved:
+///     What it gives.
 pub(crate) fn is_signal(why: &Cause) -> bool {
     matches!(why, Cause::Line { why: Broken::Signal })
 }
 
 impl<'a> Worker<'a> {
     /// Starts after the place that was read, with the connection that read it.
+    ///
+    /// Args:
+    ///     server: The server, with a port that is not 0.
+    ///     partition: The partition.
+    ///     connection: The connection, which it keeps.
+    ///     place: Where the last part ended, or `None` if there is none.
+    ///     teller: Who writes the log.
+    ///
+    /// Returns:
+    ///     What the client of Kafka calls to save. It expects the last record of the place as the
+    ///     first one, if there is a place.
     pub(crate) fn new(
         server: Server<'a>,
         partition: Partition<'a>,
@@ -404,6 +532,19 @@ impl<'a> Worker<'a> {
 
     /// Saves the records of one delivery that are not saved yet. The connection and the offset that
     /// it leaves are the ones that the next delivery starts with.
+    ///
+    /// Args:
+    ///     records: Those that the Kafka client handed over, at least one.
+    ///     start: Where they start. The answer gives it if nothing else is saved.
+    ///     next: The offset after them that the client gave.
+    ///
+    /// Returns:
+    ///     The answer for the client, as `work` gives it. It is `Stop`, with nothing done, if the
+    ///     first record is not the one that was expected.
+    ///
+    /// Not proved:
+    ///     Which answer it gives. What is proved is up to where it says that all is saved.
+    ///     That it ends, since that needs a clock that moves.
     #[partial]
     #[never_panics]
     #[unconfined]
@@ -463,6 +604,15 @@ impl Handler for Worker<'_> {
 
     /// Saves the records that are not saved yet. It is only `deliver`, since the contract of the
     /// client has no place for the connection and the offset.
+    ///
+    /// Args:
+    ///     _settings: Those of the client, which it does not use.
+    ///     records: Those that the Kafka client handed over, at least one.
+    ///     start: Where they start. The answer gives it if nothing else is saved.
+    ///     next: The offset after them that the client gave.
+    ///
+    /// Returns:
+    ///     The answer of `deliver`.
     #[partial]
     #[never_panics]
     #[unconfined]
@@ -477,6 +627,9 @@ impl Handler for Worker<'_> {
     }
 
     /// Says what is news of an event. It is only `hear`, which cannot touch the connection.
+    ///
+    /// Args:
+    ///     event: What the client tells.
     #[partial]
     #[never_panics]
     #[unconfined]

@@ -16,7 +16,10 @@ pub(crate) struct Owed {
 }
 
 impl Owed {
-    /// Nothing is owed.
+    /// Starts with nothing owed.
+    ///
+    /// Returns:
+    ///     No record saved, none left and none refused.
     pub(crate) fn nothing() -> Owed {
         Owed {
             saved: 0,
@@ -25,15 +28,28 @@ impl Owed {
         }
     }
 
-    /// How many records the next part may have: the ones that are left of the part that is in the
-    /// middle, or a whole one.
+    /// How many records the next part may have.
+    ///
+    /// Returns:
+    ///     The ones that are left of the part that is in the middle, or `PART` if there is none. It
+    ///     is never 0.
+    ///
+    /// Not proved:
+    ///     Which of the two it gives. It is tested.
     pub(crate) fn room(&self) -> usize
         ensures { 0 < result }
     {
         if self.left == 0 { PART } else { self.left }
     }
 
-    /// Remembers that the first `count` of these records are saved.
+    /// Remembers that the first records of a part are saved, and which of them were refused.
+    ///
+    /// Args:
+    ///     items: All the records of the part.
+    ///     count: How many of them are saved, from the first one on. The others are what is left.
+    ///
+    /// Not proved:
+    ///     What it remembers. It is tested.
     pub(crate) fn add(&mut self, items: &[Item], count: usize) {
         for item in items.iter().take(count) {
             if let What::Refuse { reason, .. } = item.what {

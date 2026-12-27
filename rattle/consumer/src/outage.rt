@@ -12,7 +12,17 @@ pub(crate) struct Outage {
     said: Vec<(Fault, u64)>,
 }
 
-/// Whether two problems are of the same kind. The time that a quota asks for does not matter.
+/// Whether two problems are of the same kind.
+///
+/// Args:
+///     one: A problem with Kafka.
+///     other: Another one.
+///
+/// Returns:
+///     True if they are equal, or if both are a wait that a quota asks for, whatever its time.
+///
+/// Not proved:
+///     What it gives. It is tested.
 fn is_same_kind(one: Fault, other: Fault) -> bool {
     match (one, other) {
         (Fault::Quota { throttle_ms: _ }, Fault::Quota { throttle_ms: _ }) => true,
@@ -22,14 +32,26 @@ fn is_same_kind(one: Fault, other: Fault) -> bool {
 
 impl Outage {
     /// Starts with nothing said.
+    ///
+    /// Returns:
+    ///     An outage with no problem in it.
     pub(crate) fn new() -> Outage {
         Outage { said: Vec::new() }
     }
 
-    /// Whether this problem goes to the log, and then remembers that it did.
+    /// Whether this problem goes to the log. If so, it remembers that it did, and when.
     ///
-    /// `number` is the one of the client: 1 is the first try since the last good answer, so it is
-    /// another outage.
+    /// Args:
+    ///     fault: The problem.
+    ///     number: The one that the client gives. 1 is the first try since the last good answer, so
+    ///         it is another outage, and what was said before is forgotten.
+    ///     now: The time of the clock, in milliseconds.
+    ///
+    /// Returns:
+    ///     True if no problem of the same kind went out in this outage in the last 30 seconds.
+    ///
+    /// Not proved:
+    ///     What it gives. It is tested.
     pub(crate) fn is_news(&mut self, fault: Fault, number: u64, now: u64) -> bool {
         if number <= 1 {
             self.said = Vec::new();

@@ -23,7 +23,13 @@ struct Part<'a> {
     stopped: Option<u8>,
 }
 
-/// Reads so many bytes of the input, or nothing if it ends before.
+/// Reads so many bytes of the standard input.
+///
+/// Args:
+///     count: How many.
+///
+/// Returns:
+///     The bytes, or `None` if the input ends before, or if Linux gives an error.
 fn take_in(count: usize) -> Option<Vec<u8>>
     always io { ⊤ }
 {
@@ -47,14 +53,27 @@ fn take_in(count: usize) -> Option<Vec<u8>>
     Some(all)
 }
 
-/// A number that may be missing: a byte that is 0 without it, and then the number.
+/// Reads a number that may be missing: a byte that is 0 without it, and then the number, which is
+/// there in both cases.
+///
+/// Args:
+///     input: The bytes that are left. It moves past what was read.
+///
+/// Returns:
+///     The number, `Some(None)` if it is missing, or `None` if the bytes end before.
 fn number(input: &mut &[u8]) -> Option<Option<i64>> {
     let there = wire::read_u8(input).ok()?;
     let value = wire::read_i64(input).ok()?;
     Some(if there == 0 { None } else { Some(value) })
 }
 
-/// Bytes that may be missing: their size, or -1, and then the bytes.
+/// Reads bytes that may be missing: their size, or a negative one, and then the bytes.
+///
+/// Args:
+///     input: The bytes that are left. It moves past what was read.
+///
+/// Returns:
+///     The bytes, `Some(None)` if they are missing, or `None` if the input ends before.
 fn text<'a>(input: &mut &'a [u8]) -> Option<Option<&'a [u8]>> {
     let size = wire::read_i32(input).ok()?;
     if size < 0 {
@@ -66,7 +85,17 @@ fn text<'a>(input: &mut &'a [u8]) -> Option<Option<&'a [u8]>> {
     }
 }
 
-/// Whether an offset is not before this one, if there is this one.
+/// Whether an offset is not before another one.
+///
+/// Args:
+///     start: The other one, or `None` if there is none.
+///     offset: The offset.
+///
+/// Returns:
+///     True if it is not, or if there is no other one.
+///
+/// Not proved:
+///     That a false means that it is before.
 fn not_before(start: Option<i64>, offset: i64) -> bool
     ensures { result ≡ true → NotBefore start offset }
 {
@@ -76,8 +105,18 @@ fn not_before(start: Option<i64>, offset: i64) -> bool
     }
 }
 
-/// The part that these bytes have: the offset that is there, and each record, with its offset, its
-/// time, its key and its value. Nothing, if the offsets are not in order.
+/// The part that these bytes have.
+///
+/// Args:
+///     bytes: The offset that is there, and each record, with its offset, its time, its key and its
+///         value.
+///
+/// Returns:
+///     The part, up to a record of an unknown version, whose number goes with it. It is `None` if
+///     the bytes end before, or if an offset is out of order or is the largest of 64 bits.
+///
+/// Not proved:
+///     That the part is the one of the bytes. What is proved is that `try_part` may have it.
 fn part_of(bytes: &[u8]) -> Option<Part>
     ensures { elim result [ None ↦ ⊤ | Some part ↦ Good part.before part.items ] }
 {
@@ -115,6 +154,12 @@ fn part_of(bytes: &[u8]) -> Option<Part>
 }
 
 /// Says why a connection broke.
+///
+/// Args:
+///     why: The reason.
+///
+/// Returns:
+///     The words for the output.
 fn told_broken(why: Broken) -> String {
     match why {
         Broken::Signal => format!("signal"),
@@ -127,6 +172,12 @@ fn told_broken(why: Broken) -> String {
 }
 
 /// Says why something did not work.
+///
+/// Args:
+///     why: The error.
+///
+/// Returns:
+///     The words for the output. Of an error of PostgreSQL, they are its severity and its code.
 fn told(why: Cause) -> String {
     match why {
         Cause::Line { why } => told_broken(why),
@@ -141,6 +192,12 @@ fn told(why: Cause) -> String {
 }
 
 /// Says a number that may be missing.
+///
+/// Args:
+///     number: The number, or `None`.
+///
+/// Returns:
+///     The number in decimal, or `missing`.
 fn told_number(number: Option<i64>) -> String {
     match number {
         Some(number) => format!("{number}"),
@@ -149,6 +206,12 @@ fn told_number(number: Option<i64>) -> String {
 }
 
 /// Says how a try ended.
+///
+/// Args:
+///     tried: The end.
+///
+/// Returns:
+///     The words for the output.
 fn told_try(tried: Tried) -> String {
     match tried {
         Tried::Saved => format!("saved"),
@@ -161,7 +224,13 @@ fn told_try(tried: Tried) -> String {
     }
 }
 
-/// Says where the last part ended. The key goes in decimal bytes, since it may be no text.
+/// Says where the last part ended.
+///
+/// Args:
+///     place: The place, or `None` if there is none.
+///
+/// Returns:
+///     The words for the output. The key goes in decimal bytes, since it may be no text.
 fn told_place(place: Option<Place>) -> String {
     let Some(place) = place else {
         return format!("started: nothing");
@@ -181,6 +250,9 @@ fn told_place(place: Option<Place>) -> String {
 }
 
 /// Closes the connection, if there is one.
+///
+/// Args:
+///     link: What the last try left, which is no more.
 fn let_go(link: Link)
     always io { ⊤ }
 {
@@ -191,6 +263,14 @@ fn let_go(link: Link)
 }
 
 /// Starts again, with a new connection, and says where the last part ended.
+///
+/// Args:
+///     link: What the last try left. Its connection is closed first.
+///     server: The server, with a port that is not 0.
+///     partition: The partition.
+///
+/// Returns:
+///     The words for the output, and the link, which is `Shut` if it did not start.
 fn begin(link: Link, server: &Server, partition: Partition) -> (String, Link)
     requires { 0 < server.now.port }
     always io { ⊤ }
@@ -207,7 +287,16 @@ fn begin(link: Link, server: &Server, partition: Partition) -> (String, Link)
     }
 }
 
-/// Tries once to save a part, if it has a record, and says how it ended.
+/// Tries once to save a part, if it has a record.
+///
+/// Args:
+///     link: What the last try left.
+///     server: The server, with a port that is not 0.
+///     partition: The partition.
+///     part: The part. With no record, nothing is done.
+///
+/// Returns:
+///     The words for the output, and the link for the next try.
 fn keep(link: Link, server: &Server, partition: Partition, part: &Part) -> (String, Link)
     requires port { 0 < server.now.port }
     requires good { Good part.now.before part.now.items }
@@ -220,8 +309,12 @@ fn keep(link: Link, server: &Server, partition: Partition, part: &Part) -> (Stri
     (told_try(tried), link)
 }
 
-/// Does what each message says, until the input ends: with no bytes, it starts again, and with a
-/// part, it tries it once. Bytes that are no part, or that are out of order, end it.
+/// Does what each message of the input says, until it ends: with no bytes, it starts again, and
+/// with a part, it tries it once. Bytes that are no part, or that are out of order, end it.
+///
+/// Args:
+///     server: The server, with a port that is not 0.
+///     partition: The partition.
 fn run(server: &Server, partition: Partition)
     requires { 0 < server.now.port }
     always io { ⊤ }
@@ -255,8 +348,13 @@ fn run(server: &Server, partition: Partition)
     let_go(link);
 }
 
-/// Takes the port of PostgreSQL. The password is in `POSTGRES_CONSUMER_PASSWORD`, and the topic in
-/// `TREMOR_TOPIC`, or `earthquakes` without it.
+/// Takes the port of PostgreSQL as its argument. The password is in `POSTGRES_CONSUMER_PASSWORD`,
+/// and the topic in `TREMOR_TOPIC`, or `earthquakes` without it.
+///
+/// Returns:
+///     0: The input ended, or had something that is not a part.
+///     101: It cannot listen to the signals.
+///     102: The port is missing or wrong, or the descriptor of the signals is.
 fn main() -> u8
     always io { ⊤ }
 {

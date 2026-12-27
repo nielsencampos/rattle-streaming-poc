@@ -36,7 +36,13 @@ pub struct Row<'a> {
     pub rows: Rows,
 }
 
-/// A time in microseconds since 2000.
+/// A time as PostgreSQL has it in binary.
+///
+/// Args:
+///     time_ms: Milliseconds since 1970, in the years 1 to 9999.
+///
+/// Returns:
+///     The same time in microseconds since 2000.
 fn instant(time_ms: i64) -> Value<'static>
     requires { InTheYears time_ms }
     ensures { result ≡ rules.instant time_ms }
@@ -46,7 +52,13 @@ fn instant(time_ms: i64) -> Value<'static>
     }
 }
 
-/// A text of an event, or NULL.
+/// A text of an event that may be missing.
+///
+/// Args:
+///     text: The text, or `None`.
+///
+/// Returns:
+///     Its bytes, or NULL.
 fn text_or_null<'a>(text: &'a Option<Vec<u8>>) -> Value<'a>
     ensures { result ≡ rules.text_or_null text.now }
 {
@@ -56,7 +68,13 @@ fn text_or_null<'a>(text: &'a Option<Vec<u8>>) -> Value<'a>
     }
 }
 
-/// The row of `earthquakes`.
+/// The command that saves an event in `earthquakes`.
+///
+/// Args:
+///     event: The event. Its two times are in the years 1 to 9999.
+///
+/// Returns:
+///     The command, with the 12 values in order. It may change any number of rows.
 fn earthquake_row<'a>(event: &'a Event) -> Row<'a>
     requires { InTheYears event.now.time × InTheYears event.now.updated }
     ensures { result ≡ rules.earthquake_row event.now }
@@ -81,7 +99,13 @@ fn earthquake_row<'a>(event: &'a Event) -> Row<'a>
     }
 }
 
-/// The row of `earthquake_revisions`.
+/// The command that saves this version of an event in `earthquake_revisions`.
+///
+/// Args:
+///     event: The event. When it changed and when it entered Kafka are in the years 1 to 9999.
+///
+/// Returns:
+///     The command, with the 5 values in order. It may change any number of rows.
 fn revision_row<'a>(event: &'a Event) -> Row<'a>
     requires { InTheYears event.now.updated × InTheYears event.now.published_at }
     ensures { result ≡ rules.revision_row event.now }
@@ -99,7 +123,16 @@ fn revision_row<'a>(event: &'a Event) -> Row<'a>
     }
 }
 
-/// The row of `rejected_events`. A value that is missing has no bytes there, and is not NULL.
+/// The command that saves a refusal in `rejected_events`.
+///
+/// Args:
+///     partition: Where the record comes from.
+///     item: The record.
+///     text: The reason, in words.
+///
+/// Returns:
+///     The command, with the 5 values in order. It has to change exactly 1 row. A value that is
+///     missing goes with no bytes, and not as NULL.
 fn refused_row<'a>(partition: Partition<'a>, item: &Item<'a>, text: &'static [u8]) -> Row<'a>
     ensures { result ≡ rules.refused_row partition item.now text }
 {
@@ -121,6 +154,11 @@ fn refused_row<'a>(partition: Partition<'a>, item: &Item<'a>, text: &'static [u8
 }
 
 /// Adds the commands of one record.
+///
+/// Args:
+///     out: Where they go, at its end. It keeps what it had.
+///     partition: Where the record comes from.
+///     item: The record, as `read` gave it. An event has three commands, and a refusal has one.
 fn add_item<'a>(out: &mut Vec<Row<'a>>, partition: Partition<'a>, item: &'a Item<'a>)
     requires { items.Judged item.now }
     ensures { out.new ≡ out.old ++ rules.item_rows partition item.now }
@@ -139,7 +177,16 @@ fn add_item<'a>(out: &mut Vec<Row<'a>>, partition: Partition<'a>, item: &'a Item
     }
 }
 
-/// The command of the offset, after the last record of the part.
+/// The command of the offset, which ends a part.
+///
+/// Args:
+///     partition: Whose offset it is.
+///     before: The offset that the database has, or `None` if it has none.
+///     last: The last record of the part. Its offset is not the largest of 64 bits.
+///
+/// Returns:
+///     The command, which has to change exactly 1 row: the first one of the partition, or the one
+///     that only moves the offset from `before`.
 fn offset_row<'a>(partition: Partition<'a>, before: Option<i64>, last: &Item<'a>) -> Row<'a>
     requires { last.now.offset <ℤ pos 9223372036854775807 }
     ensures { result ≡ rules.offset_row partition before last.now }

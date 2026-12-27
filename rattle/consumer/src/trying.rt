@@ -53,6 +53,13 @@ enum First {
 }
 
 /// Whether it is worth trying again after this error (ADR 24 and 30).
+///
+/// Args:
+///     why: The error.
+///
+/// Returns:
+///     True for a signal, the time that passed, a lost connection, a socket that connected to
+///     itself, and the codes of PostgreSQL that `passes` takes. False for any other.
 pub(crate) fn worth(why: &Cause) -> bool
     ensures { result ≡ rules.worth why.now }
 {
@@ -68,6 +75,14 @@ pub(crate) fn worth(why: &Cause) -> bool
 }
 
 /// How a try ends after an error that left nothing saved.
+///
+/// Args:
+///     why: The error, which goes in the answer.
+///
+/// Returns:
+///     Unsure: If a command changed 0 rows, since a row may be there already.
+///     Again: If the error is worth another try.
+///     Stop: For any other.
 pub(crate) fn failed(why: Cause) -> Tried
     ensures { result ≡ rules.failed why }
 {
@@ -82,6 +97,13 @@ pub(crate) fn failed(why: Cause) -> Tried
 }
 
 /// Whether the error is that a refusal of the part was already there.
+///
+/// Args:
+///     made: The commands of the part.
+///     why: The error.
+///
+/// Returns:
+///     True only if a command changed 0 rows, and that command is the one of a refusal.
 pub(crate) fn is_refusal(made: &[Row], why: &Cause) -> bool
     ensures { result ≡ rules.is_refusal made.now why.now }
 {
@@ -94,7 +116,15 @@ pub(crate) fn is_refusal(made: &[Row], why: &Cause) -> bool
     }
 }
 
-/// What a try leaves after a transaction.
+/// What a transaction leaves for the next try.
+///
+/// Args:
+///     made: The commands that it had.
+///     end: How it ended.
+///
+/// Returns:
+///     How the try ended, and the link. It is `Open` only if the transaction was saved and its
+///     connection is still good. A `Shut` says that a refusal was there only if that is the error.
 fn after_save(made: &[Row], end: Save) -> (Tried, Link)
     ensures { result ≡ rules.after_save made.now end }
 {
@@ -122,6 +152,19 @@ fn after_save(made: &[Row], end: Save) -> (Tried, Link)
 }
 
 /// Saves the part in one transaction.
+///
+/// Args:
+///     connection: A connection that is ready.
+///     partition: The partition.
+///     before: The offset that the database has, or `None` if it has none.
+///     items: The records of the part, as `take_part` gave them.
+///     limit_ms: How long the transaction may take.
+///
+/// Returns:
+///     How it ended, and the link for the next try, as `after_save` gives them.
+///
+/// Not proved:
+///     That it ends, since that needs a clock that moves.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -145,6 +188,12 @@ fn keep(
 }
 
 /// The offset of a place.
+///
+/// Args:
+///     place: The place, or `None` if nothing was ever saved.
+///
+/// Returns:
+///     Its next offset, or `None`.
 fn next_of(place: &Option<Place>) -> Option<i64>
     ensures { result ≡ rules.next_of place.now }
 {
@@ -154,7 +203,14 @@ fn next_of(place: &Option<Place>) -> Option<i64>
     }
 }
 
-/// How the offset that was read ends the try, or nothing if the part has to be saved.
+/// How the offset that was read ends the try.
+///
+/// Args:
+///     settled: What `settle` said of the offset.
+///     found: The offset, or `None` if the database has none.
+///
+/// Returns:
+///     The end of the try, or `None` if the part has to be saved, which is only after `Again`.
 pub(crate) fn ended_by(settled: Settled, found: Option<i64>) -> Option<Tried>
     ensures { result ≡ rules.ended_by settled found }
 {
@@ -171,6 +227,23 @@ pub(crate) fn ended_by(settled: Settled, found: Option<i64>) -> Option<Tried>
 }
 
 /// Opens a connection and reads the offset, which says whether the part has to be saved.
+///
+/// Args:
+///     server: The server, with a port that is not 0.
+///     partition: The partition.
+///     before: The offset that the database had before the part, or `None` if it had none.
+///     items: The records of the part, at least one, as `take_part` gave them.
+///     refusal_there: Whether the last try found one of its refusals already there.
+///
+/// Returns:
+///     Go: The part has to be saved, with this connection and in the time that is left of the 8
+///         seconds.
+///     End: The try already ended. The link is `Open` after `Saved` and `Inside`. After any other
+///         end it is `Shut`, and the connection, if there was one, is closed. After an error it
+///         keeps `refusal_there`.
+///
+/// Not proved:
+///     That it ends, since that needs a clock that moves.
 #[partial]
 #[never_panics]
 #[unconfined]

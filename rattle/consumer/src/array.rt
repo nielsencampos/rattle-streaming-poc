@@ -5,7 +5,15 @@ ghost { use Rattle.consumer.specs.Array as rules };
 /// The number of the type TEXT.
 const TEXT: u32 = 25;
 
-/// The ids of an event, the preferred one first, as one `text[]`.
+/// The ids of an event as one `text[]`, in the binary form of PostgreSQL.
+///
+/// Args:
+///     event_id: The preferred one, which goes first.
+///     other_ids: The others, which go after it in the same order. Each id has less than 2^31
+///         bytes, and they are less than 2^32 - 1.
+///
+/// Returns:
+///     The bytes of the array: what `specs/Array.antt` gives.
 pub(crate) fn ids_array(event_id: &[u8], other_ids: &[Vec<u8>]) -> Vec<u8>
     requires { rules.Fits (event_id.now ∷ other_ids.now) }
     ensures { result ≡ rules.text_array (event_id.now ∷ other_ids.now) }
@@ -24,6 +32,10 @@ pub(crate) fn ids_array(event_id: &[u8], other_ids: &[Vec<u8>]) -> Vec<u8>
 }
 
 /// Adds one text of the array: its size, and its bytes.
+///
+/// Args:
+///     out: Where they go, at its end. It keeps what it had.
+///     text: The text, with less than 2^31 bytes.
 fn write_item(out: &mut Vec<u8>, text: &[u8])
     requires { length text.now < 2 ^ 31 }
     ensures { out.new ≡ out.old ++ rules.item text.now }
