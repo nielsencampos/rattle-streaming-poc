@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from check_postgres import waits
-from check_sql import Admin, Case, Record, raw, version
+from check_sql import Admin, Case, Record, named, raw, verdict, version
 from check_try import EVENT, LOCKED, PORT, QUESTION, WAITS, Plan, held, proxy
 from compare_consumers import Program, postgres, read_tables, saved, started
 from real_kafka import Broker, broker, relay
@@ -339,16 +339,10 @@ def group(cases: Group, path: str, kafka: Broker) -> list[Case]:
 
 def main() -> int:
     """Runs every case, and returns 1 if any went wrong."""
-    path, names = sys.argv[1], sys.argv[2:]
-    chosen = [one for one in GROUPS if not names or one.__name__ in names]
+    path, chosen = sys.argv[1], named(GROUPS, sys.argv[2:])
     with broker("consumer") as kafka, ThreadPoolExecutor(len(chosen)) as pool:
         done = list(pool.map(lambda one: group(one, path, kafka), chosen))
-    results = [case for cases in done for case in cases]
-    for about, found, wanted in results:
-        print(f"{'ok' if found == wanted else 'WRONG'}: {about}: {found}")
-    failures = sum(found != wanted for _, found, wanted in results)
-    print(f"{len(results) - failures} of {len(results)} cases")
-    return 1 if failures else 0
+    return verdict([case for cases in done for case in cases])
 
 
 if __name__ == "__main__":

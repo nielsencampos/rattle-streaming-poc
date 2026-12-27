@@ -1383,3 +1383,17 @@ Un comentario decía menos de lo que debía: `ask` también da `Broken` después
 - **Una segunda lectura también ayudó.** Una auditoría leyó los comentarios con los contratos al lado y encontró la configuración rechazada de `run` y el COMMIT de `save`. Después de ese, el mismo error se encontró en `lost`. La auditoría tiene uno más, para el último pull request.
 - **Nadie demuestra un comentario.** El compilador demuestra que el código hace lo que dice el contrato. No lee el `///`, así que un comentario puede estar equivocado con todo en verde. Solo lo ve una persona o una revisión que lea los dos.
 - **Ninguno de los 19 escondía un defecto en el código.** El código hacía lo que dice el contrato, y el comentario prometía más, u otra cosa. Pero quien confía en el comentario y no lee AnTT contaría con una promesa que nadie demostró.
+
+- **Ninguno de los 11 escondía un defecto en el código.** El código hacía lo que dice el contrato, y el comentario prometía más. Pero quien confía en el comentario y no lee AnTT contaría con una promesa que nadie demostró.
+
+## Las verificaciones rechazan un grupo que no existe
+
+27/12/2026. La auditoría del proyecto no encontró ningún defecto en los datos. Encontró algunos en las verificaciones, y cada uno se confirmó antes en el código.
+
+- **Un nombre de grupo incorrecto.** `check_try.py` solo con un nombre incorrecto decía `0 of 0 cases` y salía con código 0. `check_consumer.py`, `check_outages.py` y `check_stops.py` se rompían con un error de Python. Con un nombre correcto al lado del incorrecto, los cuatro ignoraban el incorrecto. Ahora un nombre que no es de ningún grupo termina la verificación antes de iniciar cualquier cosa, y cero casos es una falla.
+- **Una sola función.** Las líneas que muestran `ok` o `WRONG` y eligen el código de salida estaban en cinco scripts. Ahora están en `verdict`, en `check_sql.py`, y la elección de los grupos está en `named`.
+- **Un consumer mudo.** Ninguna prueba mostraba que `no_topic` lo ve. Ahora una lo muestra, sin ningún servidor: un programa pequeño escribe un log con las horas que dice la prueba. También intenta avisos que llegan demasiado temprano, demasiado tarde o una sola vez, y logs de `kafka_long` y de `postgres_late`. En `check_consumer.py`, `without_kafka` recibió lo mismo. Los otros grupos necesitan un servidor real para decir algo, y por eso quedan como estaban.
+- **`docker()` no era igual en los dos lugares.** Las dos funciones fallaban con errores diferentes, y `check_kills.py` esperaba uno de ellos mientras PostgreSQL vuelve. Ahora espera el que quedó. `free_ports` también es una sola.
+- **Cosas pequeñas:** 12 funciones internas recibieron docstring, y tres entradas sin uso salieron de `text_check.toml`. El texto `a RST` sigue en un comentario de `rattle/line/specs/Socket.antt`, porque `rattle/` no cambió aquí.
+
+**Visto fallar:** con el `no_topic` de antes de la [corrección](#el-consumer-en-python-avisa-que-el-tópico-no-existe), los cuatro logs incorrectos de un tópico ausente pasan, y la prueba falla. Otras siete roturas se vieron: los nombres sin rechazo, cero casos como correcto, un caso incorrecto como correcto, el tiempo entre dos avisos de Kafka, las esperas reales por PostgreSQL, avisos repetidos sin Kafka, y el error antiguo en `check_kills.py`.

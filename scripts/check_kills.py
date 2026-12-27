@@ -29,7 +29,7 @@ from pathlib import Path
 
 import psycopg
 
-from capture_postgres import container, docker, port_of, wait_for
+from capture_postgres import container, port_of, wait_for
 from capture_session import COMMIT
 from check_postgres import (
     LOCKED,
@@ -45,8 +45,10 @@ from check_postgres import (
     stall,
     waits,
 )
+from check_sql import Case, verdict
+from real_kafka import docker
 
-type Found = Iterator[tuple[str, object, object]]
+type Found = Iterator[Case]
 CALLS = "socket,connect,poll,sendto,recvfrom,close,write"
 ROUNDS_S = 20.0
 # How long a program lives at most, before it is killed at random.
@@ -79,7 +81,7 @@ class Place:
                     autocommit=True,
                     connect_timeout=2,
                 )
-            except psycopg.OperationalError, subprocess.CalledProcessError, IndexError:
+            except psycopg.OperationalError, RuntimeError, IndexError:
                 if time.monotonic() > deadline:
                     raise
                 time.sleep(0.05)
@@ -390,7 +392,7 @@ def work(place: Place, stop: threading.Event) -> list[str]:
     while not stop.is_set():
         try:
             command = place.command(FAR, 7)
-        except subprocess.CalledProcessError, IndexError:
+        except RuntimeError, IndexError:
             time.sleep(0.05)
             continue
         process = subprocess.Popen(command, stderr=subprocess.PIPE, text=True, env=environment())
@@ -466,13 +468,7 @@ def main() -> int:
     print(f"seed {seed}", flush=True)
     with ThreadPoolExecutor(3) as pool:
         groups = [pool.submit(group, path, seed) for group in (in_order, by_chance, without_server)]
-        found = [case for group in groups for case in group.result()]
-    failures = 0
-    for name, got, wanted in found:
-        failures += got != wanted
-        print(f"{'ok' if got == wanted else 'WRONG'}: {name}: {got}")
-    print(f"{len(found) - failures} of {len(found)} cases")
-    return 1 if failures else 0
+        return verdict([case for group in groups for case in group.result()])
 
 
 if __name__ == "__main__":

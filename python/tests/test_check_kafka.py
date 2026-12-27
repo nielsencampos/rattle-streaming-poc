@@ -156,6 +156,9 @@ def test_a_wrong_client_is_refused(tmp_path: Path) -> None:
     """
 
     def seen(mistake: str) -> list[str]:
+        """
+        Run its case with the client that makes it.
+        """
         name, right, wrong = MISTAKES[mistake]
         assert PROGRAM.count(right) == 1, right
         program = write(tmp_path / mistake.replace(" ", "-"), PROGRAM.replace(right, wrong))
