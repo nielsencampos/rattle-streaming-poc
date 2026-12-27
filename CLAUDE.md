@@ -19,7 +19,7 @@ Rules for AI assistants, and people, who work on this project. Read [docs/plan.m
 - No secret and no private email in files, commits or pull requests, and no name of an AI model in files. The `Co-Authored-By` line of a commit may have it. Passwords live only in `.env`.
 - Never build SQL from strings.
 - A new table, view or column needs its `COMMENT ON` and its place in `docs/data-model.md`, in the three languages. Tests compare them.
-- The message changes in four places at once: `message.py`, `testdata/message-v1.json`, `docs/message-format.md` and the Rattle code.
+- The message changes in five places at once: `message.py`, `testdata/message-v1.json`, `docs/message-format.md`, the Rattle code and the Go code.
 - The reasons to refuse a record, and their order, change together in `docs/message-format.md`, `testdata/records-v1.json` and the three consumers.
 - The settings and the log sentences of the consumers change together in `docs/consumer.md`, `.env.example`, `testdata/settings-v1.json` (the settings) and the three consumers.
 - A migration that is on `main` never changes: write a new one.

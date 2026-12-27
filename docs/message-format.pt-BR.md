@@ -102,7 +102,7 @@ O evento `av94561928`, com magnitude negativa, ocupa 110 bytes:
 | `0008 7265766965776564` | `status` | 8 bytes: `reviewed` |
 | `0002 6176` | `network` | 2 bytes: `av` |
 
-O `testdata/message-v1.json` tem este exemplo e outros: `valid` tem o evento do feed, os campos e os bytes, e `invalid` tem bytes que devem ser recusados. Os testes em Python e em Rattle usam esse arquivo.
+O `testdata/message-v1.json` tem este exemplo e outros: `valid` tem o evento do feed, os campos e os bytes, e `invalid` tem bytes que devem ser recusados. Os testes em Python, em Go e em Rattle usam esse arquivo.
 
 O `testdata/records-v1.json` tem um tópico inteiro para os três consumers: records para salvar e para recusar, com o motivo de cada um, records com dois defeitos, IDs que mudam, e uma versão desconhecida perto do fim. Ele também tem as tabelas que eles têm de deixar em um banco vazio.
 
