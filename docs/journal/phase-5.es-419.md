@@ -1540,6 +1540,33 @@ Otros tres no estaban equivocados, sino incompletos: `decode_records`, `skip_tag
 
 Esto cierra el primer "Sin verificar" de la sección anterior a esta: el programa en Rattle pasa con `check_stops.py` como está ahora.
 
+## El consumer en Go también pasa por todos los grupos de check_stops.py
+
+27/12/2026, en un contenedor en la nube con 4 núcleos. La auditoría vio que ningún grupo de `check_stops.py` se ejecutaba en el CI con el programa en Go: solo se habían ejecutado a mano. Ahora se ejecutan los ocho, con servidores reales.
+
+- **No se encontró ninguna diferencia en el programa.** Pasó los 68 casos la primera vez, y nada en `go/` cambia.
+- **Sus palabras** están en la prueba, al lado de las de Python: cinco frases de `franz-go` y de `pgx`, que `docs/consumer.md` permite. No tiene ninguna otra excepción. En 14 ejecuciones de `another_log`, 12 de ellas de a cuatro, no dio ningún aviso antes de detenerse, así que la prueba no permite ninguno.
+- **`together` también lo espera.** `franz-go` también pide más por su cuenta, como `librdkafka`. Pero nunca sale del puerto que recibió, así que el `relay` no cambia nada para él, como para el programa en Rattle. Ahora son dos campos de `Words`, `asks_ahead` y `leads`. Las líneas que la verificación espera, con `next offset 3` o `from offset 3` al final, son las que el programa en Go escribe.
+- **Dónde se ejecuta:** en el job `go`, después de `check_go.sh` y no al lado, porque `postgres_late` y `kafka_long` miden cuánto espera el programa. Se ejecutan cuatro grupos a la vez, así que hay 8 servidores, un Kafka y un PostgreSQL para cada grupo.
+- **Cuánto cuesta:** en el CI, el job `go` tardó 342 segundos, y 159 de ellos son del paso nuevo. Antes, tardó 152 y 185 en dos ejecuciones. El más largo sigue siendo `test`, con 378, así que el CI entero no tarda más.
+
+**Visto fallar:** diez copias equivocadas del programa, cada una por el grupo que mira eso:
+
+| Lo que se cambió | Lo que lo vio |
+|---|---|
+| La espera más larga es de 20 segundos | `postgres_late` |
+| El mismo aviso de Kafka sale otra vez después de 20 segundos | `kafka_long` |
+| Nunca sale otra vez | `no_topic` |
+| El primer `record` no se compara con el último que se guardó | `another_log` |
+| La frase no tiene los límites del log | `another_log` |
+| Un offset después del final de la parte no se mira | `together` |
+| Un error de falta de permiso pasa | `refused_by_postgres` |
+| Una contraseña equivocada pasa | `refused_by_postgres` |
+| Las líneas perdidas solo se cuentan hasta 9 | `full_log` |
+| Solo se leen los `records` de transacciones terminadas | `cancelled` |
+
+**No verificado:** el programa en Rattle con los dos campos nuevos de `Words`. Solo la máquina con el compilador puede ejecutarlo.
+
 ## El comentario de cada función en Python
 
 27/12/2026, en un contenedor en la nube. La misma regla que en Go: toda función tiene un comentario con los bloques que valen para ella, también las internas, los programas de ayuda y las pruebas. Una `fixture` de `pytest` es un argumento como cualquier otro.
