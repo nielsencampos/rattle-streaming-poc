@@ -86,7 +86,9 @@ class Words:
     table: str
     passing: tuple[str, ...] = ()  # the warnings that may come before it stops
     tail: str = "\n"  # where the part of a warning of Kafka that changes each time starts
-    leads: bool = False  # whether its client goes on to the address that Kafka gives
+    # Whether its client is `librdkafka`. It goes on to the address that Kafka gives, and asks for
+    # more by itself, before the program has done anything with what came.
+    librdkafka: bool = False
 
 
 # Of the one in Rattle, to the letter.
@@ -187,7 +189,7 @@ def another_log(place: Place) -> Iterator[Case]:
     # Its end is the offset that is asked, which is no error for Kafka: nothing says it yet.
     place.kafka.fill(place.topic, [(1_900_000_000_000, b"other", b"")] * 2)
     with (
-        relay(place.kafka.port, WORDS.leads) as between,
+        relay(place.kafka.port, WORDS.librdkafka) as between,
         place.running(**{KAFKA_PORT: str(between.port)}) as program,
     ):
         asked = until(lambda: len(between.asked(FETCH)) > 1)
@@ -255,11 +257,15 @@ def together(place: Place) -> Iterator[Case]:
     """
     place.fill(3, good)
     with (
-        relay(place.kafka.port, WORDS.leads) as between,
+        relay(place.kafka.port, WORDS.librdkafka) as between,
         place.running(**{KAFKA_PORT: str(between.port)}) as slow,
         place.running() as other,
     ):
         yield "two programs, and all is saved", place.finishes(), True
+        if WORDS.librdkafka:
+            past = ("next offset 3", "from offset 3")
+            done = until(lambda: any(line.endswith(past) for line in texts(slow)))
+            yield "    the slow one is past the first ones", done, True
         # Kafka holds each question for 5 seconds, so a new one leaves time for what comes now.
         asked = len(between.asked(FETCH))
         yield "    one asks for more", until(lambda: len(between.asked(FETCH)) > asked), True

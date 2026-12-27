@@ -35,7 +35,7 @@ PYTHON = Words(
         "WARNING trying again in 1 s: another transaction has already saved a part of this",
     ),
     tail=" (after ",
-    leads=True,
+    librdkafka=True,
 )
 
 
