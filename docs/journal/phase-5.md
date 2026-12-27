@@ -1011,3 +1011,134 @@ Broken on purpose: 38 changes, each one in a copy, and a copy with no change, wh
 **`test_check_kafka.py` failed once,** when `check_consumer.py` ran beside it. At its end, it asked Docker for any container with `tremor-check-kafka` in its name, to see that nothing was left behind, and it found the Kafka of the other check. The two take the name from the same function. Now it only looks for the number of its own process, which is in the name. In the CI, the new test would have made it fail in the same way.
 
 **In the CI,** which does not have the compiler, the consumer in Python takes the place of the one in Rattle in three of the seven groups. A wrong program goes through all of them, and each one sees it.
+
+## Failures and speed, with the program in Rattle
+
+2026-12-27, on the mini PC. This is the last part of the program. No code in `rattle/` changed, and no specification.
+
+**A new script, `check_outages.py`,** kills the real program, a real Kafka and a real PostgreSQL. It has six groups, each one with servers of its own, and all run at the same time: 107 cases, in about a minute. In each group, all the columns of all the tables are compared with a model, also the refused records and the offset.
+
+| Group | What happens | What was seen |
+|---|---|---|
+| The program dies | `SIGKILL`, 20 times, in a load of 40,000 records with a third refused | 10 deaths with rows written and no `COMMIT`, by what PostgreSQL says of each transaction, and 10 after the offset moved. 11 came after a record with no time, and the next program recognized it. 25,000 records were left after the last death |
+| A `COMMIT` that ends late | The program dies while its `COMMIT` waits, and more records come | The next program finds 600 of its 1,000 records already saved, and goes on from there |
+| PostgreSQL goes away | `docker stop` and `docker kill`, in a transaction with rows written | The same process saves the rest, and what came after. 2 lines of log for each outage |
+| PostgreSQL freezes | `docker pause`, for longer than two tries of 8 seconds | The same, with 2 lines |
+| Kafka goes away | `docker stop` and `docker kill`, with more to read | The same, with 3 lines |
+| Kafka freezes | `docker pause`, until the request runs out of time | The same, with 1 line |
+
+**SIGTERM in an outage** always ended with the code 0. The slowest was with PostgreSQL frozen in the middle of a transaction: from 7.8 to 7.9 seconds in 5 exits, one in each run, since the transaction has its 8 seconds to end. The limit is the 10 seconds of `docker stop`. In the other 29 exits, at most 0.3 seconds.
+
+**The log of an outage,** with `docker kill` in Kafka:
+
+```text
+2026-12-27T13:41:12.882Z INFO batch saved: 1000 records, next offset 25600, 256 ms
+2026-12-27T13:41:13.135Z INFO batch saved: 1000 records, next offset 26600, 251 ms
+2026-12-27T13:41:13.135Z WARNING Kafka: request 1 broke: the other side closed the connection
+2026-12-27T13:41:13.235Z WARNING Kafka: it did not connect: error 111 of Linux
+2026-12-27T13:41:13.436Z WARNING Kafka: request 18 broke: error 104 of Linux
+2026-12-27T13:41:29.838Z INFO batch saved: 1000 records, next offset 27600, 369 ms
+```
+
+And with `docker stop` in PostgreSQL:
+
+```text
+2026-12-27T13:40:55.941Z INFO batch saved: 1000 records, next offset 1000, 331 ms
+2026-12-27T13:40:56.193Z WARNING trying again in 1 s: PostgreSQL 57P01: it was told to stop
+2026-12-27T13:40:57.194Z WARNING trying again in 2 s: PostgreSQL connection: error 111 of Linux
+2026-12-27T13:40:59.615Z INFO batch saved: 1000 records, next offset 2000, 416 ms
+```
+
+The client waits at most about 5 seconds between two tries, so at least 11 of the 16 seconds of the first one are Kafka starting again after a sudden death.
+
+**The late `COMMIT`** is the case that [decision 42](../adr/0042-after-not-known-read-the-offset.md) had only from reading the rules. The lines are the ones that the [page of the consumer](../consumer.md) promises: a line for each refused record of the whole part, and one `batch saved` with 1,000, also for the 600 that the first program had saved.
+
+**The `WHERE` of the offset, taken away on purpose:** in this case, neither the tables nor the log showed it, with refused records or with none. The new program waits for the rows of the old one, writes the same events, which changes nothing, and says the same. The only sign was the number of connections: with the `WHERE` there is a second one, to read the offset again. So the case counts them. The `WHERE` is for something else: somebody who moves the offset. With no `WHERE`, `check_try.py` saw 4 wrong cases of its 70: the program wrote its own offset over the other one, and said that the part was saved.
+
+### Speed
+
+`measure_consumer.py` runs the program alone, with nothing else working. The topic is full before, and each round has an empty PostgreSQL of its own, with the configuration of the project. The mini PC has a Ryzen 5 7430U with 12 threads and 61 GiB of memory, and all of it is in the same machine.
+
+**The load** repeats the 1,854 messages of a week, each time with new IDs. A week has 137 messages with another ID, and none of them is another event of the same week. So a part of the load is invented:
+
+| | In 64 parts | In 300 parts |
+|---|---|---|
+| Records | 64,001 | 300,000 |
+| Events of the week, with a new ID | 55,782 | 261,000 |
+| Of them, with a real other ID | 4,117 | 19,282 |
+| Of them, with an invented other ID | 25,938 | 121,351 |
+| Events that change their ID, and fill `superseded_by` (invented) | 5,479 | 26,000 |
+| New versions of saved events (invented) | 2,740 | 13,000 |
+
+**Events per second,** from the start of the program to the last `COMMIT`. It counts the opening of the connections and the first read, which took 0.05 seconds or less. **The load is not a real one:** almost all the other IDs, and all the changes of ID and new versions, are invented, as the table above says:
+
+| Round | Records | Seconds | Per second |
+|---|---|---|---|
+| 1 | 64,001 | 24.76 | 2,585 |
+| 2 | 64,001 | 24.80 | 2,581 |
+| 3 | 64,001 | 24.94 | 2,566 |
+| 4 | 300,000 | 132.53 | 2,264 |
+
+**What is left out:** the producer, a network between machines, a limit of processor or memory for the program, and refused records. Python and Go were not measured.
+
+**The long round,** at each 50 parts:
+
+| Parts | Median of a part | Memory | Peak so far |
+|---|---|---|---|
+| 1 to 50 | 279 ms | 24,748 KiB | 24,748 KiB |
+| 51 to 100 | 481 ms | 27,756 KiB | 27,756 KiB |
+| 101 to 150 | 487 ms | 27,856 KiB | 27,856 KiB |
+| 151 to 200 | 484 ms | 27,860 KiB | 27,860 KiB |
+| 201 to 250 | 488 ms | 27,912 KiB | 27,912 KiB |
+| 251 to 300 | 489 ms | 27,920 KiB | 27,920 KiB |
+
+**The memory still goes up, a little.** After the first part, the peak rose 15 times: from 19,616 to 27,756 KiB until part 87, and 164 KiB more in the 200 parts after part 100.
+
+**A part does not get slower with the table, but there is a step.** PostgreSQL read 3.43 rows for each record, with 64 parts and with 300. But in all the rounds, near part 57, a part went from about 280 to about 500 ms at once, and stayed there.
+
+**The cause** is in PostgreSQL, and five rounds of 64 parts, one at a time, showed it:
+
+| What changed | What happened |
+|---|---|
+| Nothing | The step came less than 2 seconds after PostgreSQL analyzed the tables by itself |
+| No automatic analysis | No step |
+| No automatic analysis, and one `ANALYZE` in part 15 | The step came right after it |
+| Only general plans, `plan_cache_mode = force_generic_plan` | No step, also after the automatic analysis |
+| Only plans for each call | Slow from the first part |
+
+After the analysis, PostgreSQL thinks that a new plan for each call of the command of the IDs is worth it. It made 24,090 plans in 24,355 calls, which took 3.6 seconds, more than the 1.4 of running them. The other two commands kept their general plan. It reads no more rows, so [decision 48](../adr/0048-how-python-sees-time-and-errors.md) does not see it.
+
+**`force_generic_plan` was only an experiment,** in one round of 64 parts, which started with empty tables, as all the others did. It was not measured with tables that are already full when the program starts, nor in a longer round. The program does not use it. A pull request of its own will measure the three consumers and decide.
+
+**It is not known if the consumers in Python and Go have the same step.** They use the same command, and were not measured.
+
+### Broken on purpose
+
+| Where the mistake was | How many | The proof refused | The new checks saw | Nobody saw |
+|---|---|---|---|---|
+| In copies of the program in Rattle | 14 | 3 | 11 | 0 |
+| In the consumer in Python, from outside, for what the proof in Rattle does not let be built | 2 | | 2 | 0 |
+
+- **The proof refused** a try of 12 seconds, a session that may read whole tables, and a program that starts after the last record, and not in it.
+- **Two mistakes escaped at first,** and the check changed. A log with a line for each try of Kafka passed, since up to 8 lines were accepted: now a line may not repeat in 30 seconds. And a record with no time that is saved with the time 0 left the check waiting for a program that had already stopped.
+- **Two of the 11 are only seen by the number of connections:** the `WHERE` of the offset, and the first offset of all, written over the one that is there.
+
+### Not checked
+
+- **The small rises of the memory:** cause not known.
+- **More than 300 parts,** for the memory and for the time of a part.
+- **A log that repeats lines while Kafka is frozen:** there is only one try before it comes back. The same mistake is seen when Kafka stops or dies.
+- **The step of the time in Python and in Go.**
+
+**In the CI,** which does not have the compiler, the consumer in Python goes through the deaths of the program and the outages of PostgreSQL. The late `COMMIT` and the two groups of Kafka look at what is only of the one in Rattle, and the frozen PostgreSQL takes too long. A wrong program goes through all six, and each one sees it. `measure_consumer.py` runs there with 3 parts, to check its counts and not the speed.
+
+**The job of the tests was divided.** With the two new tests in the job `test`, it took 8 min 54 s, with a limit of 10. In the runs before this pull request, it took from 5 min 44 s to 7 min 42 s. Now they have a job of their own, `outages`, on another machine:
+
+| Job | Before the division | After |
+|---|---|---|
+| `test` | 8 min 54 s | 7 min 19 s |
+| `outages` | | 1 min 59 s |
+
+These are one run of each, and the time changes from one run to another. The slowest part of `test` has the same 809 tests in both: it took 8 min 34 s with the new tests beside it, and 7 min 2 s without them. The probable cause is that they compete for the processor. The two new tests mostly wait, so they run at the same time.
+
+**No file is left without coverage.** The job `test` leaves `check_outages.py` and `measure_consumer.py` out of its count, and `outages` asks for 95% of each one: they have 96.46% and 98.89%. On a computer, `uv run pytest --cov` still counts everything together.

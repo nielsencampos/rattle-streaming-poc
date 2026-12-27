@@ -69,7 +69,7 @@ jobs:
       # test_check_kafka.py and test_consumer.py take more than half of the time, most of it waiting, so
       # they run beside the others, each with its own containers. Not more than that at once: other
       # tests need the processor for themselves. test_compare_consumers.py goes after test_check_kafka.py,
-      # which ends first.
+      # which ends first. The tests and the coverage of the two scripts of the job `outages` are there.
       - name: Run tests with coverage
         run: |
           part() { COVERAGE_FILE=".coverage.$1" uv run pytest --cov --cov-report= --cov-fail-under=0 "${@:2}"; }
@@ -77,12 +77,45 @@ jobs:
           kafka=$!
           part consumer tests/test_consumer.py > consumer.log 2>&1 &
           consumer=$!
-          part others --ignore=tests/test_check_kafka.py --ignore=tests/test_compare_consumers.py --ignore=tests/test_consumer.py || failed=1
+          part others --ignore=tests/test_check_kafka.py --ignore=tests/test_compare_consumers.py --ignore=tests/test_consumer.py --ignore=tests/test_check_outages.py --ignore=tests/test_measure_consumer.py || failed=1
           wait "$kafka" || failed=1
           wait "$consumer" || failed=1
           cat kafka.log consumer.log
           uv run coverage combine
-          uv run coverage report
+          uv run coverage report --omit=../scripts/check_outages.py,../scripts/measure_consumer.py
+          [ -z "${failed:-}" ]
+
+  # On a machine of its own, since beside the job `test` it made that one slower.
+  outages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # Both mostly wait, so they run at the same time. The job `test` leaves these two scripts out of
+      # its coverage, and here each one has to get to the same limit alone.
+      - name: Run the tests of the two scripts, and check the coverage of each
+        run: |
+          part() { COVERAGE_FILE=".coverage.$1" uv run pytest --cov --cov-report= --cov-fail-under=0 "tests/test_$1.py"; }
+          part measure_consumer > measure.log 2>&1 &
+          measure=$!
+          part check_outages || failed=1
+          wait "$measure" || failed=1
+          cat measure.log
+          uv run coverage combine
+          for script in check_outages measure_consumer; do
+            uv run coverage report --include="../scripts/$script.py" || failed=1
+          done
           [ -z "${failed:-}" ]
 
   go:
@@ -196,7 +229,7 @@ jobs:
 
   # The one check that the branch rules need to ask for. A new job goes in its `needs`.
   ci-ok:
-    needs: [lint, test, go, text, site]
+    needs: [lint, test, outages, go, text, site]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
