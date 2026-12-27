@@ -159,11 +159,22 @@ pub(crate) fn finish(state: [u32; 8], before: usize, bytes: &[u8]) -> [u32; 8]
 
 /// The SHA-256 of the bytes.
 ///
-/// - Takes: `bytes`, any number of them.
-/// - Gives: the 32 bytes of their SHA-256, as FIPS 180-4 defines it: what `specs/Sha256.antt`
-///   gives, for any bytes. The standard stops at 2^61 bytes. Above that, only the lowest 64 bits
-///   of the size in bits would count here.
-/// - Errors: none. It always ends and never panics.
+/// Args:
+///     bytes: Any number of them. The standard stops at 2^61 bytes. Above that, only the lowest 64
+///         bits of the size in bits would count here.
+///
+/// Returns:
+///     The 32 bytes of their SHA-256, as FIPS 180-4 defines it: what `specs/Sha256.antt` gives, for
+///     any bytes.
+///
+/// Raises:
+///     Nothing.
+///
+/// Always:
+///     It ends and never panics.
+///
+/// Not proved:
+///     That `specs/Sha256.antt` says what the standard says. It gives three examples of NIST.
 pub fn sha256(bytes: &[u8]) -> Vec<u8>
     ensures { result ≡ rules.sha256 bytes.now }
 {

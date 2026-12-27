@@ -4,10 +4,20 @@ ghost { use Rattle.session.specs.Rules as rules };
 
 /// Whether an error passes by itself, so that it is worth trying again.
 ///
-/// - Takes: `code`, the SQLSTATE of the error: 5 characters, such as `40P01`.
-/// - Gives: true if the server is stopping, crashed or starting, if it lacks resources, if the
-///   transaction lost to another one, or if something took too long: the list of ADR 30. Any other
-///   code gives false: the same error would come back. It never fails.
+/// Args:
+///     code: The SQLSTATE of the error: 5 characters, such as `40P01`.
+///
+/// Returns:
+///     True if the server is stopping, crashed or starting, if it lacks resources, if the
+///     transaction lost to another one, or if something took too long: the list of ADR 30. Any
+///     other code gives false.
+///
+/// Raises:
+///     Nothing.
+///
+/// Not proved:
+///     That these errors pass by themselves, and that any other would come back. That comes from
+///     PostgreSQL.
 pub fn passes(code: &[u8]) -> bool
     ensures { result ≡ rules.passes code.now }
 {
@@ -46,10 +56,18 @@ fn starts(text: &[u8], word: &[u8]) -> bool
 /// Whether a command may be prepared: one that can neither begin nor end a transaction, since only
 /// this library does that.
 ///
-/// - Takes: `sql`, the command.
-/// - Gives: true if it starts with INSERT, UPDATE, DELETE, SELECT or WITH, in capitals or not, with
-///   nothing before. It never fails.
-/// - That such a command never ends a transaction is what PostgreSQL does, and is not proved.
+/// Args:
+///     sql: The command.
+///
+/// Returns:
+///     True if it starts with INSERT, UPDATE, DELETE, SELECT or WITH, in capitals or not, with
+///     nothing before.
+///
+/// Raises:
+///     Nothing.
+///
+/// Not proved:
+///     That such a command never begins or ends a transaction, which is what PostgreSQL does.
 pub fn allowed(sql: &[u8]) -> bool
     ensures { result ≡ rules.allowed sql.now }
 {
@@ -63,10 +81,18 @@ pub fn allowed(sql: &[u8]) -> bool
 /// Whether a command may be a question, which goes outside a transaction: only a SELECT, since
 /// anything that writes would be saved at once, with no COMMIT.
 ///
-/// - Takes: `sql`, the command.
-/// - Gives: true if it starts with SELECT, in capitals or not, with nothing before. It never fails.
-/// - That a SELECT writes nothing is not proved, and is not always true: it may call a function
-///   that writes, and `SELECT … INTO` makes a table (ADR 35).
+/// Args:
+///     sql: The command.
+///
+/// Returns:
+///     True if it starts with SELECT, in capitals or not, with nothing before.
+///
+/// Raises:
+///     Nothing.
+///
+/// Not proved:
+///     That a SELECT writes nothing. It is not always true: it may call a function that writes, and
+///     `SELECT … INTO` makes a table (ADR 35).
 pub fn asks_only(sql: &[u8]) -> bool
     ensures { result ≡ rules.asks_only sql.now }
 {

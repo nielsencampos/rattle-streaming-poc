@@ -1338,8 +1338,24 @@ Fueron 54 rondas en la mini PC, un programa a la vez y sin nada más en marcha: 
 
 Un comentario decía menos de lo que debía: `ask` también da `Broken` después de una señal, o si pasa el tiempo.
 
-**Lo que esto enseñó.** El formato nuevo se pidió solo para facilitar la lectura. Pero, en un párrafo, una frase demostrada y otra que solo es verdad parecen iguales. Con `Returns:`, `Raises:` y `Not proved:`, cada línea necesita un lugar, y para elegirlo hay que preguntar qué dice el contrato. Esa pregunta encontró la mayoría de los 11.
+**PostgreSQL: 34 comentarios en 15 archivos.** Los cuatro paquetes, `client`, `codec`, `scram` y `session`, tenían listas. No se encontró ningún defecto en el código ni en los contratos. Estos 8 comentarios antiguos decían más de lo que está demostrado, u otra cosa:
 
-- **Una segunda lectura también ayudó.** Una auditoría leyó los comentarios con los contratos al lado y encontró el de la configuración rechazada de `run`. Encontró otros en los paquetes de los próximos pull requests.
+| Función | Lo que decía | Lo que está demostrado |
+|---|---|---|
+| `save` | `NotSaved` si ningún byte del COMMIT se entregó a Linux, y ninguna señal la interrumpe | `NotSaved` solo si el COMMIT nunca se entregó para su envío, o si PostgreSQL lo rechazó. Después de eso es `NotKnown`, aunque no haya salido ningún byte. Que `poll` ignora un descriptor -1 viene de Linux |
+| `lost` | `NotKnown` si el COMMIT se envió, también en parte | Lo mismo que en `save`: también si no salió ningún byte |
+| `answer` | Un número equivocado de iteraciones se ve antes que un texto aleatorio o un `Salt` equivocado | Se ve después de ellos |
+| `open` | Una contraseña equivocada da `28P01` | Eso viene de PostgreSQL, y solo está probado con tests |
+| `close` | Ninguna señal interrumpe la despedida | Lo mismo que en `save`: viene de Linux |
+| `passes` | Con cualquier otro código, el mismo error volvería | Solo qué códigos están en la lista |
+| `first_message` | PostgreSQL usa el nombre del primer mensaje de la conexión | Solo que el nombre va vacío |
+| `write_bind` | Nada en los valores se lee como SQL | Van en una parte propia del mensaje. Lo que PostgreSQL hace con ellos no está demostrado |
+
+- **Algunos decían menos de lo que debían.** `next` omitía algunos motivos de `Body`, `open` y `read` omitían el tiempo que se acaba, y `hear_entry` omitía el cliente sin contraseña.
+- **Los estándares:** los comentarios de SHA-256, HMAC, PBKDF2, Base64 y SCRAM ahora dicen que la especificación solo se comparó con el estándar mediante ejemplos.
+
+**Lo que esto enseñó.** El formato nuevo se pidió solo para facilitar la lectura. Pero, en un párrafo, una frase demostrada y otra que solo es verdad parecen iguales. Con `Returns:`, `Raises:` y `Not proved:`, cada línea necesita un lugar, y para elegirlo hay que preguntar qué dice el contrato. Esa pregunta encontró la mayoría de los 19 hasta aquí.
+
+- **Una segunda lectura también ayudó.** Una auditoría leyó los comentarios con los contratos al lado y encontró la configuración rechazada de `run` y el COMMIT de `save`. Después de ese, el mismo error se encontró en `lost`. La auditoría tiene uno más, para el último pull request.
 - **Nadie demuestra un comentario.** El compilador demuestra que el código hace lo que dice el contrato. No lee el `///`, así que un comentario puede estar equivocado con todo en verde. Solo lo ve una persona o una revisión que lea los dos.
-- **Ninguno de los 11 escondía un defecto en el código.** El código hacía lo que dice el contrato, y el comentario prometía más. Pero quien confía en el comentario y no lee AnTT contaría con una promesa que nadie demostró.
+- **Ninguno de los 19 escondía un defecto en el código.** El código hacía lo que dice el contrato, y el comentario prometía más, u otra cosa. Pero quien confía en el comentario y no lee AnTT contaría con una promesa que nadie demostró.
