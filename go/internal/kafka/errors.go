@@ -34,8 +34,18 @@ func isOne(err error, list []error) bool {
 	return slices.ContainsFunc(list, func(one error) bool { return errors.Is(err, one) })
 }
 
-// why gives the words of an error for the log. Those of a lost connection are ours: the ones of the
-// library have the port, which changes each time, or guess that TLS is missing.
+// why gives the words of an error for the log.
+//
+// Args:
+//
+//	err: An error of Kafka, of its library or of the network.
+//
+// Returns:
+//
+//	Our words for a connection that was closed, or an answer that did not come in time: those
+//	    of the library have the port, which changes each time, or guess that TLS is missing.
+//	The words of Linux, if the error has a number of it.
+//	The ones of the error itself, for any other.
 func why(err error) string {
 	if number, ok := errors.AsType[syscall.Errno](err); ok {
 		return number.Error()
