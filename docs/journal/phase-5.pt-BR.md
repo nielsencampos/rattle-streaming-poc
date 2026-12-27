@@ -1447,3 +1447,23 @@ Um comentário dizia menos do que devia: `ask` também dá `Broken` depois de um
 Com um producer que envia cada registro sozinho, que é o pior caso, `5 an unknown version` e `9 a compacted topic` falhavam antes e passam agora. O segundo tinha o mesmo problema: sem nenhum lote de mais de um registro, não havia buracos. O `11 compression` passa nos dois, porque não conta lotes.
 
 **Visto falhar:** 17 quebras, todas em Python, entre elas cada um dos 8 códigos e cada um dos 3 de um tópico ausente.
+
+## O consumer em Python passa por todos os grupos do check_stops.py
+
+27/12/2026. No CI, ele só passava por três dos oito grupos. Os outros cinco olhavam frases que são só do consumer em Rattle, ou mediam esperas. Agora ele passa por todos, com servidores reais.
+
+| Grupo | Do que precisou |
+|---|---|
+| `postgres_late` | Nada |
+| `kafka_long` | Deixar de fora o fim de um aviso da `librdkafka`, que tem um tempo que muda |
+| `refused_by_postgres` | As suas palavras para três erros do PostgreSQL |
+| `another_log` | As suas palavras para um offset fora do log, e os avisos que podem vir antes de parar |
+| `together` | Ver o que o seu cliente pede ao Kafka |
+
+- **As palavras estão em um lugar só,** `Words`, no `check_stops.py`. As do programa em Rattle são o padrão, letra por letra, e por isso ele é conferido como antes. O teste põe as do Python no lugar delas. Cada uma é uma frase que o `docs/consumer.pt-BR.md` permite.
+- **O cliente saía do intermediário.** Dois grupos olham o que passa entre o programa e o Kafka. A `librdkafka` segue para o endereço que o Kafka informa, e por isso saía do intermediário depois da primeira pergunta. Para ela, o intermediário agora troca essa porta pela dele. Para o de Rattle ele continua sem mudar nada.
+- **No CI,** quatro grupos rodam de cada vez, para haver 8 servidores, e não 16.
+
+**Visto falhar:** sete cópias erradas do programa, cada uma no caso que olha aquilo. Elas tinham a maior espera de 20 segundos, o aviso de novo depois de 20, nenhuma comparação com o último registro, nenhum limite na frase, nenhuma atenção a um offset que outra pessoa moveu, e uma nova tentativa depois de falta de permissão e depois de uma senha errada.
+
+**Não conferido:** o programa em Rattle com o script como está agora. As palavras e o intermediário dele são os mesmos, mas só a máquina que tem o compilador pode executá-lo.

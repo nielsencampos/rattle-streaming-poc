@@ -11,6 +11,9 @@ minute. Needs Docker. In `python/`:
 
     uv run python ../scripts/check_stops.py ../rattle/bazel-bin/consumer/program/consume
 
+The words that it asks for are the ones of the consumer in Rattle. `test_check_stops.py` puts the
+ones of the consumer in Python in their place, and the CI runs it.
+
 With names of groups after the program, such as `together full_log`, only those run.
 """
 

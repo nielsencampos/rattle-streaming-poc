@@ -1447,3 +1447,23 @@ One comment said less than it should: `ask` also gives `Broken` after a signal, 
 With a producer that sends each record alone, which is the worst case, `5 an unknown version` and `9 a compacted topic` failed before and pass now. The second one had the same problem: with no batch of more than one record there were no holes. `11 compression` passes in both, since it does not count batches.
 
 **Seen failing:** 17 breaks, all in Python, among them each one of the 8 codes and each one of the 3 of a missing topic.
+
+## The consumer in Python goes through all the groups of check_stops.py
+
+2026-12-27. In the CI, it went only through three of the eight groups. The other five looked at sentences that are only of the one in Rattle, or measured waits. Now it goes through all of them, with real servers.
+
+| Group | What it needed |
+|---|---|
+| `postgres_late` | Nothing |
+| `kafka_long` | To leave out the end of a warning of `librdkafka`, which has a time that changes |
+| `refused_by_postgres` | Its own words for three errors of PostgreSQL |
+| `another_log` | Its own words for an offset out of the log, and the warnings that may come before it stops |
+| `together` | To see what its client asks Kafka |
+
+- **The words are in one place,** `Words`, in `check_stops.py`. The ones of the program in Rattle are the default, to the letter, so it is checked as before. The test puts the ones of Python in their place. Each one is a sentence that `docs/consumer.md` allows.
+- **The client left the relay.** Two groups look at what goes by between the program and Kafka. `librdkafka` goes on to the address that Kafka gives, so it left the relay after the first question. For it, the relay now changes that port for its own. For the one in Rattle it still changes nothing.
+- **In the CI,** four groups run at a time, so that there are 8 servers and not 16.
+
+**Seen failing:** seven wrong copies of the program, each one by the case that looks at that. They had the longest wait of 20 seconds, the warning again after 20, no comparison with the last record, no limits in the sentence, no look at an offset that somebody else moved, and a new try after no permission and after a wrong password.
+
+**Not checked:** the program in Rattle with the script as it is now. Its words and its relay are the same, but only the machine with the compiler can run it.
