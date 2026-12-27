@@ -1,21 +1,56 @@
 //! The consumer: from the records of a part of the topic to the commands of one transaction of
-//! PostgreSQL. Nothing here does IO.
+//! PostgreSQL, one try to save them, and what to do after it.
+//!
+//! Only two functions do IO. `start` opens a connection and reads where the last part ended, and
+//! `try_part` tries once to save a part. After an error, the next try reads the offset before
+//! anything else, and what `settle` gets is what was read (ADR 59).
+//!
+//! `take_part` cuts the next part from the records that Kafka's client hands over, and `is_last`
+//! recognizes the last record that was saved. `settle` decides by the offset that the database has,
+//! and `saved_up_to` is what the client is told (ADR 57).
 //!
 //! `read` asks the validator what to do with a record, `rows` says which commands save a part, and
 //! `commands` gives them to the client of PostgreSQL. `STATEMENTS` has all the SQL, which is fixed:
 //! what comes from Kafka is only in the values. `specs/Part.antt` says which commands a part has,
 //! and `lemmas/` what follows from it (ADR 56).
+//!
+//! `settings` checks the environment, and `sentence` makes the texts of the log, both by the rules
+//! of `docs/consumer.md`. Of an error of PostgreSQL, a sentence has only the code.
 
 #![targets("x86_64-linux")]
 #![total]
 
 mod array;
+#[cfg(test)]
+mod decisions;
+mod digits;
+#[cfg(test)]
+mod environments;
 mod item;
+#[cfg(test)]
+mod page;
 mod part;
+mod place;
+mod sentences;
+mod settings;
+mod settling;
 mod statements;
+mod taking;
+mod trying;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_sentences;
+#[cfg(test)]
+mod tests_trying;
+mod words;
 
 pub use item::{Item, What, read};
 pub use part::{Partition, Row, commands, rows};
+pub use place::{Place, Server, start};
+pub use sentences::{Sentence, Stop, sentence};
+pub use settings::{Found, Settings, Wrong, settings};
+pub use settling::{Settled, saved_up_to, settle};
 pub use statements::STATEMENTS;
+pub use taking::{Last, PART, is_last, take_part};
+pub use trying::{Link, Tried, try_part};

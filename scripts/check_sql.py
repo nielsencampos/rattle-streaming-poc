@@ -70,7 +70,7 @@ def sized(data: bytes | None) -> bytes:
 
 
 class Keeper:
-    """The program, which saves a part each time that it is told to, in one connection."""
+    """The program, which tries a part once each time that it is told to."""
 
     def __init__(self, path: str, variables: dict[str, str]) -> None:
         """Starts it. It connects with the first part."""
@@ -85,12 +85,20 @@ class Keeper:
         """Saves a part, from the offset that the database should have, and gives what it said, or
         nothing if it is not there any more.
         """
-        assert self.process.stdin is not None
-        assert self.process.stdout is not None
         body = flagged(before) + b"".join(
             struct.pack(">q", one.offset) + flagged(one.time) + sized(one.key) + sized(one.value)
             for one in records
         )
+        return self.tell(body)
+
+    def begin(self) -> str:
+        """Makes it open a new connection and say where the last part ended."""
+        return self.tell(b"")
+
+    def tell(self, body: bytes) -> str:
+        """Sends one message, and gives what it said."""
+        assert self.process.stdin is not None
+        assert self.process.stdout is not None
         with contextlib.suppress(BrokenPipeError):
             self.process.stdin.write(struct.pack(">I", len(body)) + body)
             self.process.stdin.flush()
@@ -175,7 +183,8 @@ def in_parts(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Cas
                 before = last.offset + 1
                 offsets.append(moved(admin) == (before, last.offset, last.time, last.key))
             # With parts of 1, the one that has only the unknown version has nothing to save.
-            yield f"parts of {size}: the last one", said, "saved; version 2"
+            wanted_last = "nothing; version 2" if size == 1 else "saved; version 2"
+            yield f"parts of {size}: the last one", said, wanted_last
             yield "    the offset after each one of the others", all(offsets), True
             yield "    the tables", differences(read_tables(admin), wanted), []
             yield "    how it left", program.leave(), 0
@@ -228,7 +237,7 @@ def undone(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]
     """Tries the parts that have to be undone, each one with nothing of it left."""
     good, bad = version(0, "one", 1), Record(1, None, None, None)
     first, late = [good, bad], Record(2, None, None, None)
-    gone = "not saved: command {} changed 0 rows"
+    gone = "unsure: command {} changed 0 rows"
     found = admin.execute("SELECT encode(array_send(ARRAY['us1', '', 'é']), 'hex')").fetchone()
     yield "an array of ids, in the bytes of PostgreSQL", found, (ARRAY,)
     with keeper(path, variables, admin) as program:
@@ -249,9 +258,12 @@ def undone(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]
             ("another offset than the one that is there", 1, [version(2, "two", 2)], 3),
             ("a refusal that is there, from the right offset", 2, [late], 0),
         ):
+            # With a new connection that it trusts, it does not ask for the offset before the part.
+            program.begin()
             yield about, program.keep(offset, records), gone.format(command)
             yield "    what it left", differences(read_tables(admin), before), []
         after = [version(5, "two", 2), version(9, "three", 3)]
+        program.begin()
         yield "a part with a gap in it", program.keep(2, after), "saved"
         time_ms, key = after[1].time, after[1].key
         yield "    the offset is after its last record", moved(admin), (10, 9, time_ms, key)
@@ -266,7 +278,9 @@ def rows_read(admin: Admin) -> int:
     asks, and would look like rows of the program.
     """
     admin.execute("SELECT pg_stat_force_next_flush()")
-    asks: LiteralString = "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'keeper'"
+    asks: LiteralString = (
+        "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'tremor_consumer'"
+    )
     while admin.execute(asks).fetchone() != (0,):
         time.sleep(0.02)
     by_table: LiteralString = "SELECT coalesce(sum(seq_tup_read), 0) FROM pg_stat_user_tables"

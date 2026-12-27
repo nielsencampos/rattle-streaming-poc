@@ -1,0 +1,282 @@
+//! One try to save a part: with the connection that is there, or with a new one that reads the
+//! offset before anything else (ADR 42 and 47).
+
+use crate::item::Item;
+use crate::part::{Partition, Row, commands, rows};
+use crate::place::{Place, Server, TRY_MS, left, look};
+use crate::settling::{Settled, settle};
+use crate::statements::REFUSED;
+use pg_client::{Broken, Cause, Connection, Save, close, passes, save};
+
+ghost { use Rattle.consumer.specs.Part as parts };
+ghost { use Rattle.consumer.specs.Trying as rules };
+ghost { from Rattle.std.specs.System.Io use Own };
+
+/// What there is between two tries. It may have a connection, so the compiler refuses a program
+/// that forgets one.
+pub enum Link {
+    /// A connection that is ready, whose last answer was that everything before is saved.
+    Open { connection: Connection },
+    /// There is none, so the next try reads the offset first. `refusal_there` says that the last
+    /// try of this same part found one of its refusals already in the table.
+    Shut { refusal_there: bool },
+}
+
+/// How a try ended.
+#[derive(Drop)]
+pub enum Tried {
+    /// PostgreSQL said that all of the part is saved.
+    Saved,
+    /// It said that only the first `count` records are, and that `next` is the offset now.
+    Inside { count: usize, next: i64 },
+    /// It is not saved, and that may pass. Wait, and try it again.
+    Again { why: Cause },
+    /// Nobody knows, or a row was already there. Try it again at once: that reads the offset.
+    Unsure { why: Cause },
+    /// One of its refusals is there, and the offset did not move: it is of another log. Stop.
+    OtherLog,
+    /// Somebody else moves the offset, which is `found` now. Stop.
+    Moved { found: Option<i64> },
+    /// The same error would come back. Stop.
+    Stop { why: Cause },
+}
+
+/// What a try starts with, or how it already ended.
+enum First {
+    /// Save, with this connection and in this time.
+    Go {
+        connection: Connection,
+        limit_ms: u32,
+    },
+    /// The offset, or an error, already said how it ends.
+    End { tried: Tried, link: Link },
+}
+
+/// Whether it is worth trying again after this error (ADR 24 and 30).
+fn worth(why: &Cause) -> bool
+    ensures { result ≡ rules.worth why.now }
+{
+    match why {
+        Cause::Line { why } => match why {
+            Broken::Signal | Broken::TimedOut | Broken::Closed | Broken::Lost { .. } => true,
+            Broken::Defect { .. } | Broken::Descriptor => false,
+        },
+        Cause::Itself => true,
+        Cause::Server { problem } => passes(&problem.code),
+        _ => false,
+    }
+}
+
+/// How a try ends after an error that left nothing saved.
+pub(crate) fn failed(why: Cause) -> Tried
+    ensures { result ≡ rules.failed why }
+{
+    if let Cause::Rows { count: 0, .. } = &why {
+        return Tried::Unsure { why };
+    }
+    if worth(&why) {
+        Tried::Again { why }
+    } else {
+        Tried::Stop { why }
+    }
+}
+
+/// Whether the error is that a refusal of the part was already there.
+pub(crate) fn is_refusal(made: &[Row], why: &Cause) -> bool
+    ensures { result ≡ rules.is_refusal made.now why.now }
+{
+    let Cause::Rows { command, count: 0 } = why else {
+        return false;
+    };
+    match made.get(*command) {
+        Some(row) => *row.statement == REFUSED[..],
+        None => false,
+    }
+}
+
+/// What a try leaves after a transaction.
+fn after_save(made: &[Row], end: Save) -> (Tried, Link)
+    ensures { result ≡ rules.after_save made.now end }
+{
+    match end {
+        Save::Saved {
+            connection: Some(connection),
+        } => (Tried::Saved, Link::Open { connection }),
+        Save::Saved { connection: None } => (
+            Tried::Saved,
+            Link::Shut {
+                refusal_there: false,
+            },
+        ),
+        Save::NotSaved { why } => {
+            let refusal_there = is_refusal(made, &why);
+            (failed(why), Link::Shut { refusal_there })
+        }
+        Save::NotKnown { why } => (
+            Tried::Unsure { why },
+            Link::Shut {
+                refusal_there: false,
+            },
+        ),
+    }
+}
+
+/// Saves the part in one transaction.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn keep(
+    connection: Connection,
+    partition: Partition,
+    before: Option<i64>,
+    items: &[Item],
+    limit_ms: u32,
+) -> (Tried, Link)
+    requires { parts.Good before items.now }
+    ensures inside { rules.GoesOn before items.now result.0 }
+    always io { Own (rules.Keeping connection partition before items.now limit_ms io.old) io.log }
+    ensures io {
+        rules.Kept connection partition before items.now limit_ms io.old io.new result
+    }
+{
+    let made = rows(partition, before, items);
+    let end = save(connection, &commands(&made), limit_ms);
+    after_save(&made, end)
+}
+
+/// The offset of a place.
+fn next_of(place: &Option<Place>) -> Option<i64>
+    ensures { result ≡ rules.next_of place.now }
+{
+    match place {
+        Some(place) => Some(place.next),
+        None => None,
+    }
+}
+
+/// How the offset that was read ends the try, or nothing if the part has to be saved.
+pub(crate) fn ended_by(settled: Settled, found: Option<i64>) -> Option<Tried>
+    ensures { result ≡ rules.ended_by settled found }
+{
+    match settled {
+        Settled::Again => None,
+        Settled::Saved => Some(Tried::Saved),
+        Settled::OtherLog => Some(Tried::OtherLog),
+        Settled::Moved => Some(Tried::Moved { found }),
+        Settled::Inside { count } => match found {
+            Some(next) => Some(Tried::Inside { count, next }),
+            None => Some(Tried::Moved { found }),
+        },
+    }
+}
+
+/// Opens a connection and reads the offset, which says whether the part has to be saved.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn look_first(
+    server: &Server,
+    partition: Partition,
+    before: Option<i64>,
+    items: &[Item],
+    refusal_there: bool,
+) -> First
+    requires port { 0 < server.now.port }
+    requires some { 0 < length items.now }
+    requires good { parts.Good before items.now }
+    ensures inside { rules.FirstGoesOn before items.now result }
+    always io {
+        Own (rules.LookingFirst server.now partition before items.now refusal_there io.old) io.log
+    }
+    ensures io {
+        rules.LookedFirst server.now partition before items.now refusal_there io.old io.new result
+    }
+{
+    let (connection, place, deadline) = match look(server, partition) {
+        Ok(looked) => looked,
+        Err(why) => {
+            return First::End {
+                tried: failed(why),
+                link: Link::Shut { refusal_there },
+            };
+        }
+    };
+    let found = next_of(&place);
+    match ended_by(settle(before, items, refusal_there, found), found) {
+        None => {
+            let limit_ms = left(deadline);
+            First::Go {
+                connection,
+                limit_ms,
+            }
+        }
+        Some(tried) => match tried {
+            Tried::Saved | Tried::Inside { .. } => First::End {
+                tried,
+                link: Link::Open { connection },
+            },
+            _ => {
+                close(connection);
+                First::End {
+                    tried,
+                    link: Link::Shut {
+                        refusal_there: false,
+                    },
+                }
+            }
+        },
+    }
+}
+
+/// Tries once to save a part.
+///
+/// - Takes: the `link` that the last try or `start` left; the `server`, with a port that is not 0;
+///   the `partition`; `before`, the offset that the database had before the part, or `None` if it
+///   had none; and `items`, the records of the part, at least one, as `take_part` gave them.
+/// - With `Open`, it saves the part in one transaction. With `Shut`, it first opens a connection
+///   and reads the offset, and what `settle` says of that offset, and of no other, decides: the
+///   part is only saved if the offset is still `before` and no refusal was there.
+/// - Gives: how it ended, and the link for the next try. `Saved` only after an answer of
+///   PostgreSQL that says so, to COMMIT or to the question of the offset. After `Inside`, the
+///   records from `count` on may be the next part, after the offset `next`. After any of the
+///   others the link is `Shut`, and the connection is closed, exactly once.
+/// - Time: 8 seconds for all of it, from the new connection to the answer to COMMIT. Each step gets
+///   what is left, so the end may come later only by the time between two readings of the clock,
+///   and by the second of the goodbye.
+/// - Signals: one stops the connection and the reading of the offset at once, which gives `Again`
+///   with that reason. It never stops a transaction (ADR 35).
+/// - Not proved, but tested: what PostgreSQL does with the commands, and that a connection that
+///   closes undoes a transaction with no COMMIT.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn try_part(
+    link: Link,
+    server: &Server,
+    partition: Partition,
+    before: Option<i64>,
+    items: &[Item],
+) -> (Tried, Link)
+    requires port { 0 < server.now.port }
+    requires some { 0 < length items.now }
+    requires good { parts.Good before items.now }
+    ensures inside { rules.GoesOn before items.now result.0 }
+    always io { Own (rules.Trying link server.now partition before items.now io.old) io.log }
+    ensures io {
+        rules.TriedOnce link server.now partition before items.now io.old io.new result
+    }
+{
+    let (connection, limit_ms) = match link {
+        Link::Open { connection } => (connection, TRY_MS),
+        Link::Shut { refusal_there } => {
+            match look_first(server, partition, before, items, refusal_there) {
+                First::Go {
+                    connection,
+                    limit_ms,
+                } => (connection, limit_ms),
+                First::End { tried, link } => return (tried, link),
+            }
+        }
+    };
+    keep(connection, partition, before, items, limit_ms)
+}

@@ -3,15 +3,17 @@ Tests of the migrations: what the database accepts, describes and allows to each
 """
 
 from random import Random
+from typing import LiteralString
 
 import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
 from psycopg import errors
+from sqlalchemy.exc import IntegrityError
 
 from compare_consumers import current_ids
-from conftest import Connect
+from conftest import Connect, Stack
 from tremor_consumer.statements import LINK
 
 VERSION = """
@@ -195,6 +197,61 @@ def test_last_record_may_be_a_refused_one(
     ).fetchall() == [(time_ms, key)]
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        "next_offset = 9",
+        "last_record_offset = 1",
+        "next_offset = 4",
+        "next_offset = 9, last_record_offset = 7",
+    ],
+)
+def test_the_two_offsets_follow(connect: Connect, change: LiteralString) -> None:
+    """
+    The next offset is the one after the last record (ADR 60). With 9 and 4, a consumer would leave
+    out the records from 5 to 8, and say nothing.
+    """
+    consumer = connect("consumer")
+    consumer.execute("INSERT INTO consumer_offsets VALUES ('t', 0, 5, 4)")
+    consumer.execute("UPDATE consumer_offsets SET next_offset = 6, last_record_offset = 5")
+    consumer.execute("UPDATE consumer_offsets SET next_offset = 5, last_record_offset = 4")
+
+    with pytest.raises(errors.CheckViolation, match="consumer_offsets_follow"):
+        consumer.execute("UPDATE consumer_offsets SET " + change)
+
+
+def test_a_new_row_with_offsets_that_do_not_follow(connect: Connect) -> None:
+    """
+    It is refused from the first row.
+    """
+    with pytest.raises(errors.CheckViolation, match="consumer_offsets_follow"):
+        connect("consumer").execute("INSERT INTO consumer_offsets VALUES ('t', 0, 9, 4)")
+
+
+def test_the_migration_stops_at_a_wrong_row(migrated: Stack, alembic_config: Config) -> None:
+    """
+    A row that was already wrong is not hidden: the migration fails, and the row stays.
+    """
+    command.downgrade(alembic_config, "0004")
+
+    try:
+        with migrated.connect("owner") as owner:
+            owner.execute("INSERT INTO consumer_offsets VALUES ('t', 0, 9, 4)")
+
+        with pytest.raises(IntegrityError, match="consumer_offsets_follow"):
+            command.upgrade(alembic_config, "head")
+
+        with migrated.connect("owner") as owner:
+            assert owner.execute(
+                "DELETE FROM consumer_offsets RETURNING next_offset, last_record_offset"
+            ).fetchall() == [(9, 4)]
+            assert owner.execute("SELECT version_num FROM alembic_version").fetchall() == [
+                ("0004",)
+            ]
+    finally:
+        command.upgrade(alembic_config, "head")
+
+
 @pytest.mark.parametrize("seed", range(150))
 def test_ids_that_change(connect: Connect, seed: int) -> None:
     """
@@ -218,12 +275,12 @@ def test_ids_that_change(connect: Connect, seed: int) -> None:
         assert {one: (day, head) for one, day, head in rows} == current_ids(messages), messages
 
 
-def test_the_rule_of_the_ids_uses_the_index(connect: Connect) -> None:
+def test_the_rule_of_the_ids_uses_the_index(start_of_the_table: None, connect: Connect) -> None:
     """
     The condition of the index does not stop PostgreSQL from using it in the rule.
     """
     owner = connect("owner")
-    owner.execute("SET LOCAL enable_seqscan = off")  # the table is empty
+    owner.execute("SET LOCAL enable_seqscan = off")  # as in the session of the consumer
     plan = owner.execute("EXPLAIN " + LINK, {"ids": ["id"]}).fetchall()
 
     assert "earthquakes_superseded_by_idx" in str(plan)

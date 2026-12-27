@@ -1,0 +1,188 @@
+//! What a row of the offset and an error mean, in values that a person can check. The calls are
+//! tested by `scripts/check_try.py`.
+
+use crate::Settled;
+use crate::part::Row;
+use crate::place::place_in;
+use crate::statements::{EARTHQUAKE, REFUSED};
+use crate::trying::{Tried, ended_by, failed, is_refusal};
+use pg_client::{Broken, Cause, Problem};
+use session::Rows;
+
+/// The 8 bytes of a small number.
+fn eight(last: u8) -> Option<Vec<u8>> {
+    let mut bytes = b"\0\0\0\0\0\0\0".to_vec();
+    bytes.push(last);
+    Some(bytes)
+}
+
+/// The next offset and the last one of the only row, or what else the answer is.
+#[partial]
+fn offsets(rows: &[pg_client::Row]) -> (bool, Option<(i64, i64)>) {
+    match place_in(rows) {
+        Some(Some(place)) => (true, Some((place.next, place.last.offset))),
+        Some(None) => (true, None),
+        None => (false, None),
+    }
+}
+
+#[test]
+#[partial]
+fn a_row_of_a_consumer_is_a_place() {
+    let row = vec![eight(8), eight(7), eight(3), Some(b"us1".to_vec())];
+    let rows = [row];
+    assert!(offsets(&rows) == (true, Some((8, 7))));
+    let Some(Some(place)) = place_in(&rows) else {
+        panic!("no place");
+    };
+    assert!(place.last.time_ms == Some(3));
+    assert!(place.last.key == Some(b"us1".to_vec()));
+}
+
+/// NULL in the time and in the key is not the same as a zero or an empty key.
+#[test]
+#[partial]
+fn a_record_may_have_no_time_and_no_key() {
+    let rows = [vec![eight(8), eight(7), None, None]];
+    let Some(Some(place)) = place_in(&rows) else {
+        panic!("no place");
+    };
+    assert!(place.last.time_ms == None);
+    assert!(place.last.key == None);
+}
+
+#[test]
+#[partial]
+fn no_row_is_a_good_answer_and_any_other_is_not() {
+    assert!(offsets(&[]) == (true, None));
+    let good = || vec![eight(8), eight(7), None, None];
+    assert!(offsets(&[good(), good()]) == (false, None));
+    assert!(offsets(&[vec![eight(8), eight(7), None]]) == (false, None));
+    assert!(offsets(&[vec![eight(8), eight(7), None, None, None]]) == (false, None));
+    assert!(offsets(&[vec![None, eight(7), None, None]]) == (false, None));
+    assert!(offsets(&[vec![eight(8), None, None, None]]) == (false, None));
+    assert!(offsets(&[vec![Some(b"\0\0\0\x08".to_vec()), eight(7), None, None]]) == (false, None));
+    assert!(offsets(&[vec![eight(8), eight(7), Some(b"\0".to_vec()), None]]) == (false, None));
+}
+
+/// The two offsets have to follow each other, also at the end of 64 bits.
+#[test]
+#[partial]
+fn the_offset_is_the_one_after_the_last_record() {
+    assert!(offsets(&[vec![eight(7), eight(7), None, None]]) == (false, None));
+    assert!(offsets(&[vec![eight(9), eight(7), None, None]]) == (false, None));
+    let largest = || Some(b"\x7f\xff\xff\xff\xff\xff\xff\xff".to_vec());
+    let smallest = || Some(b"\x80\0\0\0\0\0\0\0".to_vec());
+    assert!(offsets(&[vec![smallest(), largest(), None, None]]) == (false, None));
+}
+
+/// Which end an error gives: again, unsure or stop.
+#[partial]
+fn end_of(why: Cause) -> &'static str {
+    match failed(why) {
+        Tried::Again { .. } => "again",
+        Tried::Unsure { .. } => "unsure",
+        Tried::Stop { .. } => "stop",
+        _ => "another",
+    }
+}
+
+/// An error of PostgreSQL with this code.
+fn server(code: &[u8]) -> Cause {
+    Cause::Server {
+        problem: Problem {
+            severity: b"FATAL".to_vec(),
+            code: code.to_vec(),
+            text: Vec::new(),
+        },
+    }
+}
+
+#[test]
+#[partial]
+fn what_passes_is_tried_again() {
+    assert!(end_of(Cause::Line { why: Broken::Signal }) == "again");
+    assert!(end_of(Cause::Line { why: Broken::TimedOut }) == "again");
+    assert!(end_of(Cause::Line { why: Broken::Closed }) == "again");
+    assert!(
+        end_of(Cause::Line {
+            why: Broken::Lost { errno: 111 }
+        }) == "again"
+    );
+    assert!(end_of(Cause::Itself) == "again");
+    assert!(end_of(server(b"57P03")) == "again");
+    assert!(end_of(server(b"40001")) == "again");
+}
+
+#[test]
+#[partial]
+fn any_other_error_stops() {
+    assert!(
+        end_of(Cause::Line {
+            why: Broken::Defect { errno: 9 }
+        }) == "stop"
+    );
+    assert!(
+        end_of(Cause::Line {
+            why: Broken::Descriptor
+        }) == "stop"
+    );
+    assert!(end_of(server(b"28P01")) == "stop");
+    assert!(end_of(server(b"23505")) == "stop");
+    assert!(end_of(Cause::BadPassword) == "stop");
+    assert!(end_of(Cause::Unexpected) == "stop");
+    assert!(end_of(Cause::RolledBack) == "stop");
+}
+
+/// 0 rows send the next try to the offset. Any other number is not something that may happen.
+#[test]
+#[partial]
+fn no_rows_are_not_an_error() {
+    let rows = |count: u64| Cause::Rows { command: 1, count };
+    assert!(end_of(rows(0)) == "unsure");
+    assert!(end_of(rows(2)) == "stop");
+}
+
+/// Only a refusal that was already there may be of another log.
+#[test]
+#[partial]
+fn only_a_refusal_is_one() {
+    let row = |statement: &'static [u8]| Row {
+        statement,
+        values: Vec::new(),
+        rows: Rows::Any,
+    };
+    let made = [row(&EARTHQUAKE), row(&REFUSED)];
+    let rows = |command: usize, count: u64| Cause::Rows { command, count };
+    assert!(is_refusal(&made, &rows(1, 0)));
+    assert!(!is_refusal(&made, &rows(0, 0)));
+    assert!(!is_refusal(&made, &rows(2, 0)));
+    assert!(!is_refusal(&made, &rows(1, 2)));
+    assert!(!is_refusal(&made, &Cause::Unexpected));
+}
+
+/// Whether the offset ends the try in this way.
+#[partial]
+fn ends_as(settled: Settled, found: Option<i64>, name: &str) -> bool {
+    let said = match ended_by(settled, found) {
+        None => "save it",
+        Some(Tried::Saved) => "saved",
+        Some(Tried::Inside { count: 2, next: 12 }) => "inside",
+        Some(Tried::OtherLog) => "another log",
+        Some(Tried::Moved { found: Some(12) }) => "moved",
+        Some(Tried::Moved { found: None }) => "gone",
+        Some(_) => "another",
+    };
+    said == name
+}
+
+#[test]
+#[partial]
+fn the_offset_ends_the_try_or_not() {
+    assert!(ends_as(Settled::Again, Some(12), "save it"));
+    assert!(ends_as(Settled::Saved, Some(12), "saved"));
+    assert!(ends_as(Settled::Inside { count: 2 }, Some(12), "inside"));
+    assert!(ends_as(Settled::OtherLog, Some(12), "another log"));
+    assert!(ends_as(Settled::Moved, Some(12), "moved"));
+    assert!(ends_as(Settled::Moved, None, "gone"));
+}

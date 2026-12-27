@@ -44,29 +44,25 @@ VALUES (%(event_id)s, %(updated_at)s, %(magnitude)s, %(status)s, %(published_at)
 ON CONFLICT (event_id, updated_at) DO NOTHING
 """
 
-# The rule of ADR 43, after the event is saved. `ids` has its id and the other ones. The rows are
-# found by arrays, since a join may read the whole table or the whole index for each event (ADR 48).
-# A null among the heads finds nothing. Leaving it out here, with IS NOT NULL, lets PostgreSQL read
-# the whole index of the replaced IDs.
+# The rule of ADR 43, after the event is saved. `ids` has its id and the other ones. It is the
+# command of the consumer in Rattle, and a test compares them (ADR 58). `named` has also the ids
+# that their rows point to, and `family` the rows that point to any of them.
 LINK: Final[LiteralString] = """
-WITH heads AS (
-    SELECT unnest(%(ids)s::text[]) AS event_id
-    UNION
-    SELECT superseded_by FROM earthquakes WHERE event_id = ANY (%(ids)s::text[])
-), members AS (
-    SELECT event_id, updated_at FROM earthquakes
-    WHERE event_id = ANY (ARRAY(SELECT event_id FROM heads))
-    UNION
-    SELECT event_id, updated_at FROM earthquakes
-    WHERE superseded_by = ANY (ARRAY(SELECT event_id FROM heads))
-), winner AS (
-    SELECT event_id FROM members ORDER BY updated_at DESC, event_id COLLATE "C" LIMIT 1
+WITH named AS MATERIALIZED (
+    SELECT %(ids)s::text[] || ARRAY(
+        SELECT superseded_by FROM earthquakes WHERE event_id = ANY (%(ids)s::text[])
+    ) AS ids
+), family AS MATERIALIZED (
+    SELECT ids || ARRAY(SELECT event_id FROM earthquakes WHERE superseded_by = ANY (ids)) AS ids
+    FROM named
+), latest AS MATERIALIZED (
+    SELECT event_id FROM earthquakes WHERE event_id = ANY ((SELECT ids FROM family)::text[])
+    ORDER BY updated_at DESC, event_id COLLATE "C" LIMIT 1
 )
 UPDATE earthquakes
-SET superseded_by = nullif(winner.event_id, earthquakes.event_id)
-FROM winner
-WHERE earthquakes.event_id = ANY (ARRAY(SELECT event_id FROM members))
-    AND superseded_by IS DISTINCT FROM nullif(winner.event_id, earthquakes.event_id)
+SET superseded_by = nullif((SELECT event_id FROM latest), event_id)
+WHERE event_id = ANY ((SELECT ids FROM family)::text[])
+    AND superseded_by IS DISTINCT FROM nullif((SELECT event_id FROM latest), event_id)
 """
 
 # With no columns after ON CONFLICT: to name them, the user would need to read the table (ADR 47).

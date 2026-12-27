@@ -706,3 +706,252 @@ La décima es el programa de prueba sin ninguna verificación. Una especificaci�
 **Ninguna falsa alarma en las caídas.** Cada uno de tres servidores reales de Kafka fue muerto dos veces y detenido dos veces, con 8 lectores y `records` que llegaban hasta el momento de la caída. En las 12 caídas, todos los lectores recibieron todos los `records`, en orden: unos 80.000 en cada servidor. Esto se ejecutó una vez.
 
 **Tiempo:** unos 25 minutos.
+
+## Las decisiones del programa en Rattle
+
+26/12/2026, en el mini PC, con el compilador. El programa del consumer viene en cinco pull requests, y este es el primero: qué hacer después, sin IO. La [decisión 57](../adr/0057-the-database-and-the-client-have-two-offsets.es-419.md) tiene las reglas y lo que está demostrado.
+
+**Primero, un borrador que no fue a `main`.** La función que guarda tiene que conservar una conexión con PostgreSQL entre dos llamadas, y el cliente de Kafka solo le presta el programa. Una conexión se tiene que cerrar exactamente una vez, y el compilador rechaza un programa que olvida alguna. Nadie había intentado las dos cosas juntas aquí. Cabe: la función saca la conexión, la usa, y devuelve lo que quedó. La demostración dice que el lugar está vacío en ese momento, así que ninguna conexión se pierde ahí. Un contrato con las llamadas al sistema dice que cada vez usa la conexión que tiene, o abre una nueva solo si no tiene ninguna.
+
+- **Roturas a propósito:** 8 cambios, todos rechazados. El compilador rechazó 4: la última conexión olvidada, cerrada dos veces, nunca sacada, y una nueva abierta encima de la vieja. La demostración rechazó los otros 4.
+- **Con un Kafka y un PostgreSQL reales:** dos ejecuciones, cada una con la conexión cortada 3 veces y PostgreSQL matado una vez. `strace` vio 11 conexiones abiertas, contando las que fueron rechazadas, cada una cerrada una vez, y ningún `close` de algo que ya estaba cerrado.
+
+**Las decisiones,** rotas a propósito: 17 cambios, cada uno en una copia, y una copia sin cambios, que pasó.
+
+| Dónde estaba el error | Cuántos | La demostración rechazó | Solo las pruebas lo vieron | Nadie lo vio |
+|---|---|---|---|---|
+| Solo en el programa | 11 | 11 | 0 | 0 |
+| También en la especificación | 6 | 3 | 3 | 0 |
+
+- **La demostración rechazó,** también con la especificación cambiada: una parte dada por guardada con un offset más allá de su final, un registro de más contado como guardado, y el próximo offset dicho al cliente con registros por guardar.
+- **Solo las pruebas lo vieron,** con la especificación cambiada: un rechazo de otro log que se ignora, un último registro comparado sin su clave, y una parte descartada por una versión desconocida después de ella.
+
+**Cuatro de los rechazos no valieron al principio.** El cambio solo había quitado un nombre que la demostración usaba, así que el build falló por el motivo equivocado. Se hicieron de nuevo, con la demostración adaptada. Tres siguieron rechazados, o resultaron imposibles. El cuarto, el de la parte descartada, pasó la demostración, y las pruebas lo vieron.
+
+## La configuración y las frases del consumer en Rattle
+
+26/12/2026, en el mini PC, con el compilador. La segunda parte del programa, todavía sin IO: lo que lee del entorno y lo que escribe en el log. Las reglas y las palabras son las de la [página del consumer](../consumer.es-419.md).
+
+- **La configuración está demostrada.** Lo que se acepta siempre es bueno, tenga lo que tenga el entorno: una contraseña que no está vacía y solo tiene ASCII imprimible, un tópico de 1 a 249 caracteres permitidos, y puertos de 1 a 65535. Si más de una variable está mal, la primera de la página da el error, y el error nunca tiene el valor.
+- **Los números del log están demostrados:** son los que deben ser, en dígitos decimales. La biblioteca de Rattle ya dice cuáles son.
+- **Las palabras se ponen a prueba, y no se demuestran.** Un script toma cada frase de la página y escribe una prueba para ella, como hace con los 66 casos de `settings-v1.json`. Si alguien cambia la página, o agrega una frase, una prueba en Python falla hasta que la de Rattle la siga.
+- **De un error de PostgreSQL solo sale el código,** si tiene 5 letras mayúsculas o dígitos. Si no, el log dice `connection` en su lugar. Esa verificación está demostrada. Que no sale nada más del servidor está puesto a prueba, con un error que tiene una contraseña en su texto.
+
+Roturas a propósito: 28 cambios, cada uno en una copia, y una copia sin cambios, que pasó.
+
+| Dónde estaba el error | Cuántos | La demostración rechazó | Solo las pruebas lo vieron | Nadie lo vio |
+|---|---|---|---|---|
+| En el programa, donde hay demostración | 13 | 13 | 0 | 0 |
+| En las palabras, que no se demuestran | 9 | 0 | 9 | 0 |
+| También en la especificación | 6 | 3 | 3 | 0 |
+
+- **La demostración rechazó,** también con la especificación cambiada: el puerto 0, un tópico de 250 caracteres y una contraseña que no es ASCII. El lema que dice qué es una buena configuración tiene esos límites.
+- **Solo las pruebas lo vieron,** con la especificación cambiada: un tópico llamado `..`, un puerto de 6 dígitos y un código con letras minúsculas. Ningún lema tiene esas reglas, que vienen de la página.
+
+**Una prueba que falló una vez, y no por esto.** En una de las ejecuciones completas de Python, `test_the_rule_of_the_ids_uses_the_index` falló, y después pasó en todas las otras. Le pregunta a PostgreSQL cómo ejecutaría el SQL del consumer en Python en una tabla vacía. Si la limpieza automática de PostgreSQL, llamada `autovacuum`, pasa antes por la tabla vacía, el plan cambia a otro índice. La sesión de planificación encontró la causa y la reprodujo con la limpieza real. El SQL de los consumers en Go y Rattle no tiene esto. La prueba no cambió aquí.
+
+## La regla de los ID en Python, corregida otra vez
+
+26/12/2026, en un contenedor en la nube con 4 núcleos y 15 GiB. La sesión de planificación midió el comando de los ID en el consumer en Python, y todavía podía leer un índice entero con cada evento. El responsable del proyecto decidió que los tres consumers usan el de Rattle, en la [decisión 58](../adr/0058-one-command-for-the-rule-of-the-ids.es-419.md).
+
+**La causa es el momento del plan.** PostgreSQL guarda el plan de un comando que se repite, y lo hace con lo que sabe de la tabla en ese momento. Con casi ninguna fila, dos índices parecen costar lo mismo, y tomaba el equivocado: todo `earthquakes_pkey`, para buscar quién apunta a un ID. Las filas leídas en 1.000 eventos, sin nada que limpiara la tabla en el medio:
+
+| La tabla cuando empieza la sesión | El comando de antes | El de Rattle |
+|---|---|---|
+| Nueva | 3.297 | 3.297 |
+| Vacía, después de `VACUUM` o `ANALYZE` | 3.297 | 3.297 |
+| 1 fila, después de `ANALYZE` | 554.198 | 3.297 |
+| 2, 3 o 5 filas, después de `ANALYZE` | 3.297 | 3.297 |
+| 1, 2, 3 o 5 filas, después de `VACUUM` | De 554.198 a 558.198 | 3.297 |
+
+**La prueba de la primera corrección no lo veía.** Empezaba con 5 filas después de `ANALYZE`, que es uno de los casos buenos. Ahora tiene tres comienzos, y el pequeño tiene 1 fila. Con el comando de antes, lee 2.109.497 filas en 2.000 eventos, y falla.
+
+**Una tabla vacía no hace daño,** ya que el plan que queda se hace después de algunas ejecuciones, cuando ya hay filas.
+
+**Una prueba que fallaba a veces** tiene la misma causa. `test_the_rule_of_the_ids_uses_the_index` pide un plan con la tabla vacía, y la limpieza automática de PostgreSQL podía pasar por ella antes. Después de un `VACUUM` hecho a propósito, falla todas las veces con el comando de antes. Ahora se ejecuta en los tres comienzos, y pasa en todos.
+
+**Roto a propósito:** la sesión sin `enable_seqscan` apagado, el `JOIN` de la primera versión, y dos cambios pequeños en el texto del comando. Las pruebas vieron cada uno.
+
+**El resultado no cambió:** los 150 historiales aleatorios de los ID, las tablas de los ejemplos compartidos, y `compare_consumers.py` con Python y Go, que dio igual.
+
+## La verificación de las esperas falló otra vez
+
+26/12/2026, en un contenedor en la nube con 4 núcleos y 15 GiB. `test_the_right_client_passes` falló dos veces más en el CI, en cambios que no lo tocan. Es el error de la [primera vez](#una-prueba-que-falló-una-vez-en-main): la línea del cliente se lee con atraso, así que su espera parece más corta.
+
+| Dónde | La espera | Lo que vio la verificación | De cuánto fue el atraso, si la causa es esta |
+|---|---|---|---|
+| `main`, después del pull request 71 | 100 ms | 41 ms | 59 ms |
+| `main`, después del pull request 90 | 100 ms | 0 ms | 100 ms |
+| Pull request 91 | 200 ms | 96 ms | 104 ms |
+| Pull request 91 | 1.500 ms | 1.399 ms | 101 ms |
+
+**Un límite mayor no era la respuesta.** La primera corrección aceptaba 90 ms menos que la espera, y el atraso no tenía motivo para quedar por debajo de eso. El límite tampoco podía crecer: con 100 ms, un cliente que no espera nada pasaría. La sesión de planificación repitió el error leyendo las líneas con 120 ms de atraso, y esta también.
+
+**El tiempo mínimo ahora cuenta desde algo que viene siempre antes de la espera,** y no desde la línea. Así, una línea atrasada solo hace más largo el tiempo:
+
+- **Antes de una nueva conexión,** cuenta desde lo último que el broker falso hizo en la que se perdió.
+- **Cuando la función pide intentar de nuevo,** cuenta desde el Fetch que trajo los `records`. Puede haber muchas esperas antes del próximo Fetch, así que se suman.
+
+El tiempo máximo se sigue contando desde la línea. El límite de 50 o 90 ms ya no está. Lo que queda es 1 ms por cada espera: el reloj del cliente en Rattle solo tiene milisegundos enteros, así que una espera correcta de 100 ms puede tardar 99,1.
+
+**Con las líneas leídas 120 ms después, a propósito,** en una prueba, el cliente correcto pasa, y con la cuenta de antes fallaba. Se rechazaron un cliente que no espera y uno que espera solo la mitad.
+
+**Un caso más tenía la misma causa,** y lo encontró la sesión de planificación: `SIGTERM in the wait of a new try`. Mandaba la señal al leer el primer `retry`, cuya espera tiene solo 100 ms. Con la línea atrasada, la espera ya había terminado, y el cliente correcto se rechazó en 10 de 10 rondas. Ahora la señal va en la quinta espera, de 1,6 segundos, y el caso está en la prueba de las líneas atrasadas.
+
+**Los 26 casos que se ejecutan en el CI** se probaron entonces a mano con todas las líneas atrasadas, 3 veces cada uno. Con 120 ms, el cliente correcto pasó en todos. Con 200 ms, pasó en 25: `SIGTERM in the function, which saved all` se rechazó una vez en 3, y 16 veces en otras 20 rondas. Con 150 ms, pasó en las 20. Con 400 ms, pasó en 23. Los otros tres mandan la señal en un momento que entonces ya terminó: `nobody listens`, `SIGTERM in the function, which saved all` y `SIGTERM in the wait of the function, with records in memory`. Quedan como están, ya que el mayor atraso en el CI fue de 104 ms.
+
+**Con la máquina ocupada,** con 8 programas que nunca paran en 4 núcleos: el cliente correcto pasó en las 75 rondas, el que no espera se rechazó en las 50, y el que espera la mitad de lo que pidió la función, en las 12.
+
+**De dónde viene el atraso, aquí.** Sin forzar nada, la lectura se atrasó hasta 91 ms con la máquina libre, y hasta 109 con la máquina ocupada. Mientras Python crea un proceso, nada más se ejecuta en él, ni quien lee las líneas, y esta prueba crea unos 80 en pocos segundos. La mayoría de los mayores atrasos cayó dentro de uno de esos momentos, y con la máquina ocupada los tres más largos tardaron 100 ms cada uno. Otra idea, el turno de cada `thread`, se probó y no cambió el atraso.
+
+**Lo que no se sabe:** nadie vio el atraso en el propio CI, así que esta es solo la causa probable allí. Tampoco se sabe por qué queda tan cerca de 100 ms.
+
+**Todavía sin probar:** el cliente en Rattle con la cuenta nueva. Solo la máquina con el compilador puede hacerlo.
+
+## El consumer en Go usa el SQL del consumer en Rattle
+
+26/12/2026, en un contenedor en la nube con 4 núcleos. El responsable del proyecto decidió que los tres consumers usan el mismo texto para la regla de los ID, por la [decisión 58](../adr/0058-one-command-for-the-rule-of-the-ids.es-419.md), para que la Fase 7 compare los programas. Para eso, el asistente leyó ese texto en el código en Rattle. También vio los otros comandos del mismo archivo, y no usó nada de ellos.
+
+**El texto en Go no tenía ningún defecto.** La sesión de planificación midió los dos con 200.000 filas y el mismo cliente: la mediana de 1.000 eventos fue de 427 ms con el de Go y de 317 ms con el de Rattle.
+
+**`pgx` acepta el texto como está,** sin ningún tipo de más. Una prueba lee el archivo en Rattle y compara los dos. Las tablas compartidas, los 150 historiales al azar y `compare_consumers.py`, con Python y Go, salieron igual que antes.
+
+**Las filas leídas** ahora se cuentan a partir de cuatro comienzos: una tabla nueva, una vacía después de `VACUUM` y pequeñas después de `ANALYZE`, con 1 y con 6 filas. La prueba comprueba cuántas filas cree PostgreSQL que hay, y apaga la limpieza automática en esa tabla. En los cuatro, 2.000 eventos leen 9.000 filas por la clave, y ninguna de otra forma.
+
+**Cada tabla pequeña ve un defecto que la otra no ve.** La primera versión solo tenía la de 6 filas. La sesión de planificación vio que el texto que tenía el consumer en Python pasa a partir de ella, y solo se ve a partir de 1 fila. Con 1 en lugar de 6, la condición `IS NOT NULL`, que el texto en Go tuvo una vez, dejó de verse. Por eso quedan las dos.
+
+**Una señal tiene 10 segundos,** el límite de `docker stop`, en las pruebas del programa entero. Esperaban hasta 90 s, así que un programa lento para salir pasaría.
+
+**Roto a propósito,** de cinco maneras, y las pruebas las vieron todas:
+
+| Lo que se cambió | Lo que lo vio |
+|---|---|
+| `AND superseded_by IS NOT NULL` en la regla | La comparación con Rattle, y 1.005.000 filas por los punteros, solo a partir de 6 filas |
+| El texto que tenía el consumer en Python | La comparación con Rattle, y 2.754.177 filas por la clave, solo a partir de 1 fila |
+| `enable_seqscan` encendido | Más de 8.000.000 de filas sin índice, en tres de los cuatro comienzos |
+| Gana la versión más vieja | La comparación con Rattle, los historiales y las tablas compartidas |
+| 15 s para salir después de una señal | La prueba de la señal |
+
+**Tiempo:** unos 20 minutos.
+
+## Dos casos después de "no se sabe", en el consumer en Go
+
+26/12/2026, en un contenedor en la nube con 4 núcleos. La [decisión 42](../adr/0042-after-not-known-read-the-offset.es-419.md) no hablaba de un caso. No se había guardado nada, un `COMMIT` terminó con "no se sabe", y la base tiene entonces exactamente el primer offset de la parte. Los consumers en Go y en Rattle seguían desde ahí, y el consumer en Python se detenía. El responsable del proyecto decidió que los tres siguen. El texto de la decisión cambia con el consumer en Python, en otro pull request.
+
+**El código en Go no cambia:** ya hacía esto, pero ninguna prueba lo mostraba. La nueva usa un PostgreSQL real. Pierde el primer `COMMIT` de un programa, y otro programa guarda `records` mientras tanto. La parte va del offset 2 al 3:
+
+| El offset que encuentra entonces | Lo que la prueba exige |
+|---|---|
+| 1, antes de la parte | Se detiene |
+| 2, el primero de la parte | La parte entera se guarda, y se cuenta una sola vez |
+| 5, después del final | Se detiene |
+
+**Roto a propósito,** de tres formas, con todas las pruebas del paquete:
+
+| Lo que se cambió | Lo que lo vio |
+|---|---|
+| El primer offset también detiene (`<=` en lugar de `<`) | Solo la prueba nueva |
+| Un offset antes de la parte no detiene | La prueba nueva y otras dos |
+| Un offset después del final no detiene | La prueba nueva: el programa entra en pánico |
+
+**El segundo caso** es el mismo offset con otro `last_record_time_ms`, cuando ya había algo guardado. El código solo mira el offset, y vuelve a intentar. El responsable del proyecto decidió que esto queda así, y que el consumer en Python hace lo mismo. Una prueba nueva cambia esa hora en la base después del `COMMIT` perdido: la parte se guarda, y se cuenta una sola vez. Una copia del código que también comparaba la hora se detuvo ahí, y solo esta prueba del paquete lo vio.
+
+## El offset después de "no se sabe", igual en los tres consumers
+
+26/12/2026, en un contenedor en la nube con 4 núcleos y 15 GiB. Un punto de la revisión general, hecho antes. El de Python no hacía lo mismo que los otros dos en dos casos de la [decisión 42](../adr/0042-after-not-known-read-the-offset.es-419.md).
+
+**El primer offset:** nunca se guardó nada, la primera parte termina en "no se sabe" y, cuando el consumer lee otra vez, la base de datos tiene exactamente el offset del primer record de esa parte. El de Python se detenía. Los de Go y Rattle siguen desde ahí. La frase del de Python se contradecía: `the offset is 5, and not from 5 to 8`.
+
+**El responsable del proyecto decidió que los tres siguen.** Nada de la parte está guardado en ese momento, así que nada se pierde ni se repite. La decisión ahora lo dice, y nada más cambió en ella: un offset antes del primer record, o después del final de la parte, sigue deteniendo al consumer.
+
+**El mismo offset, con otro último record.** Algo ya estaba guardado, un intento falla, y la base de datos tiene el mismo offset, pero no el mismo último record. El de Python también se detenía aquí, con una frase del mismo tipo: `the offset is 10, and not from 10 to 20`. Comparaba la fila entera, y la decisión 42 decide solo por el offset. Ahora hace lo mismo, y sigue.
+
+**Lo que esto cuesta:** el de Python ya no nota ese cambio mientras se ejecuta. La [decisión 41](../adr/0041-the-consumer-recognizes-the-log.es-419.md) ya dice que el último record solo se compara cuando el programa inicia.
+
+**Con un PostgreSQL real,** una prueba nueva hace fallar el primer intento y después pone el offset ahí. La parte entera se guarda, una sola vez. Con el código de antes, se detiene. Otra prueba tiene un rechazo de otro log en el mismo lugar: el consumer lo intenta una vez más y se detiene, y no sigue sin fin. Una tercera cambia el último record: la parte se guarda, una sola vez, y el último record pasa a ser el de la parte.
+
+**Roto a propósito:** 8 cambios, como las dos reglas de antes, aceptar el offset antes del primero, o uno después del final de la parte. Las pruebas los vieron todos.
+
+**No está aquí:** los de Go y Rattle tienen una prueba del primer caso en sus propias sesiones.
+
+## El consumer en Rattle habla con PostgreSQL
+
+26/12/2026, en el mini PC, con el compilador. La tercera parte del programa: lee dónde terminó la última parte, e intenta una vez guardar una parte. La [decisión 59](../adr/0059-the-eight-seconds-are-of-the-whole-try.es-419.md) tiene las reglas y lo que está demostrado. Los dos clientes no cambiaron.
+
+**El contrato dice qué llamadas se hacen, y en qué orden.** Una parte solo se da por guardada después de una respuesta de PostgreSQL, a `COMMIT` o a la pregunta del offset. Sin conexión, nada se guarda antes de esa pregunta.
+
+**Un script nuevo, `check_try.py`,** tiene 70 casos en 26 segundos, en ocho PostgreSQL reales, cuatro a la vez. Entre el programa y PostgreSQL hay un programa nuestro que pasa los bytes. Pierde o corta un `COMMIT`, retiene su respuesta, corta la conexión después de un número de bytes, o deja que todo llegue tarde. Dentro de PostgreSQL, unos bloqueos lo hacen esperar en la pregunta, en un comando o en `COMMIT`.
+
+| Lo que se hizo | Lo que se vio |
+|---|---|
+| La conexión cortada en 77 puntos, cada uno después de un `COMMIT` sin respuesta | Todas las partes guardadas, una vez |
+| Un `COMMIT` que espera más de 8 segundos, y un intento siguiente con un registro más | El primer `COMMIT` termina en el medio de la parte nueva, que sigue desde ahí |
+| El login, la pregunta y un comando, todos lentos | 8 segundos en total, y no para cada uno |
+| SIGTERM en el login y en la pregunta | Sale en menos de 1 segundo |
+| SIGTERM en una transacción | La transacción termina, y queda guardada |
+| SIGTERM justo después de un `COMMIT` sin respuesta | Sale en menos de 9 segundos |
+
+**Un offset que ya es el del primer registro,** sin ningún offset antes de la parte, quiere decir que hay 0 registros guardados. Eso está demostrado, y se puso a prueba aquí: nada se da por guardado, y toda la parte sigue desde ese offset.
+
+Roturas a propósito: 32 cambios, cada uno en una copia, y una copia sin cambios, que pasó.
+
+| Dónde estaba el error | Cuántos | La demostración rechazó | Solo las pruebas lo vieron | Nadie lo vio |
+|---|---|---|---|---|
+| En el programa, donde hay demostración | 19 | 19 | 0 | 0 |
+| En lo que la especificación deja afuera | 4 | 0 | 4 | 0 |
+| También en la especificación | 9 | 4 | 5 | 0 |
+
+- **La especificación deja afuera** qué columna es cuál, el `WHERE` de la pregunta, el nombre del usuario y la lista de comandos que la conexión prepara.
+- **La demostración rechazó,** también con la especificación cambiada: una parte dada por guardada después de un `COMMIT` sin respuesta, o con 0 de sus registros guardados, una decisión con el offset que el programa recuerda y no con el que leyó, y una fila con un offset que no es el que sigue al del último registro.
+- **Solo las pruebas lo vieron,** con la especificación cambiada: 8 segundos para cada paso, un límite de 9,5 segundos, un límite de tiempo que detiene al consumer, 0 filas que lo detienen, y un rechazo de otro log que se olvida.
+
+**Uno de los 4 pasó todas las pruebas al principio:** una pregunta que lee el offset de cualquier tópico. La tabla de las pruebas solo tenía filas de uno. Ahora también tiene una fila de otro tópico, y una de otra partición.
+
+**El cliente demostrado pasa la nueva verificación de las esperas.** Después de [ese cambio](#la-verificación-de-las-esperas-falló-otra-vez), `check_run.py` corrió una vez aquí con el cliente en Rattle, sin nada más corriendo: 45 de 45 casos, en 67 segundos. Ninguna espera fue rechazada, con un margen de 1 ms para cada una.
+
+## La base de datos rechaza dos `offsets` que no se siguen
+
+26/12/2026, en un contenedor en la nube con 4 núcleos y 15 GiB. La revisión general encontró que Python y Go podían dejar registros afuera en silencio, si una fila de `consumer_offsets` tenía un hueco entre sus dos `offsets`. El de Rattle se detiene. La [decisión 60](../adr/0060-the-two-offsets-follow-each-other.es-419.md) tiene el caso, y la tabla ahora rechaza una fila así, con la migration 0005.
+
+**Una fila incorrecta que ya está ahí** hace fallar la migration. Una prueba vuelve a la migration 0004, escribe la fila y la ejecuta: falla, y la fila y la versión quedan como estaban.
+
+**Muchas pruebas creaban esa fila sin necesidad.** Cambiaban solo `next_offset`, para mirar otro defecto. Ahora cambian los dos `offsets`, y cada una se probó contra el error para el que existe:
+
+| La prueba | Lo que se rompió | Visto |
+|---|---|---|
+| Python, otra persona mueve el offset | Cualquier offset se acepta después de una falla | Sí |
+| Python, un rechazo de otro log | El rechazo se olvida | Sí |
+| Python, otro último registro | Queda el de antes | Sí |
+| Go, la frase después de un offset dentro de la parte | La frase tiene el offset de adentro | Sí |
+| Go, otra persona mueve el offset | Un offset antes de la parte se acepta | Sí |
+
+`scripts/check_try.py` necesita la fila, para ver que el programa en Rattle se detiene. Quita la regla solo en la base de datos de ese grupo.
+
+**Roto a propósito:** sin la migration, 11 pruebas fallan. Otras tres reglas, `>`, `>=` y una que no mira las filas que ya existen, también se vieron. El primer intento de la rotura sin la migration no valió: lo que falló fue la preparación de las pruebas, y no una prueba.
+
+**Las pruebas enteras del programa en Python** se ejecutaron con la regla, lo que la revisión no había terminado: 93 de 93. `compare_consumers.py` con Python y Go dio igual.
+
+**Todavía sin probar:** `check_try.py` con el programa demostrado. Solo la máquina con el compilador puede hacerlo.
+
+## El producer verifica su configuración
+
+El producer aceptaba cualquier tópico y cualquier puerto. Un valor incorrecto solo aparecía después, como error de la biblioteca de Kafka, con los feeds ya leídos. El puerto 70000 hasta se convertía en el puerto 4464, sin aviso. Ahora `produce` y `show-messages` verifican los dos primero, con las reglas, el orden y las frases del consumer.
+
+- **Un solo lugar:** `tremor_producer/settings.py` tiene las reglas, y el consumer en Python también las usa.
+- **El tópico se leía cuando se importaba el módulo.** Ahora el programa lee el tópico cuando empieza, y lo entrega a quien publica.
+- **El código de salida:** 0 sin `--once`, como en los consumers, para que Docker no inicie el programa de nuevo. Con `--once`, y en `show-messages`, 1.
+- **La contraseña y el puerto de PostgreSQL** no son del producer. Un caso de `testdata/settings-v1.json` en el que solo una de ellas es incorrecta es bueno para él.
+
+Las pruebas pasan 65 de los 66 casos de ese archivo por el producer. En el otro todo es incorrecto, y la frase es la de la contraseña. Las pruebas ven que, con un valor incorrecto, no se lee ningún feed y no se crea ningún cliente de Kafka. Los comandos reales también se ejecutaron con valores incorrectos: una línea, sin la pila de llamadas y sin el valor.
+
+**Roto a propósito:** 24 veces, en las reglas, en su orden, en la frase, en los códigos de salida y en lo que viene primero. Las pruebas las vieron todas.
+
+**La revisión encontró una que no veían.** Con `earthquakes` fijo en quien publica, o en lo que lee `show-messages`, las pruebas pasaban: solo veían el nombre entregado. Ahora una prueba usa un Kafka real con un tópico de otro nombre. `produce --once` publica en él, `show-messages` lee de él, y `earthquakes` sigue vacío. Si se rompe cualquiera de los dos, la prueba falla.
+
+## El servidor de la verificación del sitio sigue vivo después de un error
+
+En una máquina en la que el navegador no abría, `test_a_full_pipe_waits_for_nobody`, que no tiene nada que ver con el sitio, falló junto con las cinco pruebas del navegador. Sola, pasaba.
+
+**La causa:** `serve`, en `scripts/check_site.py`, solo detenía su servidor si nada se rompía. Después de un error, su hilo seguía vigilando el número de un socket ya cerrado. Linux da ese número al próximo archivo que se abre. Cuando era el pipe de la otra prueba, el hilo lo mantenía abierto, y una escritura sin lector funcionaba.
+
+Depende del número, y por eso solo ocurre a veces. Con el número forzado, la escritura funcionó 3 veces de 3, y ninguna con el servidor detenido. Ahora se detiene en todos los casos, con un `finally`, y una prueba ve que no queda ningún hilo. **Roto a propósito:** sin el `finally`, esa prueba falla.

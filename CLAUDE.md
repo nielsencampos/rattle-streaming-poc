@@ -43,7 +43,7 @@ uv run python ../scripts/capture_kafka.py --port 9092 --out /tmp/capture   # byt
 uv run python ../scripts/capture_postgres.py --out /tmp/capture   # the same for PostgreSQL, in a container of its own; needs Docker
 uv run python ../scripts/capture_session.py --out /tmp/capture   # what it answers to each step of our session; needs Docker
 uv run python ../scripts/capture_scram.py --out /tmp/capture   # a login with an example password; it changes each time; needs Docker
-uv run python ../scripts/rattle_testdata.py                      # copy them to the tests of rattle/, after a capture
+uv run python ../scripts/rattle_testdata.py                      # copy them to the tests of rattle/, after a capture; the sentences of docs/consumer.md too, after a change there
 uv run --env-file ../.env alembic upgrade head                   # the tables, on the local PostgreSQL
 uv run --env-file ../.env produce --once                         # read the feeds and publish, once
 uv run --env-file ../.env show-messages --last 5                 # what is in the topic
@@ -92,8 +92,9 @@ cd ../python && uv run python ../scripts/check_save.py ../rattle/bazel-bin/tremo
 cd ../python && uv run python ../scripts/check_login.py ../rattle/bazel-bin/tremor_pg/client/saver/saver    # the same, with a password and a server that lies; needs strace
 cd ../python && uv run python ../scripts/check_postgres.py ../rattle/bazel-bin/tremor_pg/client/saver/saver    # a real PostgreSQL of its own; needs Docker
 cd ../python && uv run python ../scripts/check_kills.py ../rattle/bazel-bin/tremor_pg/client/saver/saver    # the program and a real PostgreSQL killed in the middle of batches; needs Docker and strace
-bazel build //consumer/keeper                           # a program that saves parts of the topic, for the next line
+bazel build //consumer/keeper                           # a program that saves parts of the topic, for the next lines
 cd ../python && uv run python ../scripts/check_sql.py ../rattle/bazel-bin/consumer/keeper/keeper    # the SQL of the consumer, in real PostgreSQLs of its own; needs Docker
+cd ../python && uv run python ../scripts/check_try.py ../rattle/bazel-bin/consumer/keeper/keeper    # one try to save a part, with a bad network and SIGTERM, 8 s for all of it; needs Docker
 bazel build //log/teller                                # a program that writes log lines, for the next line
 python3 ../scripts/check_log.py bazel-bin/log/teller/teller    # with a full pipe, a closed one and a full disk; needs strace
 ../scripts/check_rattle.sh                              # proves everything, prints the summary for the PR

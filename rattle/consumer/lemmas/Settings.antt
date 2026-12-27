@@ -1,0 +1,80 @@
+-- What good settings are, whatever the environment had.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.consumer.specs.Settings use
+    all_in_a_name, given, in_a_name, is_topic, password, port, port_of, settings, topic
+from Rattle.consumer.types use
+    settings-Found as Found, settings-Settings as Settings, settings-Wrong as Wrong
+from Rattle.pg_client.specs.Secret use printable, typed
+from Rattle.pg_codec.specs.Tag use number, same
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleOwnership.References use RefValue
+from native.Bool use leb
+from native.List use length, lengths
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+
+-- The password is one that the client of PostgreSQL takes: not empty, and printable ASCII.
+abbrev pub Good : Settings → Type 0
+Good made =
+    (typed made.password ≡ true)
+    × (0 < length made.topic) × (length made.topic ≤ 249) × (all_in_a_name made.topic ≡ true)
+    × (0 < made.kafka_port) × (made.kafka_port ≤ 65535)
+    × (0 < made.postgres_port) × (made.postgres_port ≤ 65535)
+
+-- A password that was taken.
+good_password : (found : Option (RefValue (List ℕ))) (secret : List ℕ)
+    → password found ≡ Ok secret → typed secret ≡ true
+good_password None _ is = absurd (grind only is)
+good_password (Some text) secret is = go text.now is
+  where
+    go : (bytes : List ℕ)
+        → password (Some (record { now = bytes })) ≡ Ok secret → typed secret ≡ true
+    go [] is = absurd (grind only is)
+    go (byte ∷ rest) is = grind
+
+-- A topic that was taken, or the usual one.
+good_topic : (found : Option (RefValue (List ℕ))) (name : List ℕ) → topic found ≡ Some name
+    → (0 < length name) × (length name ≤ 249) × (all_in_a_name name ≡ true)
+good_topic None name is = grind (lengths)
+good_topic (Some text) name is = go text.now is
+  where
+    go : (bytes : List ℕ) → topic (Some (record { now = bytes })) ≡ Some name
+        → (0 < length name) × (length name ≤ 249) × (all_in_a_name name ≡ true)
+    go [] is = grind (lengths)
+    go (byte ∷ rest) is = grind
+
+-- A port that was taken, or the usual one.
+good_port : (found : Option (RefValue (List ℕ))) (usual made : ℕ) → 0 < usual → usual ≤ 65535
+    → port found usual ≡ Some made → (0 < made) × (made ≤ 65535)
+good_port None usual made some most is = grind
+good_port (Some text) usual made some most is = go text.now is
+  where
+    go : (bytes : List ℕ) → port (Some (record { now = bytes })) usual ≡ Some made
+        → (0 < made) × (made ≤ 65535)
+    go [] is = grind
+    go (byte ∷ rest) is = grind
+
+-- Settings that were taken are good.
+pub taken_is_good : (found : Found) (made : Settings) → settings found ≡ Ok made → Good made
+taken_is_good found made is =
+    go (password found.password) (topic found.topic) (port found.kafka_port 9092)
+      (port found.postgres_port 5432) refl refl refl refl
+  where
+    go : (secret : Result (List ℕ) Wrong) (name : Option (List ℕ)) (kafka postgres : Option ℕ)
+        → password found.password ≡ secret → topic found.topic ≡ name
+        → port found.kafka_port 9092 ≡ kafka → port found.postgres_port 5432 ≡ postgres
+        → Good made
+    go (Err _) _ _ _ a _ _ _ = absurd (grind only (is, a))
+    go (Ok _) None _ _ a b _ _ = absurd (grind only (is, a, b))
+    go (Ok _) (Some _) None _ a b c _ = absurd (grind only (is, a, b, c))
+    go (Ok _) (Some _) (Some _) None a b c d = absurd (grind only (is, a, b, c, d))
+    go (Ok secret) (Some name) (Some kafka) (Some postgres) a b c d =
+        let parts : (made.password ≡ secret) × (made.topic ≡ name) × (made.kafka_port ≡ kafka)
+            × (made.postgres_port ≡ postgres) = grind only (is, a, b, c, d) in
+        let one = good_password found.password secret a in
+        let two = good_topic found.topic name b in
+        let three = good_port found.kafka_port 9092 kafka omega omega c in
+        let four = good_port found.postgres_port 5432 postgres omega omega d in
+        grind only (parts, one, two, three, four)

@@ -3,6 +3,7 @@ Tests of saving in a real PostgreSQL: what is saved, and what happens when it go
 """
 
 import base64
+import re
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -18,9 +19,10 @@ from psycopg import errors
 
 import tremor_consumer.store as module
 from conftest import Stack
+from doc_files import ROOT
 from test_records import EXAMPLES, RECORDS
 from test_validate import to_record
-from tremor_consumer.statements import MOVE_PLACE
+from tremor_consumer.statements import LINK, MOVE_PLACE
 from tremor_consumer.store import CannotSave, Checked, Place, Store, TryAgain, passes
 from tremor_consumer.validate import Reason, check
 from tremor_producer.message import Event
@@ -122,6 +124,15 @@ class Database:
 
         return None if row is None else row[0]
 
+    def move_to(self, offset: int) -> None:
+        """
+        Move the offset by hand, with the last record right before it, as the table asks (ADR 60).
+        """
+        self.admin.execute(
+            "UPDATE consumer_offsets SET next_offset = %s, last_record_offset = %s",
+            [offset, offset - 1],
+        )
+
     def wait_for(self, condition: str, user: str = "tremor_consumer") -> None:
         """
         Wait for a connection of a user to be in a state.
@@ -211,30 +222,34 @@ def test_a_full_part(database: Database) -> None:
     assert database.store().place == Place(module.MAX_PART, 999, record.time, record.key)
 
 
-def test_a_large_table_is_not_read_for_each_event(database: Database) -> None:
+def rows_read(database: Database) -> int:
     """
-    PostgreSQL keeps the plan of a command, and one made for a small table may read all of it each
-    time, or a whole index, also after it grows. So this counts the rows that were read, by an index
-    or not, and not the time.
+    Count the rows of `earthquakes` that were read, by an index or not, after the connection of the
+    consumer ended and told its numbers.
     """
+    database.admin.execute(
+        "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity"
+        " WHERE usename = 'tremor_consumer'"
+    )
+    row = database.admin.execute(
+        "SELECT seq_tup_read + (SELECT sum(idx_tup_read) FROM pg_stat_user_indexes AS one"
+        " WHERE one.relid = pg_stat_user_tables.relid)"
+        " FROM pg_stat_user_tables WHERE relname = 'earthquakes'"
+    ).fetchone()
+    assert row is not None
 
-    def rows_read() -> int:
-        """
-        Count them, after the connection of the consumer ended and told its numbers.
-        """
-        database.admin.execute(
-            "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity"
-            " WHERE usename = 'tremor_consumer'"
-        )
-        row = database.admin.execute(
-            "SELECT seq_tup_read + (SELECT sum(idx_tup_read) FROM pg_stat_user_indexes AS one"
-            " WHERE one.relid = pg_stat_user_tables.relid)"
-            " FROM pg_stat_user_tables WHERE relname = 'earthquakes'"
-        ).fetchone()
-        assert row is not None
+    return int(row[0])
 
-        return int(row[0])
 
+def test_no_table_or_index_is_read_whole_for_each_event(
+    start_of_the_table: None, database: Database
+) -> None:
+    """
+    PostgreSQL keeps the plan of a command, and one made for an empty or small table may read all of
+    it, or a whole index, for each event, also after it grows. So this counts the rows, and not the
+    time.
+    """
+    count = 2_000
     record, event = EVENTS[0]
     events: list[Checked] = [
         (
@@ -247,19 +262,37 @@ def test_a_large_table_is_not_read_for_each_event(database: Database) -> None:
                 other_ids=() if offset % 10 else (f"id{offset - 7}",),
             ),
         )
-        for offset in range(1_005)
+        for offset in range(count)
     ]
-    first = database.store()
-    first.save(events[:5])
-    first.close()
-    before = rows_read()
-    database.admin.execute("ANALYZE earthquakes")
+    before = rows_read(database)
     store = database.store()
-    store.save(events[5:])
+
+    for start in range(0, count, module.MAX_PART):
+        store.save(events[start : start + module.MAX_PART])
+
     store.close()
+    read = rows_read(database) - before
 
     # About 3 for each event. With a whole table or index, it would be hundreds.
-    assert rows_read() - before < 10 * 1_000
+    assert read < 5 * count, f"{read} rows for {count} events"
+
+
+def test_the_rule_of_the_ids_is_the_one_of_rattle() -> None:
+    """
+    The same command in both, but for the spaces, the form of the parameter and `::text[]` (ADR 58).
+    """
+    source = (ROOT / "rattle" / "consumer" / "src" / "statements.rt").read_text(encoding="utf-8")
+    found = re.search(r'const IDS_SQL: &\[u8\] = b"((?:[^"\\]|\\.)*)";', source, re.DOTALL)
+    assert found is not None
+    rattle = re.sub(r"\\\n\s*", "", found[1]).replace('\\"', '"')
+
+    def words(sql: str) -> list[str]:
+        """
+        Cut a command in its words and signs.
+        """
+        return re.findall(r"\w+|[^\w\s]", sql.replace("::text[]", ""))
+
+    assert words(LINK.replace("%(ids)s", "$1")) == words(rattle)
 
 
 @pytest.mark.parametrize("part", [EVENTS[:3], REFUSED[:3]], ids=["events", "refusals"])
@@ -348,20 +381,99 @@ def test_the_offset_is_inside_the_part(database: Database) -> None:
     assert database.tables() == EXAMPLES["tables"]
 
 
-@pytest.mark.parametrize("change", ["next_offset = 1000", "next_offset = 3", None])
-def test_somebody_else_moves_the_offset(database: Database, change: str | None) -> None:
+@pytest.mark.parametrize("offset", [1_000, 3, None])
+def test_somebody_else_moves_the_offset(database: Database, offset: int | None) -> None:
     """
     After a failure, an offset beyond the part, before it, or gone stops the consumer.
     """
     store = database.store()
     store.save(CHECKED[:10])
     store.close()
-    database.admin.execute(
-        f"UPDATE consumer_offsets SET {change}" if change else "DELETE FROM consumer_offsets"
-    )
+
+    if offset is None:
+        database.admin.execute("DELETE FROM consumer_offsets")
+    else:
+        database.move_to(offset)
 
     with pytest.raises(CannotSave, match="somebody else"):
         store.save(CHECKED[10:20])
+
+
+FIRST, AFTER = CHECKED[10][0].offset, CHECKED[39][0].offset + 1
+
+
+@pytest.mark.parametrize("offset", [FIRST - 1, FIRST, AFTER + 1])
+def test_the_first_part_and_an_offset_that_was_not_there(database: Database, offset: int) -> None:
+    """
+    Nothing was saved, the first try fails, and then the database has an offset. At the first record
+    of the part, all of it is still to be saved. Before it, or beyond the part, somebody else moves
+    it.
+    """
+    part, store = CHECKED[10:40], database.store(save_seconds=0.5)
+
+    with database.admin.transaction():
+        database.admin.execute("LOCK TABLE consumer_offsets IN SHARE MODE")
+
+        with pytest.raises(TryAgain, match="connection"):
+            store.save(part)
+
+    database.admin.execute(
+        "INSERT INTO consumer_offsets VALUES ('earthquakes', 0, %s, %s)", [offset, offset - 1]
+    )
+    store.save_seconds = 8
+
+    if offset != FIRST:
+        with pytest.raises(CannotSave, match=f"the offset is {offset}, and not from {FIRST} to"):
+            store.save(part)
+
+        assert not database.tables()["rejected_events"]
+        return
+
+    store.save(part)
+    tables = database.tables()
+
+    assert database.next_offset() == AFTER
+    assert [one["record_offset"] for one in tables["rejected_events"]] == [
+        record.offset for record, outcome in part if isinstance(outcome, Reason)
+    ]
+    assert {(one["event_id"], one["updated_at"]) for one in tables["earthquake_revisions"]} == {
+        (outcome.event_id, outcome.updated) for _, outcome in part if isinstance(outcome, Event)
+    }
+
+
+def test_the_first_part_and_a_refusal_of_another_log(database: Database) -> None:
+    """
+    The offset is at the first record of the part, and one of its refusals is already there. It
+    stops, and does not try without end.
+    """
+    database.store().save(REFUSED[:1])
+    offset = REFUSED[0][0].offset
+    store = database.store()
+    store.place = None
+    store.close()
+    database.move_to(offset)
+
+    with pytest.raises(TryAgain, match="already saved"):
+        store.save(REFUSED[:3])
+
+    with pytest.raises(CannotSave, match="another log"):
+        store.save(REFUSED[:3])
+
+
+def test_the_same_offset_with_another_last_record(database: Database) -> None:
+    """
+    Only the offset decides after a failure: the part is saved, once, and the last record is then
+    the one of the part.
+    """
+    store = database.store()
+    store.save(CHECKED[:10])
+    store.close()
+    database.admin.execute(
+        "UPDATE consumer_offsets SET last_record_time_ms = 1, last_record_key = 'x'"
+    )
+    store.save(CHECKED[10:])
+
+    assert database.tables() == EXAMPLES["tables"]
 
 
 def test_another_log_with_the_same_name(database: Database) -> None:

@@ -1,0 +1,48 @@
+-- What the offset that the database has says of a part (ADR 42 and 47), and what the Kafka client
+-- is told (ADR 17). `Lemmas.Settling` says what they mean.
+
+from Prim.Native.Nat use suc, ℕ
+from Rattle.client.types use choice-Handed as Handed
+from Rattle.consumer.specs.Part use last_of
+from Rattle.consumer.types use
+    item-Item as Item, settling-Settled as Settled
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIntegers.Integer use eqb_ℤ, ltb_ℤ, pos, ℤ, ◌+ℤ◌
+from native.List use get_elem?
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], ◌∷◌
+
+-- The offset did not move. With a refusal that was already there, it is of another log.
+abbrev pub still : (refusal_there : Bool) → Settled
+still refusal_there = cond refusal_there Settled.OtherLog Settled.Again
+
+-- How many of the first records are before this offset.
+abbrev pub count_before : ℤ → List Item → ℕ
+count_before _ [] = 0
+count_before offset (item ∷ items) =
+    cond (ltb_ℤ item.offset offset) (suc (count_before offset items)) 0
+
+-- An offset that is there, and is not the one before the part, which starts at `low` and has this
+-- last record.
+abbrev pub by_offset : (low : ℤ) → (last : Item) → List Item → (offset : ℤ) → Settled
+by_offset low last items offset =
+    cond (eqb_ℤ offset (last.offset +ℤ pos 1)) Settled.Saved
+      (cond (ltb_ℤ offset low || ltb_ℤ last.offset offset) Settled.Moved
+        (Settled.Inside (count_before offset items)))
+
+-- The whole table. The offset may be missing before the part, and then it starts at its first
+-- record.
+abbrev pub settled : (before : Option ℤ) → List Item → (refusal_there : Bool)
+    → (found : Option ℤ) → Settled
+settled _ [] _ _ = Settled.Moved
+settled None (_ ∷ _) refusal_there None = still refusal_there
+settled (Some _) (_ ∷ _) _ None = Settled.Moved
+settled None (first ∷ items) _ (Some offset) =
+    by_offset first.offset (last_of first items) (first ∷ items) offset
+settled (Some before) (first ∷ items) refusal_there (Some offset) =
+    cond (eqb_ℤ offset before) (still refusal_there)
+      (by_offset before (last_of first items) (first ∷ items) offset)
+
+-- The offset of the first record that is not saved, or the next one of the client if all are.
+abbrev pub saved_up_to : List Handed → (done : ℕ) → (next : ℤ) → ℤ
+saved_up_to records done next = elim (get_elem? records done) [ Some it ↦ it.offset | None ↦ next ]

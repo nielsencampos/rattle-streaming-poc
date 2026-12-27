@@ -1,0 +1,191 @@
+-- Where the last part ended, and how it is read: the calls to PostgreSQL that find it (ADR 41, 42
+-- and 59).
+
+from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌^◌
+from Rattle.consumer.specs.Part use given
+from Rattle.consumer.types use
+    part-Partition as Partition, place-DATABASE as DATABASE, place-LIMIT as LIMIT,
+    place-Place as Place, place-Server as Server, place-USER as USER,
+    statements-PLACE_SQL as PLACE_SQL, taking-Last as Last
+from Rattle.line.specs.Line use TimeRead, clock, deadline_after
+from Rattle.line.types use line-Broken as Broken
+from Rattle.pg_client.specs.Connection use Asked, Asking, Closed, Closing, Opened, Opening, plan
+from Rattle.pg_client.types use
+    cause-Cause as Cause, connection-Connection as Connection, connection-Who as Who
+from Rattle.pg_codec.types use request-Value as Value
+from Rattle.session.types use preparing-Statement as Statement
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends
+from Rattle.wire.specs use signed
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleIntegers.Integer use eqb_ℤ, pos, ℤ, ◌+ℤ◌
+from RattleOwnership.References use RefValue
+from std.Bool use cond, false, not, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- ---- The answer
+
+-- The number that these bytes are, if they are exactly 8.
+abbrev pub number : List ℕ → Option ℤ
+number bytes = elim (signed 8 bytes) [
+    Ok found ↦ elim found.1 [ [] ↦ Some found.0 | _ ∷ _ ↦ None ]
+  | Err _ ↦ None
+  ]
+
+-- The same for a value that may be NULL.
+abbrev pub number_or_null : Option (List ℕ) → Option (Option ℤ)
+number_or_null None = Some None
+number_or_null (Some bytes) = elim (number bytes) [ Some it ↦ Some (Some it) | None ↦ None ]
+
+-- The place, if the two offsets follow each other. No record has the largest offset of 64 bits.
+abbrev pub placed : (next offset : Option ℤ) → (time : Option (Option ℤ)) → Option (List ℕ)
+    → Option Place
+placed (Some next) (Some offset) (Some time_ms) key =
+    cond (not (eqb_ℤ offset (pos 9223372036854775807)) && eqb_ℤ next (offset +ℤ pos 1))
+      (Some (record {
+        next = next; last = record { offset = offset; time_ms = time_ms; key = key; }; }))
+      None
+placed (Some _) (Some _) None _ = None
+placed (Some _) None _ _ = None
+placed None _ _ _ = None
+
+-- The place that a row has: its offset, and the offset, the time and the key of the last record.
+abbrev pub place_of : List (Option (List ℕ)) → Option Place
+place_of (Some next ∷ Some offset ∷ time_ms ∷ key ∷ []) =
+    placed (number next) (number offset) (number_or_null time_ms) key
+place_of _ = None
+
+-- What all the answer says. No row is a good answer too: nothing was ever saved.
+abbrev pub place_in : List (List (Option (List ℕ))) → Option (Option Place)
+place_in [] = Some None
+place_in (row ∷ []) = elim (place_of row) [ Some place ↦ Some (Some place) | None ↦ None ]
+place_in (_ ∷ _ ∷ _) = None
+
+-- ---- The time
+
+-- How long a whole try may take, in milliseconds.
+abbrev pub try_ms : ℕ
+try_ms = 8000
+
+-- What is left until a deadline, if the clock answered, and never more than a whole try.
+abbrev pub left_of : (deadline : ℕ) → Result ℕ Broken → ℕ
+left_of deadline (Ok now) = min try_ms (deadline - now)
+left_of _ (Err _) = 0
+
+-- The clock is read once, and `wait` is what is left.
+abbrev pub Left : (deadline : ℕ) → (before after : List Exchange) → (wait : ℕ) → Type 0
+Left deadline before after wait =
+    (now : Result ℕ Broken) × TimeRead (λ time. time) before after now
+    × (wait ≡ left_of deadline now)
+
+-- ---- The calls
+
+-- Who enters: the user of the consumer, always with a password, in a session that reads no whole
+-- table.
+abbrev pub who : Server → Who
+who server = record {
+  user = record { now = USER };
+  database = record { now = DATABASE };
+  application = record { now = USER };
+  whole_tables = false;
+  password = Some server.password
+}
+
+-- The values of the question.
+abbrev pub asks_for : Partition → List Value
+asks_for partition = [ Value.Bytes partition.topic, Value.Int4 partition.number ]
+
+-- The question of `statements.rt`: a text and an integer, by their numbers in PostgreSQL.
+abbrev pub question : Statement
+question = record {
+  name = record { now = []; };
+  sql = record { now = PLACE_SQL; };
+  types = record { now = [ 25, 23 ]; };
+}
+
+-- A connection that opens with that question, and at the end. The commands are some list: which
+-- ones is not said here.
+abbrev pub Entering : Server → (before now : List Exchange) → Type 0
+Entering server before now =
+    (statements : List Statement)
+    × Opening server.port server.signals try_ms LIMIT (who server)
+        (plan (who server) statements question) before now
+
+abbrev pub Entered : Server → (before after : List Exchange) → Result Connection Cause → Type 0
+Entered server before after result =
+    (statements : List Statement)
+    × Opened server.port server.signals try_ms LIMIT (who server)
+        (plan (who server) statements question) before after result
+
+-- What `look` did and gave. The deadline is made by the first call of all, and the question only
+-- has what is left of it. The place is what PostgreSQL answered to this question, on this
+-- connection, and nothing else.
+pub data Looked (server : Server) (partition : Partition) (before : List Exchange)
+    : (after : List Exchange) → Result (Connection × Option Place × ℕ) Cause → Type 0 where
+  no_clock : (after : List Exchange) (why : Broken)
+      → TimeRead (λ time. min (2 ^ 64 - 1) (time + try_ms)) before after (Err why)
+      → Looked server partition before after (Err (Cause.Line why))
+  not_open : (one after : List Exchange) (it : Appends clock before one) (why : Cause)
+      → Entered server one after (Err why)
+      → Looked server partition before after (Err why)
+  not_read : (one two three after : List Exchange) (it : Appends clock before one)
+      (connection : Connection) (wait : ℕ) (why : Cause)
+      → Entered server one two (Ok connection)
+      → Left (deadline_after try_ms it.call) two three wait
+      → Asked connection (asks_for partition) wait three after (Err why)
+      → Looked server partition before after (Err why)
+  strange : (one two three four after : List Exchange) (it : Appends clock before one)
+      (connection same : Connection) (wait : ℕ) (rows : List (List (Option (List ℕ))))
+      → Entered server one two (Ok connection)
+      → Left (deadline_after try_ms it.call) two three wait
+      → Asked connection (asks_for partition) wait three four (Ok (rows, same))
+      → place_in rows ≡ None
+      → Closed same four after
+      → Looked server partition before after (Err Cause.Unexpected)
+  looked : (one two three after : List Exchange) (it : Appends clock before one)
+      (connection same : Connection) (wait : ℕ) (rows : List (List (Option (List ℕ))))
+      (place : Option Place)
+      → Entered server one two (Ok connection)
+      → Left (deadline_after try_ms it.call) two three wait
+      → Asked connection (asks_for partition) wait three after (Ok (rows, same))
+      → place_in rows ≡ Some place
+      → Looked server partition before after
+          (Ok (same, place, deadline_after try_ms it.call))
+
+-- The same at any moment.
+pub data Looking (server : Server) (partition : Partition) (before now : List Exchange)
+    : Type 0 where
+  reads_clock : Appends clock before now → Looking server partition before now
+  opens : (one : List Exchange) → Appends clock before one → Entering server one now
+      → Looking server partition before now
+  counts : (one two : List Exchange) (connection : Connection)
+      → Appends clock before one → Entered server one two (Ok connection)
+      → Appends clock two now
+      → Looking server partition before now
+  asks : (one two three : List Exchange) (it : Appends clock before one)
+      (connection : Connection) (wait : ℕ)
+      → Entered server one two (Ok connection)
+      → Left (deadline_after try_ms it.call) two three wait
+      → Asking connection (asks_for partition) wait three now
+      → Looking server partition before now
+  shuts : (one two three four : List Exchange) (it : Appends clock before one)
+      (connection same : Connection) (wait : ℕ) (rows : List (List (Option (List ℕ))))
+      → Entered server one two (Ok connection)
+      → Left (deadline_after try_ms it.call) two three wait
+      → Asked connection (asks_for partition) wait three four (Ok (rows, same))
+      → place_in rows ≡ None
+      → Closing same four now
+      → Looking server partition before now
+
+-- What `start` gives: the same, without the deadline.
+abbrev pub without_deadline : Result (Connection × Option Place × ℕ) Cause
+    → Result (Connection × Option Place) Cause
+without_deadline (Ok (connection, place, _)) = Ok (connection, place)
+without_deadline (Err why) = Err why
+
+abbrev pub Started : Server → Partition → (before after : List Exchange)
+    → Result (Connection × Option Place) Cause → Type 0
+Started server partition before after result =
+    (all : Result (Connection × Option Place × ℕ) Cause)
+    × Looked server partition before after all × (result ≡ without_deadline all)

@@ -706,3 +706,252 @@ The tenth is the test program with no check at all. A specification that accepts
 **No false alarm in outages.** Each of three real brokers was killed twice and stopped twice, with 8 readers and records arriving until the moment of the outage. In the 12 outages, every reader got every record, in order: about 80,000 in each broker. This ran once.
 
 **Time:** about 25 minutes.
+
+## The decisions of the program in Rattle
+
+2026-12-26, on the mini PC, with the compiler. The program of the consumer comes in five pull requests, and this is the first one: what to do next, with no IO. [Decision 57](../adr/0057-the-database-and-the-client-have-two-offsets.md) has the rules and what is proved.
+
+**First, a draft that did not go to `main`.** The function that saves has to hold a connection to PostgreSQL between two calls, and Kafka's client only lends the program to it. A connection has to be closed exactly once, and the compiler refuses a program that forgets one. Nobody had tried the two together here. It fits: the function takes the connection out, uses it, and puts back what is left. The proof says that the place is empty at that moment, so no connection is lost there. A contract with the system calls says that a turn uses the connection that it has, or opens a new one only if it has none.
+
+- **Broken on purpose:** 8 changes, all refused. The compiler refused 4: the last connection forgotten, closed twice, never taken out, and a new one opened over the old one. The proof refused the other 4.
+- **With a real Kafka and a real PostgreSQL:** two runs, each one with the connection cut 3 times and PostgreSQL killed once. `strace` saw 11 connections opened, also the ones that were refused, each one closed once, and no `close` of something that was already closed.
+
+**The decisions,** broken on purpose: 17 changes, each one in a copy, and a copy with no change, which passed.
+
+| Where the mistake was | How many | The proof refused | Only the tests saw | Nobody saw |
+|---|---|---|---|---|
+| Only in the program | 11 | 11 | 0 | 0 |
+| In the specification too | 6 | 3 | 3 | 0 |
+
+- **The proof refused,** also with the specification changed: a part called saved with an offset beyond its end, one more record counted as saved, and the next offset told to the client with records left.
+- **Only the tests saw,** with the specification changed: a refusal of another log that is ignored, a last record compared without its key, and a part thrown away because of an unknown version after it.
+
+**Four of the refusals did not count at first.** The change had only taken away a name that the proof used, so the build failed for the wrong reason. They were made again, with the proof adapted. Three were still refused, or shown to be impossible. The fourth, the part that is thrown away, passed the proof, and the tests saw it.
+
+## The settings and the sentences of the consumer in Rattle
+
+2026-12-26, on the mini PC, with the compiler. The second part of the program, still with no IO: what it reads from the environment, and what it writes in the log. The rules and the words are the ones of [the page of the consumer](../consumer.md).
+
+- **The settings are proved.** What is taken is always good, whatever the environment has: a password with something in it and only printable ASCII, a topic from 1 to 249 characters that it may have, and ports from 1 to 65535. If more than one is wrong, the first one of the page gives the error, and the error never has the value.
+- **The numbers of the log are proved** to be the ones that they should be, in decimal digits. Rattle's library already says what those are.
+- **The words are tested, and not proved.** A script takes each sentence from the page and writes a test for it, as it does with the 66 cases of `settings-v1.json`. If somebody changes the page, or adds a sentence, a test in Python fails until the one in Rattle follows it.
+- **Of an error of PostgreSQL, only the code goes out,** if it is 5 capital letters or digits. If not, the log says `connection` in its place. That check is proved. That nothing else of the server goes out is tested, with an error whose text has a password.
+
+Broken on purpose: 28 changes, each one in a copy, and a copy with no change, which passed.
+
+| Where the mistake was | How many | The proof refused | Only the tests saw | Nobody saw |
+|---|---|---|---|---|
+| In the program, where it is proved | 13 | 13 | 0 | 0 |
+| In the words, which are not proved | 9 | 0 | 9 | 0 |
+| In the specification too | 6 | 3 | 3 | 0 |
+
+- **The proof refused,** also with the specification changed: port 0, a topic of 250 characters, and a password that is not ASCII. The lemma that says what good settings are has these limits.
+- **Only the tests saw,** with the specification changed: a topic called `..`, a port of 6 digits, and a code with small letters. No lemma states these rules, which come from the page.
+
+**A test that failed once, and not because of this.** In one of the complete runs of Python, `test_the_rule_of_the_ids_uses_the_index` failed, and then it passed in all the others. It asks PostgreSQL how it would run the SQL of the consumer in Python on an empty table. If the automatic cleaning of PostgreSQL, called `autovacuum`, goes over the empty table first, the plan changes to another index. The planning session found the cause, and made it happen again with the real cleaning. The SQL of the consumers in Go and Rattle does not have this. The test did not change here.
+
+## The rule of the IDs in Python, corrected again
+
+2026-12-26, in a container in the cloud with 4 cores and 15 GiB. The planning session measured the command of the IDs in the consumer in Python, and it could still read a whole index for each event. The maintainer decided that the three consumers use the one of Rattle, in [decision 58](../adr/0058-one-command-for-the-rule-of-the-ids.md).
+
+**The cause is the moment of the plan.** PostgreSQL keeps the plan of a command that repeats, and makes it with what it knows of the table at that moment. With almost no rows, two indexes seem to cost the same, and it took the wrong one: all of `earthquakes_pkey`, to look for who points to an ID. The rows read in 1,000 events, with nothing cleaning the table in the meantime:
+
+| The table when the session starts | The command of before | The one of Rattle |
+|---|---|---|
+| New | 3,297 | 3,297 |
+| Empty, after `VACUUM` or `ANALYZE` | 3,297 | 3,297 |
+| 1 row, after `ANALYZE` | 554,198 | 3,297 |
+| 2, 3 or 5 rows, after `ANALYZE` | 3,297 | 3,297 |
+| 1, 2, 3 or 5 rows, after `VACUUM` | From 554,198 to 558,198 | 3,297 |
+
+**The test of the first correction did not see it.** It started with 5 rows after `ANALYZE`, which is one of the good cases. Now it has three starts, and the small one has 1 row. With the command of before, it reads 2,109,497 rows in 2,000 events, and fails.
+
+**An empty table does no harm,** since the plan that stays is made after some executions, when there are rows already.
+
+**A test that failed sometimes** has the same cause. `test_the_rule_of_the_ids_uses_the_index` asks for a plan with an empty table, and the automatic cleaning of PostgreSQL could go through it before. After a `VACUUM` made on purpose, it fails each time with the command of before. Now it runs in the three starts, and passes in all.
+
+**Broken on purpose:** the session with no `enable_seqscan` off, the joins of the first version, and two small changes in the text of the command. The tests saw each one.
+
+**The result did not change:** the 150 random histories of the IDs, the tables of the shared examples, and `compare_consumers.py` with Python and Go, which came out equal.
+
+## The check of the waits failed again
+
+2026-12-26, in a container in the cloud with 4 cores and 15 GiB. `test_the_right_client_passes` failed twice more in the CI, in changes that do not touch it. It is the mistake of [the first time](#a-test-that-failed-once-in-main): the line of the client is read late, so its wait looks shorter.
+
+| Where | The wait | What the check saw | How late, if this is the cause |
+|---|---|---|---|
+| `main`, after pull request 71 | 100 ms | 41 ms | 59 ms |
+| `main`, after pull request 90 | 100 ms | 0 ms | 100 ms |
+| Pull request 91 | 200 ms | 96 ms | 104 ms |
+| Pull request 91 | 1,500 ms | 1,399 ms | 101 ms |
+
+**A larger limit was not the answer.** The first correction accepted 90 ms less than the wait, and the delay had no reason to stay below that. It could not go further either: with 100 ms, a client that does not wait at all would pass. The planning session made the error again by reading the lines 120 ms late, and so did this one.
+
+**The least time now counts from something that is always before the wait,** and not from the line. So a late line only makes the time longer:
+
+- **Before a new connection,** from the last thing that the fake broker did in the one that was lost.
+- **When the function asks to try again,** from the Fetch that brought the records. There may be many waits before the next Fetch, so they add up.
+
+The most time still counts from the line. The limit of 50 or 90 ms is gone. What is left is 1 ms for each wait: the clock of the client in Rattle has only whole milliseconds, so a right wait of 100 ms may take 99.1.
+
+**With the lines read 120 ms late on purpose,** in a test, the right client passes, and it failed with the counting of before. These were refused: a client that does not wait, and one that waits half of the time.
+
+**One more case had the same cause,** and the planning session found it: `SIGTERM in the wait of a new try`. It sent the signal when it read the first `retry`, whose wait has only 100 ms. With the line late, the wait was over, and the right client was refused in 10 of 10 runs. Now the signal goes in the fifth wait, of 1.6 seconds, and the case is in the test of the late lines.
+
+**All the 26 cases that run in the CI** were then tried by hand with every line late, 3 times each. With 120 ms, the right client passed in all. With 200 ms, it passed in 25: `SIGTERM in the function, which saved all` was refused once in 3, and 16 times in 20 more runs. With 150 ms, it passed in all of 20. With 400 ms, it passed in 23. The other three send the signal in a moment that is then over: `nobody listens`, `SIGTERM in the function, which saved all`, and `SIGTERM in the wait of the function, with records in memory`. They stay as they are, since the longest delay in the CI was 104 ms.
+
+**On a busy machine,** with 8 programs that never stop on 4 cores: the right client passed in all of 75 runs, the one that does not wait was refused in all of 50, and the one that waits half of what the function asked, in all of 12.
+
+**Where the delay comes from, here.** With nothing forced, the reading was up to 91 ms late with an idle machine, and up to 109 with a busy one. While Python makes a process, nothing else runs in it, not even who reads the lines, and this test makes about 80 in a few seconds. Most of the largest delays were inside one of those moments, and on the busy machine the three longest ones took 100 ms each. Another idea, the turn of each thread, was tried and did not change the delay.
+
+**What is not known:** nobody saw the delay in the CI itself, so this is only the likely cause there. Nor is it known why it stays so close to 100 ms.
+
+**Not tried yet:** the client in Rattle with the new counting. Only the machine with the compiler can do it.
+
+## The consumer in Go uses the SQL of the one in Rattle
+
+2026-12-26, in a container in the cloud with 4 cores. The maintainer decided that the three consumers use the same text for the rule of the IDs, by [decision 58](../adr/0058-one-command-for-the-rule-of-the-ids.md), so that Phase 7 compares the programs. For this, the assistant read that text in the code in Rattle. It also saw the other commands of the same file, and used nothing of them.
+
+**The text in Go had no defect.** The planning session measured both with 200,000 rows and the same client: the median of 1,000 events was 427 ms with the one in Go, and 317 ms with the one in Rattle.
+
+**`pgx` takes the text as it is,** with no type added. A test reads the file in Rattle and compares both. The shared tables, the 150 random histories and `compare_consumers.py`, with Python and Go, came out the same as before.
+
+**The rows that are read** are now counted from four starts: a new table, an empty one after `VACUUM`, and small ones after `ANALYZE`, with 1 and with 6 rows. The test checks how many rows PostgreSQL thinks that there are, and turns its own cleaning off for that table. From the four, 2,000 events read 9,000 rows by the key and none in any other way.
+
+**Each small table sees a defect that the other does not.** The first version had only the one with 6 rows. The planning session saw that the text that the consumer in Python had passes from there, and is only seen from 1 row. With 1 in the place of 6, the condition `IS NOT NULL`, which the text in Go once had, was no longer seen. So both stay.
+
+**A signal has 10 seconds,** the limit of `docker stop`, in the tests of the whole program. They waited up to 90 s, so a program that is slow to leave would pass.
+
+**Broken on purpose,** in five ways, and the tests saw all of them:
+
+| What was changed | What saw it |
+|---|---|
+| `AND superseded_by IS NOT NULL` in the rule | The comparison with Rattle, and 1,005,000 rows by the pointers, only from 6 rows |
+| The text that the consumer in Python had | The comparison with Rattle, and 2,754,177 rows by the key, only from 1 row |
+| `enable_seqscan` on | More than 8,000,000 rows with no index, in three of the four starts |
+| The oldest version wins | The comparison with Rattle, the histories and the shared tables |
+| 15 s to leave after a signal | The test of the signal |
+
+**Time:** about 20 minutes.
+
+## Two cases after "not known", in the consumer in Go
+
+2026-12-26, in a container in the cloud with 4 cores. [Decision 42](../adr/0042-after-not-known-read-the-offset.md) did not speak of one case. Nothing was ever saved, a `COMMIT` ended with "not known", and the database then has exactly the first offset of the part. The consumers in Go and Rattle went on from there, and the one in Python stopped. The maintainer decided that the three go on. The text of the decision changes with the consumer in Python, in another pull request.
+
+**The code in Go does not change:** it already did this, but no test showed it. The new one uses a real PostgreSQL. It loses the first `COMMIT` of a program, and another program saves records in the meantime. The part has the offsets 2 and 3:
+
+| The offset that it then finds | What the test asks for |
+|---|---|
+| 1, before the part | It stops |
+| 2, the first of the part | The whole part is saved, and told once |
+| 5, after the end | It stops |
+
+**Broken on purpose,** in three ways, with all the tests of the package:
+
+| What was changed | What saw it |
+|---|---|
+| The first offset also stops (`<=` in the place of `<`) | Only the new test |
+| An offset before the part does not stop | The new test and two others |
+| An offset after the end does not stop | The new test: the program panics |
+
+**The second case** is the same offset with another `last_record_time_ms`, when something was already saved. The code only looks at the offset, and tries again. The maintainer decided that this stays, and that the consumer in Python does the same. A new test changes that time in the database after the lost `COMMIT`: the part is saved, and told once. A copy of the code that also compared the time stopped there, and only this test of the package saw it.
+
+## The offset after "not known", the same in the three consumers
+
+2026-12-26, in a container in the cloud with 4 cores and 15 GiB. A point of the general review, made earlier. The one in Python did not do the same as the other two in two cases of [decision 42](../adr/0042-after-not-known-read-the-offset.md).
+
+**The first offset:** nothing was ever saved, the first part ends in "not known", and when the consumer reads again, the database has exactly the offset of the first record of that part. The one in Python stopped. The ones in Go and Rattle go on from there. The sentence of the one in Python contradicted itself: `the offset is 5, and not from 5 to 8`.
+
+**The maintainer decided that the three go on.** Nothing of the part is saved at that moment, so nothing is lost or repeated. The decision now says it, and nothing else in it changed: an offset before the first record, or beyond the part, still stops the consumer.
+
+**The same offset, with another last record.** Something was already saved, a try fails, and the database has the same offset, and not the same last record. The one in Python also stopped here, with a sentence of the same kind: `the offset is 10, and not from 10 to 20`. It compared the whole row, and decision 42 decides only by the offset. Now it does the same, and goes on.
+
+**What this costs:** the one in Python no longer notices that change while it runs. [Decision 41](../adr/0041-the-consumer-recognizes-the-log.md) already says that the last record is only compared when the program starts.
+
+**With a real PostgreSQL,** in a new test the first try fails, and then the offset is put there. The whole part is saved, once. With the code of before, it stops. Another test has a refusal of another log in the same place: the consumer tries once more and stops, and not without end. A third one changes the last record: the part is saved, once, and the last record is then the one of the part.
+
+**Broken on purpose:** 8 changes, such as the two rules of before, accepting the offset before the first one, or one beyond the part. The tests saw all of them.
+
+**Not here:** the ones in Go and Rattle get a test of the first case in their own sessions.
+
+## The consumer in Rattle talks to PostgreSQL
+
+2026-12-26, on the mini PC, with the compiler. The third part of the program: it reads where the last part ended, and tries once to save a part. [Decision 59](../adr/0059-the-eight-seconds-are-of-the-whole-try.md) has the rules and what is proved. The two clients did not change.
+
+**The contract says which calls are made, and in which order.** A part is only called saved after an answer of PostgreSQL, to `COMMIT` or to the question of the offset. With no connection, nothing is saved before that question.
+
+**A new script, `check_try.py`,** has 70 cases in 26 seconds, in eight real servers of PostgreSQL, four at a time. Between the program and PostgreSQL there is a proxy, a program of ours that passes the bytes on. It loses or cuts a `COMMIT`, keeps its answer, cuts the connection after a number of bytes, or lets everything come late. Inside PostgreSQL, locks make it wait in the question, in a command or in `COMMIT`.
+
+| What was done | What was seen |
+|---|---|
+| The connection cut at 77 points, each one after a `COMMIT` with no answer | Every part saved, once |
+| A `COMMIT` that waits for more than 8 seconds, and a next try with one record more | The first `COMMIT` ends in the middle of the new part, which goes on from there |
+| The login, the question and a command, all slow | 8 seconds in all, and not for each one |
+| SIGTERM in the login and in the question | It leaves in less than 1 second |
+| SIGTERM in a transaction | The transaction ends, and is saved |
+| SIGTERM right after a `COMMIT` with no answer | It leaves in less than 9 seconds |
+
+**An offset that is already the one of the first record,** with no offset before the part, means that 0 records are saved. That is proved, and tested here: nothing is called saved, and the whole part goes on from that offset.
+
+Broken on purpose: 32 changes, each one in a copy, and a copy with no change, which passed.
+
+| Where the mistake was | How many | The proof refused | Only the tests saw | Nobody saw |
+|---|---|---|---|---|
+| In the program, where it is proved | 19 | 19 | 0 | 0 |
+| In what the specification leaves out | 4 | 0 | 4 | 0 |
+| In the specification too | 9 | 4 | 5 | 0 |
+
+- **The specification leaves out** which column is which, the `WHERE` of the question, the name of the user, and the list of commands that the connection prepares.
+- **The proof refused,** also with the specification changed: a part called saved after a `COMMIT` with no answer, or with 0 of its records saved, a decision with the offset that the program remembers and not the one that it read, and a row with two offsets that do not follow.
+- **Only the tests saw,** with the specification changed: 8 seconds for each step, a limit of 9.5 seconds, a time limit that stops the consumer, 0 rows that stop it, and a refusal of another log that is forgotten.
+
+**One of the 4 passed all the tests at first:** a question that reads the offset of any topic. The table of the tests only had rows of one. Now it also has a row of another topic, and one of another partition.
+
+**The proved client passes the new check of the waits.** After that [change](#the-check-of-the-waits-failed-again), `check_run.py` ran once here with the client in Rattle, with nothing else running: 45 of 45 cases, in 67 seconds. No wait was refused, with a margin of 1 ms for each one.
+
+## The database refuses two offsets that do not follow
+
+2026-12-26, in a container in the cloud with 4 cores and 15 GiB. The general review found that Python and Go could leave out records in silence, if a row of `consumer_offsets` had a gap between its two offsets. The one in Rattle stops. [Decision 60](../adr/0060-the-two-offsets-follow-each-other.md) has the case, and the table now refuses such a row, with the migration 0005.
+
+**A wrong row that is already there** makes the migration fail. A test goes back to the migration 0004, writes the row and runs it: it fails, and the row and the version stay as they were.
+
+**Many tests made that row with no need.** They changed only `next_offset`, to look at another defect. They now change both offsets, and each one was tried against the mistake that it exists for:
+
+| The test | What was broken | Seen |
+|---|---|---|
+| Python, somebody else moves the offset | Any offset is accepted after a failure | Yes |
+| Python, a refusal of another log | The refusal is forgotten | Yes |
+| Python, another last record | The one of before stays | Yes |
+| Go, the sentence after an offset inside the part | The sentence has the offset inside it | Yes |
+| Go, somebody else moves the offset | An offset before the part is accepted | Yes |
+
+`scripts/check_try.py` needs the row, to see that the program in Rattle stops. It takes the rule away in the database of that group only.
+
+**Broken on purpose:** without the migration, 11 tests fail. Three other rules, `>`, `>=` and one that does not look at the rows that are there, were seen too. The first try of the break without the migration did not count: the preparation of the tests failed, and not a test.
+
+**The whole tests of the program in Python** ran with the rule, which the review had not finished: 93 of 93. `compare_consumers.py` with Python and Go came out equal.
+
+**Not tried yet:** `check_try.py` with the proved program. Only the machine with the compiler can do it.
+
+## The producer checks its settings
+
+The producer took any topic and any port. A wrong one appeared only later, as an error of the Kafka library, after the feeds had been read. The port 70000 even became the port 4464, with no warning. Now `produce` and `show-messages` check both first, with the rules, the order and the sentences of the consumer.
+
+- **One place:** `tremor_producer/settings.py` has the rules, and the consumer in Python uses them too.
+- **The topic was read when the module was imported.** Now the program reads it when it starts, and gives it to what publishes.
+- **The exit code:** 0 without `--once`, as the consumers do, so that Docker does not start it again. With `--once`, and in `show-messages`, 1.
+- **The password and the port of PostgreSQL** are not of the producer. A case of `testdata/settings-v1.json` where only one of them is wrong is good for it.
+
+The tests try 65 of the 66 cases of that file in the producer. In the other one everything is wrong, and the sentence is that of the password. The tests see that with a wrong value, no feed is read, and no Kafka client is made. The real commands also ran with wrong values: one line, with no trace of the calls and without the value.
+
+**Broken on purpose:** 24 times, in the rules, in their order, in the sentence, in the exit codes and in what comes first. The tests saw them all.
+
+**The review found one that they did not see.** With `earthquakes` fixed in what publishes, or in what `show-messages` reads, the tests passed: they saw only the name that was given. Now a test uses a real Kafka with a topic of another name. `produce --once` publishes there, `show-messages` reads from there, and `earthquakes` stays empty. With each of the two broken, it fails.
+
+## The server of the site check stays alive after an error
+
+On a machine where the browser did not open, `test_a_full_pipe_waits_for_nobody`, which has nothing to do with the site, failed together with the five browser tests. Alone it passed.
+
+**The cause:** `serve`, in `scripts/check_site.py`, only stopped its server if nothing broke. After an error, its thread went on watching the number of a socket that was closed. Linux gives that number to the next file that is opened. When it was the pipe of the other test, the thread kept it open, and writing with no reader worked.
+
+It depends on the number, so it happens only sometimes. With the number forced, writing worked 3 times in 3, and never with the server stopped. Now it stops in every case, with a `finally`, and a test sees that no thread stays. **Broken on purpose:** without the `finally`, that test fails.

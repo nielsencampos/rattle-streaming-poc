@@ -27,7 +27,7 @@ Después de "no se sabe", y también cuando el comando del offset cambia 0 filas
 | Dentro de la parte | Los `records` anteriores a él están guardados | Sigue desde ahí |
 | Cualquier otro | Otro programa mueve el offset | Se detiene, con un error |
 
-Si no puede leerlo, responde `TryAgain`, y la próxima llamada empieza con esa misma lectura. Para la primera parte de todas, "justo antes" es que no haya ninguna fila ahí.
+Si no puede leerlo, responde `TryAgain`, y la próxima llamada empieza con esa misma lectura. Para la primera parte de todas, "justo antes" es que no haya ninguna fila ahí. Si la fila aparece de todos modos, con exactamente el offset del primer record de esa parte, nada de la parte está guardado: la función sigue desde ahí.
 
 Los otros finales siguen la [decisión 30](0030-which-errors-of-postgresql-pass.es-419.md): una conexión perdida, un límite de tiempo o un error que pasa da `TryAgain`, y cualquier otro da `Stop`.
 
@@ -40,3 +40,4 @@ Los otros finales siguen la [decisión 30](0030-which-errors-of-postgresql-pass.
 - Por demostrar: la función solo dice que una parte está guardada después de una respuesta de PostgreSQL que lo dice, al `COMMIT` o a la lectura del offset.
 - Un test quita el `WHERE` a propósito, y tiene que ver el mismo evento dos veces.
 - La [decisión 47](0047-a-row-that-is-already-there.es-419.md) corrige esta: antes del comando del offset, un rechazo que ya existe daría un error que detiene al consumer. La fila del primer offset también.
+- La [decisión 59](0059-the-eight-seconds-are-of-the-whole-try.es-419.md) dice cómo hace el programa esta lectura, y cuánto puede tardar. El `COMMIT` que termina en el medio de una parte se puso a prueba ahí.

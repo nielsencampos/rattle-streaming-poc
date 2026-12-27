@@ -62,3 +62,7 @@ Um ADR (registro de decisão de arquitetura) é uma nota curta sobre uma decisã
 | 54 | [Cada defeito é definido sozinho](0054-each-defect-is-defined-alone.pt-BR.md) |
 | 55 | [O cliente pede para não ler tabelas inteiras, ao entrar](0055-the-client-asks-not-to-read-whole-tables.pt-BR.md) |
 | 56 | [A prova diz quais comandos uma parte tem, e as tabelas testam o SQL](0056-the-proof-says-the-commands-the-tables-test-the-sql.pt-BR.md) |
+| 57 | [O banco e o cliente do Kafka têm dois offsets](0057-the-database-and-the-client-have-two-offsets.pt-BR.md) |
+| 58 | [Um só comando para a regra dos IDs](0058-one-command-for-the-rule-of-the-ids.pt-BR.md) |
+| 59 | [Os 8 segundos são da tentativa inteira](0059-the-eight-seconds-are-of-the-whole-try.pt-BR.md) |
+| 60 | [Os dois offsets de uma linha se seguem](0060-the-two-offsets-follow-each-other.pt-BR.md) |

@@ -3,17 +3,46 @@
 
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Calls
 
-from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
 from Rattle.consumer.crate.needs use
+    digits-add_natural-digits-preserved-goal, digits-add_natural-returns-goal,
     item-read-ids_array-ids-requires-goal, part-add_item-earthquake_row-requires-goal,
     part-add_item-revision_row-requires-goal, part-rows-offset_row-requires-goal,
-    part-rows-returns-goal
+    part-rows-returns-goal, settling-saved_up_to-returns-goal,
+    settling-settle-overflow_add-offset-goal, settling-settle-returns-goal,
+    settling-settle-returns-then-offset-offset-2-goal,
+    settling-settle-returns-then-offset-offset-goal, taking-is_last-returns-goal,
+    taking-take_part-loop-record-preserved-goal, taking-take_part-returns-goal
+pub from Rattle.consumer.crate.proofs.Calls use
+    place-look-io-close-always, place-look-io-enter-connection-always,
+    place-look-io-left-limit_ms-always, place-look-io-read-rows-always, place-look-io-returns,
+    place-look-io-returns-in-Err, place-look-io-returns-in_err-connection,
+    place-look-io-returns-in_err-rows, trying-is_refusal-returns, trying-keep-io-save-end-always,
+    trying-keep-returns-clause-inside, trying-look_first-io-close-always,
+    trying-look_first-io-left-limit_ms-always, trying-look_first-io-returns,
+    trying-look_first-io-returns-in-Err, trying-look_first-returns-clause-inside,
+    trying-look_first-returns-in-Err-clause-inside, trying-try_part-returns-in-End-clause-inside,
+    trying-try_part-io-keep-always, trying-try_part-io-look_first-always,
+    trying-try_part-io-returns, trying-try_part-io-returns-in-End, place-enter-io-returns
+from Rattle.consumer.specs.Item use Read
+from Rattle.consumer.specs.Lemmas.Digits use one_more, the_first, written_at
 from Rattle.consumer.specs.Lemmas.Facts use ends_with, event_of_item, ids_fit, nothing
+from Rattle.consumer.specs.Lemmas.Settling use by_table, last_fits, starts_at
+from Rattle.consumer.specs.Lemmas.Taking use
+    Cutting, cut_at_end, cut_at_unknown, cut_ends, cut_goes_on
 from Rattle.consumer.specs.Part use items_rows
+from Rattle.consumer.specs.Taking use Of, UnknownAt, lent
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.core.specs.Numbers.Decimal use of_natural
+from Rattle.event.types use verdict-Checked as Checked
 from Rattle.event.specs.Checked use Answer, came_as
+from RattleGenerated.Prelude use Err, Ok
+from native.List use drop, elements, length, lengths, set
+from native.Nat use pow-suc
 from std.List use [], append-nil, append_assoc, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
+from std.Logic use inl, inr, ◌≢◌
 from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
 pub ruleset default_tactic = (auto, append-nil, append_assoc)
@@ -62,3 +91,161 @@ part-rows-returns known =
         ∙ sym ends.1
     | inr way ↦
         way.out-is ∙ all ∙ sym (nothing partition before items grind) ]
+
+-- ---- The digits of a number
+
+-- One more digit is in the buffer, and there are still some.
+pub digits-add_natural-digits-preserved {𝓁} : digits-add_natural-digits-preserved-goal {𝓁}
+digits-add_natural-digits-preserved known =
+    let (some, most, fits, size, is) = known.digits.invariant in
+    let at_is : known.digits.at ≡ suc known.at.result = omega only (some, known.at.is) in
+    let power : 10 ^ known.digits.at ≡ 10 * 10 ^ known.at.result =
+        ap (λ at. 10 ^ at) at_is ∙ grind only (pow-suc) in
+    let fewer : known.left.result < 10 ^ known.at.result =
+        grind only (fits, power, known.left.is) in
+    let room : 0 < known.at.result = positive known.at.result known.left.result fewer
+        known.if-left-eq0.is in
+    let more : (known.digits.left / 10) ≢ 0 = λ none. known.if-left-eq0.is (known.left.is ∙ none) in
+    let shown = written_at known.at.result known.digits.buffer (48 + known.digits.left % 10)
+        (omega only (at_is, most, size)) in
+    (room, omega only (at_is, most), fewer, grind only (size, lengths),
+      is ∙ one_more known.digits.left (drop known.digits.at known.digits.buffer) more
+      ∙ ap (λ at. of_natural (known.digits.left / 10)
+          ++ ((48 + known.digits.left % 10) ∷ drop at known.digits.buffer)) at_is
+      ∙ ap (λ rest. of_natural (known.digits.left / 10) ++ rest) (sym shown)
+      ∙ ap (λ left. of_natural left ++ drop known.at.result (set known.digits.buffer known.at.result
+          (48 + known.digits.left % 10))) (sym known.left.is))
+  where
+    positive : (at left : ℕ) → left < 10 ^ at → left ≢ 0 → 0 < at
+    positive zero left small some = absurd (grind only (small, some))
+    positive (suc _) _ _ _ = omega
+
+-- This digit is the first one of the number.
+pub digits-add_natural-returns {𝓁} : digits-add_natural-returns-goal {𝓁}
+digits-add_natural-returns known =
+    let (some, most, _, size, is) = known.digits.invariant in
+    let at_is : known.digits.at ≡ suc known.at.result = omega only (some, known.at.is) in
+    let shown = written_at known.at.result known.digits.buffer (48 + known.digits.left % 10)
+        (omega only (at_is, most, size)) in
+    let first = the_first known.digits.left (drop known.digits.at known.digits.buffer)
+        (sym known.left.is ∙ known.if-left-eq0.is) in
+    let whole : of_natural known.args.number
+        ≡ drop known.at.result (set known.digits.buffer known.at.result
+            (48 + known.digits.left % 10)) =
+        is ∙ first ∙ ap (λ at. (48 + known.digits.left % 10) ∷ drop at known.digits.buffer) at_is
+          ∙ sym shown in
+    grind (auto, whole)
+
+-- ---- What to do next
+
+-- What is at that place, if there is one.
+pub settling-saved_up_to-returns {𝓁} : settling-saved_up_to-returns-goal {𝓁}
+settling-saved_up_to-returns known = grind (elements)
+
+-- All three are compared.
+pub taking-is_last-returns {𝓁} : taking-is_last-returns-goal {𝓁}
+taking-is_last-returns known = grind (with_elements)
+
+-- The last record of a good part has another offset after it.
+pub settling-settle-overflow_add-offset {𝓁} : settling-settle-overflow_add-offset-goal {𝓁}
+settling-settle-overflow_add-offset known =
+    let small = last_fits known.args.items.now known.in-Some-3.field-0.now grind
+        known.requires.good.0 in
+    grind only (small, known.ranges-last)
+
+-- The offset is there, and is not the one before the part: it goes by the rest of the table.
+pub settling-settle-returns-then-offset-offset {𝓁} :
+    settling-settle-returns-then-offset-offset-goal {𝓁}
+settling-settle-returns-then-offset-offset known =
+    let table = by_table known.args.before known.args.items.now known.in-Some-2.field-0.now
+        known.in-Some-3.field-0.now known.args.refusal_there known.in-Some.field-0 grind grind
+        grind in
+    rw known.in-Some.is (grind only (table, known.if-offset-offset.is))
+
+pub settling-settle-returns-then-offset-offset-2 {𝓁} :
+    settling-settle-returns-then-offset-offset-2-goal {𝓁}
+settling-settle-returns-then-offset-offset-2 known =
+    let table = by_table known.args.before known.args.items.now known.in-Some-2.field-0.now
+        known.in-Some-3.field-0.now known.args.refusal_there known.in-Some.field-0 grind grind
+        grind in
+    let low : known.match-before.low ≡ starts_at known.args.before known.in-Some-2.field-0.now =
+        elim known.match-before.branch [
+          inl way ↦ way.low-is ∙ sym (ap (λ it. starts_at it known.in-Some-2.field-0.now)
+            way.in-Some-before.is)
+        | inr way ↦ way.low-is ∙ sym (ap (λ it. starts_at it known.in-Some-2.field-0.now)
+            way.in-None-before.is) ] in
+    rw known.in-Some.is
+      (grind only (table, low, known.if-offset-offset.is, known.after-if-offset-low-2.branch))
+
+pub settling-settle-returns {𝓁} : settling-settle-returns-goal {𝓁}
+settling-settle-returns known =
+    let table = by_table known.args.before known.args.items.now known.in-Some-2.field-0.now
+        known.in-Some-3.field-0.now known.args.refusal_there known.in-Some.field-0 grind grind
+        grind in
+    let low : known.match-before.low ≡ starts_at known.args.before known.in-Some-2.field-0.now =
+        elim known.match-before.branch [
+          inl way ↦ way.low-is ∙ sym (ap (λ it. starts_at it known.in-Some-2.field-0.now)
+            way.in-Some-before.is)
+        | inr way ↦ way.low-is ∙ sym (ap (λ it. starts_at it known.in-Some-2.field-0.now)
+            way.in-None-before.is) ] in
+    rw known.in-Some.is
+      (grind only (table, low, known.if-offset-offset.is, known.if-offset-low.is,
+        known.if-offset-offset-else-offset-low.is, known.count_before.ensures.value))
+
+-- ---- Cutting a part
+
+-- What was read is this record, judged.
+pub taking-take_part-loop-record-preserved {𝓁} : taking-take_part-loop-record-preserved-goal {𝓁}
+taking-take_part-loop-record-preserved known =
+    let it = known.in-Some.field-0.now in
+    let item = known.in-Ok.field-0 in
+    let left : known.loop-record.record-iterator ≡ it ∷ known.borrow-next.new = grind in
+    let (offset, time, key, value, judged) : Read it.offset it.time_ms known.lent-key.result
+          known.lent-value.result (Ok item) =
+        subst (Read it.offset it.time_ms known.lent-key.result known.lent-value.result)
+          known.in-Ok.is known.read.ensures.value in
+    let cut = subst (Cutting known.args.records.now known.loop-record.items) left
+        known.loop-record.invariant.0 in
+    let same : Of it item = (offset, time, key ∙ known.lent-key.ensures.value,
+        value ∙ known.lent-value.ensures.value) in
+    rw known.push.ensures.value
+      (cut_goes_on known.args.records.now known.loop-record.items it known.borrow-next.new item cut
+        same judged,
+      grind only (lengths, known.loop-record.invariant.1, known.len.ensures.value,
+        known.if-len-most.is))
+
+-- The part ends for one of its three reasons, and has at least one record.
+pub taking-take_part-returns {𝓁} : taking-take_part-returns-goal {𝓁}
+taking-take_part-returns known =
+    let records = known.args.records.now in
+    let items = known.loop-record.items in
+    let most = known.args.most in
+    let cut = known.loop-record.invariant.0 in
+    let fits = known.loop-record.invariant.1 in
+    let ends = cut_ends most records items known.loop-record.record-iterator cut in
+    elim known.after-loop-record.branch [
+      inl way ↦
+        let full : length items ≡ most = sym way.len.ensures.value ∙ way.if-len-most.is in
+        ends (grind only (full, known.requires.some)) fits (inl full)
+    | inr (inl way) ↦
+        let it = way.in-Some.field-0.now in
+        let version = way.in-Err.field-0 in
+        let left : known.loop-record.record-iterator ≡ it ∷ known.borrow-next.new = grind in
+        let unknown : Read it.offset it.time_ms way.lent-key.result way.lent-value.result
+              (Err version) =
+            subst (Read it.offset it.time_ms way.lent-key.result way.lent-value.result)
+              way.in-Err.is way.read.ensures.value in
+        let at : UnknownAt records (length items) version =
+            cut_at_unknown records items it known.borrow-next.new version
+              (subst (Cutting records items) left cut)
+              (subst (λ key. Answer (came_as it.time_ms key (lent it.value))
+                  (Checked.UnknownVersion version)) way.lent-key.ensures.value
+                (subst (λ value. Answer (came_as it.time_ms way.lent-key.result value)
+                    (Checked.UnknownVersion version)) way.lent-value.ensures.value unknown)) in
+        ends (grind only (way.is_empty.ensures.value, way.if-is_empty.is)) fits
+          (inr (inr (version, at)))
+    | inr (inr way) ↦
+        let none : known.loop-record.record-iterator ≡ [] = grind in
+        let all : length items ≡ length records =
+            cut_at_end records items (subst (Cutting records items) none cut) in
+        ends (grind only (all, known.requires.records.0)) fits (inr (inl all)) ]

@@ -1,0 +1,227 @@
+//! Where the last part ended, as the database says it, read over a new connection.
+
+use crate::part::Partition;
+use crate::statements::{QUESTION, STATEMENTS};
+use crate::taking::Last;
+use line::{deadline_in, read_clock};
+use pg_client::{Cause, Connection, Row, Who, close, open, read};
+use pg_codec::Value;
+
+ghost { use Rattle.consumer.specs.Place as rules };
+ghost { from Rattle.line.specs.Line use clock };
+ghost { from Rattle.std.specs.System.Io use Own };
+ghost { from Rattle.std.specs.System.Linux use Appends };
+
+/// How long a whole try may take, in milliseconds: from the new connection, if it needs one, to
+/// the answer to COMMIT. With the second of the goodbye, it is below the 10 of `docker stop`.
+pub(crate) const TRY_MS: u32 = 8_000;
+/// The largest message of PostgreSQL. A row may have the key of a record, which may be as large as
+/// what Kafka's client takes, so this is the same limit.
+const LIMIT: u32 = 104_858_624;
+
+/// The user of the consumer, which is also the name that PostgreSQL shows for this program.
+const USER: [u8; 15] = *b"tremor_consumer";
+/// The database.
+const DATABASE: [u8; 6] = *b"tremor";
+
+/// How to get to PostgreSQL.
+#[derive(Clone, Copy)]
+pub struct Server<'a> {
+    /// Its port on this computer.
+    pub port: u16,
+    /// The descriptor that says that a signal came.
+    pub signals: u32,
+    /// The password of the consumer.
+    pub password: &'a [u8],
+}
+
+/// Where the last part ended.
+#[derive(Drop)]
+pub struct Place {
+    /// The offset of the next record: always the one after `last`.
+    pub next: i64,
+    /// The last record that was saved.
+    pub last: Last,
+}
+
+/// The number that these bytes are, if they are exactly 8.
+fn number(bytes: &[u8]) -> Option<i64>
+    ensures { result ≡ rules.number bytes.now }
+{
+    let mut input = bytes;
+    match wire::read_i64(&mut input) {
+        Ok(value) if input.is_empty() => Some(value),
+        _ => None,
+    }
+}
+
+/// The same for a value that may be NULL, which is `Some(None)`.
+fn number_or_null(value: &Option<Vec<u8>>) -> Option<Option<i64>>
+    ensures { result ≡ rules.number_or_null value.now }
+{
+    match value {
+        Some(bytes) => match number(bytes) {
+            Some(value) => Some(Some(value)),
+            None => None,
+        },
+        None => Some(None),
+    }
+}
+
+/// The place that a row has, or nothing if it is not one that a consumer writes.
+fn place_of(row: &Row) -> Option<Place>
+    ensures { result ≡ rules.place_of row.now }
+{
+    if row.len() != 4 {
+        return None;
+    }
+    let (Some(next), Some(offset)) = (&row[0], &row[1]) else {
+        return None;
+    };
+    let (Some(next), Some(offset)) = (number(next), number(offset)) else {
+        return None;
+    };
+    let Some(time_ms) = number_or_null(&row[2]) else {
+        return None;
+    };
+    if offset == i64::MAX || next != offset + 1 {
+        return None;
+    }
+    let key = match &row[3] {
+        Some(bytes) => Some(bytes.to_vec()),
+        None => None,
+    };
+    Some(Place {
+        next,
+        last: Last {
+            offset,
+            time_ms,
+            key,
+        },
+    })
+}
+
+/// What the answer says: `Some(None)` if there is no row, and nothing if it is no answer to our
+/// question.
+pub(crate) fn place_in(rows: &[Row]) -> Option<Option<Place>>
+    ensures { result ≡ rules.place_in rows.now }
+{
+    if rows.is_empty() {
+        return Some(None);
+    }
+    if rows.len() != 1 {
+        return None;
+    }
+    match place_of(&rows[0]) {
+        Some(place) => Some(Some(place)),
+        None => None,
+    }
+}
+
+/// How many milliseconds are left until a deadline, and never more than a whole try. With no clock
+/// there are none, and then whoever waits finds that out too.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub(crate) fn left(deadline: u64) -> u32
+    always io { Own (Appends clock io.old) io.log }
+    ensures io { rules.Left deadline io.old io.new result }
+{
+    let Ok(now) = read_clock() else {
+        return 0;
+    };
+    if now >= deadline {
+        return 0;
+    }
+    if deadline - now > TRY_MS as u64 {
+        return TRY_MS;
+    }
+    (deadline - now) as u32
+}
+
+/// Opens a connection as the user of the consumer, with all its commands.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn enter(server: &Server) -> Result<Connection, Cause>
+    requires { 0 < server.now.port }
+    always io { Own (rules.Entering server.now io.old) io.log }
+    ensures io { rules.Entered server.now io.old io.new result }
+{
+    let who = Who {
+        user: &USER,
+        database: &DATABASE,
+        application: &USER,
+        whole_tables: false,
+        password: Some(server.password),
+    };
+    open(
+        server.port,
+        server.signals,
+        TRY_MS,
+        LIMIT,
+        &who,
+        &STATEMENTS,
+        QUESTION,
+    )
+}
+
+/// Opens a connection and reads the place, all with one deadline, which it also gives, so that
+/// what comes next has only the time that is left.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub(crate) fn look(
+    server: &Server,
+    partition: Partition,
+) -> Result<(Connection, Option<Place>, u64), Cause>
+    requires { 0 < server.now.port }
+    always io { Own (rules.Looking server.now partition io.old) io.log }
+    ensures io { rules.Looked server.now partition io.old io.new result }
+{
+    let deadline = match deadline_in(TRY_MS) {
+        Ok(deadline) => deadline,
+        Err(why) => return Err(Cause::Line { why }),
+    };
+    let connection = enter(server)?;
+    let values = [
+        Value::Bytes {
+            bytes: partition.topic,
+        },
+        Value::Int4 {
+            value: partition.number,
+        },
+    ];
+    let limit_ms = left(deadline);
+    let (rows, connection) = read(connection, &values, limit_ms)?;
+    match place_in(&rows) {
+        Some(place) => Ok((connection, place, deadline)),
+        None => {
+            close(connection);
+            Err(Cause::Unexpected)
+        }
+    }
+}
+
+/// Opens the first connection and reads where the last part ended.
+///
+/// - Takes: the `server`, with a port that is not 0, and the `partition`.
+/// - Gives: the connection, ready for `try_part`, and the place, or `None` if nothing was ever
+///   saved from this partition. The offset of the place is the one after its last record.
+/// - Errors: the `Cause` of the client. `Unexpected` is also for a row that no consumer writes,
+///   such as one whose two offsets do not follow each other. The connection is closed, exactly
+///   once.
+/// - Time: 8 seconds for all of it. A signal stops it at once.
+/// - Not proved, but tested: that the question asks for these four columns, in this order. That
+///   the commands of the connection are `STATEMENTS` is seen in the code.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn start(server: &Server, partition: Partition) -> Result<(Connection, Option<Place>), Cause>
+    requires { 0 < server.now.port }
+    always io { Own (rules.Looking server.now partition io.old) io.log }
+    ensures io { rules.Started server.now partition io.old io.new result }
+{
+    let (connection, place, _) = look(server, partition)?;
+    Ok((connection, place))
+}

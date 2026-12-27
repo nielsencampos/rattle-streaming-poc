@@ -1,4 +1,4 @@
-"""The consumer: what it says to PostgreSQL for a part of the topic."""
+"""The consumer: what it says to PostgreSQL for a part of the topic, and what it does next."""
 
 load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 
@@ -7,6 +7,10 @@ rattle_library(
     visibility = ["//visibility:public"],
     deps = [
         "//event",
+        "//line",
+        "//log",
+        "//tremor_kafka/client",
+        "//tremor_pg/client:pg_client",
         "//tremor_pg/codec:pg_codec",
         "//tremor_pg/session",
         "//wire",

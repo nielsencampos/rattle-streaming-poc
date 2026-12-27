@@ -41,7 +41,7 @@ O Kafka tem um nó, que é broker e controller, e nenhuma senha. Ele nunca cria 
 
 ## O producer
 
-Um programa que faz uma coisa de cada vez: espera o próximo feed, lê, envia o que é novo e aguarda o Kafka confirmar.
+Um programa que faz uma coisa de cada vez: espera o próximo feed, lê, envia o que é novo e aguarda o Kafka confirmar. Antes do primeiro feed, ele confere a sua [configuração](consumer.pt-BR.md#configuração), com as regras do consumer.
 
 ```mermaid
 flowchart TD
@@ -198,6 +198,9 @@ O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permiss�
 | As mensagens do tópico, dos bytes aos campos | Rattle | 5 | Provado, e testado com os exemplos compartilhados e com o UTF-8 do Python |
 | O validador, que salva, recusa ou para | Rattle | 5 | Provado, e testado com os records dos três consumers |
 | O que o consumer em Rattle salva no PostgreSQL, em partes | Rattle | 5 | Os comandos estão provados, e o SQL deles, testado com um PostgreSQL real |
+| O que o consumer em Rattle faz depois de cada parte, e o que diz ao cliente do Kafka | Rattle | 5 | Provado, sem IO. Falta o programa que o usa |
+| As configurações e as frases do log do consumer em Rattle | Rattle | 5 | As configurações estão provadas, e as frases, testadas com a página |
+| Como o consumer em Rattle lê o offset dele, e tenta salvar uma parte em 8 segundos | Rattle | 5 | Provado, e testado com um PostgreSQL real atrás de uma rede ruim. Falta o programa que o usa |
 | Consumer | Rattle | 5 | Em andamento |
 | As verificações de cada record, para o consumer em Python | Python | 5 | Testadas com os exemplos compartilhados |
 | O que o consumer em Python salva no PostgreSQL, em partes | Python | 5 | Testado com um PostgreSQL real |

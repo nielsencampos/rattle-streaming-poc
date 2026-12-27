@@ -38,9 +38,8 @@ HUNG_AFTER_S = 8.0
 # How long the kills at random may go on with nothing new in the file. A right client may lose many
 # times in a row, so it is much more than it needs.
 STUCK_AFTER_S = 30.0
-# How much sooner, and later, than it said the client may seem to come back. This program reads the
-# line after it was written, so a wait may look shorter than it was.
-EARLY_S, LATE_S = 0.05, 1.0
+# How much later than it said the client may come back.
+LATE_S = 1.0
 LINES = re.compile(r"(connected|retry|again|stopping|save|end) ?.*")
 # The calls that `strace` writes: enough to pair each connection with its event.
 CALLS = "socket,close,write,poll,recvfrom"
@@ -347,10 +346,12 @@ CASES = [
     ),
     # SIGTERM at each point.
     Case(
+        # In the fifth wait, of 1.6 seconds: the first is over if its line is read late.
         "SIGTERM in the wait of a new try",
-        [C, *waits(f"request 1 {LOST}"), *stopped(7, "signal in a wait")],
-        ["1"],
-        stop_at=("retry 1", 1, 0),
+        [*waits(*[f"request 18 {LOST}"] * 5), *stopped(7, "signal in a wait")],
+        ["18"] * 5,
+        stop_at=("retry 5", 1, 0),
+        seconds=(1.5, 6),
     ),
     Case(
         "SIGTERM in the connect",
@@ -730,25 +731,60 @@ def play(program: str, case: Case) -> tuple[Story, list[str], float]:
     return story, calls, seconds
 
 
-def check_waits(case: Case, story: Story) -> None:
-    """Checks that the client came back after the wait that its event said, and not before."""
-    lines = story.of_program()
-    accepted = [at for at, _ in story.of_broker("> accept")]
-    tries = 0
-    for place, (at, line) in enumerate(lines[:-2]):
-        found = re.match(r"(retry|again) \d+ in (\d+)", line)
-        tries += line.startswith("retry")
-        if not found or lines[place + 1][1].startswith("stopping"):
-            continue
-        if found[1] == "retry":
-            # Its connection by the order, and not by the time: it may come before the line is read.
-            after = accepted[tries : tries + 1]
-        else:
-            asked = [when for when, _ in story.of_broker("> asked 1 ")]
-            after = [when for when in [lines[place + 1][0], *asked] if when > at]
-        wait = int(found[2]) / 1000
-        if after and not wait - EARLY_S <= min(after) - at <= wait + LATE_S:
-            case.problems.append(f"{line!r} took {min(after) - at:.3f} s")
+def wait_of(line: str) -> float:
+    """Gives the least that a wait may take, in seconds. The clock of the client has only whole
+    milliseconds, so a right wait may be almost 1 shorter than what the line says. A line with no
+    number is refused by its text, and not here.
+    """
+    found = re.match(r"\w+ \d+ in (\d+)", line)
+    return (int(found[1]) - 1) / 1000 if found else 0.0
+
+
+def judge(case: Case, line: str, least: float, start: float, read: float, back: float) -> None:
+    """Refuses a client that came back too soon or too late.
+
+    The line may be read when its wait is already going on. So the least time counts from `start`,
+    something that the broker did before the wait: a late line only makes that time longer. The most
+    time counts from when the line was read.
+    """
+    if back - start < least:
+        case.problems.append(f"{line!r} came back {back - start:.3f} s after the broker")
+    if back - read > wait_of(line) + LATE_S:
+        case.problems.append(f"{line!r} took {back - read:.3f} s")
+
+
+def check_retries(case: Case, story: Story) -> None:
+    """Checks the wait before each new connection. It counts from the last thing that the broker did
+    before that connection, which is in the one that was lost.
+    """
+    broker = story.of_broker(">")
+    # By the order, and not by the time: a connection may come before the line of its wait is read.
+    again = [
+        (broker[place - 1][0], at)
+        for place, (at, line) in enumerate(broker)
+        if line == "> accept" and place
+    ]
+    retries = [(at, line) for at, line in story.of_program() if line.startswith("retry")]
+    # The last one has no connection if a signal ended its wait.
+    for (read, line), (start, back) in zip(retries, again, strict=False):
+        judge(case, line, wait_of(line), start, read, back)
+
+
+def check_agains(case: Case, story: Story) -> None:
+    """Checks the waits that the function asked for. They count from the Fetch that brought the
+    records, and add up, since the function may ask many times before the next Fetch.
+    """
+    fetches = [(at, line.rsplit(" ", 1)[1]) for at, line in story.of_broker("> asked 1 ")]
+    first = {offset: at for at, offset in reversed(fetches)}
+    start = least = 0.0
+    for (read, line), (after, following) in itertools.pairwise(story.of_program()):
+        if line.startswith("save"):
+            fetched = first.get(line.removeprefix("save ").split(" ")[0], start)
+            start, least = fetched, least if fetched == start else 0.0
+        if line.startswith("again") and not following.startswith("stopping"):
+            least += wait_of(line)
+            back = min([after, *(at for at, _ in fetches if at > read)])
+            judge(case, line, least, start, read, back)
 
 
 def check_calls(case: Case, calls: list[str]) -> None:
@@ -784,7 +820,8 @@ def check(program: str, case: Case) -> str:
     starts = len(story.of_broker("> asked 2"))
     if case.starts_asked is not None and starts != case.starts_asked:
         case.problems.append(f"it asked {starts} times where the log starts")
-    check_waits(case, story)
+    check_retries(case, story)
+    check_agains(case, story)
     if calls:
         check_calls(case, calls)
     return f"{came[-1] if came else 'nothing'}, {seconds:.1f} s"

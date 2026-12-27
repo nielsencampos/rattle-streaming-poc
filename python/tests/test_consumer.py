@@ -2,7 +2,6 @@
 Tests of the whole consumer, with a real Kafka and a real PostgreSQL, and with both going away.
 """
 
-import json
 import os
 import re
 import signal
@@ -24,14 +23,15 @@ import tremor_consumer.reader as reader_module
 from conftest import Stack
 from doc_files import ENGLISH, ROOT, TRANSLATIONS, translate
 from real_kafka import Broker, address_of
-from test_records import EXAMPLES, RECORDS
+from test_records import EXAMPLES, RECORDS, SETTINGS
 from test_store import Database, database
 from test_validate import to_record
-from tremor_consumer.main import BadSettings, main, read_settings
+from tremor_consumer.main import main, read_settings
 from tremor_consumer.reader import CannotRead, Reader
 from tremor_consumer.store import Place
 from tremor_consumer.validate import Record
 from tremor_producer.message import Event, encode
+from tremor_producer.settings import BadSettings
 
 __all__ = ["database"]
 
@@ -47,9 +47,6 @@ SENTENCES = [
         )
     ),
 ]
-SETTINGS: list[dict[str, Any]] = json.loads(
-    (ROOT / "testdata" / "settings-v1.json").read_text(encoding="utf-8")
-)["cases"]
 NAMES = (f"consumer-{number}" for number in count())
 EVENT = Event(
     updated=1_797_980_000_000,
@@ -436,8 +433,9 @@ def test_another_log(
     first.leave()
     fill(kafka, topic, [good(3)])
 
-    for column, value in change.items():
-        database.admin.execute(f"UPDATE consumer_offsets SET {column} = %s", [value])
+    # Together, since the two offsets have to follow each other (ADR 60).
+    columns = ", ".join(f"{column} = %s" for column in change)
+    database.admin.execute(f"UPDATE consumer_offsets SET {columns}", list(change.values()))
 
     before = database.tables()
     second = run(topic)

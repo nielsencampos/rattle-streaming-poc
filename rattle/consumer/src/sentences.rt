@@ -1,0 +1,241 @@
+//! The sentences of the log, letter by letter as in `docs/consumer.md`. That is tested, not proved.
+
+use crate::digits::{add_integer, add_natural};
+use crate::settings::Wrong;
+use crate::words::{add, add_fault, add_postgres, add_wait};
+use client::{Broken, Fault, Place};
+use event::{Reason, reason_text};
+use log::Level;
+
+/// Something that the consumer says.
+#[derive(Clone, Copy)]
+pub enum Sentence<'a> {
+    /// It starts, and nothing was ever saved from this topic.
+    FromTheStart { topic: &'a [u8] },
+    /// It goes on from this offset.
+    FromOffset { topic: &'a [u8], offset: i64 },
+    /// All of a part is saved: its records, also the refused ones, the offset of the database after
+    /// it, and the time of the last try.
+    Saved { records: usize, next: i64, ms: u64 },
+    /// A record was refused.
+    Refused { offset: i64, reason: Reason },
+    /// PostgreSQL did not take a part, or is not there. `wait_ms` is the wait before the next try.
+    TryingAgain {
+        wait_ms: u64,
+        cause: &'a pg_client::Cause,
+    },
+    /// A problem with Kafka that passes.
+    Kafka { fault: Fault },
+    /// So many lines found no room.
+    LinesLost { lines: u64 },
+    /// A signal asked it to stop.
+    Signal,
+    /// It stops for good.
+    Stopped { why: Stop<'a> },
+}
+
+/// Why the consumer stops for good.
+#[derive(Clone, Copy)]
+pub enum Stop<'a> {
+    /// A variable is wrong.
+    Setting { wrong: Wrong },
+    /// The message at this offset is of a version that nobody knows.
+    UnknownVersion { offset: i64, version: u8 },
+    /// The record at this offset is not the one that was saved.
+    AnotherRecord { offset: i64 },
+    /// The offset is not in the log, with its start, its end and where the offset is, if known.
+    NotInTheLog {
+        offset: i64,
+        numbers: Option<(i64, i64, Place)>,
+    },
+    /// For 60 seconds, there was no partition 0 of this topic.
+    NoPartition { topic: &'a [u8] },
+    /// A refusal of a part, from its first record to its last one, was already there.
+    RefusalThere { first: i64, last: i64 },
+    /// The database has the offset `found`, or none, and not one from `from` to `to`.
+    Moved {
+        found: Option<i64>,
+        from: i64,
+        to: i64,
+    },
+    /// An error of Kafka that does not pass.
+    Kafka { fault: Fault },
+    /// The clock or a wait of the client of Kafka failed.
+    Wait { why: Broken },
+    /// An error of PostgreSQL that does not pass.
+    Postgres { cause: &'a pg_client::Cause },
+}
+
+/// What a wrong variable is called.
+fn wrong_text(wrong: Wrong) -> &'static str {
+    match wrong {
+        Wrong::NoPassword => "POSTGRES_CONSUMER_PASSWORD is missing or empty",
+        Wrong::Password => {
+            "POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII"
+        }
+        Wrong::Topic => "TREMOR_TOPIC is not a name of a topic",
+        Wrong::KafkaPort => "TREMOR_KAFKA_PORT is not a port",
+        Wrong::PostgresPort => "TREMOR_POSTGRES_PORT is not a port",
+    }
+}
+
+/// Adds where the log is, for an offset that is not in it.
+fn add_place(out: &mut Vec<u8>, numbers: Option<(i64, i64, Place)>) {
+    let Some((start, end, place)) = numbers else {
+        add(out, "and Kafka did not say where the log is");
+        return;
+    };
+    add(out, "which goes from ");
+    add_integer(out, start);
+    add(out, " to ");
+    add_integer(out, end);
+    if let Place::Discarded { gone } = place {
+        add(out, ": ");
+        add_natural(out, gone);
+        add(out, " offsets were discarded");
+    }
+}
+
+/// Adds two offsets.
+fn add_range(out: &mut Vec<u8>, from: i64, to: i64) {
+    add(out, "from ");
+    add_integer(out, from);
+    add(out, " to ");
+    add_integer(out, to);
+}
+
+/// Adds an offset with its name.
+fn add_offset(out: &mut Vec<u8>, offset: i64) {
+    add(out, "offset ");
+    add_integer(out, offset);
+}
+
+/// Adds why the consumer stops.
+fn add_stop(out: &mut Vec<u8>, why: Stop) {
+    match why {
+        Stop::Setting { wrong } => add(out, wrong_text(wrong)),
+        Stop::UnknownVersion { offset, version } => {
+            add_offset(out, offset);
+            add(out, ": version ");
+            add_natural(out, version as u64);
+            add(out, " is unknown");
+        }
+        Stop::AnotherRecord { offset } => {
+            add(out, "the record at ");
+            add_offset(out, offset);
+            add(out, " is not the one that was saved: ");
+            add(out, "the topic was made again, or lost its end");
+        }
+        Stop::NotInTheLog { offset, numbers } => {
+            add_offset(out, offset);
+            add(out, " is not in the log, ");
+            add_place(out, numbers);
+        }
+        Stop::NoPartition { topic } => {
+            add(out, "there is no partition 0 of a topic ");
+            out.extend_from_slice(topic);
+        }
+        Stop::RefusalThere { first, last } => {
+            add(out, "a refused record ");
+            add_range(out, first, last);
+            add(out, " is already there, and the offset is not: ");
+            add(out, "is it another log with the same name?");
+        }
+        Stop::Moved { found, from, to } => {
+            add(out, "the offset is ");
+            match found {
+                Some(found) => add_integer(out, found),
+                None => add(out, "missing"),
+            }
+            add(out, ", and not ");
+            add_range(out, from, to);
+            add(out, ": somebody else moves it");
+        }
+        Stop::Kafka { fault } => {
+            add(out, "Kafka: ");
+            add_fault(out, fault);
+        }
+        Stop::Wait { why } => {
+            add(out, "Kafka: ");
+            add_wait(out, why);
+        }
+        Stop::Postgres { cause } => add_postgres(out, cause),
+    }
+}
+
+/// How much a sentence matters: the wrong level would hide it from who looks for errors.
+fn level_of(sentence: Sentence) -> Level {
+    match sentence {
+        Sentence::FromTheStart { .. }
+        | Sentence::FromOffset { .. }
+        | Sentence::Saved { .. }
+        | Sentence::Signal => Level::Info,
+        Sentence::Stopped { .. } => Level::Error,
+        _ => Level::Warning,
+    }
+}
+
+/// Adds how the consumer starts.
+fn add_started(out: &mut Vec<u8>, topic: &[u8]) {
+    add(out, "started: topic ");
+    out.extend_from_slice(topic);
+    add(out, ", from ");
+}
+
+/// Makes one sentence of the log, for `log::write`. It does no IO.
+///
+/// - Takes: `sentence`, what happened, with its numbers.
+/// - Gives: its level and its text, in the words of `docs/consumer.md`. That is tested, not proved.
+///   Seconds are whole: the rest of the milliseconds is left out.
+/// - What a server wrote never goes out, but for the code of an error of PostgreSQL, if it is 5
+///   capital letters or digits. That it is checked is proved, and that nothing else goes out is
+///   only read and tested. No sentence has the value of a wrong variable.
+/// - Errors: none. It always ends and never panics.
+pub fn sentence(sentence: Sentence) -> (Level, Vec<u8>) {
+    let mut out = Vec::new();
+    match sentence {
+        Sentence::FromTheStart { topic } => {
+            add_started(&mut out, topic);
+            add(&mut out, "the start");
+        }
+        Sentence::FromOffset { topic, offset } => {
+            add_started(&mut out, topic);
+            add_offset(&mut out, offset);
+        }
+        Sentence::Saved { records, next, ms } => {
+            add(&mut out, "batch saved: ");
+            add_natural(&mut out, records as u64);
+            add(&mut out, " records, next ");
+            add_offset(&mut out, next);
+            add(&mut out, ", ");
+            add_natural(&mut out, ms);
+            add(&mut out, " ms");
+        }
+        Sentence::Refused { offset, reason } => {
+            add(&mut out, "refused: ");
+            add_offset(&mut out, offset);
+            add(&mut out, ", ");
+            add(&mut out, reason_text(reason));
+        }
+        Sentence::TryingAgain { wait_ms, cause } => {
+            add(&mut out, "trying again in ");
+            add_natural(&mut out, wait_ms / 1000);
+            add(&mut out, " s: ");
+            add_postgres(&mut out, cause);
+        }
+        Sentence::Kafka { fault } => {
+            add(&mut out, "Kafka: ");
+            add_fault(&mut out, fault);
+        }
+        Sentence::LinesLost { lines } => {
+            add_natural(&mut out, lines);
+            add(&mut out, " log lines lost");
+        }
+        Sentence::Signal => add(&mut out, "stopped: a signal asked for it"),
+        Sentence::Stopped { why } => {
+            add(&mut out, "stopped: ");
+            add_stop(&mut out, why);
+        }
+    }
+    (level_of(sentence), out)
+}

@@ -6,7 +6,9 @@ Los tres consumers, en Rattle, Python y Go, leen la misma configuración y escri
 
 ## Configuración
 
-Son variables de entorno. Están en `.env.example`, y el producer también usa el puerto de Kafka y el tópico. Una variable vacía cuenta como ausente. Se verifican en el orden de la tabla, y la primera incorrecta detiene al consumer, con una de [estas frases](#por-qué-se-detuvo). `testdata/settings-v1.json` tiene valores buenos e incorrectos de cada una, y las pruebas de los consumers los prueban todos.
+Son variables de entorno. Están en `.env.example`. Una variable vacía cuenta como ausente. Se verifican en el orden de la tabla, y la primera incorrecta detiene al consumer, con una de [estas frases](#por-qué-se-detuvo). `testdata/settings-v1.json` tiene valores buenos e incorrectos de cada una, y las pruebas de los consumers los prueban todos.
+
+El producer y `show-messages` también usan el tópico y el puerto de Kafka, y verifican los dos con las mismas reglas, orden y frases, antes de leer un feed o de conectarse. Con uno de ellos incorrecto, `produce` sale con código 0, como los consumers ([decisión 44](adr/0044-when-docker-starts-it-again.es-419.md)). `produce --once` y `show-messages`, que ejecuta una persona o un script, salen con código 1.
 
 | Variable | Valor inicial | Qué es |
 |---|---|---|
@@ -57,7 +59,9 @@ Lo que viene después de `stopped: `, como error. El código del programa es 0 e
 | `Kafka: WHY` | Kafka o su cliente dio un error que no pasa. |
 | `PostgreSQL CODE: WHY` | PostgreSQL dio un error que no pasa. `CODE` tiene 5 caracteres, o es `connection` si no hay código. |
 
-Donde hay `WHY`, cada consumer tiene las palabras de su propio cliente. Ninguna frase tiene una contraseña, ni nada de un mensaje, y la de una variable incorrecta nunca tiene su valor. De un error de PostgreSQL solo sale el mensaje principal: el detalle tiene la fila entera.
+Donde hay `WHY`, cada consumer tiene las palabras de su propio cliente. Ninguna frase tiene una contraseña, ni nada de un mensaje, y la de una variable incorrecta nunca tiene su valor. De un error de PostgreSQL, los de Python y Go solo escriben el mensaje principal: el detalle tiene la fila entera.
+
+El de Rattle no escribe nada de ese mensaje, porque también puede tener valores. Su `WHY` tiene palabras propias, según el código: `the password is wrong` (`28P01`), `it was told to stop` (`57P01`), `it is starting or stopping` (`57P03`), `a table is missing` (`42P01`) y `the user may not do this` (`42501`). Para cualquier otro, dice `it gave this error`. Si el código no tiene 5 letras mayúsculas o dígitos, `connection` va en su lugar.
 
 Dos frases más, también como error, son para lo que un nuevo inicio puede resolver. El programa sale con el código 1, y Docker lo inicia otra vez:
 

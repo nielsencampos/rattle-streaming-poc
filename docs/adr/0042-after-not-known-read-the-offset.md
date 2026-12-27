@@ -27,7 +27,7 @@ After "not known", and also when the command of the offset changes 0 rows, the f
 | Inside the part | The records before it are saved | Goes on from there |
 | Any other | Somebody else moves the offset | Stops, with an error |
 
-If it cannot read it, it answers `TryAgain`, and the next call starts with that same reading. For the first part of all, "before" is having no row there.
+If it cannot read it, it answers `TryAgain`, and the next call starts with that same reading. For the first part of all, "before" is having no row there. If the row is there after all, with exactly the offset of the first record of that part, nothing of the part is saved: the function goes on from there.
 
 The other ends follow [decision 30](0030-which-errors-of-postgresql-pass.md): a lost connection, a time limit or an error that passes gives `TryAgain`, and any other gives `Stop`.
 
@@ -40,3 +40,4 @@ The other ends follow [decision 30](0030-which-errors-of-postgresql-pass.md): a 
 - To be proved: the function only says that a part is saved after an answer of PostgreSQL that says so, to `COMMIT` or to the reading of the offset.
 - A test takes the `WHERE` away on purpose, and has to see the same event twice.
 - [Decision 47](0047-a-row-that-is-already-there.md) corrects this one: before the command of the offset, a refusal that is already there would give an error that stops the consumer. So would the row of the first offset.
+- [Decision 59](0059-the-eight-seconds-are-of-the-whole-try.md) says how the program does this reading, and how long it may take. The `COMMIT` that ends in the middle of a part was tested there.

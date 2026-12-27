@@ -3,9 +3,20 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.consumer.crate.given use array-ids_array-given, part-commands-given, part-rows-given
+from Rattle.consumer.crate.given use
+    array-ids_array-given, digits-add_natural-given, part-commands-given, part-rows-given,
+    settling-count_before-given, taking-take_part-given, settings-is_printable-given,
+    settings-is_topic-given, words-code_of-given
+from Rattle.consumer.specs.Settings use all_in_a_name
+from Rattle.pg_client.specs.Secret use printable
 from Rattle.consumer.specs.Array use SmallTexts, items, text_array
+from Rattle.consumer.specs.Lemmas.Taking use Cutting
 from Rattle.consumer.specs.Part use Ready, command_of, items_rows
+from Rattle.consumer.specs.Settling use count_before
+from Rattle.consumer.specs.Words use all_of_a_code
+from Rattle.core.specs.Numbers.Decimal use of_natural
+from Prim.Native.Nat use ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from native.List use drop, length
 from std.List use map, ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
 
@@ -30,4 +41,48 @@ part-rows = record {
 abbrev pub part-commands {𝓁} : part-commands-given {𝓁, _}
 part-commands = record {
   loop-row = λ now. now.out ++ map command_of now.row-iterator ≡ map command_of now.rows.now;
+}
+
+-- The records so far, and the ones that are left, in a part with room.
+abbrev pub taking-take_part {𝓁} : taking-take_part-given {𝓁, _}
+taking-take_part = record {
+  loop-record = λ now.
+    Cutting now.records.now now.items now.record-iterator × (length now.items ≤ now.most);
+}
+
+-- The ones counted so far, and the ones that are still to be counted.
+abbrev pub settling-count_before {𝓁} : settling-count_before-given {𝓁, _}
+settling-count_before = record {
+  loop-item = λ now.
+    (now.count + count_before now.offset now.item-iterator
+      ≡ count_before now.offset now.items.now)
+    × (now.count + length now.item-iterator ≡ length now.items.now);
+}
+
+-- What is left says it for the whole text.
+abbrev pub settings-is_printable {𝓁} : settings-is_printable-given {𝓁, _}
+settings-is_printable = record {
+  loop-byte = λ now. printable now.byte-iterator ≡ printable now.text.now;
+}
+
+-- The digits that are left to write, and then the ones that are in the buffer. There is always
+-- room for one more.
+abbrev pub digits-add_natural {𝓁} : digits-add_natural-given {𝓁, _}
+digits-add_natural = record {
+  digits = λ now.
+    (0 < now.at) × (now.at ≤ 20) × (now.left < 10 ^ now.at) × (length now.buffer ≡ 20)
+    × (of_natural now.args.number ≡ of_natural now.left ++ drop now.at now.buffer);
+  digits-measure = λ now. now.at;
+}
+
+abbrev pub words-code_of {𝓁} : words-code_of-given {𝓁, _}
+words-code_of = record {
+  loop-byte = λ now.
+    (length now.text.now ≡ 5)
+    × (all_of_a_code now.byte-iterator ≡ all_of_a_code now.text.now);
+}
+
+abbrev pub settings-is_topic {𝓁} : settings-is_topic-given {𝓁, _}
+settings-is_topic = record {
+  loop-byte = λ now. all_in_a_name now.byte-iterator ≡ all_in_a_name now.name.now;
 }

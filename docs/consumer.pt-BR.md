@@ -6,7 +6,9 @@ Os três consumers, em Rattle, Python e Go, leem a mesma configuração e escrev
 
 ## Configuração
 
-São variáveis de ambiente. Elas estão no `.env.example`, e o producer também usa a porta do Kafka e o tópico. Uma variável vazia conta como ausente. Elas são conferidas na ordem da tabela, e a primeira errada para o consumer, com uma [destas frases](#por-que-parou). O `testdata/settings-v1.json` tem valores bons e errados de cada uma, e os testes dos consumers passam por todos.
+São variáveis de ambiente. Elas estão no `.env.example`. Uma variável vazia conta como ausente. Elas são conferidas na ordem da tabela, e a primeira errada para o consumer, com uma [destas frases](#por-que-parou). O `testdata/settings-v1.json` tem valores bons e errados de cada uma, e os testes dos consumers passam por todos.
+
+O producer e o `show-messages` também usam o tópico e a porta do Kafka, e conferem os dois com as mesmas regras, ordem e frases, antes de ler um feed ou de conectar. Com um deles errado, o `produce` sai com código 0, como os consumers ([decisão 44](adr/0044-when-docker-starts-it-again.pt-BR.md)). O `produce --once` e o `show-messages`, que uma pessoa ou um script executa, saem com código 1.
 
 | Variável | Padrão | O que é |
 |---|---|---|
@@ -57,7 +59,9 @@ O que vem depois de `stopped: `, como erro. O código do programa é 0 em todos 
 | `Kafka: WHY` | O Kafka ou o cliente dele deu um erro que não passa. |
 | `PostgreSQL CODE: WHY` | O PostgreSQL deu um erro que não passa. `CODE` tem 5 caracteres, ou é `connection` se não houver código. |
 
-Onde há `WHY`, cada consumer tem as palavras do próprio cliente. Nenhuma frase tem uma senha, nem nada de uma mensagem, e a de uma variável errada nunca tem o valor dela. De um erro do PostgreSQL só sai a mensagem principal: o detalhe tem a linha inteira.
+Onde há `WHY`, cada consumer tem as palavras do próprio cliente. Nenhuma frase tem uma senha, nem nada de uma mensagem, e a de uma variável errada nunca tem o valor dela. De um erro do PostgreSQL, os de Python e Go só escrevem a mensagem principal: o detalhe tem a linha inteira.
+
+O de Rattle não escreve nada dessa mensagem, porque ela também pode ter valores. O `WHY` dele tem palavras próprias, conforme o código: `the password is wrong` (`28P01`), `it was told to stop` (`57P01`), `it is starting or stopping` (`57P03`), `a table is missing` (`42P01`), `the user may not do this` (`42501`), e `it gave this error` para qualquer outro. Se o código não tiver 5 letras maiúsculas ou dígitos, `connection` fica no lugar dele.
 
 Mais duas frases, também como erro, são para o que um novo início pode resolver. O programa sai com o código 1, e o Docker o inicia de novo:
 
