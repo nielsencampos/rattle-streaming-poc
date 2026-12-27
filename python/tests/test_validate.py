@@ -16,6 +16,12 @@ STOPS = [one for one in RECORDS if one["expected"] == "stop"] + EXAMPLES["stops"
 def to_record(example: dict[str, Any]) -> Record:
     """
     Turn an example into the record that Kafka would give.
+
+    Args:
+        example (dict[str, Any]): One of the examples, with its key and its value in hexadecimal.
+
+    Returns:
+        Record: The same record. Without an offset in the example, it is 0.
     """
     key, value = (
         None if example[name] is None else bytes.fromhex(example[name]) for name in ("key", "value")
@@ -32,6 +38,9 @@ def to_record(example: dict[str, Any]) -> Record:
 def test_each_record(example: dict[str, Any]) -> None:
     """
     A good record gives its event, and any other one gives the first reason of the list.
+
+    Args:
+        example (dict[str, Any]): A record, and what is expected of it.
     """
     found = check(to_record(example))
 
@@ -45,6 +54,9 @@ def test_each_record(example: dict[str, Any]) -> None:
 def test_an_unknown_version_stops(example: dict[str, Any]) -> None:
     """
     It is not a reason to refuse, not even with no key and no time.
+
+    Args:
+        example (dict[str, Any]): A record of another version.
     """
     with pytest.raises(UnknownVersion):
         check(to_record(example))
