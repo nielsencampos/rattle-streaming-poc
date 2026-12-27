@@ -57,12 +57,20 @@ pub enum Refused {
 
 /// What to do after an error code of Kafka (ADR 21).
 ///
-/// - Takes: `code`, the error code of a partition.
-/// - Gives: `GoOn` for 0; `TryForAMinute` for 3, a topic or a partition that does not exist;
-///   `TryAgain` for -1, 5, 6, 9, 56, 74, 75 and 78, which pass by themselves; and `Stop` for any
-///   other, also one that this client does not know. That these codes pass comes from Kafka, and is
-///   not proved.
-/// - Errors: none.
+/// Args:
+///     code: The error code of a partition.
+///
+/// Returns:
+///     GoOn: For 0.
+///     TryForAMinute: For 3, a topic or a partition that does not exist.
+///     TryAgain: For -1, 5, 6, 9, 56, 74, 75 and 78, which pass by themselves.
+///     Stop: For any other, also one that this client does not know.
+///
+/// Raises:
+///     Nothing.
+///
+/// Not proved:
+///     That these codes pass by themselves. That comes from Kafka.
 pub fn after_code(code: i16) -> After
     ensures { result ≡ rules.after_code code }
 {
@@ -76,9 +84,15 @@ pub fn after_code(code: i16) -> After
 
 /// The wait after one of `wait` milliseconds.
 ///
-/// - Takes: `most`, the longest wait, and `wait`, the last one.
-/// - Gives: twice `wait`, or `most` if that is less.
-/// - Errors: none.
+/// Args:
+///     most: The longest wait.
+///     wait: The last one.
+///
+/// Returns:
+///     Twice `wait`, or `most` if that is less.
+///
+/// Raises:
+///     Nothing.
 pub fn longer(most: u64, wait: u64) -> u64
     ensures { result ≡ rules.longer most wait }
 {
@@ -87,10 +101,15 @@ pub fn longer(most: u64, wait: u64) -> u64
 
 /// The wait after a quota.
 ///
-/// - Takes: `usual`, the wait that any other new try would have, and `throttle_ms`, what Kafka
-///   asked for, both in milliseconds.
-/// - Gives: the longer of the two, but at most 30,000. A negative `throttle_ms` counts as 0.
-/// - Errors: none.
+/// Args:
+///     usual: The wait that any other new try would have, in milliseconds.
+///     throttle_ms: What Kafka asked for, in milliseconds. A negative one counts as 0.
+///
+/// Returns:
+///     The longer of the two, but at most 30,000.
+///
+/// Raises:
+///     Nothing.
 pub fn quota_wait(usual: u64, throttle_ms: i32) -> u64
     ensures { result ≡ rules.quota_wait usual (rules.count throttle_ms) }
 {
@@ -105,13 +124,25 @@ pub fn quota_wait(usual: u64, throttle_ms: i32) -> u64
 
 /// Whether the settings of a client contradict each other (ADRs 19 and 20).
 ///
-/// - Takes: `port`, where the client will connect; the longest wait and the bytes that a Fetch
-///   request asks for; and `limit`, the most bytes that a response may have.
-/// - Gives: the first of these that is wrong, or none: `Port` if `port` is 0; `MaxWait` if
-///   `max_wait_ms` is below 1; `MinBytes` if `min_bytes` is below 1; `AbovePartition` if
-///   `min_bytes` is above `partition_max_bytes`; `AboveResponse` if it is above `max_bytes`; and
-///   `Limit` if `limit` is less than 1,024 bytes above `partition_max_bytes`.
-/// - Errors: none.
+/// Args:
+///     port: Where the client will connect.
+///     max_wait_ms: The longest wait that a Fetch request asks for.
+///     min_bytes: The fewest bytes that it asks for.
+///     partition_max_bytes: The most bytes that it asks for, for the partition.
+///     max_bytes: The most bytes that it asks for, in all.
+///     limit: The most bytes that a response may have.
+///
+/// Returns:
+///     The first of these that is wrong, or none.
+///     Port: If `port` is 0.
+///     MaxWait: If `max_wait_ms` is below 1.
+///     MinBytes: If `min_bytes` is below 1.
+///     AbovePartition: If `min_bytes` is above `partition_max_bytes`.
+///     AboveResponse: If `min_bytes` is above `max_bytes`.
+///     Limit: If `limit` is less than 1,024 bytes above `partition_max_bytes`.
+///
+/// Raises:
+///     Nothing.
 pub fn refused(
     port: u16,
     max_wait_ms: i32,
@@ -156,11 +187,19 @@ pub fn refused(
 
 /// Where an offset is, after Kafka said that it is out of the log.
 ///
-/// - Takes: `start` and `end`, where the log starts and ends, as ListOffsets gave them, and
-///   `offset`, which may not be negative.
-/// - Gives: `Discarded` if `offset` is below `start`, with the difference, which counts offsets and
-///   not records; `AboveTheEnd` if it is above `end`; and `Between` otherwise.
-/// - Errors: none.
+/// Args:
+///     start: Where the log starts, as ListOffsets gave it.
+///     end: Where the log ends, as ListOffsets gave it.
+///     offset: The offset, which may not be negative.
+///
+/// Returns:
+///     Discarded: If `offset` is below `start`, with the difference, which counts offsets and not
+///         records.
+///     AboveTheEnd: If `offset` is above `end`.
+///     Between: Otherwise.
+///
+/// Raises:
+///     Nothing.
 pub fn place(start: i64, end: i64, offset: i64) -> Place
     requires offset { pos 0 ≤ℤ offset }
     ensures { result ≡ rules.place start end offset }

@@ -187,14 +187,21 @@ pub(crate) fn at(total: usize, input: &[u8]) -> usize
 
 /// The tagged fields at the end of a part of a flexible message. Their data is skipped.
 ///
-/// - Takes: `total`, the length of the whole message, and `input`, what is left of it.
-/// - Gives: nothing, once the tagged fields are read.
-/// - Errors: `Wire` if a count, a tag, a size or the data is cut short or too large, with the field
-///   and its position; `TooMany` if the count is above the bytes left; `TagOutOfOrder` if a tag is
-///   not above the one before. Kafka's TaggedFields checks that, but the reader that Kafka
-///   generates for ApiVersionsResponse does not, so this is stricter than the Java client there. An
-///   unknown tag is not an error.
-/// - `input`: moves past the tagged fields. After an error, nothing is promised about `input`.
+/// Args:
+///     total: The length of the whole message.
+///     input: What is left of it. It moves past the tagged fields. After an error, nothing is
+///         promised about it.
+///
+/// Returns:
+///     Nothing, once the tagged fields are read. An unknown tag is not an error.
+///
+/// Raises:
+///     Wire: If a count, a tag, a size or the data is cut short or too large, with the field and
+///         its position.
+///     TooMany: If the count is above the bytes left.
+///     TagOutOfOrder: If a tag is not above the one before. Kafka's TaggedFields checks that, but
+///         the reader that Kafka generates for ApiVersionsResponse does not, so this is stricter
+///         than the Java client there.
 pub(crate) fn skip_tagged_fields(total: usize, input: &mut &[u8]) -> Result<(), Error>
     ensures { result leaving input.new.now ≡ specs.tagged total input.old.now }
 {

@@ -293,32 +293,56 @@ fn try_again<H: Handler>(
 /// Reads one partition of the broker on 127.0.0.1, and hands its records over until something stops
 /// it.
 ///
-/// - Takes: `handler`, what the program does with the records and the events. What it says is
-///   saved must be where `settings` starts: that offset, or nothing for `Earliest`. `settings`. And
-///   `signals`, the descriptor of the program's `Signals`, which stop the client.
-/// - Gives: `saved`, the offset up to which the handler saved everything, for the next run to start
-///   from; `asked`, the offset of the last request or of the next one, which is where any error is,
-///   with nothing for the program between the two, as `save` says it; and why it ended.
-/// - Errors: `Refused` if the settings are wrong, before any connection and with no event. An error
-///   that passes is not an end: the client reports it, waits and connects again, from the same
-///   offset. `Missing` after 60 seconds of a topic or partition that does not exist, `OutOfRange`
-///   if the offset is out of the log, and `Fault` for any other error that does not pass.
-/// - A signal ends any wait at once, also the one after `TryAgain`, with no other call to `save`.
-///   Records that already came are still handed over, once, and while `save` runs it waits for the
-///   answer.
-/// - Every call to `save` has the records that `Handler` says, and `saved` is exactly what the
-///   handler said that it saved. That is proved.
-/// - Not proved, only tested: that the responses are the ones that Kafka sent, and the time the one
-///   that the clock gave, since this contract has no list of the system calls; that it ends, and
-///   the reason that it gives, but for `Refused`; that each closed connection has one event; how
-///   long it really waits; that only a good answer to Fetch starts the waits over; the number and
-///   the growth of the waits after `TryAgain`; and when a signal is seen. That Kafka sends all that
-///   it has is an assumption.
-/// - The records of a transaction that was aborted come too, and so do those of one that is still
-///   open, which may be aborted later: nothing tells `handler`. The client asks Kafka for all of
-///   them. That it sends them is only tested.
-/// - System calls: those of `open`, `offset_at`, `locate` and the other requests, the clock and
-///   `poll`, and any that `handler` makes.
+/// The records of a transaction that was aborted come too, and so do those of one that is still
+/// open, which may be aborted later: nothing tells `handler`. The client asks Kafka for all of
+/// them.
+///
+/// Args:
+///     handler: What the program does with the records and the events. What it says is saved must
+///         be where `settings` starts: that offset, or nothing for `Earliest`.
+///     settings: What to read, from where, and how much to ask for at a time.
+///     signals: The descriptor of the program's `Signals`, which stop the client.
+///
+/// Returns:
+///     saved: The offset up to which the handler saved everything, for the next run to start from.
+///     asked: The offset of the last request or of the next one, which is where any error is.
+///         Between `saved` and it there is nothing for the program, as `save` says it.
+///     end: Why it ended.
+///
+/// Raises:
+///     These come in `end`. An error that passes is not an end: the client reports it, waits and
+///     connects again, from the same offset.
+///     Refused: If the settings are wrong, before any connection and with no event.
+///     Missing: After 60 seconds of a topic or partition that does not exist.
+///     OutOfRange: If the offset is out of the log.
+///     Fault: For any other error that does not pass.
+///
+/// System calls:
+///     Those of `open`, `offset_at`, `locate` and the other requests, the clock and `poll`, and any
+///     that `handler` makes.
+///
+/// Always:
+///     Every call to `save` has the records that `Handler` says, and `saved` is exactly what the
+///     handler said that it saved. If the settings are wrong, `end` is `Refused`, with the reason.
+///
+/// Signals:
+///     One ends any wait at once, also the one after `TryAgain`, with no other call to `save`.
+///     Records that already came are still handed over, once, and while `save` runs it waits for
+///     the answer.
+///
+/// Not proved:
+///     The contract has no list of the system calls or of the events, so these are only tested.
+///     That the responses are the ones that Kafka sent, and the time the one that the clock gave.
+///     That nothing is opened or reported before `Refused`, and that good settings never give it.
+///     That `asked` is the offset of the last request or of the next one.
+///     That after an error that passes it connects again, from the same offset.
+///     That it ends, and any other reason that it gives.
+///     Which system calls it makes, and that each closed connection has one event.
+///     How long it really waits, and what is said above of a signal.
+///     That only a good answer to Fetch starts the waits over.
+///     The number and the growth of the waits after `TryAgain`.
+///     That Kafka sends the records of the transactions that were aborted or are still open.
+///     That Kafka sends all that it has. This one is an assumption.
 #[partial]
 #[never_panics]
 #[unconfined]
