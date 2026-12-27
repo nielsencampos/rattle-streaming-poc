@@ -29,17 +29,30 @@ fn size_in(header: &[u8], limit: u32) -> Result<usize, Unheard>
 
 /// Sends a request and receives its response.
 ///
-/// - Takes: `line`, the socket and the signals; `request`, with its size in front; `limit_ms`, how
-///   long the request and its whole response may take; and `limit`, the largest response.
-/// - Gives: the response, without its 4 bytes of size, and with as many bytes as that size says.
-/// - Errors: `Broken` if the connection broke, at any point, also in the middle of the size; and
-///   `Size` if the size is negative, below 4 or above `limit`, and then nothing after it is asked
-///   for.
-/// - After any error, the connection is of no more use: a part of a message may be left in it.
-///   Whoever calls this has to close it. The functions that take a `Connection` do.
-/// - System calls: the clock once for the deadline, then those of `send` and of `receive`, in that
-///   order and never again from the start. This holds at any moment, also if it never ends.
-/// - Not checked here: which request the response answers.
+/// Args:
+///     line: The socket and the signals.
+///     request: The request, with its size in front.
+///     limit_ms: How long the request and its whole response may take.
+///     limit: The largest response.
+///
+/// Returns:
+///     The response, without its 4 bytes of size, and with as many bytes as that size says.
+///
+/// Raises:
+///     Broken: With the reason, at any point, also in the middle of the size: the connection broke,
+///         the time passed, a signal came, or Linux refused a call.
+///     Size: If the size is negative, below 4 or above `limit`. Then nothing after it is asked for.
+///
+/// System calls:
+///     The clock once for the deadline, then those of `send` and of `receive`, in that order and
+///     never again from the start. This holds at any moment, also if it never ends.
+///
+/// Not checked:
+///     Which request the response answers.
+///
+/// Up to who calls:
+///     After any error, the connection is of no more use: a part of a message may be left in it.
+///     Whoever calls this has to close it. The functions that take a `Connection` do.
 #[partial]
 #[never_panics]
 #[unconfined]

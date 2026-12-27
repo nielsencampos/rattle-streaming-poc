@@ -65,16 +65,28 @@ pub struct Fetch {
 /// The bytes of a Fetch request v4 for one partition of one topic, with its size in front, ready
 /// for the socket.
 ///
-/// - Takes: `correlation_id`, the number that the response will repeat; `client_id`, which goes in
-///   the header; `topic`, each at most 32,767 bytes; `partition`, its index; `offset`, where to
-///   start; `max_wait_ms`, the most time the broker may wait for `min_bytes`; `max_bytes`, the most
-///   bytes in all; and `partition_max_bytes`, the most bytes for the partition. What these limits
-///   do comes from Kafka and is not proved: the broker may send a first batch larger than them,
-///   and cuts the last one at them.
-/// - Gives: the size of the message as an int32, then a request header v1 (API 1, version 4), the
-///   replica id -1, as a consumer, the limits, the isolation level 0, READ_UNCOMMITTED, and an
-///   ARRAY of one topic with an ARRAY of one partition.
-/// - Errors: none.
+/// Args:
+///     correlation_id: The number that the response will repeat.
+///     client_id: What goes in the header, at most 32,767 bytes.
+///     topic: The name of the topic, at most 32,767 bytes.
+///     partition: The index of the partition.
+///     offset: Where to start.
+///     max_wait_ms: The most time that the broker may wait for `min_bytes`.
+///     min_bytes: The fewest bytes to wait for.
+///     max_bytes: The most bytes in all.
+///     partition_max_bytes: The most bytes for the partition.
+///
+/// Returns:
+///     The size of the message as an int32, then a request header v1 (API 1, version 4), the
+///     replica id -1, as a consumer, the limits, the isolation level 0, READ_UNCOMMITTED, and an
+///     ARRAY of one topic with an ARRAY of one partition.
+///
+/// Raises:
+///     Nothing.
+///
+/// Not proved:
+///     What the limits do, which comes from Kafka: the broker may send a first batch larger than
+///     them, and cuts the last one at them.
 pub fn fetch_request(
     correlation_id: i32,
     client_id: &[u8],
@@ -221,28 +233,42 @@ fn read_topic(total: usize, input: &mut &[u8]) -> Result<FetchTopic, Error>
 
 /// Reads a Fetch response v4, without its size in front.
 ///
-/// - Takes: `message`, the bytes of the response after its size.
-/// - Gives: the correlation id of its header v0, the throttle time, and each topic with each of its
-///   partitions: the error code, the high watermark, the last stable offset, the aborted
-///   transactions, null or not, and the records, null or not, as `decode_records` reads them: the
-///   whole batches and the bytes of a cut one. Every batch and every record comes out, control
-///   batches and records below the offset asked for too: the client of Phase 3 hides them
-///   (ADR 16).
-/// - Errors, with the field and the position, counted from the start of `message`: `Wire` if a
-///   field is cut short; `Null` if a string or an array that may not be null has a negative
-///   length; `TooMany` if a count is above the bytes left; `Trailing` if bytes follow the end; and
-///   every error of `decode_records` for the records of any partition.
-/// - One bad batch in any partition is an error for the whole response: nothing comes out, not
-///   even the good batches before it.
-/// - What Kafka says and is not proved here, for the client of Phase 3: a `cut` above 0 with no
-///   whole batch must not lead to the same request again, forever: it is an error, and a corrupt
-///   length looks the same. The next offset to fetch is the base offset plus the last offset delta
-///   plus 1, of the last batch, even with no record or in a control batch; that sum may not fit in
-///   64 bits. With `log_append_time`, the time of every record is the highest timestamp of its
-///   batch. With an error code other than 0, the rest of a partition says little.
-/// - Never panics, loops forever or reads out of bounds: that is proved. That the stack stays the
-///   same, however many items, is a test and the reading of the code, which loops and does not
-///   recurse.
+/// Args:
+///     message: The bytes of the response after its size.
+///
+/// Returns:
+///     The correlation id of its header v0, the throttle time, and each topic with each of its
+///     partitions: the error code, the high watermark, the last stable offset, the aborted
+///     transactions, null or not, and the records, null or not, as `decode_records` reads them: the
+///     whole batches and the bytes of a cut one. Every batch and every record comes out, control
+///     batches and records below the offset asked for too: the client hides them (ADR 16).
+///
+/// Raises:
+///     Each has its position, counted from the start of `message`. `Wire`, `Null` and `TooMany`
+///     have the field too.
+///     Wire: If a field is cut short.
+///     Null: If a string or an array that may not be null has a negative length.
+///     TooMany: If a count is above the bytes left.
+///     Trailing: If bytes follow the end.
+///     Every error of `decode_records`, for the records of any partition.
+///     One bad batch in any partition is an error for the whole response: nothing comes out, not
+///     even the good batches before it.
+///
+/// Always:
+///     It never panics, loops forever or reads out of bounds.
+///
+/// Not proved:
+///     What the values mean, which comes from Kafka: with an error code other than 0, the rest of a
+///     partition says little. What `decode_records` says of the records holds here too.
+///     That the stack stays the same, however many items. That is a test and the reading of the
+///     code, which loops and does not recurse.
+///
+/// Up to who calls:
+///     A `cut` above 0 with no whole batch must not lead to the same request again, forever: it is
+///     an error, and a corrupt length looks the same.
+///     The next offset to fetch is the base offset plus the last offset delta plus 1, of the last
+///     batch, even with no record or in a control batch. That sum may not fit in 64 bits.
+///     With `log_append_time`, the time of every record is the highest timestamp of its batch.
 pub fn decode_fetch_response(message: &[u8]) -> Result<Fetch, Error>
     ensures { fetch.seen result ≡ fetch.response message.now }
 {

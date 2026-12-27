@@ -99,15 +99,29 @@ fn find_place(
 
 /// Asks for one offset of the log.
 ///
-/// - Takes: the connection; `topic`, shorter than 32,768 bytes, and `partition`; `timestamp`, which
-///   is `EARLIEST` for the start of the log or `LATEST` for its end; and `limit`, the largest
-///   response.
-/// - Gives: the offset, which is not negative, and the connection for the next request.
-/// - Errors: those of a request; `Decoder` if the response can't be read; `NotAsked` if it is about
-///   another topic or partition, or about none; `Code` with the error of Kafka; and `Offset` if the
-///   offset is negative. After any error the connection is closed, once.
-/// - System calls: those of one request, and that `close`.
-/// - Not proved: that the offset is what Kafka has.
+/// Args:
+///     connection: The connection.
+///     topic: The topic, shorter than 32,768 bytes.
+///     partition: The partition.
+///     timestamp: `EARLIEST` for the start of the log, or `LATEST` for its end.
+///     limit: The largest response.
+///
+/// Returns:
+///     The offset, which is not negative, and the connection for the next request.
+///
+/// Raises:
+///     Request, Size, Correlation: Those of a request.
+///     Decoder: If the response can't be read.
+///     NotAsked: If it is about another topic or partition, or about none.
+///     Code: With the error of Kafka.
+///     Offset: If the offset is negative.
+///     After any error the connection is closed, once.
+///
+/// System calls:
+///     Those of one request, and that `close`.
+///
+/// Not proved:
+///     That the offset is what Kafka has.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -141,17 +155,32 @@ pub fn offset_at(
 
 /// Connects to the broker on 127.0.0.1, and checks that it can serve the partition.
 ///
-/// - Takes: `port`, which is not 0; `signals`, the descriptor of the program's `Signals`; `topic`,
-///   shorter than 32,768 bytes, and `partition`; and `limit`, the largest response.
-/// - Gives: the host and the port that the broker announces, which the client reports and does not
-///   use, and the connection for the next request.
-/// - Errors: those of the three steps, in this order. To connect: `Connect` and `Itself`. For
-///   ApiVersions: those of a request, `Decoder`, `Code`, and `Versions` for the first version that
-///   the broker does not take. For Metadata: those of a request, `Decoder`, `NotAsked`, `Code`,
-///   `NoPartition`, and then `Brokers` and `Leader`: an error code of Kafka comes before both.
-///   After any error the socket is closed, once, by the last call.
-/// - System calls: those of `connect` and of two requests, each with its own 10 seconds.
-/// - Not proved: that it ends, since that needs a clock that moves.
+/// Args:
+///     port: The port, which is not 0.
+///     signals: The descriptor of the program's `Signals`.
+///     topic: The topic, shorter than 32,768 bytes.
+///     partition: The partition.
+///     limit: The largest response.
+///
+/// Returns:
+///     The host and the port that the broker announces, which the client reports and does not use,
+///     and the connection for the next request.
+///
+/// Raises:
+///     The errors of the three steps, in this order.
+///     To connect: `Connect` and `Itself`.
+///     For ApiVersions: Those of a request, `Decoder`, `Code`, and `Versions` for the first version
+///         that the broker does not take.
+///     For Metadata: Those of a request, `Decoder`, `NotAsked`, `Code`, `NoPartition`, and then
+///         `Brokers` and `Leader`. An error code of Kafka comes before both.
+///     After any error the socket is closed, once, by the last call. If Linux gave no socket, there
+///     is nothing to close.
+///
+/// System calls:
+///     Those of `connect` and of two requests, each with its own 10 seconds.
+///
+/// Not proved:
+///     That it ends, since that needs a clock that moves.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -176,12 +205,22 @@ pub fn open(
 
 /// Says where a refused offset is, after error 1 of Kafka, and closes the connection.
 ///
-/// - Takes: the connection; `topic`, shorter than 32,768 bytes, and `partition`; `offset`, the one
-///   that Kafka refused, which is not negative; and `limit`, the largest response.
-/// - Gives: the first offset of the log, the offset after its last, and where `offset` is between
-///   them. If either question fails it gives nothing, and does not ask again.
-/// - Errors: none. The connection is closed in any case, once, by the last call.
-/// - System calls: those of one or two requests, and that `close`.
+/// Args:
+///     connection: The connection, which is no more.
+///     topic: The topic, shorter than 32,768 bytes.
+///     partition: The partition.
+///     offset: The one that Kafka refused, which is not negative.
+///     limit: The largest response.
+///
+/// Returns:
+///     The first offset of the log, the offset after its last, and where `offset` is, as `place`
+///     says it. If either question fails it gives nothing, and does not ask again.
+///
+/// Raises:
+///     Nothing. The connection is closed in any case, once, by the last call.
+///
+/// System calls:
+///     Those of one or two requests, and that `close`.
 #[partial]
 #[never_panics]
 #[unconfined]

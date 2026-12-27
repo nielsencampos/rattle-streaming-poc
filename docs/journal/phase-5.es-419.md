@@ -1315,6 +1315,35 @@ Fueron 54 rondas en la mini PC, un programa a la vez y sin nada más en marcha: 
 
 **Las pruebas que faltan no se escribieron.** La revisión general decide cuáles valen la pena.
 
+## Los comentarios del código en Rattle
+
+27/12/2026, en el mini PC. La revisión general empieza aquí. Los comentarios con lista pasan al formato de los de Python, en tres pull requests. Cada contrato se leyó antes de reescribir el comentario.
+
+- **Solo cambian comentarios.** Sin las líneas que empiezan con `///`, cada archivo es idéntico al de `main`.
+- **Lo que no tiene nombre en Python** recibe un bloque propio, siempre con el mismo nombre: `System calls:`, `Always:`, `Time:`, `Signals:`, `Not proved:`, `Not checked:` y `Up to who calls:`.
+- **`Always:`** tiene lo que está demostrado de toda llamada, como que nunca entra en pánico. Lo que el contrato no dice queda en `Not proved:`.
+- **Una función que no puede fallar** dice `Nothing.` en `Raises:`, como también decían los comentarios antiguos.
+
+**Kafka: 25 comentarios en 15 archivos.** Los tres paquetes, `client`, `codec` y `crc32c`, tenían listas. No se encontró ningún defecto en el código ni en los contratos. Estos 11 comentarios antiguos decían más de lo que está demostrado:
+
+| Función | Lo que decía | Lo que está demostrado |
+|---|---|---|
+| `run` | Una configuración equivocada se rechaza antes de cualquier conexión y sin ningún aviso | Solo que da `Refused`, con el motivo. El contrato no dice que una configuración buena nunca se rechace |
+| `run` | `asked` es el offset del último pedido o del próximo, y después de un error que pasa el cliente se conecta de nuevo desde ahí | Solo que no hay nada para el programa entre `saved` y `asked` |
+| `save` | Después de una señal no hay otra llamada | Nada sobre señales |
+| `open` | Después de cualquier error el socket se cierra | Sin un socket de Linux, no hay nada que cerrar |
+| Los seis decodificadores del codec | Todo error tiene el campo y la posición | `Trailing` y ocho errores de un lote, de un registro o de una etiqueta solo tienen la posición, y `UnsupportedVersion` no tiene ninguno de los dos |
+| `api_versions_request` | Los campos son los de los archivos JSON de Kafka | Los campos son los de la especificación, que se escribió a partir de los archivos |
+| `crc32c` | La definición coincide con el CRC de Kafka | Da los ejemplos de la RFC 3720. El de Kafka es una prueba |
+
+Un comentario decía menos de lo que debía: `ask` también da `Broken` después de una señal, o si pasa el tiempo.
+
+**Lo que esto enseñó.** El formato nuevo se pidió solo para facilitar la lectura. Pero, en un párrafo, una frase demostrada y otra que solo es verdad parecen iguales. Con `Returns:`, `Raises:` y `Not proved:`, cada línea necesita un lugar, y para elegirlo hay que preguntar qué dice el contrato. Esa pregunta encontró la mayoría de los 11.
+
+- **Una segunda lectura también ayudó.** Una auditoría leyó los comentarios con los contratos al lado y encontró el de la configuración rechazada de `run`. Encontró otros en los paquetes de los próximos pull requests.
+- **Nadie demuestra un comentario.** El compilador demuestra que el código hace lo que dice el contrato. No lee el `///`, así que un comentario puede estar equivocado con todo en verde. Solo lo ve una persona o una revisión que lea los dos.
+- **Ninguno de los 11 escondía un defecto en el código.** El código hacía lo que dice el contrato, y el comentario prometía más. Pero quien confía en el comentario y no lee AnTT contaría con una promesa que nadie demostró.
+
 ## Las verificaciones rechazan un grupo que no existe
 
 27/12/2026. La auditoría del proyecto no encontró ningún defecto en los datos. Encontró algunos en las verificaciones, y cada uno se confirmó antes en el código.

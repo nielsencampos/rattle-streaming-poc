@@ -32,13 +32,25 @@ ghost { from std.List use map };
 
 /// The bytes of an ApiVersions request v3, with its size in front, ready for the socket.
 ///
-/// - Takes: `correlation_id`, the number that the response will repeat; `client_id`, which goes in
-///   the header; and the name and version of the client's software. Each is at most 32,767 bytes.
-/// - Gives: the size of the message as an int32, then a request header v2 (API 18, version 3) and
-///   the body v3, field by field as in Kafka 4.4.0's JSON files.
-/// - Errors: none. The broker refuses a name or version outside
-///   `[a-zA-Z0-9](?:[a-zA-Z0-9\-.]*[a-zA-Z0-9])?` (ApiVersionsRequest.isValid). Nothing here checks
-///   it.
+/// Args:
+///     correlation_id: The number that the response will repeat.
+///     client_id: What goes in the header, at most 32,767 bytes.
+///     software_name: The name of the client's software, at most 32,767 bytes.
+///     software_version: Its version, at most 32,767 bytes.
+///
+/// Returns:
+///     The size of the message as an int32, then a request header v2 (API 18, version 3) and the
+///     body v3, field by field as in Kafka 4.4.0's JSON files.
+///
+/// Raises:
+///     Nothing.
+///
+/// Not proved:
+///     That Kafka 4.4.0's JSON files have these fields, in this order.
+///
+/// Not checked:
+///     That the broker takes the name and the version. It refuses one outside
+///     `[a-zA-Z0-9](?:[a-zA-Z0-9\-.]*[a-zA-Z0-9])?` (ApiVersionsRequest.isValid).
 pub fn api_versions_request(
     correlation_id: i32,
     client_id: &[u8],
@@ -83,20 +95,34 @@ fn read_entry(total: usize, input: &mut &[u8]) -> Result<ApiRange, Error>
 
 /// Reads an ApiVersions response v3, without its size in front.
 ///
-/// - Takes: `message`, the bytes of the response after its size.
-/// - Gives: the correlation id of its header v0, the error code, each API with its lowest and
-///   highest versions, in the order that the broker sent them, and the throttle time. The tagged
-///   fields are skipped.
-/// - Errors: `UnsupportedVersion { api_key: 18, version: 3 }` if the error code is 35, without
-///   reading the rest; `Wire` if a field is cut short or too large; `Null` if the array of APIs is
-///   null; `TooMany` if a count of APIs or of tagged fields is above the bytes left;
-///   `TagOutOfOrder` if tags do not rise; `Trailing` if bytes follow the end. Each error has the
-///   field and its position. A count above the bytes left is refused before the APIs are read; that
-///   nothing else is reserved for it is only the reading of this code (`Vec::new()` and one `push`
-///   for each API).
-/// - Never panics, loops forever or reads out of bounds: that is proved. That the stack stays the
-///   same, however many APIs or tagged fields there are, is a test with a million of each and the
-///   reading of the code, which loops and does not recurse.
+/// Args:
+///     message: The bytes of the response after its size.
+///
+/// Returns:
+///     The correlation id of its header v0, the error code, each API with its lowest and highest
+///     versions, in the order that the broker sent them, and the throttle time. The tagged fields
+///     are skipped.
+///
+/// Raises:
+///     Each but `UnsupportedVersion` has its position. `Wire`, `Null` and `TooMany` have the field
+///     too.
+///     UnsupportedVersion: With `api_key: 18` and `version: 3`, if the error code is 35, without
+///         reading the rest.
+///     Wire: If a field is cut short or too large.
+///     Null: If the array of APIs is null.
+///     TooMany: If a count of APIs or of tagged fields is above the bytes left. For the APIs, it
+///         comes before any of them is read.
+///     TagOutOfOrder: If tags do not rise.
+///     Trailing: If bytes follow the end.
+///
+/// Always:
+///     It never panics, loops forever or reads out of bounds.
+///
+/// Not proved:
+///     That nothing else is reserved for a count above the bytes left. That is only the reading of
+///     this code (`Vec::new()` and one `push` for each API).
+///     That the stack stays the same, however many APIs or tagged fields there are. That is a test
+///     with a million of each and the reading of the code, which loops and does not recurse.
 pub fn decode_api_versions_response(message: &[u8]) -> Result<ApiVersions, Error>
     ensures { specs.seen result ≡ specs.response message.now }
 {
