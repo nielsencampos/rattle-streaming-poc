@@ -966,7 +966,7 @@ It depends on the number, so it happens only sometimes. With the number forced, 
 
 **The review found a hole of the same kind.** The client calls `save` once for each delivery, and the contract of `save` says nothing of our connection and our offset. So the proof followed the offset inside a delivery, but not from one delivery to the next. Three programs broken there passed the proof and all the tests: one that forgets the offset between two deliveries, one that forgets it when it writes the log, and one that starts with the wrong one. Now the work is in functions of ours, whose contracts have both, and the proof refuses the three. The new contract also says which record is taken as already saved, which only the tests saw before.
 
-**A new script, `check_consumer.py`,** starts the program with a Kafka and seven servers of PostgreSQL of its own: 42 cases, in about 40 seconds.
+**A new script, `check_consumer.py`,** starts the program with a Kafka and seven servers of PostgreSQL of its own: 44 cases, in about 40 seconds.
 
 | What was done | What was seen |
 |---|---|
@@ -978,23 +978,36 @@ It depends on the number, so it happens only sometimes. With the number forced, 
 | SIGTERM in the first part of 1,500 records | That part ends with 1,000 records, and the rest is for the next program |
 | The connection lost, at the start and at each `COMMIT` | Each wait of the log is the time until the next connection, with a margin of 0.5 s |
 
+**From SIGTERM to the end,** in 10 rounds of the cases, 90 exits in all, with five groups at a time and nothing else running:
+
+| When SIGTERM came | Exits | The longest |
+|---|---|---|
+| Right after a `COMMIT` with no answer, before the offset is read | 10 | 8.006 s |
+| In a part that waits for a lock, which the test lets go after 0.3 s | 10 | 0.614 s |
+| While the offset is read | 10 | 0.001 s |
+| In any other wait, also with no Kafka | 60 | 0.001 s |
+
+The first one is the limit of 8 seconds of the try, and `docker stop` waits for 10.
+
 **The three consumers leave the same,** in `compare_consumers.py`, with the examples and real earthquakes, and with an unknown version.
 
 **The rule of [decision 60](../adr/0060-the-two-offsets-follow-each-other.md)** was missing one check, which only this machine can do: `check_try.py` with the proved program. It ran with the migration 0005: 70 of 70 cases, in 26 seconds.
 
-Broken on purpose: 36 changes, each one in a copy, and a copy with no change, which passed. After the contract changed, all of them ran again.
+Broken on purpose: 38 changes, each one in a copy, and a copy with no change, which passed. After the contract changed, all of them ran again.
 
 | Where the mistake was | How many | The proof refused | Only the tests saw | Nobody saw |
 |---|---|---|---|---|
 | In the path of the offset, in the record that is known, and in the question about the signals | 24 | 24 | 0 | 0 |
 | In what the specification leaves out | 11 | 0 | 11 | 0 |
-| In the line where `save` calls our function | 1 | 0 | 0 | 1 |
+| In the three lines that the contracts cannot reach | 3 | 0 | 3 | 0 |
 
 - **The proof refused,** for example: the offset of before kept after a part that was saved, all the delivery told as saved, "not known" taken as saved, and a question about the signals that asks for another thing.
 - **The specification leaves out** the lines of the log, the waits at the start and the end of the program. A specification of that would repeat the code.
 - **One of the 24 passed all the tests at first,** and the proof too, before the new contract: the whole first delivery taken as known, which loses its new records. The case with the known record and a new one together exists because of it.
-- **Nobody saw one:** a `save` that forgets the offset right before it calls our function. The contract of the client has no place for it. It is one line, to be read, and [decision 61](../adr/0061-what-the-program-carries-to-the-next-part.md) says so.
+- **Three lines are out of reach of the contracts:** where `save` and `report` call our functions, and where the program passes on what it read at the start. At first, nobody saw a program that forgets the offset there. It loses nothing: the command of the offset changes 0 rows, the transaction is undone, and the program opens another connection, reads the offset and saves the part, with the same log. So a new test counts the connections: with no failure, there is only one, for all. It sees the mistake in each of the three lines.
 - **Two of the 11** are only seen by the tests of the package: the count of a part that was saved to the middle. That case with real servers is for the next part.
 - **Two others do not count.** They also changed the specification, and the proof stopped only because its steps did not fit. The one without the question about the signals is the mistake above, which the proof had really accepted.
+
+**`test_check_kafka.py` failed once,** when `check_consumer.py` ran beside it. At its end, it asked Docker for any container with `tremor-check-kafka` in its name, to see that nothing was left behind, and it found the Kafka of the other check. The two take the name from the same function. Now it only looks for the number of its own process, which is in the name. In the CI, the new test would have made it fail in the same way.
 
 **In the CI,** which does not have the compiler, the consumer in Python takes the place of the one in Rattle in three of the seven groups. A wrong program goes through all of them, and each one sees it.

@@ -34,9 +34,23 @@ The pieces of the consumer in Rattle were proved one by one: how a part is cut, 
 
 **The program leaves with code 1** if the standard error is closed, or if it cannot listen to the signals. Without the first check, a connection could get the number 2, and the lines of the log would go to PostgreSQL.
 
+## Where the three consumers differ
+
+| Case | Rattle | Python | Go | How it is known |
+|---|---|---|---|---|
+| A record from before the offset | It stops with `Kafka: a record is out of order at offset N`, code 0 | It stops with `Kafka: offset N came after M`, code 0 | The same as Python | From the code: a real Kafka does not do it |
+| The standard error is closed | It leaves at once with code 1, and saves nothing | It goes on with no log, and leaves with code 0 after SIGTERM | The same as Python | All three were run, once each |
+| The signals cannot be heard | It leaves with code 1 | Nothing was found for it | Nothing was found for it | From the code: nobody made it fail |
+
+- **The record:** Rattle compares it with the offset of the database, and the other two with the place of their reader.
+- **The standard error:** Rattle stops, and the other two go on with no log. In both, `/dev/null` took its place, so no connection gets the number 2, which is what [decision 45](0045-one-line-that-may-be-lost.md) wants. [Decision 51](0051-how-go-sees-postgresql.md) already said it of Go.
+- **The signals:** Rattle opens a descriptor for them, which may fail. The code of the other two opens none.
+
+They stay different: nothing changes in Python or in Go.
+
 ## Consequences
 
-- The contract of the client's `save` has no place for the connection and the offset. So all the work is in functions of ours, with contracts that have them, and `save` and `report` only call one each. Nothing proves that they do only that, nor that the program passes on what it read at the start: that is read in the code, three lines.
+- The contract of the client's `save` has no place for the connection and the offset. So all the work is in functions of ours, with contracts that have them, and `save` and `report` only call one each. Nothing proves that they do only that, nor that the program passes on what it read at the start: those are three lines. A test sees a mistake in each one: with no failure, the program opens only one connection.
 - With the decision 59, no record is told as saved without an answer of PostgreSQL, from the first part to the last. The only exception is the record that was saved before the program started ([41](0041-the-consumer-recognizes-the-log.md)).
 - Not proved, but tested: which lines go to the log and when, the waits at the start, and how the program ends.
 - What Linux says of the signals is only looked at between two parts. The part that is being saved ends first ([35](0035-a-signal-does-not-stop-a-save.md)).

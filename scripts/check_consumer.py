@@ -118,15 +118,19 @@ def known(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -> 
     another one comes. The next program gets the known one and a new one together. The last program
     finds another record in the place of the last one.
     """
-    records = [version(offset, name, 1) for offset, name in enumerate(("a", "b", "c", "d", "e"))]
+    records = [
+        version(offset, name, 1) for offset, name in enumerate(("a", "b", "c", "d", "e", "f"))
+    ]
     where = make(kafka, "known", records[:3])
     with started(path, variables | where) as program:
         yield "three records", says(program, "INFO batch saved: 3 records, next offset 3"), True
         yield "    how it left", leave(program), (0, True)
     before = rows(admin)
+    connections = [Plan(), Plan()]
     with (
         relay(kafka.port) as between,
-        started(path, variables | where | {KAFKA_PORT: str(between.port)}) as program,
+        proxy(variables[PORT], deque(connections)) as counted,
+        started(path, variables | where | {KAFKA_PORT: str(between.port)} | counted) as program,
     ):
         # The second question comes only after the answer to the first one was handed over.
         again = until(lambda: len(between.asked(FETCH)) > 1)
@@ -134,15 +138,24 @@ def known(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -> 
         yield "    no row was written", rows(admin) == before, True
         kafka.fill("known", raw(records[3:4]))
         yield "    the next one", says(program, "INFO batch saved: "), True
+        kafka.fill("known", raw(records[4:5]))
+        yield "    and another", says(program, "INFO batch saved: 1 records, next offset 5"), True
         yield "    how it left", leave(program), (0, True)
+    # A program that forgets the offset between two deliveries saves all the same: 0 rows change,
+    # and it reads the offset again, but on another connection.
+    met = [plan.met.is_set() for plan in connections]
+    yield "    with no failure, one connection for all", met, [True, False]
     wanted = [
-        START.format("known", "offset 3"), "INFO batch saved: 1 records, next offset 4", END,
+        START.format("known", "offset 3"),
+        "INFO batch saved: 1 records, next offset 4",
+        "INFO batch saved: 1 records, next offset 5",
+        END,
     ]  # fmt: skip
     yield "    its log", texts(program), wanted
-    yield "    the tables", wrong_rows(admin, records[:4]), []
-    kafka.fill("known", raw(records[4:]))
+    yield "    the tables", wrong_rows(admin, records[:5]), []
+    kafka.fill("known", raw(records[5:]))
     with started(path, variables | where) as program:
-        saved = says(program, "INFO batch saved: 1 records, next offset 5")
+        saved = says(program, "INFO batch saved: 1 records, next offset 6")
         yield "the known one and a new one together", saved, True
         yield "    how it left", leave(program), (0, True)
     yield "    the tables", wrong_rows(admin, records), []
@@ -152,7 +165,7 @@ def known(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -> 
         code = ends(program)
     why = "is not the one that was saved: the topic was made again, or lost its end"
     wanted = [
-        START.format("known", "offset 5"), f"ERROR stopped: the record at offset 4 {why}",
+        START.format("known", "offset 6"), f"ERROR stopped: the record at offset 5 {why}",
     ]  # fmt: skip
     yield "another record in its place", (code, texts(program)), (0, wanted)
     yield "    no row was written", rows(admin) == before, True

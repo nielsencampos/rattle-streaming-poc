@@ -966,7 +966,7 @@ Depende do número, e por isso só acontece às vezes. Com o número forçado, a
 
 **A revisão achou um buraco do mesmo tipo.** O cliente chama `save` uma vez para cada entrega, e o contrato de `save` não diz nada da nossa conexão e do nosso offset. Por isso, a prova seguia o offset no meio de uma entrega, mas não de uma entrega para a seguinte. Três programas quebrados ali passaram pela prova e por todos os testes: um que esquece o offset entre duas entregas, um que o esquece quando escreve o log, e um que começa com o errado. Agora o trabalho está em funções nossas, com contratos que têm os dois, e a prova recusa os três. O contrato novo também diz que registro conta como já salvo, o que antes só os testes viam.
 
-**Um script novo, `check_consumer.py`,** inicia o programa com um Kafka e sete servidores PostgreSQL só dele: 42 casos, em cerca de 40 segundos.
+**Um script novo, `check_consumer.py`,** inicia o programa com um Kafka e sete servidores PostgreSQL só dele: 44 casos, em cerca de 40 segundos.
 
 | O que foi feito | O que se viu |
 |---|---|
@@ -978,23 +978,36 @@ Depende do número, e por isso só acontece às vezes. Com o número forçado, a
 | SIGTERM na primeira parte de 1.500 registros | Essa parte termina com 1.000 registros, e o resto fica para o próximo programa |
 | A conexão perdida, no começo e em cada `COMMIT` | Cada espera do log é o tempo até a próxima conexão, com uma margem de 0,5 s |
 
+**Do SIGTERM até sair,** em 10 rodadas dos casos, 90 saídas ao todo, com cinco grupos em paralelo e sem mais nada rodando:
+
+| Quando o SIGTERM veio | Saídas | A mais longa |
+|---|---|---|
+| Logo depois de um `COMMIT` sem resposta, antes da leitura do offset | 10 | 8,006 s |
+| Em uma parte que espera uma trava, que o teste solta depois de 0,3 s | 10 | 0,614 s |
+| Durante a leitura do offset | 10 | 0,001 s |
+| Em qualquer outra espera, também sem Kafka | 60 | 0,001 s |
+
+A primeira é o limite de 8 segundos da tentativa, e o `docker stop` espera 10.
+
 **Os três consumers deixam o mesmo,** no `compare_consumers.py`, com os exemplos e terremotos reais, e com uma versão desconhecida.
 
 **Para a regra da [decisão 60](../adr/0060-the-two-offsets-follow-each-other.pt-BR.md)** faltava uma verificação, que só esta máquina pode fazer: o `check_try.py` com o programa provado. Ele rodou com a migration 0005: 70 de 70 casos, em 26 segundos.
 
-Quebras de propósito: 36 mudanças, cada uma em uma cópia, e uma cópia sem mudança, que passou. Depois da mudança do contrato, todas rodaram de novo.
+Quebras de propósito: 38 mudanças, cada uma em uma cópia, e uma cópia sem mudança, que passou. Depois da mudança do contrato, todas rodaram de novo.
 
 | Onde estava o erro | Quantas | A prova recusou | Só os testes viram | Ninguém viu |
 |---|---|---|---|---|
 | No caminho do offset, no registro conhecido e na pergunta sobre os sinais | 24 | 24 | 0 | 0 |
 | No que a especificação deixa de fora | 11 | 0 | 11 | 0 |
-| Na linha em que `save` chama a nossa função | 1 | 0 | 0 | 1 |
+| Nas três linhas que os contratos não alcançam | 3 | 0 | 3 | 0 |
 
 - **A prova recusou,** por exemplo: o offset de antes mantido depois de uma parte salva, a entrega inteira dada por salva, "não se sabe" tratado como salvo, e uma pergunta sobre os sinais que pede outra coisa.
 - **A especificação deixa de fora** as linhas do log, as esperas do começo e o fim do programa. Uma especificação disso repetiria o código.
 - **Uma das 24 passou em todos os testes no começo,** e também na prova, antes do contrato novo: a primeira entrega inteira tratada como conhecida, o que perde os registros novos. O caso do registro conhecido com um novo existe por causa dela.
-- **Uma ninguém viu:** um `save` que esquece o offset logo antes de chamar a nossa função. O contrato do cliente não tem lugar para isso. É uma linha, para ser lida, e a [decisão 61](../adr/0061-what-the-program-carries-to-the-next-part.pt-BR.md) diz isso.
+- **Três linhas ficam fora do alcance dos contratos:** onde `save` e `report` chamam as nossas funções, e onde o programa passa adiante o que leu no começo. A princípio, ninguém via um programa que esquece o offset ali. Ele não perde nada: o comando do offset muda 0 linhas, a transação é desfeita, e o programa abre outra conexão, lê o offset e salva a parte, com o mesmo log. Por isso, um teste novo conta as conexões: sem falha, há só uma, para tudo. Ele vê o erro em cada uma das três linhas.
 - **Duas das 11** só são vistas pelos testes do pacote: a conta de uma parte salva só até o meio. Esse caso com servidores reais fica para a próxima parte.
 - **Outras duas não contam.** Elas também mudavam a especificação, e a prova parou só porque os passos dela não se encaixavam. A que tira a pergunta sobre os sinais é o erro contado acima, que a prova tinha mesmo aceitado.
+
+**O `test_check_kafka.py` falhou uma vez,** quando o `check_consumer.py` rodava ao lado. No fim, ele pedia ao Docker qualquer contêiner com `tremor-check-kafka` no nome, para ver que nada ficou para trás, e achou o Kafka da outra verificação. As duas usam a mesma função para dar o nome. Agora ele só procura o número do próprio processo, que está no nome. No CI, o teste novo faria com que ele falhasse do mesmo jeito.
 
 **No CI,** que não tem o compilador, o consumer em Python fica no lugar do de Rattle em três dos sete grupos. Um programa errado passa por todos, e cada um o vê.
