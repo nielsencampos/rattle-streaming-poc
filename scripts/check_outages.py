@@ -32,6 +32,7 @@ from check_postgres import waits
 from check_sql import Admin, Case, Record, raw
 from check_try import BOTH_WAIT, COMMIT, LOCKED, PORT, WAITS, Plan, held, proxy
 from compare_consumers import (
+    MARK,
     Program,
     Row,
     Tables,
@@ -43,7 +44,7 @@ from compare_consumers import (
     started,
 )
 from real_kafka import Broker, broker, docker
-from tremor_producer.message import Event, encode
+from tremor_producer.message import Event, decode, encode
 
 # How many times the program dies in each of the two moments, and the records that there are for it:
 # more than all those lives can save.
@@ -77,7 +78,7 @@ def good(offset: int) -> Record:
     name = f"id{offset}"
     event = Event(
         1_700_000_000_000 + offset, 1_700_000_000_123, 1_500_001, -2_500_002, 10_003, 404, name, (),
-        "1 km N of Nowhere " * 30, "ml", "a type", "a status", "a network",
+        f"1 km N of {MARK} " * 30, "ml", "a type", "a status", "a network",
     )  # fmt: skip
     return Record(offset, 1_800_000_000_456 + offset, name.encode(), encode(event))
 
@@ -96,6 +97,12 @@ def reason(record: Record) -> str | None:
     """Gives why a record of these is refused, if it is."""
     if not record.value:
         return "empty message"
+    try:
+        event = decode(record.value)
+    except ValueError:
+        return "malformed message"
+    if record.key != event.event_id.encode():
+        return "key is not the event id"
     return "no record time" if record.time is None else None
 
 
@@ -185,9 +192,13 @@ class Place:
         parts = self.lines("INFO batch saved: ")
         return int(parts[-1].rpartition(" ")[2]) if parts else 0
 
+    def is_saved(self) -> bool:
+        """Says whether the whole topic is saved."""
+        return self.offset() == len(self.records)
+
     def finishes(self) -> bool:
         """Waits until the whole topic is saved."""
-        return until(lambda: self.offset() == len(self.records))
+        return until(self.is_saved)
 
     def down(self, server: str, how: str) -> None:
         """Takes a server away: `stop`, `kill` or `pause`."""
@@ -479,10 +490,10 @@ def group(cases: Group, path: str) -> tuple[list[Case], list[str]]:
     return found, [line for line in lines if REFUSED not in line]
 
 
-def main() -> int:
+def main(groups: list[Group] = GROUPS) -> int:
     """Runs every group, and returns 1 if any went wrong."""
     path, *names = [one for one in sys.argv[1:] if one != "--logs"]
-    chosen = [one for one in GROUPS if not names or one.__name__ in names]
+    chosen = [one for one in groups if not names or one.__name__ in names]
     with ThreadPoolExecutor(len(chosen)) as pool:
         done = list(pool.map(lambda one: group(one, path), chosen))
     results = [case for cases, _ in done for case in cases]

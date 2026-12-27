@@ -27,7 +27,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -44,6 +44,8 @@ from real_kafka import COMPOSE, Broker, Raw, broker, free_ports
 STILL_S, LEAVES_IN_S = 60.0, 10.0
 START_LIMIT_S = 60.0
 SHOWN = 20
+# A word of the place of the events that the scripts make. No log may have it.
+MARK = "Nowhere"
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 TIMES_OF_SAVING = ("ingested_at", "rejected_at")
 # Every column of every table, and whether it is in the primary key. Only Alembic uses its table.
@@ -284,12 +286,14 @@ class Program:
 
     process: subprocess.Popen[str]
     lines: list[str] = field(default_factory=list)
+    is_whole: threading.Event = field(default_factory=threading.Event)  # nobody writes any more
 
     def follow(self) -> None:
         """Keeps the log as it comes, so that no line waits for room."""
         assert self.process.stderr is not None
         with self.process.stderr as log:
             self.lines.extend(log)
+        self.is_whole.set()
 
     def failed(self, why: str) -> Failed:
         """Makes an error, with the end of the log."""
@@ -306,9 +310,18 @@ class Program:
         return found
 
 
+def private(lines: Iterable[str], variables: dict[str, str]) -> list[str]:
+    """Says what a log has and may never have: a password, or a text of a message."""
+    secrets = {name: value for name, value in variables.items() if "PASSWORD" in name and value}
+    secrets["a text of a message"] = MARK
+    return [name for name, value in secrets.items() if any(value in line for line in lines)]
+
+
 @contextlib.contextmanager
 def started(command: str, variables: dict[str, str]) -> Iterator[Program]:
-    """Starts a command in a group of its own, and leaves nothing of the group behind."""
+    """Starts a command in a group of its own, and leaves nothing of the group behind. At the end,
+    its log may not have a password nor a text of a message.
+    """
     try:
         process = subprocess.Popen(
             shlex.split(command),
@@ -332,6 +345,8 @@ def started(command: str, variables: dict[str, str]) -> Iterator[Program]:
             os.killpg(process.pid, signal.SIGKILL)
         process.wait()
         follower.join()
+    if found := private(program.lines, variables):
+        raise Failed(f"the log has what it may never have: {', '.join(found)}")
 
 
 def wait_for_end(program: Program, offset: Callable[[], int | None], case: Case) -> None:
