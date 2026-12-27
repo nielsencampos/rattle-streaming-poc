@@ -4,7 +4,7 @@
 
 What each table and each column of the database is for, with the types and the rules. A test compares this page with the real database, so it cannot get old in silence.
 
-The migrations in `python/migrations/` create everything here, and nothing else changes a table. Each description also lives in the database, in English: `\d+ earthquakes` in psql shows it. The consumer is Phase 5 of the [plan](plan.md): until then, the tables are empty.
+The migrations in `python/migrations/` create everything here, and nothing else changes a table. Each description also lives in the database, in English: `\d+ earthquakes` in psql shows it. The [consumer](consumer.md) fills the tables: until it runs, they are empty.
 
 - **Can be empty** says whether the column takes `NULL`, and what `NULL` means there.
 - **Times** are in UTC. PostgreSQL shows them in the time zone of your session. The consumer refuses a time before the year 1 or after the year 9999 ([ADR 39](adr/0039-what-is-refused-and-what-stops.md)): the database does not check it.
