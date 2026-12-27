@@ -1501,3 +1501,24 @@ Con un producer que envía cada registro solo, que es el peor caso, `5 an unknow
 **Sin verificar:** el programa en Rattle con el script como está ahora. Sus palabras y su intermediario son los mismos, pero solo la máquina que tiene el compilador puede ejecutarlo.
 
 **Tampoco verificado:** una máquina muy ocupada. `postgres_late` mide las esperas con 0,5 segundos de margen, y en el CI se ejecuta al lado de otros tres grupos. La regla es que lo que mide tiempo se ejecuta solo, así que ese margen puede ser corto ahí. Pasó en la primera ejecución, en la que el job entero tardó 240 segundos.
+
+## El comentario de cada función en Python
+
+27/12/2026, en un contenedor en la nube. La misma regla que en Go: toda función tiene un comentario con los bloques que valen para ella, también las internas, los programas de ayuda y las pruebas. Una `fixture` de `pytest` es un argumento como cualquier otro.
+
+- **En 696 funciones faltaba algo:** 287 en `python/`, casi todas pruebas, y 409 en `scripts/`. Ahora no falta, en dos pull requests. Las funciones de `check_rattle.sh` y del sitio tienen los mismos bloques.
+- **Solo cambiaron comentarios.** Sin los comentarios, cada archivo es igual al de `main`, también en su formato. Un script comparó los dos en cada commit.
+- **`scripts/check_comments.py` ahora falla** si un archivo, una clase o una función no tiene comentario, o si un bloque falta o no vale. También compara los nombres en `Args:` con los de la función, en su orden. Se ejecuta en el CI en menos de un segundo.
+- **De la verificación de Rattle** tiene la forma y las palabras. El código que lee una función es otro, porque el propio Python sabe leer Python, con `ast`.
+
+Algunos comentarios antiguos estaban mal:
+
+| Función | Lo que decía el comentario | Lo que hace el código |
+|---|---|---|
+| `at_commit` en `check_try.py` | Dice si la conexión continúa | Nunca continúa |
+| `load` en `measure_consumer.py` | Hace este número de registros | Puede hacer hasta dos más |
+| `test_physical_limits_are_not_checked_here` | El validador en Rattle rechaza el valor | Lo rechazan los tres consumidores |
+
+**Visto fallar:** cada regla de la verificación se rompió, una a la vez, de 22 formas, y una prueba falló en cada una. Una de ellas pasó al principio: un título sin nada debajo contaba como un bloque. Ahora no cuenta.
+
+**Lo que no se verifica:** si una frase es verdad, y si una función que solo llama a algo que falla lo dice en `Raises:`. Las funciones de `check_rattle.sh` y del sitio no tienen verificación: solo quien las lee ve si falta un bloque.
