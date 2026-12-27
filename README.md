@@ -29,11 +29,11 @@ A proof of concept: Kafka and PostgreSQL clients written in [Rattle](https://git
 ```mermaid
 flowchart LR
     usgs["USGS feeds"] --> producer["Producer<br/>Python"] --> kafka[("Kafka")]
-    kafka -.-> consumer["Consumer<br/>Rattle"] -.-> postgres[("PostgreSQL")]
+    kafka --> consumer["Consumer<br/>Rattle"] --> postgres[("PostgreSQL")]
     postgres -.-> mcp["MCP servers<br/>Rattle, Go and Python"] -.-> assistant["AI assistant"]
 ```
 
-Solid lines work today. Dotted ones are still to come. Of the consumer, which will be all in Rattle, the Kafka client and the PostgreSQL client are ready.
+Solid lines work today. Dotted ones are still to come. The consumer is all in Rattle, its Kafka and PostgreSQL clients too. Two others, in Python and in Go, read the same topic to check it, never at the same time.
 
 ## Where it is
 
@@ -89,6 +89,16 @@ Phase 4 wrote the client that reads the offset and saves a batch in a PostgreSQL
 
 That PostgreSQL keeps what it confirmed is not proved. In one run with a real PostgreSQL 19, the client was killed or told to leave more than 600 times, and the server went away 12 times: nothing was lost or repeated. The server asked for a password, with SCRAM. The [journal](docs/journal/phase-4.md) tells it all.
 
+## The consumer, proved in part
+
+Phase 5 wrote the program that joins the two clients: it checks each earthquake, and saves it or keeps the reason to refuse it. The compiler proves which records are saved and which are refused, by the rules of the [message format](docs/message-format.md), and the path of the offset:
+
+- Only an answer of PostgreSQL moves the offset, or the count of what is saved. The Kafka client is told that number, and no other.
+- Each try gets the next records, in order, and the offset that the try before it left.
+- At the start, the first record is only taken as already saved if it is the last one that the database has: the same offset, time and key.
+
+Three lines that join these pieces are out of reach of the proof, and only the tests see a mistake there. What goes to the log and when, the waits at the start and how the program ends are only tested, and so is the SQL. The program was killed, and a real Kafka and a real PostgreSQL were killed, stopped and frozen: nothing was lost or repeated. The consumers in Python and in Go, written apart from the same texts, left the same tables with the same topics. The phase is still open: a general review, the images and a rehearsal with the whole catalog are missing. The [journal](docs/journal/phase-5.md) tells it all.
+
 ## When nobody knows if it was saved
 
 If the connection breaks while `COMMIT` is on its way, no client can tell whether the batch was saved. Ours has an answer of its own for that, "not known", and the compiler proves that it never says "saved" or "not saved" in its place.
@@ -107,9 +117,11 @@ cd python
 uv sync
 uv run --env-file ../.env alembic upgrade head
 uv run --env-file ../.env produce --once           # each feed once; without --once, until Ctrl+C
-uv run --env-file ../.env consume                  # save them in PostgreSQL, until Ctrl+C
+uv run --env-file ../.env consume                  # the consumer in Python, until Ctrl+C
 uv run --env-file ../.env show-messages --last 5   # what is in the topic
 ```
+
+This consumer is the one in Python, which has no proof. The [page of the consumer](docs/consumer.md#settings) says how to start the one in Go and the one in Rattle, which needs the Rattle compiler. Only one runs at a time.
 
 To start again from nothing, `docker compose --env-file .env -f docker/docker-compose.yml down --volumes` **deletes everything** in Kafka and PostgreSQL. It is also the way out if the first start failed, or to use new passwords.
 

@@ -318,9 +318,15 @@ def announced(answer: bytes) -> int:
     fields = Reader(answer)
 
     def number(kind: str) -> Any:
+        """
+        Take a number.
+        """
         return struct.unpack(">" + kind, fields.take(struct.calcsize(kind)))[0]
 
     def text() -> None:
+        """
+        Skip a text.
+        """
         fields.take(max(number("h"), 0))
 
     number("i")

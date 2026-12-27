@@ -347,6 +347,27 @@ def group(cases: Group, path: str, which: str = "") -> list[Case]:
         return list(cases(path, variables, admin))
 
 
+def named[G: Callable[..., object]](groups: list[G], names: list[str]) -> list[G]:
+    """Gives the groups with these names, or all of them with no name. A name that is of none ends
+    the program, with the code 1.
+    """
+    known = [one.__name__ for one in groups]
+    if unknown := [name for name in names if name not in known]:
+        sys.exit(f"no such group: {', '.join(unknown)}. There are: {', '.join(known)}")
+    return [one for one in groups if not names or one.__name__ in names]
+
+
+def verdict(cases: list[Case]) -> int:
+    """Shows each case, and how many are right. Gives the exit code: 1 if any is wrong, and also if
+    there is none, since nothing was checked.
+    """
+    for about, found, wanted in cases:
+        print(f"{'ok' if found == wanted else 'WRONG'}: {about}: {found}")
+    right = sum(found == wanted for _, found, wanted in cases)
+    print(f"{right} of {len(cases)} cases")
+    return 0 if 0 < right == len(cases) else 1
+
+
 def main() -> int:
     """Runs every case, and returns 1 if any went wrong."""
     path = os.path.abspath(sys.argv[1])
@@ -354,12 +375,7 @@ def main() -> int:
     with ThreadPoolExecutor(len(together)) as pool:
         done = list(pool.map(lambda cases: group(cases, path), together))
     done.append(group(counted, path))
-    results = [case for cases in done for case in cases]
-    for about, found, wanted in results:
-        print(f"{'ok' if found == wanted else 'WRONG'}: {about}: {found}")
-    failures = sum(found != wanted for _, found, wanted in results)
-    print(f"{len(results) - failures} of {len(results)} cases")
-    return 1 if failures else 0
+    return verdict([case for cases in done for case in cases])
 
 
 if __name__ == "__main__":

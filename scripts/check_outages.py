@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 
 from check_consumer import END, KAFKA_PORT, START, TOPIC, leave, texts, until
 from check_postgres import waits
-from check_sql import Admin, Case, Record, raw
+from check_sql import Admin, Case, Record, named, raw, verdict
 from check_try import BOTH_WAIT, COMMIT, LOCKED, PORT, WAITS, Plan, held, proxy
 from compare_consumers import (
     MARK,
@@ -493,18 +493,13 @@ def group(cases: Group, path: str) -> tuple[list[Case], list[str]]:
 def main(groups: list[Group] = GROUPS) -> int:
     """Runs every group, and returns 1 if any went wrong."""
     path, *names = [one for one in sys.argv[1:] if one != "--logs"]
-    chosen = [one for one in groups if not names or one.__name__ in names]
+    chosen = named(groups, names)
     with ThreadPoolExecutor(len(chosen)) as pool:
         done = list(pool.map(lambda one: group(one, path), chosen))
-    results = [case for cases, _ in done for case in cases]
-    for about, found, wanted in results:
-        print(f"{'ok' if found == wanted else 'WRONG'}: {about}: {found}")
     if "--logs" in sys.argv:
         for one, (_, lines) in zip(chosen, done, strict=True):
             print("\n".join([f"---- {one.__name__}", *lines]))
-    failures = sum(found != wanted for _, found, wanted in results)
-    print(f"{len(results) - failures} of {len(results)} cases")
-    return 1 if failures else 0
+    return verdict([case for cases, _ in done for case in cases])
 
 
 if __name__ == "__main__":

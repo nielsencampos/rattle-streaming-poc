@@ -67,6 +67,7 @@ def line_of(message: Message) -> str:
     """Writes a record as the reader does, from what `librdkafka` says of it."""
 
     def shown(data: bytes | str | None) -> str:
+        """Writes some bytes in hexadecimal, or what says that there are none."""
         return (
             "-" if data is None else f"x{(data.encode() if isinstance(data, str) else data).hex()}"
         )
@@ -411,6 +412,7 @@ def relay(target: int) -> Iterator[Relay]:
         made = Relay(listener.getsockname()[1])
 
         def serve() -> None:
+            """Joins each client to a connection of its own, until the port closes."""
             while True:
                 try:
                     client, _ = listener.accept()

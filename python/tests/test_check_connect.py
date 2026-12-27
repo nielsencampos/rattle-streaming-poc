@@ -350,6 +350,7 @@ def test_a_row_that_linux_gives_twice_is_one_socket(monkeypatch: pytest.MonkeyPa
         """The table of Linux, where the first reading has every row twice."""
 
         def __init__(self, name: str) -> None:
+            """Keeps which table it is."""
             self.path = Path(name)
 
         def read_text(self) -> str:

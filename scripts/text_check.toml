@@ -16,7 +16,7 @@ all = [
     "producer", "Producer", "confluent-kafka", "confluent", "kafka", "librdkafka",
     "string", "String", "strings", "array", "Array", "arrays", "decoder", "encoder", "localhost", "log", "Avro", "Protobuf",
     "batch", "batches", "record", "magic",
-    "closure", "trait", "IO", "KiB", "kB", "checkpoints", "Checkpoints", "goroutine", "varint", "varints", "Varints", "varlong", "varlongs", "zigzag", "Zigzag", "little", "tactic", "struct", "slice",
+    "closure", "trait", "IO", "KiB", "kB", "Checkpoints", "goroutine", "varint", "varints", "Varints", "varlong", "varlongs", "zigzag", "Zigzag", "little", "tactic", "struct", "slice",
     "xor", "RFC", "GF",
     # PostgreSQL: SQL, the messages of its protocol, its client library and its authentication.
     "SELECT", "COPY", "COMMIT", "Parse", "Bind", "Execute", "Sync", "ErrorResponse",
@@ -30,7 +30,7 @@ all = [
     "Compose", "DevOps", "Alpine", "Alembic", "SQLAlchemy", "uv", "codespell", "ruff", "Ruff", "mypy", "Pyright", "pytest",
     "docstring", "digest", "digests", "Hub", "stack", "skill", "skills",
     # Git, GitHub and the docs.
-    "commit", "branch", "merges", "issue", "issues", "pull", "requests", "tag", "tags", "release", "logs", "README",
+    "commit", "branch", "merges", "issue", "pull", "requests", "tag", "tags", "release", "logs", "README",
     "READMEs", "docs", "ADR", "ADRs", "IDs", "build", "Build", "bootstrap", "Bash",
     # The site: its generator and another one, the diagrams, what builds it and where it is published.
     "Starlight", "Docusaurus", "CodeQL", "Mermaid", "Node", "npm", "Pages", "Git", "merge", "job", "Playwright", "greenlets",
@@ -62,8 +62,6 @@ en-US = [
 pt-BR = [
     # The language link at the top of each doc is a name.
     { text = "Português", rule = "GENTILICOS_LINGUAS" },
-    # "os publica": the verb, not the adjective "pública".
-    { text = "os publica", rule = "PARONYM_PUBLICA_535" },
     # Versions of Kafka and of the protocol of PostgreSQL, not decimal numbers.
     { text = "3.0", rule = "DECIMAL_COMMA" },
     { text = "4.0", rule = "DECIMAL_COMMA" },

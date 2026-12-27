@@ -28,16 +28,18 @@ flowchart LR
     producer["Producer<br/>Python"]
     kafka[("Kafka 4.4.0<br/>tópico earthquakes")]
     consumer["Consumer<br/>Rattle"]
+    others["Consumers que o conferem<br/>Python e Go"]
     postgres[("PostgreSQL 19.0<br/>banco tremor")]
     mcp["Servidores MCP<br/>Rattle, Go e Python, planejado"]
     migrations["Migrations<br/>Alembic"]
 
     usgs --> producer --> kafka --> consumer --> postgres
+    kafka --> others --> postgres
     migrations --> postgres
     postgres --> mcp
 ```
 
-O Kafka tem um nó, que é broker e controller, e nenhuma senha. Ele nunca cria um tópico sozinho: um comando cria o `earthquakes`, com uma partição, sem compressão e sem prazo de validade.
+Só um consumer roda de cada vez. O Kafka tem um nó, que é broker e controller, e nenhuma senha. Ele nunca cria um tópico sozinho: um comando cria o `earthquakes`, com uma partição, sem compressão e sem prazo de validade.
 
 ## O producer
 
@@ -143,6 +145,40 @@ sequenceDiagram
 
 A conexão nova leu um offset antigo, então ler de novo não diz como a primeira tentativa terminou. Quem resolve é o `WHERE`: a segunda tentativa encontra outro número, muda 0 linhas, e o cliente não envia o `COMMIT` dela. Se a primeira tentativa não tivesse sido salva, a segunda teria passado. Nos dois casos, o lote fica lá uma vez. O cliente recusa o número errado de linhas, e isso está provado. O `WHERE` fica no SQL do programa: o consumer em Rattle o tem em `rattle/consumer`, testado com um PostgreSQL real ([decisão 56](adr/0056-the-proof-says-the-commands-the-tables-test-the-sql.pt-BR.md)).
 
+## O consumer
+
+O programa que junta os dois clientes. Ele é em Rattle, e outros dois, em Python e em Go, seguem as mesmas regras para conferi-lo. Só um roda de cada vez.
+
+```mermaid
+flowchart TD
+    start["Lê o offset e o último record<br/>no PostgreSQL"]
+    same{"O Kafka ainda tem<br/>esse mesmo record?"}
+    check["Confere cada record:<br/>salva, recusa ou para"]
+    part["Uma transação: até 1.000 records,<br/>e o offset depois deles"]
+    again["Abre outra conexão<br/>e lê o offset de novo"]
+    stop["Para, e diz por quê"]
+
+    start -->|"nada foi salvo ainda"| check
+    start --> same
+    same -->|"sim"| check
+    same -->|"não: é outro log"| stop
+    check --> part
+    check -->|"versão desconhecida, depois<br/>de salvar tudo antes dela"| stop
+    part -->|"salvo"| check
+    part -->|"não salvo, mas pode passar,<br/>ou não se sabe"| again
+    part -->|"um erro que não passa"| stop
+    again -->|"está lá, inteira ou<br/>até o meio"| check
+    again -->|"não está lá"| part
+    again -->|"outro programa<br/>mudou o offset"| stop
+```
+
+- **No início,** ele pede ao Kafka o último record que foi salvo, e não o próximo. Se o record que vem tem outro offset, horário ou chave, o log é outro, e o consumer para ([41](adr/0041-the-consumer-recognizes-the-log.pt-BR.md)).
+- **Cada parte** tem até 1.000 records, e os eventos, as recusas e o offset dela vão em uma transação ([40](adr/0040-a-large-response-is-saved-in-parts.pt-BR.md)). O de Rattle tem 8 segundos para a tentativa toda, com a conexão nova ([59](adr/0059-the-eight-seconds-are-of-the-whole-try.pt-BR.md)).
+- **Depois de "não se sabe",** e de qualquer outra falha que pode passar, quem decide é o offset do banco ([42](adr/0042-after-not-known-read-the-offset.pt-BR.md)). Se uma recusa já estava lá e o offset não mudou, é outro log com o mesmo nome, e o consumer para ([47](adr/0047-a-row-that-is-already-there.pt-BR.md)).
+- **No Rattle,** o offset do banco e a posição do cliente Kafka são dois números ([57](adr/0057-the-database-and-the-client-have-two-offsets.pt-BR.md)). Está provado que só uma resposta do PostgreSQL muda os dois, menos em três linhas que só os testes veem. O log, as esperas no início e o fim do programa são só testados ([61](adr/0061-what-the-program-carries-to-the-next-part.pt-BR.md)).
+
+A [página do consumer](consumer.pt-BR.md) tem a configuração e todas as frases do log.
+
 ## O banco de dados
 
 ```mermaid
@@ -173,6 +209,63 @@ flowchart LR
 ```
 
 O [modelo de dados](data-model.pt-BR.md) descreve cada tabela, coluna e permissão.
+
+## A árvore do projeto
+
+Todas as pastas dos dois primeiros níveis, e os arquivos que mais importam. O `scripts/check_docs.py` falha se faltar uma pasta aqui, ou se algo daqui não existir.
+
+```text
+.claude/                 para os assistentes de IA
+  skills/                as revisões deste projeto e as skills do Rattle
+.github/                 o que o GitHub lê
+  ISSUE_TEMPLATE/        avisa que nenhuma issue é lida
+  workflows/             o CI
+    ci.yml               as verificações de cada pull request
+assets/                  o logo
+docker/                  Kafka e PostgreSQL, só nesta máquina
+  docker-compose.yml     as imagens, as portas e o tópico
+  postgres/              cria os três usuários do banco
+docs/                    os textos, cada um em três idiomas
+  adr/                   as decisões, com os motivos
+  journal/               o que aconteceu em cada fase
+  consumer.md            a configuração e o log dos três consumers
+  data-model.md          cada tabela e coluna
+  message-format.md      a mensagem, byte a byte, e o que é recusado
+  metrics.md             o tamanho e o custo das provas
+  plan.md                as fases, e o que vem depois
+go/                      o consumer em Go, que confere o de Rattle
+  cmd/                   o programa
+  internal/              as partes: ler, conferir, salvar e o log
+measurements/            números brutos e logs do que foi medido
+  phase-5/               a velocidade dos consumers
+python/                  o producer, e o consumer que confere o de Rattle
+  migrations/            as tabelas, um passo de cada vez
+  src/                   os dois programas
+  tests/                 os testes deles, e os dos scripts
+rattle/                  o que é provado
+  consumer/              o consumer: partes, offset, configuração e programa
+  event/                 lê cada mensagem, e salva, recusa ou para
+  here/                  a primeira prova, uma saudação por TCP
+  line/                  o socket dos dois clientes, com limite de tempo
+  log/                   as linhas de log
+  tremor_kafka/          o cliente Kafka: mensagens, CRC32C e o laço
+  tremor_pg/             o cliente PostgreSQL: mensagens, senha e sessão
+  wire/                  inteiros e bytes, nunca além do fim
+scripts/                 as verificações e as capturas
+  check_docs.py          os links, os idiomas e esta árvore
+  check_go.sh            todas as verificações do Go
+  check_rattle.sh        todas as provas, com o compilador
+  compare_consumers.py   se os consumers deixam o mesmo
+site/                    o site, feito a partir destes textos
+  src/                   as cores, e o que as páginas têm em comum
+  home.md                a página inicial
+testdata/                exemplos que todas as linguagens usam
+  kafka-4.4.0/           os bytes de um Kafka real
+  postgres-19.0/         os bytes de um PostgreSQL real
+.env.example             a configuração, para copiar para .env
+CLAUDE.md                as regras do projeto, e todos os comandos
+README.md                por onde começar
+```
 
 ## O que existe hoje
 
