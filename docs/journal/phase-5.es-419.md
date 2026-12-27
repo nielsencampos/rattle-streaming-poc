@@ -1398,17 +1398,52 @@ Un comentario decía menos de lo que debía: `ask` también da `Broken` después
 
 **Visto fallar:** con el `no_topic` de antes de la [corrección](#el-consumer-en-python-avisa-que-el-tópico-no-existe), los cuatro logs incorrectos de un tópico ausente pasan, y la prueba falla. Otras siete roturas se vieron: los nombres sin rechazo, cero casos como correcto, un caso incorrecto como correcto, el tiempo entre dos avisos de Kafka, las esperas reales por PostgreSQL, avisos repetidos sin Kafka, y el error antiguo en `check_kills.py`.
 
+## Tres correcciones pequeñas en el consumer en Go, después de la auditoría
+
+27/12/2026, en un contenedor en la nube con 4 núcleos. La auditoría del final de la fase encontró tres puntos en Go. Los tres eran verdad en el código.
+
+- **Los errores de Kafka que pasan:** las pruebas solo habían intentado uno de los 8 de la [decisión 21](../adr/0021-how-long-to-wait-and-when-to-stop.es-419.md). Ahora `TestEveryErrorOfKafka` le da al lector cada error de Kafka, por su número: los 8 pasan, los 3 de un tópico ausente esperan su límite, y los demás detienen al lector. El número 1 queda afuera, porque le pregunta a un Kafka real, y está en `TestNotInLog`. La prueba `TestDefaultLimits` tiene los 5, 30 y 60 segundos del programa.
+- **Una línea que prometía otro intento:** si la señal llegaba durante un intento que fallaba, el log decía `trying again in 1 s`, y después que el programa se detuvo. Ahora no hay esa línea, como en Rattle ([decisión 61](../adr/0061-what-the-program-carries-to-the-next-part.es-419.md)). La prueba corta la conexión de una parte que se está guardando, después de la señal.
+- **Una prueba de un texto que nadie lee:** un comentario decía que `unknown version 2 of the message` va al log. El log tiene otra frase, `offset 96: version 2 is unknown`, que `TestSharedTopic` verifica. Por eso la prueba salió.
+
+**Roto a propósito,** un cambio a la vez:
+
+| Lo que se cambió | Lo que lo vio |
+|---|---|
+| Cada uno de los 8 errores y de los 3, fuera de su lista | `TestEveryErrorOfKafka`, las 11 veces |
+| Un mensaje corrupto pasa | `TestEveryErrorOfKafka` |
+| Cada uno de los tres límites, con 1 segundo más | `TestDefaultLimits` |
+| El código de antes, con la línea después de la señal | La prueba nueva de la señal, y ninguna otra de su paquete |
+| Otro número en la versión desconocida | `TestSharedTopic`, sin necesitar la prueba que salió |
+
+## Los comentarios del código en Go
+
+27/12/2026, en un contenedor en la nube. El responsable del proyecto quiere el formato de los comentarios de Python también en Go, como en Rattle. El código de cada función se leyó antes de escribir de nuevo su comentario.
+
+- **41 comentarios en 13 archivos** tienen ahora `Args:`, `Returns:` y `Raises:`, y bloques como `Time:` y `Up to who calls:` donde hacen falta. Una función obvia se queda con su única frase, y también las pruebas y el paquete `servers`, que solo ellas usan.
+- **Solo cambian comentarios.** El parser de Go leyó los 35 archivos sin los comentarios, antes y después, y lo que imprimió es igual.
+- **No se encontró ningún defecto en el código.** Estos 6 comentarios antiguos estaban mal, o dejaban algo afuera:
+
+| Función | Lo que decía el comentario | Lo que hace el código |
+|---|---|---|
+| `kafka.New` | Cada problema que pasa va a `warn` | Cada tipo va solo una vez en una caída, y otra vez después de 30 segundos |
+| `kafka.New` | El lector empieza después de una posición | Empieza en el último `record` que se guardó, y no lo entrega |
+| `Reader.Close` | Termina las conexiones | Espera 500 ms, y la biblioteca todavía puede estar cerrando |
+| `Reader.question` | La cuenta vuelve a empezar en dos casos | Hay un tercero: el tópico está ausente |
+| `Reader.problem` | No da error si este pasa | Tampoco mientras el tópico está ausente hace menos de 60 segundos |
+| `Store.savePart`, `Store.write` | Una fila que ya está ahí lleva a una nueva lectura del offset | Un offset que otra persona movió también, sin esa fila |
+
+**Lo que no se verifica:** ninguna herramienta compara un comentario con el código. Solo quien lee los dos ve un error.
+
 ## Lo que la auditoría encontró en el consumer y en el producer
 
 27/12/2026. Cuatro cosas, cada una confirmada antes en el código. La última vino del CI, y no de la auditoría.
 
 - **Los errores de Kafka no tenían prueba.** Nada verificaba los 8 códigos que pasan, por el [ADR 21](../adr/0021-how-long-to-wait-and-when-to-stop.es-419.md), ni los que cuentan como tópico ausente. Ahora una prueba del consumer en Python lee los códigos del ADR. También intenta los que detienen, un error fatal, y que los 60 segundos empiezan de nuevo si Kafka tiene otro problema.
-- **Una línea sobre un intento que no vendría.** Si una señal llegaba durante un guardado que fallaba, los de Python y Go escribían `trying again in 1 s`, y entonces salían. Ahora no escriben nada, como el de Rattle ([ADR 61](../adr/0061-what-the-program-carries-to-the-next-part.es-419.md)), y `docs/consumer.es-419.md` lo dice.
+- **Una línea sobre un intento que no vendría.** Si una señal llegaba durante un guardado que fallaba, el de Python escribía `trying again in 1 s`, y entonces salía. Ahora no escribe nada, como el de Rattle ([ADR 61](../adr/0061-what-the-program-carries-to-the-next-part.es-419.md)), y `docs/consumer.es-419.md` lo dice. El de Go tenía la misma línea, y su parte llegó [antes](#tres-correcciones-pequeñas-en-el-consumer-en-go-después-de-la-auditoría), en la pull request 109.
 - **Un pedazo del feed en el log.** Si el feed entero venía mal, el log recibía el error de `pydantic` como era: varias líneas, con una parte del texto. Ahora lo escribe `explain`, en una línea y sin ningún valor, como ya lo hacía para un evento. Los otros errores de una lectura también empiezan con su tipo, como `HTTPError`.
 - **Un lote que llegó en dos.** En el CI de la pull request 111, el caso `5 an unknown version` de `check_kafka.py` quería tres registros en un lote y encontró 2 lotes. `flush` no espera a `linger.ms`, y por eso `librdkafka` puede enviar el primer registro solo. Con su broker simulado, eso ocurrió en 52 de 60 intentos, y en 48 de 60 con el tópico ya conocido y el procesador ocupado. Con un Kafka real, aquí, no ocurrió en 300 intentos, la mayoría con el procesador ocupado, así que el CI es el único lugar en el que el caso falló por sí solo. Ahora el script escribe los bytes del lote, y nada puede dividirlo.
 
 Con un producer que envía cada registro solo, que es el peor caso, `5 an unknown version` y `9 a compacted topic` fallaban antes y pasan ahora. El segundo tenía el mismo problema: sin ningún lote de más de un registro, no había huecos. `11 compression` pasa en los dos, porque no cuenta lotes.
 
-**Visto fallar:** 17 roturas en Python, entre ellas cada uno de los 8 códigos y cada uno de los 3 de un tópico ausente, y una en Go.
-
-**Sin verificar:** los códigos en el programa en Go, que tampoco tienen una prueba así.
+**Visto fallar:** 17 roturas, todas en Python, entre ellas cada uno de los 8 códigos y cada uno de los 3 de un tópico ausente.

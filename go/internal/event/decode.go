@@ -24,7 +24,16 @@ type message struct {
 	hasMagnitude bool
 }
 
-// decode reads a whole message of version 1. It gives false if the page of the format refuses it.
+// decode reads a whole message of version 1.
+//
+// Args:
+//
+//	value: The bytes, with a first one that Check has seen.
+//
+// Returns:
+//
+//	What the bytes say, with no limit checked yet. It only counts with true.
+//	False if the page of the format refuses the bytes.
 func decode(value []byte) (message, bool) {
 	r := reader{left: value}
 	r.take(1) // the version, which Check has seen

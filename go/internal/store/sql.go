@@ -100,7 +100,17 @@ var (
 	errOffsetMoved  = errors.New("the offset is not the one that was read")
 )
 
-// batch gives the commands of the records, in order, and the offset after them as the last one.
+// batch puts the commands of a transaction together.
+//
+// Args:
+//
+//	records: The ones to save, in order, and at least one.
+//
+// Returns:
+//
+//	The commands of each record, in the same order, and then the one of the offset after
+//	    them. The one of a refusal gives errRefusalThere if it changes no row, and the one of
+//	    the offset gives errOffsetMoved.
 func (s *Store) batch(records []checked) *pgx.Batch {
 	batch := &pgx.Batch{}
 	for _, record := range records {
@@ -140,7 +150,11 @@ func (s *Store) queueEvent(batch *pgx.Batch, r checked) {
 	batch.Queue(s.sql.linkIDs, append([]string{e.ID}, e.OtherIDs...))
 }
 
-// oneRow gives the error if a command did not change exactly one row.
+// oneRow makes the check of a command that has to change exactly one row.
+//
+// Args:
+//
+//	otherwise: The error if it does not.
 func oneRow(otherwise error) func(pgconn.CommandTag) error {
 	return func(tag pgconn.CommandTag) error {
 		if tag.RowsAffected() != 1 {

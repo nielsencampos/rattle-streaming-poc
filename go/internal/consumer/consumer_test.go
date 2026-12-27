@@ -17,7 +17,6 @@ import (
 	"github.com/nielsencampos/rattle-streaming-poc/go/internal/kafka"
 	"github.com/nielsencampos/rattle-streaming-poc/go/internal/logline"
 	"github.com/nielsencampos/rattle-streaming-poc/go/internal/servers"
-	"github.com/nielsencampos/rattle-streaming-poc/go/internal/store"
 )
 
 // program is a consumer that runs beside the test.
@@ -261,27 +260,26 @@ func TestSignal(t *testing.T) {
 	reading.wantSignalHeard(t)
 }
 
-// TestSignalInATryThatFails says nothing of another try, since there is none.
+// TestSignalInATryThatFails sends the signal while a part is being saved, and then breaks its
+// connection. There is no other try, so no line speaks of one.
 func TestSignalInATryThatFails(t *testing.T) {
 	t.Parallel()
-	for name, wanted := range map[string]string{
-		"a signal":  "",
-		"no signal": "WARNING trying again in 0 s: PostgreSQL connection: gone",
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			p := &program{}
-			c := &Consumer{Log: logline.NewLog(logline.NewHandler(p.keep))}
-			ctx, signal := context.WithCancel(context.Background())
-			defer signal()
-			if wanted == "" {
-				signal()
-			}
-			err := c.pause(ctx, 0, &store.Error{Code: "connection", Why: "gone", Passes: true})
-			if p.log() != wanted || (err != nil) != (wanted == "") {
-				t.Errorf("the log has %q, and the error is %v", p.log(), err)
-			}
-		})
+	k, db := both(t, nil)
+	unlock := db.Lock(t, "earthquakes")
+	k.Send(t, servers.Quake(1, "a"))
+	p := run(t, k.Port, db.Port, nil)
+	const waits = "FROM pg_stat_activity WHERE usename = 'tremor_consumer' " +
+		"AND wait_event_type = 'Lock'"
+	db.Until(t, 1, "SELECT count(*) "+waits)
+	p.signal()
+	db.Exec(t, "SELECT pg_terminate_backend(pid) "+waits)
+	p.wantSignalHeard(t)
+	unlock()
+	if strings.Contains(p.log(), "trying again") {
+		t.Errorf("another try after the signal: %q", p.log())
+	}
+	if next := db.Number(t, offset); next != -1 {
+		t.Errorf("the offset is %d", next)
 	}
 }
 

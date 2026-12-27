@@ -110,12 +110,3 @@ func TestEveryReasonHasARecord(t *testing.T) {
 		}
 	}
 }
-
-// TestUnknownVersionSaysWhich reads the text of the error, which goes to the log.
-func TestUnknownVersionSaysWhich(t *testing.T) {
-	t.Parallel()
-	_, _, err := Check(Record{Value: []byte{2}})
-	if err == nil || err.Error() != "unknown version 2 of the message" {
-		t.Errorf("got %v", err)
-	}
-}
