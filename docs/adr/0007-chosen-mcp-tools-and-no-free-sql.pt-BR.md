@@ -18,6 +18,8 @@ Assistentes de IA vão fazer perguntas sobre os terremotos por meio de um servid
 
 Um servidor em Python com o SDK oficial, `mcp` 2.4.1, e sete tools só de leitura: busca, maiores, um evento, revisões, contagens, eventos rejeitados e quão recentes são os dados. Não há SQL livre. O usuário do banco só pode fazer SELECT, com limite de tempo, e não enxerga `consumer_offsets`.
 
+O [plano](../plan.pt-BR.md) mudou uma parte disto: a Fase 6 faz três servidores com as mesmas tools, em Rattle, Python e Go, e escreve as decisões do de Rattle. As tools, e nenhum SQL livre, ficam como estão aqui.
+
 ## Consequências
 
 - O usuário do banco é a proteção de verdade. As tools só deixam o uso confortável.

@@ -294,23 +294,7 @@ Si la misma versión llega otra vez, la fila no cambia: vale la primera llegada.
 
 ## Carpetas
 
-```text
-rattle/            módulo de Bazel
-  here/            la primera prueba formal: TCP con llamadas al sistema directas
-  wire/            enteros big-endian, lector y escritor que verifican los límites
-  tremor_kafka/    codec/  crc32c/  client/
-  tremor_pg/       codec/  session/  scram/  client/
-  event/           formato del mensaje y validador
-  log/             las líneas de log
-  consumer/        el programa
-  mcp/             el servidor MCP, con su JSON
-python/            producer, servidor MCP, migrations, pruebas, consumer para la comparación
-docker/            archivos de Compose
-docs/              adr/  journal/  arquitectura, métricas, informe, este plan
-go/                consumer y servidor MCP, para la comparación
-measurements/      registros y números en bruto de las comparaciones, phase-5/  phase-7/
-site/              Starlight, generado a partir de docs/
-```
+El [árbol del proyecto](architecture.es-419.md#el-árbol-del-proyecto) tiene las carpetas de hoy. Todavía están por llegar: `rattle/mcp/`, con el servidor MCP y su JSON, los servidores MCP en `python/` y `go/`, `measurements/phase-7/` y `docs/poc-report.md`.
 
 ## El informe final
 

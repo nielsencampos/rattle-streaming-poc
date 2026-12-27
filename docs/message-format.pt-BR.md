@@ -2,7 +2,7 @@
 
 [English](message-format.md) · **Português (Brasil)** · [Español (Latinoamérica)](message-format.es-419.md)
 
-Cada mensagem do tópico `earthquakes` é uma versão de um terremoto, em bytes. O producer, em Python, a escreve, e os consumers, em Rattle, Python e Go, vão lê-la. Esta página é o contrato entre eles.
+Cada mensagem do tópico `earthquakes` é uma versão de um terremoto, em bytes. O producer, em Python, a escreve, e os consumers, em Rattle, Python e Go, a leem. Esta página é o contrato entre eles.
 
 A chave da mensagem é o `event_id`, em UTF-8. O valor é a versão 1 deste formato: números big-endian, só inteiros, e os campos nesta ordem, sem nada entre eles.
 

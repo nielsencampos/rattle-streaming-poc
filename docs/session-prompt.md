@@ -11,8 +11,8 @@ Before you write any code, get your bearings on `rattle-streaming-poc`. Do not c
    requests stay in English.
 
 2. Read CLAUDE.md, docs/plan.md, docs/adr/README.md and, in docs/journal/, the journal of the
-   last phase that the plan marks as done. If they contradict each other, the code or this prompt,
-   ask me instead of inventing.
+   phase in progress, or of the last one that the plan marks as done. If they contradict each
+   other, the code or this prompt, ask me instead of inventing.
 
 3. Check the real state, and trust it over your memory and over this prompt:
    - `git status`, the current branch and `git log origin/main -5`

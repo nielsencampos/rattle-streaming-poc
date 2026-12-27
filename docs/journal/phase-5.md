@@ -1315,6 +1315,30 @@ These are one run of each, and the time changes from one run to another. The slo
 
 **The tests that are missing were not written.** The general review decides which ones are worth it.
 
+## The audit of the whole project
+
+2026-12-27, on `main` at `a3d19e9`. The whole project was read against its texts: the producer and the three consumers, the clients and the specifications in Rattle, the tables, the scripts, the tests, the CI and the docs. The audit only reports. Each correction is a pull request of its own.
+
+**No defect was found that loses, repeats or saves wrong data,** and no secret in a file or in the log. What was found is weak tests, texts that stayed behind and repeated code.
+
+| What was found | Who corrects it |
+|---|---|
+| Nothing shows that `no_topic` sees a consumer that gives no warning. The CI would pass if somebody took that check away again | The session of Python |
+| `check_try.py` with the name of a group that does not exist said `0 of 0 cases`, and left with code 0. `check_consumer.py`, `check_outages.py` and `check_stops.py` leave out a wrong name in silence | The session of Python |
+| The lists of the errors of Kafka that pass are tested only in part, in Python and in Go. In Go, the limits of 5, 30 and 60 seconds are not tested either | The sessions of Python and of Go |
+| The job `test` takes up to about 8 minutes of its 10, and two of its three parts end 90 to 200 seconds before the other | The session of Python |
+| No shared check runs with the consumer in Go in the CI | The session of Go |
+| A feed that is all wrong puts a piece of its text in the log of the producer, in several lines | The session of Python |
+| Comments in Rattle that say more than what is proved | The session of Rattle, with the new layout |
+| `docs/metrics.md` has old numbers, and counts the helper programs in two ways | The session of Rattle, after the comments |
+| The README, the site and other pages spoke of the consumer as something to come. Three decisions did not say that later ones changed them. The architecture did not explain the consumer | The pull request of this section |
+
+**The comments that said more than the proof:** `save`, of the PostgreSQL client, said "not saved" if no byte of `COMMIT` went out, and what is proved is "not known". `run`, of the Kafka client, and `say`, of the log of the consumer, promised things that only the tests see. The code of the three is right. The compiler proves the code, and nobody proves a comment: it was found by reading each one beside its contract.
+
+**The grammar of the comments** was checked once with LanguageTool, in about 460 files. The only real error was a wrong article, in two places. It does not go to the CI: it gave almost 1,900 warnings, nearly all about names in the code.
+
+**Not checked:** no container and no proof ran in the audit. A part of the tests and most of the proofs were not read, nor the translations word by word. The cause of the memory that still rises a little was looked for in the code and not found: it is not known.
+
 ## The comments of the Rattle code
 
 2026-12-27, on the mini PC. The general review starts here. The comments with a list take the layout of the Python ones, in three pull requests. Each contract was read before its comment was written again.
