@@ -11,6 +11,9 @@ minute. Needs Docker. In `python/`:
 
     uv run python ../scripts/check_stops.py ../rattle/bazel-bin/consumer/program/consume
 
+The words that it asks for are the ones of the consumer in Rattle. `test_check_stops.py` puts the
+ones of the consumer in Python in their place, and the CI runs it.
+
 With names of groups after the program, such as `together full_log`, only those run.
 """
 
@@ -23,6 +26,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import datetime
 from itertools import pairwise
 from pathlib import Path
@@ -45,6 +49,7 @@ from check_consumer import (
 from check_outages import Group, Place, good
 from check_postgres import logs
 from check_sql import Case, Record
+from check_try import PORT
 from compare_consumers import MARK, Program
 from real_kafka import relay
 
@@ -65,6 +70,37 @@ CALM_S = 3
 REFUSED_ENTRY = 'password authentication failed for user "tremor_consumer"'
 
 
+# ---- What each consumer says in its own way
+
+
+@dataclass(frozen=True)
+class Words:
+    """
+    What docs/consumer.md leaves to each consumer. The rest is the same in the three.
+    """
+
+    discarded: str  # why an offset from before the start of the log is not in it
+    shorter: str  # why one from after its end is not
+    password: str  # what PostgreSQL says of a wrong password, with its port as `{port}`
+    permission: str
+    table: str
+    passing: tuple[str, ...] = ()  # the warnings that may come before it stops
+    tail: str = "\n"  # where the part of a warning of Kafka that changes each time starts
+    # Whether its client is `librdkafka`. It goes on to the address that Kafka gives, and asks for
+    # more by itself, before the program has done anything with what came.
+    librdkafka: bool = False
+
+
+# Of the one in Rattle, to the letter.
+WORDS = Words(
+    "which goes from 5 to 5: 1 offsets were discarded",
+    "which goes from 0 to 2",
+    "PostgreSQL 28P01: the password is wrong",
+    "PostgreSQL 42501: the user may not do this",
+    "PostgreSQL 42P01: a table is missing",
+)
+
+
 # ---- Helpers of the groups
 
 
@@ -80,12 +116,23 @@ def marked(offset: int) -> Record:
 
 
 def stops(place: Place, program: Program, why: str, start: str) -> tuple[object, object]:
-    """Waits until the program stops. Gives how it ended and what it said, but for the parts and
-    the refused records, and what it had to be.
+    """
+    Wait until the program stops.
+
+    Args:
+        place (Place): Where it works.
+        program (Program): The program.
+        why (str): Why it has to stop.
+        start (str): Where it has to start.
+
+    Returns:
+        tuple[object, object]: How it ended and what it said, but for the parts, the refused records
+            and the warnings that may come before, and what it had to be.
     """
     code = ends(program)
     lines = [line for line in texts(program) if " batch saved: " not in line]
     lines = [line for line in lines if " refused: " not in line]
+    lines = [line for line in lines if not line.startswith(WORDS.passing)]
     return (code, lines), (0, [START.format(place.topic, start), STOPPED + why])
 
 
@@ -114,7 +161,15 @@ def make_again(place: Place, count: int) -> None:
 
 
 def another_log(place: Place) -> Iterator[Case]:
-    """Finds a log that lost its start, one that is shorter, and one that is another."""
+    """
+    Find a log that lost its start, one that is shorter, and one that is another.
+
+    Args:
+        place (Place): Where it works.
+
+    Yields:
+        Case: Each case.
+    """
     place.fill(5)
     with place.running() as program:
         yield "five records", place.finishes(), True
@@ -123,18 +178,18 @@ def another_log(place: Place) -> Iterator[Case]:
 
     place.kafka.delete_before(place.topic, 5)
     with place.running() as program:
-        why = "offset 4 is not in the log, which goes from 5 to 5: 1 offsets were discarded"
+        why = f"offset 4 is not in the log, {WORDS.discarded}"
         yield "the start of the log is gone", *stops(place, program, why, "offset 5")
 
     make_again(place, 2)
     with place.running() as program:
-        why = "offset 4 is not in the log, which goes from 0 to 2"
+        why = f"offset 4 is not in the log, {WORDS.shorter}"
         yield "the log is shorter", *stops(place, program, why, "offset 5")
 
     # Its end is the offset that is asked, which is no error for Kafka: nothing says it yet.
     place.kafka.fill(place.topic, [(1_900_000_000_000, b"other", b"")] * 2)
     with (
-        relay(place.kafka.port) as between,
+        relay(place.kafka.port, WORDS.librdkafka) as between,
         place.running(**{KAFKA_PORT: str(between.port)}) as program,
     ):
         asked = until(lambda: len(between.asked(FETCH)) > 1)
@@ -190,16 +245,27 @@ def no_topic(place: Place) -> Iterator[Case]:
 
 
 def together(place: Place) -> Iterator[Case]:
-    """Runs two programs at once. One stands still with a record that it got, while the other saves
-    it and one more. Then somebody deletes the row of the offset.
+    """
+    Run two programs at once. One stands still with a record that it got, while the other saves it
+    and one more. Then somebody deletes the row of the offset.
+
+    Args:
+        place (Place): Where they work.
+
+    Yields:
+        Case: Each case.
     """
     place.fill(3, good)
     with (
-        relay(place.kafka.port) as between,
+        relay(place.kafka.port, WORDS.librdkafka) as between,
         place.running(**{KAFKA_PORT: str(between.port)}) as slow,
         place.running() as other,
     ):
         yield "two programs, and all is saved", place.finishes(), True
+        if WORDS.librdkafka:
+            past = ("next offset 3", "from offset 3")
+            done = until(lambda: any(line.endswith(past) for line in texts(slow)))
+            yield "    the slow one is past the first ones", done, True
         # Kafka holds each question for 5 seconds, so a new one leaves time for what comes now.
         asked = len(between.asked(FETCH))
         yield "    one asks for more", until(lambda: len(between.asked(FETCH)) > asked), True
@@ -230,13 +296,20 @@ def together(place: Place) -> Iterator[Case]:
 
 
 def refused_by_postgres(place: Place) -> Iterator[Case]:
-    """Enters with a wrong password, which it tries only once. Then it may not write in a table, and
-    a table is not there. When all is right again, it saves the rest.
+    """
+    Enter with a wrong password, which it tries only once. Then it may not write in a table, and a
+    table is not there. When all is right again, it saves the rest.
+
+    Args:
+        place (Place): Where it works.
+
+    Yields:
+        Case: Each case.
     """
     wrong = {"POSTGRES_CONSUMER_PASSWORD": "a-wrong-password"}
     with place.running(**wrong) as program:
         yield "a wrong password: how it ended", ends(program), 0
-        why = "PostgreSQL 28P01: the password is wrong"
+        why = WORDS.password.format(port=place.variables[PORT])
         yield "    what it said", texts(program), [STOPPED + why]
 
     def tries() -> int:
@@ -248,22 +321,22 @@ def refused_by_postgres(place: Place) -> Iterator[Case]:
     yield "    once, also after a while", tries(), 1
 
     place.fill(3)
-    for error, why, breaks, mends in (
+    for about, why, breaks, mends in (
         (
-            "42501", "the user may not do this",
+            "the user may not do this", WORDS.permission,
             "REVOKE INSERT ON earthquake_revisions FROM tremor_consumer",
             "GRANT INSERT ON earthquake_revisions TO tremor_consumer",
         ),
         (
-            "42P01", "a table is missing",
+            "a table is missing", WORDS.table,
             "ALTER TABLE earthquake_revisions RENAME TO gone",
             "ALTER TABLE gone RENAME TO earthquake_revisions",
         ),
     ):  # fmt: skip
         place.admin.execute(breaks)
         with place.running() as program:
-            yield f"{why}: how it ended", ends(program), 0
-            yield "    what it said", texts(program)[-1:], [f"{STOPPED}PostgreSQL {error}: {why}"]
+            yield f"{about}: how it ended", ends(program), 0
+            yield "    what it said", texts(program)[-1:], [STOPPED + why]
         place.admin.execute(mends)
         yield "    nothing was saved", rows(place.admin), []
     with place.running() as program:
@@ -368,15 +441,28 @@ def postgres_late(place: Place) -> Iterator[Case]:
 
 
 def kafka_long(place: Place) -> Iterator[Case]:
-    """Kafka is away for longer than a warning is quiet. The same one goes out again."""
+    """
+    Kafka is away for longer than a warning is quiet. The same one goes out again.
+
+    Args:
+        place (Place): Where it works.
+
+    Yields:
+        Case: Each case.
+    """
     place.fill(3)
     with place.running() as program:
         yield "three records", place.finishes(), True
         place.down("Kafka", "kill")
 
         def repeated() -> list[str]:
-            """Gives the warnings that went out more than once."""
-            said = place.warnings()
+            """
+            Look for what the log repeats.
+
+            Returns:
+                list[str]: The warnings that went out more than once.
+            """
+            said = [one.partition(WORDS.tail)[0] for one in place.warnings()]
             return sorted({one for one in said if said.count(one) > 1})
 
         yield "the same warning goes out again", until(repeated, QUIET_S + LATE_S), True
