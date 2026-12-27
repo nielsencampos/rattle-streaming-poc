@@ -255,6 +255,9 @@ COMMENT ON COLUMN consumer_offsets.last_record_time_ms IS
 COMMENT ON COLUMN consumer_offsets.last_record_key IS
     'Key of the last record, byte for byte as it came from Kafka. Null when the record has none.';
 
+ALTER TABLE consumer_offsets
+    ADD CONSTRAINT consumer_offsets_follow CHECK (next_offset = last_record_offset + 1);
+
 CREATE INDEX earthquakes_superseded_by_idx ON earthquakes (superseded_by)
     WHERE superseded_by IS NOT NULL;
 ```
@@ -262,6 +265,7 @@ CREATE INDEX earthquakes_superseded_by_idx ON earthquakes (superseded_by)
 - Toda tabla y toda columna tiene un `COMMENT ON`, así que la descripción vive en la base de datos. Una prueba falla cuando falta alguna.
 - El upsert solo sobrescribe cuando el nuevo `updated_at` es más reciente.
 - Una vista, `current_earthquakes`, deja fuera las filas con `superseded_by`. La fila con el `updated_at` más reciente es la actual, sea cual sea el orden de llegada ([ADR 6](adr/0006-an-event-may-change-its-id.es-419.md)).
+- Los dos `offsets` de una fila se siguen, y la tabla rechaza cualquier otra fila ([ADR 60](adr/0060-the-two-offsets-follow-each-other.es-419.md)). Con un hueco entre ellos, un consumer podría dejar registros afuera sin avisar.
 - El offset avanza con `UPDATE ... WHERE next_offset = <el que se leyó>`. Si no cambia ninguna fila, otro consumer llegó antes, y la transacción se deshace.
 - Migrations: Alembic 1.20.1 con SQL puro, como en Dummy User Manager.
 
