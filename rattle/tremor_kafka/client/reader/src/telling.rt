@@ -1,25 +1,8 @@
 //! The events and the end, as lines of text.
 
-use client::{Broken, Cause, End, Ended, Event, Fault, NotAsked, Place, Refused, Wrong};
+use client::{Cause, End, Ended, Event, Fault, NotAsked, Place, Refused, Wrong};
 use codec::Error;
-
-/// Says why a connection broke.
-///
-/// Args:
-///     why: The reason.
-///
-/// Returns:
-///     The words for the output.
-fn told_broken(why: Broken) -> String {
-    match why {
-        Broken::Signal => format!("signal"),
-        Broken::TimedOut => format!("timed out"),
-        Broken::Closed => format!("closed"),
-        Broken::Lost { errno } => format!("lost {errno}"),
-        Broken::Defect { errno } => format!("defect {errno}"),
-        Broken::Descriptor => format!("descriptor"),
-    }
-}
+use telling::told_broken;
 
 /// Says at which step a fault was, and why. The checks do not need all of them, so some are only
 /// "another fault".

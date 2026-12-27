@@ -5,6 +5,7 @@ load("@rattle//bazel:rules.bzl", "rattle_binary")
 rattle_binary(
     name = "saver",
     deps = [
+        "//line/telling",
         "//tremor_pg/client:pg_client",
         "@rattle//library/std",
     ],

@@ -1,0 +1,30 @@
+//! The words of the programs of the tests for a connection that broke. The checks in `scripts/`
+//! read them. Nothing here is proved.
+
+#![targets("x86_64-linux")]
+
+use line::Broken;
+
+/// Says why a connection broke.
+///
+/// Args:
+///     why: The reason.
+///
+/// Returns:
+///     The words for the output.
+///
+/// Raises:
+///     Nothing.
+///
+/// Not proved:
+///     What the words say. The checks read them.
+pub fn told_broken(why: Broken) -> String {
+    match why {
+        Broken::Signal => format!("signal"),
+        Broken::TimedOut => format!("timed out"),
+        Broken::Closed => format!("closed"),
+        Broken::Lost { errno } => format!("lost {errno}"),
+        Broken::Defect { errno } => format!("defect {errno}"),
+        Broken::Descriptor => format!("descriptor"),
+    }
+}

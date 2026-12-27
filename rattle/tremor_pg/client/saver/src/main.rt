@@ -9,13 +9,14 @@
 #![targets("x86_64-linux")]
 
 use pg_client::{
-    Broken, Cause, Command, Connection, Row, Rows, Save, Statement, Value, Who, WrongExchange,
-    close, open, read, save,
+    Cause, Command, Connection, Row, Rows, Save, Statement, Value, Who, WrongExchange, close, open,
+    read, save,
 };
 use std::io;
 use std::os::fd::AsRawFd;
 use std::os::linux;
 use std::signal::{Signal, Signals};
+use telling::told_broken;
 
 /// The topic whose offset is kept.
 const TOPIC: [u8; 6] = *b"quakes";
@@ -51,24 +52,6 @@ fn text_or(place: usize, other: &str) -> String {
     match std::env::args().nth(place) {
         Some(text) if !text.is_empty() => text,
         _ => String::from(other),
-    }
-}
-
-/// Says why a connection broke.
-///
-/// Args:
-///     why: The reason.
-///
-/// Returns:
-///     The words for the output.
-fn told_broken(why: Broken) -> String {
-    match why {
-        Broken::Signal => format!("signal"),
-        Broken::TimedOut => format!("timed out"),
-        Broken::Closed => format!("closed"),
-        Broken::Lost { errno } => format!("lost {errno}"),
-        Broken::Defect { errno } => format!("defect {errno}"),
-        Broken::Descriptor => format!("descriptor"),
     }
 }
 
