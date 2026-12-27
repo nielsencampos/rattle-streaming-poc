@@ -4,6 +4,7 @@ use wire::{read_bytes, read_unsigned_varint};
 
 ghost { from Rattle.codec.specs use ◌leaving◌ };
 ghost { use Rattle.wire.specs as wire_specs };
+ghost { from Rattle.codec.specs.ApiVersions use ended };
 
 /// Which field a reader was reading when it stopped, for the log.
 #[derive(Clone, Copy, PartialEq)]
@@ -270,6 +271,29 @@ pub(crate) fn skip_tagged_fields(total: usize, input: &mut &[u8]) -> Result<(), 
         }
         previous = Some(tag);
         left -= 1;
+    }
+    Ok(())
+}
+
+/// Checks that a message has no byte after its last field.
+///
+/// Args:
+///     total: The size of the whole message, for the position in the error.
+///     input: The bytes that are left.
+///
+/// Returns:
+///     Nothing, if there are none.
+///
+/// Raises:
+///     Trailing: If there are, with their position and how many.
+pub(crate) fn nothing_left(total: usize, input: &[u8]) -> Result<(), Error>
+    ensures { result ≡ ended total (Ok (tt, input.now)) }
+{
+    if input.len() != 0 {
+        return Err(Error::Trailing {
+            at: at(total, input),
+            left: input.len(),
+        });
     }
     Ok(())
 }

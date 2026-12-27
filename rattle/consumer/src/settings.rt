@@ -1,9 +1,9 @@
 //! What the consumer reads from its environment, with the rules of `docs/consumer.md`.
 
+use pg_client::usable;
 use pg_codec::number;
 
 ghost { use Rattle.consumer.specs.Settings as rules };
-ghost { use Rattle.pg_client.specs.Secret as secrets };
 
 /// The variables as they are in the environment. Each one may be missing.
 #[derive(Clone, Copy)]
@@ -63,24 +63,6 @@ fn given(found: Option<&[u8]>) -> Option<&[u8]>
     }
 }
 
-/// Whether a text has only printable ASCII.
-///
-/// Args:
-///     text: The text.
-///
-/// Returns:
-///     True only if each byte is from the space to `~`. It is true for an empty text.
-fn is_printable(text: &[u8]) -> bool
-    ensures { result ≡ secrets.printable text.now }
-{
-    for &byte in text {
-        if byte < b' ' || byte > b'~' {
-            return false;
-        }
-    }
-    true
-}
-
 /// The password.
 ///
 /// Args:
@@ -97,7 +79,7 @@ fn password(found: Option<&[u8]>) -> Result<Vec<u8>, Wrong>
 {
     match given(found) {
         Some(text) => {
-            if is_printable(text) {
+            if usable(Some(text)) {
                 Ok(text.to_vec())
             } else {
                 Err(Wrong::Password)

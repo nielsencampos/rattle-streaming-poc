@@ -3,7 +3,7 @@
 //! `records.rt`, with positions counted from the start of the response.
 
 use crate::classic::{read_array_count, read_i64_field, read_nullable_array_count, read_string};
-use crate::compact::{Error, Field, at, read_i16_field, read_i32_field};
+use crate::compact::{Error, Field, at, nothing_left, read_i16_field, read_i32_field};
 use crate::records::{RecordSet, read_record_set};
 use wire::read_bytes;
 
@@ -345,12 +345,7 @@ pub fn decode_fetch_response(message: &[u8]) -> Result<Fetch, Error>
         topics.push(topic);
         left -= 1;
     }
-    if input.len() != 0 {
-        return Err(Error::Trailing {
-            at: at(total, input),
-            left: input.len(),
-        });
-    }
+    nothing_left(total, input)?;
     Ok(Fetch {
         correlation_id,
         throttle_ms,

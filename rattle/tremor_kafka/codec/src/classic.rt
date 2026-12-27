@@ -1,8 +1,8 @@
 //! The pieces of the versions of Kafka's protocol that are not flexible: strings with an int16
 //! length, arrays with an int32 count, any negative length as null, and booleans.
 
-use crate::compact::{Error, Field, at};
-use wire::{read_bytes, read_i16, read_i32, read_i64, read_u8};
+use crate::compact::{Error, Field, at, read_i16_field, read_i32_field};
+use wire::{read_bytes, read_i64, read_u8};
 
 ghost { from Rattle.codec.specs use ◌leaving◌ };
 ghost { use Rattle.codec.specs.Classic as classic };
@@ -41,14 +41,7 @@ pub(crate) fn read_string(total: usize, input: &mut &[u8], field: Field) -> Resu
     ensures { result leaving input.new.now ≡ classic.string total field input.old.now }
 {
     let start = at(total, input);
-    let size = match read_i16(input) {
-        Ok(size) => size,
-        Err(error) => return Err(Error::Wire {
-            field,
-            at: start,
-            error,
-        }),
-    };
+    let size = read_i16_field(total, input, field)?;
     if size < 0 {
         return Err(Error::Null { field, at: start });
     }
@@ -83,15 +76,7 @@ pub(crate) fn read_nullable_string(
 ) -> Result<Option<Vec<u8>>, Error>
     ensures { result leaving input.new.now ≡ classic.nullable_string total field input.old.now }
 {
-    let start = at(total, input);
-    let size = match read_i16(input) {
-        Ok(size) => size,
-        Err(error) => return Err(Error::Wire {
-            field,
-            at: start,
-            error,
-        }),
-    };
+    let size = read_i16_field(total, input, field)?;
     if size < 0 {
         return Ok(None);
     }
@@ -125,14 +110,7 @@ pub(crate) fn read_array_count(total: usize, input: &mut &[u8], field: Field) ->
     ensures { result leaving input.new.now ≡ classic.array_count total field input.old.now }
 {
     let start = at(total, input);
-    let size = match read_i32(input) {
-        Ok(size) => size,
-        Err(error) => return Err(Error::Wire {
-            field,
-            at: start,
-            error,
-        }),
-    };
+    let size = read_i32_field(total, input, field)?;
     if size < 0 {
         return Err(Error::Null { field, at: start });
     }
@@ -170,14 +148,7 @@ pub(crate) fn read_nullable_array_count(
     ensures { result leaving input.new.now ≡ classic.nullable_count total field input.old.now }
 {
     let start = at(total, input);
-    let size = match read_i32(input) {
-        Ok(size) => size,
-        Err(error) => return Err(Error::Wire {
-            field,
-            at: start,
-            error,
-        }),
-    };
+    let size = read_i32_field(total, input, field)?;
     if size < 0 {
         return Ok(None);
     }

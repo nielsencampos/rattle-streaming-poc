@@ -1588,3 +1588,49 @@ A few old comments were wrong:
 **Seen failing:** each rule of the check was broken, one at a time, in 22 ways, and a test failed each time. One of them passed at first: a title with nothing under it counted as a block. Now it does not.
 
 **What is not checked:** if a sentence is true, and if a function that only calls something that fails says so in `Raises:`. The functions of `check_rattle.sh` and of the site have no check: only who reads them sees if a block is missing.
+
+## The repeated code in Rattle that the audit found
+
+2026-12-27, on the mini PC. Seven repetitions were on the list. Six are gone, in a commit each, with 115 lines in and 197 out. No specification changes, and no `ensures` of the consumer is weaker.
+
+| What was repeated | What was done | Lines |
+|---|---|---|
+| The end of a response of Kafka, where nothing may be left | `nothing_left`, in `compact.rt`, for the four responses and for the one of a broker that does not take ApiVersions v3, which had the same end | 1 less |
+| Four readings of a number in `classic.rt` | They use `read_i16_field` and `read_i32_field` | 29 less |
+| Whether a text is printable ASCII, in the consumer and in the client of PostgreSQL | The consumer calls `usable`, which the client now makes public. It needed no new lemma | 21 less |
+| The limit of a message, in two files of the consumer | It is only in `place.rt` | 1 less |
+| `told_broken`, in the four programs of the tests | A small library, `rattle/line/telling`, only for them | 22 less |
+| The lemma `some_same`, in two files | The library of AnTT already has it, as `some_inj`. A third copy, in `event`, went too | 8 less |
+
+**What stays: `read_answer` looks at the number of the response again.** In the client of today this never finds anything, since `heard` has already refused a response with another number. That was proved, but in a draft that is not in the repository: there is no such lemma to look for. It stays because `read_answer` is public, and has to protect itself with no help from who calls it. To take it out would also change an approved specification.
+
+**Broken on purpose,** and refused by the compiler: `nothing_left` that lets one byte pass, a Fetch that does not call it, and a consumer that asks about no password at all.
+
+**Tested again,** one at a time: the 13 checks of the programs, with fake and with real servers, passed in all their cases. Then `check_stops.py` ran once more, alone, with its two new fields of `Words`: 67 of 67. This closes the "Not checked" of the section "The consumer in Go goes through all the groups of check_stops.py too".
+
+### The speed, before and after
+
+**It did not change.** The old program is the one of `d36c719`, and the new one is the one of `0c0e341`. `measure_consumer.py` ran alone, and all the tables were right at the end:
+
+| Start | Program | Load | Three rounds of 64,001 records, a second | One of 300,000, a second | Peak of memory, in KiB |
+|---|---|---|---|---|---|
+| 18:39 | old | 0.93 | 2,741, 2,752, 2,769 | 3,444 | 26,580 |
+| 18:43 | old | 0.92 | 2,782, 2,792, 2,749 | 3,480 | 29,276 |
+| 19:07 | new | 0.94 | 2,650, 2,720, 2,670 | 3,320 | 28,952 |
+| 19:11 | new | 1.46 | 2,702, 2,676, 2,694 | 3,370 | 27,220 |
+| 19:16 | new, lost | 0.88 | 2,707, 2,779, 2,764 | 3,458 | 27,312 |
+| 19:19 | old | 0.84 | 2,747, 2,733, 2,762 | 3,469 | 29,276 |
+| 19:23 | old | 0.99 | 2,763, 2,726, 2,760 | 3,450 | 28,180 |
+| 19:26 | new | 0.95 | 2,756, 2,753, 2,756 | 3,444 | 27,948 |
+| 19:30 | new | 0.84 | 2,742, 2,724, 2,753 | 3,458 | 27,400 |
+| 19:33 | old | 0.96 | 2,750, 2,749, 2,747 | 3,314 | 27,984 |
+| 19:37 | old | 0.97 | 2,577, 2,601, 2,579 | 3,429 | 29,304 |
+
+- **Before the first line** there was another measurement of the old program. It was thrown away, because a script of mine was using a processor at the same time.
+- **The two first ones of the new program were about 3% slower** than the two before them. So both were measured again, in turns.
+- **The one marked as lost does not count:** at its start, a script that counts lines ran beside it. The six after it are the ones compared, all with a load under 1.
+- **In these six, the medians are** 2,747 records a second for the old and 2,753 for the new in the short rounds, and 3,440 and 3,451 in the long one. The differences are 0.2% and 0.3%. The averages differ by 1.5% and 1.0%, also in favor of the new, but only because of the two last ones of the old program.
+- **The machine changes more than the code.** In its last measurement, the old program lost 6% in the short rounds, with nothing else running that I know of. The cause is not known.
+- **The peak of memory is not a gain or a loss either.** The same old program had 26,580 KiB in one measurement of the start and 29,276 in the other. The new one is between them.
+
+**`docs/metrics.md`** now counts the helper programs always in the same way, as tests, and `consumer/program` as program. It also says that the totals are the ones of the end of each phase.

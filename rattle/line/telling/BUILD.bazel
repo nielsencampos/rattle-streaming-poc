@@ -1,0 +1,12 @@
+"""For the programs of the tests only: the words that say why a connection broke."""
+
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "telling",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//line",
+        "@rattle//library/std",
+    ],
+)

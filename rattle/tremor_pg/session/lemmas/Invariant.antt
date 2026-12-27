@@ -25,6 +25,7 @@ from native.List use drop, get_elem?, length, length-drop, length-take, take, ta
 from std.Bool use Bool, cond, false, true, ◌||◌
 from std.List use List, [], append-nil, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some_inj
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 -- ---- What holds
@@ -93,17 +94,13 @@ Good commands history stage newest (Heard.Ended end) = Ends commands history sta
 
 -- ---- One step
 
--- What is there is there once.
-some_same : {A : Type 0} {a b : A} → ◌≡◌ {A = Option A} (Some a) (Some b) → a ≡ b
-some_same same = cc same
-
 -- One more command was answered.
 answered_more : (commands : List Command) (n : ℕ) (one : Command) (told : List ℕ) (count : ℕ)
     → Answered (take n commands) told → get_elem? commands n ≡ Some one
     → fits one.rows count ≡ true → Answered (take (suc n) commands) (told ++ [ count ])
 answered_more [] n one told count _ is _ = absurd (cc is)
 answered_more (first ∷ others) zero one [] count _ is right =
-    (subst (λ it. fits it.rows count ≡ true) (sym (some_same is)) right, tt)
+    (subst (λ it. fits it.rows count ≡ true) (sym (some_inj.0 is)) right, tt)
 answered_more (first ∷ others) zero one (_ ∷ _) count never _ _ = absurd never
 answered_more (first ∷ others) (suc n) one [] count never _ _ = absurd never
 answered_more (first ∷ others) (suc n) one (told ∷ more) count so is right =

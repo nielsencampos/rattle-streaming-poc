@@ -24,6 +24,7 @@ from native.Bool use eqb
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some_inj
 from std.Path use ap, refl, subst, sym, ◌≡◌
 
 -- What holds at each place of the entry.
@@ -69,10 +70,6 @@ later login history sent newest Entering.LetIn holds =
     later_signed login history sent newest holds
 
 -- ---- One step
-
--- What is there is there once.
-some_same : {A : Type 0} {a b : A} → ◌≡◌ {A = Option A} (Some a) (Some b) → a ≡ b
-some_same same = cc same
 
 -- Two texts that are the same are equal.
 same_is : (one other : List ℕ) → same one other ≡ true → one ≡ other
@@ -126,7 +123,7 @@ code_good login history sent (Entering.Start (Some this)) code extra holds =
     go false true false = tt
     go false true true =
         subst (λ all. Good login now all (began this)) (sym holds.1)
-          (subst (λ it. Good login now [] (began it)) (sym (some_same holds.0))
+          (subst (λ it. Good login now [] (began it)) (sym (some_inj.0 holds.0))
             (first_good login now (scram_first (first_message login.nonce.now)) refl))
 code_good login history sent (Entering.Began this) code extra holds =
     go (eqb code 0) (eqb code 11) refl

@@ -6,11 +6,12 @@
 
 #![targets("x86_64-linux")]
 
-use client::{Broken, EARLIEST, Fault, NotAsked, Place, close, locate, offset_at, open};
+use client::{EARLIEST, Fault, NotAsked, Place, close, locate, offset_at, open};
 use std::io;
 use std::os::fd::AsRawFd;
 use std::os::linux;
 use std::signal::{Signal, Signals};
+use telling::told_broken;
 
 /// The topic that it asks for.
 const TOPIC: [u8; 6] = *b"quakes";
@@ -28,24 +29,6 @@ fn argument(place: usize) -> u32 {
     match std::env::args().nth(place) {
         Some(text) => text.parse().unwrap_or(0),
         None => 0,
-    }
-}
-
-/// Says why a connection broke.
-///
-/// Args:
-///     why: The reason.
-///
-/// Returns:
-///     The words for the output.
-fn told_broken(why: Broken) -> String {
-    match why {
-        Broken::Signal => format!("signal"),
-        Broken::TimedOut => format!("timed out"),
-        Broken::Closed => format!("closed"),
-        Broken::Lost { errno } => format!("lost {errno}"),
-        Broken::Defect { errno } => format!("defect {errno}"),
-        Broken::Descriptor => format!("descriptor"),
     }
 }
 

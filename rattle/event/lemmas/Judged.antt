@@ -18,6 +18,7 @@ from native.List use length
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use some_inj
 from std.Path use refl, subst, sym, ◌≡◌
 
 -- A test that is true when something is so, and false when it is not.
@@ -84,10 +85,7 @@ there_tells test So each None = (λ yes. absurd (cc yes), λ _ so. absurd (cc so
 there_tells test So each (Some value) =
     let (so, not) = each value in
     (λ passed. (value, refl, so passed),
-      λ failed found. not failed (subst So (sym (some_same found.1)) found.2))
-  where
-    some_same : {A : Type 0} {one other : A} → Some one ≡ Some other → one ≡ other
-    some_same is = cc is
+      λ failed found. not failed (subst So (sym (some_inj.0 found.1)) found.2))
 
 -- Each defect of a message.
 has_tells : (reason : Reason) (came : Record) (message : Message)

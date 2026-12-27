@@ -5,6 +5,7 @@ load("@rattle//bazel:rules.bzl", "rattle_binary")
 rattle_binary(
     name = "reader",
     deps = [
+        "//line/telling",
         "//tremor_kafka/client",
         "//tremor_kafka/codec",
         "@rattle//library/std",

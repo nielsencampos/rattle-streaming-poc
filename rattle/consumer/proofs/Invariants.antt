@@ -5,12 +5,11 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.consumer.crate.given use
     array-ids_array-given, digits-add_natural-given, part-commands-given, part-rows-given,
-    settling-count_before-given, taking-take_part-given, settings-is_printable-given,
-    settings-is_topic-given, words-code_of-given, outage-impl-Outage-is_news-given,
+    settling-count_before-given, taking-take_part-given, settings-is_topic-given,
+    words-code_of-given, outage-impl-Outage-is_news-given,
     working-impl-State-a-tell_saved-given, working-impl-State-a-tell_saved-io-given,
     working-impl-State-a-work-given, working-impl-State-a-work-io-given
 from Rattle.consumer.specs.Settings use all_in_a_name
-from Rattle.pg_client.specs.Secret use printable
 from Rattle.consumer.specs.Array use SmallTexts, items, text_array
 from Rattle.consumer.specs.Lemmas.Taking use Cutting
 from Rattle.consumer.specs.Part use Ready, command_of, items_rows
@@ -63,12 +62,6 @@ settling-count_before = record {
     (now.count + count_before now.offset now.item-iterator
       ≡ count_before now.offset now.items.now)
     × (now.count + length now.item-iterator ≡ length now.items.now);
-}
-
--- What is left says it for the whole text.
-abbrev pub settings-is_printable {𝓁} : settings-is_printable-given {𝓁, _}
-settings-is_printable = record {
-  loop-byte = λ now. printable now.byte-iterator ≡ printable now.text.now;
 }
 
 -- The digits that are left to write, and then the ones that are in the buffer. There is always

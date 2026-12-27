@@ -6,6 +6,7 @@ rattle_binary(
     name = "keeper",
     deps = [
         "//consumer",
+        "//line/telling",
         "//tremor_pg/client:pg_client",
         "//wire",
         "@rattle//library/std",

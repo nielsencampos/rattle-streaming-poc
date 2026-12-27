@@ -7,10 +7,11 @@
 #![targets("x86_64-linux")]
 
 use consumer::{Item, Link, Partition, Place, Server, Tried, read, start, try_part};
-use pg_client::{Broken, Cause, close};
+use pg_client::{Cause, close};
 use std::io;
 use std::os::fd::AsRawFd;
 use std::signal::{Signal, Signals};
+use telling::told_broken;
 
 ghost { from Rattle.consumer.specs.Part use Good, NotBefore };
 
@@ -151,24 +152,6 @@ fn part_of(bytes: &[u8]) -> Option<Part>
         items,
         stopped: None,
     })
-}
-
-/// Says why a connection broke.
-///
-/// Args:
-///     why: The reason.
-///
-/// Returns:
-///     The words for the output.
-fn told_broken(why: Broken) -> String {
-    match why {
-        Broken::Signal => format!("signal"),
-        Broken::TimedOut => format!("timed out"),
-        Broken::Closed => format!("closed"),
-        Broken::Lost { errno } => format!("lost {errno}"),
-        Broken::Defect { errno } => format!("defect {errno}"),
-        Broken::Descriptor => format!("descriptor"),
-    }
 }
 
 /// Says why something did not work.

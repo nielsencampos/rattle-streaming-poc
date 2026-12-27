@@ -2,7 +2,7 @@
 //! request has a header v1, and the response a header v0. Neither is flexible.
 
 use crate::classic::{read_array_count, read_boolean, read_nullable_string, read_string};
-use crate::compact::{Error, Field, at, read_i16_field, read_i32_field};
+use crate::compact::{Error, Field, nothing_left, read_i16_field, read_i32_field};
 
 ghost { from Rattle.codec.specs use ◌leaving◌ };
 ghost { from Rattle.codec.specs.Classic use after_all, array, int32, repeat };
@@ -285,12 +285,7 @@ pub fn decode_metadata_response(message: &[u8]) -> Result<Metadata, Error>
         topics.push(topic);
         topics_left -= 1;
     }
-    if input.len() != 0 {
-        return Err(Error::Trailing {
-            at: at(total, input),
-            left: input.len(),
-        });
-    }
+    nothing_left(total, input)?;
     Ok(Metadata {
         correlation_id,
         throttle_ms,
