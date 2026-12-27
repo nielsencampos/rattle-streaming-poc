@@ -31,20 +31,39 @@ fn has_room(answer: isize, entry: [u8; 8]) -> bool
     answer > 0 && entry[6] == 4 && entry[7] == 0
 }
 
-/// Writes one line on the standard error, or loses it. It never waits for who reads the log.
+/// Writes one line on the standard error, or loses it.
 ///
-/// - Takes: `level` and `text`, any bytes, as `line` does. The time is the one of the computer.
-/// - Gives: `true` if Linux took the whole line. With `false`, the line is lost: there was no room,
-///   nobody reads, or Linux gave an error. If Linux took only a part, that part stays there with no
-///   line break, and the next line goes on from it.
-/// - Errors: none. If Linux refuses the clock, the line has the time `1970-01-01T00:00:00.000Z`. It
-///   never panics.
-/// - System calls: the clock, then `poll` on the descriptor 2, with no wait, and then, only if
-///   there is room, one `write` of the whole line on it. Nothing is tried again.
-/// - Not proved: that the `write` does not wait. Linux says so of a pipe that only this program
-///   writes, since a line has less than 4,096 bytes. A terminal or a slow disk may make it wait.
-/// - Up to who calls: that the text has no password and nothing of SCRAM, and that the descriptor 2
-///   was open when the program started. If not, it may be another file or a connection.
+/// Args:
+///     level: The level of the line.
+///     text: Any bytes, as `line` takes them.
+///
+/// Returns:
+///     True if Linux took the whole line. With false, the line is lost: there was no room, nobody
+///     reads, or Linux gave an error or took only a part.
+///
+/// Raises:
+///     Nothing.
+///
+/// Always:
+///     It never panics.
+///     The line has the time of the computer. If Linux refuses the clock, or if the time is before
+///     1970, it is `1970-01-01T00:00:00.000Z`.
+///
+/// System calls:
+///     The clock, then `poll` on the descriptor 2, with no wait, and then, only if there is room,
+///     one `write` of the whole line on it. Nothing is tried again.
+///
+/// Not proved:
+///     That it never waits for who reads the log. Linux says that the `write` does not wait in a
+///     pipe that only this program writes, since a line has less than 4,096 bytes. A terminal or a
+///     slow disk may make it wait.
+///     That a part that Linux took stays there with no line break, so that the next line goes on
+///     from it.
+///
+/// Up to who calls:
+///     That the text has no password and nothing of SCRAM.
+///     That the descriptor 2 was open when the program started. If not, it may be another file or a
+///     connection.
 #[partial]
 #[never_panics]
 #[unconfined]

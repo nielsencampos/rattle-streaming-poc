@@ -230,17 +230,31 @@ fn follow(
 
 /// Runs the consumer until something ends it. It says why in the last line of the log.
 ///
-/// - Takes: `found`, the variables of the environment; and `signals`, the descriptor of the signals
-///   that ask the program to leave. The standard error has to be open: see `has_log`.
-/// - Gives: nothing. When it comes back, every connection is closed, once: the compiler refuses a
-///   program that forgets one.
-/// - Errors: they all go to the log, in the words of `docs/consumer.md`. An error that passes is
-///   tried again, with a wait that grows.
-/// - What it calls is proved in `try_part`, `work` and `deliver`: which commands each part has,
-///   with which offset, and that the client of Kafka only hears that a record is saved after an
-///   answer of PostgreSQL said so, or if it is the one that was there when the program started.
-/// - Not proved, only tested: which line each end has, how long the waits are at the start, and
-///   that it ends.
+/// Args:
+///     found: The variables of the environment.
+///     signals: The descriptor of the signals that ask the program to leave.
+///
+/// Returns:
+///     Nothing. When it comes back, every connection is closed, once: the compiler refuses a
+///     program that forgets one.
+///
+/// Raises:
+///     Nothing. The errors all go to the log, in the words of `docs/consumer.md`. An error that
+///     passes is tried again, with a wait that grows.
+///
+/// Always:
+///     It never panics.
+///
+/// Not proved:
+///     What it does as a whole, since it has no contract. What it calls is proved in `try_part`,
+///     `work` and `deliver`: which commands each part has, with which offset, and that the client
+///     of Kafka only hears that a record is saved after an answer of PostgreSQL said so, or if it
+///     is the one that was there when the program started.
+///     Which line each end has, how long the waits are at the start, and that it ends. That is
+///     tested.
+///
+/// Up to who calls:
+///     The standard error has to be open: see `has_log`.
 #[partial]
 #[never_panics]
 #[unconfined]

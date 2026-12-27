@@ -1378,13 +1378,30 @@ One comment said less than it should: `ask` also gives `Broken` after a signal, 
 - **Some said less than they should.** `next` left out some reasons of `Body`, `open` and `read` left out the time that passes, and `hear_entry` left out the client with no password.
 - **The standards:** the comments of SHA-256, HMAC, PBKDF2, Base64 and SCRAM now say that the specification was compared with the standard only by examples.
 
-**What this taught.** The new layout was asked for only to make the comments easier to read. But in a paragraph, a sentence that is proved and one that is only true look the same. With `Returns:`, `Raises:` and `Not proved:`, each line needs a place, and to choose it one has to ask what the contract says. That question found most of the 19 so far.
+**The rest: 51 comments in 18 files.** `consumer` has 14 in 10 files, `wire` 24 in one, `line` 8 in two, `log` 2 in two, `event` 2 in two, and `here` one. No defect was found in the code or in the contracts. These 9 old comments said more than what their contract proves:
 
-- **A second reading helped too.** An audit read the comments beside the contracts, and found the refused settings of `run` and the COMMIT of `save`. After that one, the same mistake was found in `lost`. The audit has one more, for the last pull request.
+| Function | What it said | What is proved |
+|---|---|---|
+| `say` | It gives `true` if the line went out whole | Only that `true` goes with a count of 0 lost lines. Not that the line is this one, nor that it went out |
+| `connect` of `line` | After any error the socket is closed | With no socket from Linux, no `close` is needed |
+| `start` | 8 seconds for all of it, and no place if nothing was ever saved | The end may come a little later: the goodbye alone has 1 second. And only that the database answered with no row |
+| `try_part` | Only two things may make it end later, and no signal stops a transaction | The calculation of the password may too. That `poll` ignores a descriptor of -1 comes from Linux |
+| `write` of `log` | The part of a line that Linux took stays there, and the next line goes on from it | Only which calls it makes. The rest comes from Linux |
+| `rows` | Any other number of rows undoes the part | Only that the command asks for exactly 1 row. What undoes the part is the client and PostgreSQL |
+| `saved_up_to` | What the database has is always the offset after the last saved record | Nothing about the database |
+| `take_part` and `read` | The consumer stops at an unknown version | Only that they give the number of the version. To stop is up to who calls |
+
+- **Some said less than they should.** `write` left out the clock before 1970, `deadline_in` the largest moment, `wait_for_it` an answer of `poll` that means nothing, and `try_part` that the connection may be closed also after `Saved`.
+- **Three comments of the first two parts changed again,** in three files: `close` and `save` of the Kafka client and `save` of the PostgreSQL one had no `Raises:`. If a failure is one of the answers, it says `Nothing besides those answers.`
+- **One specification changes, only in a comment:** `a RST` is now `an RST` in `line/specs/Socket.antt`.
+
+**In all: 110 comments in 48 files,** and 28 of them said more than what is proved, or something else.
+
+**What this taught.** The new layout was asked for only to make the comments easier to read. But in a paragraph, a sentence that is proved and one that is only true look the same. With `Returns:`, `Raises:` and `Not proved:`, each line needs a place, and to choose it one has to ask what the contract says. That question found most of the 28.
+
+- **A second reading helped too.** An audit read the comments beside the contracts, and found the refused settings of `run`, the COMMIT of `save` and the `true` of `say`. After the one of `save`, the same mistake was found in `lost`.
 - **Nobody proves a comment.** The compiler proves that the code does what the contract says. It does not read the `///`, so a comment can be wrong with every check green. Only a person or a review that reads both sees it.
-- **None of the 19 hid a defect in the code.** The code did what the contract says, and the comment promised more, or something else. But whoever trusts the comment and does not read AnTT would count on a promise that nobody proved.
-
-- **None of the 11 hid a defect in the code.** The code did what the contract says, and the comment promised more. But whoever trusts the comment and does not read AnTT would count on a promise that nobody proved.
+- **None of the 28 hid a defect in the code.** The code did what the contract says, and the comment promised more, or something else. But whoever trusts the comment and does not read AnTT would count on a promise that nobody proved.
 
 ## The checks refuse a group that does not exist
 

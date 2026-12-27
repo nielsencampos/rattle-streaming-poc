@@ -48,14 +48,26 @@ fn count_before(items: &[Item], offset: i64) -> usize
 
 /// Decides what to do with a part by the offset that the database has now (ADR 42 and 47).
 ///
-/// - Takes: `before`, the offset that the database had before the part, or `None` if it had none;
-///   `items`, the records of the part, at least one, as `take_part` gave them; `refusal_there`,
-///   whether the last try found one of its refusals already there; and `found`, the offset that the
-///   database has now, or `None` if it has none.
-/// - Gives: `Saved` only if `found` is the offset after the last record of the part. `Again` or
-///   `OtherLog` if it is still `before`. `Inside` if it is between the two, with how many records
-///   are before it: the others may be a part after `found`. `Moved` for anything else.
-/// - Not proved: that `found` is what the database has. That is up to who reads it.
+/// Args:
+///     before: The offset that the database had before the part, or `None` if it had none. The part
+///         then starts at its first record.
+///     items: The records of the part, at least one, as `take_part` gave them.
+///     refusal_there: Whether the last try found one of its refusals already there.
+///     found: The offset that the database has now, or `None` if it has none.
+///
+/// Returns:
+///     Saved: Only if `found` is the offset after the last record of the part.
+///     Again: If it is still `before`, and no refusal was there.
+///     OtherLog: If it is still `before`, and a refusal was there.
+///     Inside: If it is between the two, with how many records are before it. The others may be a
+///         part after `found`.
+///     Moved: For anything else.
+///
+/// Raises:
+///     Nothing.
+///
+/// Not proved:
+///     That `found` is what the database has. That is up to who reads it.
 pub fn settle(
     before: Option<i64>,
     items: &[Item],
@@ -92,11 +104,21 @@ pub fn settle(
 
 /// Up to where the Kafka client is told that everything is saved (ADR 17).
 ///
-/// - Takes: `records`, those that the client handed over; `done`, how many of them, from the first
-///   one on, are saved; and `next`, the offset after them that the client gave.
-/// - Gives: the offset of the first record that is not saved, or `next` if all of them are. With
-///   nothing between two records, it may be after the offset that the database has, which is always
-///   the one after the last record that was saved: no record is between the two.
+/// Args:
+///     records: Those that the client handed over.
+///     done: How many of them, from the first one on, are saved.
+///     next: The offset after them that the client gave.
+///
+/// Returns:
+///     The offset of the first record that is not saved, or `next` if all of them are.
+///
+/// Raises:
+///     Nothing.
+///
+/// Not proved:
+///     How it compares with the offset that the database has, which is the one after the last
+///     record that was saved. If offsets are missing after that record, this one is larger, and no
+///     record is between the two.
 pub fn saved_up_to(records: &[Handed], done: usize, next: i64) -> i64
     ensures { result ≡ rules.saved_up_to records.now done next }
 {

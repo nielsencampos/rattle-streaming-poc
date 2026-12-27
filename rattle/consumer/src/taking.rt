@@ -31,14 +31,21 @@ fn lent<'a>(bytes: &'a Option<Vec<u8>>) -> Option<&'a [u8]>
 
 /// Cuts the next part from the records that are not saved yet.
 ///
-/// - Takes: `records`, at least one, as the Kafka client hands them over, or what is left of them;
-///   and `most`, how many may go in the part, at least one. It is `PART`, or fewer to end a part
-///   that was saved up to the middle.
-/// - Gives: the first records, in order, with what to do with each one, ready for `rows`. They are
-///   at least one and at most `most`. It only stops before that at the end of the records, or at
-///   one of an unknown version, which does not go in the part.
-/// - Errors: the number of the version, only if the first record is the one of an unknown version.
-///   The consumer stops there, and everything before it is saved.
+/// Args:
+///     records: At least one, as the Kafka client hands them over, or what is left of them.
+///     most: How many may go in the part, at least one. It is `PART`, or fewer to end a part that
+///         was saved up to the middle.
+///
+/// Returns:
+///     The first records, in order, with what to do with each one, ready for `rows`. They are at
+///     least one and at most `most`. It only stops before that at the end of the records, or at one
+///     of an unknown version, which does not go in the part.
+///
+/// Raises:
+///     The number of the version: Only if the first record is the one of an unknown version.
+///
+/// Up to who calls:
+///     To stop at that version, with everything before it saved.
 pub fn take_part<'a>(records: &'a [Handed], most: usize) -> Result<Vec<Item<'a>>, u8>
     requires some { 0 < most }
     requires records { (0 < length records.now) × rules.Growing records.now }
@@ -66,10 +73,19 @@ pub fn take_part<'a>(records: &'a [Handed], most: usize) -> Result<Vec<Item<'a>>
 
 /// Whether a record is the last one that was saved (ADR 41).
 ///
-/// - Takes: `last`, what the database has of it, and `record`, the first one that Kafka gave.
-/// - Gives: true only if the offset, the time and the key are all the same. A missing time or key
-///   is only the same as a missing one. The value is not compared, since the database does not
-///   have it.
+/// Args:
+///     last: What the database has of it.
+///     record: The first one that Kafka gave.
+///
+/// Returns:
+///     True only if the offset, the time and the key are all the same. A missing time or key is
+///     only the same as a missing one.
+///
+/// Raises:
+///     Nothing.
+///
+/// Not checked:
+///     The value, since the database does not have it.
 pub fn is_last(last: &Last, record: &Handed) -> bool
     ensures { result ≡ true ↔ rules.Same last.now record.now }
 {

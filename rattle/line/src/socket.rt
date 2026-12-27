@@ -85,15 +85,26 @@ fn start(line: Line, port: u16) -> Result<(), Unopened>
 
 /// Waits until the socket has news: room to send, or an error. It moves no bytes.
 ///
-/// - Takes: the line, and `deadline`, the moment of `deadline_in` when it gives up.
-/// - Gives: nothing. It does not say whether the news is good: a socket whose `connect` failed has
-///   news too.
-/// - Errors: `TimedOut` at the deadline, `Signal` if a signal came, `Descriptor` if Linux does not
-///   know the descriptor, and `Lost` or `Defect` with the number of any other error. The socket
-///   stays open.
-/// - System calls: the clock and `poll`, in turns, all with the same deadline. This holds at any
-///   moment, also if it never ends.
-/// - Not proved: that it ends, since that needs a clock that moves.
+/// Args:
+///     line: The socket, which stays open, and the signals.
+///     deadline: The moment to give up, from `deadline_in`.
+///
+/// Returns:
+///     Nothing. It does not say whether the news is good: a socket whose `connect` failed has news
+///     too.
+///
+/// Raises:
+///     TimedOut: If the deadline passed.
+///     Signal: If a signal came.
+///     Descriptor: If a descriptor is not valid, or if the answer of `poll` means nothing.
+///     Lost, Defect: For any other error of Linux, with its number.
+///
+/// System calls:
+///     The clock and `poll`, in turns, all with the same deadline. This holds at any moment, also
+///     if it never ends.
+///
+/// Not proved:
+///     That it ends, since that needs a clock that moves.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -205,18 +216,28 @@ fn give_up(socket: u32, why: Unopened)
 
 /// Connects to 127.0.0.1.
 ///
-/// - Takes: `port`, which is not 0; `signals`, the descriptor of the program's `Signals`; and
-///   `limit_ms`, how long it may take.
-/// - Gives: a socket whose connection Linux says is made, and not to itself.
-/// - Errors: `Refused` with the reason: Linux refused one of the calls or the connection, the time
-///   passed, or a signal came; and `Itself` if the socket connected to itself. After any error the
-///   socket is closed, once, by the last call. After `Itself` it asks first that the port be free
-///   at once.
-/// - System calls: the socket, the clock, `connect` once and never again, the turns of the clock
-///   and `poll`, SO_ERROR and the name of the socket. This holds at any moment, also if it never
-///   ends.
-/// - Not proved: that it ends, since that needs a clock that moves; and what Linux does in each
-///   call.
+/// Args:
+///     port: The port, which is not 0.
+///     signals: The descriptor of the program's `Signals`.
+///     limit_ms: How long it may take.
+///
+/// Returns:
+///     A socket whose connection Linux says is made, and not to itself.
+///
+/// Raises:
+///     Refused: With the reason: Linux refused one of the calls or the connection, the time passed,
+///         or a signal came.
+///     Itself: If the socket connected to itself. Before it closes, it asks that the port be free
+///         at once.
+///     After any error the socket, if Linux gave one, is closed, once, by the last call.
+///
+/// System calls:
+///     The socket, the clock, `connect` once and never again, the turns of the clock and `poll`,
+///     SO_ERROR and the name of the socket. This holds at any moment, also if it never ends.
+///
+/// Not proved:
+///     That it ends, since that needs a clock that moves.
+///     What Linux does in each call.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -236,9 +257,20 @@ pub fn connect(port: u16, signals: u32, limit_ms: u32) -> Result<Socket, Unopene
 
 /// Closes the socket.
 ///
-/// - Takes: the socket, which is no more.
-/// - System calls: one `close`. Linux frees the descriptor also if that gives an error, which is
-///   what Linux says and is not proved.
+/// Args:
+///     socket: The socket, which is no more.
+///
+/// Returns:
+///     Nothing.
+///
+/// Raises:
+///     Nothing.
+///
+/// System calls:
+///     One `close`.
+///
+/// Not proved:
+///     That Linux frees the descriptor also if `close` gives an error. That is what Linux says.
 #[partial]
 #[never_panics]
 #[unconfined]
