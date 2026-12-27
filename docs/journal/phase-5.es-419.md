@@ -1501,3 +1501,41 @@ Con un producer que envía cada registro solo, que es el peor caso, `5 an unknow
 **Sin verificar:** el programa en Rattle con el script como está ahora. Sus palabras y su intermediario son los mismos, pero solo la máquina que tiene el compilador puede ejecutarlo.
 
 **Tampoco verificado:** una máquina muy ocupada. `postgres_late` mide las esperas con 0,5 segundos de margen, y en el CI se ejecuta al lado de otros tres grupos. La regla es que lo que mide tiempo se ejecuta solo, así que ese margen puede ser corto ahí. Pasó en la primera ejecución, en la que el job entero tardó 240 segundos.
+
+## El comentario de cada función en Rattle
+
+27/12/2026, en la mini PC. La misma regla de Go, para las 1.011 funciones de `rattle/`.
+
+- **483 funciones no tenían los bloques que valen para ellas,** o no los tenían todos, y 14 de ellas no tenían ningún comentario. Ahora los tienen, en cuatro pull requests de comentarios y en este. El código y el contrato de cada una se leyeron antes, y no se encontró ningún defecto en ellos.
+- **El código es el mismo.** Sin las líneas que empiezan con `///`, cada archivo es idéntico al de antes.
+- **Lo que no está probado va en `Not proved:`,** también en las funciones internas. Las frases del log y casi todo `program.rt` no tienen un contrato sobre lo que hacen, y los comentarios lo dicen.
+- **`scripts/scan_rattle.py` ahora falla** si falta un comentario o un bloque, o si un bloque está ahí para nada. También compara los nombres en `Args:` con los argumentos, en su orden. No necesita el compilador, así que el CI también lo ejecuta.
+- **Lo que no cuenta:** `self` y los argumentos sin nombre. Un bloque que solo dice `Nothing` puede quedarse, porque una función pública que no puede fallar tiene que decirlo en `Raises:`.
+
+Estos 7 comentarios antiguos estaban equivocados:
+
+| Función | Qué decía | Qué hace el código |
+|---|---|---|
+| `work` del consumer | Una señal solo se ve entre dos partes | También detiene un intento que abre una conexión y lee el offset |
+| `next_part` del consumer | La parte tiene que estar después del offset de la base | Puede estar en ese offset, que es el próximo por guardar |
+| `reason` de `line` | Un error es de una conexión perdida, o un defecto | `Lost` es también para lo que le falta a Linux por un momento, como memoria |
+| `told_offset` de `saver` | Un texto que dice que no hay offset | Dice `null` para una fila con cualquier otra cosa, o cuántas filas hay |
+| `with`, en las pruebas de `event` | Los bytes cambian a partir de un lugar | Solo cambian tantos como son los nuevos |
+| `with_headers`, en las pruebas del codec de Kafka | Hace un registro, con un argumento que no existe | Hace un lote entero |
+| `refused`, en las pruebas de Base64 | El texto no tiene bytes | Dice si `decode` rechaza el texto |
+
+Otros tres no estaban equivocados, sino incompletos: `decode_records`, `skip_tagged_fields` y la lectura de ApiVersions decían solo uno de los dos errores de un varint. Puede ser demasiado largo, y su valor también puede no caber en el número.
+
+**Los comentarios nuevos también tuvieron errores.** Dos decían más de lo que está probado: dónde queda `input` después de un error, en `wire`, y que el offset solo avanza si algo se guardó, en `after` del consumer. Otros dos decían que una función no tiene contrato, y tiene uno pequeño. El primero se vio en una segunda lectura de los contratos, y los demás los vio el responsable del proyecto. Ninguna verificación ve eso.
+
+**Roto a propósito.** La prueba de `scan_rattle.py` tiene 15 funciones con un comentario equivocado y 11 textos que tienen que pasar. Después se quitó cada una de 20 partes de la verificación, una a la vez. La primera vez, la prueba no vio una de ellas, la del bloque con título y nada debajo, y ahora la ve. En una copia de un archivo real, un argumento que cambió de nombre, uno que faltaba, uno de más, un `Returns:` que faltaba y un archivo sin comentarios se vieron todos.
+
+**Los programas en Rattle se probaron de nuevo,** con servidores reales, en la `main` del commit `eed756c`. Las verificaciones se ejecutaron una a la vez, sin nada más al lado:
+
+| Verificación | Programa | Casos que pasaron |
+|---|---|---|
+| `check_kafka.py` | `reader` | 15 de 15 |
+| `check_stops.py` | `consume` | 67 de 67 |
+| `check_outages.py` | `consume` | 107 de 107 |
+
+Esto cierra el primer "Sin verificar" de la sección anterior a esta: el programa en Rattle pasa con `check_stops.py` como está ahora.

@@ -6,6 +6,10 @@ use client::Handed;
 const DIGITS: [u8; 16] = *b"0123456789abcdef";
 
 /// Adds bytes: `x` and two digits for each one, or `-` for null, which is not the same as empty.
+///
+/// Args:
+///     line: Where they go, at its end.
+///     bytes: The bytes, or `None` for null.
 fn write_bytes(line: &mut Vec<u8>, bytes: Option<&[u8]>) {
     let Some(bytes) = bytes else {
         line.push(b'-');
@@ -18,7 +22,11 @@ fn write_bytes(line: &mut Vec<u8>, bytes: Option<&[u8]>) {
     }
 }
 
-/// Adds the bytes of something that may be null.
+/// Adds the bytes of something that may be null, as `write_bytes` does.
+///
+/// Args:
+///     line: Where they go, at its end.
+///     field: The bytes, or `None` for null.
 fn write_field(line: &mut Vec<u8>, field: &Option<Vec<u8>>) {
     match field {
         Some(bytes) => write_bytes(line, Some(bytes.as_slice())),
@@ -28,6 +36,16 @@ fn write_field(line: &mut Vec<u8>, field: &Option<Vec<u8>>) {
 
 /// Adds the line of a record: the offset, the time in milliseconds or `-`, the key, the value, and
 /// then each header as its key, `:` and its value.
+///
+/// Args:
+///     line: Where it goes, at its end.
+///     record: The record.
+///
+/// Raises:
+///     Nothing.
+///
+/// Not proved:
+///     What it adds. It has no contract: the checks read it.
 #[unconfined]
 pub fn write_record(line: &mut Vec<u8>, record: &Handed) {
     line.extend_from_slice(format!("{} ", record.offset).as_bytes());

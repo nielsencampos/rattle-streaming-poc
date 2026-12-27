@@ -175,6 +175,13 @@ pub enum Error {
 }
 
 /// Where the bytes that are left start, counted from the start of the message.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left.
+///
+/// Returns:
+///     The position, or 0 if more bytes are left than the message has.
 pub(crate) fn at(total: usize, input: &[u8]) -> usize
     ensures { result ≡ specs.at total input.now }
 {
@@ -196,8 +203,8 @@ pub(crate) fn at(total: usize, input: &[u8]) -> usize
 ///     Nothing, once the tagged fields are read. An unknown tag is not an error.
 ///
 /// Raises:
-///     Wire: If a count, a tag, a size or the data is cut short or too large, with the field and
-///         its position.
+///     Wire: If a count, a tag, a size or the data is cut short, if a varint is too long, or if its
+///         value does not fit in 32 bits, with the field and its position.
 ///     TooMany: If the count is above the bytes left.
 ///     TagOutOfOrder: If a tag is not above the one before. Kafka's TaggedFields checks that, but
 ///         the reader that Kafka generates for ApiVersionsResponse does not, so this is stricter
@@ -268,6 +275,10 @@ pub(crate) fn skip_tagged_fields(total: usize, input: &mut &[u8]) -> Result<(), 
 }
 
 /// Adds a NULLABLE_STRING that is not null: its length as an int16, then its bytes.
+///
+/// Args:
+///     out: Where it goes, at its end. It keeps what it had.
+///     text: The text, shorter than 2^15 bytes.
 pub(crate) fn write_short_string(out: &mut Vec<u8>, text: &[u8])
     requires { length text.now < 2 ^ 15 }
     ensures { out.new ≡ out.old ++ specs.short_string text.now }
@@ -277,6 +288,10 @@ pub(crate) fn write_short_string(out: &mut Vec<u8>, text: &[u8])
 }
 
 /// Adds a COMPACT_STRING: its length plus one as an unsigned varint, then its bytes.
+///
+/// Args:
+///     out: Where it goes, at its end. It keeps what it had.
+///     text: The text, shorter than 2^32 - 1 bytes.
 pub(crate) fn write_compact_string(out: &mut Vec<u8>, text: &[u8])
     requires { length text.now < 2 ^ 32 - 1 }
     ensures { out.new ≡ out.old ++ specs.compact_string text.now }
@@ -286,13 +301,30 @@ pub(crate) fn write_compact_string(out: &mut Vec<u8>, text: &[u8])
 }
 
 /// Adds an empty section of tagged fields: a count of 0.
+///
+/// Args:
+///     out: Where it goes, at its end. It keeps what it had.
 pub(crate) fn write_no_tags(out: &mut Vec<u8>)
     ensures { out.new ≡ out.old ++ specs.no_tags }
 {
     wire::write_u8(out, 0);
 }
 
-/// A compact length that may not be null: the length plus one, as an unsigned varint.
+/// Reads a compact length that may not be null: the length plus one, as an unsigned varint.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past the varint. After an error, nothing is
+///         promised about it.
+///     field: What is read, for the error.
+///
+/// Returns:
+///     The length, which may be above the bytes left.
+///
+/// Raises:
+///     Wire: If the bytes end before, if the varint is too long, or if its value does not fit in 32
+///         bits, with the field and its position.
+///     Null: If the varint is 0.
 pub(crate) fn read_compact_length(
     total: usize,
     input: &mut &[u8],
@@ -315,7 +347,19 @@ pub(crate) fn read_compact_length(
     Ok(stored - 1)
 }
 
-/// An int16 field, with its name and position for the error.
+/// Reads an int16 field, with its name and position for the error.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past the number. After an error, nothing is
+///         promised about it.
+///     field: What is read, for the error.
+///
+/// Returns:
+///     The number.
+///
+/// Raises:
+///     Wire: If the bytes end before, with the field and its position.
 pub(crate) fn read_i16_field(total: usize, input: &mut &[u8], field: Field) -> Result<i16, Error>
     ensures {
         result leaving input.new.now
@@ -333,7 +377,19 @@ pub(crate) fn read_i16_field(total: usize, input: &mut &[u8], field: Field) -> R
     }
 }
 
-/// An int32 field, with its name and position for the error.
+/// Reads an int32 field, with its name and position for the error.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past the number. After an error, nothing is
+///         promised about it.
+///     field: What is read, for the error.
+///
+/// Returns:
+///     The number.
+///
+/// Raises:
+///     Wire: If the bytes end before, with the field and its position.
 pub(crate) fn read_i32_field(total: usize, input: &mut &[u8], field: Field) -> Result<i32, Error>
     ensures {
         result leaving input.new.now

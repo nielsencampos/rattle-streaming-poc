@@ -57,8 +57,16 @@ pub enum Save {
     NotKnown { why: Cause },
 }
 
-/// The same line, for which no signal counts: `poll` ignores a descriptor of -1, which is what
-/// Linux says and is not proved.
+/// The same line, for which no signal counts.
+///
+/// Args:
+///     line: The socket and the signals.
+///
+/// Returns:
+///     The same socket, with a descriptor of -1 for the signals.
+///
+/// Not proved:
+///     That `poll` ignores a descriptor of -1. That is what Linux says.
 fn deaf(line: Line) -> Line
     ensures { result ≡ rules.deaf line }
 {
@@ -68,7 +76,22 @@ fn deaf(line: Line) -> Line
     }
 }
 
-/// What to send to enter, and to prepare the commands and the question, or what is wrong in them.
+/// What to send to enter, and to prepare the commands and the question.
+///
+/// Args:
+///     who: The user, the database, the program and the password.
+///     statements: The commands.
+///     question: The question. Its name is not used.
+///
+/// Returns:
+///     The first message, where the preparing starts, and the bytes that prepare everything.
+///
+/// Raises:
+///     The first of these.
+///     Who: If a name does not fit in the first message.
+///     BadPassword: If this client cannot use the password.
+///     NotAQuestion: If the question does not start with SELECT.
+///     NotPrepared: If a command, or the question, may not be prepared.
 fn plan(
     who: &Who,
     statements: &[Statement],
@@ -105,6 +128,12 @@ fn plan(
 }
 
 /// The reason in an end that is not a good one.
+///
+/// Args:
+///     outcome: The end.
+///
+/// Returns:
+///     Its reason, or `Unexpected` if the end is a good one, which did not belong there.
 fn reason_in(outcome: Outcome) -> Cause
     ensures { result ≡ rules.reason_in outcome }
 {
@@ -114,7 +143,23 @@ fn reason_in(outcome: Outcome) -> Cause
     }
 }
 
-/// One part of the opening. It gives the socket back if it ended well, and closes it if not.
+/// One part of the opening.
+///
+/// Args:
+///     socket: The socket.
+///     deadline: The moment to stop at.
+///     limit: The largest message that is taken.
+///     first: What goes on, such as a transaction.
+///     opening: The bytes to send first.
+///
+/// Returns:
+///     The same socket, if the part ended well.
+///
+/// Raises:
+///     The reason of its end. The socket is closed, once.
+///
+/// Not proved:
+///     That it ends, since that needs a clock that moves.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -138,6 +183,28 @@ fn step(
 }
 
 /// Opens the socket, enters and prepares: all that has the time limit.
+///
+/// Args:
+///     port: The port of 127.0.0.1, which is not 0.
+///     signals: The descriptor of the signals.
+///     limit_ms: How long all of it may take, in milliseconds.
+///     limit: The largest message that is taken.
+///     login: The password and the random text, or `None` to enter without a password.
+///     startup: The first message.
+///     preparing: Where the preparing starts.
+///     commands: The bytes that prepare everything.
+///
+/// Returns:
+///     The connection, ready to use.
+///
+/// Raises:
+///     Line: If it did not connect, broke, took too long or a signal came.
+///     Itself: If Linux connected the socket to itself.
+///     The others: The reason of the part that failed.
+///     After any error the socket, if there was one, is closed, once.
+///
+/// Not proved:
+///     That it ends, since that needs a clock that moves.
 #[partial]
 #[never_panics]
 #[unconfined]

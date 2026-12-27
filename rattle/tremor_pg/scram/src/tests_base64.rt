@@ -40,7 +40,13 @@ fn each_size_as_python() {
     assert!(sha256(&all)[..] == expected[..]);
 }
 
-/// The text has no bytes.
+/// Whether `decode` refuses a text.
+///
+/// Args:
+///     text: The text.
+///
+/// Returns:
+///     True only if it does.
 fn refused(text: &[u8]) -> bool {
     decode(text).is_none()
 }

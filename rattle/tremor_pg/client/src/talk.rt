@@ -52,6 +52,14 @@ pub(crate) enum Turn<'a> {
 }
 
 /// How it ends when the connection breaks, or when what comes is no message.
+///
+/// Args:
+///     talk: What was going on.
+///     why: Why it broke.
+///
+/// Returns:
+///     Saved, NotSaved or NotKnown: For a transaction, as `lost` of the session says.
+///     Stopped: For anything else.
 pub(crate) fn broke(talk: Talk, why: Cause) -> Outcome
     ensures { result ≡ rules.broke talk why }
 {
@@ -66,6 +74,12 @@ pub(crate) fn broke(talk: Talk, why: Cause) -> Outcome
 }
 
 /// Goes on, with nothing to send.
+///
+/// Args:
+///     talk: What goes on.
+///
+/// Returns:
+///     `On`, with no bytes.
 fn on<'a>(talk: Talk<'a>) -> Turn<'a>
     ensures { result ≡ rules.on talk }
 {
@@ -75,7 +89,13 @@ fn on<'a>(talk: Talk<'a>) -> Turn<'a>
     }
 }
 
-/// It ended, and not well.
+/// Ends something that is not a transaction, and not well.
+///
+/// Args:
+///     why: The reason.
+///
+/// Returns:
+///     `Ended`, with `Stopped`.
 fn stop<'a>(why: Cause) -> Turn<'a>
     ensures { result ≡ rules.stop why }
 {
@@ -84,7 +104,13 @@ fn stop<'a>(why: Cause) -> Turn<'a>
     }
 }
 
-/// A copy of one row.
+/// Copies one row.
+///
+/// Args:
+///     values: Its values, still in the bytes of the message.
+///
+/// Returns:
+///     The same values. One that is NULL stays `None`.
 fn copied(values: &[Option<&[u8]>]) -> Row
     ensures { result ≡ rules.copied values.now }
 {
@@ -98,7 +124,15 @@ fn copied(values: &[Option<&[u8]>]) -> Row
     row
 }
 
-/// A message while the connection waits to be let in.
+/// Hears a message while the connection waits to be let in.
+///
+/// Args:
+///     entering: Where the entry is.
+///     message: The message that came.
+///
+/// Returns:
+///     On: What goes on now, and the bytes to send, which may be none.
+///     Ended: How it ended.
 fn hear_enter<'a>(entering: Entering<'a>, message: &Message) -> Turn<'a>
     ensures { result ≡ rules.hear_enter entering message.now }
 {
@@ -119,7 +153,15 @@ fn hear_enter<'a>(entering: Entering<'a>, message: &Message) -> Turn<'a>
     }
 }
 
-/// A message while the commands are being prepared.
+/// Hears a message while the commands are being prepared.
+///
+/// Args:
+///     preparing: Where the preparing is.
+///     message: The message that came.
+///
+/// Returns:
+///     On: What goes on now, and the bytes to send, which may be none.
+///     Ended: How it ended.
 fn hear_prepare<'a>(preparing: Preparing, message: &Message) -> Turn<'a>
     ensures { result ≡ rules.hear_prepare preparing message.now }
 {
@@ -133,7 +175,16 @@ fn hear_prepare<'a>(preparing: Preparing, message: &Message) -> Turn<'a>
     }
 }
 
-/// A message while the answer to the question comes.
+/// Hears a message while the answer to the question comes.
+///
+/// Args:
+///     reading: Where the reading is.
+///     rows: The rows so far.
+///     message: The message that came.
+///
+/// Returns:
+///     On: What goes on now, and the bytes to send, which may be none.
+///     Ended: How it ended.
 fn hear_read<'a>(reading: Reading, rows: Vec<Row>, message: &Message) -> Turn<'a>
     ensures { result ≡ rules.hear_read reading rows message.now }
 {
@@ -154,7 +205,13 @@ fn hear_read<'a>(reading: Reading, rows: Vec<Row>, message: &Message) -> Turn<'a
     }
 }
 
-/// How a transaction ended, with the reason in a copy.
+/// How a transaction ended, as an end of this client.
+///
+/// Args:
+///     end: The end that the session gave.
+///
+/// Returns:
+///     The same end, with the reason in a copy.
 fn outcome_of(end: End) -> Outcome
     ensures { result ≡ rules.outcome_of end }
 {
@@ -166,6 +223,14 @@ fn outcome_of(end: End) -> Outcome
 }
 
 /// What a message does to what goes on. The session decides it.
+///
+/// Args:
+///     talk: What goes on.
+///     message: The message that came.
+///
+/// Returns:
+///     On: What goes on now, and the bytes to send, which may be none.
+///     Ended: How it ended.
 pub(crate) fn heard<'a>(talk: Talk<'a>, message: &Message) -> Turn<'a>
     ensures { result ≡ rules.heard talk message.now }
 {

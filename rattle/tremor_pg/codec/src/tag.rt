@@ -54,6 +54,15 @@ pub fn number(digits: &[u8]) -> Option<u64>
 }
 
 /// The rows of a command, from the digits after its word.
+///
+/// Args:
+///     digits: The digits.
+///
+/// Returns:
+///     How many rows.
+///
+/// Raises:
+///     Count: If they are not a number, or it does not fit.
 fn rows(digits: &[u8]) -> Result<Tag, Why>
     ensures { result ≡ rules.rows digits.now }
 {
@@ -64,6 +73,16 @@ fn rows(digits: &[u8]) -> Result<Tag, Why>
 }
 
 /// What the text of a CommandComplete says.
+///
+/// Args:
+///     text: The text.
+///
+/// Returns:
+///     What the command did: the start or the end of a transaction, how many rows, or `Other` for
+///     any other text.
+///
+/// Raises:
+///     Count: If the text is of a command with rows, and has no good number.
 pub(crate) fn read_tag(text: &[u8]) -> Result<Tag, Why>
     ensures { result ≡ rules.tag text.now }
 {

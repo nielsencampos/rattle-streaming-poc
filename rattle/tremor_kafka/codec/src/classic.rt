@@ -8,7 +8,13 @@ ghost { from Rattle.codec.specs use ◌leaving◌ };
 ghost { use Rattle.codec.specs.Classic as classic };
 ghost { use Rattle.wire.specs as wire_specs };
 
-/// A copy of the bytes, in a `Vec` of their own.
+/// Copies bytes.
+///
+/// Args:
+///     bytes: The bytes.
+///
+/// Returns:
+///     The same bytes, in a `Vec` of their own.
 pub(crate) fn copy(bytes: &[u8]) -> Vec<u8>
     ensures { result ≡ bytes.now }
 {
@@ -17,7 +23,20 @@ pub(crate) fn copy(bytes: &[u8]) -> Vec<u8>
     out
 }
 
-/// A STRING that may not be null: its length as an int16, then its bytes.
+/// Reads a STRING that may not be null: its length as an int16, then its bytes.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past the text. After an error, nothing is promised
+///         about it.
+///     field: What is read, for the error.
+///
+/// Returns:
+///     The text, as bytes: nothing checks that they are UTF-8.
+///
+/// Raises:
+///     Wire: If the bytes end before, with the field and its position.
+///     Null: If the length is negative.
 pub(crate) fn read_string(total: usize, input: &mut &[u8], field: Field) -> Result<Vec<u8>, Error>
     ensures { result leaving input.new.now ≡ classic.string total field input.old.now }
 {
@@ -44,7 +63,19 @@ pub(crate) fn read_string(total: usize, input: &mut &[u8], field: Field) -> Resu
     }
 }
 
-/// A NULLABLE_STRING: a negative length is null.
+/// Reads a NULLABLE_STRING: its length as an int16, then its bytes.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past the text. After an error, nothing is promised
+///         about it.
+///     field: What is read, for the error.
+///
+/// Returns:
+///     The text, as bytes, or `None` if the length is negative, which is null.
+///
+/// Raises:
+///     Wire: If the bytes end before, with the field and its position.
 pub(crate) fn read_nullable_string(
     total: usize,
     input: &mut &[u8],
@@ -75,8 +106,21 @@ pub(crate) fn read_nullable_string(
     }
 }
 
-/// The count of an ARRAY that may not be null, as an int32: a negative count is refused as null,
-/// and a count above the bytes left as too many, before any item is read.
+/// Reads the count of an ARRAY that may not be null, as an int32.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past the count. After an error, nothing is promised
+///         about it.
+///     field: What is read, for the error.
+///
+/// Returns:
+///     The count, which is not above the bytes left.
+///
+/// Raises:
+///     Wire: If the bytes end before, with the field and its position.
+///     Null: If the count is negative.
+///     TooMany: If it is above the bytes left. No item was read then.
 pub(crate) fn read_array_count(total: usize, input: &mut &[u8], field: Field) -> Result<u32, Error>
     ensures { result leaving input.new.now ≡ classic.array_count total field input.old.now }
 {
@@ -104,8 +148,20 @@ pub(crate) fn read_array_count(total: usize, input: &mut &[u8], field: Field) ->
     Ok(count)
 }
 
-/// The count of an ARRAY that may be null, as an int32: a negative count is null, and a count
-/// above the bytes left is refused as too many, before any item is read.
+/// Reads the count of an ARRAY that may be null, as an int32.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past the count. After an error, nothing is promised
+///         about it.
+///     field: What is read, for the error.
+///
+/// Returns:
+///     The count, which is not above the bytes left, or `None` if it is negative, which is null.
+///
+/// Raises:
+///     Wire: If the bytes end before, with the field and its position.
+///     TooMany: If it is above the bytes left. No item was read then.
 pub(crate) fn read_nullable_array_count(
     total: usize,
     input: &mut &[u8],
@@ -137,7 +193,19 @@ pub(crate) fn read_nullable_array_count(
     Ok(Some(count))
 }
 
-/// An int64 field, with its name and position for the error.
+/// Reads an int64 field, with its name and position for the error.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past the number. After an error, nothing is
+///         promised about it.
+///     field: What is read, for the error.
+///
+/// Returns:
+///     The number.
+///
+/// Raises:
+///     Wire: If the bytes end before, with the field and its position.
 pub(crate) fn read_i64_field(total: usize, input: &mut &[u8], field: Field) -> Result<i64, Error>
     ensures {
         result leaving input.new.now
@@ -155,7 +223,19 @@ pub(crate) fn read_i64_field(total: usize, input: &mut &[u8], field: Field) -> R
     }
 }
 
-/// A BOOLEAN: one byte, and any byte but 0 is true.
+/// Reads a BOOLEAN, which is one byte.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past the byte. After an error, nothing is promised
+///         about it.
+///     field: What is read, for the error.
+///
+/// Returns:
+///     True for any byte but 0.
+///
+/// Raises:
+///     Wire: If the bytes end before, with the field and its position.
 pub(crate) fn read_boolean(total: usize, input: &mut &[u8], field: Field) -> Result<bool, Error>
     ensures { result leaving input.new.now ≡ classic.boolean total field input.old.now }
 {

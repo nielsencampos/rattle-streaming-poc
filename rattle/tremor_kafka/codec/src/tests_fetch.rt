@@ -13,7 +13,15 @@ use crate::captured::{
 /// The most bytes that the captures asked for, in all and for the partition: 1 MiB.
 const WHOLE: i32 = 1 << 20;
 
-/// The bytes, with `value` written over them from `index` on.
+/// Writes over a part of the bytes.
+///
+/// Args:
+///     bytes: The bytes.
+///     index: Where to start. The test fails if the value does not fit there.
+///     value: What to write.
+///
+/// Returns:
+///     A copy of the bytes, changed, with the same size.
 #[partial]
 fn with_bytes(bytes: &[u8], index: usize, value: &[u8]) -> Vec<u8> {
     let mut changed = bytes.to_vec();
@@ -29,7 +37,13 @@ fn with_bytes(bytes: &[u8], index: usize, value: &[u8]) -> Vec<u8> {
     changed
 }
 
-/// The only partition of the only topic of a response.
+/// Reads the only partition of the only topic of a response.
+///
+/// Args:
+///     bytes: The bytes of the response.
+///
+/// Returns:
+///     The partition, or `None` if it is not there or the response cannot be read.
 #[partial]
 fn only_partition(bytes: &[u8]) -> Option<FetchPartition> {
     let Ok(fetch) = decode_fetch_response(bytes) else {
@@ -249,7 +263,13 @@ fn a_byte_after_the_end() {
     assert!(found == Some(Error::Trailing { at: 55, left: 1 }));
 }
 
-/// The start of a response with `topics` topics.
+/// Makes the start of a response.
+///
+/// Args:
+///     topics: The count of its topics.
+///
+/// Returns:
+///     The bytes, up to that count.
 #[partial]
 fn response_start(topics: u32) -> Vec<u8> {
     let mut bytes = Vec::new();
@@ -258,7 +278,11 @@ fn response_start(topics: u32) -> Vec<u8> {
     bytes
 }
 
-/// A partition with no aborted transaction, as null, and empty records.
+/// Adds a partition with no aborted transaction, as null, and empty records.
+///
+/// Args:
+///     bytes: The response so far. The partition goes at its end.
+///     index: The index of the partition.
 #[partial]
 fn add_partition(bytes: &mut Vec<u8>, index: u32) {
     wire::write_u32(bytes, index);

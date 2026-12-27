@@ -31,7 +31,14 @@ pub fn passes(code: &[u8]) -> bool
         || *code == b"25P03"[..]
 }
 
-/// Whether a text starts with a word, in capitals or not. `word` is in small letters.
+/// Whether a text starts with a word, in capitals or not.
+///
+/// Args:
+///     text: The text.
+///     word: The word, in small letters.
+///
+/// Returns:
+///     True only if it does. Any letter may follow the word.
 fn starts(text: &[u8], word: &[u8]) -> bool
     ensures { result ≡ rules.starts word.now text.now }
 {
