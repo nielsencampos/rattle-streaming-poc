@@ -49,6 +49,20 @@ func backoff(tries int) time.Duration {
 }
 
 // ask gives a question a connection of its own, since the one that reads may be the problem.
+//
+// Args:
+//
+//	ctx: The signal.
+//	port: The one of Kafka.
+//	question: What to do with the client, which is closed after it.
+//
+// Raises:
+//
+//	The error of the question, or of the library if it makes no client.
+//
+// Time:
+//
+//	The question has 10 seconds.
 func ask(ctx context.Context, port uint16,
 	question func(context.Context, *kgo.Client) error) error {
 	ctx, cancel := context.WithTimeout(ctx, requestLimit)
@@ -62,6 +76,21 @@ func ask(ctx context.Context, port uint16,
 }
 
 // ends asks where the log starts and ends.
+//
+// Args:
+//
+//	ctx: The signal.
+//	port: The one of Kafka.
+//	topic: Its name.
+//
+// Returns:
+//
+//	The first offset of the log, and the one after its last. They only count if there is no
+//	    error.
+//
+// Raises:
+//
+//	The error of the library, or the one that Kafka gave.
 func ends(ctx context.Context, port uint16, topic string) (start, end int64, err error) {
 	err = ask(ctx, port, func(ctx context.Context, client *kgo.Client) error {
 		var err error
@@ -73,7 +102,19 @@ func ends(ctx context.Context, port uint16, topic string) (start, end int64, err
 	return start, end, err
 }
 
-// lookFor asks for a topic by its name. It gives no error if it is there.
+// lookFor asks for a topic by its name.
+//
+// Args:
+//
+//	ctx: The signal.
+//	port: The one of Kafka.
+//	topic: The name.
+//
+// Raises:
+//
+//	The error that Kafka has for the topic, such as UnknownTopicOrPartition. There is none if
+//	    the topic is there.
+//	The error of the library, or an answer that is not of one topic: nobody knows then.
 func lookFor(ctx context.Context, port uint16, topic string) error {
 	return ask(ctx, port, func(ctx context.Context, client *kgo.Client) error {
 		asked := kmsg.NewMetadataRequestTopic()
@@ -92,6 +133,22 @@ func lookFor(ctx context.Context, port uint16, topic string) error {
 }
 
 // endOf asks for one end of the log.
+//
+// Args:
+//
+//	ctx: The signal, with the limit of time.
+//	client: The one that asks.
+//	topic: Its name.
+//	which: atStart or atEnd.
+//
+// Returns:
+//
+//	The offset, which only counts if there is no error.
+//
+// Raises:
+//
+//	The error of the library, the one that Kafka gave, or an answer that is not of one
+//	    partition.
 func endOf(ctx context.Context, client *kgo.Client, topic string, which int64) (int64, error) {
 	one := kmsg.NewListOffsetsRequestTopicPartition()
 	one.Partition, one.Timestamp = partition, which

@@ -48,6 +48,15 @@ var lostConnection = []syscall.Errno{
 }
 
 // explain turns an error of pgx into ours.
+//
+// Args:
+//
+//	err: The error, which is not nil.
+//
+// Returns:
+//
+//	An Error with the code and the main message of PostgreSQL. If PostgreSQL gave none, it
+//	    has "connection" and the words of pgx.
 func explain(err error) *Error {
 	if refused, ok := errors.AsType[*pgconn.PgError](err); ok {
 		passes := slices.Contains(passingCodes, refused.Code) ||
@@ -59,8 +68,16 @@ func explain(err error) *Error {
 	return &Error{Code: "connection", Why: err.Error(), Passes: IsLost(err)}
 }
 
-// IsLost says whether an error with no code of a server is a connection that broke, never opened or
-// ran out of time. Any other, such as a server that does not sign (ADR 36), does not pass.
+// IsLost says whether an error is of a connection that was lost.
+//
+// Args:
+//
+//	err: An error with no code of a server.
+//
+// Returns:
+//
+//	True if the connection broke, never opened or ran out of time. False for any other, such
+//	    as a server that does not sign (ADR 36): it does not pass.
 func IsLost(err error) bool {
 	if number, ok := errors.AsType[syscall.Errno](err); ok {
 		return slices.Contains(lostConnection, number)
@@ -71,8 +88,16 @@ func IsLost(err error) bool {
 		func(lost error) bool { return errors.Is(err, lost) })
 }
 
-// maybeSaved says whether the transaction may be there after an error of COMMIT. Only an answer of
-// a PostgreSQL that still works says that it is not (ADR 34).
+// maybeSaved says whether the transaction may be there after an error of COMMIT.
+//
+// Args:
+//
+//	err: That error.
+//
+// Returns:
+//
+//	False only after an answer of a PostgreSQL that still works, which says that it is not
+//	    there (ADR 34).
 func maybeSaved(err error) bool {
 	if refused, ok := errors.AsType[*pgconn.PgError](err); ok {
 		return refused.SeverityUnlocalized != "ERROR"

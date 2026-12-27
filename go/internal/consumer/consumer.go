@@ -33,8 +33,20 @@ type Consumer struct {
 	Limits kafka.Limits
 }
 
-// Run works until the context is cancelled, which is the signal, or until something stops it. It
-// gives the exit code.
+// Run works until the signal comes, or until something stops it.
+//
+// Args:
+//
+//	ctx: The signal: it is cancelled when one comes.
+//
+// Returns:
+//
+//	The exit code (ADR 44): 1 after a panic of this goroutine, or if the client of Kafka
+//	    brings nothing, and 0 for everything else.
+//
+// Signals:
+//
+//	A part that is being saved ends or fails first (ADR 35), and is not tried again.
 func (c *Consumer) Run(ctx context.Context) (code int) {
 	defer func() {
 		if value := recover(); value != nil {
@@ -73,7 +85,15 @@ func panicPlace() string {
 	}
 }
 
-// work reads and saves without end. It only gives back an error.
+// work reads and saves without end.
+//
+// Args:
+//
+//	ctx: The signal.
+//
+// Raises:
+//
+//	What stopped it. It never ends with no error.
 func (c *Consumer) work(ctx context.Context) error {
 	set, err := readSettings(c.Getenv)
 	if err != nil {
@@ -105,7 +125,22 @@ func (c *Consumer) work(ctx context.Context) error {
 	}
 }
 
-// start reads where the consumer stopped, and tells it.
+// start reads where the consumer stopped, and tells it. It tries again after each error that
+// passes.
+//
+// Args:
+//
+//	ctx: The signal.
+//	saved: The Store, which nobody used yet.
+//	topic: Only for the log.
+//
+// Returns:
+//
+//	The position, or nil if nothing was ever saved.
+//
+// Raises:
+//
+//	An error that does not pass, or the one of the context after the signal.
 func (c *Consumer) start(ctx context.Context, saved *store.Store,
 	topic string) (*store.Position, error) {
 	for wait := firstWait; ; wait = longer(wait) {
@@ -126,6 +161,16 @@ func (c *Consumer) start(ctx context.Context, saved *store.Store,
 
 // save saves all the records, and tries again after each error that passes. The wait starts again
 // after each part that is saved.
+//
+// Args:
+//
+//	ctx: The signal.
+//	saved: The Store, which has read the offset.
+//	records: What Kafka brought, in order.
+//
+// Raises:
+//
+//	An error that does not pass, or the one of the context after the signal.
 func (c *Consumer) save(ctx context.Context, saved *store.Store, records []store.Record) error {
 	wait := firstWait
 	tell := func(part store.Part) {
@@ -153,11 +198,26 @@ func (c *Consumer) tell(part store.Part) {
 		part.Records, part.Next, part.Took.Milliseconds())
 }
 
-// pause waits after an error that passes. Any other one, and a signal, come back at once.
+// pause waits after an error that passes, and the log says so.
+//
+// Args:
+//
+//	ctx: The signal, which ends the wait.
+//	wait: How long, in whole seconds.
+//	err: What went wrong.
+//
+// Raises:
+//
+//	The same error, at once, if it does not pass.
+//	The error of the context, if the signal came before the wait or during it. If it came
+//	    before, no line says that there will be another try (ADR 61).
 func (c *Consumer) pause(ctx context.Context, wait time.Duration, err error) error {
 	problem, ok := errors.AsType[*store.Error](err)
 	if !ok || !problem.Passes {
 		return err
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
 	c.Log.Warning("trying again in %d s: %v", int(wait.Seconds()), problem)
 	select {

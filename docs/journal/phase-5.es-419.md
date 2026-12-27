@@ -1397,3 +1397,40 @@ Un comentario decía menos de lo que debía: `ask` también da `Broken` después
 - **Cosas pequeñas:** 12 funciones internas recibieron docstring, y tres entradas sin uso salieron de `text_check.toml`. El texto `a RST` sigue en un comentario de `rattle/line/specs/Socket.antt`, porque `rattle/` no cambió aquí.
 
 **Visto fallar:** con el `no_topic` de antes de la [corrección](#el-consumer-en-python-avisa-que-el-tópico-no-existe), los cuatro logs incorrectos de un tópico ausente pasan, y la prueba falla. Otras siete roturas se vieron: los nombres sin rechazo, cero casos como correcto, un caso incorrecto como correcto, el tiempo entre dos avisos de Kafka, las esperas reales por PostgreSQL, avisos repetidos sin Kafka, y el error antiguo en `check_kills.py`.
+
+## Tres correcciones pequeñas en el consumer en Go, después de la auditoría
+
+27/12/2026, en un contenedor en la nube con 4 núcleos. La auditoría del final de la fase encontró tres puntos en Go. Los tres eran verdad en el código.
+
+- **Los errores de Kafka que pasan:** las pruebas solo habían intentado uno de los 8 de la [decisión 21](../adr/0021-how-long-to-wait-and-when-to-stop.es-419.md). Ahora `TestEveryErrorOfKafka` le da al lector cada error de Kafka, por su número: los 8 pasan, los 3 de un tópico ausente esperan su límite, y los demás detienen al lector. El número 1 queda afuera, porque le pregunta a un Kafka real, y está en `TestNotInLog`. La prueba `TestDefaultLimits` tiene los 5, 30 y 60 segundos del programa.
+- **Una línea que prometía otro intento:** si la señal llegaba durante un intento que fallaba, el log decía `trying again in 1 s`, y después que el programa se detuvo. Ahora no hay esa línea, como en Rattle ([decisión 61](../adr/0061-what-the-program-carries-to-the-next-part.es-419.md)). La prueba corta la conexión de una parte que se está guardando, después de la señal.
+- **Una prueba de un texto que nadie lee:** un comentario decía que `unknown version 2 of the message` va al log. El log tiene otra frase, `offset 96: version 2 is unknown`, que `TestSharedTopic` verifica. Por eso la prueba salió.
+
+**Roto a propósito,** un cambio a la vez:
+
+| Lo que se cambió | Lo que lo vio |
+|---|---|
+| Cada uno de los 8 errores y de los 3, fuera de su lista | `TestEveryErrorOfKafka`, las 11 veces |
+| Un mensaje corrupto pasa | `TestEveryErrorOfKafka` |
+| Cada uno de los tres límites, con 1 segundo más | `TestDefaultLimits` |
+| El código de antes, con la línea después de la señal | La prueba nueva de la señal, y ninguna otra de su paquete |
+| Otro número en la versión desconocida | `TestSharedTopic`, sin necesitar la prueba que salió |
+
+## Los comentarios del código en Go
+
+27/12/2026, en un contenedor en la nube. El responsable del proyecto quiere el formato de los comentarios de Python también en Go, como en Rattle. El código de cada función se leyó antes de escribir de nuevo su comentario.
+
+- **41 comentarios en 13 archivos** tienen ahora `Args:`, `Returns:` y `Raises:`, y bloques como `Time:` y `Up to who calls:` donde hacen falta. Una función obvia se queda con su única frase, y también las pruebas y el paquete `servers`, que solo ellas usan.
+- **Solo cambian comentarios.** El parser de Go leyó los 35 archivos sin los comentarios, antes y después, y lo que imprimió es igual.
+- **No se encontró ningún defecto en el código.** Estos 6 comentarios antiguos estaban mal, o dejaban algo afuera:
+
+| Función | Lo que decía el comentario | Lo que hace el código |
+|---|---|---|
+| `kafka.New` | Cada problema que pasa va a `warn` | Cada tipo va solo una vez en una caída, y otra vez después de 30 segundos |
+| `kafka.New` | El lector empieza después de una posición | Empieza en el último `record` que se guardó, y no lo entrega |
+| `Reader.Close` | Termina las conexiones | Espera 500 ms, y la biblioteca todavía puede estar cerrando |
+| `Reader.question` | La cuenta vuelve a empezar en dos casos | Hay un tercero: el tópico está ausente |
+| `Reader.problem` | No da error si este pasa | Tampoco mientras el tópico está ausente hace menos de 60 segundos |
+| `Store.savePart`, `Store.write` | Una fila que ya está ahí lleva a una nueva lectura del offset | Un offset que otra persona movió también, sin esa fila |
+
+**Lo que no se verifica:** ninguna herramienta compara un comentario con el código. Solo quien lee los dos ve un error.
