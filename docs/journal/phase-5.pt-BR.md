@@ -1588,3 +1588,49 @@ Alguns comentários antigos estavam errados:
 **Visto falhar:** cada regra da verificação foi quebrada, uma por vez, de 22 jeitos, e um teste falhou em cada um. Um deles passou no começo: um título sem nada embaixo contava como um bloco. Agora não conta.
 
 **O que não é conferido:** se uma frase é verdade, e se uma função que só chama algo que falha diz isso em `Raises:`. As funções do `check_rattle.sh` e do site não têm verificação: só quem lê vê se falta um bloco.
+
+## O código repetido em Rattle que a auditoria achou
+
+27/12/2026, no mini PC. A lista tinha sete repetições. Seis saíram, cada uma em um commit, com 115 linhas que entram e 197 que saem. Nenhuma especificação muda, e nenhum `ensures` do consumer ficou mais fraco.
+
+| O que se repetia | O que foi feito | Linhas |
+|---|---|---|
+| O fim de uma resposta do Kafka, onde nada pode sobrar | `nothing_left`, em `compact.rt`, para as quatro respostas e para a de um broker que não aceita ApiVersions v3, que tinha o mesmo fim | 1 a menos |
+| Quatro leituras de um número em `classic.rt` | Elas usam `read_i16_field` e `read_i32_field` | 29 a menos |
+| Se um texto é ASCII imprimível, no consumer e no cliente do PostgreSQL | O consumer chama `usable`, que o cliente agora torna pública. Não precisou de um lema novo | 21 a menos |
+| O limite de uma mensagem, em dois arquivos do consumer | Está só em `place.rt` | 1 a menos |
+| `told_broken`, nos quatro programas dos testes | Uma biblioteca pequena, `rattle/line/telling`, só para eles | 22 a menos |
+| O lema `some_same`, em dois arquivos | A biblioteca do AnTT já o tem, como `some_inj`. Uma terceira cópia, em `event`, também saiu | 8 a menos |
+
+**O que fica: `read_answer` confere de novo o número da resposta.** No cliente de hoje isso nunca acha nada, porque `heard` já recusou uma resposta com outro número. Isso foi provado, mas em um rascunho que não está no repositório: não há um lema desses para procurar. A conferência fica porque `read_answer` é pública, e tem de se proteger sem a ajuda de quem a chama. Tirá-la também mudaria uma especificação aprovada.
+
+**Quebrado de propósito,** e recusado pelo compilador: uma `nothing_left` que deixa passar um byte, um Fetch sem essa chamada, e um consumer que pergunta sobre nenhuma senha.
+
+**Testado de novo,** uma verificação de cada vez: as 13 dos programas, com servidores falsos e reais, passaram em todos os casos. Depois o `check_stops.py` rodou mais uma vez, sozinho, com os dois campos novos de `Words`: 67 de 67. Isso fecha o "Não conferido" da seção "O consumer em Go também passa por todos os grupos do check_stops.py".
+
+### A velocidade, antes e depois
+
+**Ela não mudou.** O programa antigo é o de `d36c719`, e o novo é o de `0c0e341`. O `measure_consumer.py` rodou sozinho, e todas as tabelas estavam certas no fim:
+
+| Início | Programa | Carga | Três rodadas de 64.001 registros, por segundo | Uma de 300.000, por segundo | Pico de memória, em KiB |
+|---|---|---|---|---|---|
+| 18:39 | antigo | 0,93 | 2.741; 2.752; 2.769 | 3.444 | 26.580 |
+| 18:43 | antigo | 0,92 | 2.782; 2.792; 2.749 | 3.480 | 29.276 |
+| 19:07 | novo | 0,94 | 2.650; 2.720; 2.670 | 3.320 | 28.952 |
+| 19:11 | novo | 1,46 | 2.702; 2.676; 2.694 | 3.370 | 27.220 |
+| 19:16 | novo, perdida | 0,88 | 2.707; 2.779; 2.764 | 3.458 | 27.312 |
+| 19:19 | antigo | 0,84 | 2.747; 2.733; 2.762 | 3.469 | 29.276 |
+| 19:23 | antigo | 0,99 | 2.763; 2.726; 2.760 | 3.450 | 28.180 |
+| 19:26 | novo | 0,95 | 2.756; 2.753; 2.756 | 3.444 | 27.948 |
+| 19:30 | novo | 0,84 | 2.742; 2.724; 2.753 | 3.458 | 27.400 |
+| 19:33 | antigo | 0,96 | 2.750; 2.749; 2.747 | 3.314 | 27.984 |
+| 19:37 | antigo | 0,97 | 2.577; 2.601; 2.579 | 3.429 | 29.304 |
+
+- **Antes da primeira linha** houve outra medida do programa antigo. Ela foi descartada, porque um script meu usava um processador ao mesmo tempo.
+- **As duas primeiras do programa novo foram uns 3% mais lentas** do que as duas anteriores. Por isso os dois foram medidos de novo, intercalados.
+- **A marcada como perdida não conta:** no começo dela, um script que conta linhas rodou ao lado. As seis depois dela são as comparadas, todas com a carga abaixo de 1.
+- **Nessas seis, as medianas são** 2.747 registros por segundo no antigo e 2.753 no novo nas rodadas curtas, e 3.440 e 3.451 na longa. As diferenças são de 0,2% e 0,3%. As médias diferem em 1,5% e 1,0%, também a favor do novo, mas só pelas duas últimas do programa antigo.
+- **A máquina varia mais do que o código.** Na última medida, o programa antigo perdeu 6% nas rodadas curtas, sem mais nada rodando que eu saiba. A causa não é conhecida.
+- **O pico de memória também não é ganho nem perda.** O mesmo programa antigo teve 26.580 KiB em uma medida do começo e 29.276 na outra. O novo fica entre os dois.
+
+**O `docs/metrics.md`** agora conta os programas auxiliares sempre do mesmo jeito, como testes, e o `consumer/program` como programa. Ele também diz que os totais são os do fim de cada fase.

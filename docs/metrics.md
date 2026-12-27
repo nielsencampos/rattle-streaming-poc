@@ -10,6 +10,8 @@ How much each module of `rattle/` took to write and to prove. Each pull request 
 - **Specification:** the lines of `specs/`, the definitions that the contracts use.
 - **Proof:** the lines of `proofs/` and `lemmas/`.
 - **Lines** as `wc -l` counts them, so comments and blank lines count too.
+- **Helper programs,** which only the tests use, count as lines of tests of the module they are for, and their proofs as its proofs. `consumer/program` is the consumer itself, so it counts as program.
+- **Totals:** the lines "in all" are of the end of each phase, and do not change after it. The line of a module is of now, so the modules do not add up to the totals.
 - **Build:** the time of `bazel build` of the module on the mini PC, with the standard library already in Bazel's cache. With an empty cache, the library adds about 5 min 40 s to the first build.
 - **Tries:** the runs of `bazel run //PACKAGE:NAME.dev` and `bazel build` until the build passed.
 
@@ -17,22 +19,22 @@ How much each module of `rattle/` took to write and to prove. Each pull request 
 
 | Module | Phase | Program | Specification | Proof | Build | Tries |
 |---|---|---|---|---|---|---|
-| `here` | 0 | 57 | 53 | 70 | 3 s | about 8 |
-| `wire` | 2 | 459, and 238 of tests | 120 | 159 | 4 s | about 23, and 17 broken on purpose |
-| `crc32c` | 2 | 69, and 55 of tests | 48 | 196 | 3 s | about 20, and 11 broken on purpose |
-| `codec` | 2 | 1,936, and 1,815 of tests | 1,389 | 2,500 | 17 s | about 165, and 71 broken on purpose |
+| `here` | 0 | 64 | 53 | 70 | 3 s | about 8 |
+| `wire` | 2 | 632, and 253 of tests | 120 | 159 | 4 s | about 23, and 17 broken on purpose |
+| `crc32c` | 2 | 87, and 55 of tests | 48 | 196 | 3 s | about 20, and 11 broken on purpose |
+| `codec` | 2 | 2,494, and 1,957 of tests | 1,389 | 2,500 | 17 s | about 165, and 73 broken on purpose |
 | Phase 2, in all | 2 | 2,406, and 2,041 of tests | 1,517 | 2,809 | 5 min 56 s from empty caches, with 4 jobs | about 200, and 95 broken on purpose |
-| `client` | 3 | 2,076, and 968 of tests | 1,189 | 2,896 | 13 s | about 168, and 195 broken on purpose |
+| `client` | 3 | 2,692, and 1,210 of tests | 1,189 | 2,896 | 13 s | about 168, and 195 broken on purpose |
 | Phase 3, in all | 3 | 2,538, and 968 of tests | 1,670 | 4,979 | 6 min 21 s from empty caches, with 4 jobs, and with Phase 2 | about 160, and 182 broken on purpose |
-| `line` | 4 | 588 | 533 | 2,163 | 4 s | 3, and 6 broken on purpose |
-| `pg_codec` | 4 | 807, and 688 of tests | 653 | 513 | 7 s | about 27, and 24 broken on purpose |
-| `session` | 4 | 919, and 984 of tests | 500 | 1,506 | 9 s | about 34, and 40 broken on purpose |
-| `pg_client` | 4 | 832, and 354 of tests | 629 | 1,442 | 5 s | about 41, and 50 broken on purpose |
+| `line` | 4 | 848, and 30 of tests | 533 | 2,163 | 4 s | 3, and 6 broken on purpose |
+| `pg_codec` | 4 | 1,102, and 721 of tests | 653 | 513 | 7 s | about 27, and 24 broken on purpose |
+| `session` | 4 | 1,154, and 1,094 of tests | 500 | 1,500 | 9 s | about 34, and 40 broken on purpose |
+| `pg_client` | 4 | 1,133, and 449 of tests | 629 | 1,442 | 5 s | about 41, and 50 broken on purpose |
 | Phase 4a, in all | 4 | 2,813, and 1,695 of tests | 2,110 | 4,972 | 7 min 24 s from empty caches, with 4 jobs, and with Phases 2 and 3 | about 70, and 72 broken on purpose |
-| `scram` | 4 | 712, and 461 of tests | 430 | 1,115 | 12 s | about 37, and 66 broken on purpose |
+| `scram` | 4 | 1,035, and 479 of tests | 430 | 1,115 | 12 s | about 37, and 66 broken on purpose |
 | Phase 4, in all | 4 | 3,827, and 2,431 of tests | 2,732 | 6,739 | 7 min 33 s from empty caches, with 4 jobs, and with Phases 2 and 3 | about 140, and 173 broken on purpose |
-| `log` | 5 | 295, and 751 of tests | 245 | 740 | 4 s | about 18, and 31 broken on purpose |
-| `event` | 5 | 610, and 3,616 of tests | 507 | 1,279 | 4 s | about 34, and 105 broken on purpose |
-| `consumer` | 5 | 2,870, and 2,004 of tests | 992 | 2,402 | 11 s | about 105, and 174 broken on purpose |
+| `log` | 5 | 394, and 799 of tests | 245 | 745 | 4 s | about 18, and 31 broken on purpose |
+| `event` | 5 | 780, and 3,708 of tests | 507 | 1,277 | 4 s | about 34, and 105 broken on purpose |
+| `consumer` | 5 | 3,764, and 2,503 of tests | 992 | 2,423 | 11 s | about 105, and 175 broken on purpose |
 
 Until Phase 4, `line` was a part of `client`, so the line of Phase 3 counts both, as they were at the end of it. The tries that `line` took back then are in the ones of `client`. The line of Phase 4a counts `line` too, and 4 programs broken on purpose that are in the ones of `client`. The line of Phase 4 counts everything of both parts, and each program broken on purpose once, also when it is in the lines of two modules.
