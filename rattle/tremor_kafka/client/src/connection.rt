@@ -213,6 +213,12 @@ pub(crate) fn ask(
 /// Args:
 ///     connection: The connection, which is no more.
 ///
+/// Returns:
+///     Nothing.
+///
+/// Raises:
+///     Nothing.
+///
 /// System calls:
 ///     One `close`.
 ///

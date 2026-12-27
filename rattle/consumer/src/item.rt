@@ -33,12 +33,22 @@ pub struct Item<'a> {
 
 /// Says what a part does with a record, by the answer of the validator.
 ///
-/// - Takes: the `offset` of the record, `time_ms`, when it entered Kafka, its `key` and its
-///   `value`. Each of the last three may be missing.
-/// - Gives: the record with what to do with it: to save its event, which is inside every limit, or
-///   to refuse it, for the first reason that it has.
-/// - Errors: the number of the version, if the message is of another one. The consumer stops
-///   there, and such a record never goes in a part.
+/// Args:
+///     offset: The offset of the record.
+///     time_ms: When it entered Kafka, if that is known.
+///     key: Its key, which may be missing.
+///     value: Its value, which may be missing.
+///
+/// Returns:
+///     The record with what to do with it: to save its event, which is inside every limit, or to
+///     refuse it, for the first reason that it has.
+///
+/// Raises:
+///     The number of the version: If the message is of another one. Such a record never goes in a
+///         part.
+///
+/// Up to who calls:
+///     To stop at that version.
 pub fn read<'a>(
     offset: i64,
     time_ms: Option<i64>,
