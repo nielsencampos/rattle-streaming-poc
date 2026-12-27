@@ -28,6 +28,16 @@ type program struct {
 }
 
 // run starts a consumer, which hears a signal at the end of the test, if not before.
+//
+// Args:
+//
+//	kafkaPort: The one of a Kafka, or of nothing.
+//	postgresPort: The one of a PostgreSQL, of a relay, or of nothing.
+//	change: Changes the consumer before it starts, or nil.
+//
+// Returns:
+//
+//	The program, which is already running.
 func run(t *testing.T, kafkaPort, postgresPort uint16, change func(*Consumer)) *program {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -62,6 +72,14 @@ func run(t *testing.T, kafkaPort, postgresPort uint16, change func(*Consumer)) *
 }
 
 // keep keeps a line, without its time.
+//
+// Args:
+//
+//	line: The whole line.
+//
+// Returns:
+//
+//	Always true: no line is lost.
 func (p *program) keep(line []byte) bool {
 	p.mutex.Lock()
 	defer p.mutex.Unlock()
@@ -69,20 +87,33 @@ func (p *program) keep(line []byte) bool {
 	return true
 }
 
-// log gives all the lines.
+// log gives what the program wrote up to now.
+//
+// Returns:
+//
+//	All the lines, with no time.
 func (p *program) log() string {
 	p.mutex.Lock()
 	defer p.mutex.Unlock()
 	return strings.Join(p.lines, "\n")
 }
 
-// says waits for a text in the log.
+// says waits for a text in the log, and stops the test if it takes too long.
+//
+// Args:
+//
+//	text: The text, which may be a part of a line, or have been there before.
 func (p *program) says(t *testing.T, text string) {
 	t.Helper()
 	servers.Eventually(t, text, func() bool { return strings.Contains(p.log(), text) })
 }
 
 // wantEnd waits for the end, and checks the last line and the code.
+//
+// Args:
+//
+//	last: The whole last line, with its level and no time.
+//	code: The exit code.
 func (p *program) wantEnd(t *testing.T, last string, code int) {
 	t.Helper()
 	p.wantEndWithin(t, servers.Patience, last, code)
@@ -96,6 +127,12 @@ func (p *program) wantSignalHeard(t *testing.T) {
 }
 
 // wantEndWithin is wantEnd with a limit.
+//
+// Args:
+//
+//	limit: How long to wait. The test stops after that.
+//	last: The whole last line, with its level and no time.
+//	code: The exit code.
 func (p *program) wantEndWithin(t *testing.T, limit time.Duration, last string, code int) {
 	t.Helper()
 	select {
@@ -110,6 +147,15 @@ func (p *program) wantEndWithin(t *testing.T, limit time.Duration, last string, 
 }
 
 // both starts the two servers at the same time.
+//
+// Args:
+//
+//	judge: What the relay of Kafka does with each piece that the consumer sends, or nil.
+//
+// Returns:
+//
+//	The Kafka.
+//	The PostgreSQL.
 func both(t *testing.T, judge func([]byte) servers.Verdict) (*servers.Kafka, *servers.Postgres) {
 	t.Helper()
 	var k *servers.Kafka
@@ -128,6 +174,11 @@ func both(t *testing.T, judge func([]byte) servers.Verdict) (*servers.Kafka, *se
 const offset = "SELECT coalesce(max(next_offset), -1) FROM consumer_offsets"
 
 // wantAll waits for the offset, and checks that each event is there once.
+//
+// Args:
+//
+//	db: Where to look.
+//	count: How many events and versions there have to be, and also the next offset.
 func wantAll(t *testing.T, db *servers.Postgres, count int64) {
 	t.Helper()
 	db.Until(t, count, offset)
