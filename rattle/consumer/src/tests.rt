@@ -35,18 +35,38 @@ const HERE: Partition<'static> = Partition {
 };
 
 /// Whether a value is this number of 64 bits.
+///
+/// Args:
+///     value: A value of a command.
+///     expected: The number.
+///
+/// Returns:
+///     True only if it is of this kind and has this number.
 #[partial]
 fn is_int8(value: &Value, expected: i64) -> bool {
     matches!(value, Value::Int8 { value } if *value == expected)
 }
 
 /// Whether a value is these bytes.
+///
+/// Args:
+///     value: A value of a command.
+///     expected: The bytes.
+///
+/// Returns:
+///     True only if it is of this kind and has these bytes.
 #[partial]
 fn is_bytes(value: &Value, expected: &[u8]) -> bool {
     matches!(value, Value::Bytes { bytes } if *bytes == expected)
 }
 
 /// The good record, at an offset.
+///
+/// Args:
+///     offset: Where it is.
+///
+/// Returns:
+///     The record, with its event to save.
 #[partial]
 pub(crate) fn good(offset: i64) -> Item<'static>
     ensures { items.Judged result × (result.offset ≡ offset) }
@@ -57,6 +77,7 @@ pub(crate) fn good(offset: i64) -> Item<'static>
     item
 }
 
+/// Three ids, one of them empty and one outside ASCII, give the bytes that a real PostgreSQL gave.
 #[test]
 #[partial]
 fn an_array_has_the_bytes_of_postgresql() {
@@ -124,7 +145,10 @@ fn another_version_is_not_in_a_part() {
     assert!(matches!(read(1, Some(TIME_MS), Some(b"us1"), Some(&[2])), Err(2)));
 }
 
-/// Every one of these commands is prepared once, with as many types as it has values.
+/// Checks that every one of these commands is prepared once, with as many types as it has values.
+///
+/// Args:
+///     made: The rows, as `rows` gives them.
 #[partial]
 fn all_prepared(made: &[Row]) {
     for command in commands(made) {
@@ -140,6 +164,7 @@ fn all_prepared(made: &[Row]) {
     }
 }
 
+/// An event, a refusal, and the offset, both the first one and one that moves.
 #[test]
 #[partial]
 fn every_command_is_prepared() {

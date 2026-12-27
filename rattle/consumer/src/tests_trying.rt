@@ -9,14 +9,26 @@ use crate::trying::{Tried, ended_by, failed, is_refusal};
 use pg_client::{Broken, Cause, Problem};
 use session::Rows;
 
-/// The 8 bytes of a small number.
+/// A small number, as PostgreSQL sends one of 64 bits.
+///
+/// Args:
+///     last: The number, which is the last byte.
+///
+/// Returns:
+///     Its 8 bytes, as a value that is not NULL.
 fn eight(last: u8) -> Option<Vec<u8>> {
     let mut bytes = b"\0\0\0\0\0\0\0".to_vec();
     bytes.push(last);
     Some(bytes)
 }
 
-/// The next offset and the last one of the only row, or what else the answer is.
+/// What an answer says of the offsets.
+///
+/// Args:
+///     rows: The rows of the answer.
+///
+/// Returns:
+///     Whether the answer is good; and the next offset and the last one, if it has a place.
 #[partial]
 fn offsets(rows: &[pg_client::Row]) -> (bool, Option<(i64, i64)>) {
     match place_in(rows) {
@@ -26,6 +38,7 @@ fn offsets(rows: &[pg_client::Row]) -> (bool, Option<(i64, i64)>) {
     }
 }
 
+/// The two offsets, the time and the key come out as they were in the row.
 #[test]
 #[partial]
 fn a_row_of_a_consumer_is_a_place() {
@@ -51,6 +64,8 @@ fn a_record_may_have_no_time_and_no_key() {
     assert!(place.last.key == None);
 }
 
+/// No row means that there is no place yet. Two rows, a column less or more, an offset that is
+/// NULL, and a number of the wrong size are refused.
 #[test]
 #[partial]
 fn no_row_is_a_good_answer_and_any_other_is_not() {
@@ -76,7 +91,13 @@ fn the_offset_is_the_one_after_the_last_record() {
     assert!(offsets(&[vec![smallest(), largest(), None, None]]) == (false, None));
 }
 
-/// Which end an error gives: again, unsure or stop.
+/// Which end an error gives to a try.
+///
+/// Args:
+///     why: The error.
+///
+/// Returns:
+///     `again`, `unsure` or `stop`, or `another` for any other end.
 #[partial]
 fn end_of(why: Cause) -> &'static str {
     match failed(why) {
@@ -87,7 +108,13 @@ fn end_of(why: Cause) -> &'static str {
     }
 }
 
-/// An error of PostgreSQL with this code.
+/// An error of PostgreSQL.
+///
+/// Args:
+///     code: Its code.
+///
+/// Returns:
+///     The error, as the client gives it, with no text.
 fn server(code: &[u8]) -> Cause {
     Cause::Server {
         problem: Problem {
@@ -98,6 +125,7 @@ fn server(code: &[u8]) -> Cause {
     }
 }
 
+/// A signal, the time, a lost connection, and two codes of the list of ADR 30.
 #[test]
 #[partial]
 fn what_passes_is_tried_again() {
@@ -114,6 +142,7 @@ fn what_passes_is_tried_again() {
     assert!(end_of(server(b"40001")) == "again");
 }
 
+/// A defect of ours, a wrong password, a repeated row, and answers that are not expected.
 #[test]
 #[partial]
 fn any_other_error_stops() {
@@ -162,6 +191,14 @@ fn only_a_refusal_is_one() {
 }
 
 /// Whether the offset ends the try in this way.
+///
+/// Args:
+///     settled: What `settle` said of the offset.
+///     found: The offset that the database has, or `None` if it has none.
+///     name: The end that is expected, or `save it` if the part has to be saved.
+///
+/// Returns:
+///     True only if it is that end, with the numbers of these tests: 2 records and the offset 12.
 #[partial]
 fn ends_as(settled: Settled, found: Option<i64>, name: &str) -> bool {
     let said = match ended_by(settled, found) {
@@ -176,6 +213,7 @@ fn ends_as(settled: Settled, found: Option<i64>, name: &str) -> bool {
     said == name
 }
 
+/// Only `Again` goes on to save the part. Each other answer of `settle` has its own end.
 #[test]
 #[partial]
 fn the_offset_ends_the_try_or_not() {
