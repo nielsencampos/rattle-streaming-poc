@@ -8,7 +8,13 @@
 use log::{Level, write};
 use std::io;
 
-/// Gives one of the arguments as a number, or 0.
+/// Reads one of the arguments as a number.
+///
+/// Args:
+///     place: Which one. The first one after the name of the program is 1.
+///
+/// Returns:
+///     The number, or 0 if the argument is missing or is not a number.
 fn argument(place: usize) -> u32 {
     match std::env::args().nth(place) {
         Some(text) => text.parse().unwrap_or(0),
@@ -16,8 +22,11 @@ fn argument(place: usize) -> u32 {
     }
 }
 
-/// Takes a level, from 0 to 2, and how many times to write the line. The text is in the variable
-/// `TELLER_TEXT`, which may have any byte but zero.
+/// Writes the same line many times. It takes a level, from 0 to 2, and how many times. The text is
+/// in the variable `TELLER_TEXT`, which may have any byte but zero.
+///
+/// Returns:
+///     0, always. How many lines went out is in the standard output.
 fn main() -> u8
     always io { ⊤ }
 {

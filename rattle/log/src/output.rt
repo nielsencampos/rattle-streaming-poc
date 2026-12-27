@@ -13,7 +13,13 @@ const STANDARD_ERROR: u32 = 2;
 /// What `poll` gets: the standard error, for POLLOUT, which asks whether there is room to write.
 const ROOM: [u8; 8] = [2, 0, 0, 0, 4, 0, 0, 0];
 
-/// The milliseconds that the clock wrote, or 0 if they are before 1970.
+/// The time that the clock wrote.
+///
+/// Args:
+///     bytes: The 8 bytes of the seconds and the 8 of the nanoseconds.
+///
+/// Returns:
+///     The milliseconds since 1970, or 0 if the time is before that.
 fn since_1970(bytes: [u8; 16]) -> u64
     ensures { result ≡ rules.since_1970 bytes }
 {
@@ -25,6 +31,14 @@ fn since_1970(bytes: [u8; 16]) -> u64
 }
 
 /// Whether `poll` said that there is room, and nothing else.
+///
+/// Args:
+///     answer: What the call gave.
+///     entry: The entry, as Linux left it.
+///
+/// Returns:
+///     True only if so. It is false if the wait ended with nothing, if Linux gave an error, or if
+///     nobody reads the other side.
 fn has_room(answer: isize, entry: [u8; 8]) -> bool
     ensures { result ≡ rules.says_room answer entry }
 {

@@ -22,7 +22,15 @@ pub(crate) struct Numbers {
     pub magnitude: Option<i16>,
 }
 
-/// The depth, by whether the flag says that it is there. A missing one has to be 0.
+/// Reads the depth, which has 4 bytes also when it is missing.
+///
+/// Args:
+///     input: The bytes that are left. It moves past what was read.
+///     there: Whether the flag says that it is there.
+///
+/// Returns:
+///     The depth, `Some(None)` if it is missing, or `None` if the bytes end before, or if a missing
+///     one is not 0.
 fn read_depth(input: &mut &[u8], there: bool) -> Option<Option<i32>>
     ensures { result leaving input.new.now ≡ reading.number_if 4 there input.old.now }
 {
@@ -36,7 +44,15 @@ fn read_depth(input: &mut &[u8], there: bool) -> Option<Option<i32>>
     }
 }
 
-/// The magnitude, by whether the flag says that it is there. A missing one has to be 0.
+/// Reads the magnitude, which has 2 bytes also when it is missing.
+///
+/// Args:
+///     input: The bytes that are left. It moves past what was read.
+///     there: Whether the flag says that it is there.
+///
+/// Returns:
+///     The magnitude, `Some(None)` if it is missing, or `None` if the bytes end before, or if a
+///     missing one is not 0.
 fn read_magnitude(input: &mut &[u8], there: bool) -> Option<Option<i16>>
     ensures { result leaving input.new.now ≡ reading.number_if 2 there input.old.now }
 {
@@ -50,7 +66,14 @@ fn read_magnitude(input: &mut &[u8], there: bool) -> Option<Option<i16>>
     }
 }
 
-/// The flags and the numbers.
+/// Reads the flags and the numbers.
+///
+/// Args:
+///     input: The bytes that are left, from the flags on. It moves past what was read.
+///
+/// Returns:
+///     The numbers, or `None` if the bytes end before, if a flag that does not exist is set, or if
+///     a missing number is not 0.
 pub(crate) fn read_numbers(input: &mut &[u8]) -> Option<Numbers>
     ensures { result leaving input.new.now ≡ reading.numbers input.old.now }
 {
