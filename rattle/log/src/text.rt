@@ -66,15 +66,24 @@ fn kept(text: &[u8]) -> &[u8]
 /// Makes the bytes of one line, such as `2026-12-25T18:59:03.123Z INFO batch saved` and a line
 /// break. It does no IO.
 ///
-/// - Takes: `time_ms`, the milliseconds since the start of 1970, in UTC; `level`; and `text`, any
-///   bytes, of any size.
-/// - Gives: the time, a space, `INFO`, `WARNING` or `ERROR`, a space, the text and a line break. A
-///   time after the year 9999 is written as its last millisecond. Of the text, only the first 512
-///   bytes go, and then `...` if there were more. A byte that is not printable ASCII, and each `\`,
-///   is written as `\x` and two digits in hexadecimal, with small letters.
-/// - Always: the only line break is the last byte, every other byte is printable ASCII, and there
-///   are at most 2,085 bytes.
-/// - Errors: none. It always ends and never panics.
+/// Args:
+///     time_ms: The milliseconds since the start of 1970, in UTC.
+///     level: The level of the line.
+///     text: Any bytes, of any size.
+///
+/// Returns:
+///     The time, a space, `INFO`, `WARNING` or `ERROR`, a space, the text and a line break. A time
+///     after the year 9999 is written as its last millisecond. Of the text, only the first 512
+///     bytes go, and then `...` if there were more. A byte that is not printable ASCII, and each
+///     `\`, is written as `\x` and two digits in hexadecimal, with small letters.
+///
+/// Raises:
+///     Nothing.
+///
+/// Always:
+///     The only line break is the last byte, every other byte is printable ASCII, and there are at
+///     most 2,085 bytes.
+///     It ends and never panics.
 pub fn line(time_ms: u64, level: Level, text: &[u8]) -> Vec<u8>
     ensures bytes { result ≡ rules.line time_ms level text.now }
     ensures one_line { rules.OneLine result }

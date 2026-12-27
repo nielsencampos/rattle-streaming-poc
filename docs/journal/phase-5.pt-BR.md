@@ -1354,8 +1354,26 @@ Um comentário dizia menos do que devia: `ask` também dá `Broken` depois de um
 - **Alguns diziam menos do que deviam.** `next` omitia alguns motivos de `Body`, `open` e `read` omitiam o tempo que acaba, e `hear_entry` omitia o cliente sem senha.
 - **Os padrões:** os comentários de SHA-256, HMAC, PBKDF2, Base64 e SCRAM agora dizem que a especificação só foi comparada com o padrão por exemplos.
 
-**O que isso ensinou.** O formato novo foi pedido só para facilitar a leitura. Mas, em um parágrafo, uma frase provada e outra que só é verdade parecem iguais. Com `Returns:`, `Raises:` e `Not proved:`, cada linha precisa de um lugar, e para escolher é preciso perguntar o que o contrato diz. Essa pergunta achou a maioria dos 19 até aqui.
+**O resto: 51 comentários em 18 arquivos.** O `consumer` tem 14 em 10 arquivos, o `wire` 24 em um, o `line` 8 em dois, o `log` 2 em dois, o `event` 2 em dois, e o `here` um. Nenhum defeito foi achado no código nem nos contratos. Estes 9 comentários antigos diziam mais do que o contrato deles prova:
 
-- **Uma segunda leitura também ajudou.** Uma auditoria leu os comentários com os contratos do lado e achou as configurações recusadas de `run` e o COMMIT de `save`. Depois desse, o mesmo erro foi achado em `lost`. A auditoria tem mais um, para a última parte.
+| Função | O que dizia | O que está provado |
+|---|---|---|
+| `say` | Devolve `true` se a linha saiu inteira | Só que o `true` vem com 0 linhas perdidas na conta. Não que a linha é esta, nem que ela saiu |
+| `connect` do `line` | Depois de qualquer erro o socket é fechado | Sem um socket do Linux, não há nada para fechar |
+| `start` | 8 segundos para tudo, e nenhum lugar se nada nunca foi salvo | O fim pode vir um pouco depois: só a despedida tem 1 segundo. E só que o banco respondeu sem nenhuma linha |
+| `try_part` | Só duas coisas podem atrasar o fim, e nenhum sinal interrompe uma transação | O cálculo da senha também pode. Que o `poll` ignora um descritor -1 vem do Linux |
+| `write` do `log` | A parte de uma linha que o Linux aceitou fica lá, e a próxima linha segue dali | Só quais chamadas ele faz. O resto vem do Linux |
+| `rows` | Qualquer outro número de linhas desfaz a parte | Só que o comando pede exatamente 1 linha. Quem desfaz a parte é o cliente e o PostgreSQL |
+| `saved_up_to` | O que o banco tem é sempre o offset depois do último registro salvo | Nada sobre o banco |
+| `take_part` e `read` | O consumidor para em uma versão desconhecida | Só que eles dão o número da versão. Parar é com quem chama |
+
+- **Alguns diziam menos do que deviam.** `write` omitia o relógio antes de 1970, `deadline_in` o maior momento, `wait_for_it` uma resposta do `poll` que não quer dizer nada, e `try_part` que a conexão pode estar fechada também depois de `Saved`.
+- **Uma especificação muda, só em um comentário:** `a RST` agora é `an RST` em `line/specs/Socket.antt`.
+
+**No total: 110 comentários em 48 arquivos,** e 28 deles diziam mais do que está provado, ou outra coisa.
+
+**O que isso ensinou.** O formato novo foi pedido só para facilitar a leitura. Mas, em um parágrafo, uma frase provada e outra que só é verdade parecem iguais. Com `Returns:`, `Raises:` e `Not proved:`, cada linha precisa de um lugar, e para escolher é preciso perguntar o que o contrato diz. Essa pergunta achou a maioria dos 28.
+
+- **Uma segunda leitura também ajudou.** Uma auditoria leu os comentários com os contratos do lado e achou as configurações recusadas de `run`, o COMMIT de `save` e o `true` de `say`. Depois do de `save`, o mesmo erro foi achado em `lost`.
 - **Ninguém prova um comentário.** O compilador prova que o código faz o que o contrato diz. Ele não lê o `///`, então um comentário pode estar errado com tudo verde. Só vê isso uma pessoa ou uma revisão que leia os dois.
-- **Nenhum dos 19 escondia um defeito no código.** O código fazia o que o contrato diz, e o comentário prometia mais, ou outra coisa. Mas quem confia no comentário e não lê AnTT contaria com uma promessa que ninguém provou.
+- **Nenhum dos 28 escondia um defeito no código.** O código fazia o que o contrato diz, e o comentário prometia mais, ou outra coisa. Mas quem confia no comentário e não lê AnTT contaria com uma promessa que ninguém provou.

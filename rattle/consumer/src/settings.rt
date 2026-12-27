@@ -157,11 +157,16 @@ fn port(found: Option<&[u8]>, usual: u16) -> Option<u16>
 
 /// Reads the settings of the consumer. It does no IO: who calls it reads the environment.
 ///
-/// - Takes: `found`, each variable as it is there, with any bytes. An empty one counts as missing.
-/// - Gives: the password, which has at least one character and only printable ASCII; the topic, or
-///   `earthquakes`; and the ports, or 9092 and 5432. A port is from 1 to 65535.
-/// - Errors: which variable is wrong, and never its value. They are looked at in the order of
-///   `Wrong`, and the first wrong one gives the error.
+/// Args:
+///     found: Each variable as it is there, with any bytes. An empty one counts as missing.
+///
+/// Returns:
+///     The password, which has at least one character and only printable ASCII; the topic, or
+///     `earthquakes`; and the ports, or 9092 and 5432. A port is from 1 to 65535.
+///
+/// Raises:
+///     Which variable is wrong, and never its value. They are looked at in the order of `Wrong`,
+///     and the first wrong one gives the error.
 pub fn settings(found: Found) -> Result<Settings, Wrong>
     ensures { result ≡ rules.settings found }
 {

@@ -230,23 +230,40 @@ fn look_first(
 
 /// Tries once to save a part.
 ///
-/// - Takes: the `link` that the last try or `start` left; the `server`, with a port that is not 0;
-///   the `partition`; `before`, the offset that the database had before the part, or `None` if it
-///   had none; and `items`, the records of the part, at least one, as `take_part` gave them.
-/// - With `Open`, it saves the part in one transaction. With `Shut`, it first opens a connection
-///   and reads the offset, and what `settle` says of that offset, and of no other, decides: the
-///   part is only saved if the offset is still `before` and no refusal was there.
-/// - Gives: how it ended, and the link for the next try. `Saved` only after an answer of
-///   PostgreSQL that says so, to COMMIT or to the question of the offset. After `Inside`, the
-///   records from `count` on may be the next part, after the offset `next`. After any of the
-///   others the link is `Shut`, and the connection is closed, exactly once.
-/// - Time: 8 seconds for all of it, from the new connection to the answer to COMMIT. Each step gets
-///   what is left, so the end may come later only by the time between two readings of the clock,
-///   and by the second of the goodbye.
-/// - Signals: one stops the connection and the reading of the offset at once, which gives `Again`
-///   with that reason. It never stops a transaction (ADR 35).
-/// - Not proved, but tested: what PostgreSQL does with the commands, and that a connection that
-///   closes undoes a transaction with no COMMIT.
+/// With `Open`, it saves the part in one transaction. With `Shut`, it first opens a connection and
+/// reads the offset, and what `settle` says of that offset, and of no other, decides: the part is
+/// only saved if the offset is still `before` and no refusal was there.
+///
+/// Args:
+///     link: What the last try or `start` left.
+///     server: The server, with a port that is not 0.
+///     partition: The partition.
+///     before: The offset that the database had before the part, or `None` if it had none.
+///     items: The records of the part, at least one, as `take_part` gave them.
+///
+/// Returns:
+///     How it ended, and the link for the next try.
+///     Saved: Only after an answer of PostgreSQL that says so, to COMMIT or to the question of the
+///         offset. The link is `Shut` if the connection was not good any more after COMMIT.
+///     Inside: The records from `count` on may be the next part, after the offset `next`.
+///     The others: The link is `Shut`, and the connection, if there was one, is closed, exactly
+///         once.
+///
+/// Time:
+///     8 seconds for all of it, from the new connection to the answer to COMMIT. Each step gets
+///     what is left. The end may come later by the time between two readings of the clock, by the
+///     calculation of the password, which nothing stops, and by the second of the goodbye.
+///
+/// Signals:
+///     One stops the connection and the reading of the offset at once, which gives `Again` with
+///     that reason. None stops a transaction (ADR 35).
+///
+/// Not proved:
+///     That it ends, since that needs a clock that moves.
+///     That `poll` ignores a descriptor of -1, which is why no signal stops a transaction. That is
+///     what Linux says.
+///     What PostgreSQL does with the commands, and that a connection that closes undoes a
+///     transaction with no COMMIT. That is tested.
 #[partial]
 #[never_panics]
 #[unconfined]

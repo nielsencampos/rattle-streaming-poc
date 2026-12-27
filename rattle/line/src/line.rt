@@ -65,12 +65,20 @@ pub enum Ready {
 
 /// What a clock of Linux wrote, in whole milliseconds. `log` uses it too, with another clock.
 ///
-/// - Takes: `bytes`, as `clock_gettime` writes them: 8 bytes of seconds and 8 of nanoseconds, the
-///   least significant first. The seconds are read as a number with no sign, and only the first 4
-///   bytes of the nanoseconds count.
-/// - Gives: the seconds times 1,000, plus the whole milliseconds in the nanoseconds, or 2^64 - 1 if
-///   that is more.
-/// - Errors: none. It always ends and never panics.
+/// Args:
+///     bytes: As `clock_gettime` writes them: 8 bytes of seconds and 8 of nanoseconds, the least
+///         significant first. The seconds are read as a number with no sign, and only the first 4
+///         bytes of the nanoseconds count.
+///
+/// Returns:
+///     The seconds times 1,000, plus the whole milliseconds in the nanoseconds, or 2^64 - 1 if that
+///     is more.
+///
+/// Raises:
+///     Nothing.
+///
+/// Always:
+///     It ends and never panics.
 pub fn millis(bytes: [u8; 16]) -> u64
     ensures { result ≡ line_rules.millis bytes }
 {
@@ -165,9 +173,17 @@ fn room_for(missing: usize) -> usize
 
 /// Reads the clock once: the one that setting the time of the computer does not move.
 ///
-/// - Gives: its time, in whole milliseconds.
-/// - Errors: `Lost` or `Defect` with the number of the error, if Linux refuses the clock.
-/// - System calls: the clock, once. That it never goes back is what Linux says, and is not proved.
+/// Returns:
+///     Its time, in whole milliseconds.
+///
+/// Raises:
+///     Lost, Defect: If Linux refuses the clock, with the number of the error.
+///
+/// System calls:
+///     The clock, once.
+///
+/// Not proved:
+///     That the clock never goes back. That is what Linux says.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -186,10 +202,23 @@ pub fn read_clock() -> Result<u64, Broken>
 
 /// The moment that is `limit_ms` milliseconds from now, on the clock that `send` and `receive` use.
 ///
-/// - Takes: `limit_ms`, how long the whole request may take.
-/// - Gives: the moment, in milliseconds. It is made once for a request and its response.
-/// - Errors: `Lost` or `Defect` with the number of the error, if Linux refuses the clock.
-/// - System calls: the clock, once. That it never goes back is what Linux says, and is not proved.
+/// Args:
+///     limit_ms: How long the whole request may take.
+///
+/// Returns:
+///     The moment, in milliseconds, or 2^64 - 1 if it is after that.
+///
+/// Raises:
+///     Lost, Defect: If Linux refuses the clock, with the number of the error.
+///
+/// System calls:
+///     The clock, once.
+///
+/// Not proved:
+///     That the clock never goes back. That is what Linux says.
+///
+/// Up to who calls:
+///     To make it only once for a request and its response.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -238,15 +267,31 @@ pub(crate) fn look(line: Line, events: u8, deadline: u64) -> Result<Ready, Broke
 
 /// Sends all of `message`, or says why not.
 ///
-/// - Takes: `line`, the socket and the signals; `deadline`, from `deadline_in`; and `message`.
-/// - Gives: nothing. Linux took every byte of the message, once and in order. That is not to say
-///   that the other side has them: only its response shows that.
-/// - Errors: `Signal` if a signal came; `TimedOut` if the deadline passed; `Closed` if Linux took
-///   no byte; `Lost`, `Defect` and `Descriptor` as they say. Linux may have taken the start of the
-///   message, so the connection is of no more use.
-/// - System calls: only the clock, `poll` and `sendto`, in that order in each turn. No turn renews
-///   the deadline, a signal ends it before any other byte goes, and no SIGPIPE is asked for.
-/// - Not proved: that it ends, since that needs a clock that moves.
+/// Args:
+///     line: The socket and the signals.
+///     deadline: The moment to give up, from `deadline_in`.
+///     message: The bytes to send.
+///
+/// Returns:
+///     Nothing. Linux took every byte of the message, once and in order. That is not to say that
+///     the other side has them: only its response shows that.
+///
+/// Raises:
+///     Signal: If a signal came.
+///     TimedOut: If the deadline passed.
+///     Closed: If Linux took no byte.
+///     Lost, Defect: For an error of Linux, with its number.
+///     Descriptor: If a descriptor is not valid, or if the answer of `poll` means nothing.
+///     After any error Linux may have taken the start of the message, so the connection is of no
+///     more use.
+///
+/// System calls:
+///     Only the clock, `poll` and `sendto`, in that order in each turn. No turn renews the
+///     deadline, a signal that `poll` tells ends it before any other byte goes, and no SIGPIPE is
+///     asked for.
+///
+/// Not proved:
+///     That it ends, since that needs a clock that moves.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -285,16 +330,30 @@ pub fn send(line: Line, deadline: u64, message: &[u8]) -> Result<(), Broken>
 
 /// Receives exactly `count` bytes, or says why not.
 ///
-/// - Takes: `line`, the socket and the signals; `deadline`, from `deadline_in`; and `count`.
-/// - Gives: the bytes, in the order in which Linux gave them. It never asks for a byte after them,
-///   nor for more than 65,536 in one call.
-/// - Errors: `Signal` if a signal came; `TimedOut` if the deadline passed; `Closed` if the other
-///   side closed before the last byte; `Lost`, `Defect` and `Descriptor` as they say. The bytes
-///   that came are dropped, so the connection is of no more use.
-/// - System calls: only the clock, `poll` and `recvfrom`, in that order in each turn. No turn
-///   renews the deadline, and a signal ends it before any other byte comes.
-/// - Not proved: that it ends, since that needs a clock that moves; and that the memory grows with
-///   the bytes that came, and not with `count`.
+/// Args:
+///     line: The socket and the signals.
+///     deadline: The moment to give up, from `deadline_in`.
+///     count: How many bytes to receive.
+///
+/// Returns:
+///     The bytes, in the order in which Linux gave them.
+///
+/// Raises:
+///     Signal: If a signal came.
+///     TimedOut: If the deadline passed.
+///     Closed: If the other side closed before the last byte.
+///     Lost, Defect: For an error of Linux, with its number.
+///     Descriptor: If a descriptor is not valid, or if the answer of `poll` means nothing.
+///     After any error the bytes that came are dropped, so the connection is of no more use.
+///
+/// System calls:
+///     Only the clock, `poll` and `recvfrom`, in that order in each turn. No turn renews the
+///     deadline, and a signal that `poll` tells ends it before any other byte comes. It never asks
+///     for a byte after the `count`, nor for more than 65,536 in one call.
+///
+/// Not proved:
+///     That it ends, since that needs a clock that moves.
+///     That the memory grows with the bytes that came, and not with `count`.
 #[partial]
 #[never_panics]
 #[unconfined]
