@@ -94,6 +94,9 @@ class Line:
 
         Args:
             request (bytes): What to send.
+
+        Raises:
+            Ended: If a signal came, or if the time is over.
         """
         while request:
             self.wait(to_write=True)
@@ -129,7 +132,8 @@ class Line:
             tuple[bytes, bytes]: Its letter, and what it says.
 
         Raises:
-            Ended: If the message is an error of PostgreSQL, or is not one that may come.
+            Ended: If the message is an error of PostgreSQL, is not one that may come or has a wrong
+                size, or as in `read`.
         """
         while True:
             header = self.read(5)
@@ -155,7 +159,7 @@ class Line:
             *wanted (bytes): The letter of each, with what it says.
 
         Raises:
-            Ended: If another one came.
+            Ended: If another one came, or as in `hear`.
         """
         for one in wanted:
             kind, body = self.hear()
@@ -173,7 +177,8 @@ def prove(line: Line, password: str, nonce: bytes) -> None:
         nonce (bytes): The random text of this connection.
 
     Raises:
-        Ended: If the server asks for something else, or does not know the password.
+        Ended: If the server asks for something else, says something that is not good or does not
+            know the password, or as in `say` and `hear`.
     """
     code, offer = authentication(line)
     if code != 10 or b"SCRAM-SHA-256" not in offer.split(b"\0"):
@@ -201,7 +206,7 @@ def authentication(line: Line) -> tuple[int, bytes]:
         tuple[int, bytes]: Its number, and what comes after it.
 
     Raises:
-        Ended: If the message is about something else.
+        Ended: If the message is about something else, or as in `hear`.
     """
     kind, body = line.hear()
     if kind != b"R":
@@ -256,7 +261,8 @@ def enter(line: Line, sent: list[bytes], nonce: bytes) -> None:
         nonce (bytes): The random text of this connection.
 
     Raises:
-        Ended: If the server did not let it in, or did not take the commands.
+        Ended: If the server did not let it in, or did not take the commands, or as in `connect`,
+            `say` and `hear`.
     """
     line.connect()
     line.say(sent[0])
@@ -282,7 +288,7 @@ def ask(line: Line, request: bytes) -> str:
         str: What came.
 
     Raises:
-        Ended: If the answer is not one of a question.
+        Ended: If the answer is not one of a question, or as in `say` and `hear`.
     """
     line.say(request)
     line.hears(b"2")
@@ -308,7 +314,8 @@ def store(line: Line, first: int, count: int) -> None:
         count (int): How many there are.
 
     Raises:
-        Ended: If a command did not change one row, or the answer is not one of a command.
+        Ended: If a command did not change one row, or the answer is not one of a command, or as in
+            `say` and `hear`.
     """
     line.say(BEGIN)
     line.hears(b"1", b"2", b"CBEGIN\0", b"ZT")
@@ -428,6 +435,9 @@ def leave(line: Line) -> None:
 
     Args:
         line (Line): The connection.
+
+    Raises:
+        Ended: If the time is over. No signal stops this.
     """
     line.signals = []
     line.say(GOODBYE)
@@ -442,6 +452,9 @@ def offset_now(line: Line) -> str:
 
     Returns:
         str: What came.
+
+    Raises:
+        Ended: As in `ask`.
     """
     line.limit(int(sys.argv[2]))
     return ask(line, requests(0, 0)[2])

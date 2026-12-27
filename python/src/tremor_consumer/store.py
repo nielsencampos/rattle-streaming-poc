@@ -295,6 +295,10 @@ class Store:
 
         Returns:
             Place | None: Where the last run stopped, or None if there was none.
+
+        Raises:
+            TryAgain: If PostgreSQL is not there now.
+            CannotSave: If it refuses the consumer, or does not prove that it knows the password.
         """
         self.place = self.open()
 
@@ -331,8 +335,9 @@ class Store:
             checked (Sequence[Checked]): The part.
 
         Raises:
-            CannotSave: If somebody else moves the offset, or if a refusal of this part is from
-                another log (ADR 47).
+            TryAgain: If PostgreSQL is not there now.
+            CannotSave: If somebody else moves the offset, if a refusal of this part is from another
+                log (ADR 47), or as in `open`.
         """
         found: Place | None = self.open()
         first, last = checked[0][0].offset, checked[-1][0].offset

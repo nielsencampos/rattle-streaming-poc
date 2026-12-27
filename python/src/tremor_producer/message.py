@@ -167,6 +167,9 @@ class Reader:
 
         Returns:
             int: The number.
+
+        Raises:
+            MessageError: If the message ends before.
         """
         return int.from_bytes(self.take(size), "big", signed=True)
 
@@ -178,7 +181,8 @@ class Reader:
             str | None: The string.
 
         Raises:
-            MessageError: If the size is below -1, or if the text is not UTF-8.
+            MessageError: If the size is below -1, if the message ends before, or if the text is not
+                UTF-8.
         """
         size: int = self.integer(2)
 
@@ -201,7 +205,7 @@ class Reader:
             str: The string.
 
         Raises:
-            MessageError: If it is null.
+            MessageError: If it is null, or as in `nullable_string`.
         """
         text: str | None = self.nullable_string()
 
@@ -218,7 +222,7 @@ class Reader:
             tuple[str, ...]: The strings.
 
         Raises:
-            MessageError: If the count is negative.
+            MessageError: If the count is negative, or as in `string`.
         """
         count: int = self.integer(4)
 

@@ -196,7 +196,7 @@ def records(data: bytes, start: int) -> tuple[list[Line], int]:
         tuple[list[Line], int]: The records from there on, and the next offset, or 0.
 
     Raises:
-        Fault: If a batch goes back, has a wrong CRC or is compressed.
+        Fault: If a batch goes back, has a wrong CRC or is compressed, or as in `records_of`.
     """
     found: list[Line] = []
     after = 0
@@ -266,7 +266,7 @@ def request(server: socket.socket, sent: int, api: int, version: int, body: byte
         bytes: The response, after its header.
 
     Raises:
-        Fault: If the server did not answer this request.
+        Fault: If a signal came, or if the server did not answer this request, as in `receive`.
     """
     message = struct.pack(">hhi", api, version, sent) + CLIENT + body
     if select.select([asleep], [], [], 0)[0]:
@@ -296,7 +296,7 @@ def offset(server: socket.socket, sent: int, when: int) -> int:
         int: The offset.
 
     Raises:
-        Fault: If the server gave an error.
+        Fault: If the server gave an error, or as in `request`.
     """
     asks = struct.pack(">ii", -1, 1) + TOPIC + struct.pack(">iiq", 1, 0, when)
     answer = request(server, sent, 2, 1, asks)
@@ -470,7 +470,7 @@ class Client:
             int: The next offset.
 
         Raises:
-            Fault: If the response is wrong, or has an error that passes.
+            Fault: If the response is wrong, or has an error that passes, or as in `request`.
             Over: If the offset is out of the log, or as in `save`.
         """
         part = struct.pack(">iiiib", -1, longest, 1, 65536, 0) + struct.pack(">i", 1) + TOPIC
@@ -551,6 +551,9 @@ class Client:
     def forever(self) -> None:
         """
         Connects again and again.
+
+        Raises:
+            Over: Always, as in `serve` and `after`: nothing else ends it.
         """
         while True:
             with socket.socket() as server:
