@@ -1196,4 +1196,4 @@ These are one run of each, and the time changes from one run to another. The slo
 - **No ID came twice,** and about 1 event in 10 has another ID.
 - **Not checked:** the whole catalog, and these samples in Go and in Rattle.
 
-**Still open:** whether each image keeps the limit of 2 CPUs of the plan, or has the whole machine.
+**The limits stay:** 2 CPUs and at most 16 GiB of memory for each image, as the plan says. What the maintainer asks is that no consumer competes with another: there is one producer and one partition, and the three never run at the same time.

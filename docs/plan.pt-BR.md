@@ -105,7 +105,7 @@ A Fase 7 mede a velocidade dos três consumers. Antes de a Fase 5 terminar, cada
 - **A carga:** o catálogo histórico inteiro da USGS, até o dia do download. Ele é baixado uma vez e guardado em um arquivo, fora do Git, e o repositório tem o SHA-256 dele e o programa que o baixa. As mesmas mensagens vão para os três, e o tópico é preenchido antes, então o fim é o mesmo para todos. Nada novo entra durante uma execução.
 - **Antes de medir:** `SHOW plan_cache_mode`, perguntado como `tremor_consumer`, tem que responder `force_generic_plan`, ou a rodada para. Sem isso, o PostgreSQL gasta boa parte do tempo refazendo planos ([ADR 62](adr/0062-general-plans-for-the-consumers.pt-BR.md)).
 - **As medidas:** eventos salvos por segundo, tempo de CPU, pico de memória e bytes gravados no disco.
-- **Os arquivos que ficam:** o log inteiro de cada consumer e os números brutos, em `measurements/phase-5/`, neste repositório. Ninguém os edita depois da execução.
+- **Os arquivos que ficam:** o log inteiro de cada consumer, comprimido, e os números brutos, em `measurements/phase-5/`, neste repositório. Ninguém os edita depois da execução.
 - **Ele passa se** nada estranho falha, os três deixam as mesmas tabelas, menos as horas da gravação, e a contagem de cada log é a das suas tabelas. Quando um tempo é muito diferente dos outros, a causa é procurada, e ele não precisa ficar igual: pode ser o resultado. O que precisou mudar vira uma lista, no diário.
 - **Se uma imagem precisa mudar,** o trabalho volta: corrigir, revisar, fazer a imagem de novo e testar. Se a mudança pode afetar as medidas, os três rodam de novo, e não só o que mudou.
 - **O que ele decide para a Fase 7:** quanto tempo cada execução leva com tudo e, com isso, se a carga precisa de um corte, e onde.

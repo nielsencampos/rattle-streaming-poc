@@ -1196,4 +1196,4 @@ Fueron 54 rondas en la mini PC, un programa a la vez y sin nada más en marcha: 
 - **Ningún ID vino dos veces,** y cerca de 1 evento de cada 10 tiene otro ID.
 - **Sin verificar:** el catálogo completo, y estas muestras en Go y en Rattle.
 
-**Todavía abierto:** si cada imagen se queda con el límite de 2 CPU del plan, o si tiene toda la máquina.
+**Los límites se quedan:** 2 CPU y como máximo 16 GiB de memoria para cada imagen, como dice el plan. Lo que pide el mantenedor es que ningún consumer compita con otro: hay un producer y una partición, y los tres nunca se ejecutan al mismo tiempo.
