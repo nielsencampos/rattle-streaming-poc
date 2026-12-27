@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
+from contextlib import nullcontext
 from dataclasses import asdict, replace
 from itertools import count
 from types import SimpleNamespace
@@ -26,9 +27,11 @@ from real_kafka import Broker, address_of
 from test_records import EXAMPLES, RECORDS, SETTINGS
 from test_store import Database, database
 from test_validate import to_record
-from tremor_consumer.main import main, read_settings
+from tremor_consumer.log import Log
+from tremor_consumer.main import Program, Settings, main, read_settings
 from tremor_consumer.reader import CannotRead, Reader
-from tremor_consumer.store import Place
+from tremor_consumer.signals import Leave, Signals
+from tremor_consumer.store import Place, TryAgain
 from tremor_consumer.validate import Record
 from tremor_producer.message import Event, encode
 from tremor_producer.settings import BadSettings
@@ -597,6 +600,89 @@ def test_an_error_in_the_middle(kafka: Broker, topic: str) -> None:
 
     assert records == [good(1), good(2)]
     assert len(told) == 1
+
+
+def codes(what: str) -> list[int]:
+    """
+    Read in ADR 21 which errors of Kafka get this answer.
+    """
+    (page,) = (ROOT / "docs" / "adr").glob("0021-*stop.md")
+    (row,) = re.findall(rf"^\| {what} \| (.+) \|$", page.read_text(encoding="utf-8"), re.MULTILINE)
+
+    return [int(number) for number in re.findall(r"-?\d+", row)]
+
+
+def test_what_each_error_of_kafka_means() -> None:
+    """
+    The errors of ADR 21 that pass have a warning, and so has a missing topic, whose time also
+    starts to count. The others stop the consumer. No server is needed.
+    """
+    told: list[tuple[str, str]] = []
+    reader = Reader("127.0.0.1:1", "nothing", None, lambda *line: told.append(line))
+    passing, missing = codes("Try again"), codes("Try again for up to 60 seconds, then stop")
+    # The two of `librdkafka` itself, for what it knows without asking.
+    missing += [KafkaError._UNKNOWN_TOPIC, KafkaError._UNKNOWN_PARTITION]
+
+    assert (len(passing), len(missing)) == (8, 3)
+
+    for code in passing + missing:
+        told.clear()
+        reader.told.clear()
+        reader.missing_since = None
+        reader.judge(KafkaError(code))
+
+        assert told == [("WARNING", f"Kafka: {KafkaError(code).str()}")], code
+        assert (reader.missing_since is not None) == (code in missing), code
+
+    # The topic is there again, but Kafka has another problem.
+    reader.judge(KafkaError(passing[0]))
+
+    assert reader.missing_since is None
+
+    for error in (*map(KafkaError, codes("Stop")), KafkaError(passing[0], "made up", fatal=True)):
+        with pytest.raises(CannotRead):
+            reader.judge(error)
+
+    reader.close()
+
+
+@pytest.mark.parametrize("comes", [True, False], ids=["a signal", "no signal"])
+def test_a_signal_during_a_try_that_fails(comes: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    There is no line of another try, since there is none. Without the signal, there is one.
+    """
+    handlers = {one: signal.getsignal(one) for one in (signal.SIGINT, signal.SIGTERM)}
+    lines: list[tuple[str, str]] = []
+    tries: list[None] = []
+
+    def save(_: object) -> None:
+        """
+        Fail the first time, in the middle of which the signal may come.
+        """
+        tries.append(None)
+
+        if len(tries) == 1:
+            if comes:
+                signal.raise_signal(signal.SIGTERM)
+
+            raise TryAgain("PostgreSQL connection: gone")
+
+    monkeypatch.setattr("tremor_consumer.main.FIRST_WAIT_SECONDS", 0)
+    log = cast("Log", SimpleNamespace(write=lambda *line: lines.append(line)))
+
+    try:
+        program = Program(Settings("a password", "nothing", 1, 1), log, Signals())
+        store = SimpleNamespace(connection="open", save=save)
+        monkeypatch.setattr(program, "store", store)
+
+        with pytest.raises(Leave) if comes else nullcontext():
+            program.save([(good(0), EVENT)])
+    finally:
+        for number, handler in handlers.items():
+            signal.signal(number, handler)
+
+    assert len(tries) == (1 if comes else 2)
+    assert ["trying again" in text for _, text in lines] == ([] if comes else [True, False])
 
 
 def test_an_offset_that_goes_back(kafka: Broker, topic: str) -> None:
