@@ -19,31 +19,62 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOG="$ROOT/.cache/check_rattle.log"
 
 # Prints a message to standard error and stops.
+#
+# Args:
+#     $*: The message.
+#
+# Raises:
+#     Code 1, always: it ends the shell that it runs in.
 fail() {
   echo "check_rattle: $*" >&2
   exit 1
 }
 
 # Prints the folder of Rattle that rattle/local.bazelrc names.
+#
+# Returns:
+#     The folder, on standard output, or an empty line if the file does not name one.
+#
+# Raises:
+#     Code 1, if the file is missing.
 rattle_folder() {
   local file="$ROOT/rattle/local.bazelrc"
   [[ -f "$file" ]] || fail "rattle/local.bazelrc is missing: rattle/MODULE.bazel says what it has."
   sed -n 's/.*--override_module=rattle=\([^ ]*\).*/\1/p' "$file" | head -n 1
 }
 
-# Prints seconds as "N min N s".
+# Prints seconds as "N min NN s".
+#
+# Args:
+#     $1: The seconds.
+#
+# Returns:
+#     The text, on standard output, with no new line.
 duration() {
   printf '%d min %02d s' $(($1 / 60)) $(($1 % 60))
 }
 
-# Prints the targets that a Bazel query finds in rattle/, on one line, or stops if the query fails.
+# Prints the targets that a Bazel query finds in rattle/, on one line.
+#
+# Args:
+#     $1: The query.
+#
+# Returns:
+#     The targets, on standard output, with a space after each one.
+#
+# Raises:
+#     Code 1, if the query fails.
 query() {
   (cd "$ROOT/rattle" && bazel query "$1" 2>> "$LOG") | tr '\n' ' ' || fail "bazel query failed: see $LOG."
 }
 
 # Fails if a .rt file is not as rattle_format lays it out, or a .antt file not as antt fmt does. antt fmt
 # cannot read a file that imports a module that the compiler makes, such as RattleGenerated.Prelude, so
-# it counts how many it read, for the summary.
+# it counts how many it read, for the summary, in antt_read and antt_all.
+#
+# Raises:
+#     Code 1, if one of the two programs is missing or refuses a .rt file, or if a file is laid out in
+#     another way.
 check_format() {
   local antt="$folder/build/cargo/release/antt" file laid
   "$antt" --version > /dev/null 2>&1 || fail "no antt runs at $antt, so the .antt files cannot be checked."
@@ -71,6 +102,12 @@ check_format() {
 }
 
 # Runs Bazel in rattle/, adding its output to the log.
+#
+# Args:
+#     $@: The command of Bazel, with its options and its targets.
+#
+# Raises:
+#     The code of Bazel, if it fails.
 run_bazel() {
   (cd "$ROOT/rattle" && bazel "$@") >> "$LOG" 2>&1
 }

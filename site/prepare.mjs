@@ -26,18 +26,50 @@ const texts = globSync([HOME, 'docs/**/*.md'], { cwd: ROOT }).filter((path) => !
 /** The address of each text inside a language: `docs/adr/README.md` is `adr/index`. */
 const slugs = new Map(texts.map((path) => [path, slugOf(path)]));
 
-/** Gives the address of a text inside a language. The home page has an empty one. */
+/**
+ * Works out the address of a text inside a language.
+ *
+ * Args:
+ *     path: The path of the English text in the repository.
+ *
+ * Returns:
+ *     The address, with no slash at the ends. The home page has an empty one.
+ */
 function slugOf(path) {
   if (path === HOME) return '';
 
   return path.replace(/^docs\//, '').replace(/\.md$/, '').replace(/(^|\/)README$/, '$1index').toLowerCase();
 }
 
-/** Gives the address of a page on the site, with the base path and the folder of the language. */
+/**
+ * Works out the address of a page on the site.
+ *
+ * Args:
+ *     slug: The address of the text inside a language.
+ *     locale: The key of the language in `settings.mjs`.
+ *
+ * Returns:
+ *     The address, with the base path and the folder of the language.
+ */
 const pageUrl = (slug, locale) =>
   `${[base, locales[locale].path, slug.replace(/(^|\/)index$/, '')].filter(Boolean).join('/')}/`;
 
-/** Says where a link of a text goes on the site: to its page, to an image, or to the file on GitHub. */
+/**
+ * Finds where a link of a text goes on the site: to its page, to an image, or to the file on GitHub.
+ * An image is copied to the site.
+ *
+ * Args:
+ *     link: The link, as the text has it.
+ *     from: The path of the text in the repository.
+ *     locale: The key of the language of the page.
+ *     isImage: Whether the link shows an image.
+ *
+ * Returns:
+ *     The new link. One to another site, or to a place in the same page, stays as it is.
+ *
+ * Raises:
+ *     Error: If the file of the link is not in the repository.
+ */
 function resolve(link, from, locale, isImage) {
   if (/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(link)) return link;
 
@@ -62,8 +94,31 @@ function resolve(link, from, locale, isImage) {
   return `${repositoryUrl}/blob/main/${path}${hash}`;
 }
 
-/** Changes the Markdown of GitHub into the one of Starlight: diagrams, boxes and links. Code stays as it is. */
+/**
+ * Changes the Markdown of GitHub into the one of Starlight: diagrams, boxes and links. Code stays as
+ * it is.
+ *
+ * Args:
+ *     text: The Markdown.
+ *     from: The path of the text in the repository.
+ *     locale: The key of the language of the page.
+ *
+ * Returns:
+ *     The Markdown for the site.
+ *
+ * Raises:
+ *     Error: If a link goes to a file that is not in the repository.
+ */
 function convert(text, from, locale) {
+  /**
+   * Writes code so that HTML shows it as it is.
+   *
+   * Args:
+   *     code: The code.
+   *
+   * Returns:
+   *     The HTML.
+   */
   const html = (code) => code.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
   return text
@@ -80,7 +135,18 @@ function convert(text, from, locale) {
     .join('');
 }
 
-/** Puts on top of a page what Starlight wants to know about it. */
+/**
+ * Puts on top of a page what Starlight wants to know about it. In the home page, the first paragraph
+ * and the items that are only a link leave the text, and go there.
+ *
+ * Args:
+ *     { title, from, slug }: The title, the path of the text in the repository, and the address of the
+ *         page with the folder of the language.
+ *     body: The Markdown of the page.
+ *
+ * Returns:
+ *     The whole page.
+ */
 function frontMatter({ title, from, slug }, body) {
   const fields = { title, slug, editUrl: `${repositoryUrl}/edit/main/${from}` };
 
@@ -103,7 +169,17 @@ function frontMatter({ title, from, slug }, body) {
   return `---\n${JSON.stringify(fields)}\n---\n${body}`;
 }
 
-/** Writes the page of a text in one language. */
+/**
+ * Writes the page of a text in one language. If the text is not in that language, there is no page.
+ *
+ * Args:
+ *     english: The path of the English text in the repository.
+ *     locale: The key of the language in `settings.mjs`.
+ *
+ * Raises:
+ *     Error: If a link goes to a file that is not in the repository.
+ *     TypeError: If the text has no title.
+ */
 function writePage(english, locale) {
   const { path: folder, suffix } = locales[locale];
   const from = english.replace(/\.md$/, `${suffix}.md`);

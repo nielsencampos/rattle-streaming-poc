@@ -6,6 +6,17 @@ import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
 import { base, locales, repositoryUrl, site, title } from './settings.mjs';
 
+/**
+ * Makes the name of a part of the menu, in the three languages.
+ *
+ * Args:
+ *     en: The name in English.
+ *     pt: The name in Portuguese.
+ *     es: The name in Spanish.
+ *
+ * Returns:
+ *     What Starlight wants of a name: its `label` and its `translations`.
+ */
 const group = (en, pt, es) => ({ label: en, translations: { 'pt-BR': pt, es } });
 
 // The pages of docs/ that have a place of their own in the menu. One that no longer exists fails the
