@@ -101,8 +101,22 @@ var rules = []rule{
 	{"character zero in a text", func(_ Record, m message) bool { return hasZero(m.Event) }},
 }
 
-// Check gives the event of a record, or the reason to refuse it, which is empty for a good one. The
-// only error is UnknownVersionError, which is looked at before anything else in the message.
+// Check says whether a record is an event to save.
+//
+// Args:
+//
+//	record: What came from Kafka.
+//
+// Returns:
+//
+//	The event, which only counts if there is no reason and no error.
+//	The reason to refuse the record, which is empty for a good one. It is the first of the
+//	    list in docs/message-format.md.
+//
+// Raises:
+//
+//	UnknownVersionError: If the first byte is another version. Nothing else in the message is
+//	    looked at before it.
 func Check(record Record) (Event, Reason, error) {
 	if record.Value == nil {
 		return Event{}, "no value", nil

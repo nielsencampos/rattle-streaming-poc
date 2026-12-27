@@ -1398,17 +1398,52 @@ One comment said less than it should: `ask` also gives `Broken` after a signal, 
 
 **Seen failing:** with the `no_topic` of before the [correction](#the-consumer-in-python-warns-of-a-missing-topic), the four wrong logs of a missing topic pass, and the test fails. Seven other breaks were seen: the names not refused, zero cases as right, a wrong case as right, the time between two warnings of Kafka, the real waits for PostgreSQL, repeated warnings with no Kafka, and the old error in `check_kills.py`.
 
+## Three small corrections in the consumer in Go, after the audit
+
+2026-12-27, in a container in the cloud with 4 cores. The audit at the end of the phase found three points in Go. All three were true in the code.
+
+- **The errors of Kafka that pass:** the tests had tried only one of the 8 of [decision 21](../adr/0021-how-long-to-wait-and-when-to-stop.md). `TestEveryErrorOfKafka` now gives every error of Kafka to the reader, by its number: the 8 pass, the 3 of a missing topic wait for their limit, and the others stop it. The number 1 is left out, since it asks a real Kafka, and `TestNotInLog` has it. `TestDefaultLimits` has the 5, 30 and 60 seconds of the program.
+- **A line that promised another try:** if the signal came during a try that failed, the log said `trying again in 1 s`, and then that the program stopped. Now there is no such line, as in Rattle ([decision 61](../adr/0061-what-the-program-carries-to-the-next-part.md)). The test breaks the connection of a part that is being saved, after the signal.
+- **A test of a text that nobody reads:** a comment said that `unknown version 2 of the message` goes to the log. The log has another sentence, `offset 96: version 2 is unknown`, which `TestSharedTopic` checks. So the test is gone.
+
+**Broken on purpose,** one at a time:
+
+| What was changed | What saw it |
+|---|---|
+| Each of the 8 errors and of the 3, taken out of its list | `TestEveryErrorOfKafka`, all 11 times |
+| A corrupt message passes | `TestEveryErrorOfKafka` |
+| Each of the three limits, with 1 second more | `TestDefaultLimits` |
+| The code of before, with the line after the signal | The new test of the signal, and no other of its package |
+| Another number of the unknown version | `TestSharedTopic`, with no need of the test that is gone |
+
+## The comments of the Go code
+
+2026-12-27, in a container in the cloud. The maintainer wants the layout of the Python comments in Go too, as in Rattle. The code of each function was read before its comment was written again.
+
+- **41 comments in 13 files** have now `Args:`, `Returns:` and `Raises:`, and blocks such as `Time:` and `Up to who calls:` where they are needed. An obvious function keeps its one sentence, and so do the tests and the package `servers`, which only they use.
+- **Only comments change.** The parser of Go read the 35 files with no comments, before and after, and what it printed is the same.
+- **No defect was found in the code.** These 6 old comments were wrong, or left something out:
+
+| Function | What the comment said | What the code does |
+|---|---|---|
+| `kafka.New` | Each problem that passes goes to `warn` | Each kind goes only once in an outage, and again after 30 seconds |
+| `kafka.New` | The reader starts after a position | It starts at the last record that was saved, and does not hand it over |
+| `Reader.Close` | It ends the connections | It waits 500 ms, and the library may still be closing |
+| `Reader.question` | The count starts again in two cases | There is a third one: the topic is missing |
+| `Reader.problem` | It gives no error if this one passes | Nor while the topic is missing for less than 60 seconds |
+| `Store.savePart`, `Store.write` | A row that is already there leads to a new reading of the offset | So does an offset that somebody else moved, with no such row |
+
+**What is not checked:** no tool compares a comment with the code. Only somebody who reads both sees a mistake.
+
 ## What the audit found in the consumer and in the producer
 
 2026-12-27. Four things, each one confirmed in the code first. The last one came from the CI, and not from the audit.
 
 - **The errors of Kafka had no test.** Nothing checked the 8 codes that pass, by [ADR 21](../adr/0021-how-long-to-wait-and-when-to-stop.md), nor the ones that count as a missing topic. Now a test of the consumer in Python reads the codes from the ADR. It also tries the ones that stop, a fatal error, and that the 60 seconds start again if Kafka has another problem.
-- **A line about a try that would not come.** If a signal came during a save that failed, the ones in Python and Go wrote `trying again in 1 s`, and then left. Now they write nothing, as the one in Rattle ([ADR 61](../adr/0061-what-the-program-carries-to-the-next-part.md)), and `docs/consumer.md` says it.
+- **A line about a try that would not come.** If a signal came during a save that failed, the one in Python wrote `trying again in 1 s`, and then left. Now it writes nothing, as the one in Rattle ([ADR 61](../adr/0061-what-the-program-carries-to-the-next-part.md)), and `docs/consumer.md` says it. The one in Go had the same line, and its part came [before](#three-small-corrections-in-the-consumer-in-go-after-the-audit), in pull request 109.
 - **A piece of the feed in the log.** If the whole feed came wrong, the producer wrote the error of `pydantic` as it was: many lines, with a part of the text. Now `explain` writes it, in one line and with no value, as it already did for one event. The other errors of a reading also start with their kind, such as `HTTPError`.
 - **A batch that came in two.** In the CI of pull request 111, the case `5 an unknown version` of `check_kafka.py` wanted three records in one batch and found 2 batches. `flush` does not wait for `linger.ms`, so `librdkafka` may send the first record alone. With its simulated broker that came in 52 of 60 tries, and in 48 of 60 with the topic already known and a busy processor. With a real Kafka here it never came in 300 tries, most of them with a busy processor, so the CI is the only place where the case failed by itself. Now the script writes the bytes of the batch, and nothing can divide it.
 
 With a producer that sends each record alone, which is the worst case, `5 an unknown version` and `9 a compacted topic` failed before and pass now. The second one had the same problem: with no batch of more than one record there were no holes. `11 compression` passes in both, since it does not count batches.
 
-**Seen failing:** 17 breaks in Python, among them each one of the 8 codes and each one of the 3 of a missing topic, and one in Go.
-
-**Not checked:** the codes in the program in Go, which have no test of this kind either.
+**Seen failing:** 17 breaks, all in Python, among them each one of the 8 codes and each one of the 3 of a missing topic.
