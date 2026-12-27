@@ -7,7 +7,12 @@
 
 use super::*;
 
-/// Writing gives exactly these bytes, and reading them gives the value and leaves nothing.
+/// Checks an unsigned varint both ways: writing gives exactly these bytes, and reading them gives
+/// the value and leaves nothing.
+///
+/// Args:
+///     value: The value.
+///     bytes: Its bytes.
 #[partial]
 fn unsigned_is(value: u32, bytes: &[u8]) {
     let mut out = Vec::new();
@@ -18,7 +23,12 @@ fn unsigned_is(value: u32, bytes: &[u8]) {
     assert!(input.len() == 0);
 }
 
-/// The same for a signed varint.
+/// Checks a signed varint both ways: writing gives exactly these bytes, and reading them gives the
+/// value and leaves nothing.
+///
+/// Args:
+///     value: The value.
+///     bytes: Its bytes.
 #[partial]
 fn varint_is(value: i32, bytes: &[u8]) {
     let mut out = Vec::new();
@@ -29,7 +39,12 @@ fn varint_is(value: i32, bytes: &[u8]) {
     assert!(input.len() == 0);
 }
 
-/// The same for a varlong.
+/// Checks a varlong both ways: writing gives exactly these bytes, and reading them gives the value
+/// and leaves nothing.
+///
+/// Args:
+///     value: The value.
+///     bytes: Its bytes.
 #[partial]
 fn varlong_is(value: i64, bytes: &[u8]) {
     let mut out = Vec::new();

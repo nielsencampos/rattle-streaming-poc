@@ -27,13 +27,27 @@ const STRONGEST: i16 = 1_000;
 const ID_BYTES: usize = 255;
 
 /// Whether a time is not in the years 1 to 9999.
+///
+/// Args:
+///     time: Milliseconds since 1970.
+///
+/// Returns:
+///     True only if it is before or after them.
 fn outside_the_years(time: i64) -> bool
     ensures { result ≡ judging.outside_the_years time }
 {
     time < FIRST_MS || time > LAST_MS
 }
 
-/// Whether a number is below the lowest limit or above the highest one.
+/// Whether a number is outside its limits.
+///
+/// Args:
+///     value: The number.
+///     lowest: The lowest one that is good.
+///     highest: The highest one that is good.
+///
+/// Returns:
+///     True only if it is below the first or above the second.
 fn outside(value: i32, lowest: i32, highest: i32) -> bool
     ensures { result ≡ judging.outside lowest highest value }
 {
@@ -41,6 +55,13 @@ fn outside(value: i32, lowest: i32, highest: i32) -> bool
 }
 
 /// Whether two texts have the same bytes.
+///
+/// Args:
+///     one: A text.
+///     other: Another one.
+///
+/// Returns:
+///     True only if they do.
 fn same(one: &[u8], other: &[u8]) -> bool
     ensures { result ≡ judging.same one.now other.now }
 {
@@ -48,6 +69,12 @@ fn same(one: &[u8], other: &[u8]) -> bool
 }
 
 /// Whether a text has the character zero, which in UTF-8 is a byte 0.
+///
+/// Args:
+///     text: The text.
+///
+/// Returns:
+///     True only if it has one.
 fn has_zero(text: &[u8]) -> bool
     ensures { result ≡ judging.has_zero text.now }
 {
@@ -59,7 +86,13 @@ fn has_zero(text: &[u8]) -> bool
     false
 }
 
-/// The same, for a text that may be missing.
+/// Whether a text that may be missing has the character zero.
+///
+/// Args:
+///     text: The text, or `None`.
+///
+/// Returns:
+///     True only if it is there and has one.
 fn has_zero_if_there(text: &Option<Vec<u8>>) -> bool
     ensures { result ≡ judging.any_has_zero (rules.if_there text.now) }
 {
@@ -70,6 +103,12 @@ fn has_zero_if_there(text: &Option<Vec<u8>>) -> bool
 }
 
 /// Whether one of the texts has the character zero.
+///
+/// Args:
+///     texts: The texts.
+///
+/// Returns:
+///     True only if at least one of them has it.
 fn any_has_zero(texts: &[Vec<u8>]) -> bool
     ensures { result ≡ judging.any_has_zero texts.now }
 {
@@ -82,6 +121,12 @@ fn any_has_zero(texts: &[Vec<u8>]) -> bool
 }
 
 /// Whether any text of a message has the character zero.
+///
+/// Args:
+///     message: The message.
+///
+/// Returns:
+///     True only if one of its texts has it, also one of the other ids.
 fn message_has_zero(message: &Message) -> bool
     ensures { result ≡ judging.any_has_zero (rules.texts_of message.now) }
 {
@@ -95,6 +140,15 @@ fn message_has_zero(message: &Message) -> bool
 }
 
 /// The event of a message, once its depth and its magnitude are known to be there.
+///
+/// Args:
+///     message: The message.
+///     published_at: When the record entered Kafka.
+///     depth: The depth of the message.
+///     magnitude: The magnitude of the message.
+///
+/// Returns:
+///     The event, with every field of the message.
 fn event_of(message: Message, published_at: i64, depth: i32, magnitude: i16) -> Event
     requires { (message.depth ≡ Some depth) × (message.magnitude ≡ Some magnitude) }
     ensures { (rules.message_of result ≡ message) × (result.published_at ≡ published_at) }
@@ -117,8 +171,20 @@ fn event_of(message: Message, published_at: i64, depth: i32, magnitude: i16) -> 
     }
 }
 
-/// The event of a message, or its first defect, in the order of the list of the format. The checks
-/// are one after the other, as in the list, to be read against it.
+/// Checks a message that could be read. The checks are one after the other, as in the list of the
+/// format, to be read against it.
+///
+/// Args:
+///     message: The message.
+///     time_ms: The time of the record, or `None` if it has none.
+///     key: The key of the record, or `None` if it has none.
+///
+/// Returns:
+///     The event, if it has no defect.
+///
+/// Raises:
+///     The first defect, in the order of the list of docs/message-format.md, from the missing key
+///     on.
 fn judge(message: Message, time_ms: Option<i64>, key: Option<&[u8]>) -> Result<Event, Reason>
     ensures { judging.Judged time_ms (rules.bytes_of key) message result }
 {

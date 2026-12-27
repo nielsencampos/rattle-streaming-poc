@@ -18,7 +18,11 @@ pub enum Level {
     Error,
 }
 
-/// Adds the name of a level.
+/// Adds the name of a level, in capital letters.
+///
+/// Args:
+///     out: Where it goes, at its end. It keeps what it had.
+///     level: The level.
 fn add_level(out: &mut Vec<u8>, level: Level)
     ensures { out.new ≡ out.old ++ rules.name level }
 {
@@ -29,7 +33,13 @@ fn add_level(out: &mut Vec<u8>, level: Level)
     }
 }
 
-/// The last hexadecimal digit of a number, with small letters.
+/// The last hexadecimal digit of a number.
+///
+/// Args:
+///     number: The number.
+///
+/// Returns:
+///     The character of the digit, with small letters.
 fn hex(number: u8) -> u8
     ensures { result ≡ rules.hex number }
 {
@@ -42,6 +52,10 @@ fn hex(number: u8) -> u8
 }
 
 /// Adds one byte of a text: as it is if it is printable ASCII and not `\`, and as `\xNN` if not.
+///
+/// Args:
+///     out: Where it goes, at its end. It keeps what it had.
+///     byte: The byte.
 fn add_byte(out: &mut Vec<u8>, byte: u8)
     ensures { out.new ≡ out.old ++ rules.escaped byte }
 {
@@ -53,6 +67,12 @@ fn add_byte(out: &mut Vec<u8>, byte: u8)
 }
 
 /// The part of a text that goes in a line.
+///
+/// Args:
+///     text: The text.
+///
+/// Returns:
+///     Its first 512 bytes, or all of it if it has fewer.
 fn kept(text: &[u8]) -> &[u8]
     ensures { result.now ≡ take 512 text.now }
 {
