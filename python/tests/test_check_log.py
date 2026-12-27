@@ -63,7 +63,7 @@ def give(
         folder (Path): Where they go.
         monkeypatch (pytest.MonkeyPatch): Puts everything in place.
         text (str): The program.
-        names (str): The names of the cases, or none for all of them.
+        *names (str): The names of the cases, or none for all of them.
         seen (str): What `strace` says.
     """
     program = str(folder / "teller")

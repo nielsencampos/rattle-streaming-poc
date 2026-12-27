@@ -47,6 +47,12 @@ class Ended(Exception):  # noqa: N818 (a signal is not an error)
 def instant(time_ms: int) -> datetime:
     """
     Read a time in ms since 1970.
+
+    Args:
+        time_ms (int): The time.
+
+    Returns:
+        datetime: The same time, in UTC.
     """
     return datetime(1970, 1, 1, tzinfo=UTC) + timedelta(milliseconds=time_ms)
 
@@ -54,6 +60,12 @@ def instant(time_ms: int) -> datetime:
 def number(part: BinaryIO) -> int | None:
     """
     Read a number that may be missing.
+
+    Args:
+        part (BinaryIO): The part, at a byte that says whether the number is there.
+
+    Returns:
+        int | None: The number, or None. The 9 bytes are read in both cases.
     """
     there, value = struct.unpack(">Bq", part.read(9))
     return value if there else None
@@ -62,6 +74,12 @@ def number(part: BinaryIO) -> int | None:
 def text(part: BinaryIO) -> bytes | None:
     """
     Read bytes that may be missing.
+
+    Args:
+        part (BinaryIO): The part, at the size of the text.
+
+    Returns:
+        bytes | None: The bytes, or None if the size is negative.
     """
     size = struct.unpack(">i", part.read(4))[0]
     return None if size < 0 else part.read(size)
@@ -70,6 +88,14 @@ def text(part: BinaryIO) -> bytes | None:
 def expected(time_ms: int | None, key: bytes | None, value: bytes | None) -> str:
     """
     Say what the validator does with a record: the examples say it, and the others are good.
+
+    Args:
+        time_ms (int | None): The time of the record, or None.
+        key (bytes | None): Its key, or None.
+        value (bytes | None): Its value, or None.
+
+    Returns:
+        str: The reason to refuse it, `saved`, or what the examples expect of it.
     """
     if value is None:
         return "no value"
@@ -79,6 +105,13 @@ def expected(time_ms: int | None, key: bytes | None, value: bytes | None) -> str
 def of_the_event(time_ms: int, value: bytes) -> list[Command]:
     """
     Make the commands of an event.
+
+    Args:
+        time_ms (int): The time of the record.
+        value (bytes): The message, which is good.
+
+    Returns:
+        list[Command]: The event, its version and the rule of the IDs, in this order.
     """
     event = decode(value)
     updated = instant(event.updated)
@@ -92,7 +125,15 @@ def of_the_event(time_ms: int, value: bytes) -> list[Command]:
 
 def commands(part: BinaryIO, size: int) -> tuple[int | None, list[Command], list[int], int | None]:
     """
-    Read a part: the offset before it, all its commands, its offsets, and the version that ended it.
+    Read a part.
+
+    Args:
+        part (BinaryIO): The bytes of the part.
+        size (int): How many they are.
+
+    Returns:
+        tuple[int | None, list[Command], list[int], int | None]: The offset before it, all its
+            commands, its offsets, and the version that ended it, or None.
     """
     here = [os.environ["TREMOR_TOPIC"], 0]
     before, made, offsets, last, version = number(part), [], [], None, None
@@ -119,6 +160,15 @@ def commands(part: BinaryIO, size: int) -> tuple[int | None, list[Command], list
 def settle(before: int | None, offsets: list[int], there: bool, found: int | None) -> str:
     """
     Say how the offset that is there ends the try, or nothing if the part has to be saved.
+
+    Args:
+        before (int | None): The offset that the database should have, or None if nothing was saved.
+        offsets (list[int]): The ones of the part.
+        there (bool): Whether a refused record of this part was already there in the last try.
+        found (int | None): The offset that the database has, or None.
+
+    Returns:
+        str: What the program says.
     """
     if found == before:
         return "another log" if there else ""
@@ -133,6 +183,12 @@ def settle(before: int | None, offsets: list[int], there: bool, found: int | Non
 def told(error: psycopg.Error) -> str:
     """
     Say an error of PostgreSQL, or that the connection broke.
+
+    Args:
+        error (psycopg.Error): What `psycopg` raised.
+
+    Returns:
+        str: The severity and the code, or what happened to the connection.
     """
     if error.sqlstate:
         return f"{getattr(error.diag, 'severity', None) or 'FATAL'} {error.sqlstate}"
@@ -159,6 +215,13 @@ class Program:
     def on_term(self, _number: int, _frame: FrameType | None) -> None:
         """
         Remember the signal, and stop what may be stopped.
+
+        Args:
+            _number (int): Not used.
+            _frame (FrameType | None): Not used.
+
+        Raises:
+            Ended: If the program is in something that may be stopped.
         """
         self.asked = True
         if self.hears:
@@ -167,6 +230,13 @@ class Program:
     def on_time(self, _number: int, _frame: FrameType | None) -> None:
         """
         Stop, since the time ended.
+
+        Args:
+            _number (int): Not used.
+            _frame (FrameType | None): Not used.
+
+        Raises:
+            Ended: Always.
         """
         raise Ended("timed out")
 
@@ -181,6 +251,15 @@ class Program:
     def look(self) -> tuple[Any, ...] | None:
         """
         Open a connection and read the row of the offset. A signal stops this.
+
+        Returns:
+            tuple[Any, ...] | None: The two offsets, the time and the key, or None if there is no
+                row.
+
+        Raises:
+            Ended: If a signal came, or if the time is over.
+            ValueError: If the row is not one that this program writes.
+            psycopg.Error: If PostgreSQL refused something, or the connection broke.
         """
         self.hears = True
         if self.asked:
@@ -208,6 +287,9 @@ class Program:
     def begin(self) -> str:
         """
         Start again with another connection, and say where the last part ended.
+
+        Returns:
+            str: What the program says.
         """
         self.close()
         self.there = False
@@ -228,6 +310,17 @@ class Program:
     def run(self, made: list[Command]) -> str:
         """
         Run the commands up to COMMIT, unless one changes another number of rows.
+
+        Args:
+            made (list[Command]): The commands, in order. Each one says how many rows it changes, or
+                None for any number.
+
+        Returns:
+            str: What went wrong, or nothing.
+
+        Raises:
+            psycopg.Error: If PostgreSQL refused a command, or the connection broke.
+            Ended: If the time is over.
         """
         assert self.database is not None
         self.database.execute("BEGIN")
@@ -241,6 +334,12 @@ class Program:
     def save(self, made: list[Command]) -> str:
         """
         Save the part with the connection that is there. After any error there is none.
+
+        Args:
+            made (list[Command]): The commands of the part.
+
+        Returns:
+            str: What the program says: `unsure` if the COMMIT may have arrived.
         """
         assert self.database is not None
         unknown = False
@@ -263,6 +362,15 @@ class Program:
     def keep(self, before: int | None, made: list[Command], offsets: list[int]) -> str:
         """
         Try the part once: without a connection, the offset is read first.
+
+        Args:
+            before (int | None): The offset that the database should have, or None if nothing was
+                saved.
+            made (list[Command]): The commands of the part.
+            offsets (list[int]): Its offsets.
+
+        Returns:
+            str: What the program says.
         """
         signal.setitimer(signal.ITIMER_REAL, TRY_S)
         there, self.there = self.there, False
@@ -289,6 +397,12 @@ class Program:
 def after(error: psycopg.Error) -> str:
     """
     Say what comes after an error: another try, or nothing.
+
+    Args:
+        error (psycopg.Error): What `psycopg` raised.
+
+    Returns:
+        str: `again` or `stopped`.
     """
     said = told(error)
     passes = said.startswith(("closed", "lost")) or re.fullmatch(PASSES, said.split()[-1])

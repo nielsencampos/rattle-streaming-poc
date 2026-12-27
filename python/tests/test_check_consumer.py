@@ -30,6 +30,10 @@ def test_the_consumer_in_python(
 ) -> None:
     """
     The groups are right with a consumer that does what the page of the consumers says.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Changes the command line.
+        capsys (pytest.CaptureFixture[str]): Reads what the check says.
     """
     monkeypatch.setattr(sys, "argv", ["check_consumer.py", RIGHT, *SHARED])
     code = check_consumer.main()
@@ -39,6 +43,10 @@ def test_the_consumer_in_python(
 def test_a_wrong_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """
     Every group sees a program that does nothing, and none waits for it without end.
+
+    Args:
+        tmp_path (Path): Where the program is written.
+        monkeypatch (pytest.MonkeyPatch): Makes the waits of the check shorter.
     """
     file = tmp_path / "wrong.py"
     file.write_text(WRONG)
@@ -72,6 +80,11 @@ def test_how_many_warnings(tmp_path: Path, warns: int, is_right: bool) -> None:
     """
     With no Kafka, a consumer that says nothing is seen, and so is one that repeats itself. No
     server is needed.
+
+    Args:
+        tmp_path (Path): Where the program is written.
+        warns (int): How many times the program warns.
+        is_right (bool): Whether that is right.
     """
     file = tmp_path / "knocks.py"
     file.write_text(KNOCKS.replace("WARNS", str(warns)))

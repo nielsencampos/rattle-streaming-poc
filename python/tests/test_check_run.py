@@ -51,6 +51,9 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     Args:
         tmp_path (Path): Where they are written.
         monkeypatch (pytest.MonkeyPatch): Puts the folder first in the PATH.
+
+    Returns:
+        Path: Where the client is.
     """
     write(tmp_path / "strace", STRACE.replace("MADE", "\n".join([SOCKET, CLOSE, EVENT, RENAME])))
     monkeypatch.setenv("PATH", str(tmp_path), prepend=":")
@@ -83,7 +86,7 @@ def use_cases(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
 
     Args:
         monkeypatch (pytest.MonkeyPatch): Puts the cases in place.
-        names (str): The names of the cases.
+        *names (str): The names of the cases.
     """
     cases = [
         replace(case, seconds=(0, 20), problems=[])
@@ -234,6 +237,10 @@ def test_lines_that_are_read_late(
     def tell_late(story: check_run.Story, line: str) -> None:
         """
         Keeps a line of the program 120 ms after it came, and one of the broker at once.
+
+        Args:
+            story (check_run.Story): Where the lines are kept.
+            line (str): The line. The ones of the broker start with `>`.
         """
         time.sleep(0 if line.startswith(">") else 0.12)
         tell(story, line)

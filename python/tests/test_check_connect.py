@@ -167,6 +167,9 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     Args:
         tmp_path (Path): Where they are written.
         monkeypatch (pytest.MonkeyPatch): Puts the folder first in the PATH.
+
+    Returns:
+        Path: Where the client is.
     """
     write(tmp_path / "strace", STRACE.replace("MADE", "\n".join([SOCKET, CONNECT, CLOSE, AGAIN])))
     write(tmp_path / "gdb", GDB)
@@ -196,7 +199,7 @@ def use_cases(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
 
     Args:
         monkeypatch (pytest.MonkeyPatch): Puts the cases in place.
-        names (str): The names of the cases, or none for all of them.
+        *names (str): The names of the cases, or none for all of them.
     """
     cases = [
         replace(
@@ -343,18 +346,34 @@ def test_a_port_that_is_still_taken_is_refused(
 
 
 def test_a_row_that_linux_gives_twice_is_one_socket(monkeypatch: pytest.MonkeyPatch) -> None:
-    """While sockets come and go, `/proc/net/tcp` may repeat rows. One more is still seen."""
+    """
+    While sockets come and go, `/proc/net/tcp` may repeat rows. One more is still seen.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Puts the table with repeated rows in the place of the real
+            one.
+    """
     texts = []
 
     class Table:
         """The table of Linux, where the first reading has every row twice."""
 
         def __init__(self, name: str) -> None:
-            """Keeps which table it is."""
+            """
+            Keeps which table it is.
+
+            Args:
+                name (str): The file of the table.
+            """
             self.path = Path(name)
 
         def read_text(self) -> str:
-            """Gives the rows."""
+            """
+            Gives the rows.
+
+            Returns:
+                str: All the lines of the file. The first time, they come twice.
+            """
             texts.append(self.path.read_text())
             return texts[-1] * 2 if len(texts) == 1 else texts[-1]
 

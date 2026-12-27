@@ -23,6 +23,9 @@ LINE = "2026-12-27T10:00:0{}.500Z INFO batch saved: {} records, next offset {}, 
 def small(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     Make one round of three parts, where the events also change after a while.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Changes the numbers of the script.
     """
     monkeypatch.setattr(measure_consumer, "ROUNDS", (3,))
     monkeypatch.setattr(measure_consumer, "LATER", 100)
@@ -48,6 +51,10 @@ def test_what_the_load_says_of_itself() -> None:
 def test_a_round(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     """
     The consumer in Python saves the load, and the counts agree. Then the load says one more.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Changes the command line, and then the load.
+        capsys (pytest.CaptureFixture[str]): Reads what the script says.
     """
     monkeypatch.setattr(sys, "argv", ["measure_consumer.py", RIGHT])
     assert measure_consumer.main() == 0
@@ -58,6 +65,12 @@ def test_a_round(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[
     def one_more(count: int) -> measure_consumer.Load:
         """
         Make a load that counts an event that is not there.
+
+        Args:
+            count (int): How many records.
+
+        Returns:
+            measure_consumer.Load: The load, with the wrong count.
         """
         made = load(count)
         made.events += 1
@@ -71,6 +84,10 @@ def test_a_round(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[
 def test_a_wrong_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """
     A program that leaves is not measured.
+
+    Args:
+        tmp_path (Path): Where the program is written.
+        monkeypatch (pytest.MonkeyPatch): Changes the command line.
     """
     file = tmp_path / "wrong.py"
     file.write_text(WRONG)
