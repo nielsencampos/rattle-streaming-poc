@@ -1451,3 +1451,16 @@ Um comentário dizia menos do que devia: `ask` também dá `Broken` depois de um
 | `Store.savePart`, `Store.write` | Uma linha que já está lá leva a uma nova leitura do offset | Um offset que outra pessoa moveu também leva, sem essa linha |
 
 **O que não é conferido:** nenhuma ferramenta compara um comentário com o código. Só quem lê os dois vê um erro.
+
+## O que a auditoria achou no consumer e no producer
+
+27/12/2026. Quatro coisas, cada uma confirmada antes no código. A última veio do CI, e não da auditoria.
+
+- **Os erros do Kafka não tinham teste.** Nada conferia os 8 códigos que passam, pelo [ADR 21](../adr/0021-how-long-to-wait-and-when-to-stop.pt-BR.md), nem os que contam como tópico ausente. Agora um teste do consumer em Python lê os códigos do ADR. Ele também tenta os que param, um erro fatal, e que os 60 segundos recomeçam se o Kafka tem outro problema.
+- **Uma linha sobre uma tentativa que não viria.** Se um sinal chegava durante uma gravação que falhava, o de Python escrevia `trying again in 1 s`, e então saía. Agora não escreve nada, como o de Rattle ([ADR 61](../adr/0061-what-the-program-carries-to-the-next-part.pt-BR.md)), e o `docs/consumer.pt-BR.md` diz isso. O de Go tinha a mesma linha, e a parte dele veio [antes](#três-correções-pequenas-no-consumer-em-go-depois-da-auditoria), na PR 109.
+- **Um pedaço do feed no log.** Se o feed inteiro vinha errado, o producer escrevia o erro do `pydantic` como ele era: várias linhas, com uma parte do texto. Agora o `explain` o escreve, em uma linha e sem nenhum valor, como já fazia para um evento. Os outros erros de uma leitura também começam com o seu tipo, como `HTTPError`.
+- **Um lote que veio em dois.** No CI da PR 111, o caso `5 an unknown version` do `check_kafka.py` queria três registros em um lote e achou 2 lotes. O `flush` não espera o `linger.ms`, e por isso a `librdkafka` pode enviar o primeiro registro sozinho. Com o broker simulado dela, isso aconteceu em 52 de 60 tentativas, e em 48 de 60 com o tópico já conhecido e o processador ocupado. Com um Kafka real, aqui, não aconteceu em 300 tentativas, a maioria com o processador ocupado, então o CI é o único lugar em que o caso falhou sozinho. Agora o script escreve os bytes do lote, e nada pode dividi-lo.
+
+Com um producer que envia cada registro sozinho, que é o pior caso, `5 an unknown version` e `9 a compacted topic` falhavam antes e passam agora. O segundo tinha o mesmo problema: sem nenhum lote de mais de um registro, não havia buracos. O `11 compression` passa nos dois, porque não conta lotes.
+
+**Visto falhar:** 17 quebras, todas em Python, entre elas cada um dos 8 códigos e cada um dos 3 de um tópico ausente.
