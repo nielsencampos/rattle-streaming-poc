@@ -1314,3 +1314,21 @@ Foram 54 rodadas no mini PC, um programa de cada vez e sem mais nada rodando: tr
 | `M` nenhum texto de mensagem recusada no log | `full_log` | `full_log` (à mão) | `full_log` |
 
 **Os testes que faltam não foram escritos.** A revisão geral decide quais valem a pena.
+
+## Três correções pequenas no consumer em Go, depois da auditoria
+
+27/12/2026, em um contêiner na nuvem com 4 núcleos. A auditoria do fim da fase achou três pontos no Go. Os três eram verdade no código.
+
+- **Os erros do Kafka que passam:** os testes só tinham tentado um dos 8 da [decisão 21](../adr/0021-how-long-to-wait-and-when-to-stop.pt-BR.md). Agora o `TestEveryErrorOfKafka` dá ao leitor cada erro do Kafka, pelo número: os 8 passam, os 3 de um tópico ausente esperam o seu limite, e os outros param o leitor. O número 1 fica de fora, porque pergunta a um Kafka real, e está no `TestNotInLog`. O `TestDefaultLimits` tem os 5, 30 e 60 segundos do programa.
+- **Uma linha que prometia outra tentativa:** se o sinal chegava durante uma tentativa que falhava, o log dizia `trying again in 1 s`, e depois que o programa parou. Agora não há essa linha, como em Rattle ([decisão 61](../adr/0061-what-the-program-carries-to-the-next-part.pt-BR.md)). O teste corta a conexão de uma parte que está sendo salva, depois do sinal.
+- **Um teste de um texto que ninguém lê:** um comentário dizia que `unknown version 2 of the message` vai para o log. O log tem outra frase, `offset 96: version 2 is unknown`, que o `TestSharedTopic` confere. Por isso o teste saiu.
+
+**Quebrado de propósito,** uma mudança de cada vez:
+
+| O que foi mudado | O que viu |
+|---|---|
+| Cada um dos 8 erros e dos 3, tirado da sua lista | `TestEveryErrorOfKafka`, nas 11 vezes |
+| Uma mensagem corrompida passa | `TestEveryErrorOfKafka` |
+| Cada um dos três limites, com 1 segundo a mais | `TestDefaultLimits` |
+| O código de antes, com a linha depois do sinal | O teste novo do sinal, e nenhum outro do pacote |
+| Outro número na versão desconhecida | `TestSharedTopic`, sem precisar do teste que saiu |

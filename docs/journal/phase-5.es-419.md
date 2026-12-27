@@ -1314,3 +1314,21 @@ Fueron 54 rondas en la mini PC, un programa a la vez y sin nada más en marcha: 
 | `M` ningún texto de un mensaje rechazado en el log | `full_log` | `full_log` (a mano) | `full_log` |
 
 **Las pruebas que faltan no se escribieron.** La revisión general decide cuáles valen la pena.
+
+## Tres correcciones pequeñas en el consumer en Go, después de la auditoría
+
+27/12/2026, en un contenedor en la nube con 4 núcleos. La auditoría del final de la fase encontró tres puntos en Go. Los tres eran verdad en el código.
+
+- **Los errores de Kafka que pasan:** las pruebas solo habían intentado uno de los 8 de la [decisión 21](../adr/0021-how-long-to-wait-and-when-to-stop.es-419.md). Ahora `TestEveryErrorOfKafka` le da al lector cada error de Kafka, por su número: los 8 pasan, los 3 de un tópico ausente esperan su límite, y los demás detienen al lector. El número 1 queda afuera, porque le pregunta a un Kafka real, y está en `TestNotInLog`. La prueba `TestDefaultLimits` tiene los 5, 30 y 60 segundos del programa.
+- **Una línea que prometía otro intento:** si la señal llegaba durante un intento que fallaba, el log decía `trying again in 1 s`, y después que el programa se detuvo. Ahora no hay esa línea, como en Rattle ([decisión 61](../adr/0061-what-the-program-carries-to-the-next-part.es-419.md)). La prueba corta la conexión de una parte que se está guardando, después de la señal.
+- **Una prueba de un texto que nadie lee:** un comentario decía que `unknown version 2 of the message` va al log. El log tiene otra frase, `offset 96: version 2 is unknown`, que `TestSharedTopic` verifica. Por eso la prueba salió.
+
+**Roto a propósito,** un cambio a la vez:
+
+| Lo que se cambió | Lo que lo vio |
+|---|---|
+| Cada uno de los 8 errores y de los 3, fuera de su lista | `TestEveryErrorOfKafka`, las 11 veces |
+| Un mensaje corrupto pasa | `TestEveryErrorOfKafka` |
+| Cada uno de los tres límites, con 1 segundo más | `TestDefaultLimits` |
+| El código de antes, con la línea después de la señal | La prueba nueva de la señal, y ninguna otra de su paquete |
+| Otro número en la versión desconocida | `TestSharedTopic`, sin necesitar la prueba que salió |

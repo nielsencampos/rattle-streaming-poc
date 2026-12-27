@@ -1314,3 +1314,21 @@ These are one run of each, and the time changes from one run to another. The slo
 | `M` no text of a refused message in the log | `full_log` | `full_log` (hand) | `full_log` |
 
 **The tests that are missing were not written.** The general review decides which ones are worth it.
+
+## Three small corrections in the consumer in Go, after the audit
+
+2026-12-27, in a container in the cloud with 4 cores. The audit at the end of the phase found three points in Go. All three were true in the code.
+
+- **The errors of Kafka that pass:** the tests had tried only one of the 8 of [decision 21](../adr/0021-how-long-to-wait-and-when-to-stop.md). `TestEveryErrorOfKafka` now gives every error of Kafka to the reader, by its number: the 8 pass, the 3 of a missing topic wait for their limit, and the others stop it. The number 1 is left out, since it asks a real Kafka, and `TestNotInLog` has it. `TestDefaultLimits` has the 5, 30 and 60 seconds of the program.
+- **A line that promised another try:** if the signal came during a try that failed, the log said `trying again in 1 s`, and then that the program stopped. Now there is no such line, as in Rattle ([decision 61](../adr/0061-what-the-program-carries-to-the-next-part.md)). The test breaks the connection of a part that is being saved, after the signal.
+- **A test of a text that nobody reads:** a comment said that `unknown version 2 of the message` goes to the log. The log has another sentence, `offset 96: version 2 is unknown`, which `TestSharedTopic` checks. So the test is gone.
+
+**Broken on purpose,** one at a time:
+
+| What was changed | What saw it |
+|---|---|
+| Each of the 8 errors and of the 3, taken out of its list | `TestEveryErrorOfKafka`, all 11 times |
+| A corrupt message passes | `TestEveryErrorOfKafka` |
+| Each of the three limits, with 1 second more | `TestDefaultLimits` |
+| The code of before, with the line after the signal | The new test of the signal, and no other of its package |
+| Another number of the unknown version | `TestSharedTopic`, with no need of the test that is gone |
