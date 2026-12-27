@@ -8,7 +8,9 @@ Checks what holds the docs together in their three languages, with no network an
   blocks, in the same order. Code must be equal, except in the `text` and `mermaid` blocks, which
   have words to translate;
 - every doc links to its other languages, and otherwise only to docs in its own language;
-- the name of a page in `docs/` is lowercase, with hyphens.
+- the name of a page in `docs/` is lowercase, with hyphens;
+- the tree of the project, in `docs/architecture.md`, has every folder of the first two levels, and
+  nothing that does not exist. What Git ignores does not count.
 
 CLAUDE.md is in English only, so only its links are checked. Grammar and spelling are the job of
 `scripts/check_text.py`. In `python/`:
@@ -17,6 +19,7 @@ CLAUDE.md is in English only, so only its links are checked. Grammar and spellin
 """
 
 import re
+import subprocess
 import sys
 from itertools import zip_longest
 from pathlib import Path
@@ -43,6 +46,10 @@ LINK: Final[re.Pattern[str]] = re.compile(
     re.MULTILINE,
 )
 EXTERNAL: Final[re.Pattern[str]] = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|//)", re.IGNORECASE)
+
+# The tree of the project: the only `text` block of its page, with two spaces for each level.
+TREE_PAGE: Final[str] = "docs/architecture.md"
+TREE_LEVELS: Final[int] = 2
 
 # A piece of a doc: (line number, what it is).
 type Block = tuple[int, str]
@@ -313,6 +320,83 @@ def check_name(path: Path, root: Path) -> list[str]:
     return [f"{path.relative_to(root)}:1: use lowercase and hyphens in its name"]
 
 
+def tree_of(text: str) -> dict[str, int]:
+    """
+    Read the tree of the project.
+
+    Args:
+        text (str): The whole page.
+
+    Returns:
+        dict[str, int]: The line of each path. The one of a folder ends with a slash.
+    """
+    found: dict[str, int] = {}
+    parents: list[str] = []
+
+    for match in CODE_BLOCK.finditer(text):
+        if match.group(1) != "text":
+            continue
+
+        first: int = line_at(text, match.start()) + 1
+
+        for number, line in enumerate(match.group(2).splitlines(), first):
+            level: int = (len(line) - len(line.lstrip())) // 2
+            parents[level:] = [line.split()[0]]
+            found["".join(parents)] = number
+
+    return found
+
+
+def paths_in_git(root: Path) -> set[str]:
+    """
+    List the files that Git has or would take, and their folders, which end with a slash.
+
+    Args:
+        root (Path): The folder of the project.
+
+    Returns:
+        set[str]: The paths, from the root.
+    """
+    command: list[str] = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+    output: str = subprocess.run(
+        command, cwd=root, check=True, capture_output=True, text=True
+    ).stdout
+    files: list[Path] = [Path(name) for name in output.split("\0") if (root / name).is_file()]
+    folders: set[str] = {f"{folder}/" for file in files for folder in file.parents[:-1]}
+
+    return folders | {str(file) for file in files}
+
+
+def check_tree(root: Path) -> list[str]:
+    """
+    Compare the tree of the project, in the three languages, with what is in Git.
+
+    Args:
+        root (Path): The folder of the project.
+
+    Returns:
+        list[str]: The errors, or nothing if there is no such page.
+    """
+    english: Path = root / TREE_PAGE
+
+    if not english.exists():
+        return []
+
+    real: set[str] = paths_in_git(root)
+    wanted: set[str] = {one for one in real if one[-1] == "/" and one.count("/") <= TREE_LEVELS}
+    wanted |= tree_of(english.read_text(encoding="utf-8")).keys()
+    errors: list[str] = []
+
+    for language in (ENGLISH, *TRANSLATIONS):
+        page: Path = translate(english, language)
+        tree: dict[str, int] = tree_of(page.read_text(encoding="utf-8")) if page.exists() else {}
+        name: Path = page.relative_to(root)
+        errors += [f"{name}:{tree[one]}: not in Git: {one}" for one in tree if one not in real]
+        errors += [f"{name}:1: not in the tree: {one}" for one in sorted(wanted - tree.keys())]
+
+    return errors
+
+
 def main(root: Path = ROOT) -> int:
     """
     Check every doc and print the errors.
@@ -329,7 +413,7 @@ def main(root: Path = ROOT) -> int:
         for path in docs
         for check in (check_links, check_versions, check_name)
         for error in check(path, root)
-    ]
+    ] + check_tree(root)
 
     print("\n".join([*errors, f"{len(errors)} error(s) in {len(docs)} docs."]))
 

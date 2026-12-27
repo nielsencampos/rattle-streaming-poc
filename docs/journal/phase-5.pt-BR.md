@@ -1314,3 +1314,27 @@ Foram 54 rodadas no mini PC, um programa de cada vez e sem mais nada rodando: tr
 | `M` nenhum texto de mensagem recusada no log | `full_log` | `full_log` (à mão) | `full_log` |
 
 **Os testes que faltam não foram escritos.** A revisão geral decide quais valem a pena.
+
+## A auditoria do projeto inteiro
+
+27/12/2026, na `main`, no commit `a3d19e9`. Ela começa a revisão geral. O projeto inteiro foi comparado com os seus textos: o producer e os três consumers, os clientes e as especificações em Rattle, as tabelas, os scripts, os testes, o CI e os documentos. A auditoria só relata. Cada correção é um pull request próprio.
+
+**Não foi achado nenhum defeito que perca, repita ou salve dados errados,** nem segredo em arquivo ou no log. O que apareceu foram testes fracos, textos atrasados e código repetido.
+
+| O que foi achado | Quem corrige |
+|---|---|
+| Nada mostra que o `no_topic` vê um consumer que não avisa. O CI passaria se alguém tirasse essa verificação de novo | A sessão do Python |
+| O `check_try.py` com o nome de um grupo que não existe disse `0 of 0 cases` e saiu com o código 0. O `check_consumer.py`, o `check_outages.py` e o `check_stops.py` deixam um nome errado de fora em silêncio | A sessão do Python |
+| As listas dos erros do Kafka que passam só são testadas em parte, em Python e em Go. Em Go, os limites de 5, 30 e 60 segundos também não são testados | As sessões do Python e do Go |
+| O job `test` leva até uns 8 minutos dos seus 10, enquanto duas das suas três partes ficam paradas | A sessão do Python |
+| Nenhuma verificação compartilhada roda com o consumer em Go no CI | A sessão do Go |
+| Um feed todo errado põe um pedaço do seu texto no log do producer, em várias linhas | A sessão do Python |
+| Comentários em Rattle que dizem mais do que está provado | A sessão do Rattle, com o formato novo |
+| O `docs/metrics.md` tem números velhos e conta os programas auxiliares de dois jeitos | A sessão do Rattle, depois dos comentários |
+| O README, o site e outras páginas falavam do consumer como algo por vir. Três decisões não diziam que outras as mudaram. A arquitetura não explicava o consumer | O pull request desta seção |
+
+**Os comentários que diziam mais do que a prova:** o `save`, do cliente PostgreSQL, dizia "não salvo" se nenhum byte do `COMMIT` saiu, e o que está provado é "não se sabe". O `run`, do cliente Kafka, e o `say`, do log do consumer, prometiam coisas que só os testes veem. O código dos três está certo. O compilador prova o código, e ninguém prova um comentário: isso foi achado na leitura de cada um ao lado do seu contrato.
+
+**A gramática dos comentários** foi conferida uma vez com o LanguageTool, em uns 460 arquivos. O único erro real foi um artigo do inglês, em dois lugares. Isso não vai para o CI: deu quase 1.900 avisos, quase todos de nomes do código.
+
+**Não conferido:** nenhum contêiner e nenhuma prova rodaram na auditoria. Muitos testes e quase todas as provas não foram lidos, nem as traduções palavra por palavra. A causa da memória que sobe mais um pouco foi procurada no código e não foi achada: não é conhecida.

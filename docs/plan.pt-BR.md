@@ -294,23 +294,7 @@ Se a mesma versão vier de novo, a linha não muda: vale a primeira chegada. Com
 
 ## Pastas
 
-```text
-rattle/            módulo Bazel
-  here/            a primeira prova: TCP com chamadas de sistema diretas
-  wire/            inteiros big-endian, leitor e escritor que conferem os limites
-  tremor_kafka/    codec/  crc32c/  client/
-  tremor_pg/       codec/  session/  scram/  client/
-  event/           formato da mensagem e validador
-  log/             as linhas de log
-  consumer/        o programa
-  mcp/             o servidor MCP, com o seu JSON
-python/            producer, servidor MCP, migrations, testes, consumer para a comparação
-docker/            arquivos do Compose
-docs/              adr/  journal/  arquitetura, métricas, relatório, este plano
-go/                consumer e servidor MCP, para a comparação
-measurements/      logs e números brutos das comparações, phase-5/  phase-7/
-site/              Starlight, gerado a partir de docs/
-```
+A [árvore do projeto](architecture.pt-BR.md#a-árvore-do-projeto) tem as pastas de hoje. Ainda vão chegar: `rattle/mcp/`, com o servidor MCP e o seu JSON, os servidores MCP em `python/` e `go/`, `measurements/phase-7/` e `docs/poc-report.md`.
 
 ## O relatório final
 
