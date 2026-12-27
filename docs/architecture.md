@@ -41,7 +41,7 @@ Kafka has one node, which is broker and controller, and no password. It never cr
 
 ## The producer
 
-One program, which does one thing at a time: it waits for the next feed, reads it, sends what is new and waits for Kafka to confirm.
+One program, which does one thing at a time: it waits for the next feed, reads it, sends what is new and waits for Kafka to confirm. Before the first feed, it checks its [settings](consumer.md#settings), with the rules of the consumer.
 
 ```mermaid
 flowchart TD

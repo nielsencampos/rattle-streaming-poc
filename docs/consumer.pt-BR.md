@@ -6,7 +6,9 @@ Os três consumers, em Rattle, Python e Go, leem a mesma configuração e escrev
 
 ## Configuração
 
-São variáveis de ambiente. Elas estão no `.env.example`, e o producer também usa a porta do Kafka e o tópico. Uma variável vazia conta como ausente. Elas são conferidas na ordem da tabela, e a primeira errada para o consumer, com uma [destas frases](#por-que-parou). O `testdata/settings-v1.json` tem valores bons e errados de cada uma, e os testes dos consumers passam por todos.
+São variáveis de ambiente. Elas estão no `.env.example`. Uma variável vazia conta como ausente. Elas são conferidas na ordem da tabela, e a primeira errada para o consumer, com uma [destas frases](#por-que-parou). O `testdata/settings-v1.json` tem valores bons e errados de cada uma, e os testes dos consumers passam por todos.
+
+O producer e o `show-messages` também usam o tópico e a porta do Kafka, e conferem os dois com as mesmas regras, ordem e frases, antes de ler um feed ou de conectar. Com um deles errado, o `produce` sai com código 0, como os consumers ([decisão 44](adr/0044-when-docker-starts-it-again.pt-BR.md)). O `produce --once` e o `show-messages`, que uma pessoa ou um script executa, saem com código 1.
 
 | Variável | Padrão | O que é |
 |---|---|---|

@@ -41,7 +41,7 @@ O Kafka tem um nó, que é broker e controller, e nenhuma senha. Ele nunca cria 
 
 ## O producer
 
-Um programa que faz uma coisa de cada vez: espera o próximo feed, lê, envia o que é novo e aguarda o Kafka confirmar.
+Um programa que faz uma coisa de cada vez: espera o próximo feed, lê, envia o que é novo e aguarda o Kafka confirmar. Antes do primeiro feed, ele confere a sua [configuração](consumer.pt-BR.md#configuração), com as regras do consumer.
 
 ```mermaid
 flowchart TD

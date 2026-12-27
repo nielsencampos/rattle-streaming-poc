@@ -20,15 +20,10 @@ from tremor_consumer.reader import CannotRead, Reader
 from tremor_consumer.signals import Leave, Signals
 from tremor_consumer.store import CannotSave, Checked, Place, Store, TryAgain
 from tremor_consumer.validate import Reason, Record, UnknownVersion, check
+from tremor_producer.settings import BadSettings, Kafka, port_of, read_kafka
 
 FIRST_WAIT_SECONDS: Final[float] = 1
 LONGEST_WAIT_SECONDS: Final[float] = 30
-
-
-class BadSettings(Exception):
-    """
-    The program cannot start with these environment variables.
-    """
 
 
 @dataclass(frozen=True)
@@ -41,29 +36,6 @@ class Settings:
     topic: str
     kafka_port: int
     postgres_port: int
-
-
-def port_of(environment: Mapping[str, str], name: str, default: int) -> int:
-    """
-    Read a port.
-
-    Args:
-        environment (Mapping[str, str]): The variables.
-        name (str): Which one.
-        default (int): The port if it is missing or empty.
-
-    Returns:
-        int: The port.
-
-    Raises:
-        BadSettings: If it is not one.
-    """
-    text: str = environment.get(name) or str(default)
-
-    if not re.fullmatch("[0-9]{1,5}", text) or not 1 <= int(text) <= 65_535:
-        raise BadSettings(f"{name} is not a port")
-
-    return int(text)
 
 
 def read_settings(environment: Mapping[str, str]) -> Settings:
@@ -87,16 +59,10 @@ def read_settings(environment: Mapping[str, str]) -> Settings:
     if not re.fullmatch("[ -~]+", password):
         raise BadSettings("POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII")
 
-    topic: str = environment.get("TREMOR_TOPIC") or "earthquakes"
-
-    if not re.fullmatch("[a-zA-Z0-9._-]{1,249}", topic) or topic in (".", ".."):
-        raise BadSettings("TREMOR_TOPIC is not a name of a topic")
+    kafka: Kafka = read_kafka(environment)
 
     return Settings(
-        password,
-        topic,
-        port_of(environment, "TREMOR_KAFKA_PORT", 9092),
-        port_of(environment, "TREMOR_POSTGRES_PORT", 5432),
+        password, kafka.topic, kafka.port, port_of(environment, "TREMOR_POSTGRES_PORT", 5432)
     )
 
 

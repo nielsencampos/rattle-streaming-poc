@@ -3,7 +3,6 @@ Sends the messages to Kafka, and remembers which ones the broker confirmed.
 """
 
 import logging
-import os
 from collections import Counter
 from collections.abc import Iterable
 from functools import partial
@@ -15,8 +14,6 @@ from tremor_producer.feed import Record
 
 log: Final[logging.Logger] = logging.getLogger(__name__)
 
-# After the log of Kafka is made again, the topic needs a new name (ADR 41).
-TOPIC: Final[str] = os.environ.get("TREMOR_TOPIC") or "earthquakes"
 FLUSH_SECONDS: Final[float] = 30
 # Docker opens the port on 127.0.0.1, and on many machines "localhost" is also ::1, in IPv6.
 IPV4: Final[str] = "v4"
@@ -32,14 +29,17 @@ class Publisher:
     After a restart it starts again from nothing, and the consumer ignores what it already has.
     """
 
-    def __init__(self, servers: str, message_timeout_ms: int = 300_000) -> None:
+    def __init__(self, servers: str, topic: str, message_timeout_ms: int = 300_000) -> None:
         """
         Prepare the producer. It connects by itself, and again if it loses the connection.
 
         Args:
             servers (str): The address of Kafka.
+            topic (str): Where the messages go. After the log of Kafka is made again, it needs a new
+                name (ADR 41).
             message_timeout_ms (int): How long to try to deliver a message, with no answer.
         """
+        self.topic: Final[str] = topic
         self.settings: Final[dict[str, str | int | bool]] = {
             "bootstrap.servers": servers,
             "broker.address.family": IPV4,
@@ -75,7 +75,7 @@ class Publisher:
                 continue
 
             self.producer.produce(
-                TOPIC,
+                self.topic,
                 key=record.event_id.encode(),
                 value=record.value,
                 on_delivery=partial(self.on_delivery, version),

@@ -6,7 +6,9 @@ The three consumers, in Rattle, Python and Go, read the same settings and write 
 
 ## Settings
 
-They are environment variables. `.env.example` has them, and the producer uses the port of Kafka and the topic too. An empty one counts as missing. They are checked in the order of the table, and the first wrong one stops the consumer, with one of [these sentences](#why-it-stopped). `testdata/settings-v1.json` has good and wrong values of each one, and the tests of the consumers try them all.
+They are environment variables. `.env.example` has them. An empty one counts as missing. They are checked in the order of the table, and the first wrong one stops the consumer, with one of [these sentences](#why-it-stopped). `testdata/settings-v1.json` has good and wrong values of each one, and the tests of the consumers try them all.
+
+The producer and `show-messages` use the topic and the port of Kafka too, and check them with the same rules, order and sentences, before they read a feed or connect. With a wrong one, `produce` leaves with code 0, as the consumers do ([decision 44](adr/0044-when-docker-starts-it-again.md)). `produce --once` and `show-messages`, which a person or a script runs, leave with code 1.
 
 | Variable | Default | What it is |
 |---|---|---|
