@@ -85,10 +85,22 @@ pub(crate) fn hmac_again(key: Key, words: [u32; 8]) -> [u32; 8]
 
 /// The HMAC of a message, with SHA-256.
 ///
-/// - Takes: `key` and `message`, any number of bytes each.
-/// - Gives: 32 bytes, as RFC 2104 defines them: what `specs/Hmac.antt` gives, for any bytes. A key
-///   of more than 64 bytes counts as its SHA-256, which is what the standard says.
-/// - Errors: none. It always ends and never panics.
+/// Args:
+///     key: Any number of bytes. A key of more than 64 bytes counts as its SHA-256, which is what
+///         the standard says.
+///     message: Any number of bytes.
+///
+/// Returns:
+///     32 bytes, as RFC 2104 defines them: what `specs/Hmac.antt` gives, for any bytes.
+///
+/// Raises:
+///     Nothing.
+///
+/// Always:
+///     It ends and never panics.
+///
+/// Not proved:
+///     That `specs/Hmac.antt` says what the RFC says. It gives the cases 1, 2 and 6 of RFC 4231.
 pub fn hmac(key: &[u8], message: &[u8]) -> Vec<u8>
     ensures { result ≡ rules.hmac key.now message.now }
 {

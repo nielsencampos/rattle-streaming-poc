@@ -1338,8 +1338,24 @@ These are one run of each, and the time changes from one run to another. The slo
 
 One comment said less than it should: `ask` also gives `Broken` after a signal, or if the time passes.
 
-**What this taught.** The new layout was asked for only to make the comments easier to read. But in a paragraph, a sentence that is proved and one that is only true look the same. With `Returns:`, `Raises:` and `Not proved:`, each line needs a place, and to choose it one has to ask what the contract says. That question found most of the 11.
+**PostgreSQL: 34 comments in 15 files.** The four packages, `client`, `codec`, `scram` and `session`, had lists. No defect was found in the code or in the contracts. These 8 old comments said more than what is proved, or something else:
 
-- **A second reading helped too.** An audit read the comments beside the contracts, and found the one about the refused settings of `run`. It found others in the packages of the next pull requests.
+| Function | What it said | What is proved |
+|---|---|---|
+| `save` | `NotSaved` if no byte of COMMIT was handed to Linux, and no signal stops it | `NotSaved` only if COMMIT was never handed over to be sent, or if PostgreSQL refused it. After that it is `NotKnown`, even if no byte went out. That `poll` ignores a descriptor of -1 comes from Linux |
+| `lost` | `NotKnown` if COMMIT was sent, also in part | The same as in `save`: also if no byte went out |
+| `answer` | A wrong number of iterations is seen before a wrong random text or a wrong `Salt` | It is seen after them |
+| `open` | A wrong password gives `28P01` | That comes from PostgreSQL, and is only tested |
+| `close` | No signal stops the goodbye | The same as in `save`: it comes from Linux |
+| `passes` | With any other code, the same error would come back | Only which codes are in the list |
+| `first_message` | PostgreSQL takes the name from the first message of the connection | Only that the name goes empty |
+| `write_bind` | Nothing in the values is read as SQL | They go in their own part of the message. What PostgreSQL does with them is not proved |
+
+- **Some said less than they should.** `next` left out some reasons of `Body`, `open` and `read` left out the time that passes, and `hear_entry` left out the client with no password.
+- **The standards:** the comments of SHA-256, HMAC, PBKDF2, Base64 and SCRAM now say that the specification was compared with the standard only by examples.
+
+**What this taught.** The new layout was asked for only to make the comments easier to read. But in a paragraph, a sentence that is proved and one that is only true look the same. With `Returns:`, `Raises:` and `Not proved:`, each line needs a place, and to choose it one has to ask what the contract says. That question found most of the 19 so far.
+
+- **A second reading helped too.** An audit read the comments beside the contracts, and found the refused settings of `run` and the COMMIT of `save`. After that one, the same mistake was found in `lost`. The audit has one more, for the last pull request.
 - **Nobody proves a comment.** The compiler proves that the code does what the contract says. It does not read the `///`, so a comment can be wrong with every check green. Only a person or a review that reads both sees it.
-- **None of the 11 hid a defect in the code.** The code did what the contract says, and the comment promised more. But whoever trusts the comment and does not read AnTT would count on a promise that nobody proved.
+- **None of the 19 hid a defect in the code.** The code did what the contract says, and the comment promised more, or something else. But whoever trusts the comment and does not read AnTT would count on a promise that nobody proved.
