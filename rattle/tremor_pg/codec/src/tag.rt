@@ -79,7 +79,7 @@ fn rows(digits: &[u8]) -> Result<Tag, Why>
 ///
 /// Returns:
 ///     What the command did: the start or the end of a transaction, how many rows, or `Other` for
-///         any other text.
+///     any other text.
 ///
 /// Raises:
 ///     Count: If the text is of a command with rows, and has no good number.
