@@ -161,7 +161,9 @@ def another_log(place: Place) -> Iterator[Case]:
 
 
 def no_topic(place: Place) -> Iterator[Case]:
-    """Asks for a topic that nobody makes. It waits for a minute, and does not make it."""
+    """Asks for a topic that nobody makes. It warns at once and again after 30 seconds, stops after
+    a minute, and does not make it.
+    """
     place.topic = "never"
     start = time.monotonic()
     with place.running(**{TOPIC: place.topic}) as program:
@@ -169,9 +171,17 @@ def no_topic(place: Place) -> Iterator[Case]:
         took = time.monotonic() - start
         yield "a topic that is not there: it leaves", gone, True
         yield "    after a minute", MISSING_S <= took <= MISSING_S + LATE_S or took, True
+        first = START.format("never", "the start")
+        # Each consumer has its own words after this. The last warning may come as it stops.
+        warned = times(program, "WARNING Kafka: ")
+        late = [one - at for at in times(program, first) for one in warned[:1]]
+        yield "    it warns at once", [one <= NEXT_TRY_S or one for one in late], [True]
+        gaps = [later - one for one, later in pairwise(warned)]
+        right = [QUIET_S <= gap <= QUIET_S + NEXT_TRY_S or gap for gap in gaps]
+        yield "    and again, only after 30 seconds", right, [True] * max(1, len(gaps))
         said = [line for line in texts(program) if not line.startswith("WARNING Kafka: ")]
         why = "there is no partition 0 of a topic never"
-        wanted = [START.format("never", "the start"), STOPPED + why]
+        wanted = [first, STOPPED + why]
         yield "    what it said", (program.process.returncode, said), (0, wanted)
     yield "    nobody made the topic", "never" in place.kafka.topics(), False
 

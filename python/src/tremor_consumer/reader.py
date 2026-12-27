@@ -117,7 +117,7 @@ class Reader:
         self.expected: Place | None = place  # until its record comes (ADR 41)
         self.position: int | None = None if place is None else place.last_offset
         self.errors: list[KafkaError] = []
-        self.told: dict[int, float] = {}  # when each error went to the log, in this outage
+        self.told: dict[int, float] = {}  # when each kind of error went to the log
         self.missing_since: float | None = None
         self.was_asked: bool = False
         self.quiet_since: float = time.monotonic()
@@ -247,18 +247,29 @@ class Reader:
 
         if code in MISSING:
             self.missing_since = self.missing_since or time.monotonic()
+            self.warn(error)
         elif code in PASSING and not error.fatal():
             self.missing_since = None
-
-            now: float = time.monotonic()
-
-            if code not in self.told or now - self.told[code] > REPEAT_SECONDS:
-                self.told[code] = now
-                self.tell("WARNING", f"Kafka: {error.str()}")
+            self.warn(error)
         elif code == KafkaError._AUTO_OFFSET_RESET:
             raise CannotRead(f"offset {self.position} is not in the log, {self.limits()}")
         else:
             raise CannotRead(f"Kafka: {error.name()}: {error.str()}")
+
+    def warn(self, error: KafkaError) -> None:
+        """
+        Tell an error once in an outage, and again from time to time while it lasts.
+
+        Args:
+            error (KafkaError): What Kafka or `librdkafka` said.
+        """
+        # Reading and asking give different codes for the same missing topic.
+        kind: int = KafkaError._UNKNOWN_TOPIC if error.code() in MISSING else error.code()
+        now: float = time.monotonic()
+
+        if kind not in self.told or now - self.told[kind] > REPEAT_SECONDS:
+            self.told[kind] = now
+            self.tell("WARNING", f"Kafka: {error.str()}")
 
     def limits(self) -> str:
         """
