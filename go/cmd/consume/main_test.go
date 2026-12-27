@@ -29,7 +29,16 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// ports starts the two servers, and gives the PostgreSQL and the settings of the program.
+// ports starts the two servers, with records in the topic.
+//
+// Args:
+//
+//	records: How many good records to send, each one a new event.
+//
+// Returns:
+//
+//	The PostgreSQL.
+//	The variables of the consumer, and the one that makes the program of the tests be it.
 func ports(t *testing.T, records int) (*servers.Postgres, []string) {
 	t.Helper()
 	var k *servers.Kafka
@@ -48,7 +57,16 @@ func ports(t *testing.T, records int) (*servers.Postgres, []string) {
 		fmt.Sprintf("TREMOR_POSTGRES_PORT=%d", db.Port)}
 }
 
-// program starts the consumer in a process of its own.
+// program starts the consumer in a process of its own, which is killed when the test ends.
+//
+// Args:
+//
+//	environment: The variables to add to the ones of the test.
+//
+// Returns:
+//
+//	The process.
+//	What it writes on the standard error. It is only safe to read after the process ended.
 func program(t *testing.T, environment []string) (*exec.Cmd, *bytes.Buffer) {
 	t.Helper()
 	var log bytes.Buffer
@@ -67,6 +85,11 @@ const (
 )
 
 // wantAll checks that each event is there once.
+//
+// Args:
+//
+//	db: Where to look.
+//	count: How many events and versions there have to be, and also the next offset.
 func wantAll(t *testing.T, db *servers.Postgres, count int64) {
 	t.Helper()
 	events := db.Number(t, "SELECT count(*) FROM earthquakes")

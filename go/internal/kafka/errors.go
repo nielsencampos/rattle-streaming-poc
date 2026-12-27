@@ -29,7 +29,16 @@ var missing = []error{
 	kerr.UnknownTopicOrPartition, kerr.UnknownTopicID, kerr.InconsistentTopicID,
 }
 
-// isOne says whether an error is in a list.
+// isOne looks for an error in a list.
+//
+// Args:
+//
+//	err: The error, which may be around the one of the list.
+//	list: The ones to look for.
+//
+// Returns:
+//
+//	True if it is there.
 func isOne(err error, list []error) bool {
 	return slices.ContainsFunc(list, func(one error) bool { return errors.Is(err, one) })
 }
@@ -65,12 +74,33 @@ type StopError struct {
 }
 
 // Error gives the sentence of docs/consumer.md.
+//
+// Returns:
+//
+//	The sentence, with the words of the error.
 func (e StopError) Error() string { return "Kafka: " + e.why }
 
-// stops gives the error that stops the consumer.
+// stops makes the error that stops the consumer.
+//
+// Args:
+//
+//	err: What went wrong.
+//
+// Returns:
+//
+//	A StopError, with the words that why gives.
 func stops(err error) error { return StopError{why: why(err)} }
 
 // passes says whether an error goes away by itself.
+//
+// Args:
+//
+//	err: One of Kafka, of its library or of the network.
+//
+// Returns:
+//
+//	True for the errors of ADR 21 that are tried without end, and for a lost connection. The
+//	    ones of a missing topic are not here, since they have a limit.
 func passes(err error) bool {
 	return isOne(err, passing) || store.IsLost(err)
 }

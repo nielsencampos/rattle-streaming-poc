@@ -34,7 +34,16 @@ type Kafka struct {
 	*Relay
 }
 
-// NewKafka starts it, with the topic. The judge of its relay may be nil.
+// NewKafka starts a Kafka, with the topic.
+//
+// Args:
+//
+//	judge: What its relay does with each piece that a client sends, or nil to let all of them
+//	    pass.
+//
+// Returns:
+//
+//	The Kafka, with the port of its relay.
 func NewKafka(t *testing.T, judge func(sent []byte) Verdict) *Kafka {
 	t.Helper()
 	k := &Kafka{container: start(t, "kafka", 9092)}
@@ -43,7 +52,16 @@ func NewKafka(t *testing.T, judge func(sent []byte) Verdict) *Kafka {
 	return k
 }
 
-// Client gives a client of the library, straight to Kafka and not by the relay.
+// Client makes a client of the library, straight to Kafka and not by the relay. It is closed when
+// the test ends.
+//
+// Args:
+//
+//	more: Options to add.
+//
+// Returns:
+//
+//	The client.
 func (k *Kafka) Client(t *testing.T, more ...kgo.Opt) *kgo.Client {
 	t.Helper()
 	address := fmt.Sprintf("127.0.0.1:%d", k.target.Load())
@@ -89,13 +107,25 @@ func (k *Kafka) DeleteTopic(t *testing.T) {
 	Must(t, kerr.ErrorForCode(answer.Topics[0].ErrorCode))
 }
 
-// Send writes the records in the topic, in order, and waits for Kafka to have them.
+// Send writes the records in the topic, and waits for Kafka to have them.
+//
+// Args:
+//
+//	records: The records, in order.
 func (k *Kafka) Send(t *testing.T, records ...event.Record) {
 	t.Helper()
 	Must(t, k.Client(t).ProduceSync(context.Background(), ForKafka(records)...).FirstErr())
 }
 
-// ForKafka gives the records as the library takes them. A time of -1 is no time.
+// ForKafka puts the records in the form of the library.
+//
+// Args:
+//
+//	records: The records. A time of -1 is no time.
+//
+// Returns:
+//
+//	The same records, in the same order, for the topic of the tests.
 func ForKafka(records []event.Record) []*kgo.Record {
 	var all []*kgo.Record
 	for _, r := range records {
@@ -105,7 +135,16 @@ func ForKafka(records []event.Record) []*kgo.Record {
 	return all
 }
 
-// Quake gives a good record, with these IDs and this version, in seconds after RecordTime.
+// Quake makes a good record.
+//
+// Args:
+//
+//	version: When it was updated, in seconds after RecordTime.
+//	ids: The ID of the event, and then its other IDs. There is at least one.
+//
+// Returns:
+//
+//	The record, with the time RecordTime.
 func Quake(version int64, ids ...string) event.Record {
 	big := binary.BigEndian
 	value := big.AppendUint64([]byte{1, 3}, uint64(RecordTime+1000*version))
@@ -125,7 +164,16 @@ func Quake(version int64, ids ...string) event.Record {
 	return event.Record{Time: RecordTime, Key: []byte(ids[0]), Value: value}
 }
 
-// Quakes gives many good records, each one a new event.
+// Quakes makes many good records, each one a new event.
+//
+// Args:
+//
+//	prefix: The start of every ID. A number from 0 on comes after it.
+//	count: How many.
+//
+// Returns:
+//
+//	The records, in the order of those numbers.
 func Quakes(prefix string, count int) []event.Record {
 	records := make([]event.Record, count)
 	for i := range records {
@@ -135,6 +183,15 @@ func Quakes(prefix string, count int) []event.Record {
 }
 
 // appendText writes a string of the message.
+//
+// Args:
+//
+//	out: The bytes before it.
+//	text: The string, which is not null.
+//
+// Returns:
+//
+//	Those bytes, with the size and the string after them.
 func appendText(out []byte, text string) []byte {
 	return append(binary.BigEndian.AppendUint16(out, uint16(len(text))), text...)
 }
@@ -154,7 +211,12 @@ type Shared struct {
 	Tables  map[string][]map[string]any
 }
 
-// ReadShared reads the file, and gives its records as they would come from Kafka.
+// ReadShared reads testdata/records-v1.json.
+//
+// Returns:
+//
+//	The file.
+//	Its records, as they would come from Kafka.
 func ReadShared(t *testing.T) (Shared, []event.Record) {
 	t.Helper()
 	text, err := os.ReadFile(Root("testdata/records-v1.json"))
@@ -173,7 +235,15 @@ func ReadShared(t *testing.T) (Shared, []event.Record) {
 	return file, records
 }
 
-// fromHex gives nil for nil, and bytes that are never nil for a text.
+// fromHex decodes a text in hexadecimal, or stops the test.
+//
+// Args:
+//
+//	text: Two digits for each byte, or nil.
+//
+// Returns:
+//
+//	Nil for nil, and bytes that are never nil for a text.
 func fromHex(t *testing.T, text *string) []byte {
 	t.Helper()
 	if text == nil {

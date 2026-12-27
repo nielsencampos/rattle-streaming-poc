@@ -51,6 +51,10 @@ type MuteError struct {
 }
 
 // Error gives the sentence of docs/consumer.md.
+//
+// Returns:
+//
+//	The sentence, with the offset where the reading stands.
 func (e *MuteError) Error() string {
 	return fmt.Sprintf("records are waiting from offset %d, and the client of Kafka does not "+
 		"bring them", e.Next)
@@ -279,6 +283,10 @@ func (r *Reader) take(ctx context.Context, fetched kgo.Fetches) ([]store.Record,
 }
 
 // arrived is for anything that came: every count starts again.
+//
+// Args:
+//
+//	next: The offset after it.
 func (r *Reader) arrived(next int64) {
 	r.next, r.strikes, r.missingSince = next, 0, time.Time{}
 	r.reports.forget()

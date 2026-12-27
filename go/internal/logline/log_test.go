@@ -14,7 +14,15 @@ type paper struct {
 	lines []string
 }
 
-// write keeps a line without its time, or refuses it.
+// write keeps a line without its time, if there is room.
+//
+// Args:
+//
+//	line: The whole line.
+//
+// Returns:
+//
+//	False if there is no room. The try counts in both cases.
 func (p *paper) write(line []byte) bool {
 	p.tries++
 	if p.room == 0 {
