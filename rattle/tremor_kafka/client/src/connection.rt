@@ -94,13 +94,22 @@ fn fault_of(why: Unopened) -> Fault
 
 /// Connects to 127.0.0.1.
 ///
-/// - Takes: `port`, which is not 0; `signals`, the descriptor of the program's `Signals`; and
-///   `limit_ms`, how long it may take.
-/// - Gives: a connection that Linux says is made, and not to itself. Its first request is number 1.
-/// - Errors: `Connect` with the reason: Linux refused one of the calls or the connection, the time
-///   passed, or a signal came; and `Itself` if the socket connected to itself. After any error the
-///   socket is closed, once, by the last call.
-/// - System calls: those of `line::connect`. This holds at any moment, also if it never ends.
+/// Args:
+///     port: The port, which is not 0.
+///     signals: The descriptor of the program's `Signals`.
+///     limit_ms: How long it may take.
+///
+/// Returns:
+///     A connection that Linux says is made, and not to itself. Its first request is number 1.
+///
+/// Raises:
+///     Connect: With the reason: Linux refused one of the calls or the connection, the time
+///         passed, or a signal came.
+///     Itself: If the socket connected to itself.
+///     After any error the socket is closed, once, by the last call.
+///
+/// System calls:
+///     Those of `line::connect`. This holds at any moment, also if it never ends.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -145,14 +154,25 @@ fn heard(api: i16, id: i32, got: Result<Vec<u8>, Unheard>) -> Result<Vec<u8>, Fa
 
 /// Sends a request on a connection, and receives its response.
 ///
-/// - Takes: the connection; `api` and `request`, which must be to that API and have the next number
-///   of the connection; `limit_ms`, for the request and its response; and `limit`, the largest
-///   response.
-/// - Gives: the response, which has the number of the request, and the connection for the next one.
-/// - Errors: `Request` if the connection broke; `Size` if the size is refused; and `Correlation` if
-///   the response is to another request. After any error the socket is closed, once, by the last
-///   call, and there is no connection any more.
-/// - System calls: those of `message::ask`, and then that `close`.
+/// Args:
+///     connection: The connection.
+///     api: The API of the request.
+///     request: The request, which must be to that API and have the next number of the connection.
+///     limit_ms: How long the request and its response may take.
+///     limit: The largest response.
+///
+/// Returns:
+///     The response, which has the number of the request, and the connection for the next one.
+///
+/// Raises:
+///     Request: If the connection broke.
+///     Size: If the size is refused.
+///     Correlation: If the response is to another request.
+///     After any error the socket is closed, once, by the last call, and there is no connection
+///     any more.
+///
+/// System calls:
+///     Those of `message::ask`, and then that `close`.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -189,9 +209,12 @@ pub(crate) fn ask(
 
 /// Closes the connection.
 ///
-/// - Takes: the connection, which is no more.
-/// - System calls: one `close`. Linux frees the descriptor also if that gives an error, which is
-///   what Linux says and is not proved.
+/// Args:
+///     connection: The connection, which is no more.
+///
+/// System calls:
+///     One `close`. Linux frees the descriptor also if that gives an error, which is what Linux
+///     says and is not proved.
 #[partial]
 #[never_panics]
 #[unconfined]
