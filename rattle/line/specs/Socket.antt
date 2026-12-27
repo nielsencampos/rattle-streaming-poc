@@ -48,7 +48,7 @@ asks_name socket = request "getsockname" [ socket, 1 ] [ [ 128, 0, 0, 0 ] ]
 abbrev pub closes : (socket : ℕ) → SystemRequest
 closes socket = request "close" [ socket ] []
 
--- SO_LINGER, on and with 0 seconds: the next `close` sends a RST and leaves nothing behind.
+-- SO_LINGER, on and with 0 seconds: the next `close` sends an RST and leaves nothing behind.
 abbrev pub resets : (socket : ℕ) → SystemRequest
 resets socket = request "setsockopt_linger" [ socket, 1, 13, 1, 8 ] [ [ 1, 0, 0, 0, 0, 0, 0, 0 ] ]
 

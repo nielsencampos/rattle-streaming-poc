@@ -176,17 +176,30 @@ fn offset_row<'a>(partition: Partition<'a>, before: Option<i64>, last: &Item<'a>
 
 /// Says which commands save a part, in one transaction.
 ///
-/// - Takes: the `partition`; `before`, the offset that the database has for it, or `None` if it has
-///   none; and `items`, the records of the part, as `read` gave them. Their offsets have to grow,
-///   with or without gaps, and the first one may not be before `before`: who calls has to prove it.
-///   No offset may be the largest number of 64 bits, since the next one would not fit.
-/// - Gives: for each record, in order, the commands of its event, or the one of its refusal; and
-///   then, as the last one, the command of the offset, which goes to the one after the last record.
-///   With no records, nothing.
-/// - Always: a refusal and the offset have to change exactly 1 row, so any other number undoes the
-///   part (ADR 47). What comes from a record is only in the values, and never in the SQL.
-/// - Not proved, but tested: that `STATEMENTS` has every command, with as many types as values,
-///   what PostgreSQL does with them, and which column each value goes to.
+/// Args:
+///     partition: The partition.
+///     before: The offset that the database has for it, or `None` if it has none.
+///     items: The records of the part, as `read` gave them. Their offsets have to grow, with or
+///         without gaps, and the first one may not be before `before`: who calls has to prove it.
+///         No offset may be the largest number of 64 bits, since the next one would not fit.
+///
+/// Returns:
+///     For each record, in order, the commands of its event, or the one of its refusal; and then,
+///     as the last one, the command of the offset, which goes to the one after the last record.
+///     With no records, nothing.
+///
+/// Raises:
+///     Nothing.
+///
+/// Always:
+///     The commands of a refusal and of the offset ask to change exactly 1 row (ADR 47).
+///     What comes from a record is only in the values, and never in the SQL.
+///
+/// Not proved:
+///     That any other number of rows undoes the part. That is up to `save` of the client and to
+///     PostgreSQL.
+///     That `STATEMENTS` has every command, with as many types as values, what PostgreSQL does with
+///     them, and which column each value goes to. That is tested.
 pub fn rows<'a>(
     partition: Partition<'a>,
     before: Option<i64>,
@@ -207,8 +220,14 @@ pub fn rows<'a>(
 
 /// Gives the rows of a part as the client of PostgreSQL takes them.
 ///
-/// - Takes: `rows`, those that the function `rows` gave.
-/// - Gives: one command for each row, in order, with the same name, values and number of rows.
+/// Args:
+///     rows: Those that the function `rows` gave.
+///
+/// Returns:
+///     One command for each row, in order, with the same name, values and number of rows.
+///
+/// Raises:
+///     Nothing.
 pub fn commands<'a>(rows: &'a [Row<'a>]) -> Vec<Command<'a>>
     ensures { result ≡ map rules.command_of rows.now }
 {

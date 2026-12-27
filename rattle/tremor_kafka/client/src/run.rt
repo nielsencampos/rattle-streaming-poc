@@ -160,6 +160,12 @@ pub trait Handler {
     ///
     /// Returns:
     ///     How far it saved. `saved_to` is the next offset to read, from `start` to `next`.
+    ///     Saved: All of them are saved.
+    ///     TryAgain: Everything before `saved_to` is saved. It asks for the rest again.
+    ///     Stop: Everything before `saved_to` is saved. It asks the client to stop.
+    ///
+    /// Raises:
+    ///     Nothing besides those answers.
     ///
     /// Time:
     ///     It may take as long as it needs.
