@@ -1478,3 +1478,29 @@ With a producer that sends each record alone, which is the worst case, `5 an unk
 **Broken on purpose.** `TestWrongComments` has 14 functions with a wrong comment and 3 with a right one. Each rule of the check was then taken out, one at a time, and the test failed each time. In the real files, an argument that changed its name, one that was missing, one too many and a missing `Returns:` were all seen.
 
 **The check does not see if a sentence is true.** Only somebody who reads the code beside it does.
+
+## The comment of every function in Rattle
+
+2026-12-27, on the mini PC. The same rule as in Go, for the 1,011 functions of `rattle/`.
+
+- **483 functions had no block that applies to them,** or not all of them, and 14 of these had no comment at all. They have them now, in four pull requests of comments and this one. The code and the contract of each one were read first, and no defect was found in them.
+- **The code is the same.** Without the lines that start with `///`, each file is identical to the one before.
+- **What is not proved goes in `Not proved:`,** also for the internal functions. The sentences of the log and most of `program.rt` have no contract about what they do, and their comments say so.
+- **`scripts/scan_rattle.py` now fails** if a comment or a block is missing, or if a block is there for nothing. It also compares the names in `Args:` with the arguments, in their order. It needs no compiler, so the CI runs it too.
+- **What it does not count:** `self` and the arguments with no name. A block that only says `Nothing` may stay, since a public function that cannot fail has to say it in `Raises:`.
+
+These 7 old comments were wrong:
+
+| Function | What it said | What the code does |
+|---|---|---|
+| `work` of the consumer | A signal is only looked at between two parts | It also stops a try that opens a connection and reads the offset |
+| `next_part` of the consumer | The part has to be after the offset of the database | It may be at that offset, which is the next one to save |
+| `reason` of `line` | An error is of a lost connection, or a defect | `Lost` is also for what Linux lacks for now, such as memory |
+| `told_offset` of the saver | A text that says that there is no offset | It says `null` for one row with anything else, or how many rows there are |
+| `with`, in the tests of `event` | The bytes change from a place on | Only as many change as the new ones are |
+| `with_headers`, in the tests of the Kafka codec | It makes a record, with an argument that does not exist | It makes a whole batch |
+| `refused`, in the tests of Base64 | The text has no bytes | It says whether `decode` refuses the text |
+
+**The new comments had mistakes too.** Two said more than what is proved: where `input` is after an error, in `wire`, and that the offset only moves if something was saved, in `after` of the consumer. Two others said that a function has no contract, and it has a small one. The first was seen when the specification was read for another function, and the others by the maintainer. No check sees that.
+
+**Broken on purpose.** The test of the scan has 15 functions with a wrong comment and 11 texts that have to pass. Each of 20 parts of the check was then taken out, one at a time. The first time, the test did not see one of them, the block with a title and nothing under it, and now it does. In a copy of a real file, an argument that changed its name, one that was missing, one too many, a missing `Returns:` and a file with no comments were all seen.

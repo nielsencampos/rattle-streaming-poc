@@ -1478,3 +1478,29 @@ Com um producer que envia cada registro sozinho, que é o pior caso, `5 an unkno
 **Quebrado de propósito.** O `TestWrongComments` tem 14 funções com um comentário errado e 3 com um certo. Cada regra da verificação foi depois tirada, uma de cada vez, e o teste sempre falhou. Nos arquivos reais, um argumento que mudou de nome, um que faltava, um a mais e um `Returns:` que faltava foram todos vistos.
 
 **O que a verificação não vê:** se uma frase é verdade. Só quem lê o código ao lado dela vê.
+
+## O comentário de cada função em Rattle
+
+27/12/2026, no mini PC. A mesma regra do Go, para as 1.011 funções de `rattle/`.
+
+- **483 funções não tinham os blocos que valem para elas,** ou não tinham todos, e 14 delas não tinham nenhum comentário. Agora têm, em quatro pull requests de comentários e neste. O código e o contrato de cada uma foram lidos antes, e nenhum defeito foi achado neles.
+- **O código é o mesmo.** Sem as linhas que começam com `///`, cada arquivo é idêntico ao de antes.
+- **O que não está provado vai em `Not proved:`,** também nas funções internas. As frases do log e quase todo o `program.rt` não têm contrato sobre o que fazem, e os comentários dizem isso.
+- **O `scripts/scan_rattle.py` agora falha** se falta um comentário ou um bloco, ou se um bloco está lá à toa. Ele também compara os nomes em `Args:` com os argumentos, na ordem deles. Ele não precisa do compilador, então o CI também o roda.
+- **O que ele não conta:** o `self` e os argumentos sem nome. Um bloco que só diz `Nothing` pode ficar, porque uma função pública que não pode falhar tem de dizer isso em `Raises:`.
+
+Estes 7 comentários antigos estavam errados:
+
+| Função | O que dizia | O que o código faz |
+|---|---|---|
+| `work` do consumer | Um sinal só é visto entre duas partes | Ele também para uma tentativa que abre uma conexão e lê o offset |
+| `next_part` do consumer | A parte tem de estar depois do offset do banco | Ela pode estar nesse offset, que é o próximo a salvar |
+| `reason` de `line` | Um erro é de uma conexão perdida, ou um defeito | `Lost` é também para o que falta ao Linux por um momento, como memória |
+| `told_offset` do saver | Um texto que diz que não há offset | Diz `null` para uma linha com qualquer outra coisa, ou quantas linhas há |
+| `with`, nos testes de `event` | Os bytes mudam a partir de um lugar | Só mudam tantos quantos são os novos |
+| `with_headers`, nos testes do codec do Kafka | Faz um registro, com um argumento que não existe | Faz um lote inteiro |
+| `refused`, nos testes de Base64 | O texto não tem bytes | Diz se o `decode` recusa o texto |
+
+**Os comentários novos também tiveram erros.** Dois diziam mais do que está provado: onde fica o `input` depois de um erro, em `wire`, e que o offset só anda se algo foi salvo, em `after` do consumer. Outros dois diziam que uma função não tem contrato, e ela tem um pequeno. O primeiro foi visto quando a especificação foi lida para outra função, e os demais pelo mantenedor. Nenhuma verificação vê isso.
+
+**Quebrado de propósito.** O teste do scan tem 15 funções com um comentário errado e 11 textos que têm de passar. Cada uma de 20 partes da verificação foi depois tirada, uma de cada vez. Na primeira vez, o teste não viu uma delas, a do bloco com título e nada embaixo, e agora vê. Em uma cópia de um arquivo real, um argumento que mudou de nome, um que faltava, um a mais, um `Returns:` que faltava e um arquivo sem comentários foram todos vistos.

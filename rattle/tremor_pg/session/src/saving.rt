@@ -203,7 +203,7 @@ fn write_group<'m>(first: usize, group: &[Command]) -> Result<Vec<u8>, Why<'m>>
 ///
 /// Returns:
 ///     Send: The next group, of at most 1,000 commands, or COMMIT if no command is left.
-///     Ended: A command does not fit in a message, so nothing is saved.
+///     Ended: A command does not fit in a message. The end is the one of `broken`.
 fn proceed<'a, 'm>(saving: Saving<'a>) -> Heard<'a, 'm>
     ensures { result ≡ rules.proceed saving }
 {
@@ -328,7 +328,7 @@ fn hear_begin<'a, 'm>(saving: Saving<'a>, step: Step, message: &Message<'m>) -> 
 ///
 /// Returns:
 ///     Wait: It is what the command had to change. The next one follows.
-///     Ended: It is not, or no command was waiting for it. Nothing is saved.
+///     Ended: It is not, or no command was waiting for it. The end is the one of `broken`.
 fn hear_count<'a, 'm>(saving: Saving<'a>, count: u64) -> Heard<'a, 'm>
     ensures { result ≡ rules.hear_count saving count }
 {
