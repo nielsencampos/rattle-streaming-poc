@@ -1451,3 +1451,30 @@ Un comentario decía menos de lo que debía: `ask` también da `Broken` después
 | `Store.savePart`, `Store.write` | Una fila que ya está ahí lleva a una nueva lectura del offset | Un offset que otra persona movió también, sin esa fila |
 
 **Lo que no se verifica:** ninguna herramienta compara un comentario con el código. Solo quien lee los dos ve un error.
+
+## Lo que la auditoría encontró en el consumer y en el producer
+
+27/12/2026. Cuatro cosas, cada una confirmada antes en el código. La última vino del CI, y no de la auditoría.
+
+- **Los errores de Kafka no tenían prueba.** Nada verificaba los 8 códigos que pasan, por el [ADR 21](../adr/0021-how-long-to-wait-and-when-to-stop.es-419.md), ni los que cuentan como tópico ausente. Ahora una prueba del consumer en Python lee los códigos del ADR. También intenta los que detienen, un error fatal, y que los 60 segundos empiezan de nuevo si Kafka tiene otro problema.
+- **Una línea sobre un intento que no vendría.** Si una señal llegaba durante un guardado que fallaba, el de Python escribía `trying again in 1 s`, y entonces salía. Ahora no escribe nada, como el de Rattle ([ADR 61](../adr/0061-what-the-program-carries-to-the-next-part.es-419.md)), y `docs/consumer.es-419.md` lo dice. El de Go tenía la misma línea, y su parte llegó [antes](#tres-correcciones-pequeñas-en-el-consumer-en-go-después-de-la-auditoría), en la pull request 109.
+- **Un pedazo del feed en el log.** Si el feed entero venía mal, el log recibía el error de `pydantic` como era: varias líneas, con una parte del texto. Ahora lo escribe `explain`, en una línea y sin ningún valor, como ya lo hacía para un evento. Los otros errores de una lectura también empiezan con su tipo, como `HTTPError`.
+- **Un lote que llegó en dos.** En el CI de la pull request 111, el caso `5 an unknown version` de `check_kafka.py` quería tres registros en un lote y encontró 2 lotes. `flush` no espera a `linger.ms`, y por eso `librdkafka` puede enviar el primer registro solo. Con su broker simulado, eso ocurrió en 52 de 60 intentos, y en 48 de 60 con el tópico ya conocido y el procesador ocupado. Con un Kafka real, aquí, no ocurrió en 300 intentos, la mayoría con el procesador ocupado, así que el CI es el único lugar en el que el caso falló por sí solo. Ahora el script escribe los bytes del lote, y nada puede dividirlo.
+
+Con un producer que envía cada registro solo, que es el peor caso, `5 an unknown version` y `9 a compacted topic` fallaban antes y pasan ahora. El segundo tenía el mismo problema: sin ningún lote de más de un registro, no había huecos. `11 compression` pasa en los dos, porque no cuenta lotes.
+
+**Visto fallar:** 17 roturas, todas en Python, entre ellas cada uno de los 8 códigos y cada uno de los 3 de un tópico ausente.
+
+## El comentario de cada función en Go
+
+27/12/2026, en un contenedor en la nube. La regla nueva del responsable del proyecto: toda función tiene un comentario con los bloques que valen para ella, sin excepción para las internas, el paquete `servers` y las pruebas. Y quien cambia una función cambia su comentario en el mismo pull request.
+
+- **147 funciones no tenían bloques,** o no los tenían todos. Ahora los tienen. El código de cada una se leyó antes, y no se encontró ningún defecto en él.
+- **El único código que cambió es el verificador,** en `go/internal/style`. Los demás archivos, sin los comentarios, son iguales antes y después.
+- **`scripts/check_go.sh` ahora falla** si falta un comentario o un bloque, o si un bloque está ahí para nada. También compara los nombres en `Args:` con los parámetros, en su orden: uno que falta, que sobra o que cambió falla.
+- **Lo que no cuenta como argumento:** la `t`, la `b` y la `m` de `testing`, y los que no tienen nombre, que la función no usa.
+- **`Raises:` es para aquello con lo que la propia función falla.** Una función que solo hace un error para que otra lo dé tiene ese error en `Returns:`. Una función auxiliar que detiene la prueba lo dice en su frase.
+
+**Roto a propósito.** `TestWrongComments` tiene 14 funciones con un comentario equivocado y 3 con uno correcto. Después se quitó cada regla de la verificación, una a la vez, y la prueba falló todas las veces. En los archivos reales, un argumento que cambió de nombre, uno que faltaba, uno de más y un `Returns:` que faltaba se vieron todos.
+
+**Lo que la verificación no ve:** si una frase es verdad. Solo lo ve quien lee el código al lado.

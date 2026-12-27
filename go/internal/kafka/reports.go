@@ -24,7 +24,12 @@ type reports struct {
 	over  bool
 }
 
-// tell gives the problem to the log, if it did not do it a short time ago.
+// tell gives a problem to the log, if it did not do it a short time ago. One that comes from this
+// program leaving is not told.
+//
+// Args:
+//
+//	err: The problem. Two with the same words are of the same kind.
 func (r *reports) tell(err error) {
 	if errors.Is(err, context.Canceled) || errors.Is(err, kgo.ErrClientClosed) {
 		return // it is this program that is leaving
@@ -55,6 +60,10 @@ func (r *reports) end() {
 }
 
 // OnBrokerE2E is called by the library after each request, also one that found no connection.
+//
+// Args:
+//
+//	done: How the request went, with its error if there is one.
 func (r *reports) OnBrokerE2E(_ kgo.BrokerMetadata, _ int16, done kgo.BrokerE2E) {
 	if err := done.Err(); err != nil {
 		r.tell(err)
@@ -62,6 +71,10 @@ func (r *reports) OnBrokerE2E(_ kgo.BrokerMetadata, _ int16, done kgo.BrokerE2E)
 }
 
 // OnBrokerConnect is called by the library after each try to connect.
+//
+// Args:
+//
+//	err: Why it did not connect, or nil if it did.
 func (r *reports) OnBrokerConnect(_ kgo.BrokerMetadata, _ time.Duration, _ net.Conn, err error) {
 	if err != nil {
 		r.tell(err)

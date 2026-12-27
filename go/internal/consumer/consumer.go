@@ -68,7 +68,11 @@ func (c *Consumer) Run(ctx context.Context) (code int) {
 	return chosen
 }
 
-// panicPlace gives the file and the line of the panic that is being recovered.
+// panicPlace looks for the place of the panic that is being recovered.
+//
+// Returns:
+//
+//	The file and the line, or "an unknown place" if it is not in the calls.
 func panicPlace() string {
 	callers := make([]uintptr, 32)
 	frames := runtime.CallersFrames(callers[:runtime.Callers(1, callers)])
@@ -189,7 +193,12 @@ func (c *Consumer) save(ctx context.Context, saved *store.Store, records []store
 	}
 }
 
-// tell writes the lines of a part that is saved.
+// tell writes the lines of a part that is saved: one for each refusal, and then the one of the
+// part.
+//
+// Args:
+//
+//	part: What the Store told.
 func (c *Consumer) tell(part store.Part) {
 	for _, refusal := range part.Refused {
 		c.Log.Warning("refused: offset %d, %s", refusal.Offset, refusal.Reason)
@@ -228,7 +237,15 @@ func (c *Consumer) pause(ctx context.Context, wait time.Duration, err error) err
 	}
 }
 
-// longer gives the next wait: twice as long, up to 30 seconds.
+// longer gives the next wait.
+//
+// Args:
+//
+//	wait: The one before it.
+//
+// Returns:
+//
+//	Twice as long, up to 30 seconds.
 func longer(wait time.Duration) time.Duration {
 	return min(2*wait, longestWait)
 }

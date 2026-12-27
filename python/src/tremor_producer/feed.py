@@ -126,7 +126,7 @@ def to_event(feature: Feature) -> Event:
 
 def explain(error: Exception) -> str:
     """
-    Say in one line what is wrong with an event, without the text that came from outside.
+    Say in one line what is wrong with an event, or with a feed. What does not fit is not shown.
 
     Args:
         error (Exception): What was raised.
@@ -139,7 +139,10 @@ def explain(error: Exception) -> str:
 
     problems = error.errors(include_url=False, include_input=False, include_context=False)
 
-    return "; ".join(f"{'.'.join(map(str, one['loc']))}: {one['msg']}" for one in problems)
+    # Without a field, it is the whole that is wrong.
+    parts = ((".".join(map(str, one["loc"])), one["msg"]) for one in problems)
+
+    return "; ".join(": ".join(filter(None, part)) for part in parts)
 
 
 def parse(text: bytes) -> tuple[list[Record], int]:

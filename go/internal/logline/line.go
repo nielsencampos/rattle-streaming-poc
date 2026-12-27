@@ -47,7 +47,15 @@ func Line(at time.Time, level slog.Level, text string) []byte {
 	return append(line, '\n')
 }
 
-// clamp gives the time, or the nearest one that has 4 digits in the year and is not before 1970.
+// clamp keeps a time between 1970 and the end of the year 9999, which has 4 digits.
+//
+// Args:
+//
+//	at: Any time, in UTC.
+//
+// Returns:
+//
+//	The same time, or the nearest one in those limits.
 func clamp(at time.Time) time.Time {
 	if at.Before(firstTime) {
 		return firstTime
@@ -59,6 +67,14 @@ func clamp(at time.Time) time.Time {
 }
 
 // levelName gives one of the three levels, which are not the names of slog.
+//
+// Args:
+//
+//	level: Any level of slog.
+//
+// Returns:
+//
+//	ERROR or WARNING from that level of slog on, and INFO for anything below.
 func levelName(level slog.Level) string {
 	switch {
 	case level >= slog.LevelError:
@@ -70,7 +86,17 @@ func levelName(level slog.Level) string {
 	}
 }
 
-// appendByte adds a byte of the text as it is, or as \x and two digits.
+// appendByte writes one byte of the text.
+//
+// Args:
+//
+//	line: The line up to it.
+//	b: The byte.
+//
+// Returns:
+//
+//	The line with the byte as it is, or as \x and two digits if it is a backslash or is not
+//	    printable ASCII.
 func appendByte(line []byte, b byte) []byte {
 	if b < ' ' || b > '~' || b == '\\' {
 		return fmt.Appendf(line, `\x%02x`, b)
