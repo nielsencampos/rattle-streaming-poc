@@ -43,10 +43,23 @@ fn letters(a: u8, b: u8, c: u8) -> [u8; 4]
 
 /// The bytes as text, in Base64.
 ///
-/// - Takes: `bytes`, any number of them.
-/// - Gives: their Base64, as RFC 4648 defines it with the common alphabet, and `=` at the end where
-///   bytes are missing: what `specs/Base64.antt` gives. There are no spaces and no line breaks.
-/// - Errors: none. It always ends and never panics.
+/// Args:
+///     bytes: Any number of them.
+///
+/// Returns:
+///     Their Base64, as RFC 4648 defines it with the common alphabet, and `=` at the end where
+///     bytes are missing: what `specs/Base64.antt` gives. There are no spaces and no line
+///     breaks.
+///
+/// Raises:
+///     Nothing.
+///
+/// Always:
+///     It ends and never panics.
+///
+/// Not proved:
+///     That `specs/Base64.antt` says what the RFC says. It gives the seven examples of the RFC and
+///     the whole alphabet.
 pub fn encode(bytes: &[u8]) -> Vec<u8>
     ensures { result ≡ rules.encode bytes.now }
 {
@@ -108,11 +121,19 @@ fn rough(text: &[u8]) -> Vec<u8>
 
 /// The bytes of a text in Base64.
 ///
-/// - Takes: `text`, any bytes.
-/// - Gives: the only bytes for which `encode` gives exactly this text.
-/// - Errors: `None` when no bytes have this text: a wrong letter, a space or a line break, a size
-///   that is not a multiple of 4, a `=` that is missing or out of place, or bits that are left over
-///   and are not zero. It always ends and never panics.
+/// Args:
+///     text: Any bytes.
+///
+/// Returns:
+///     The only bytes for which `encode` gives exactly this text.
+///
+/// Raises:
+///     None: When no bytes have this text: a wrong letter, a space or a line break, a size that is
+///         not a multiple of 4, a `=` that is missing or out of place, or bits that are left over
+///         and are not zero.
+///
+/// Always:
+///     It ends and never panics.
 pub fn decode(text: &[u8]) -> Option<Vec<u8>>
     ensures read { result ≡ rules.decode text.now }
     ensures only {

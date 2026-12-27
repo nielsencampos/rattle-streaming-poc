@@ -356,9 +356,18 @@ fn hear_commit<'a, 'm>(saving: Saving<'a>, step: Step, message: &Message<'m>) ->
 
 /// Starts a transaction, with no answer yet.
 ///
-/// - Takes: `commands`, all that it does, in order, each one prepared before. The transaction has
-///   to be the only thing that goes on in the connection, and no other one may be open.
-/// - Gives: the state for `hear`, and the bytes of BEGIN to send. It never fails.
+/// Args:
+///     commands: All that it does, in order, each one prepared before.
+///
+/// Returns:
+///     The state for `hear`, and the bytes of BEGIN to send.
+///
+/// Raises:
+///     Nothing.
+///
+/// Up to who calls:
+///     The transaction has to be the only thing that goes on in the connection, and no other one
+///     may be open.
 pub fn begin<'a>(commands: &'a [Command<'a>]) -> (Saving<'a>, Vec<u8>)
     ensures { result ≡ rules.begin commands }
 {
@@ -378,14 +387,24 @@ pub fn begin<'a>(commands: &'a [Command<'a>]) -> (Saving<'a>, Vec<u8>)
 
 /// What to do after a message, while a transaction goes on.
 ///
-/// - Takes: `saving`, from `begin` or from the last `Wait` or `Send`; and `message`, the next one.
-/// - Gives: `Wait` if more answers have to come; `Send` with the next group, of at most 1,000
-///   commands, or with COMMIT alone; or `Ended`. It never fails.
-/// - COMMIT goes only when every command was answered, with no error, with the rows that it had to
-///   change, and PostgreSQL said that the transaction is open. This holds whatever messages come.
-/// - `Saved` only after COMMIT went and PostgreSQL answered COMMIT. `NotSaved` only if COMMIT did
-///   not go, or if its answer was ROLLBACK or an error of severity `ERROR`. The rest is `NotKnown`.
-/// - A setting or a notice changes nothing.
+/// Args:
+///     saving: The state from `begin` or from the last `Wait` or `Send`.
+///     message: The next that came.
+///
+/// Returns:
+///     Wait: If more answers have to come. A setting or a notice changes nothing.
+///     Send: With the next group, of at most 1,000 commands, or with COMMIT alone.
+///     Ended: `Saved` only after COMMIT was given to send and PostgreSQL answered COMMIT.
+///         `NotSaved` only if COMMIT was not given to send, or if its answer was ROLLBACK or an
+///         error of severity `ERROR`. The rest is `NotKnown`.
+///
+/// Raises:
+///     Nothing.
+///
+/// Always:
+///     COMMIT goes only when every command was answered, with no error, with the rows that it had
+///     to change, and PostgreSQL said that the transaction is open. This holds whatever messages
+///     come.
 pub fn hear<'a, 'm>(saving: Saving<'a>, message: &Message<'m>) -> Heard<'a, 'm>
     ensures { result ≡ rules.hear saving message.now }
 {
@@ -417,9 +436,16 @@ pub fn hear<'a, 'm>(saving: Saving<'a>, message: &Message<'m>) -> Heard<'a, 'm>
 
 /// How a transaction ended, if the connection broke, or if it gave bytes that are no message.
 ///
-/// - Takes: `saving`, the last state. If bytes were being sent, it is the one that came with them.
-/// - Gives: `NotSaved` if COMMIT was not sent; `NotKnown` if it was, also in part; and `Saved` if
-///   PostgreSQL had answered COMMIT already. It never fails.
+/// Args:
+///     saving: The last state. If bytes were being sent, it is the one that came with them.
+///
+/// Returns:
+///     NotSaved: If COMMIT was not given to send yet.
+///     NotKnown: If it was, even if none of its bytes went out, and no answer to it came.
+///     Saved: If PostgreSQL had answered COMMIT already.
+///
+/// Raises:
+///     Nothing.
 pub fn lost<'m>(saving: Saving) -> End<'m>
     ensures { result ≡ rules.broken saving.stage types.saving-Why.Lost }
 {

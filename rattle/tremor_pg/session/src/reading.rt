@@ -34,13 +34,21 @@ pub enum Got<'a> {
 
 /// Writes a question: one command that was prepared, outside a transaction.
 ///
-/// - Takes: `statement`, the name of the command; and `values`, one for each `$` of it.
-/// - Gives: the state for `hear_row`, and the bytes to send.
-/// - Errors: what `write_bind` refuses: a zero byte in the name, too many values, or a message that
-///   is too large.
-/// - Only for a SELECT: an INSERT would be saved at once, with no COMMIT. This function sees only
-///   the name, so whoever prepares the command has to check it with `asks_only`, as `pg_client`
-///   does.
+/// Args:
+///     statement: The name of the command.
+///     values: One for each `$` of it.
+///
+/// Returns:
+///     The state for `hear_row`, and the bytes to send.
+///
+/// Raises:
+///     What `write_bind` refuses: a zero byte in the name, too many values, or a message that is
+///     too large.
+///
+/// Up to who calls:
+///     Only for a SELECT: an INSERT would be saved at once, with no COMMIT. This function sees only
+///     the name, so whoever prepares the command has to check it with `asks_only`, as `pg_client`
+///     does.
 pub fn ask(statement: &[u8], values: &[Value]) -> Result<(Reading, Vec<u8>), Refused>
     ensures { result ≡ rules.ask statement.now values.now }
 {
@@ -53,11 +61,23 @@ pub fn ask(statement: &[u8], values: &[Value]) -> Result<(Reading, Vec<u8>), Ref
 
 /// What to do after a message, while the answer comes.
 ///
-/// - Takes: `reading`, from `ask` or from the last `Wait` or `Row`; and `message`, the next one.
-/// - Gives: `Row` for a row, which is in `message`; `Wait` for a setting, a notice or a step of the
-///   answer; `Done` when PostgreSQL is ready, with no transaction open, and said the same number of
-///   rows that came; `Refused` after an error; and `Unexpected` for the rest. It never fails.
-/// - After `Refused` or `Unexpected`, close the connection. The rows count only after `Done`.
+/// Args:
+///     reading: The state from `ask` or from the last `Wait` or `Row`.
+///     message: The next that came.
+///
+/// Returns:
+///     Row: For a row, which is in `message`.
+///     Wait: For a setting, a notice or a step of the answer.
+///     Done: When PostgreSQL is ready, with no transaction open, and said the same number of rows
+///         that came.
+///     Refused: After an error.
+///     Unexpected: For the rest.
+///
+/// Raises:
+///     Nothing.
+///
+/// Up to who calls:
+///     After `Refused` or `Unexpected`, close the connection. The rows count only after `Done`.
 pub fn hear_row<'a>(reading: Reading, message: &Message<'a>) -> Got<'a>
     ensures { result ≡ rules.hear_row reading message.now }
 {
