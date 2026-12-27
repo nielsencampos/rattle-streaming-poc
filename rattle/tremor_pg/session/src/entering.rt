@@ -59,8 +59,14 @@ pub enum Entry<'a, 'b> {
 
 /// The state of a connection that just sent its first message.
 ///
-/// - Takes: `login`, the password and the random text, or `None` to enter without a password.
-/// - Gives: the state for `hear_entry`. It never fails.
+/// Args:
+///     login: The password and the random text, or `None` to enter without a password.
+///
+/// Returns:
+///     The state for `hear_entry`.
+///
+/// Raises:
+///     Nothing.
 pub fn enter<'a>(login: Option<Login<'a>>) -> Entering<'a>
     ensures { result ≡ rules.entering login }
 {
@@ -134,19 +140,36 @@ fn authentication<'a, 'b>(entering: Entering<'a>, code: u32, extra: &[u8]) -> En
 
 /// What to do after a message, while the connection waits to be let in.
 ///
-/// - Takes: `entering`, from `enter` or from the last `Wait` or `Send`; and `message`, the next
-///   one.
-/// - Gives: `Wait` for a setting, a notice, the key of the process, a right signature or the word
-///   that nothing more is asked for; `Send`, with the bytes, for each of the two texts of SCRAM;
-///   `Entered` when PostgreSQL is ready after that word; `Password` if it asks for a password in a
-///   way that this client does not give; `Exchange` if its first text is refused; `Unproven` if it
-///   lets in a client that has a password before a right signature, or if the signature is wrong;
-///   `Refused` after an error; and `Unexpected` for the rest, or if a text of SCRAM does not fit in
-///   a message. It never fails.
-/// - With a password, `Entered` only comes after a right signature, whatever messages came:
-///   `lemmas/Entries.antt` proves it. That nobody makes it without knowing the password is
-///   supposed, and not proved.
-/// - After anything but `Wait`, `Send` and `Entered`, close the connection, and send nothing more.
+/// Args:
+///     entering: The state from `enter` or from the last `Wait` or `Send`.
+///     message: The next that came.
+///
+/// Returns:
+///     Wait: For a setting, a notice, the key of the process, a right signature or the word that
+///         nothing more is asked for.
+///     Send: With the bytes, for each of the two texts of SCRAM.
+///     Entered: When PostgreSQL is ready after that word.
+///     Password: If it asks for a password and there is none, or in a way that this client does not
+///         give.
+///     Exchange: If its first text is refused.
+///     Unproven: If it lets in a client that has a password before a right signature, or if the
+///         signature is wrong.
+///     Refused: After an error.
+///     Unexpected: For the rest, or if a text of SCRAM does not fit in a message.
+///
+/// Raises:
+///     Nothing.
+///
+/// Always:
+///     With a password, `Entered` only comes after a right signature, whatever messages came:
+///     `lemmas/Entries.antt` proves it.
+///
+/// Not proved:
+///     That nobody makes the signature without knowing the password. That is supposed.
+///
+/// Up to who calls:
+///     After anything but `Wait`, `Send` and `Entered`, close the connection, and send nothing
+///     more.
 pub fn hear_entry<'a, 'b>(entering: Entering<'a>, message: &Message<'b>) -> Entry<'a, 'b>
     ensures { result ≡ rules.hear_entry entering message.now }
 {

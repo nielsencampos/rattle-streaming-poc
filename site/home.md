@@ -20,11 +20,11 @@ What was tried, what got stuck, how it was solved and how long it took.
 - [Phase 2](../docs/journal/phase-2.md): the messages of Kafka, proved in Rattle and tested with a real broker, and the two blind spots of the proofs that review found.
 - [Phase 3](../docs/journal/phase-3.md): the Kafka client, proved in Rattle and tested with a real Kafka that stops, dies and comes back, what the review could make the proof accept, and the defect that the tests found in our producer.
 - [Phase 4](../docs/journal/phase-4.md): the PostgreSQL client, proved in Rattle, the entry with a password, only in a server that signs, the kills in the middle of batches with a real PostgreSQL, and what to do when nobody knows if a batch was saved.
-- [Phase 5](../docs/journal/phase-5.md): the earthquake consumer, in progress. For now, the decisions, what a real PostgreSQL showed before any code, and the migration that prepares the tables.
+- [Phase 5](../docs/journal/phase-5.md): the earthquake consumer, in progress. The one in Rattle is written, with the path of the offset proved, and the ones in Python and Go leave the same tables. The general review, the images and a rehearsal with the whole catalog are missing.
 
 ## What it is
 
-The USGS publishes the earthquakes of the whole world. A producer, in Python, reads them and sends them to Kafka. The plan is that a consumer checks each one and keeps it in PostgreSQL, and that this consumer and its Kafka and PostgreSQL clients are written in [Rattle](https://github.com/anthropics/rattle), a language that proves programs correct down to the executable.
+The USGS publishes the earthquakes of the whole world. A producer, in Python, reads them and sends them to Kafka. A consumer checks each one and keeps it in PostgreSQL. This consumer and its Kafka and PostgreSQL clients are written in [Rattle](https://github.com/anthropics/rattle), a language that proves programs correct down to the executable.
 
 ## Where it is now
 
@@ -65,17 +65,22 @@ Phases 0 to 4 are done, and the [plan](../docs/plan.md) describes them all. Phas
 - It says "saved" only if PostgreSQL answered `COMMIT`. If nobody can know, it says so, and never "saved" or "not saved". It never panics.
 - With a password, no command goes to the server before its right signature. That nobody makes this signature without knowing the password is supposed, and not proved.
 
+**Proved:** the path of the offset in the consumer, in [`rattle/consumer`](../rattle/consumer).
+
+- Only an answer of PostgreSQL moves the offset, or the count of what is saved, and the Kafka client is told that number, and no other.
+- Each try gets the next records, in order, and the offset that the try before it left.
+
 **Tested, but not proved:**
 
 - That those responses are the ones that Kafka sent. A real Kafka was stopped, killed and limited, and the client was killed 689 times in one run: nothing was lost, repeated or out of order.
 - That PostgreSQL keeps what it confirmed, and undoes a transaction whose connection closed before `COMMIT`. In one run with a real one, the client was killed or told to leave more than 600 times, and the server went away 12 times: nothing was lost or repeated.
+- The rest of the consumer: its SQL, its log, its waits, and what happens when it is killed, or its servers are killed, stopped or frozen. Two other consumers, in Python and in Go, leave the same tables.
 - The producer, which is in Python. Its first real run published 1,812 earthquakes in Kafka.
 - That a decoder keeps the same stack and reserves no memory before its checks, however many items. Tests with a million items show it, and the code uses loops, with no recursion.
 - What the values of Kafka mean, such as an offset of -1 with an error. The specs say which bytes come, not what Kafka means by them.
 
 **Not proved:**
 
-- The whole consumer in Rattle, which is in progress. The path of the offset is proved. Its log, its waits and what happens when it or its servers die are only tested.
 - What the Kafka client cannot see: if the topic is made again, or Kafka loses the end of the log, and the log then grows past the saved offset, [records are missed with no warning](../docs/adr/0022-where-the-client-connects-and-starts.md).
 - The compiler. The one built here comes with no proof about itself, and we trust it.
 - The world outside: the network, Kafka and PostgreSQL. A proof covers what our code does with what they answer.

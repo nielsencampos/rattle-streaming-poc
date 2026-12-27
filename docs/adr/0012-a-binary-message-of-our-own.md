@@ -16,7 +16,7 @@ The consumer, in Rattle, has to read each message with a proof that it never rea
 
 ## Decision
 
-A format of our own, described byte by byte in [the message format](../message-format.md). The Rattle code that reads strings and arrays for Kafka also reads them here. The first byte is the version.
+A format of our own, described byte by byte in [the message format](../message-format.md). The Rattle code that reads strings and arrays for Kafka also reads them here. [Decision 50](0050-the-proof-is-against-how-a-message-is-written.md) changed this: only the numbers and the bytes are read by the same code. The first byte is the version.
 
 ## Consequences
 

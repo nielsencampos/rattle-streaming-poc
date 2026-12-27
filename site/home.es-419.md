@@ -20,11 +20,11 @@ Qué se intentó, qué se trabó, cómo se resolvió y cuánto tiempo tomó.
 - [Fase 2](../docs/journal/phase-2.es-419.md): los mensajes de Kafka, con prueba formal en Rattle y tests con un broker real, y los dos puntos ciegos de las pruebas formales que encontró la revisión.
 - [Fase 3](../docs/journal/phase-3.es-419.md): el cliente de Kafka, con prueba formal en Rattle y tests con un Kafka real que se detiene, muere y vuelve, lo que la revisión logró que la prueba aceptara, y el defecto que los tests encontraron en nuestro producer.
 - [Fase 4](../docs/journal/phase-4.es-419.md): el cliente de PostgreSQL, demostrado en Rattle, la entrada con contraseña, solo en un servidor que firma, las muertes en medio de lotes con un PostgreSQL real, y qué hacer cuando nadie sabe si un lote se guardó.
-- [Fase 5](../docs/journal/phase-5.es-419.md): el consumer de terremotos, en curso. Por ahora, las decisiones, lo que un PostgreSQL real mostró antes de cualquier código, y la migration que prepara las tablas.
+- [Fase 5](../docs/journal/phase-5.es-419.md): el consumer de terremotos, en curso. El de Rattle está escrito, con el camino del offset probado, y los de Python y Go dejan las mismas tablas. Faltan la revisión general, las imágenes y un ensayo con el catálogo completo.
 
 ## Qué es
 
-El USGS publica los terremotos de todo el mundo. Un producer, en Python, los lee y los envía a Kafka. El plan es que un consumer revise cada uno y lo guarde en PostgreSQL, y que ese consumer y sus clientes de Kafka y PostgreSQL estén escritos en [Rattle](https://github.com/anthropics/rattle), un lenguaje que prueba que los programas son correctos hasta el ejecutable.
+El USGS publica los terremotos de todo el mundo. Un producer, en Python, los lee y los envía a Kafka. Un consumer revisa cada uno y lo guarda en PostgreSQL. Ese consumer y sus clientes de Kafka y PostgreSQL están escritos en [Rattle](https://github.com/anthropics/rattle), un lenguaje que prueba que los programas son correctos hasta el ejecutable.
 
 ## En qué punto está
 
@@ -65,17 +65,22 @@ Las Fases 0 a 4 están listas, y el [plan](../docs/plan.es-419.md) las describe 
 - Solo dice "guardado" si PostgreSQL respondió `COMMIT`. Si nadie puede saberlo, lo dice, y nunca "guardado" ni "no guardado". Nunca entra en pánico.
 - Con una contraseña, ningún comando va al servidor antes de la firma correcta de este. Que nadie haga esa firma sin saber la contraseña es una suposición, y no está probado.
 
+**Con prueba formal:** el camino del offset en el consumer, en [`rattle/consumer`](../rattle/consumer).
+
+- Solo una respuesta de PostgreSQL cambia el offset, o la cuenta de lo que está guardado, y el cliente de Kafka oye ese número, y ningún otro.
+- Cada intento recibe los próximos `records`, en orden, y el offset que dejó el intento anterior.
+
 **Con tests, pero sin prueba formal:**
 
 - Que esas respuestas son las que mandó Kafka. Un Kafka real se detuvo, se mató y se limitó, y el cliente se mató 689 veces en una ejecución: nada se perdió, se repitió ni salió de orden.
 - Que PostgreSQL conserva lo que confirmó y deshace una transacción cuya conexión se cerró antes del `COMMIT`. En una ejecución con uno real, al cliente se lo mató o se le avisó que saliera más de 600 veces, y el servidor se cayó 12 veces: nada se perdió ni se repitió.
+- El resto del consumer: el SQL, el log, las esperas, y lo que pasa cuando se lo mata, o cuando sus servidores se matan, se detienen o se congelan. Otros dos consumers, en Python y en Go, dejan las mismas tablas.
 - El producer, que está en Python. Su primera ejecución real publicó 1.812 terremotos en Kafka.
 - Que un decodificador mantiene la misma pila y no reserva memoria antes de sus revisiones, con cuantos elementos sean. Tests con un millón de elementos lo muestran, y el código usa bucles, sin recursión.
 - Qué quieren decir los valores de Kafka, como un offset −1 con error. Las especificaciones dicen qué bytes vienen, no qué quiere decir Kafka con ellos.
 
 **Sin prueba formal:**
 
-- Todo el consumer en Rattle, que está en curso. El camino del offset está demostrado. Su log, sus esperas y lo que pasa cuando él o sus servidores mueren solo se ponen a prueba.
 - Lo que el cliente de Kafka no puede ver: si el tópico se hace de nuevo, o si Kafka pierde el final del log, y el log después crece más allá del offset guardado, [se pierden `records` sin aviso](../docs/adr/0022-where-the-client-connects-and-starts.es-419.md).
 - El compilador. El que se compiló aquí viene sin una prueba sobre sí mismo, y confiamos en él.
 - El mundo de afuera: la red, Kafka y PostgreSQL. Una prueba cubre lo que nuestro código hace con lo que ellos responden.

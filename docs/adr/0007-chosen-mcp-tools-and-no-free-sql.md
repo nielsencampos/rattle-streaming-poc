@@ -18,6 +18,8 @@ AI assistants will ask questions about the earthquakes, through an MCP server. T
 
 A server in Python with the official SDK, `mcp` 2.4.1, and seven read-only tools: search, largest, one event, revisions, counts, rejected events, and how recent the data is. There is no free SQL. The database user can only SELECT, with a time limit, and cannot see `consumer_offsets`.
 
+The [plan](../plan.md) changed a part of this: Phase 6 makes three servers with the same tools, in Rattle, Python and Go, and writes the decisions of the one in Rattle. The tools, and no free SQL, stay as they are here.
+
 ## Consequences
 
 - The user of the database is the real protection. The tools only make it comfortable.
