@@ -932,3 +932,18 @@ O `scripts/check_try.py` precisa da linha, para ver que o programa em Rattle par
 **Os testes inteiros do programa em Python** rodaram com a regra, o que a revisão não tinha terminado: 93 de 93. O `compare_consumers.py` com Python e Go deu igual.
 
 **Ainda não testado:** o `check_try.py` com o programa provado. Só a máquina com o compilador pode fazer isso.
+
+## O producer confere a sua configuração
+
+O producer aceitava qualquer tópico e qualquer porta. Um valor errado só aparecia depois, como erro da biblioteca do Kafka, com os feeds já lidos. A porta 70000 até virava a porta 4464, sem aviso. Agora o `produce` e o `show-messages` conferem os dois primeiro, com as regras, a ordem e as frases do consumer.
+
+- **Um lugar só:** o `tremor_producer/settings.py` tem as regras, e o consumer em Python também as usa.
+- **O tópico era lido quando o módulo era importado.** Agora o programa lê o tópico quando começa, e o entrega a quem publica.
+- **O código de saída:** 0 sem `--once`, como nos consumers, para o Docker não iniciar o programa de novo. Com `--once`, e no `show-messages`, 1.
+- **A senha e a porta do PostgreSQL** não são do producer. Um caso do `testdata/settings-v1.json` em que só uma delas está errada é bom para ele.
+
+Os testes passam 65 dos 66 casos desse arquivo pelo producer. No outro tudo está errado, e a frase é a da senha. Os testes veem que, com um valor errado, nenhum feed é lido e nenhum cliente do Kafka é criado. Os comandos reais também foram executados com valores errados: uma linha, sem a pilha de chamadas e sem o valor.
+
+**Quebrado de propósito:** 24 vezes, nas regras, na ordem delas, na frase, nos códigos de saída e no que vem primeiro. Os testes viram todas.
+
+**A revisão achou uma que eles não viam.** Com `earthquakes` fixo em quem publica, ou no que o `show-messages` lê, os testes passavam: eles só viam o nome entregue. Agora um teste usa um Kafka real com um tópico de outro nome. As mensagens do `produce --once` vão para ele, o `show-messages` lê dele, e o `earthquakes` continua vazio. Com cada um dos dois quebrado, ele falha.

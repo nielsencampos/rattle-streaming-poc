@@ -5,7 +5,10 @@ what it cannot be asked to do, a fake one.
 
 import json
 import os
+import re
 import signal
+import subprocess
+import sys
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -15,18 +18,22 @@ from time import sleep
 from typing import Any
 
 import pytest
-from confluent_kafka import KafkaError, KafkaException, Producer
+from confluent_kafka import Consumer, KafkaError, KafkaException, Message, Producer, TopicPartition
 from confluent_kafka.admin import AdminClient
+from confluent_kafka.cimpl import NewTopic
 
 from conftest import Stack
 from fake_broker import FakeBroker
+from test_records import SETTINGS
 from tremor_producer import main, show, source
 from tremor_producer.feed import parse
-from tremor_producer.publisher import IPV4, TOPIC, Publisher
+from tremor_producer.publisher import IPV4, Publisher
+from tremor_producer.settings import Kafka, read_kafka
 from tremor_producer.source import Source
 
 FEED = (Path(__file__).parent / "fixtures" / "feed.geojson").read_bytes()
 RECORDS = parse(FEED)[0]
+TOPIC = "earthquakes"  # as in docker-compose.yml
 MODIFIED = "Wed, 23 Dec 2026 17:50:17 GMT"
 
 
@@ -117,7 +124,9 @@ def topic(stack: Stack, monkeypatch: pytest.MonkeyPatch) -> Iterator[Stack]:
     stack.compose("run", "--rm", "create-topic")
     monkeypatch.setenv("TREMOR_KAFKA_PORT", stack.environment["TREMOR_KAFKA_PORT"])
     yield stack
-    admin = AdminClient({"bootstrap.servers": main.kafka_address(), "broker.address.family": IPV4})
+    admin = AdminClient(
+        {"bootstrap.servers": read_kafka(os.environ).servers, "broker.address.family": IPV4}
+    )
     admin.delete_topics([TOPIC])[TOPIC].result(10)
 
 
@@ -176,7 +185,7 @@ def test_a_feed_that_cannot_be_read(
     usgs.status, usgs.text = status, text
     feed = Source("feed", usgs.url, interval=60)
 
-    assert not main.read_once(feed, Publisher("127.0.0.1:1"))
+    assert not main.read_once(feed, Publisher("127.0.0.1:1", TOPIC))
     assert feed.last_modified is None
 
 
@@ -186,7 +195,7 @@ def test_the_same_version_goes_once(
     """
     A feed read twice is sent once, and a new version of an event goes too.
     """
-    publisher = Publisher(main.kafka_address())
+    publisher = Publisher(read_kafka(os.environ).servers, TOPIC)
     feed = Source("feed", usgs.url, interval=60)
 
     assert main.read_once(feed, publisher)
@@ -211,7 +220,7 @@ def test_batches_are_not_compressed(topic: Stack) -> None:
     """
     What is in the disk of Kafka is what the plan asks for: no compression, and idempotence.
     """
-    publisher = Publisher(main.kafka_address())
+    publisher = Publisher(read_kafka(os.environ).servers, TOPIC)
     publisher.publish(RECORDS)
     log_file = f"/var/lib/kafka/data/{TOPIC}-0/00000000000000000000.log"
     dump = topic.compose(
@@ -235,7 +244,7 @@ def test_nothing_counts_as_sent_without_kafka(
     With Kafka out of reach, the events stay as not sent, and the feed is asked for in full again.
     """
     monkeypatch.setattr("tremor_producer.publisher.FLUSH_SECONDS", 5)
-    publisher = Publisher("127.0.0.1:1", message_timeout_ms=300)
+    publisher = Publisher("127.0.0.1:1", TOPIC, message_timeout_ms=300)
     feed = Source("feed", usgs.url, interval=60)
 
     assert not main.read_once(feed, publisher)
@@ -276,7 +285,7 @@ def test_a_producer_that_went_mute_is_replaced(
     monkeypatch.setattr("tremor_producer.publisher.Producer", make)
     monkeypatch.setattr("tremor_producer.publisher.FLUSH_SECONDS", 3)
     broker.stopping = True
-    publisher = Publisher(broker.address)
+    publisher = Publisher(broker.address, TOPIC)
 
     assert publisher.publish(RECORDS) == 6
     assert publisher.confirmed == set()
@@ -302,7 +311,7 @@ def test_an_answer_to_the_old_producer_changes_nothing(
     again: twice in Kafka is fine, since the consumer ignores the second.
     """
     monkeypatch.setattr("tremor_producer.publisher.FLUSH_SECONDS", 3)
-    publisher = Publisher(broker.address)
+    publisher = Publisher(broker.address, TOPIC)
     broker.answers.clear()
 
     assert publisher.publish(RECORDS) == 6
@@ -326,7 +335,7 @@ def test_a_fatal_error_stops_the_program() -> None:
     """
     After one, this producer would never send anything again, so it does not go on in silence.
     """
-    publisher = Publisher("127.0.0.1:1")
+    publisher = Publisher("127.0.0.1:1", TOPIC)
     fatal = KafkaError(KafkaError._FATAL, "made up", fatal=True)
 
     with pytest.raises(KafkaException):
@@ -354,6 +363,42 @@ def test_once_and_again(
     usgs.status = 500
 
     assert main.main(["--once"]) == 1
+
+
+def test_another_topic(
+    usgs: FakeUsgs,
+    topic: Stack,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    With another name in the settings, a real Kafka gets and gives the messages there, and nothing
+    goes to the usual topic, which is there too.
+    """
+    kafka: dict[str, str | int | float | bool] = {
+        "bootstrap.servers": read_kafka(os.environ).servers,
+        "broker.address.family": IPV4,
+    }
+    admin = AdminClient(kafka)
+    admin.create_topics([NewTopic("another", 1, 1)])["another"].result(10)
+    monkeypatch.setenv("TREMOR_TOPIC", "another")
+    monkeypatch.setattr(main, "usgs_sources", lambda: [Source("feed", usgs.url, interval=60)])
+
+    try:
+        assert main.main(["--once"]) == 0
+
+        seen = shown(capsys)
+        reader = Consumer(kafka | {"group.id": "test"})
+        ends = {
+            name: reader.get_watermark_offsets(TopicPartition(name, 0), 10)
+            for name in (TOPIC, "another")
+        }
+        reader.close()
+    finally:
+        admin.delete_topics(["another"])["another"].result(10)
+
+    assert ends == {TOPIC: (0, 0), "another": (0, 6)}
+    assert [one["event_id"] for one in seen] == [record.event_id for record in RECORDS]
 
 
 def test_it_runs_until_a_signal(
@@ -394,7 +439,9 @@ def test_show_a_message_that_is_not_ours(topic: Stack, capsys: pytest.CaptureFix
     """
     Bytes that cannot be read are shown as an error, and do not hide the next message.
     """
-    producer = Producer({"bootstrap.servers": main.kafka_address(), "broker.address.family": IPV4})
+    producer = Producer(
+        {"bootstrap.servers": read_kafka(os.environ).servers, "broker.address.family": IPV4}
+    )
     producer.produce(TOPIC, value=b"\x02")
     producer.produce(TOPIC, value=RECORDS[0].value)
     producer.flush(10)
@@ -407,17 +454,109 @@ def test_show_a_message_that_is_not_ours(topic: Stack, capsys: pytest.CaptureFix
     assert json.loads(second)["event_id"] == RECORDS[0].event_id
 
 
-@pytest.mark.parametrize(("port", "address"), [(None, "9092"), ("", "9092"), ("19092", "19092")])
-def test_the_port_of_kafka(monkeypatch: pytest.MonkeyPatch, port: str | None, address: str) -> None:
-    """
-    An empty variable counts as missing, as in the consumers.
-    """
-    if port is None:
-        monkeypatch.delenv("TREMOR_KAFKA_PORT", raising=False)
-    else:
-        monkeypatch.setenv("TREMOR_KAFKA_PORT", port)
+MINE = ("TREMOR_TOPIC", "TREMOR_KAFKA_PORT")
+WRONG = [case for case in SETTINGS if case.get("error", "").startswith(MINE)]
+RIGHT = [case for case in SETTINGS if "settings" in case]
+# Only the password or the port of PostgreSQL is wrong, and the producer uses neither.
+NOT_MINE = [
+    case
+    for case in SETTINGS
+    if case not in WRONG + RIGHT and not set(MINE) & set(case["variables"])
+]
 
-    assert main.kafka_address() == f"localhost:{address}"
+
+@pytest.mark.parametrize("case", RIGHT + NOT_MINE, ids=lambda case: case["name"])
+def test_the_shared_settings_that_are_right(case: dict[str, Any]) -> None:
+    """
+    The topic and the port are those of testdata/settings-v1.json, as in the consumers. What is only
+    of the consumers does not stop the producer.
+    """
+    wanted = case.get("settings", {"topic": TOPIC, "kafka_port": 9092})
+
+    assert read_kafka(case["variables"]) == Kafka(wanted["topic"], wanted["kafka_port"])
+
+
+@pytest.mark.parametrize("case", WRONG, ids=lambda case: case["name"])
+def test_the_shared_settings_that_are_wrong(
+    case: dict[str, Any],
+    usgs: FakeUsgs,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    Both programs say the sentence of the consumers and leave, before the feed and before Kafka.
+    """
+
+    def never(*_: object) -> None:
+        """
+        Take the place of a client of Kafka.
+        """
+        raise AssertionError("it went to Kafka")
+
+    for name in MINE:
+        monkeypatch.delenv(name, raising=False)
+
+    for name, value in case["variables"].items():
+        monkeypatch.setenv(name, value)
+
+    monkeypatch.setattr(main, "usgs_sources", lambda: [Source("day", usgs.url, 0)])
+    monkeypatch.setattr(main, "Publisher", never)
+    monkeypatch.setattr(show, "Consumer", never)
+
+    assert (main.main([]), main.main(["--once"]), show.main([])) == (0, 1, 1)
+    assert [one.getMessage() for one in caplog.records] == [f"stopped: {case['error']}"] * 2
+    assert capsys.readouterr().err.splitlines()[-1] == f"stopped: {case['error']}"
+    assert usgs.asked == []
+
+
+@pytest.mark.parametrize(
+    ("command", "code", "start"),
+    [
+        (["produce"], 0, r"\S+ \S+ ERROR "),
+        (["produce", "--once"], 1, r"\S+ \S+ ERROR "),
+        (["show-messages"], 1, ""),
+    ],
+)
+def test_a_wrong_setting_is_one_line(command: list[str], code: int, start: str) -> None:
+    """
+    The real commands: no traceback, and not the value. If both are wrong, the topic comes first, as
+    in the consumers.
+    """
+    done = subprocess.run(
+        [Path(sys.executable).parent / command[0], *command[1:]],
+        env=os.environ | {"TREMOR_TOPIC": "a wrong one", "TREMOR_KAFKA_PORT": "0"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert (done.returncode, done.stdout) == (code, "")
+    assert re.fullmatch(f"{start}stopped: TREMOR_TOPIC is not a name of a topic\n", done.stderr)
+
+
+def test_the_topic_of_the_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    The name is read when the program starts, and not when it is imported.
+    """
+    seen: list[object] = []
+
+    def read_last(kafka: Kafka, _: int) -> list[Message]:
+        """
+        Keep where it had to read.
+        """
+        seen.append(kafka)
+
+        return []
+
+    monkeypatch.setenv("TREMOR_TOPIC", "another")
+    monkeypatch.setenv("TREMOR_KAFKA_PORT", "19092")
+    monkeypatch.setattr(main, "usgs_sources", list)
+    monkeypatch.setattr(main, "Publisher", lambda *given: seen.append(given))
+    monkeypatch.setattr(show, "read_last", read_last)
+
+    assert (main.main(["--once"]), show.main([])) == (0, 0)
+    assert seen == [("localhost:19092", "another"), Kafka("another", 19092)]
 
 
 def test_show_without_kafka(monkeypatch: pytest.MonkeyPatch) -> None:
