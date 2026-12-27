@@ -39,7 +39,7 @@ enum Left<R> {
 ///
 /// Returns:
 ///     The first thing that is wrong: the partition, the topic, the offset to start at, and then
-///         what `refused` says of the others. It is `None` if all are good.
+///     what `refused` says of the others. It is `None` if all are good.
 fn check_settings(settings: &Settings) -> Option<Refused>
     ensures { result ≡ loops.settings_refused settings.now }
 {
