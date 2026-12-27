@@ -87,8 +87,19 @@ pub enum Checked {
     UnknownVersion(u8),
 }
 
-/// The text of a reason, as `rejected_events` and the log have it. It is the one of the list of
-/// docs/message-format.md, letter by letter: that is tested, not proved.
+/// The text of a reason, as `rejected_events` and the log have it.
+///
+/// Args:
+///     reason: The reason.
+///
+/// Returns:
+///     The text of the list of docs/message-format.md, letter by letter.
+///
+/// Raises:
+///     Nothing.
+///
+/// Not proved:
+///     What it gives. It is tested against the list.
 pub fn reason_text(reason: Reason) -> &'static str {
     match reason {
         Reason::NoValue => "no value",
