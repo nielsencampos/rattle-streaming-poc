@@ -25,7 +25,8 @@ pub(crate) struct Numbers {
 /// Reads the depth, which has 4 bytes also when it is missing.
 ///
 /// Args:
-///     input: The bytes that are left. It moves past what was read.
+///     input: The bytes that are left. It moves past what was read. With `None`, nothing is
+///         promised about it.
 ///     there: Whether the flag says that it is there.
 ///
 /// Returns:
@@ -47,7 +48,8 @@ fn read_depth(input: &mut &[u8], there: bool) -> Option<Option<i32>>
 /// Reads the magnitude, which has 2 bytes also when it is missing.
 ///
 /// Args:
-///     input: The bytes that are left. It moves past what was read.
+///     input: The bytes that are left. It moves past what was read. With `None`, nothing is
+///         promised about it.
 ///     there: Whether the flag says that it is there.
 ///
 /// Returns:
@@ -69,7 +71,8 @@ fn read_magnitude(input: &mut &[u8], there: bool) -> Option<Option<i16>>
 /// Reads the flags and the numbers.
 ///
 /// Args:
-///     input: The bytes that are left, from the flags on. It moves past what was read.
+///     input: The bytes that are left, from the flags on. It moves past what was read. With `None`,
+///         nothing is promised about it.
 ///
 /// Returns:
 ///     The numbers, or `None` if the bytes end before, if a flag that does not exist is set, or if

@@ -426,8 +426,8 @@ pub fn write_i64(out: &mut Vec<u8>, value: i64)
 /// Reads the groups of 7 bits of a varint. The recursion is at most `most` calls deep.
 ///
 /// Args:
-///     input: The bytes that are left. It moves past the varint, and past what was read of it also
-///         after an error.
+///     input: The bytes that are left. It moves past the varint. After an error, nothing is
+///         promised about it.
 ///     most: How many bytes it may have, at most 10, since `u128` holds 10 groups.
 ///
 /// Returns:
