@@ -1566,3 +1566,25 @@ This closes the first "Not checked" of the section before this one: the program 
 | Only the records of finished transactions are read | `cancelled` |
 
 **Not checked:** the program in Rattle with the two new fields of `Words`. Only the machine with the compiler can run it.
+
+## The comment of every function in Python
+
+2026-12-27, in a container in the cloud. The same rule as in Go: every function has a comment with the blocks that apply to it, also the internal ones, the helper programs and the tests. A fixture of `pytest` is an argument like any other.
+
+- **696 functions had something missing:** 287 in `python/`, almost all of them tests, and 409 in `scripts/`. They have it now, in two pull requests. The functions of `check_rattle.sh` and of the site have the same blocks.
+- **Only comments changed.** Without its comments, each file is equal to the one of `main`, also in its layout. A script compared them at each commit.
+- **`scripts/check_comments.py` now fails** if a file, a class or a function has no comment, or if a block is missing or does not apply. It also compares the names in `Args:` with the ones of the function, in their order. It runs in the CI in less than a second.
+- **`Raises:` also says what comes from a function that is called,** as in the producer, where the error of `on_delivery` comes out of `flush`. This was looked for once, by following the calls, and the check does not do it.
+- **From the scan of Rattle** it has the shape and the words. The code that reads a function is another one, since Python itself can read Python, with `ast`.
+
+A few old comments were wrong:
+
+| Function | What the comment said | What the code does |
+|---|---|---|
+| `at_commit` in `check_try.py` | It says whether the connection goes on | It never goes on |
+| `load` in `measure_consumer.py` | It makes this many records | It may make up to two more |
+| `test_physical_limits_are_not_checked_here` | The validator in Rattle refuses the value | The three consumers do |
+
+**Seen failing:** each rule of the check was broken, one at a time, in 22 ways, and a test failed each time. One of them passed at first: a title with nothing under it counted as a block. Now it does not.
+
+**What is not checked:** if a sentence is true, and if a function that only calls something that fails says so in `Raises:`. The functions of `check_rattle.sh` and of the site have no check: only who reads them sees if a block is missing.

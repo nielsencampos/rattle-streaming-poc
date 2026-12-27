@@ -1566,3 +1566,25 @@ Esto cierra el primer "Sin verificar" de la sección anterior a esta: el program
 | Solo se leen los `records` de transacciones terminadas | `cancelled` |
 
 **No verificado:** el programa en Rattle con los dos campos nuevos de `Words`. Solo la máquina con el compilador puede ejecutarlo.
+
+## El comentario de cada función en Python
+
+27/12/2026, en un contenedor en la nube. La misma regla que en Go: toda función tiene un comentario con los bloques que valen para ella, también las internas, los programas de ayuda y las pruebas. Una `fixture` de `pytest` es un argumento como cualquier otro.
+
+- **En 696 funciones faltaba algo:** 287 en `python/`, casi todas pruebas, y 409 en `scripts/`. Ahora no falta, en dos pull requests. Las funciones de `check_rattle.sh` y del sitio tienen los mismos bloques.
+- **Solo cambiaron comentarios.** Sin los comentarios, cada archivo es igual al de `main`, también en su formato. Un script comparó los dos en cada commit.
+- **`scripts/check_comments.py` ahora falla** si un archivo, una clase o una función no tiene comentario, o si un bloque falta o no vale. También compara los nombres en `Args:` con los de la función, en su orden. Se ejecuta en el CI en menos de un segundo.
+- **`Raises:` también dice lo que viene de una función llamada,** como en el productor, donde el error de `on_delivery` sale por `flush`. Eso se buscó una vez, siguiendo las llamadas, y la verificación no lo hace.
+- **De la verificación de Rattle** tiene la forma y las palabras. El código que lee una función es otro, porque el propio Python sabe leer Python, con `ast`.
+
+Algunos comentarios antiguos estaban mal:
+
+| Función | Lo que decía el comentario | Lo que hace el código |
+|---|---|---|
+| `at_commit` en `check_try.py` | Dice si la conexión continúa | Nunca continúa |
+| `load` en `measure_consumer.py` | Hace este número de registros | Puede hacer hasta dos más |
+| `test_physical_limits_are_not_checked_here` | El validador en Rattle rechaza el valor | Lo rechazan los tres consumidores |
+
+**Visto fallar:** cada regla de la verificación se rompió, una a la vez, de 22 formas, y una prueba falló en cada una. Una de ellas pasó al principio: un título sin nada debajo contaba como un bloque. Ahora no cuenta.
+
+**Lo que no se verifica:** si una frase es verdad, y si una función que solo llama a algo que falla lo dice en `Raises:`. Las funciones de `check_rattle.sh` y del sitio no tienen verificación: solo quien las lee ve si falta un bloque.

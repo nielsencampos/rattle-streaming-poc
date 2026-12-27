@@ -233,6 +233,9 @@ def check_doc(path: Path, url: str, config: dict[str, Any]) -> list[str]:
 
     Returns:
         list[str]: One message per error.
+
+    Raises:
+        urllib.error.URLError: As in `ask_languagetool`.
     """
     language: str = split_language(path)[1]
     text: str = path.read_text(encoding="utf-8")
@@ -257,6 +260,9 @@ def main(arguments: list[str] | None = None) -> int:
 
     Returns:
         int: 0 when there are no errors, 1 otherwise.
+
+    Raises:
+        urllib.error.URLError: As in `check_doc`.
     """
     parser: argparse.ArgumentParser = argparse.ArgumentParser(description="Check the docs' texts.")
     parser.add_argument("--url", default=os.environ.get("LANGUAGETOOL_URL", DEFAULT_URL))

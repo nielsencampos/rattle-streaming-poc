@@ -203,12 +203,28 @@ CASES = [
 
 
 def text(value: str) -> bytes:
-    """Writes a STRING of Kafka."""
+    """
+    Writes a STRING of Kafka.
+
+    Args:
+        value (str): The text.
+
+    Returns:
+        bytes: Its size, in 2 bytes, and the text.
+    """
     return struct.pack(">h", len(value)) + value.encode()
 
 
 def versions_answer(broker: Broker) -> bytes:
-    """Writes the body of ApiVersions: version 3, or version 0 with error 35."""
+    """
+    Writes the body of ApiVersions: version 3, or version 0 with error 35.
+
+    Args:
+        broker (Broker): What the broker says.
+
+    Returns:
+        bytes: The body, without the header of the response.
+    """
     if broker.refusal is not None:
         entries = b"".join(struct.pack(">hhh", *entry) for entry in broker.refusal)
         return struct.pack(">hi", 35, len(broker.refusal)) + entries
@@ -218,7 +234,15 @@ def versions_answer(broker: Broker) -> bytes:
 
 
 def place_answer(broker: Broker) -> bytes:
-    """Writes the body of Metadata version 4, for one topic with one partition."""
+    """
+    Writes the body of Metadata version 4, for one topic with one partition.
+
+    Args:
+        broker (Broker): What the broker says.
+
+    Returns:
+        bytes: The body, without the header of the response.
+    """
     nodes = b"".join(
         struct.pack(">i", node) + text("kafka") + struct.pack(">ih", 9092, -1)
         for node in broker.brokers
@@ -236,7 +260,16 @@ def place_answer(broker: Broker) -> bytes:
 
 
 def offset_answer(broker: Broker, request: bytes) -> bytes:
-    """Writes the body of ListOffsets version 1: the start, or the end."""
+    """
+    Writes the body of ListOffsets version 1: the start, or the end.
+
+    Args:
+        broker (Broker): What the broker says.
+        request (bytes): The request, which ends with the time that it asks for: -2 for the start.
+
+    Returns:
+        bytes: The body, without the header of the response.
+    """
     (timestamp,) = struct.unpack(">q", request[-8:])
     code, offset = broker.offsets[0 if timestamp == -2 else -1]
     one = struct.pack(">iihqq", 1, broker.partition, code, -1, offset)
@@ -244,14 +277,34 @@ def offset_answer(broker: Broker, request: bytes) -> bytes:
 
 
 def answer(broker: Broker, api: int, request: bytes) -> bytes:
-    """Writes the body of the answer to a request."""
+    """
+    Writes the body of the answer to a request.
+
+    Args:
+        broker (Broker): What the broker says.
+        api (int): The number of the request: 18 for ApiVersions, 3 for Metadata, and any other is
+            ListOffsets.
+        request (bytes): The request.
+
+    Returns:
+        bytes: The body, without the header of the response.
+    """
     if api == 18:
         return versions_answer(broker)
     return place_answer(broker) if api == 3 else offset_answer(broker, request)
 
 
 def read_exactly(client: socket.socket, size: int) -> bytes:
-    """Reads this many bytes, or as many as there are before the end."""
+    """
+    Reads bytes until there are enough, or until the end.
+
+    Args:
+        client (socket.socket): The connection.
+        size (int): How many bytes.
+
+    Returns:
+        bytes: This many bytes, or as many as there were before the end.
+    """
     data = b""
     while len(data) < size and (part := client.recv(size - len(data))):
         data += part
@@ -259,7 +312,14 @@ def read_exactly(client: socket.socket, size: int) -> bytes:
 
 
 def talk(client: socket.socket, broker: Broker) -> None:
-    """Answers each request until the client leaves, or until the broker has to drop it."""
+    """
+    Answers each request until the client leaves, or until the broker has to drop it.
+
+    Args:
+        client (socket.socket): The connection.
+        broker (Broker): What it answers, and at which request it closes. It keeps each request that
+            came.
+    """
     while header := read_exactly(client, 4):
         request = read_exactly(client, struct.unpack(">i", header)[0])
         api, version, number = struct.unpack(">hhi", request[:8])
@@ -274,7 +334,13 @@ def talk(client: socket.socket, broker: Broker) -> None:
 
 
 def serve(listener: socket.socket, broker: Broker) -> None:
-    """Takes one client after the other, until the listener closes."""
+    """
+    Takes one client after the other, until the listener closes.
+
+    Args:
+        listener (socket.socket): Where the clients come in.
+        broker (Broker): What each one gets.
+    """
     while True:
         try:
             client, _ = listener.accept()
@@ -286,9 +352,16 @@ def serve(listener: socket.socket, broker: Broker) -> None:
 
 
 def connecting(port: int) -> set[str]:
-    """Gives the addresses of the sockets that wait for an answer from this port.
+    """
+    Looks for the sockets that wait for an answer from a port.
 
     They are a set, and not a count: Linux may give the same row more than once.
+
+    Args:
+        port (int): The port, on 127.0.0.1.
+
+    Returns:
+        set[str]: The address of each one, as Linux writes it.
     """
     rows = [line.split() for line in Path("/proc/net/tcp").read_text().splitlines()[1:]]
     return {row[1] for row in rows if row[2:4] == [f"0100007F:{port:04X}", "02"]}
@@ -296,7 +369,16 @@ def connecting(port: int) -> set[str]:
 
 @contextlib.contextmanager
 def full(port: int, came: Callable[[], None]) -> Iterator[None]:
-    """Fills the queue of a listener, so that nobody else gets in, and tells when one more tries."""
+    """
+    Fills the queue of a listener, so that nobody else gets in, and tells when one more tries.
+
+    Args:
+        port (int): Where the listener is.
+        came (Callable[[], None]): What to call when one more tries to get in.
+
+    Yields:
+        None: Nothing. The queue is full until the end of the block.
+    """
     with contextlib.ExitStack() as stack:
         for _ in range(4):
             waiting = stack.enter_context(socket.socket())
@@ -322,7 +404,15 @@ def full(port: int, came: Callable[[], None]) -> Iterator[None]:
 
 @contextlib.contextmanager
 def place_to_connect(case: Case) -> Iterator[int]:
-    """Gives a port where a broker answers, where nobody listens, or where nobody accepts."""
+    """
+    Gives a port where a broker answers, where nobody listens, or where nobody accepts.
+
+    Args:
+        case (Case): Says which of the three, and has the broker.
+
+    Yields:
+        int: The port.
+    """
     with contextlib.ExitStack() as stack:
         if case.listens == "no":
             # The port is taken and nobody listens: no other program gets it meanwhile.
@@ -344,7 +434,18 @@ def place_to_connect(case: Case) -> Iterator[int]:
 
 
 def command(program: str, port: int, case: Case, folder: Path) -> list[str]:
-    """Writes the command: the program, below `strace` or `gdb` if the case needs one."""
+    """
+    Writes the command: the program, below `strace` or `gdb` if the case needs one.
+
+    Args:
+        program (str): The path of the program.
+        port (int): Where it connects.
+        case (Case): What the program does, and what is around it.
+        folder (Path): Where `strace` writes the calls, or where the commands of `gdb` go.
+
+    Returns:
+        list[str]: The words of the command.
+    """
     plain = [program, str(port), str(case.ask), str(case.times)]
     if case.connect_gives is not None:
         script = folder / "gdb"
@@ -360,7 +461,13 @@ def command(program: str, port: int, case: Case, folder: Path) -> list[str]:
 
 
 def check_calls(case: Case, calls: list[str]) -> None:
-    """Checks the calls on each socket: at most one `connect`, and one `close`, the last call."""
+    """
+    Checks the calls on each socket: at most one `connect`, and one `close`, the last call.
+
+    Args:
+        case (Case): Says how many sockets there have to be. What is wrong goes in it.
+        calls (list[str]): The lines of `strace`.
+    """
     starts = [at for at, call in enumerate(calls) if re.match(r"socket\(.*NONBLOCK.* = \d", call)]
     if len(starts) != case.sockets:
         case.problems.append(f"it opened {len(starts)} sockets")
@@ -383,7 +490,16 @@ def check_calls(case: Case, calls: list[str]) -> None:
 
 
 def ended(process: subprocess.Popen[bytes], case: Case) -> tuple[int, str]:
-    """Waits for the end, perhaps after a signal, and gives the exit code and what it said."""
+    """
+    Waits for the end, perhaps after a signal. A program that hangs is killed.
+
+    Args:
+        process (subprocess.Popen[bytes]): The program, or the `strace` or `gdb` above it.
+        case (Case): Says when the signal goes, if there is one.
+
+    Returns:
+        tuple[int, str]: The exit code, and what it said.
+    """
     if case.signal_after is not None:
         # Not only after some time: a slow program would get the signal before it is ready for it.
         case.held.wait(HELD_WITHIN_S)
@@ -401,7 +517,16 @@ def ended(process: subprocess.Popen[bytes], case: Case) -> tuple[int, str]:
 
 
 def run(program: str, case: Case) -> str:
-    """Runs one case, and gives a line about it."""
+    """
+    Runs one case. What is wrong goes in the case.
+
+    Args:
+        program (str): The path of the program.
+        case (Case): The case.
+
+    Returns:
+        str: A line about it.
+    """
     with place_to_connect(case) as port, tempfile.TemporaryDirectory() as name:
         folder = Path(name)
         start = time.monotonic()
@@ -430,7 +555,15 @@ def run(program: str, case: Case) -> str:
 
 
 def is_free(port: int) -> bool:
-    """Says whether a server can take a port now, as Kafka takes its own."""
+    """
+    Says whether a server can take a port now, as Kafka takes its own.
+
+    Args:
+        port (int): The port, on 127.0.0.1.
+
+    Returns:
+        bool: True if it can.
+    """
     try:
         socket.create_server(("127.0.0.1", port)).close()
     except OSError:
@@ -439,11 +572,18 @@ def is_free(port: int) -> bool:
 
 
 def check_itself(program: str) -> tuple[str, list[str]]:
-    """Connects to a port where nobody listens, until Linux connects the socket to itself.
+    """
+    Connects to a port where nobody listens, until Linux connects the socket to itself.
 
     That only happens at the ports that Linux gives to clients. Then a server must be able to take
     the port at once, which it can't for a minute after a usual `close`. The clients of other cases
     leave ports taken in the same way, so this runs before them, at a port that is free.
+
+    Args:
+        program (str): The path of the program.
+
+    Returns:
+        tuple[str, list[str]]: A line about it, and what went wrong.
     """
     low, high = map(int, Path("/proc/sys/net/ipv4/ip_local_port_range").read_text().split())
     for port in filter(is_free, range(low + low % 2, high, 1000)):
@@ -462,7 +602,12 @@ def check_itself(program: str) -> tuple[str, list[str]]:
 
 
 def main() -> int:
-    """Runs every case, and returns 1 if any went wrong."""
+    """
+    Runs every case.
+
+    Returns:
+        int: 1 if any went wrong, or 0.
+    """
     program = os.path.abspath(sys.argv[1])
     failures = 0
     line, problems = check_itself(program)

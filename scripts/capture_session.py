@@ -285,6 +285,10 @@ def stopped(port: int, admin: psycopg.Connection) -> Iterator[Exchange]:
 
     Yields:
         Exchange: Each one.
+
+    Raises:
+        TimeoutError: As in `leave_waiting`.
+        ValueError: If the row of the COMMIT that was stopped is not there.
     """
     stop = "select pg_terminate_backend(pid) from pg_stat_activity where state = %s"
     client = ready(port)
@@ -316,6 +320,10 @@ def exchanges(port: int) -> Iterator[Exchange]:
 
     Yields:
         Exchange: Each one.
+
+    Raises:
+        ValueError: As in `stopped`.
+        TimeoutError: As in `stopped`.
     """
     address = f"host=127.0.0.1 port={port} user=postgres dbname=postgres"
     with psycopg.connect(address, autocommit=True) as admin:
@@ -333,6 +341,9 @@ def keep(exchanges: Iterable[Exchange], out: Path) -> None:
     Args:
         exchanges (Iterable[Exchange]): What went each way.
         out (Path): The folder of the JSON files, made if it is not there.
+
+    Raises:
+        ValueError: As in `image`.
     """
     out.mkdir(parents=True, exist_ok=True)
     for one in exchanges:
@@ -356,6 +367,11 @@ def main(arguments: list[str] | None = None) -> int:
 
     Returns:
         int: 0.
+
+    Raises:
+        ValueError: As in `exchanges`, `keep` and `server`.
+        RuntimeError: As in `server`.
+        TimeoutError: As in `exchanges` and `server`.
     """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[1])
     parser.add_argument("--out", type=Path, default=OUT, help="the folder of the JSON files")
