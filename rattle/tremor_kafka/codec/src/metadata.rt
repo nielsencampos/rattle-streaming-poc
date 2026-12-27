@@ -100,7 +100,19 @@ pub fn metadata_request(correlation_id: i32, client_id: &[u8], topic: &[u8]) -> 
     framed
 }
 
-/// A broker: its id, host, port and rack.
+/// Reads a broker: its id, host, port and rack.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past it. After an error, nothing is promised about
+///         it.
+///
+/// Returns:
+///     The broker. Its rack is `None` if it is null.
+///
+/// Raises:
+///     Wire: If a field is cut short.
+///     Null: If the host is null.
 fn read_broker(total: usize, input: &mut &[u8]) -> Result<Broker, Error>
     ensures {
         metadata.broker_read result leaving input.new.now ≡ metadata.broker total input.old.now
@@ -118,7 +130,21 @@ fn read_broker(total: usize, input: &mut &[u8]) -> Result<Broker, Error>
     })
 }
 
-/// An ARRAY of int32s that may not be null, read by a loop.
+/// Reads an ARRAY of int32s that may not be null, by a loop.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past it. After an error, nothing is promised about
+///         it.
+///     field: What is read, for the error.
+///
+/// Returns:
+///     The numbers, in order.
+///
+/// Raises:
+///     Wire: If a field is cut short.
+///     Null: If the count is negative.
+///     TooMany: If the count is above the bytes left.
 fn read_int32s(total: usize, input: &mut &[u8], field: Field) -> Result<Vec<i32>, Error>
     ensures { result leaving input.new.now ≡ array total field (int32 total field) input.old.now }
 {
@@ -134,7 +160,20 @@ fn read_int32s(total: usize, input: &mut &[u8], field: Field) -> Result<Vec<i32>
     Ok(ids)
 }
 
-/// A partition: its error code, index, leader, replicas and replicas in sync.
+/// Reads a partition: its error code, index, leader, replicas and replicas in sync.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past it. After an error, nothing is promised about
+///         it.
+///
+/// Returns:
+///     The partition.
+///
+/// Raises:
+///     Wire: If a field is cut short.
+///     Null: If one of the two lists is null.
+///     TooMany: If a count is above the bytes left.
 fn read_partition(total: usize, input: &mut &[u8]) -> Result<Partition, Error>
     ensures {
         metadata.partition_read result leaving input.new.now
@@ -155,7 +194,20 @@ fn read_partition(total: usize, input: &mut &[u8]) -> Result<Partition, Error>
     })
 }
 
-/// A topic: its error code, name, whether it is internal, and its partitions, read by a loop.
+/// Reads a topic: its error code, name, whether it is internal, and its partitions, by a loop.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past it. After an error, nothing is promised about
+///         it.
+///
+/// Returns:
+///     The topic, with the partitions in order.
+///
+/// Raises:
+///     Wire: If a field is cut short.
+///     Null: If a text or a count that may not be null has a negative length.
+///     TooMany: If a count is above the bytes left.
 fn read_topic(total: usize, input: &mut &[u8]) -> Result<Topic, Error>
     ensures {
         metadata.topic_read result leaving input.new.now ≡ metadata.topic total input.old.now

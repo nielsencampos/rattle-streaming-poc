@@ -17,7 +17,13 @@ const TOPIC: [u8; 6] = *b"quakes";
 /// The largest response.
 const LIMIT: u32 = 1_048_576;
 
-/// Gives one of the arguments as a number, or 0.
+/// Reads one of the arguments as a number.
+///
+/// Args:
+///     place: Which one. The first one after the name of the program is 1.
+///
+/// Returns:
+///     The number, or 0 if the argument is missing or is not a number.
 fn argument(place: usize) -> u32 {
     match std::env::args().nth(place) {
         Some(text) => text.parse().unwrap_or(0),
@@ -26,6 +32,12 @@ fn argument(place: usize) -> u32 {
 }
 
 /// Says why a connection broke.
+///
+/// Args:
+///     why: The reason.
+///
+/// Returns:
+///     The words for the output.
 fn told_broken(why: Broken) -> String {
     match why {
         Broken::Signal => format!("signal"),
@@ -38,6 +50,12 @@ fn told_broken(why: Broken) -> String {
 }
 
 /// Says at which step it ended, and why.
+///
+/// Args:
+///     fault: The fault.
+///
+/// Returns:
+///     The words for the output.
 fn told(fault: Fault) -> String {
     match fault {
         Fault::Connect { why } => format!("connect: {}", told_broken(why)),
@@ -74,6 +92,13 @@ fn told(fault: Fault) -> String {
 }
 
 /// Says where a refused offset is.
+///
+/// Args:
+///     found: The start and the end of the log and where the offset is, or `None` if a question
+///         failed.
+///
+/// Returns:
+///     The words for the output.
 fn told_place(found: Option<(i64, i64, Place)>) -> String {
     match found {
         None => format!("no numbers"),
@@ -83,8 +108,16 @@ fn told_place(found: Option<(i64, i64, Place)>) -> String {
     }
 }
 
-/// Opens one connection, asks what `ask` says, and closes it. 0 asks nothing, 1 asks for the start
-/// of the log, and above it asks where the offset `ask - 2` is.
+/// Opens one connection, asks one thing, and closes it.
+///
+/// Args:
+///     port: The port of 127.0.0.1, which is not 0.
+///     signals: The descriptor of the signals.
+///     ask: What to ask. 0 asks nothing, 1 asks for the start of the log, and above it asks where
+///         the offset `ask - 2` is.
+///
+/// Returns:
+///     The words for the output, and whether the socket connected to itself.
 fn once(port: u16, signals: u32, ask: u32) -> (String, bool)
     requires { 0 < port }
     always io { ⊤ }
@@ -113,7 +146,11 @@ fn once(port: u16, signals: u32, ask: u32) -> (String, bool)
     }
 }
 
-/// The number of the next descriptor, which grows if one was left open.
+/// Asks Linux for a socket, and closes it.
+///
+/// Returns:
+///     The number of the next descriptor, which grows if one was left open, or the error of Linux,
+///     which is negative.
 fn next_descriptor() -> isize
     always io { ⊤ }
 {
@@ -124,7 +161,15 @@ fn next_descriptor() -> isize
     answer
 }
 
-/// Opens as many connections as the arguments say, or until one is connected to itself.
+/// Opens as many connections as the arguments say, or until one is connected to itself. How the
+/// last one ended goes to standard error.
+///
+/// Args:
+///     signals: The signals of the program.
+///
+/// Returns:
+///     0: It opened them, however they ended.
+///     102: The port is missing or wrong, or the descriptor of the signals is.
 fn run(signals: &Signals) -> u8
     always io { ⊤ }
 {
@@ -152,7 +197,11 @@ fn run(signals: &Signals) -> u8
     0
 }
 
-/// Takes a port, what to ask, and how many times. How the last ended goes to standard error.
+/// Takes a port, what to ask, and how many times.
+///
+/// Returns:
+///     101: It cannot listen to the signals.
+///     Any other: The code of `run`.
 fn main() -> u8
     always io { ⊤ }
 {

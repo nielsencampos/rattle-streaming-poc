@@ -12,7 +12,14 @@ use crate::captured::{
 /// Where the records start in each Fetch response of `captured.rt`: they are its last field.
 const RECORDS_AT: usize = 55;
 
-/// The bytes up to `end`.
+/// Cuts the bytes.
+///
+/// Args:
+///     bytes: The bytes.
+///     end: How many to keep. The test fails if there are not so many.
+///
+/// Returns:
+///     The first ones.
 #[partial]
 fn prefix(bytes: &[u8], end: usize) -> &[u8] {
     if end > bytes.len() {
@@ -21,7 +28,15 @@ fn prefix(bytes: &[u8], end: usize) -> &[u8] {
     &bytes[..end]
 }
 
-/// The bytes, with `value` at `index`.
+/// Changes one byte.
+///
+/// Args:
+///     bytes: The bytes.
+///     index: Which one. The test fails if it is not there.
+///     value: What to put there.
+///
+/// Returns:
+///     A copy of the bytes, changed.
 #[partial]
 fn with_byte(bytes: &[u8], index: usize, value: u8) -> Vec<u8> {
     let mut changed = bytes.to_vec();
@@ -33,7 +48,15 @@ fn with_byte(bytes: &[u8], index: usize, value: u8) -> Vec<u8> {
     changed
 }
 
-/// The bytes, with one bit changed: `bit` of the byte at `index`.
+/// Changes one bit.
+///
+/// Args:
+///     bytes: The bytes.
+///     index: The byte where it is. The test fails if it is not there.
+///     bit: The bit, from 0, the least significant, to 7.
+///
+/// Returns:
+///     A copy of the bytes, changed.
 #[partial]
 fn with_bit(bytes: &[u8], index: usize, bit: u32) -> Vec<u8> {
     if index >= bytes.len() || bit >= 8 {
@@ -42,8 +65,16 @@ fn with_bit(bytes: &[u8], index: usize, bit: u32) -> Vec<u8> {
     with_byte(bytes, index, bytes[index] ^ (1 << bit))
 }
 
-/// A batch made here, with its CRC32C: base offset `base`, attributes `attributes`, a count of
-/// `count` records, and `records`, their bytes.
+/// Makes a batch, with its CRC32C.
+///
+/// Args:
+///     base: Its base offset.
+///     attributes: Its attributes.
+///     count: The count of records that it says it has.
+///     records: The bytes of the records.
+///
+/// Returns:
+///     The bytes of the batch.
 #[partial]
 fn make_batch(base: i64, attributes: u16, count: i32, records: &[u8]) -> Vec<u8> {
     let mut covered = Vec::new();
@@ -69,7 +100,11 @@ fn make_batch(base: i64, attributes: u16, count: i32, records: &[u8]) -> Vec<u8>
     batch
 }
 
-/// A record: its size as a varint, then `body`.
+/// Adds a record: its size as a varint, then its fields.
+///
+/// Args:
+///     out: Where it goes, at its end.
+///     body: The bytes of the fields.
 #[partial]
 fn add_record(out: &mut Vec<u8>, body: &[u8]) {
     if body.len() > 1_000_000_000 {
@@ -79,8 +114,14 @@ fn add_record(out: &mut Vec<u8>, body: &[u8]) {
     wire::write_bytes(out, body);
 }
 
-/// The fields of the smallest record: attributes 0, deltas 0 and `offset`, null key and value, and
-/// no header.
+/// Makes the fields of the smallest record: attributes 0, no time after the batch, null key and
+/// value, and no header.
+///
+/// Args:
+///     offset: The offset of the record, from the base offset of the batch.
+///
+/// Returns:
+///     The bytes of the fields.
 #[partial]
 fn small_body(offset: i32) -> Vec<u8> {
     let mut body = Vec::new();
@@ -174,7 +215,14 @@ fn a_cut_batch() {
     assert!(set.batches.len() == 1 && set.cut == 50);
 }
 
-/// Whether the records fail on the CRC32C of the batch that starts at `batch`.
+/// Whether the records fail on the CRC32C of one batch.
+///
+/// Args:
+///     bytes: The bytes of the records.
+///     batch: Where the batch starts.
+///
+/// Returns:
+///     True only if the error is that one, with the position of that CRC.
 #[partial]
 fn bad_crc_at(bytes: &[u8], batch: usize) -> bool {
     match error_in(decode_records(bytes)) {
@@ -320,7 +368,14 @@ fn bytes_after_the_records() {
     assert!(found == Some(Error::BatchLeftover { at: 68, left: 1 }));
 }
 
-/// A record whose fields are `head`, then the bytes of its headers, `headers`.
+/// Makes a batch of one record, with a null key, a null value and headers.
+///
+/// Args:
+///     count: The count of headers that it says it has.
+///     headers: The bytes of the headers.
+///
+/// Returns:
+///     The bytes of the batch.
 #[partial]
 fn with_headers(count: i32, headers: &[u8]) -> Vec<u8> {
     let mut body = Vec::new();

@@ -82,7 +82,18 @@ pub fn api_versions_request(
 
 use crate::compact::{at, read_compact_length, read_i16_field, read_i32_field, skip_tagged_fields};
 
-/// One API: its key, its lowest and highest versions, and its tagged fields.
+/// Reads one API: its key, its lowest and highest versions, and its tagged fields.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past the API. After an error, nothing is promised
+///         about it.
+///
+/// Returns:
+///     The API, without the tagged fields, which are only skipped.
+///
+/// Raises:
+///     The errors of a field that is cut short, and those of `skip_tagged_fields`.
 fn read_entry(total: usize, input: &mut &[u8]) -> Result<ApiRange, Error>
     ensures { specs.ranged result leaving input.new.now ≡ specs.entry total input.old.now }
 {
@@ -108,7 +119,8 @@ fn read_entry(total: usize, input: &mut &[u8]) -> Result<ApiRange, Error>
 ///     too.
 ///     UnsupportedVersion: With `api_key: 18` and `version: 3`, if the error code is 35, without
 ///         reading the rest.
-///     Wire: If a field is cut short or too large.
+///     Wire: If a field is cut short, if a varint is too long, or if its value does not fit in 32
+///         bits.
 ///     Null: If the array of APIs is null.
 ///     TooMany: If a count of APIs or of tagged fields is above the bytes left. For the APIs, it
 ///         comes before any of them is read.

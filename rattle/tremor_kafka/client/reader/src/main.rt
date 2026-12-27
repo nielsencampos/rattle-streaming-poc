@@ -39,13 +39,19 @@ struct Keeper {
     slow_ms: u32,
 }
 
-/// Writes one line to standard error.
+/// Writes one line to standard error. If Linux refuses it, the line is lost.
+///
+/// Args:
+///     line: The text, without the end of the line.
 #[unconfined]
 fn say(line: &str) {
     let _ = io::write(2, format!("{line}\n").as_bytes());
 }
 
 /// Waits, whatever signal comes: the program takes them only through its `Signals`.
+///
+/// Args:
+///     ms: How long, in milliseconds. 0 does not wait.
 #[unconfined]
 fn rest(ms: u32) {
     if ms > 0 {
@@ -58,8 +64,17 @@ fn rest(ms: u32) {
     }
 }
 
-/// How many records to save when only the first `count` are wanted, and the offset of the one after
-/// them. If they are not fewer than all, or that offset makes no sense, it is none of them.
+/// How many records to save when only the first ones are wanted.
+///
+/// Args:
+///     records: All the records.
+///     count: How many are wanted.
+///     start: Everything before this offset is saved.
+///     next: The offset after all the records, which is not before `start`.
+///
+/// Returns:
+///     How many, and the offset of the one after them, which is from `start` to `next`. It is none,
+///     and `start`, if they are not fewer than all, or if that offset makes no sense.
 fn first(records: &[Handed], count: usize, start: i64, next: i64) -> (usize, i64)
     requires { start ≤ℤ next }
     ensures { (start ≤ℤ result.1) × (result.1 ≤ℤ next) }
@@ -74,7 +89,13 @@ fn first(records: &[Handed], count: usize, start: i64, next: i64) -> (usize, i64
 }
 
 /// How many records come before the first one whose value does not start with 1, the version of the
-/// project's message. A null or empty value has no version, so it counts as unknown.
+/// message of the project. A null or empty value has no version, so it counts as unknown.
+///
+/// Args:
+///     records: The records.
+///
+/// Returns:
+///     How many.
 fn known(records: &[Handed]) -> usize {
     let mut count: usize = 0;
     for record in records {
@@ -91,8 +112,19 @@ fn known(records: &[Handed]) -> usize {
 }
 
 impl Keeper {
-    /// Puts the first `count` records and the offset in the file: first in another one, which then
-    /// takes its place. So the file always has both, or neither.
+    /// Puts the first records and the offset in the file: first in another one, which then takes
+    /// its place. So the file always has both, or neither.
+    ///
+    /// Args:
+    ///     records: The records.
+    ///     count: How many of them to put.
+    ///     next: The offset for the first line.
+    ///
+    /// Returns:
+    ///     True if the file has them now. If not, it is as it was, but the records stay in memory.
+    ///
+    /// Not proved:
+    ///     What is in the file. That is tested.
     #[unconfined]
     fn keep(&mut self, records: &[Handed], count: usize, next: i64) -> bool
         ensures { self.new.saved ≡ self.old.saved }
@@ -115,7 +147,10 @@ impl Keeper {
         fs::rename(other.as_str(), self.path.as_str()).is_ok()
     }
 
-    /// The letter for this call.
+    /// What to do in this call, from the plan.
+    ///
+    /// Returns:
+    ///     The letter, or `s` if there is no plan. After the last letter comes the first one again.
     fn answer(&mut self) -> u8
         ensures { self.new.saved ≡ self.old.saved }
     {
@@ -133,9 +168,21 @@ impl Handler for Keeper {
     type Reason = u8;
     ghost position = { λ it. it.saved };
 
-    /// `s` saves all, `t` saves half and asks to try again, `z` saves none and asks again, `a`
-    /// saves all and asks again, `x` saves half and stops, and `v` stops before the first value
-    /// of an unknown version, or saves all if there is none.
+    /// Saves what the plan says. `s` saves all, `t` saves half and asks to try again, `z` saves
+    /// none and asks again, `a` saves all and asks again, `x` saves half and stops, and `v` stops
+    /// before the first value of an unknown version, or saves all if there is none.
+    ///
+    /// Args:
+    ///     _settings: Those of the client, which it does not use.
+    ///     records: The records that are not saved yet.
+    ///     start: Everything before this offset is saved.
+    ///     next: The offset after all of them.
+    ///
+    /// Returns:
+    ///     Saved: All are.
+    ///     TryAgain: As the letter says, with the offset up to where all is saved.
+    ///     Stop: As the letter says, which is the reason. It is `!` if the file could not be
+    ///         written, and then nothing is saved.
     #[unconfined]
     fn save(
         &mut self,
@@ -197,7 +244,13 @@ impl Handler for Keeper {
     }
 }
 
-/// Gives one of the arguments, or an empty text.
+/// Reads one of the arguments.
+///
+/// Args:
+///     place: Which one. The first one after the name of the program is 1.
+///
+/// Returns:
+///     The argument, or an empty text if it is missing.
 fn argument(place: usize) -> String {
     match std::env::args().nth(place) {
         Some(text) => text,
@@ -205,7 +258,13 @@ fn argument(place: usize) -> String {
     }
 }
 
-/// The offset in the first line, and the other lines.
+/// Reads what the file has.
+///
+/// Args:
+///     text: The bytes of the file.
+///
+/// Returns:
+///     The offset in the first line, and the bytes of the other lines.
 fn kept(text: &[u8]) -> (i64, Vec<u8>) {
     let mut offset: i64 = 0;
     let mut lines = Vec::new();
@@ -222,7 +281,11 @@ fn kept(text: &[u8]) -> (i64, Vec<u8>) {
     (offset, lines)
 }
 
-/// Reads until something stops it.
+/// Reads the topic, with the settings of the arguments, until something stops it. How it ended goes
+/// to standard error.
+///
+/// Args:
+///     signals: The descriptor of the signals.
 #[unconfined]
 fn read(signals: u32) {
     let path = argument(2);
@@ -269,6 +332,11 @@ fn read(signals: u32) {
 
 /// Takes a port, the file, where to start if there is no file, the partition, the longest wait of a
 /// Fetch, the plan, how slow it is and the topic. Events, calls and the end go to standard error.
+///
+/// Returns:
+///     0: It read until something stopped it.
+///     101: It cannot listen to the signals.
+///     102: The descriptor of the signals is wrong.
 #[unconfined]
 fn main() -> u8 {
     let signals = match Signals::new(&[Signal::Interrupt, Signal::Terminate]) {
