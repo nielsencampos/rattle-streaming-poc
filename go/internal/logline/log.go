@@ -18,22 +18,51 @@ type Log struct {
 	lost    int
 }
 
-// NewLog makes a log that writes with a handler.
+// NewLog makes a log that has lost no line.
+//
+// Args:
+//
+//	handler: What writes each line. An error of it means that the line was lost.
+//
+// Returns:
+//
+//	The log.
 func NewLog(handler slog.Handler) *Log {
 	return &Log{handler: handler}
 }
 
 // Info writes what is normal.
+//
+// Args:
+//
+//	format: The sentence, as fmt.Sprintf takes it.
+//	values: What goes in it.
 func (l *Log) Info(format string, values ...any) { l.write(slog.LevelInfo, format, values) }
 
 // Warning writes what passes by itself, or was left out.
+//
+// Args:
+//
+//	format: The sentence, as fmt.Sprintf takes it.
+//	values: What goes in it.
 func (l *Log) Warning(format string, values ...any) { l.write(slog.LevelWarn, format, values) }
 
 // Error writes what stops the program.
+//
+// Args:
+//
+//	format: The sentence, as fmt.Sprintf takes it.
+//	values: What goes in it.
 func (l *Log) Error(format string, values ...any) { l.write(slog.LevelError, format, values) }
 
 // write tries the count of the lost lines first. If that one does not go out, the sentence is lost
 // too, with no try.
+//
+// Args:
+//
+//	level: The one of the sentence. The count is a warning.
+//	format: The sentence, as fmt.Sprintf takes it.
+//	values: What goes in it.
 func (l *Log) write(level slog.Level, format string, values []any) {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
@@ -47,7 +76,16 @@ func (l *Log) write(level slog.Level, format string, values []any) {
 	}
 }
 
-// try writes one line, and says whether it went out.
+// try writes one line, with the time of now.
+//
+// Args:
+//
+//	level: The one of the line.
+//	text: The whole sentence.
+//
+// Returns:
+//
+//	True if the line went out.
 func (l *Log) try(level slog.Level, text string) bool {
 	record := slog.NewRecord(time.Now(), level, text, 0)
 	return l.handler.Handle(context.Background(), record) == nil

@@ -25,11 +25,23 @@ type Handler struct {
 //
 //	write: Writes one line, and says whether all of it went out. The handler never calls it
 //	    twice at the same time.
+//
+// Returns:
+//
+//	The handler.
 func NewHandler(write func(line []byte) bool) *Handler {
 	return &Handler{write: write}
 }
 
 // Enabled leaves out what is below INFO: the format has no such level.
+//
+// Args:
+//
+//	level: The one of a message.
+//
+// Returns:
+//
+//	True from INFO on.
 func (h *Handler) Enabled(_ context.Context, level slog.Level) bool {
 	return level >= slog.LevelInfo
 }
@@ -53,8 +65,16 @@ func (h *Handler) Handle(_ context.Context, record slog.Record) error {
 	return nil
 }
 
-// WithAttrs gives the same handler, since attributes are not written.
+// WithAttrs leaves the attributes out, since they are not written.
+//
+// Returns:
+//
+//	The same handler.
 func (h *Handler) WithAttrs([]slog.Attr) slog.Handler { return h }
 
-// WithGroup gives the same handler, since groups are not written.
+// WithGroup leaves the group out, since groups are not written.
+//
+// Returns:
+//
+//	The same handler.
 func (h *Handler) WithGroup(string) slog.Handler { return h }

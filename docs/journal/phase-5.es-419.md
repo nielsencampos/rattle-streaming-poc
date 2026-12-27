@@ -1464,3 +1464,17 @@ Un comentario decía menos de lo que debía: `ask` también da `Broken` después
 Con un producer que envía cada registro solo, que es el peor caso, `5 an unknown version` y `9 a compacted topic` fallaban antes y pasan ahora. El segundo tenía el mismo problema: sin ningún lote de más de un registro, no había huecos. `11 compression` pasa en los dos, porque no cuenta lotes.
 
 **Visto fallar:** 17 roturas, todas en Python, entre ellas cada uno de los 8 códigos y cada uno de los 3 de un tópico ausente.
+
+## El comentario de cada función en Go
+
+27/12/2026, en un contenedor en la nube. La regla nueva del responsable del proyecto: toda función tiene un comentario con los bloques que valen para ella, sin excepción para las internas, el paquete `servers` y las pruebas. Y quien cambia una función cambia su comentario en el mismo pull request.
+
+- **147 funciones no tenían bloques,** o no los tenían todos. Ahora los tienen. El código de cada una se leyó antes, y no se encontró ningún defecto en él.
+- **El único código que cambió es el verificador,** en `go/internal/style`. Los demás archivos, sin los comentarios, son iguales antes y después.
+- **`scripts/check_go.sh` ahora falla** si falta un comentario o un bloque, o si un bloque está ahí para nada. También compara los nombres en `Args:` con los parámetros, en su orden: uno que falta, que sobra o que cambió falla.
+- **Lo que no cuenta como argumento:** la `t`, la `b` y la `m` de `testing`, y los que no tienen nombre, que la función no usa.
+- **`Raises:` es para aquello con lo que la propia función falla.** Una función que solo hace un error para que otra lo dé tiene ese error en `Returns:`. Una función auxiliar que detiene la prueba lo dice en su frase.
+
+**Roto a propósito.** `TestWrongComments` tiene 14 funciones con un comentario equivocado y 3 con uno correcto. Después se quitó cada regla de la verificación, una a la vez, y la prueba falló todas las veces. En los archivos reales, un argumento que cambió de nombre, uno que faltaba, uno de más y un `Returns:` que faltaba se vieron todos.
+
+**Lo que la verificación no ve:** si una frase es verdad. Solo lo ve quien lee el código al lado.

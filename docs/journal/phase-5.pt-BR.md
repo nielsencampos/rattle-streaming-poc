@@ -1464,3 +1464,17 @@ Um comentário dizia menos do que devia: `ask` também dá `Broken` depois de um
 Com um producer que envia cada registro sozinho, que é o pior caso, `5 an unknown version` e `9 a compacted topic` falhavam antes e passam agora. O segundo tinha o mesmo problema: sem nenhum lote de mais de um registro, não havia buracos. O `11 compression` passa nos dois, porque não conta lotes.
 
 **Visto falhar:** 17 quebras, todas em Python, entre elas cada um dos 8 códigos e cada um dos 3 de um tópico ausente.
+
+## O comentário de cada função em Go
+
+27/12/2026, em um contêiner na nuvem. A regra nova do mantenedor: toda função tem um comentário com os blocos que valem para ela, sem exceção para as internas, o pacote `servers` e os testes. E quem muda uma função muda o comentário dela no mesmo pull request.
+
+- **147 funções não tinham blocos,** ou não tinham todos. Agora têm. O código de cada uma foi lido antes, e nenhum defeito foi achado nele.
+- **O único código que mudou é o verificador,** em `go/internal/style`. Os outros arquivos, sem os comentários, são iguais antes e depois.
+- **O `scripts/check_go.sh` agora falha** se falta um comentário ou um bloco, ou se um bloco está lá à toa. Ele também compara os nomes em `Args:` com os parâmetros, na ordem deles: um que falta, que sobra ou que mudou falha.
+- **O que não conta como argumento:** o `t`, o `b` e o `m` de `testing`, e os que não têm nome, que a função não usa.
+- **`Raises:` é para aquilo com que a própria função falha.** Uma função que só faz um erro para outra dar tem esse erro em `Returns:`. Uma função auxiliar que para o teste diz isso na sua frase.
+
+**Quebrado de propósito.** O `TestWrongComments` tem 14 funções com um comentário errado e 3 com um certo. Cada regra da verificação foi depois tirada, uma de cada vez, e o teste sempre falhou. Nos arquivos reais, um argumento que mudou de nome, um que faltava, um a mais e um `Returns:` que faltava foram todos vistos.
+
+**O que a verificação não vê:** se uma frase é verdade. Só quem lê o código ao lado dela vê.

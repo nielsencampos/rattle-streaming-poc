@@ -1464,3 +1464,17 @@ One comment said less than it should: `ask` also gives `Broken` after a signal, 
 With a producer that sends each record alone, which is the worst case, `5 an unknown version` and `9 a compacted topic` failed before and pass now. The second one had the same problem: with no batch of more than one record there were no holes. `11 compression` passes in both, since it does not count batches.
 
 **Seen failing:** 17 breaks, all in Python, among them each one of the 8 codes and each one of the 3 of a missing topic.
+
+## The comment of every function in Go
+
+2026-12-27, in a container in the cloud. The new rule of the maintainer: every function has a comment with the blocks that apply to it, with no exception for the internal ones, the package `servers` and the tests. And who changes a function changes its comment in the same pull request.
+
+- **147 functions had no block,** or not all of them. They have them now. The code of each one was read first, and no defect was found in it.
+- **The only code that changed is the check,** in `go/internal/style`. The other files with no comments are the same before and after.
+- **`scripts/check_go.sh` now fails** if a comment or a block is missing, or if a block is there for nothing. It also compares the names in `Args:` with the parameters, in their order: one that is missing, that is too many or that changed fails.
+- **Some arguments do not count:** the `t`, the `b` and the `m` of `testing`, and the ones with no name, which the function does not use.
+- **`Raises:` is for what the function itself fails with.** A function that only makes an error for somebody else to give has it in `Returns:`. A helper that stops the test says so in its sentence.
+
+**Broken on purpose.** `TestWrongComments` has 14 functions with a wrong comment and 3 with a right one. Each rule of the check was then taken out, one at a time, and the test failed each time. In the real files, an argument that changed its name, one that was missing, one too many and a missing `Returns:` were all seen.
+
+**The check does not see if a sentence is true.** Only somebody who reads the code beside it does.
