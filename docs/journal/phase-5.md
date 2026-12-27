@@ -1092,7 +1092,7 @@ The client waits at most about 5 seconds between two tries, so at least 11 of th
 | 201 to 250 | 488 ms | 27,912 KiB | 27,912 KiB |
 | 251 to 300 | 489 ms | 27,920 KiB | 27,920 KiB |
 
-**The memory still goes up, a little.** After the first part, the peak rose 15 times: from 19.6 to 27.8 MiB until part 87, and 164 KiB more in the 200 parts after part 100.
+**The memory still goes up, a little.** After the first part, the peak rose 15 times: from 19,616 to 27,756 KiB until part 87, and 164 KiB more in the 200 parts after part 100.
 
 **A part does not get slower with the table, but there is a step.** PostgreSQL read 3.43 rows for each record, with 64 parts and with 300. But in all the rounds, near part 57, a part went from about 280 to about 500 ms at once, and stayed there.
 

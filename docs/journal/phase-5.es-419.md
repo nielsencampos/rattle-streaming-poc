@@ -1092,7 +1092,7 @@ El cliente espera como máximo unos 5 segundos entre dos intentos, así que al m
 | 201 a 250 | 488 ms | 27.912 KiB | 27.912 KiB |
 | 251 a 300 | 489 ms | 27.920 KiB | 27.920 KiB |
 
-**La memoria todavía sube, un poco.** Después de la primera parte, el pico subió 15 veces: de 19,6 a 27,8 MiB hasta la parte 87, y 164 KiB más en las 200 partes después de la parte 100.
+**La memoria todavía sube, un poco.** Después de la primera parte, el pico subió 15 veces: de 19.616 a 27.756 KiB hasta la parte 87, y 164 KiB más en las 200 partes después de la parte 100.
 
 **Una parte no se vuelve más lenta con la tabla, pero hay un escalón.** PostgreSQL leyó 3,43 filas por registro, con 64 partes y con 300. Pero en todas las rondas, cerca de la parte 57, una parte pasó de unos 280 a unos 500 ms de una vez, y se quedó ahí.
 

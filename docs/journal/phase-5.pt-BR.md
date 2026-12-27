@@ -1092,7 +1092,7 @@ O `measure_consumer.py` roda o programa sozinho, sem mais nada trabalhando. O t�
 | 201 a 250 | 488 ms | 27.912 KiB | 27.912 KiB |
 | 251 a 300 | 489 ms | 27.920 KiB | 27.920 KiB |
 
-**A memória ainda sobe, um pouco.** Depois da primeira parte, o pico subiu 15 vezes: de 19,6 a 27,8 MiB até a parte 87, e mais 164 KiB nas 200 partes depois da parte 100.
+**A memória ainda sobe, um pouco.** Depois da primeira parte, o pico subiu 15 vezes: de 19.616 a 27.756 KiB até a parte 87, e mais 164 KiB nas 200 partes depois da parte 100.
 
 **Uma parte não fica mais lenta com a tabela, mas há um degrau.** O PostgreSQL leu 3,43 linhas por registro, com 64 partes e com 300. Mas em todas as rodadas, perto da parte 57, uma parte passou de uns 280 para uns 500 ms de uma vez, e ficou ali.
 
