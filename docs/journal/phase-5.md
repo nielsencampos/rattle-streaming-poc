@@ -1634,3 +1634,23 @@ A few old comments were wrong:
 - **The peak of memory is not a gain or a loss either.** The same old program had 26,580 KiB in one measurement of the start and 29,276 in the other. The new one is between them.
 
 **`docs/metrics.md`** now counts the helper programs always in the same way, as tests, and `consumer/program` as program. It also says that the totals are the ones of the end of each phase.
+
+## The second review of the whole project
+
+2026-12-27, on `main` at `566fef0`, after the corrections of the first one and before the images. The whole project was read again against its texts, in four parts: the three consumers side by side, the specifications of Rattle since Phase 2, the texts in the three languages, and the rest.
+
+**No defect was found that loses, repeats or saves wrong data.** No specification got weaker without a reason written down. What was found is corrected in one pull request, as the maintainer asked:
+
+| What was found | What was done |
+|---|---|
+| The consumer in Python obeyed the variables of PostgreSQL itself. With `PGHOSTADDR=127.0.0.2`, it went to that address | It takes them out, as the one in Go already did |
+| `check_rattle.sh` looks for the word `axiom` in what the build prints, and Bazel prints nothing when it reuses a result. A second run said `no axiom` without having looked | An option of Bazel prints it again |
+| `scan_rattle.py` passed if it found no file at all | It fails |
+| Five texts said more than what is proved, such as the README about the end of a connection. That one comes from the type, which the compiler does not let a program forget, and not from a contract | Each text says what it is |
+| The rule about changing the message left out the consumer in Go | It has it |
+| Decision 56 did not say that decision 58 changed it, and some sentences of the README, the plan and the architecture were no longer true of the three consumers | Corrected |
+| Three rare differences between the consumers were written nowhere | The [page of the consumer](../consumer.md) has them |
+
+**So the lines `no axiom` of the runs before this one do not count,** if Bazel reused the result. `scan_rattle.py` reads our own files each time, and found none.
+
+**Not checked:** no container ran in this reading. The bodies of the proofs were not read again, nor the translations of decisions 1 to 38.

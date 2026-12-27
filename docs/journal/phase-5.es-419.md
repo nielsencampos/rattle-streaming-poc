@@ -1634,3 +1634,23 @@ Algunos comentarios antiguos estaban mal:
 - **El pico de memoria tampoco es ganancia ni pérdida.** El mismo programa antiguo tuvo 26.580 KiB en una medida del comienzo y 29.276 en la otra. El nuevo queda entre las dos.
 
 **`docs/metrics.md`** ahora cuenta los programas auxiliares siempre de la misma forma, como pruebas, y `consumer/program` como programa. También dice que los totales son los del final de cada fase.
+
+## La segunda revisión de todo el proyecto
+
+27/12/2026, con `main` en `566fef0`, después de las correcciones de la primera y antes de las imágenes. Todo el proyecto se leyó otra vez contra sus textos, en cuatro partes: los tres consumers lado a lado, las especificaciones de Rattle desde la Fase 2, los textos en los tres idiomas, y el resto.
+
+**No se encontró ningún defecto que pierda, repita o guarde datos equivocados.** Ninguna especificación quedó más débil sin un motivo escrito. Lo que se encontró está corregido en un solo pull request, como pidió el mantenedor:
+
+| Qué se encontró | Qué se hizo |
+|---|---|
+| El consumer en Python obedecía a las variables del propio PostgreSQL. Con `PGHOSTADDR=127.0.0.2`, fue a esa dirección | Las quita, como el de Go ya hacía |
+| `check_rattle.sh` busca la palabra `axiom` en lo que escribe la compilación, y Bazel no escribe nada cuando reutiliza un resultado. Una segunda ejecución decía `no axiom` sin haber mirado | Una opción de Bazel lo escribe de nuevo |
+| `scan_rattle.py` pasaba si no encontraba ningún archivo | Falla |
+| Cinco textos decían más de lo que está probado, como el README sobre el final de una conexión. Eso viene del tipo, que el compilador no deja que un programa olvide, y no de un contrato | Cada texto dice lo que es |
+| La regla de cambiar el mensaje dejaba afuera el consumer en Go | Lo incluye |
+| La decisión 56 no decía que la decisión 58 la cambió, y algunas frases del README, del plan y de la arquitectura ya no valían para los tres consumers | Corregido |
+| Tres diferencias raras entre los consumers no estaban escritas en ningún lugar | La [página del consumer](../consumer.es-419.md) las tiene |
+
+**Por eso, las líneas `no axiom` de las ejecuciones anteriores no cuentan,** si Bazel reutilizó el resultado. `scan_rattle.py` lee nuestros propios archivos cada vez, y no encontró ninguno.
+
+**Sin verificar:** ningún contenedor se ejecutó en esta lectura. Los cuerpos de las pruebas no se leyeron de nuevo, ni las traducciones de las decisiones 1 a 38.

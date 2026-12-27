@@ -72,7 +72,7 @@ Cada mensagem também é testada com os bytes de um Kafka 4.4.0 real, e com um m
 
 A Fase 3 escreveu o cliente que lê uma partição de um Kafka no mesmo computador. Um programa entrega a ele uma função que salva records, e o cliente faz o resto: conecta, lê, espera, tenta de novo e sai com SIGTERM. O compilador prova que:
 
-- Ele nunca entra em pânico, e fecha cada conexão uma vez.
+- Ele nunca entra em pânico. O compilador também recusa um programa que esquece uma conexão, ou que a fecha duas vezes.
 - Cada chamada entrega à função exatamente os records que uma resposta bem formada daria daquele offset em diante, em ordem, e nenhum é pulado entre o que está salvo e o próximo pedido.
 - O offset que ele devolve no fim é aquele até onde a função disse que salvou.
 
@@ -97,7 +97,7 @@ A Fase 5 escreveu o programa que junta os dois clientes: ele confere cada terrem
 - Cada tentativa recebe os próximos records, em ordem, e o offset que a tentativa anterior deixou.
 - No início, o primeiro record só é tido como já salvo se for o último que o banco tem: o mesmo offset, o mesmo horário e a mesma chave.
 
-Três linhas que juntam essas partes ficam fora do alcance da prova, e só os testes veem um erro ali. O que vai para o log e quando, as esperas no início e como o programa termina são só testados, e o SQL também. O programa foi morto, e um Kafka real e um PostgreSQL real foram mortos, parados e congelados: nada se perdeu nem se repetiu. Os consumers em Python e em Go, escritos à parte a partir dos mesmos textos, deixaram as mesmas tabelas com os mesmos tópicos. A fase segue aberta: ainda não há a revisão geral, as imagens nem o ensaio com o catálogo inteiro. O [diário](docs/journal/phase-5.pt-BR.md) conta tudo.
+Três linhas que juntam essas partes ficam fora do alcance da prova, e só os testes veem um erro ali. O que vai para o log e quando, as esperas no início e como o programa termina são só testados, e o SQL também. O programa foi morto, e um Kafka real e um PostgreSQL real foram mortos, parados e congelados: nada se perdeu nem se repetiu. Os consumers em Python e em Go, escritos à parte a partir dos mesmos textos, menos um comando SQL que os três dividem, deixaram as mesmas tabelas com os mesmos tópicos. A fase segue aberta: ainda não há as imagens nem o ensaio com o catálogo inteiro. O [diário](docs/journal/phase-5.pt-BR.md) conta tudo.
 
 ## Quando ninguém sabe se foi salvo
 

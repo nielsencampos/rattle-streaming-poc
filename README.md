@@ -72,7 +72,7 @@ Each message is also tested with the bytes of a real Kafka 4.4.0, and with a mil
 
 Phase 3 wrote the client that reads one partition of a Kafka on the same computer. A program gives it a function that saves records, and the client does the rest: it connects, reads, waits, tries again and leaves on SIGTERM. The compiler proves that:
 
-- It never panics, and it closes each connection once.
+- It never panics. The compiler also refuses a program that forgets a connection, or closes it twice.
 - Each call gives the function exactly the records that a well-formed response would give from that offset on, in order, and none is skipped between what is saved and the next request.
 - The offset that it gives back at the end is the one up to which the function said that it saved.
 
@@ -97,7 +97,7 @@ Phase 5 wrote the program that joins the two clients: it checks each earthquake,
 - Each try gets the next records, in order, and the offset that the try before it left.
 - At the start, the first record is only taken as already saved if it is the last one that the database has: the same offset, time and key.
 
-Three lines that join these pieces are out of reach of the proof, and only the tests see a mistake there. What goes to the log and when, the waits at the start and how the program ends are only tested, and so is the SQL. The program was killed, and a real Kafka and a real PostgreSQL were killed, stopped and frozen: nothing was lost or repeated. The consumers in Python and in Go, written apart from the same texts, left the same tables with the same topics. The phase is still open: a general review, the images and a rehearsal with the whole catalog are missing. The [journal](docs/journal/phase-5.md) tells it all.
+Three lines that join these pieces are out of reach of the proof, and only the tests see a mistake there. What goes to the log and when, the waits at the start and how the program ends are only tested, and so is the SQL. The program was killed, and a real Kafka and a real PostgreSQL were killed, stopped and frozen: nothing was lost or repeated. The consumers in Python and in Go, written apart from the same texts, but for one SQL command that the three share, left the same tables with the same topics. The phase is still open: the images and a rehearsal with the whole catalog are missing. The [journal](docs/journal/phase-5.md) tells it all.
 
 ## When nobody knows if it was saved
 
