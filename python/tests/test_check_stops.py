@@ -21,7 +21,8 @@ from compare_consumers import MARK, Failed, started
 from test_check_consumer import RIGHT, WRONG
 
 # The others look at sentences that are only of the one in Rattle, or measure waits, and the
-# machine of the CI does other things at the same time.
+# machine of the CI does other things at the same time. The waits of `no_topic` have seconds to
+# spare.
 SHARED = (no_topic, full_log, cancelled)
 
 
@@ -29,7 +30,7 @@ def test_the_consumer_in_python(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """
-    It stops with no topic, loses only lines of the log, and saves what was cancelled.
+    It warns and stops with no topic, loses only lines of the log, and saves what was cancelled.
     """
     names = [one.__name__ for one in SHARED]
     monkeypatch.setattr(sys, "argv", ["check_stops.py", RIGHT, *names, "--logs"])

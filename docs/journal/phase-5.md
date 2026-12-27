@@ -1252,3 +1252,18 @@ These are one run of each, and the time changes from one run to another. The slo
 - **The formatter keeps the blocks.** `rattle_format` ended with no error and changed nothing in the file. It did correct a copy with one line out of place, so it does look at the file.
 - **One sentence said more than what is proved,** also before the change: that after any error of `connect` the socket is closed. If Linux gives no socket, there is nothing to close, and the specification says so. Now the comment does too.
 - **Only comments changed.** The code, the contracts and the proofs are the same.
+
+## The consumer in Python warns of a missing topic
+
+2026-12-27. The last comparison of the three consumers found a difference. With a topic that does not exist, `docs/consumer.md` asks for the line `WARNING Kafka: WHY` once in an outage, and again every 30 seconds. The one in Python waited its 60 seconds with no line at all, and only then said why it stopped.
+
+- **The cause:** `judge`, in `reader.py`, only marked the time for the errors of a missing topic, and did not tell them.
+- **Why the test did not see it:** the group `no_topic` of `check_stops.py` threw away every line that starts with `WARNING Kafka: `, since each consumer has its own words there. So no line was as good as the right ones.
+- **What changed in the program:** these errors go out by the rule of the others. The 60 seconds and the last sentence are the same.
+- **What changed in the check:** it asks for a line at the start, another one after 30 seconds, and none before that. The words are free. A third one may come together with the stop, after 60 seconds: the ones in Python and Go do it.
+
+**One more thing that the new check saw.** Asking Kafka and reading from it give two different codes for the same missing topic. With one warning for each code, two lines came out almost together. Now these codes count as one kind of error.
+
+**Seen failing:** the group `no_topic` with the old code, 4 of 6 cases right, and with the new one, 6 of 6. Four other wrong copies were seen too: one warning for each code, one at each question, only one, and one every 20 seconds. The program in Go passes with no change.
+
+**Not checked:** the program in Rattle with the new check. Only the machine with the compiler can do it.

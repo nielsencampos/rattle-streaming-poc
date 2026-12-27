@@ -471,10 +471,11 @@ def test_a_topic_that_comes_late(kafka: Broker) -> None:
 
 def test_a_topic_that_never_comes(kafka: Broker, monkeypatch: pytest.MonkeyPatch) -> None:
     """
-    After its time, it stops.
+    It warns once, and after its time it stops. `check_stops.py` sees the second warning.
     """
+    told: list[tuple[str, str]] = []
     monkeypatch.setattr(reader_module, "MISSING_SECONDS", 3)
-    reader = Reader(f"127.0.0.1:{kafka.port}", next(NAMES), None, lambda *_: None)
+    reader = Reader(f"127.0.0.1:{kafka.port}", next(NAMES), None, lambda *line: told.append(line))
     late = time.monotonic() + LIMIT_S
 
     with pytest.raises(CannotRead, match="there is no partition 0"):
@@ -482,6 +483,8 @@ def test_a_topic_that_never_comes(kafka: Broker, monkeypatch: pytest.MonkeyPatch
             assert reader.read() == []
 
     reader.close()
+
+    assert [(level, text[:7]) for level, text in told] == [("WARNING", "Kafka: ")]
 
 
 def test_a_reading_that_stands_still(
