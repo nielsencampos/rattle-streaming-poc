@@ -60,12 +60,28 @@ class Record:
 
 
 def flagged(number: int | None) -> bytes:
-    """Writes a number that may be missing."""
+    """
+    Writes a number that may be missing.
+
+    Args:
+        number (int | None): The number, or None.
+
+    Returns:
+        bytes: A byte that says if it is there, and the number, or 0.
+    """
     return struct.pack(">Bq", number is not None, number or 0)
 
 
 def sized(data: bytes | None) -> bytes:
-    """Writes bytes that may be missing."""
+    """
+    Writes bytes that may be missing.
+
+    Args:
+        data (bytes | None): The bytes, or None.
+
+    Returns:
+        bytes: Their size, or -1, and then the bytes.
+    """
     return struct.pack(">i", -1) if data is None else struct.pack(">i", len(data)) + data
 
 
@@ -73,7 +89,13 @@ class Keeper:
     """The program, which tries a part once each time that it is told to."""
 
     def __init__(self, path: str, variables: dict[str, str]) -> None:
-        """Starts it. It connects with the first part."""
+        """
+        Starts it. It connects with the first part.
+
+        Args:
+            path (str): The path of the program.
+            variables (dict[str, str]): The settings of the consumer.
+        """
         self.process = subprocess.Popen(
             [path, variables["TREMOR_POSTGRES_PORT"]],
             stdin=subprocess.PIPE,
@@ -82,8 +104,16 @@ class Keeper:
         )
 
     def keep(self, before: int | None, records: Iterable[Record]) -> str:
-        """Saves a part, from the offset that the database should have, and gives what it said, or
-        nothing if it is not there any more.
+        """
+        Saves a part.
+
+        Args:
+            before (int | None): The offset that the database should have, or None if it should have
+                none.
+            records (Iterable[Record]): The records of the part.
+
+        Returns:
+            str: What the program said, or nothing if it is not there any more.
         """
         body = flagged(before) + b"".join(
             struct.pack(">q", one.offset) + flagged(one.time) + sized(one.key) + sized(one.value)
@@ -92,11 +122,24 @@ class Keeper:
         return self.tell(body)
 
     def begin(self) -> str:
-        """Makes it open a new connection and say where the last part ended."""
+        """
+        Makes it open a new connection.
+
+        Returns:
+            str: What the program said, which is where the last part ended.
+        """
         return self.tell(b"")
 
     def tell(self, body: bytes) -> str:
-        """Sends one message, and gives what it said."""
+        """
+        Sends one message, and waits for a line.
+
+        Args:
+            body (bytes): The message, without its size.
+
+        Returns:
+            str: What the program said, or nothing if it is not there any more.
+        """
         assert self.process.stdin is not None
         assert self.process.stdout is not None
         with contextlib.suppress(BrokenPipeError):
@@ -105,14 +148,29 @@ class Keeper:
         return self.process.stdout.readline().decode().strip()
 
     def leave(self) -> int:
-        """Ends its input, so that it says goodbye, and gives its code."""
+        """
+        Ends its input, so that it says goodbye, and waits for its end.
+
+        Returns:
+            int: Its exit code.
+        """
         self.process.communicate(timeout=60)
         return self.process.returncode
 
 
 @contextlib.contextmanager
 def keeper(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Keeper]:
-    """Empties the tables, and gives a program with a connection of its own."""
+    """
+    Empties the tables, and starts a program with a connection of its own. It is killed at the end.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL.
+
+    Yields:
+        Keeper: The program.
+    """
     admin.execute("TRUNCATE earthquakes, earthquake_revisions, rejected_events, consumer_offsets")
     program = Keeper(path, variables)
     try:
@@ -127,12 +185,25 @@ def keeper(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Keepe
 
 
 def examples() -> tuple[list[Record], Tables]:
-    """Gives the records of the shared file, and the tables that they leave."""
+    """
+    Reads the records of the shared file.
+
+    Returns:
+        tuple[list[Record], Tables]: The records, and the tables that they leave.
+    """
     text = (ROOT / "testdata" / "records-v1.json").read_text(encoding="utf-8")
     shared: dict[str, Any] = json.loads(text)
 
     def data(text: str | None) -> bytes | None:
-        """Reads bytes in hexadecimal, or null."""
+        """
+        Reads bytes in hexadecimal, or null.
+
+        Args:
+            text (str | None): The bytes in hexadecimal, or None.
+
+        Returns:
+            bytes | None: The bytes, or None.
+        """
         return None if text is None else bytes.fromhex(text)
 
     records = [
@@ -143,7 +214,18 @@ def examples() -> tuple[list[Record], Tables]:
 
 
 def version(offset: int, event_id: str, updated: int, others: Iterable[str] = ()) -> Record:
-    """Makes a good record, whose numbers and texts are all different, except the ones given."""
+    """
+    Makes a good record, whose numbers and texts are all different, except the ones given.
+
+    Args:
+        offset (int): The offset of the record.
+        event_id (str): The id of the event, which is also the key.
+        updated (int): When the event changed, in milliseconds.
+        others (Iterable[str]): The other ids of the event.
+
+    Returns:
+        Record: The record.
+    """
     event = Event(
         updated, 1_700_000_000_123, 1_500_001, -2_500_002, 10_003, 404, event_id, tuple(others),
         MARK, "ml", "a type", "a status", "a network",
@@ -152,7 +234,15 @@ def version(offset: int, event_id: str, updated: int, others: Iterable[str] = ()
 
 
 def raw(records: Iterable[Record]) -> list[Raw]:
-    """Gives records as the model of the tables takes them."""
+    """
+    Changes records to what the model of the tables takes.
+
+    Args:
+        records (Iterable[Record]): The records.
+
+    Returns:
+        list[Raw]: The time, the key and the value of each one. A time that is missing is 0.
+    """
     return [(one.time or 0, one.key, one.value) for one in records]
 
 
@@ -160,7 +250,16 @@ def raw(records: Iterable[Record]) -> list[Raw]:
 
 
 def moved(admin: Admin) -> object:
-    """Gives the row of the offset, or nothing."""
+    """
+    Reads the row of the offset.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+
+    Returns:
+        object: The next offset, and the offset, the time and the key of the last record, or None if
+            there is no row.
+    """
     return admin.execute(
         "SELECT next_offset, last_record_offset, last_record_time_ms, last_record_key"
         " FROM consumer_offsets"
@@ -168,7 +267,17 @@ def moved(admin: Admin) -> object:
 
 
 def in_parts(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]:
-    """Saves the shared file in parts of three sizes, up to the version that stops it."""
+    """
+    Saves the shared file in parts of three sizes, up to the version that stops it.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
+    """
     records, wanted = examples()
     for size in (1, 7, 1000):
         with keeper(path, variables, admin) as program:
@@ -191,7 +300,16 @@ def in_parts(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Cas
 
 
 def differences(found: Tables, wanted: Tables) -> list[str]:
-    """Gives the rows that are not the same, each by its table and its key."""
+    """
+    Looks for the rows that are not the same.
+
+    Args:
+        found (Tables): The tables.
+        wanted (Tables): What they have to be.
+
+    Returns:
+        list[str]: The table and the key of each one.
+    """
     return [
         f"{name} {key}"
         for name in sorted(found.keys() | wanted.keys())
@@ -201,7 +319,15 @@ def differences(found: Tables, wanted: Tables) -> list[str]:
 
 
 def history(seed: int) -> list[Record]:
-    """Makes a random history of a few ids, with ties, old versions and ids that change."""
+    """
+    Makes a random history of a few ids, with ties, old versions and ids that change.
+
+    Args:
+        seed (int): Where the random numbers start.
+
+    Returns:
+        list[Record]: The records, from the offset 0.
+    """
     chance = random.Random(seed)
     ids = ["a", "B", "C", "c", "é", "z"]
     return [
@@ -216,8 +342,17 @@ def history(seed: int) -> list[Record]:
 
 
 def of_the_ids(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]:
-    """Compares the events of random histories with the model, after each message. The database has
+    """
+    Compares the events of random histories with the model, after each message. The database has
     another order than the one of the bytes, so a tie needs the order that the SQL asks for.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
     """
     order = admin.execute("SELECT array_agg(id ORDER BY id) FROM unnest(ARRAY['B', 'a']) id")
     yield "this database orders as in English", order.fetchone(), (["a", "B"],)
@@ -234,7 +369,17 @@ def of_the_ids(path: str, variables: dict[str, str], admin: Admin) -> Iterator[C
 
 
 def undone(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]:
-    """Tries the parts that have to be undone, each one with nothing of it left."""
+    """
+    Tries the parts that have to be undone, each one with nothing of it left.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
+    """
     good, bad = version(0, "one", 1), Record(1, None, None, None)
     first, late = [good, bad], Record(2, None, None, None)
     gone = "unsure: command {} changed 0 rows"
@@ -273,9 +418,16 @@ def undone(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]
 
 
 def rows_read(admin: Admin) -> int:
-    """Waits until the program has left, which is when all its counts are there, and gives how many
-    rows were read, by an index or not. What this connection read before is counted late, unless it
+    """
+    Waits until the program has left, which is when all its counts are there, and counts the rows
+    that were read, by an index or not. What this connection read before is counted late, unless it
     asks, and would look like rows of the program.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+
+    Returns:
+        int: How many rows were read since the database began.
     """
     admin.execute("SELECT pg_stat_force_next_flush()")
     asks: LiteralString = (
@@ -289,7 +441,12 @@ def rows_read(admin: Admin) -> int:
 
 
 def grow(admin: Admin) -> None:
-    """Adds many earthquakes, by another connection. Half of them point to another one."""
+    """
+    Adds many earthquakes, by another connection. Half of them point to another one.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+    """
     admin.execute(
         "INSERT INTO earthquakes SELECT 'grown' || n, now(), now(), 0, 0, 0, 0, NULL, '', '', '',"
         " NULL, CASE WHEN mod(n, 2) = 1 THEN 'grown' || (n - 1) END FROM generate_series(1, %s) n",
@@ -298,7 +455,16 @@ def grow(admin: Admin) -> None:
 
 
 def linked(first: int, count: int) -> list[Record]:
-    """Makes new events, where each odd one takes the place of the one before it."""
+    """
+    Makes new events, where each odd one takes the place of the one before it.
+
+    Args:
+        first (int): The number of the first event, which is also its offset.
+        count (int): How many events to make.
+
+    Returns:
+        list[Record]: Their records.
+    """
     return [
         version(n, f"new{n}", n, [f"new{n - 1}"] if n % 2 else [])
         for n in range(first, first + count)
@@ -306,9 +472,18 @@ def linked(first: int, count: int) -> list[Record]:
 
 
 def counted(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]:
-    """Counts the rows that each event reads, in tables that are empty, small or large, and that
-    grow after PostgreSQL made its plans. PostgreSQL does not look at the tables by itself
-    meanwhile, since that would make new plans at some moment that nobody chose.
+    """
+    Counts the rows that each event reads, in tables that are empty, small or large, and that grow
+    after PostgreSQL made its plans. PostgreSQL does not look at the tables by itself meanwhile,
+    since that would make new plans at some moment that nobody chose.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
     """
     admin.execute("ALTER TABLE earthquakes SET (autovacuum_enabled = off)")
     for about, analyzed, grows in (
@@ -341,15 +516,35 @@ def counted(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case
 
 
 def group(cases: Group, path: str, which: str = "") -> list[Case]:
-    """Runs some cases, in a PostgreSQL of their own, with this name."""
+    """
+    Runs some cases, in a PostgreSQL of their own.
+
+    Args:
+        cases (Group): What runs them.
+        path (str): The path of the program.
+        which (str): The name of that PostgreSQL, or nothing for the name of the cases.
+
+    Returns:
+        list[Case]: What each case is about, what it found and what it wanted.
+    """
     initdb = ENGLISH if cases is of_the_ids else ""
     with postgres(which or cases.__name__, initdb) as (variables, admin):
         return list(cases(path, variables, admin))
 
 
 def named[G: Callable[..., object]](groups: list[G], names: list[str]) -> list[G]:
-    """Gives the groups with these names, or all of them with no name. A name that is of none ends
-    the program, with the code 1.
+    """
+    Chooses the groups with some names. A name that is of none ends the program.
+
+    Args:
+        groups (list[G]): All the groups.
+        names (list[str]): The names, or none for all the groups.
+
+    Returns:
+        list[G]: The groups, in the order that they had.
+
+    Raises:
+        SystemExit: If a name is of no group, with the code 1.
     """
     known = [one.__name__ for one in groups]
     if unknown := [name for name in names if name not in known]:
@@ -358,8 +553,15 @@ def named[G: Callable[..., object]](groups: list[G], names: list[str]) -> list[G
 
 
 def verdict(cases: list[Case]) -> int:
-    """Shows each case, and how many are right. Gives the exit code: 1 if any is wrong, and also if
-    there is none, since nothing was checked.
+    """
+    Shows each case, and how many are right.
+
+    Args:
+        cases (list[Case]): What each case is about, what it found and what it wanted.
+
+    Returns:
+        int: The exit code: 0, or 1 if any is wrong, and also if there is none, since nothing was
+            checked.
     """
     for about, found, wanted in cases:
         print(f"{'ok' if found == wanted else 'WRONG'}: {about}: {found}")
@@ -369,7 +571,12 @@ def verdict(cases: list[Case]) -> int:
 
 
 def main() -> int:
-    """Runs every case, and returns 1 if any went wrong."""
+    """
+    Runs every group of cases, and shows each case.
+
+    Returns:
+        int: The exit code: 0, or 1 if any went wrong.
+    """
     path = os.path.abspath(sys.argv[1])
     together: list[Group] = [in_parts, undone, of_the_ids]
     with ThreadPoolExecutor(len(together)) as pool:

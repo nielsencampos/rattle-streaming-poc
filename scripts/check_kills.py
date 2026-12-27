@@ -71,7 +71,17 @@ class Place:
     ends: Counter[str] = field(default_factory=Counter)
 
     def connect(self) -> Admin:
-        """Connects, also while PostgreSQL comes back."""
+        """
+        Connects to PostgreSQL, and waits while it comes back.
+
+        Returns:
+            Admin: The connection, where each command is saved by itself.
+
+        Raises:
+            psycopg.OperationalError: If PostgreSQL does not answer in `WAIT_S`.
+            RuntimeError: If the container still has no port then.
+            IndexError: If Docker still shows no port then.
+        """
         deadline = time.monotonic() + WAIT_S
         while True:
             try:
@@ -87,13 +97,28 @@ class Place:
                 time.sleep(0.05)
 
     def command(self, end: int, count: int, port: int = 0) -> list[str]:
-        """Writes the command that saves batches of `count` events up to `end`."""
+        """
+        Writes the command that saves batches of `count` events up to `end`.
+
+        Args:
+            end (int): The offset where the program ends.
+            count (int): How many events each batch has.
+            port (int): Where it connects, or 0 for the PostgreSQL itself.
+
+        Returns:
+            list[str]: The words of the command.
+        """
         numbers = (port or port_of(self.name), 5000, 5000, end, count, 0)
         return [self.path, *map(str, numbers)]
 
 
 def empty(admin: Admin) -> None:
-    """Leaves the tables as new: no event, and the offset at 0."""
+    """
+    Leaves the tables as new: no event, and the offset at 0.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+    """
     admin.execute("drop table if exists event, progress")
     admin.execute("create table event(id text, n bigint)")
     admin.execute("create table progress(topic text primary key, next bigint)")
@@ -101,7 +126,15 @@ def empty(admin: Admin) -> None:
 
 
 def kept(admin: Admin) -> tuple[int, str]:
-    """Gives the offset, and what is wrong with the events: each one before it is there once."""
+    """
+    Checks that each event before the offset is there once, and no other.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+
+    Returns:
+        tuple[int, str]: The offset, and what is wrong with the events, or nothing.
+    """
     row = admin.execute(
         "select (select next from progress), count(*), count(distinct n), coalesce(max(n) + 1, 0)"
         " from event"
@@ -111,13 +144,30 @@ def kept(admin: Admin) -> tuple[int, str]:
 
 
 def batches(said: str) -> list[int]:
-    """Gives the offset after each batch that a program said to be saved."""
+    """
+    Finds the batches that a program said to be saved.
+
+    Args:
+        said (str): What the program said.
+
+    Returns:
+        list[int]: The offset after each one.
+    """
     return [int(number) for number in re.findall(r"^saved (\d+)$", said, re.MULTILINE)]
 
 
 def is_true(said: str, start: int, count: int, offset: int) -> str:
-    """Compares what a program said with the offset, when nobody else was there. Gives what is not
-    true, or nothing.
+    """
+    Compares what a program said with the offset, when nobody else was there.
+
+    Args:
+        said (str): What the program said.
+        start (int): The offset when it began.
+        count (int): How many events each batch has.
+        offset (int): The offset now.
+
+    Returns:
+        str: What is not true, or nothing.
     """
     told = batches(said)
     last = told[-1] if told else start
@@ -129,14 +179,35 @@ def is_true(said: str, start: int, count: int, offset: int) -> str:
 
 
 def ending(said: str) -> str:
-    """Gives the last thing that a program said, without the numbers of the batch."""
+    """
+    Finds the last thing that a program said.
+
+    Args:
+        said (str): What the program said.
+
+    Returns:
+        str: Its last line, without the numbers of the batch, or `finished` if nothing is left.
+    """
     last = said.rsplit("\n", 1)[-1].split("; same", 1)[0]
     return re.sub(r"^(from|offset) \d+(: )?", "", last) or "finished"
 
 
 def after(place: Place, said: str, start: int, count: int) -> tuple[int, str]:
-    """Waits until PostgreSQL ended all that a program left there, and checks what stayed. It asks
+    """
+    Waits until PostgreSQL ended all that a program left there, and checks what stayed. It asks
     again if PostgreSQL goes away in the middle.
+
+    Args:
+        place (Place): The PostgreSQL and the program.
+        said (str): What the program said.
+        start (int): The offset when it began.
+        count (int): How many events each batch has.
+
+    Returns:
+        tuple[int, str]: The offset now, and what is wrong, or nothing.
+
+    Raises:
+        psycopg.OperationalError: If PostgreSQL still goes away after `WAIT_S`.
     """
     deadline = time.monotonic() + WAIT_S
     while True:
@@ -152,15 +223,27 @@ def after(place: Place, said: str, start: int, count: int) -> tuple[int, str]:
 
 
 def run(command: list[str]) -> str:
-    """Runs a program to its end, and gives what it said."""
+    """
+    Runs a program to its end.
+
+    Args:
+        command (list[str]): The words of the command.
+
+    Returns:
+        str: What it said.
+    """
     return subprocess.run(
         command, capture_output=True, text=True, timeout=60, env=environment()
     ).stderr
 
 
 def tell_more(admin: Admin) -> None:
-    """Asks PostgreSQL to write who enters, and before each line the number of the transaction. It
-    is 0 until the transaction writes a row.
+    """
+    Asks PostgreSQL to write who enters, and before each line the number of the transaction. It is 0
+    until the transaction writes a row.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
     """
     admin.execute("alter system set log_connections = 'on'")
     admin.execute("alter system set log_line_prefix = '%x '")
@@ -168,8 +251,15 @@ def tell_more(admin: Admin) -> None:
 
 
 def deaths(name: str) -> tuple[int, int]:
-    """Gives how many programs entered, and how many left with rows written and no COMMIT. One that
-    died after it sent COMMIT is not in the second number.
+    """
+    Counts in the log of PostgreSQL the programs that entered, and the ones that left with rows
+    written and no COMMIT. One that died after it sent COMMIT is not in the second number.
+
+    Args:
+        name (str): The name of the container.
+
+    Returns:
+        tuple[int, int]: The two numbers.
     """
     told = logs(name)
     lost = r"^[1-9]\d* LOG:  unexpected EOF on client connection with an open transaction$"
@@ -181,7 +271,15 @@ def deaths(name: str) -> tuple[int, int]:
 
 
 def killed_at_calls(place: Place) -> Found:
-    """Kills the program before each system call of a batch. `strace` counts each name apart."""
+    """
+    Kills the program before each system call of a batch. `strace` counts each name apart.
+
+    Args:
+        place (Place): The PostgreSQL and the program.
+
+    Yields:
+        Found: What each case is about, what it found and what it wanted.
+    """
     with tempfile.TemporaryDirectory() as folder:
         out = Path(folder) / "calls"
         watch = ["strace", "-qq", "-o", str(out), "-e", f"trace={CALLS}", "-e", "signal=none"]
@@ -212,7 +310,15 @@ def killed_at_calls(place: Place) -> Found:
 
 
 def carry(client: socket.socket, server: socket.socket, how: str) -> None:
-    """Carries the bytes between both, and leaves at COMMIT."""
+    """
+    Carries the bytes between both, and leaves at COMMIT.
+
+    Args:
+        client (socket.socket): The connection of the program.
+        server (socket.socket): The connection to PostgreSQL.
+        how (str): What happens to COMMIT, in the words of `cut_at_commit`. If it arrives,
+            PostgreSQL answers it first.
+    """
     while True:
         for ready in select.select([client, server], [], [])[0]:
             data = ready.recv(65_536)
@@ -232,7 +338,16 @@ def carry(client: socket.socket, server: socket.socket, how: str) -> None:
 
 @contextmanager
 def cutting(port: int, how: str) -> Iterator[int]:
-    """Gives the port of a proxy that cuts the first connection at its COMMIT."""
+    """
+    Opens a proxy that cuts the first connection at its COMMIT.
+
+    Args:
+        port (int): Where PostgreSQL is.
+        how (str): What happens to COMMIT, in the words of `cut_at_commit`.
+
+    Yields:
+        int: The port of the proxy.
+    """
     with socket.create_server(("127.0.0.1", 0)) as listener:
 
         def serve() -> None:
@@ -255,8 +370,16 @@ def cutting(port: int, how: str) -> Iterator[int]:
 
 
 def cut_at_commit(place: Place, admin: Admin) -> Found:
-    """Cuts the connection before COMMIT arrives, in the middle of it, and after it. The program
-    can't tell them apart, and the next one goes on from what is there.
+    """
+    Cuts the connection before COMMIT arrives, in the middle of it, and after it. The program can't
+    tell them apart, and the next one goes on from what is there.
+
+    Args:
+        place (Place): The PostgreSQL and the program.
+        admin (Admin): The connection to PostgreSQL.
+
+    Yields:
+        Found: What each case is about, what it found and what it wanted.
     """
     empty(admin)
     start = 0
@@ -274,7 +397,16 @@ def cut_at_commit(place: Place, admin: Admin) -> Found:
 
 
 def second_try(place: Place, admin: Admin) -> Found:
-    """After "not known", tries the same batch again while the first COMMIT still waits."""
+    """
+    After "not known", tries the same batch again while the first COMMIT still waits.
+
+    Args:
+        place (Place): The PostgreSQL and the program.
+        admin (Admin): The connection to PostgreSQL.
+
+    Yields:
+        Found: What each case is about, what it found and what it wanted.
+    """
     once = program(place.path, port_of(place.name))
     for moves, about in (("", "with the WHERE"), (NO_WHERE, "without the WHERE")):
         empty(admin)
@@ -295,8 +427,19 @@ def second_try(place: Place, admin: Admin) -> Found:
 
 
 def to_the_end(place: Place) -> tuple[list[int], Counter[str]]:
-    """Runs the program for each batch until that batch is saved, by it or by the other one. Gives
-    the batches that it said to be saved, and how it ended each time.
+    """
+    Runs the program for each batch until that batch is saved, by it or by the other one.
+
+    Args:
+        place (Place): The PostgreSQL and the program.
+
+    Returns:
+        tuple[list[int], Counter[str]]: The offset after each batch that it said to be saved, and
+            how many times it ended in each way.
+
+    Raises:
+        AssertionError: If it ends in a way that is not expected, or if all of it takes more than a
+            minute.
     """
     told, ends = list[int](), Counter[str]()
     port = port_of(place.name)
@@ -314,7 +457,16 @@ def to_the_end(place: Place) -> tuple[list[int], Counter[str]]:
 
 
 def together(place: Place, admin: Admin) -> Found:
-    """Two programs save the same batches at once. Each batch has to be of only one of them."""
+    """
+    Two programs save the same batches at once. Each batch has to be of only one of them.
+
+    Args:
+        place (Place): The PostgreSQL and the program.
+        admin (Admin): The connection to PostgreSQL.
+
+    Yields:
+        Found: What each case is about, what it found and what it wanted.
+    """
     empty(admin)
     with ThreadPoolExecutor(2) as pool:
         (one_told, one_ends), (other_told, other_ends) = pool.map(to_the_end, [place] * 2)
@@ -333,8 +485,17 @@ def together(place: Place, admin: Admin) -> Found:
 
 
 def killed_at_random(place: Place, admin: Admin, seed: int) -> Found:
-    """Kills the program at random, or tells it to leave, and starts another at once: what the last
-    one left in PostgreSQL may still be ending.
+    """
+    Kills the program at random, or tells it to leave, and starts another at once: what the last one
+    left in PostgreSQL may still be ending.
+
+    Args:
+        place (Place): The PostgreSQL and the program.
+        admin (Admin): The connection to PostgreSQL.
+        seed (int): Where the random numbers start.
+
+    Yields:
+        Found: What each case is about, what it found and what it wanted.
     """
     empty(admin)
     chance = random.Random(seed)
@@ -371,8 +532,13 @@ def killed_at_random(place: Place, admin: Admin, seed: int) -> Found:
 
 
 def outage(place: Place, how: str) -> None:
-    """Stops PostgreSQL and starts it again, kills all of it, or kills only the process that serves
-    the program, and then PostgreSQL ends all the others and recovers.
+    """
+    Stops PostgreSQL and starts it again, kills all of it, or kills only the process that serves the
+    program, and then PostgreSQL ends all the others and recovers.
+
+    Args:
+        place (Place): The PostgreSQL and the program.
+        how (str): Which of them: `restart`, `kill` or `process`.
     """
     if how == "process":
         with place.connect() as admin:
@@ -387,7 +553,16 @@ def outage(place: Place, how: str) -> None:
 
 
 def work(place: Place, stop: threading.Event) -> list[str]:
-    """Starts the program again each time that it ends, and checks each end. Gives what is wrong."""
+    """
+    Starts the program again each time that it ends, and checks each end.
+
+    Args:
+        place (Place): The PostgreSQL and the program. It counts the ends.
+        stop (threading.Event): What tells it to end.
+
+    Returns:
+        list[str]: What is wrong. The first problem ends it.
+    """
     start = 0
     while not stop.is_set():
         try:
@@ -408,7 +583,16 @@ def work(place: Place, stop: threading.Event) -> list[str]:
 
 
 def outages(place: Place, seed: int) -> Found:
-    """Takes PostgreSQL away again and again while the program works."""
+    """
+    Takes PostgreSQL away again and again while the program works.
+
+    Args:
+        place (Place): The PostgreSQL and the program.
+        seed (int): Where the random numbers start.
+
+    Yields:
+        Found: What each case is about, what it found and what it wanted.
+    """
     chance = random.Random(seed)
     with place.connect() as admin:
         empty(admin)
@@ -434,7 +618,16 @@ def outages(place: Place, seed: int) -> Found:
 
 
 def in_order(path: str, seed: int) -> list[tuple[str, object, object]]:
-    """Runs the groups where each step is chosen."""
+    """
+    Runs the groups where each step is chosen.
+
+    Args:
+        path (str): The path of the program.
+        seed (int): Not used.
+
+    Returns:
+        list[tuple[str, object, object]]: What each case is about, what it found and what it wanted.
+    """
     with container(PASSWORD) as name:
         place = Place(path, name)
         with place.connect() as admin:
@@ -447,7 +640,16 @@ def in_order(path: str, seed: int) -> list[tuple[str, object, object]]:
 
 
 def by_chance(path: str, seed: int) -> list[tuple[str, object, object]]:
-    """Runs the kills at random."""
+    """
+    Runs the kills at random.
+
+    Args:
+        path (str): The path of the program.
+        seed (int): Where the random numbers start.
+
+    Returns:
+        list[tuple[str, object, object]]: What each case is about, what it found and what it wanted.
+    """
     with container(PASSWORD) as name:
         place = Place(path, name)
         with place.connect() as admin:
@@ -456,13 +658,27 @@ def by_chance(path: str, seed: int) -> list[tuple[str, object, object]]:
 
 
 def without_server(path: str, seed: int) -> list[tuple[str, object, object]]:
-    """Runs the outages."""
+    """
+    Runs the outages.
+
+    Args:
+        path (str): The path of the program.
+        seed (int): Where the random numbers start.
+
+    Returns:
+        list[tuple[str, object, object]]: What each case is about, what it found and what it wanted.
+    """
     with container(PASSWORD) as name:
         return list(outages(Place(path, name), seed))
 
 
 def main() -> int:
-    """Runs every group, each with a PostgreSQL of its own, and returns 1 if any went wrong."""
+    """
+    Runs every group, each with a PostgreSQL of its own, and shows each case.
+
+    Returns:
+        int: The exit code: 0, or 1 if any went wrong.
+    """
     path = os.path.abspath(sys.argv[1])
     seed = int(sys.argv[2]) if len(sys.argv) > 2 else time.time_ns() % 1_000_000
     print(f"seed {seed}", flush=True)

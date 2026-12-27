@@ -43,7 +43,18 @@ SALTS = 40
 def environment(
     user: str = "postgres", password: str | None = PASSWORD, *, asks_index: bool = False
 ) -> dict[str, str]:
-    """Gives the variables of the program: the password never goes in the arguments."""
+    """
+    Lists the variables of the program: the password never goes in the arguments.
+
+    Args:
+        user (str): Who enters.
+        password (str | None): The password, or None to give none.
+        asks_index (bool): Whether the client asks PostgreSQL not to read whole tables.
+
+    Returns:
+        dict[str, str]: The variables of this program, without the old ones of the client, and with
+            these.
+    """
     mine = {"SAVER_USER": user} | ({} if password is None else {"SAVER_PASSWORD": password})
     mine |= {"SAVER_BY_INDEX": "1"} if asks_index else {}
     return {name: text for name, text in os.environ.items() if "SAVER_" not in name} | mine
@@ -57,11 +68,37 @@ def program(
     *,
     asks_index: bool = False,
 ) -> Program:
-    """Gives a function that runs the program, and says what it said. It never says a password."""
+    """
+    Makes a function that runs the program.
+
+    Args:
+        path (str): The path of the program.
+        port (int): Where PostgreSQL is.
+        user (str): Who enters.
+        password (str | None): The password, or None to give none.
+        asks_index (bool): Whether the client asks PostgreSQL not to read whole tables.
+
+    Returns:
+        Program: The function, which gives what the program said.
+    """
     variables = environment(user, password, asks_index=asks_index)
 
     def run(first: int, count: int, *more: str, times: int = 1, save_ms: int = 5000) -> str:
-        """Runs the program with these arguments."""
+        """
+        Runs the program once.
+
+        Args:
+            first (int): The offset where the batch starts.
+            count (int): How many events it has.
+            *more (str): The SQL to use in place of the usual one: the event, the question and the
+                offset, in this order.
+            times (int): How many times it connects, one after the other.
+            save_ms (int): The time to save, in milliseconds.
+
+        Returns:
+            str: What it said, without its last words if it left no descriptor open. If it said the
+                password, only that it did.
+        """
         numbers = map(str, (port, 5000, save_ms, first, count, times))
         done = subprocess.run(
             [path, *numbers, *more], capture_output=True, text=True, timeout=60, env=variables
@@ -75,18 +112,45 @@ def program(
 
 
 def one(admin: Admin, question: LiteralString, *values: object) -> object:
-    """Gives the only value of the only row, or nothing."""
+    """
+    Asks for one value.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+        question (LiteralString): The SQL.
+        *values (object): What goes in its places.
+
+    Returns:
+        object: The first value of the first row, or None if there is no row.
+    """
     found = admin.execute(question, values).fetchone()
     return found[0] if found else None
 
 
 def state(admin: Admin) -> tuple[object, object]:
-    """Gives how many events there are, and the offset."""
+    """
+    Reads what is in the two tables.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+
+    Returns:
+        tuple[object, object]: How many events there are, and the offset.
+    """
     return one(admin, "select count(*) from event"), one(admin, "select next from progress")
 
 
 def waits(admin: Admin, question: LiteralString) -> bool:
-    """Waits until the answer to a question is yes."""
+    """
+    Waits until the answer to a question is yes.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+        question (LiteralString): The SQL, which gives one value.
+
+    Returns:
+        bool: True if it was yes in `WAIT_S`.
+    """
     deadline = time.monotonic() + WAIT_S
     while time.monotonic() < deadline:
         if one(admin, question):
@@ -96,14 +160,31 @@ def waits(admin: Admin, question: LiteralString) -> bool:
 
 
 def logs(name: str) -> str:
-    """Gives all that PostgreSQL wrote until now."""
+    """
+    Reads all that PostgreSQL wrote until now.
+
+    Args:
+        name (str): The name of the container.
+
+    Returns:
+        str: Its log.
+    """
     done = subprocess.run(["docker", "logs", name], check=True, capture_output=True, text=True)
     return done.stdout + done.stderr
 
 
 @contextlib.contextmanager
 def listening(port: int, heard: bytearray) -> Iterator[int]:
-    """Gives the port of a proxy that carries one connection, and keeps what the client sends."""
+    """
+    Opens a proxy that carries one connection, and keeps what the client sends.
+
+    Args:
+        port (int): Where PostgreSQL is.
+        heard (bytearray): Where the bytes of the client go.
+
+    Yields:
+        int: The port of the proxy.
+    """
     with socket.create_server(("127.0.0.1", 0)) as listener:
 
         def carry() -> None:
@@ -137,14 +218,32 @@ def listening(port: int, heard: bytearray) -> Iterator[int]:
 
 
 def create(admin: Admin, user: str, password: str, iterations: int = 4096) -> None:
-    """Creates a user that may do what the program does."""
+    """
+    Creates a user that may do what the program does.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+        user (str): The name of the user.
+        password (str): The password.
+        iterations (int): How many iterations SCRAM uses with it.
+    """
     admin.execute(SQL("set scram_iterations = {}").format(Literal(iterations)))
     made = SQL("create role {} login password {} in role savers")
     admin.execute(made.format(Identifier(user), Literal(password)))
 
 
 def right_entries(admin: Admin, path: str, port: int) -> Iterator[tuple[str, object, object]]:
-    """Enters with many salts, with every printable byte, and with the two limits of ADR 37."""
+    """
+    Enters with many salts, with every printable byte, and with the two limits of ADR 37.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+        path (str): The path of the program.
+        port (int): Where PostgreSQL is.
+
+    Yields:
+        tuple[str, object, object]: What each case is about, what it found and what it wanted.
+    """
     admin.execute("create role savers")
     admin.execute("grant select, insert, update on event, progress to savers")
     users = [f"salt_{number}" for number in range(SALTS)]
@@ -169,7 +268,18 @@ def right_entries(admin: Admin, path: str, port: int) -> Iterator[tuple[str, obj
 def refused_entries(
     admin: Admin, path: str, port: int, name: str
 ) -> Iterator[tuple[str, object, object]]:
-    """Tries wrong ones, each only once by the log of PostgreSQL, and nothing changes."""
+    """
+    Tries wrong ones, each only once by the log of PostgreSQL, and nothing changes.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+        path (str): The path of the program.
+        port (int): Where PostgreSQL is.
+        name (str): The name of the container.
+
+    Yields:
+        tuple[str, object, object]: What each case is about, what it found and what it wanted.
+    """
     admin.execute("alter system set log_connections = 'on'")
     admin.execute("select pg_reload_conf()")
     enters = program(path, port)
@@ -195,7 +305,18 @@ def refused_entries(
 
 
 def waits_for_log(name: str, words: str, act: Callable[[], object], count: int = 1) -> None:
-    """Does something, until PostgreSQL wrote some words so many times."""
+    """
+    Does something once, and waits until PostgreSQL wrote some words so many times.
+
+    Args:
+        name (str): The name of the container.
+        words (str): The words.
+        act (Callable[[], object]): What to do.
+        count (int): How many times they have to be in the log.
+
+    Raises:
+        TimeoutError: If they are not there in `WAIT_S`.
+    """
     deadline = time.monotonic() + WAIT_S
     act()
     while logs(name).count(words) < count:
@@ -205,7 +326,17 @@ def waits_for_log(name: str, words: str, act: Callable[[], object], count: int =
 
 
 def unsigned(admin: Admin, path: str, port: int) -> Iterator[tuple[str, object, object]]:
-    """Meets servers that do not sign: the client says nothing but who it is."""
+    """
+    Meets servers that do not sign: the client says nothing but who it is.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+        path (str): The path of the program.
+        port (int): Where PostgreSQL is.
+
+    Yields:
+        tuple[str, object, object]: What each case is about, what it found and what it wanted.
+    """
     for user, about, wanted in (
         ("trusted", "a server that asks for nothing", "not open: unproven"),
         ("in_clear", "a server that asks for clear text", "not open: password 3"),
@@ -228,7 +359,16 @@ NOBODY = "select not exists(select from pg_stat_activity where application_name 
 
 
 def plain(admin: Admin, run: Program) -> Iterator[tuple[str, object, object]]:
-    """Saves batches, and refuses the ones that PostgreSQL or the offset refuses."""
+    """
+    Saves batches, and refuses the ones that PostgreSQL or the offset refuses.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+        run (Program): What runs the program.
+
+    Yields:
+        tuple[str, object, object]: What each case is about, what it found and what it wanted.
+    """
     yield "the offset", run(0, 0), "offset 0"
     yield "a batch", run(0, 3), "offset 0; saved; offset 3"
     yield "the same batch again", run(0, 3), "offset 3; not saved: ERROR 23505"
@@ -245,7 +385,16 @@ def plain(admin: Admin, run: Program) -> Iterator[tuple[str, object, object]]:
 
 
 def refused(admin: Admin, run: Program) -> Iterator[tuple[str, object, object]]:
-    """Refuses a question that writes, before it opens anything, and one that PostgreSQL refuses."""
+    """
+    Refuses a question that writes, before it opens anything, and one that PostgreSQL refuses.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+        run (Program): What runs the program.
+
+    Yields:
+        tuple[str, object, object]: What each case is about, what it found and what it wanted.
+    """
     writes = "insert into event values ('q', $1::text::bigint) returning n"
     event = "INSERT INTO event VALUES ($1, $2)"
     yield "a question that writes", run(0, 0, event, writes), "not open: not a question"
@@ -258,7 +407,17 @@ def refused(admin: Admin, run: Program) -> Iterator[tuple[str, object, object]]:
 
 
 def cut(admin: Admin, run: Program, address: str) -> Iterator[tuple[str, object, object]]:
-    """Lets the time end with the transaction open: the client closes, and PostgreSQL undoes it."""
+    """
+    Lets the time end with the transaction open: the client closes, and PostgreSQL undoes it.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+        run (Program): What runs the program.
+        address (str): How to connect to PostgreSQL.
+
+    Yields:
+        tuple[str, object, object]: What each case is about, what it found and what it wanted.
+    """
     with psycopg.connect(address) as other:
         other.execute("select from progress for update")
         # The event is in, and the offset waits for the lock of the other connection.
@@ -272,8 +431,20 @@ def cut(admin: Admin, run: Program, address: str) -> Iterator[tuple[str, object,
 
 
 def stall(admin: Admin, run: Program, first: int) -> tuple[int, str]:
-    """Saves batches of one event until a COMMIT waits for a standby server that does not exist, and
-    its time ends. Gives the number of that event, and what the program said.
+    """
+    Saves batches of one event until a COMMIT waits for a standby server that does not exist, and
+    its time ends.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+        run (Program): What runs the program.
+        first (int): The number of the first event.
+
+    Returns:
+        tuple[int, str]: The number of the event whose time ended, and what the program said.
+
+    Raises:
+        TimeoutError: If no COMMIT waited in 100 batches.
     """
     admin.execute("alter system set synchronous_standby_names = 'nobody'")
     admin.execute("select pg_reload_conf()")
@@ -285,13 +456,27 @@ def stall(admin: Admin, run: Program, first: int) -> tuple[int, str]:
 
 
 def let_go(admin: Admin) -> None:
-    """Lets the COMMIT that waits end."""
+    """
+    Lets the COMMIT that waits end.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+    """
     admin.execute("alter system reset synchronous_standby_names")
     admin.execute("select pg_reload_conf()")
 
 
 def unknown(admin: Admin, run: Program) -> Iterator[tuple[str, object, object]]:
-    """Lets the time end while COMMIT waits: nobody knows, and then PostgreSQL saves it."""
+    """
+    Lets the time end while COMMIT waits: nobody knows, and then PostgreSQL saves it.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+        run (Program): What runs the program.
+
+    Yields:
+        tuple[str, object, object]: What each case is about, what it found and what it wanted.
+    """
     first, said = stall(admin, run, int(str(one(admin, "select next from progress"))))
     yield "the time ends after COMMIT", said, f"offset {first}; not known: timed out"
     yield "the offset, while PostgreSQL still waits", state(admin), (first, first)
@@ -306,8 +491,16 @@ def unknown(admin: Admin, run: Program) -> Iterator[tuple[str, object, object]]:
 
 
 def gap(admin: Admin, run: Program) -> Iterator[tuple[str, object, object]]:
-    """Asks with a SELECT that calls a function that writes: it is saved, with no COMMIT. The client
+    """
+    Asks with a SELECT that calls a function that writes: it is saved, with no COMMIT. The client
     does not see this, and ADR 35 says so.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+        run (Program): What runs the program.
+
+    Yields:
+        tuple[str, object, object]: What each case is about, what it found and what it wanted.
     """
     admin.execute(
         "create function writes(text) returns bigint language sql"
@@ -326,8 +519,15 @@ LOCKED = "select exists(select from pg_stat_activity where wait_event_type = 'Lo
 
 
 def in_python(address: str, event: LiteralString) -> str:
-    """Saves the event 0 and moves the offset as our client does, with psycopg, and says the same
-    words.
+    """
+    Saves the event 0 and moves the offset as our client does, with psycopg.
+
+    Args:
+        address (str): How to connect to PostgreSQL.
+        event (LiteralString): The SQL that inserts an event.
+
+    Returns:
+        str: What happened, in the same words as our client.
     """
     with psycopg.connect(address, cursor_factory=psycopg.RawCursor) as ours:
         try:
@@ -343,8 +543,17 @@ def in_python(address: str, event: LiteralString) -> str:
 
 
 def same_key(admin: Admin, run: Program, address: str) -> Iterator[tuple[str, object, object]]:
-    """Two sessions insert the same key. The first one holds it, and the second, which is our client
-    or psycopg, waits until the first one ends.
+    """
+    Two sessions insert the same key. The first one holds it, and the second, which is our client or
+    psycopg, waits until the first one ends.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+        run (Program): What runs the program.
+        address (str): How to connect to PostgreSQL.
+
+    Yields:
+        tuple[str, object, object]: What each case is about, what it found and what it wanted.
     """
     empty: LiteralString = "delete from event where true"
     gone: LiteralString = "delete from event where id = '0'"
@@ -385,7 +594,17 @@ SCANS = (
 
 
 def by_index(admin: Admin, path: str, port: int) -> Iterator[tuple[str, object, object]]:
-    """Asks the session itself whether it may read whole tables, as a user that owns nothing."""
+    """
+    Asks the session itself whether it may read whole tables, as a user that owns nothing.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+        path (str): The path of the program.
+        port (int): Where PostgreSQL is.
+
+    Yields:
+        tuple[str, object, object]: What each case is about, what it found and what it wanted.
+    """
     admin.execute("delete from event")
     admin.execute("update progress set next = 1")
     create(admin, "plans", PASSWORD)
@@ -398,7 +617,12 @@ def by_index(admin: Admin, path: str, port: int) -> Iterator[tuple[str, object, 
 
 
 def main() -> int:
-    """Runs every case, and returns 1 if any went wrong."""
+    """
+    Runs every case, and shows each one.
+
+    Returns:
+        int: The exit code: 0, or 1 if any went wrong.
+    """
     path = os.path.abspath(sys.argv[1])
     cases = failures = 0
     with container(PASSWORD, *RULES) as name:

@@ -40,25 +40,60 @@ SETTING = message(b"S", b"TimeZone\0UTC\0")
 
 
 def done(tag: str) -> bytes:
-    """Writes the end of a command."""
+    """
+    Writes the end of a command.
+
+    Args:
+        tag (str): What PostgreSQL says that the command did, such as `INSERT 0 1`.
+
+    Returns:
+        bytes: The message.
+    """
     return message(b"C", tag.encode() + b"\0")
 
 
 def row(value: int | None) -> bytes:
-    """Writes a row of one number, or of one NULL."""
+    """
+    Writes a row of one number, or of one NULL.
+
+    Args:
+        value (int | None): The number, or None for NULL.
+
+    Returns:
+        bytes: The message.
+    """
     if value is None:
         return message(b"D", struct.pack(">hi", 1, -1))
     return message(b"D", struct.pack(">hiq", 1, 8, value))
 
 
 def refusal(severity: str, code: str) -> bytes:
-    """Writes an error."""
+    """
+    Writes an error.
+
+    Args:
+        severity (str): How bad it is, such as `ERROR` or `FATAL`.
+        code (str): The five characters of its SQLSTATE.
+
+    Returns:
+        bytes: The message.
+    """
     fields = f"S{severity}\0V{severity}\0C{code}\0Mno\0\0"
     return message(b"E", fields.encode())
 
 
 def prepared(event: bytes = EVENT, question: bytes = QUESTION, moves: bytes = MOVES) -> bytes:
-    """Writes the messages that prepare the two commands and the question."""
+    """
+    Writes the messages that prepare the two commands and the question.
+
+    Args:
+        event (bytes): The SQL that inserts an event.
+        question (bytes): The SQL that asks for the offset.
+        moves (bytes): The SQL that moves the offset.
+
+    Returns:
+        bytes: The three messages and a Sync, one after the other.
+    """
     return (
         parse(b"event", event, (TEXT, BIGINT))
         + parse(b"offset", moves, (BIGINT, TEXT, BIGINT))
@@ -68,7 +103,16 @@ def prepared(event: bytes = EVENT, question: bytes = QUESTION, moves: bytes = MO
 
 
 def requests(first: int, count: int) -> list[bytes]:
-    """Writes what the client has to send in each step, and its goodbye."""
+    """
+    Writes what the client has to send in each step, and its goodbye.
+
+    Args:
+        first (int): The offset where the batch starts.
+        count (int): How many events it has.
+
+    Returns:
+        list[bytes]: The bytes of each step, in order.
+    """
     names = (
         b"user\0postgres\0database\0postgres\0application_name\0saver\0client_encoding\0UTF8\0\0"
     )
@@ -80,7 +124,16 @@ def requests(first: int, count: int) -> list[bytes]:
 
 
 def answers(first: int, count: int) -> dict[str, bytes]:
-    """Writes what a server that is well answers in each step."""
+    """
+    Writes what a server that is well answers in each step.
+
+    Args:
+        first (int): The offset where the batch starts.
+        count (int): How many events it has.
+
+    Returns:
+        dict[str, bytes]: The bytes of each answer, by the name of its step.
+    """
     key = message(b"K", struct.pack(">ii", 7, 9))
     return {
         "enter": message(b"R", struct.pack(">i", 0)) + SETTING + key + READY,
@@ -111,7 +164,16 @@ class Case(check_connect.Case):
 
 
 def stages(says: dict[str, bytes]) -> Iterator[tuple[int, str]]:
-    """Gives, for each cut of the answers, how the program must end."""
+    """
+    Says, for each cut of the answers, how the program must end.
+
+    Args:
+        says (dict[str, bytes]): The answers, by the name of their step.
+
+    Yields:
+        tuple[int, str]: After how many bytes the server leaves, and what the program must say, as a
+            regular expression.
+    """
     ends, total = {}, 0
     for step in STEPS:
         total += len(says[step])
@@ -133,7 +195,12 @@ def stages(says: dict[str, bytes]) -> Iterator[tuple[int, str]]:
 
 
 def cases() -> list[Case]:
-    """Lists every run."""
+    """
+    Lists every run.
+
+    Returns:
+        list[Case]: The cases, with one for each byte of the right answers.
+    """
     right = answers(0, 2)
     whole = "offset 0; saved; offset 2"
     group = (BOUND + done("INSERT 0 1")) * 2 + BOUND
@@ -226,7 +293,16 @@ def cases() -> list[Case]:
 
 
 def read_request(client: socket.socket, is_first: bool) -> bytes:
-    """Reads the messages of one step: the first one alone, or until a Sync or a goodbye."""
+    """
+    Reads the messages of one step: the first one alone, or until a Sync or a goodbye.
+
+    Args:
+        client (socket.socket): The connection.
+        is_first (bool): Whether it is the first message, which has no letter before its size.
+
+    Returns:
+        bytes: The bytes, or fewer if the client left.
+    """
     request = b""
     while True:
         header = check_connect.read_exactly(client, 4 if is_first else 5)
@@ -239,14 +315,26 @@ def read_request(client: socket.socket, is_first: bool) -> bytes:
 
 
 def hold(case: Case, step: str) -> None:
-    """Waits before the answer to a step, and says so to who sends the signal."""
+    """
+    Waits before the answer to a step, and says so to who sends the signal.
+
+    Args:
+        case (Case): The run.
+        step (str): The name of the step.
+    """
     if step == case.silent or step in case.late:
         case.held.set()
     time.sleep(case.late.get(step, 0))
 
 
 def talk(client: socket.socket, case: Case) -> None:
-    """Answers each step, until the client leaves or the server has to."""
+    """
+    Answers each step, until the client leaves or the server has to.
+
+    Args:
+        client (socket.socket): The connection.
+        case (Case): The run. It keeps each request.
+    """
     said = answers(0, case.count) | case.says
     left = case.cut if case.cut is not None else sys.maxsize
     for step in STEPS:
@@ -273,7 +361,13 @@ def talk(client: socket.socket, case: Case) -> None:
 
 
 def serve(listener: socket.socket, case: Case) -> None:
-    """Takes one client after the other, until the listener closes."""
+    """
+    Takes one client after the other, until the listener closes.
+
+    Args:
+        listener (socket.socket): What takes the connections.
+        case (Case): The run.
+    """
     while True:
         try:
             client, _ = listener.accept()
@@ -285,7 +379,15 @@ def serve(listener: socket.socket, case: Case) -> None:
 
 @contextlib.contextmanager
 def place_to_connect(case: Case) -> Iterator[int]:
-    """Gives the port of the fake server, or one where there is none."""
+    """
+    Opens the fake server, or a place where nobody answers, and closes it at the end.
+
+    Args:
+        case (Case): The run.
+
+    Yields:
+        int: The port to connect to.
+    """
     if case.listens != "yes":
         with check_connect.place_to_connect(case) as port:
             yield port
@@ -299,7 +401,18 @@ def place_to_connect(case: Case) -> Iterator[int]:
 
 
 def command(program: str, port: int, case: Case, folder: Path) -> list[str]:
-    """Writes the command: the program, below `strace` if it runs only once."""
+    """
+    Writes the command: the program, below `strace` if it runs only once.
+
+    Args:
+        program (str): The path of the program.
+        port (int): Where it connects.
+        case (Case): The run.
+        folder (Path): Where `strace` writes the calls.
+
+    Returns:
+        list[str]: The words of the command.
+    """
     numbers = (port, *case.limits, 0, case.count, case.times)
     plain = [program, *map(str, numbers), *case.commands]
     if case.times > 1:
@@ -310,7 +423,13 @@ def command(program: str, port: int, case: Case, folder: Path) -> list[str]:
 
 
 def check_waits(case: Case, calls: list[str]) -> None:
-    """Checks who hears the signals: `open` and `read` do, and `save` and the goodbye do not."""
+    """
+    Checks who hears the signals: `open` and `read` do, and `save` and the goodbye do not.
+
+    Args:
+        case (Case): The run. It gets what is wrong.
+        calls (list[str]): The lines of `strace`.
+    """
     deaf, sent = False, 0
     for call in calls:
         if call.startswith("poll("):
@@ -325,7 +444,12 @@ def check_waits(case: Case, calls: list[str]) -> None:
 
 
 def check_sent(case: Case) -> None:
-    """Checks that the requests are those of the other program, each byte, in the same order."""
+    """
+    Checks that the requests are those of the other program, each byte, in the same order.
+
+    Args:
+        case (Case): The run. It gets what is wrong.
+    """
     wanted = requests(0, case.count)
     if case.count == 0:
         wanted = [*wanted[:3], wanted[-1]]
@@ -336,7 +460,16 @@ def check_sent(case: Case) -> None:
 
 
 def check(program: str, case: Case) -> str:
-    """Runs one case, and gives a line about it."""
+    """
+    Runs one case. What is wrong goes to the case.
+
+    Args:
+        program (str): The path of the program.
+        case (Case): The run.
+
+    Returns:
+        str: What the program said, and how long it took.
+    """
     with place_to_connect(case) as port, tempfile.TemporaryDirectory() as name:
         folder = Path(name)
         start = time.monotonic()
@@ -368,7 +501,12 @@ def check(program: str, case: Case) -> str:
 
 
 def main() -> int:
-    """Runs every case, and returns 1 if any went wrong."""
+    """
+    Runs every case, and shows each one, but of the cuts only the wrong ones.
+
+    Returns:
+        int: The exit code: 0, or 1 if any went wrong.
+    """
     program = os.path.abspath(sys.argv[1])
     every = cases()
     with ThreadPoolExecutor(max_workers=6) as pool:
