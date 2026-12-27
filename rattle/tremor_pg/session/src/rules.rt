@@ -9,9 +9,8 @@ ghost { use Rattle.session.specs.Rules as rules };
 ///
 /// Returns:
 ///     True if the server is stopping, crashed or starting, if it lacks resources, if the
-///     transaction
-///     lost to another one, or if something took too long: the list of ADR 30. Any other code gives
-///     false.
+///     transaction lost to another one, or if something took too long: the list of ADR 30. Any
+///     other code gives false.
 ///
 /// Raises:
 ///     Nothing.

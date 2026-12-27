@@ -48,8 +48,8 @@ fn letters(a: u8, b: u8, c: u8) -> [u8; 4]
 ///
 /// Returns:
 ///     Their Base64, as RFC 4648 defines it with the common alphabet, and `=` at the end where
-///     bytes
-///     are missing: what `specs/Base64.antt` gives. There are no spaces and no line breaks.
+///     bytes are missing: what `specs/Base64.antt` gives. There are no spaces and no line
+///     breaks.
 ///
 /// Raises:
 ///     Nothing.
