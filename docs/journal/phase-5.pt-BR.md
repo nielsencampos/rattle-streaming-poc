@@ -1508,7 +1508,7 @@ Com um producer que envia cada registro sozinho, que é o pior caso, `5 an unkno
 
 - **Nenhuma diferença foi achada no programa.** Ele passou nos 68 casos na primeira vez, e nada em `go/` muda.
 - **As palavras dele** estão no teste, ao lado das do Python: cinco frases do `franz-go` e do `pgx`, que o `docs/consumer.md` permite. Ele não tem nenhuma outra exceção. Em 14 execuções do `another_log`, 12 delas quatro de cada vez, ele não deu nenhum aviso antes de parar, então o teste não permite nenhum.
-- **O `together` também espera por ele.** O `franz-go` também pede mais por conta própria. As linhas que a verificação espera, com `next offset 3` ou `from offset 3` no fim, são as que o programa em Go escreve.
+- **O `together` também espera por ele.** O `franz-go` também pede mais por conta própria, como o `librdkafka`. Mas ele nunca sai da porta que recebeu, então o `relay` não muda nada para ele, como para o programa em Rattle. São agora dois campos de `Words`, `asks_ahead` e `leads`. As linhas que a verificação espera, com `next offset 3` ou `from offset 3` no fim, são as que o programa em Go escreve.
 - **Onde roda:** no job `go`, depois do `check_go.sh` e não ao lado dele, porque o `postgres_late` e o `kafka_long` medem quanto o programa espera. Quatro grupos rodam de cada vez, então há 8 servidores, um Kafka e um PostgreSQL para cada grupo.
 - **Quanto custa:** 2 minutos e 24 segundos aqui. No CI, o job levava de 2,5 a 3 minutos antes, e o mais longo, o `test`, leva 5,5, então o total deve ficar mais ou menos igual.
 

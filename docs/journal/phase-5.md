@@ -1508,7 +1508,7 @@ With a producer that sends each record alone, which is the worst case, `5 an unk
 
 - **No difference was found in the program.** It passed the 68 cases the first time, and nothing in `go/` changes.
 - **Its own words** are in the test, next to the ones of Python: five sentences of `franz-go` and of `pgx`, which `docs/consumer.md` allows. It gets no other exception. In 14 runs of `another_log`, 12 of them four at a time, it gave no warning before it stopped, so the test does not allow any.
-- **`together` waits for it too.** `franz-go` also asks for more by itself. The lines that the check waits for, with `next offset 3` or `from offset 3` at the end, are the ones that the program in Go writes.
+- **`together` waits for it too.** `franz-go` also asks for more by itself, as `librdkafka` does. But it never leaves the port that it got, so the `relay` changes nothing for it, as for the one in Rattle. These are now two fields of `Words`, `asks_ahead` and `leads`. The lines that the check waits for, with `next offset 3` or `from offset 3` at the end, are the ones that the program in Go writes.
 - **Where it runs:** in the job `go`, after `check_go.sh` and not beside it, since `postgres_late` and `kafka_long` measure how long the program waits. Four groups run at a time, so there are 8 servers, a Kafka and a PostgreSQL for each group.
 - **What it costs:** 2 minutes and 24 seconds here. In the CI, the job took from 2.5 to 3 minutes before, and the longest one, `test`, takes 5.5, so the whole should take about the same.
 

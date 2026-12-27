@@ -37,7 +37,8 @@ PYTHON = Words(
         "WARNING trying again in 1 s: another transaction has already saved a part of this",
     ),
     tail=" (after ",
-    librdkafka=True,
+    leads=True,
+    asks_ahead=True,
 )
 # The same of the one in Go: the words of `franz-go` and of `pgx`. No warning may come before it
 # stops, and none of its warnings of Kafka has a part that changes.
@@ -47,7 +48,7 @@ GO = Words(
     'PostgreSQL 28P01: password authentication failed for user "tremor_consumer"',
     "PostgreSQL 42501: permission denied for table earthquake_revisions",
     'PostgreSQL 42P01: relation "earthquake_revisions" does not exist',
-    librdkafka=True,
+    asks_ahead=True,
 )
 # With all the groups at once, the machine of the CI would have 16 servers.
 halves = pytest.mark.parametrize("half", [GROUPS[::2], GROUPS[1::2]], ids=["one half", "the other"])
