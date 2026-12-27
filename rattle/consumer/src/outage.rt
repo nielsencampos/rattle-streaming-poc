@@ -1,0 +1,52 @@
+//! Which problems of Kafka are news: each kind once in an outage, and again every 30 seconds.
+
+use client::Fault;
+
+/// How long a problem that goes on is not news again, in milliseconds.
+const QUIET_MS: u64 = 30_000;
+
+/// What was said of an outage.
+#[derive(Drop)]
+pub(crate) struct Outage {
+    /// Each problem that was said, and when, in milliseconds of the clock of `line`.
+    said: Vec<(Fault, u64)>,
+}
+
+/// Whether two problems are of the same kind. The time that a quota asks for does not matter.
+fn is_same_kind(one: Fault, other: Fault) -> bool {
+    match (one, other) {
+        (Fault::Quota { throttle_ms: _ }, Fault::Quota { throttle_ms: _ }) => true,
+        _ => one == other,
+    }
+}
+
+impl Outage {
+    /// Starts with nothing said.
+    pub(crate) fn new() -> Outage {
+        Outage { said: Vec::new() }
+    }
+
+    /// Whether this problem goes to the log, and then remembers that it did.
+    ///
+    /// `number` is the one of the client: 1 is the first try since the last good answer, so it is
+    /// another outage.
+    pub(crate) fn is_news(&mut self, fault: Fault, number: u64, now: u64) -> bool {
+        if number <= 1 {
+            self.said = Vec::new();
+        }
+        let mut place = 0;
+        'said: while place < self.said.len() {
+            let (before, at) = self.said[place];
+            if is_same_kind(before, fault) {
+                if now.saturating_sub(at) < QUIET_MS {
+                    return false;
+                }
+                self.said[place] = (fault, now);
+                return true;
+            }
+            place += 1;
+        }
+        self.said.push((fault, now));
+        true
+    }
+}

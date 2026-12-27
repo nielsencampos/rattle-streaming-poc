@@ -1,0 +1,46 @@
+//! The lines of a part that was saved up to the middle: they go out when its rest is saved.
+
+use crate::item::{Item, What};
+use crate::taking::PART;
+use event::Reason;
+
+/// What is owed to the log.
+#[derive(Drop)]
+pub(crate) struct Owed {
+    /// How many records of the part are already saved.
+    pub(crate) saved: usize,
+    /// How many of its records are left, or 0 if no part is in the middle.
+    pub(crate) left: usize,
+    /// The ones that were refused, with their offsets.
+    pub(crate) refused: Vec<(i64, Reason)>,
+}
+
+impl Owed {
+    /// Nothing is owed.
+    pub(crate) fn nothing() -> Owed {
+        Owed {
+            saved: 0,
+            left: 0,
+            refused: Vec::new(),
+        }
+    }
+
+    /// How many records the next part may have: the ones that are left of the part that is in the
+    /// middle, or a whole one.
+    pub(crate) fn room(&self) -> usize
+        ensures { 0 < result }
+    {
+        if self.left == 0 { PART } else { self.left }
+    }
+
+    /// Remembers that the first `count` of these records are saved.
+    pub(crate) fn add(&mut self, items: &[Item], count: usize) {
+        for item in items.iter().take(count) {
+            if let What::Refuse { reason, .. } = item.what {
+                self.refused.push((item.offset, reason));
+            }
+        }
+        self.saved = self.saved.saturating_add(count);
+        self.left = items.len().saturating_sub(count);
+    }
+}

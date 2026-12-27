@@ -2,7 +2,7 @@
 
 [English](consumer.md) · **Português (Brasil)** · [Español (Latinoamérica)](consumer.es-419.md)
 
-Os três consumers, em Rattle, Python e Go, leem a mesma configuração e escrevem as mesmas frases no log. Esta página é o contrato entre eles. O de Rattle ainda não está pronto.
+Os três consumers, em Rattle, Python e Go, leem a mesma configuração e escrevem as mesmas frases no log. Esta página é o contrato entre eles.
 
 ## Configuração
 
@@ -17,7 +17,7 @@ O producer e o `show-messages` também usam o tópico e a porta do Kafka, e conf
 | `TREMOR_KAFKA_PORT` | `9092` | A porta do Kafka neste computador: de 1 a 5 algarismos, e de 1 a 65535. |
 | `TREMOR_POSTGRES_PORT` | `5432` | A porta do PostgreSQL neste computador, com a mesma regra. |
 
-O endereço é sempre `127.0.0.1`, o banco é `tremor` e a partição é a 0. Para iniciar o de Python, em `python/`: `uv run --env-file ../.env consume`. O de Go, em `go/`: `(set -a; . ../.env; go run ./cmd/consume)`. Só um consumer roda de cada vez.
+O endereço é sempre `127.0.0.1`, o banco é `tremor` e a partição é a 0. Para iniciar o de Python, em `python/`: `uv run --env-file ../.env consume`. O de Go, em `go/`: `(set -a; . ../.env; go run ./cmd/consume)`. O de Rattle, em `rattle/`, no computador que tem o compilador: `bazel build //consumer/program:consume`, e depois `(set -a; . ../.env; bazel-bin/consumer/program/consume)`. Só um consumer roda de cada vez.
 
 ## Frases do log
 
@@ -30,7 +30,7 @@ A [decisão 45](adr/0045-one-line-that-may-be-lost.pt-BR.md) diz como uma linha 
 | `INFO` | `batch saved: RECORDS records, next offset OFFSET, MS ms` | Uma linha para cada parte, quando ela inteira está salva. Uma parte tem até 1.000 records, e normalmente é uma transação ([decisão 40](adr/0040-a-large-response-is-saved-in-parts.pt-BR.md)). `RECORDS` conta os salvos e os recusados. |
 | `INFO` | `stopped: a signal asked for it` | SIGTERM ou SIGINT. |
 | `WARNING` | `refused: offset OFFSET, REASON` | Uma linha para cada record recusado, antes da linha da parte dele. `REASON` é um dos motivos da [lista](message-format.pt-BR.md#o-que-um-consumer-recusa-e-em-que-ordem). |
-| `WARNING` | `trying again in SECONDS s: WHY` | O PostgreSQL não aceitou uma parte, ou não está lá quando o consumer inicia, e isso pode passar. |
+| `WARNING` | `trying again in SECONDS s: WHY` | O PostgreSQL não aceitou uma parte, ou não está lá quando o consumer inicia, e isso pode passar. Se a resposta de um `COMMIT` se perde, o de Rattle tenta de novo na hora, sem linha, e só escreve isto e espera na segunda vez seguida. Os de Python e Go fazem isso já na primeira ([decisão 61](adr/0061-what-the-program-carries-to-the-next-part.pt-BR.md)). |
 | `WARNING` | `Kafka: WHY` | Um problema com o Kafka que passa. O cliente se conecta de novo sozinho. Cada tipo de erro sai uma vez em uma queda, e de novo a cada 30 segundos enquanto ela dura. |
 | `WARNING` | `LINES log lines lost` | Linhas que não acharam espaço, como explicado abaixo. |
 | `ERROR` | `stopped: WHY` | Parou de vez, e alguém precisa olhar. |
@@ -69,6 +69,8 @@ Mais duas frases, também como erro, são para o que um novo início pode resolv
 |---|---|---|
 | `broke: KIND at PLACE` | Python e Go | Um erro que ninguém esperava. Só tem o tipo e o lugar, e nada do próprio erro. |
 | `broke: records are waiting from offset OFFSET, and the client of Kafka does not bring them` | Só Go | Duas vezes seguidas, com 30 segundos entre elas, o Kafka disse que há records, e nenhum chegou ([decisão 53](adr/0053-how-go-reads-kafka.pt-BR.md)). |
+
+O de Rattle não tem frase para isso. Ele sai com o código 1, e sem nenhuma linha, se a saída de erros estiver fechada ou se não conseguir ouvir os sinais ([decisão 61](adr/0061-what-the-program-carries-to-the-next-part.pt-BR.md)).
 
 ## Linhas que se perderam
 

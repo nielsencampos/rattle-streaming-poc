@@ -95,6 +95,9 @@ cd ../python && uv run python ../scripts/check_kills.py ../rattle/bazel-bin/trem
 bazel build //consumer/keeper                           # a program that saves parts of the topic, for the next lines
 cd ../python && uv run python ../scripts/check_sql.py ../rattle/bazel-bin/consumer/keeper/keeper    # the SQL of the consumer, in real PostgreSQLs of its own; needs Docker
 cd ../python && uv run python ../scripts/check_try.py ../rattle/bazel-bin/consumer/keeper/keeper    # one try to save a part, with a bad network and SIGTERM, 8 s for all of it; needs Docker
+bazel build //consumer/program:consume                   # the consumer, for the next lines
+(set -a; . ../.env; bazel-bin/consumer/program/consume)    # the consumer in Rattle, until Ctrl+C
+cd ../python && uv run python ../scripts/check_consumer.py ../rattle/bazel-bin/consumer/program/consume    # its log, its waits and SIGTERM, with servers of its own; needs Docker
 bazel build //log/teller                                # a program that writes log lines, for the next line
 python3 ../scripts/check_log.py bazel-bin/log/teller/teller    # with a full pipe, a closed one and a full disk; needs strace
 ../scripts/check_rattle.sh                              # proves everything, prints the summary for the PR

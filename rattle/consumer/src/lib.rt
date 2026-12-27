@@ -29,13 +29,17 @@ mod environments;
 mod item;
 #[cfg(test)]
 mod page;
+mod outage;
+mod owed;
 mod part;
 mod place;
+mod program;
 mod sentences;
 mod settings;
 mod settling;
 mod statements;
 mod taking;
+mod telling;
 mod trying;
 #[cfg(test)]
 mod tests;
@@ -43,14 +47,19 @@ mod tests;
 mod tests_sentences;
 #[cfg(test)]
 mod tests_trying;
+#[cfg(test)]
+mod tests_working;
 mod words;
+mod working;
 
 pub use item::{Item, What, read};
 pub use part::{Partition, Row, commands, rows};
+pub use program::consume;
 pub use place::{Place, Server, start};
 pub use sentences::{Sentence, Stop, sentence};
 pub use settings::{Found, Settings, Wrong, settings};
 pub use settling::{Settled, saved_up_to, settle};
 pub use statements::STATEMENTS;
 pub use taking::{Last, PART, is_last, take_part};
+pub use telling::has_log;
 pub use trying::{Link, Tried, try_part};

@@ -1,0 +1,42 @@
+//! The consumer in Rattle. Its settings and the lines of its log are in `docs/consumer.md`.
+
+#![targets("x86_64-linux")]
+
+use consumer::{Found, consume, has_log};
+use std::env::var_bytes;
+use std::os::fd::AsRawFd;
+use std::signal::{Signal, Signals};
+
+/// What the environment has.
+#[never_panics]
+fn found() -> Found<'static> {
+    Found {
+        password: var_bytes(b"POSTGRES_CONSUMER_PASSWORD"),
+        topic: var_bytes(b"TREMOR_TOPIC"),
+        kafka_port: var_bytes(b"TREMOR_KAFKA_PORT"),
+        postgres_port: var_bytes(b"TREMOR_POSTGRES_PORT"),
+    }
+}
+
+/// Runs the consumer. It leaves with 0 whenever the program chose to end, and the last line of the
+/// log says why (ADR 44). Before that, it leaves with 1 if there is nowhere to write the log, or if
+/// it cannot listen to the signals.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn main() -> u8 {
+    if !has_log() {
+        return 1;
+    }
+    let signals = match Signals::new(&[Signal::Interrupt, Signal::Terminate]) {
+        Ok(signals) => signals,
+        Err(_error) => return 1,
+    };
+    let descriptor = signals.as_raw_fd();
+    if descriptor < 0 {
+        return 1;
+    }
+    consume(found(), descriptor as u32);
+    let _ = signals.close();
+    0
+}

@@ -6,19 +6,25 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from Rattle.consumer.crate.given use
     array-ids_array-given, digits-add_natural-given, part-commands-given, part-rows-given,
     settling-count_before-given, taking-take_part-given, settings-is_printable-given,
-    settings-is_topic-given, words-code_of-given
+    settings-is_topic-given, words-code_of-given, outage-impl-Outage-is_news-given,
+    working-impl-State-a-tell_saved-given, working-impl-State-a-tell_saved-io-given,
+    working-impl-State-a-work-given, working-impl-State-a-work-io-given
 from Rattle.consumer.specs.Settings use all_in_a_name
 from Rattle.pg_client.specs.Secret use printable
 from Rattle.consumer.specs.Array use SmallTexts, items, text_array
 from Rattle.consumer.specs.Lemmas.Taking use Cutting
 from Rattle.consumer.specs.Part use Ready, command_of, items_rows
 from Rattle.consumer.specs.Settling use count_before
+from Rattle.consumer.specs.Telling use Aside
 from Rattle.consumer.specs.Words use all_of_a_code
+from Rattle.consumer.specs.Working use Worked
 from Rattle.core.specs.Numbers.Decimal use of_natural
-from Prim.Native.Nat use ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from native.List use drop, length
+from std.Bool use Bool, true
 from std.List use map, ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
+from RattleGenerated.Prelude use ⊤
 
 -- The ids written so far, and the ones that are left, which fit.
 abbrev pub array-ids_array {𝓁} : array-ids_array-given {𝓁, _}
@@ -85,4 +91,54 @@ words-code_of = record {
 abbrev pub settings-is_topic {𝓁} : settings-is_topic-given {𝓁, _}
 settings-is_topic = record {
   loop-byte = λ now. all_in_a_name now.byte-iterator ≡ all_in_a_name now.name.now;
+}
+
+-- It looks at what was said, one by one.
+abbrev pub outage-impl-Outage-is_news {𝓁} : outage-impl-Outage-is_news-given {𝓁, _}
+outage-impl-Outage-is_news = record {
+  said = λ now. ⊤;
+  said-measure = λ now. length now.self.said - now.place;
+}
+
+-- The lines change nothing but who writes them.
+abbrev pub working-impl-State-a-tell_saved {𝓁} : working-impl-State-a-tell_saved-given {𝓁, _}
+working-impl-State-a-tell_saved = record {
+  loop-offset = λ now.
+    (now.self.old.server ≡ now.args.self.old.server)
+    × (now.self.old.partition ≡ now.args.self.old.partition)
+    × (now.self.old.before ≡ now.args.self.old.before);
+}
+
+abbrev pub working-impl-State-a-tell_saved-io {𝓁}
+    : working-impl-State-a-tell_saved-io-given {𝓁, _}
+working-impl-State-a-tell_saved-io = record {
+  loop-offset = λ now.
+    (now.self.old.server ≡ now.args.self.old.server)
+    × (now.self.old.partition ≡ now.args.self.old.partition)
+    × (now.self.old.before ≡ now.args.self.old.before)
+    × Aside now.io.old now.io.now;
+}
+
+-- What is done never goes back, and never past the end. The server and the partition stay.
+abbrev pub working-impl-State-a-work {𝓁} : working-impl-State-a-work-given {𝓁, _}
+working-impl-State-a-work = record {
+  parts = λ now.
+    (now.args.known ≤ now.done) × (now.done ≤ length now.records.now)
+    × (now.self.old.server ≡ now.args.self.old.server)
+    × (now.self.old.partition ≡ now.args.self.old.partition);
+}
+
+-- The same, and all the calls so far are tries of the next records, looks at the signals, or lines
+-- and the clock. Before anything is saved, there is nothing to look at.
+abbrev pub working-impl-State-a-work-io {𝓁} : working-impl-State-a-work-io-given {𝓁, _}
+working-impl-State-a-work-io = record {
+  parts = λ now.
+    (now.args.known ≤ now.done) × (now.done ≤ length now.records.now)
+    × (now.self.old.server ≡ now.args.self.old.server)
+    × (now.self.old.partition ≡ now.args.self.old.partition)
+    × (free : Bool)
+    × Worked now.args.self.old.server now.args.self.old.partition now.records.now now.args.link
+        now.args.self.old.before now.args.known now.io.old now.io.now now.link
+        now.self.old.before now.done free
+    × (now.done ≤ now.args.known → free ≡ true);
 }

@@ -1,0 +1,11 @@
+"""The consumer: it saves the events of the topic in PostgreSQL, until something ends it."""
+
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "consume",
+    deps = [
+        "//consumer",
+        "@rattle//library/std",
+    ],
+)
