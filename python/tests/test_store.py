@@ -67,6 +67,9 @@ class Database:
     def __init__(self, stack: Stack) -> None:
         """
         Connect as the administrator, who can stop others and change the server.
+
+        Args:
+            stack (Stack): The containers, for the port and the passwords.
         """
         self.port = int(stack.environment["TREMOR_POSTGRES_PORT"])
         self.password = stack.environment["POSTGRES_CONSUMER_PASSWORD"]
@@ -77,6 +80,9 @@ class Database:
     def connect(self) -> psycopg.Connection:
         """
         Open a connection of the administrator.
+
+        Returns:
+            psycopg.Connection: The connection, where each command is saved at once.
         """
         return psycopg.connect(
             host="127.0.0.1",
@@ -96,7 +102,13 @@ class Database:
 
     def store(self, save_seconds: float = 8) -> Store:
         """
-        Start a consumer.
+        Start a consumer: its store, which already read where to start.
+
+        Args:
+            save_seconds (float): How long a save may take.
+
+        Returns:
+            Store: The store. It is closed at the end of the test.
         """
         self.stores.append(Store(self.port, self.password, "earthquakes", save_seconds))
         self.stores[-1].start()
@@ -106,6 +118,10 @@ class Database:
     def tables(self) -> dict[str, list[dict[str, Any]]]:
         """
         Read the four tables.
+
+        Returns:
+            dict[str, list[dict[str, Any]]]: The rows of each table, by its name, as
+                testdata/records-v1.json writes them.
         """
         found = {}
 
@@ -118,7 +134,10 @@ class Database:
 
     def next_offset(self) -> int | None:
         """
-        Read the offset, or None if there is none.
+        Read the offset.
+
+        Returns:
+            int | None: The offset, or None if nothing was saved.
         """
         row = self.admin.execute("SELECT next_offset FROM consumer_offsets").fetchone()
 
@@ -127,6 +146,9 @@ class Database:
     def move_to(self, offset: int) -> None:
         """
         Move the offset by hand, with the last record right before it, as the table asks (ADR 60).
+
+        Args:
+            offset (int): The new one.
         """
         self.admin.execute(
             "UPDATE consumer_offsets SET next_offset = %s, last_record_offset = %s",
@@ -136,6 +158,14 @@ class Database:
     def wait_for(self, condition: str, user: str = "tremor_consumer") -> None:
         """
         Wait for a connection of a user to be in a state.
+
+        Args:
+            condition (str): The state, in SQL. It is a text of the tests, and never comes from
+                outside.
+            user (str): Whose connection it is.
+
+        Raises:
+            AssertionError: If none is in that state in 20 seconds.
         """
         limit = monotonic() + 20
 
@@ -149,6 +179,9 @@ class Database:
     def no_commit_ends(self) -> Iterator[None]:
         """
         Make each COMMIT wait for a second server, which does not exist.
+
+        Yields:
+            None: Nothing. Each COMMIT waits until the end of the block.
         """
         is_ready = Signal()
 
@@ -179,6 +212,12 @@ class Database:
 def database(migrated: Stack) -> Iterator[Database]:
     """
     Give the empty tables, and empty them again at the end.
+
+    Args:
+        migrated (Stack): The containers, with the tables.
+
+    Yields:
+        Database: The database, with no row.
     """
     one = Database(migrated)
 
@@ -198,6 +237,10 @@ def test_the_examples(database: Database, size: int) -> None:
     """
     The tables are the expected ones, whatever the size of the parts, and the first row of the
     offset is there from the first part.
+
+    Args:
+        database (Database): The empty tables.
+        size (int): How many records go in each part.
     """
     store = database.store()
 
@@ -211,6 +254,9 @@ def test_the_examples(database: Database, size: int) -> None:
 def test_a_full_part(database: Database) -> None:
     """
     The largest part fits in the time, with the place read by the next run.
+
+    Args:
+        database (Database): The empty tables.
     """
     record, event = EVENTS[0]
     part: list[Checked] = [
@@ -226,6 +272,12 @@ def rows_read(database: Database) -> int:
     """
     Count the rows of `earthquakes` that were read, by an index or not, after the connection of the
     consumer ended and told its numbers.
+
+    Args:
+        database (Database): Asks PostgreSQL for its numbers.
+
+    Returns:
+        int: How many rows, since the numbers started.
     """
     database.admin.execute(
         "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity"
@@ -248,6 +300,11 @@ def test_no_table_or_index_is_read_whole_for_each_event(
     PostgreSQL keeps the plan of a command, and one made for an empty or small table may read all of
     it, or a whole index, for each event, also after it grows. So this counts the rows, and not the
     time.
+
+    Args:
+        start_of_the_table (None): Leaves the table as PostgreSQL may know it when it makes its
+            plans.
+        database (Database): The empty tables, and the count of the rows.
     """
     count = 2_000
     record, event = EVENTS[0]
@@ -289,6 +346,12 @@ def test_the_rule_of_the_ids_is_the_one_of_rattle() -> None:
     def words(sql: str) -> list[str]:
         """
         Cut a command in its words and signs.
+
+        Args:
+            sql (str): The command.
+
+        Returns:
+            list[str]: Its words and signs, with no spaces and no cast of the arrays.
         """
         return re.findall(r"\w+|[^\w\s]", sql.replace("::text[]", ""))
 
@@ -303,6 +366,11 @@ def test_a_commit_that_nobody_heard(
     """
     The answer to COMMIT is lost, and the transaction ends only while the next try is there. The
     rows are already there then, and that is not an error 23505 (ADR 47), nor saves them twice.
+
+    Args:
+        database (Database): The empty tables, and the COMMIT that waits.
+        part (list[Checked]): The records of the part: only events, or only refused ones.
+        is_first (bool): Whether nothing was saved before it.
     """
     store = database.store(save_seconds=1)
 
@@ -336,6 +404,10 @@ def test_the_offset_comes_only_from_the_one_that_was_read(
     """
     Two consumers have the same offset, and the slow one does not take it back. Without the
     condition of the SQL, this same test sees it go back.
+
+    Args:
+        database (Database): The empty tables, for two consumers.
+        monkeypatch (pytest.MonkeyPatch): Takes the condition out of the SQL, at the end.
     """
     first, second = EVENTS[:1], EVENTS[:3]
     slow, fast = database.store(), database.store()
@@ -360,8 +432,11 @@ def test_the_offset_comes_only_from_the_one_that_was_read(
 
 def test_the_offset_is_inside_the_part(database: Database) -> None:
     """
-    After a failure, the consumer goes on from the place it finds, and refuses nothing twice. A
-    slow try after that is not a sign of another log.
+    After a failure, the consumer goes on from the place it finds, and refuses nothing twice. A slow
+    try after that is not a sign of another log.
+
+    Args:
+        database (Database): The empty tables, for two consumers.
     """
     slow, fast = database.store(save_seconds=0.5), database.store()
     fast.save(CHECKED[:30])
@@ -385,6 +460,10 @@ def test_the_offset_is_inside_the_part(database: Database) -> None:
 def test_somebody_else_moves_the_offset(database: Database, offset: int | None) -> None:
     """
     After a failure, an offset beyond the part, before it, or gone stops the consumer.
+
+    Args:
+        database (Database): The empty tables, and who moves the offset.
+        offset (int | None): Where it is moved to, or None to delete its row.
     """
     store = database.store()
     store.save(CHECKED[:10])
@@ -408,6 +487,10 @@ def test_the_first_part_and_an_offset_that_was_not_there(database: Database, off
     Nothing was saved, the first try fails, and then the database has an offset. At the first record
     of the part, all of it is still to be saved. Before it, or beyond the part, somebody else moves
     it.
+
+    Args:
+        database (Database): The empty tables, and who writes the offset.
+        offset (int): The one that is there after the first try.
     """
     part, store = CHECKED[10:40], database.store(save_seconds=0.5)
 
@@ -445,6 +528,9 @@ def test_the_first_part_and_a_refusal_of_another_log(database: Database) -> None
     """
     The offset is at the first record of the part, and one of its refusals is already there. It
     stops, and does not try without end.
+
+    Args:
+        database (Database): The empty tables, and who moves the offset.
     """
     database.store().save(REFUSED[:1])
     offset = REFUSED[0][0].offset
@@ -464,6 +550,9 @@ def test_the_same_offset_with_another_last_record(database: Database) -> None:
     """
     Only the offset decides after a failure: the part is saved, once, and the last record is then
     the one of the part.
+
+    Args:
+        database (Database): The empty tables, and who changes the last record.
     """
     store = database.store()
     store.save(CHECKED[:10])
@@ -479,6 +568,9 @@ def test_the_same_offset_with_another_last_record(database: Database) -> None:
 def test_another_log_with_the_same_name(database: Database) -> None:
     """
     A refusal is there and the offset is not after it: the second try stops, and saves nothing.
+
+    Args:
+        database (Database): The empty tables, and who deletes the offset.
     """
     database.store().save(REFUSED)
     database.admin.execute("DELETE FROM consumer_offsets")
@@ -497,6 +589,9 @@ def test_another_log_with_the_same_name(database: Database) -> None:
 def test_an_error_in_the_middle_saves_nothing(database: Database) -> None:
     """
     The database refuses what the checks should have refused. It would do it again, so it stops.
+
+    Args:
+        database (Database): The empty tables, which stay empty.
     """
     record, event = EVENTS[1]
     wrong: list[Checked] = [EVENTS[0], (record, replace(event, latitude=90_000_001)), *EVENTS[2:]]
@@ -512,6 +607,9 @@ def test_an_error_in_the_middle_saves_nothing(database: Database) -> None:
 def test_too_slow(database: Database) -> None:
     """
     A save ends in its time, although PostgreSQL says nothing, and the same part is saved later.
+
+    Args:
+        database (Database): The empty tables, and the lock that holds the save.
     """
     store = database.store(save_seconds=0.5)
 
@@ -533,6 +631,9 @@ def test_too_slow(database: Database) -> None:
 def test_a_connection_that_was_ended(database: Database) -> None:
     """
     The administrator ends the connection between two parts. The next try saves.
+
+    Args:
+        database (Database): The empty tables, and who ends the connection.
     """
     store = database.store()
     store.save(CHECKED[:5])
@@ -552,11 +653,18 @@ def test_a_connection_that_was_ended(database: Database) -> None:
 def test_the_wrong_password(database: Database, migrated: Stack) -> None:
     """
     It stops, and tries only once: PostgreSQL writes one refusal.
+
+    Args:
+        database (Database): Says at which port PostgreSQL is.
+        migrated (Stack): The containers, for the log of PostgreSQL.
     """
 
     def refusals() -> int:
         """
         Count them in the log.
+
+        Returns:
+            int: How many times PostgreSQL refused the consumer.
         """
         log = migrated.compose("logs", "postgres")
 
@@ -573,6 +681,9 @@ def test_the_wrong_password(database: Database, migrated: Stack) -> None:
 def test_too_many_connections(database: Database) -> None:
     """
     A connection that is refused for now has no code in Python, only a text. It passes.
+
+    Args:
+        database (Database): The administrator, who gives the consumer no connection.
     """
     database.admin.execute("ALTER ROLE tremor_consumer CONNECTION LIMIT 0")
 
@@ -601,6 +712,13 @@ def test_nobody_answers() -> None:
 def message(kind: bytes, body: bytes) -> bytes:
     """
     Write a message of PostgreSQL.
+
+    Args:
+        kind (bytes): The letter that says what it is.
+        body (bytes): What it has.
+
+    Returns:
+        bytes: The bytes, with the size after the letter.
     """
     return kind + (len(body) + 4).to_bytes(4) + body
 
@@ -608,6 +726,9 @@ def message(kind: bytes, body: bytes) -> bytes:
 def trust(line: socket) -> None:
     """
     Accept the consumer without asking for its password.
+
+    Args:
+        line (socket): The connection with the consumer.
     """
     line.recv(4096)
     line.sendall(message(b"R", bytes(4)) + message(b"Z", b"I"))
@@ -616,6 +737,9 @@ def trust(line: socket) -> None:
 def sign_wrong(line: socket) -> None:
     """
     Ask for the password, and answer without knowing it.
+
+    Args:
+        line (socket): The connection with the consumer.
     """
     line.recv(4096)
     line.sendall(message(b"R", (10).to_bytes(4) + b"SCRAM-SHA-256\0\0"))
@@ -631,6 +755,9 @@ def sign_wrong(line: socket) -> None:
 def test_a_server_that_does_not_know_the_password(answer: Any) -> None:
     """
     It is not our PostgreSQL, so the consumer stops (ADR 36).
+
+    Args:
+        answer (Any): What the server does with the connection.
     """
 
     def serve() -> None:
@@ -664,5 +791,9 @@ def test_a_server_that_does_not_know_the_password(answer: Any) -> None:
 def test_which_errors_pass(error: type[psycopg.Error], expected: bool) -> None:
     """
     The list is that of ADR 30.
+
+    Args:
+        error (type[psycopg.Error]): The class of the error.
+        expected (bool): Whether it is worth trying again.
     """
     assert passes(error()) is expected

@@ -57,6 +57,12 @@ type Rows = list[list[str]]
 def read(language: str) -> str:
     """
     Read the page in a language.
+
+    Args:
+        language (str): Which one.
+
+    Returns:
+        str: The text of the page.
     """
     return translate(PAGE, language).read_text(encoding="utf-8")
 
@@ -64,6 +70,12 @@ def read(language: str) -> str:
 def tables(text: str) -> list[Rows]:
     """
     Read the Markdown tables of a text, without their headers.
+
+    Args:
+        text (str): Any Markdown.
+
+    Returns:
+        list[Rows]: The rows of each table, and the cells of each row.
     """
     return [
         [[cell.strip() for cell in line.strip("|").split("|")] for line in block.splitlines()[2:]]
@@ -74,6 +86,12 @@ def tables(text: str) -> list[Rows]:
 def codes(cell: str) -> list[str]:
     """
     List what is between backticks in a cell.
+
+    Args:
+        cell (str): The text of the cell.
+
+    Returns:
+        list[str]: Each text, without its backticks.
     """
     return re.findall(r"`([^`]+)`", cell)
 
@@ -81,6 +99,12 @@ def codes(cell: str) -> list[str]:
 def sections(text: str) -> dict[str, str]:
     """
     Split the page into the sections whose title is the name of a table or view.
+
+    Args:
+        text (str): The page.
+
+    Returns:
+        dict[str, str]: The text of each section, by the name of its table or view.
     """
     return dict(re.findall(r"^## `(\w+)`\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL))
 
@@ -88,6 +112,13 @@ def sections(text: str) -> dict[str, str]:
 def columns(text: str) -> Iterable[tuple[str, list[str]]]:
     """
     Give each row that describes a column, with the name of its table.
+
+    Args:
+        text (str): The page.
+
+    Yields:
+        tuple[str, list[str]]: The name of the table, and the cells of the row. The view is left
+            out.
     """
     for table, section in sorted(sections(text).items()):
         if table != VIEW:
@@ -98,6 +129,10 @@ def columns(text: str) -> Iterable[tuple[str, list[str]]]:
 def test_columns(connect: Connect, language: str) -> None:
     """
     Each column is there, in order, with its type, whether it may be empty, default and limits.
+
+    Args:
+        connect (Connect): Opens a connection to the database.
+        language (str): The language of the page.
     """
     real = [
         (table, name, type_, not_null, default, sorted(re.findall(r"-?\d+", limits)))
@@ -122,6 +157,10 @@ def test_columns(connect: Connect, language: str) -> None:
 def test_rules_of_more_than_one_column(connect: Connect, language: str) -> None:
     """
     Each one is in the section of its table, as PostgreSQL writes it but for the parentheses.
+
+    Args:
+        connect (Connect): Opens a connection to the database.
+        language (str): The language of the page.
     """
     written = {
         (table, rule)
@@ -140,6 +179,9 @@ def test_rules_of_more_than_one_column(connect: Connect, language: str) -> None:
 def test_every_cell_is_filled(language: str) -> None:
     """
     Nothing is left without its source or its description.
+
+    Args:
+        language (str): The language of the page.
     """
     assert [row for _, row in columns(read(language)) if not all(row)] == []
 
@@ -147,6 +189,9 @@ def test_every_cell_is_filled(language: str) -> None:
 def test_descriptions(connect: Connect) -> None:
     """
     In English, each description starts with the comment of the database.
+
+    Args:
+        connect (Connect): Opens a connection to the database.
     """
     text = read(ENGLISH)
     written = {(table, ""): " ".join(body.split()) for table, body in sections(text).items()}
@@ -161,6 +206,10 @@ def test_descriptions(connect: Connect) -> None:
 def test_indexes(connect: Connect, language: str) -> None:
     """
     Each index is there, on its table and columns, and with its condition.
+
+    Args:
+        connect (Connect): Opens a connection to the database.
+        language (str): The language of the page.
     """
     rows = tables(read(language))[-1]
     real = connect("owner").execute("SELECT indexname, indexdef FROM pg_indexes").fetchall()
@@ -175,6 +224,10 @@ def test_indexes(connect: Connect, language: str) -> None:
 def test_permissions(connect: Connect, language: str) -> None:
     """
     What each user may do in each table is what the database allows. The owner may do everything.
+
+    Args:
+        connect (Connect): Opens a connection to the database.
+        language (str): The language of the page.
     """
     rows = tables(read(language))[-2]
     real = {

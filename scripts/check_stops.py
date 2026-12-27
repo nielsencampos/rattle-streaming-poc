@@ -12,7 +12,7 @@ minute. Needs Docker. In `python/`:
     uv run python ../scripts/check_stops.py ../rattle/bazel-bin/consumer/program/consume
 
 The words that it asks for are the ones of the consumer in Rattle. `test_check_stops.py` puts the
-ones of the consumer in Python in their place, and the CI runs it.
+ones of the consumers in Python and in Go in their place, and the CI runs it.
 
 With names of groups after the program, such as `together full_log`, only those run.
 """
@@ -86,9 +86,9 @@ class Words:
     table: str
     passing: tuple[str, ...] = ()  # the warnings that may come before it stops
     tail: str = "\n"  # where the part of a warning of Kafka that changes each time starts
-    # Whether its client is `librdkafka`. It goes on to the address that Kafka gives, and asks for
-    # more by itself, before the program has done anything with what came.
-    librdkafka: bool = False
+    leads: bool = False  # whether its client goes on to the address that Kafka gives
+    # Whether its client asks for more by itself, before the program did anything with what came.
+    asks_ahead: bool = False
 
 
 # Of the one in Rattle, to the letter.
@@ -189,7 +189,7 @@ def another_log(place: Place) -> Iterator[Case]:
     # Its end is the offset that is asked, which is no error for Kafka: nothing says it yet.
     place.kafka.fill(place.topic, [(1_900_000_000_000, b"other", b"")] * 2)
     with (
-        relay(place.kafka.port, WORDS.librdkafka) as between,
+        relay(place.kafka.port, WORDS.leads) as between,
         place.running(**{KAFKA_PORT: str(between.port)}) as program,
     ):
         asked = until(lambda: len(between.asked(FETCH)) > 1)
@@ -257,12 +257,12 @@ def together(place: Place) -> Iterator[Case]:
     """
     place.fill(3, good)
     with (
-        relay(place.kafka.port, WORDS.librdkafka) as between,
+        relay(place.kafka.port, WORDS.leads) as between,
         place.running(**{KAFKA_PORT: str(between.port)}) as slow,
         place.running() as other,
     ):
         yield "two programs, and all is saved", place.finishes(), True
-        if WORDS.librdkafka:
+        if WORDS.asks_ahead:
             past = ("next offset 3", "from offset 3")
             done = until(lambda: any(line.endswith(past) for line in texts(slow)))
             yield "    the slow one is past the first ones", done, True

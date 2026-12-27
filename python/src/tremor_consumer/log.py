@@ -121,11 +121,10 @@ class Log:
         self, kind: type[BaseException], _: BaseException | None, trace: TracebackType | None
     ) -> None:
         """
-        Write where an error that nobody expected came from.
+        Write where an error that nobody expected came from. The error itself is not written.
 
         Args:
             kind (type[BaseException]): Its class.
-            _ (BaseException | None): The error, which is not written.
             trace (TracebackType | None): The calls that led to it.
         """
         where: str = "an unknown place"

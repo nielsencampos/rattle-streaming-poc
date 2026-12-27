@@ -82,6 +82,9 @@ def program(folder: Path, old: str = "", new: str = "") -> str:
 def shorter(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     Less time for a try, more for Python to end it, and fewer cuts.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Changes the numbers of the check.
     """
     monkeypatch.setattr(check_try, "TRY_S", 2.0)
     monkeypatch.setattr(check_try, "LATE_S", 1.2)
@@ -93,6 +96,11 @@ def test_the_right_program(
 ) -> None:
     """
     Every case is right with a program that does what the specification says.
+
+    Args:
+        tmp_path (Path): Where the program is written.
+        monkeypatch (pytest.MonkeyPatch): Changes the command line.
+        capsys (pytest.CaptureFixture[str]): Reads what the check says.
     """
     monkeypatch.setattr(sys, "argv", ["check_try.py", program(tmp_path)])
     code = check_try.main()
@@ -105,11 +113,20 @@ def test_a_wrong_program(tmp_path: Path) -> None:
     """
     Every break is seen by its group of cases. Each one has a PostgreSQL of its own, a few at the
     same time.
+
+    Args:
+        tmp_path (Path): Where the programs are written.
     """
 
     def seen(name: str) -> bool:
         """
         Whether some case went wrong.
+
+        Args:
+            name (str): Which break.
+
+        Returns:
+            bool: True if one did.
         """
         old, new, cases = BREAKS[name]
         folder = tmp_path / name.replace(" ", "-")
@@ -130,17 +147,38 @@ def test_only_the_groups_that_are_named(
 ) -> None:
     """
     With a name, only that group runs, and one wrong case is enough for the check to fail.
+
+    Args:
+        tmp_path (Path): Stands for the program, which never runs.
+        monkeypatch (pytest.MonkeyPatch): Changes the command line, and puts the wrong case in the
+            place of the groups.
+        capsys (pytest.CaptureFixture[str]): Reads what the check says.
     """
 
     def wrong(_path: str, _variables: dict[str, str], _admin: Admin) -> Iterator[Case]:
         """
         Gives a case that went wrong.
+
+        Args:
+            _path (str): Not used.
+            _variables (dict[str, str]): Not used.
+            _admin (Admin): Not used.
+
+        Yields:
+            Case: The case.
         """
         yield "a case", 1, 2
 
     def alone(_cases: Group, path: str) -> list[Case]:
         """
         Runs the case with no PostgreSQL.
+
+        Args:
+            _cases (Group): Not used: there is one name, so one group.
+            path (str): The program.
+
+        Returns:
+            list[Case]: The case.
         """
         return list(wrong(path, {}, None))  # type: ignore[arg-type]
 

@@ -92,6 +92,9 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     Args:
         tmp_path (Path): Where they are written.
         monkeypatch (pytest.MonkeyPatch): Puts the folder first in the PATH.
+
+    Returns:
+        Path: Where the client is.
     """
     write(tmp_path / "strace", STRACE.replace("MADE", FEW_CALLS))
     monkeypatch.setenv("PATH", str(tmp_path), prepend=":")
@@ -119,7 +122,7 @@ def use_cases(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
 
     Args:
         monkeypatch (pytest.MonkeyPatch): Puts the cases in place.
-        names (str): The names of the cases, or none for all of them.
+        *names (str): The names of the cases, or none for all of them.
     """
     cases = [
         replace(case, seconds=(case.seconds[0], 9), ended=threading.Event(), problems=[])

@@ -42,6 +42,9 @@ class FakeBroker(ThreadingTCPServer):
     def address(self) -> str:
         """
         Give its address.
+
+        Returns:
+            str: The host and the port, as `librdkafka` asks for them.
         """
         return f"127.0.0.1:{self.server_address[1]}"
 
@@ -121,6 +124,12 @@ class FakeBrokerHandler(BaseRequestHandler):
     def answer(self, request: bytes) -> bytes:
         """
         Give the response to a request, without its header.
+
+        Args:
+            request (bytes): The request, without its size.
+
+        Returns:
+            bytes: The response, after the number that repeats the one of the request.
         """
         api, version, _, client = struct.unpack_from(">hhih", request)
         body = request[10 + client :]

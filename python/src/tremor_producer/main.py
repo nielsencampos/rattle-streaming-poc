@@ -37,6 +37,9 @@ def read_once(source: Source, publisher: Publisher) -> bool:
 
     Returns:
         bool: True when Kafka has every event that could be read.
+
+    Raises:
+        KafkaException: If the producer cannot go on, and the program has to start again.
     """
     try:
         answer = source.fetch()
@@ -76,6 +79,9 @@ def run(sources: list[Source], publisher: Publisher, stop: Flag) -> None:
         sources (list[Source]): The feeds.
         publisher (Publisher): Where the messages go.
         stop (Flag): Set when it is time to stop.
+
+    Raises:
+        KafkaException: If the producer cannot go on, and the program has to start again.
     """
     while not stop.is_set():
         source: Source = min(sources, key=lambda one: one.due)
@@ -97,6 +103,9 @@ def main(arguments: list[str] | None = None) -> int:
     Returns:
         int: 0, also with a wrong setting, since starting again would not help (ADR 44). With
             `--once`, 1 if it could not read or publish everything, or if a setting is wrong.
+
+    Raises:
+        KafkaException: If the producer cannot go on, and the program has to start again.
     """
     parser = argparse.ArgumentParser(description="Publish the earthquakes of the USGS in Kafka.")
     parser.add_argument("--once", action="store_true", help="read each feed once and stop")

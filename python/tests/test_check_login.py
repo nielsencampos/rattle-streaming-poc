@@ -27,6 +27,9 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     Args:
         tmp_path (Path): Where it is written.
         monkeypatch (pytest.MonkeyPatch): Puts the folder first in the PATH.
+
+    Returns:
+        Path: Where the client is.
     """
     monkeypatch.setenv("PATH", str(tmp_path), prepend=":")
     program = give(tmp_path, FAKE, [DRAWN, SOCKET, CONNECT, CLOSE, AGAIN])
@@ -42,7 +45,7 @@ def use_cases(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
 
     Args:
         monkeypatch (pytest.MonkeyPatch): Puts the cases in place.
-        names (str): The names of the cases, or none for all of them.
+        *names (str): The names of the cases, or none for all of them.
     """
     every = [
         replace(

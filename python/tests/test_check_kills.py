@@ -39,6 +39,9 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     Args:
         tmp_path (Path): Where it is written.
         monkeypatch (pytest.MonkeyPatch): Puts the folder first in the PATH, and changes the times.
+
+    Returns:
+        Path: Where the client is.
     """
     write(tmp_path / "strace", STRACE)
     write(tmp_path / "saver", START + FAKE)
