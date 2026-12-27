@@ -19,17 +19,32 @@ fn read_old_entry(total: usize, input: &mut &[u8]) -> Result<ApiRange, Error>
 
 /// Reads the versions in an ApiVersions response with error code 35, without its size in front.
 ///
-/// - Takes: `message`, the bytes of the response after its size, the same ones that
-///   `decode_api_versions_response` refused with `UnsupportedVersion`.
-/// - Gives: each API with its lowest and highest versions, in the order that the broker sent them.
-///   There may be none. That Kafka 4.4.0 sends only ApiVersions itself, and that a Kafka before 2.4
-///   sends none, comes from Kafka and is not proved.
-/// - Errors: `Wire` if a field is cut short; `Null` if the array has a negative length; `TooMany`
-///   if its count is above the bytes left; `Trailing` if bytes follow the end. Each error has the
-///   field and its position.
-/// - Not checked here: that the error code is 35, and which request it answers.
-/// - Never panics, loops forever or reads out of bounds: that is proved. That the stack stays the
-///   same, however many APIs, is the reading of the code, which loops and does not recurse.
+/// Args:
+///     message: The bytes of the response after its size, the same ones that
+///         `decode_api_versions_response` refused with `UnsupportedVersion`.
+///
+/// Returns:
+///     Each API with its lowest and highest versions, in the order that the broker sent them. There
+///     may be none.
+///
+/// Raises:
+///     Each has its position, and all but `Trailing` have the field too.
+///     Wire: If a field is cut short.
+///     Null: If the array has a negative length.
+///     TooMany: If its count is above the bytes left.
+///     Trailing: If bytes follow the end.
+///
+/// Always:
+///     It never panics, loops forever or reads out of bounds.
+///
+/// Not proved:
+///     That Kafka 4.4.0 sends only ApiVersions itself, and that a Kafka before 2.4 sends none. That
+///     comes from Kafka.
+///     That the stack stays the same, however many APIs. That is the reading of the code, which
+///     loops and does not recurse.
+///
+/// Not checked:
+///     That the error code is 35, and which request it answers.
 pub fn decode_api_versions_refusal(message: &[u8]) -> Result<Vec<ApiRange>, Error>
     ensures { refusal.seen result ≡ refusal.refusal message.now }
 {

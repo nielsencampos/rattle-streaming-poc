@@ -1314,3 +1314,32 @@ These are one run of each, and the time changes from one run to another. The slo
 | `M` no text of a refused message in the log | `full_log` | `full_log` (hand) | `full_log` |
 
 **The tests that are missing were not written.** The general review decides which ones are worth it.
+
+## The comments of the Rattle code
+
+2026-12-27, on the mini PC. The general review starts here. The comments with a list take the layout of the Python ones, in three pull requests. Each contract was read before its comment was written again.
+
+- **Only comments change.** Without the lines that start with `///`, each file is identical to the one in `main`.
+- **What Python has no name for** has a block of its own, always with the same name: `System calls:`, `Always:`, `Time:`, `Signals:`, `Not proved:`, `Not checked:` and `Up to who calls:`.
+- **`Always:`** has what is proved of every call, such as that it never panics. Whatever the contract does not say is in `Not proved:`.
+- **A function that cannot fail** says `Nothing.` in `Raises:`, as the old comments said it too.
+
+**Kafka: 25 comments in 15 files.** The three packages, `client`, `codec` and `crc32c`, had lists. No defect was found in the code or in the contracts. These 11 old comments said more than what is proved:
+
+| Function | What it said | What is proved |
+|---|---|---|
+| `run` | Wrong settings are refused before any connection and with no event | Only that they give `Refused`, with the reason. The contract does not say that good settings are never refused |
+| `run` | `asked` is the offset of the last request or of the next one, and after an error that passes the client connects again from there | Only that nothing for the program is between `saved` and `asked` |
+| `save` | After a signal there is no other call | Nothing about signals |
+| `open` | After any error the socket is closed | With no socket from Linux, no `close` is needed |
+| The six decoders of the codec | Each error has the field and the position | `Trailing` and eight errors of a batch, a record or a tag have only the position, and `UnsupportedVersion` has neither |
+| `api_versions_request` | The fields are those of Kafka's JSON files | The fields are those of the specification, which was written from the files |
+| `crc32c` | The definition matches the CRC of Kafka | It gives the examples of RFC 3720. The one of Kafka is a test |
+
+One comment said less than it should: `ask` also gives `Broken` after a signal, or if the time passes.
+
+**What this taught.** The new layout was asked for only to make the comments easier to read. But in a paragraph, a sentence that is proved and one that is only true look the same. With `Returns:`, `Raises:` and `Not proved:`, each line needs a place, and to choose it one has to ask what the contract says. That question found most of the 11.
+
+- **A second reading helped too.** An audit read the comments beside the contracts, and found the one about the refused settings of `run`. It found others in the packages of the next pull requests.
+- **Nobody proves a comment.** The compiler proves that the code does what the contract says. It does not read the `///`, so a comment can be wrong with every check green. Only a person or a review that reads both sees it.
+- **None of the 11 hid a defect in the code.** The code did what the contract says, and the comment promised more. But whoever trusts the comment and does not read AnTT would count on a promise that nobody proved.
