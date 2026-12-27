@@ -20,7 +20,7 @@ The pieces of the consumer in Rattle were proved one by one: how a part is cut, 
 
 - Each try gets the connection and the offset that the try before it left, and the next records, in order. Only an answer of PostgreSQL moves the offset, or the count of what is saved.
 - What the client hears is what `saved_up_to` gives for that count.
-- After a part that saved something, there is only another one if Linux was asked about the signals, and had none.
+- After a part that saved something, there is only another one if Linux was asked about the signals, and showed none. An error of `poll` counts as none: the next look sees the signal.
 - The next delivery starts with the connection and the offset that the last one left. The first one starts with the ones that were read.
 - A record is only taken as already saved if it is the first one, and the one that the database has: the same offset, time and key.
 

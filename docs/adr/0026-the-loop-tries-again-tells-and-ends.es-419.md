@@ -42,7 +42,7 @@ También había un problema del lenguaje. En Rattle, un contrato sobre llamadas 
 
 **Un `TryAgain` con todo guardado** espera 1 segundo como los otros, y el cliente sigue con el próximo Fetch.
 
-**Dos contratos.** Cada función que llama a Linux tiene un contrato con la lista de las llamadas al sistema, para quien quiere saber exactamente qué se hizo, y uno sin ella, para el bucle. Los dos tienen su propia prueba formal.
+**Dos contratos.** Cada función que llama a Linux tiene un contrato con la lista de las llamadas al sistema, para quien quiere saber exactamente qué se hizo, y uno sin ella, para el bucle. Los dos tienen su propia prueba formal. El bucle y lo que lo llama no tienen la lista de las llamadas, así que están marcados con `#[unconfined]`. Esto cambia la [decisión 1](0001-raw-system-calls-and-pure-codecs.es-419.md), que quería eso solo en la capa fina.
 
 Lo que prueba el segundo es menos. Los `records` que recibe la función son exactamente lo que daría una respuesta bien formada a un pedido desde ese `offset`. No prueba que Kafka mandó esa respuesta, ni que una hora fue la que dio el reloj: sin la lista de llamadas, una prueba formal puede usar una respuesta que nunca existió. Esa parte queda para los tests y la lectura del código. Los contratos con la lista lo siguen diciendo, cada uno de su función.
 

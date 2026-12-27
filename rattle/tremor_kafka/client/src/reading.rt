@@ -209,7 +209,8 @@ fn hand_over<H: Handler>(
 ///         offset is not in the log.
 ///
 /// Not proved:
-///     That the connection is closed. That is seen in the code: each call that fails closes it.
+///     That the connection is closed: no clause says it. But the compiler refuses a program that
+///     forgets a `Connection` or closes it twice, and each call that fails closes it.
 ///     That it ends: it reads for as long as nothing stops it.
 #[partial]
 #[never_panics]
@@ -277,7 +278,7 @@ fn read_on<H: Handler>(
 ///     Over: The end, as `read_on` gives it.
 ///
 /// Not proved:
-///     That the connection is closed. That is seen in the code, as in `read_on`.
+///     That the connection is closed: no clause says it, as in `read_on`.
 ///     That it ends: it reads for as long as nothing stops it.
 #[partial]
 #[never_panics]

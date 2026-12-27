@@ -69,7 +69,7 @@ is_news _ = false
 -- are the next records, in order. Only the answer to a try makes `done` or the offset move.
 --
 -- `free` is whether there may be another try. After one that saved something, there may only be if
--- the signals were asked and there was none.
+-- the signals were asked and `poll` showed none, which an error of it does not either.
 pub data Worked (server : Server) (partition : Partition) (records : List Handed)
     (first : Link) (start : Option ℤ) (known : ℕ) (from : List Exchange)
     : (now : List Exchange) → Link → (before : Option ℤ) → (done : ℕ) → (free : Bool)

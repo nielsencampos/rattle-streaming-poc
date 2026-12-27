@@ -20,7 +20,7 @@ Las piezas del consumer en Rattle se probaron una por una: cómo se corta una pa
 
 - Cada intento recibe la conexión y el offset que dejó el anterior, y los registros siguientes, en orden. Solo una respuesta de PostgreSQL mueve el offset, o la cuenta de lo que está guardado.
 - Lo que oye el cliente es lo que `saved_up_to` da para esa cuenta.
-- Después de una parte que guardó algo, solo hay otra si se le preguntó a Linux por las señales, y no había ninguna.
+- Después de una parte que guardó algo, solo hay otra si se le preguntó a Linux por las señales, y no mostró ninguna. Un error de `poll` cuenta como ninguna: la próxima consulta ve la señal.
 - La entrega siguiente empieza con la conexión y el offset que dejó la última. La primera empieza con los que se leyeron.
 - Un registro solo cuenta como ya guardado si es el primero, y el mismo que tiene la base de datos: el mismo offset, el mismo tiempo y la misma clave.
 

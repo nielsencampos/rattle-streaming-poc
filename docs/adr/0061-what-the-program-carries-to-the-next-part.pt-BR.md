@@ -20,7 +20,7 @@ As peças do consumer em Rattle foram provadas uma a uma: como uma parte é cort
 
 - Cada tentativa recebe a conexão e o offset que a anterior deixou, e os próximos registros, em ordem. Só uma resposta do PostgreSQL muda o offset, ou a conta do que está salvo.
 - O que o cliente ouve é o que `saved_up_to` dá para essa conta.
-- Depois de uma parte que salvou algo, só há outra se o Linux foi perguntado sobre os sinais, e não havia nenhum.
+- Depois de uma parte que salvou algo, só há outra se o Linux foi perguntado sobre os sinais, e não mostrou nenhum. Um erro do `poll` conta como nenhum: a próxima consulta vê o sinal.
 - A entrega seguinte começa com a conexão e o offset que a última deixou. A primeira começa com os da leitura do começo.
 - Um registro só conta como já salvo se for o primeiro, e o mesmo que o banco tem: o mesmo offset, o mesmo tempo e a mesma chave.
 

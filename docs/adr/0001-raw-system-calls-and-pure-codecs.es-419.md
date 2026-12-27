@@ -23,4 +23,5 @@ Usamos `std::os::linux`, en una capa fina que solo abre, lee, escribe y cierra. 
 - Las pruebas difíciles nunca tocan la red, y los códecs se pueden probar sin servidor.
 - Las lecturas parciales, las escrituras parciales y las llamadas interrumpidas quedan a nuestro cargo.
 - El código que hace E/S no puede ser total. Nada prueba que la red responda.
+- La [decisión 26](0026-the-loop-tries-again-tells-and-ends.es-419.md) cambió una parte de esto: los bucles por encima de la capa fina también son `#[unconfined]`, y sus pruebas no dicen nada de las llamadas.
 - El ejemplo mínimo, [`rattle/here`](../../rattle/here/src/main.rt), se probó el 23/12/2026.
