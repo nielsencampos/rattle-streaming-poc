@@ -21,6 +21,9 @@ EXAMPLES = json.loads((ROOT / "testdata" / "log-lines.json").read_text(encoding=
 def test_each_line(example: dict[str, str | int]) -> None:
     """
     Every byte is the expected one.
+
+    Args:
+        example (dict[str, str | int]): The time, the level and the text of a line, and the line.
     """
     line = line_of(example["time_ms"], example["level"], bytes.fromhex(example["text_hex"]))  # type: ignore[arg-type]
 
@@ -31,6 +34,9 @@ def test_a_full_pipe_waits_for_nobody(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     With no room the lines are lost, and a line of its own says how many, before the next one. The
     count only starts over when that line goes out.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Puts the pipe in the place of the standard error.
     """
     reader, writer = os.pipe()
     os.set_blocking(writer, False)
@@ -56,6 +62,9 @@ def test_a_full_pipe_waits_for_nobody(monkeypatch: pytest.MonkeyPatch) -> None:
     def texts() -> list[str]:
         """
         Read the lines that came, with no time.
+
+        Returns:
+            list[str]: The level and the text of each one.
         """
         return [line[25:] for line in os.read(reader, 65_536).decode().splitlines()]
 
@@ -94,6 +103,9 @@ def test_a_closed_standard_error() -> None:
 def test_no_traceback(last: str) -> None:
     """
     An error that nobody expected gives one line, with neither its text nor that of its cause.
+
+    Args:
+        last (str): The end of the program, which makes the error: in its main part, or in a thread.
     """
     code = f"""
 from tremor_consumer.log import Log

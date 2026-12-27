@@ -101,6 +101,9 @@ def to_event(feature: Feature) -> Event:
 
     Returns:
         Event: The same event, in the units of the message.
+
+    Raises:
+        decimal.InvalidOperation: If a number is too large.
     """
     properties: Properties = feature.properties
     longitude, latitude, depth = feature.geometry.coordinates

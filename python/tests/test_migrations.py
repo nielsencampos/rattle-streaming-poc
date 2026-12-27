@@ -33,6 +33,9 @@ WHERE excluded.updated_at > earthquakes.updated_at
 def test_postgresql_19(connect: Connect) -> None:
     """
     The tests run on the version of the plan.
+
+    Args:
+        connect (Connect): Opens a connection as a user.
     """
     assert connect("owner").info.server_version // 10000 == 19
 
@@ -40,6 +43,9 @@ def test_postgresql_19(connect: Connect) -> None:
 def test_everything_has_a_description(connect: Connect) -> None:
     """
     No table, view or column is without its comment, not even the table of Alembic.
+
+    Args:
+        connect (Connect): Opens a connection as a user.
     """
     missing = (
         connect("owner")
@@ -60,6 +66,9 @@ def test_everything_has_a_description(connect: Connect) -> None:
 def test_view(connect: Connect) -> None:
     """
     The view has the columns and the descriptions of the table, and leaves out a replaced id.
+
+    Args:
+        connect (Connect): Opens a connection as a user.
     """
     owner = connect("owner")
     described = """
@@ -85,6 +94,10 @@ def test_view(connect: Connect) -> None:
 def test_values_within_the_limits(connect: Connect, numbers: tuple[object, ...]) -> None:
     """
     The limits themselves are accepted, and so are all the decimal places of the message.
+
+    Args:
+        connect (Connect): Opens a connection as a user.
+        numbers (tuple[object, ...]): The latitude, the longitude, the depth and the magnitude.
     """
     connect("consumer").execute(VERSION, ["id", "2026-12-23", *numbers])
 
@@ -105,6 +118,11 @@ def test_values_within_the_limits(connect: Connect, numbers: tuple[object, ...])
 def test_values_out_of_the_limits(connect: Connect, numbers: tuple[object, ...]) -> None:
     """
     One step beyond a limit is refused.
+
+    Args:
+        connect (Connect): Opens a connection as a user.
+        numbers (tuple[object, ...]): The latitude, the longitude, the depth and the magnitude. One
+            of them is out.
     """
     with pytest.raises(errors.CheckViolation):
         connect("consumer").execute(VERSION, ["id", "2026-12-23", *numbers])
@@ -113,6 +131,9 @@ def test_values_out_of_the_limits(connect: Connect, numbers: tuple[object, ...])
 def test_consumer_can_do_its_job(connect: Connect) -> None:
     """
     A whole batch, as the plan describes it: the events, a refused one and the offset.
+
+    Args:
+        connect (Connect): Opens a connection as a user.
     """
     consumer = connect("consumer")
 
@@ -143,6 +164,9 @@ def test_consumer_can_do_its_job(connect: Connect) -> None:
 def test_times_of_arrival(connect: Connect) -> None:
     """
     PostgreSQL fills when a version was saved, and the first arrival is the one that stays.
+
+    Args:
+        connect (Connect): Opens a connection as a user.
     """
     consumer = connect("consumer")
 
@@ -174,6 +198,10 @@ def test_times_of_arrival(connect: Connect) -> None:
 def test_what_cannot_be_forgotten(connect: Connect, statement: str) -> None:
     """
     A version without the time of its record is refused, and so is an offset without its record.
+
+    Args:
+        connect (Connect): Opens a connection as a user.
+        statement (str): The command that leaves a column out.
     """
     with pytest.raises(errors.NotNullViolation):
         connect("consumer").execute(statement)
@@ -188,6 +216,11 @@ def test_last_record_may_be_a_refused_one(
 ) -> None:
     """
     Any time and any key that Kafka may give come back equal, and none is not the same as empty.
+
+    Args:
+        connect (Connect): Opens a connection as a user.
+        time_ms (int | None): The time of the record, or None if it has none.
+        key (bytes | None): Its key, or None if it has none.
     """
     consumer = connect("consumer")
     consumer.execute("INSERT INTO consumer_offsets VALUES ('t', 0, 1, 0, %s, %s)", [time_ms, key])
@@ -210,6 +243,10 @@ def test_the_two_offsets_follow(connect: Connect, change: LiteralString) -> None
     """
     The next offset is the one after the last record (ADR 60). With 9 and 4, a consumer would leave
     out the records from 5 to 8, and say nothing.
+
+    Args:
+        connect (Connect): Opens a connection as a user.
+        change (LiteralString): What the command sets, so that the two do not follow.
     """
     consumer = connect("consumer")
     consumer.execute("INSERT INTO consumer_offsets VALUES ('t', 0, 5, 4)")
@@ -223,6 +260,9 @@ def test_the_two_offsets_follow(connect: Connect, change: LiteralString) -> None
 def test_a_new_row_with_offsets_that_do_not_follow(connect: Connect) -> None:
     """
     It is refused from the first row.
+
+    Args:
+        connect (Connect): Opens a connection as a user.
     """
     with pytest.raises(errors.CheckViolation, match="consumer_offsets_follow"):
         connect("consumer").execute("INSERT INTO consumer_offsets VALUES ('t', 0, 9, 4)")
@@ -231,6 +271,10 @@ def test_a_new_row_with_offsets_that_do_not_follow(connect: Connect) -> None:
 def test_the_migration_stops_at_a_wrong_row(migrated: Stack, alembic_config: Config) -> None:
     """
     A row that was already wrong is not hidden: the migration fails, and the row stays.
+
+    Args:
+        migrated (Stack): The containers, with the tables.
+        alembic_config (Config): Where the last migration is undone and tried again.
     """
     command.downgrade(alembic_config, "0004")
 
@@ -256,6 +300,10 @@ def test_the_migration_stops_at_a_wrong_row(migrated: Stack, alembic_config: Con
 def test_ids_that_change(connect: Connect, seed: int) -> None:
     """
     After each message of a random history, the rows are those of the model.
+
+    Args:
+        connect (Connect): Opens a connection as a user.
+        seed (int): Chooses the history. The same seed gives the same one.
     """
     random = Random(seed)
     consumer = connect("consumer")
@@ -278,6 +326,11 @@ def test_ids_that_change(connect: Connect, seed: int) -> None:
 def test_the_rule_of_the_ids_uses_the_index(start_of_the_table: None, connect: Connect) -> None:
     """
     The condition of the index does not stop PostgreSQL from using it in the rule.
+
+    Args:
+        start_of_the_table (None): Leaves the table as PostgreSQL may know it when it makes its
+            plans.
+        connect (Connect): Opens a connection as a user.
     """
     owner = connect("owner")
     owner.execute("SET LOCAL enable_seqscan = off")  # as in the session of the consumer
@@ -308,6 +361,11 @@ def test_the_rule_of_the_ids_uses_the_index(start_of_the_table: None, connect: C
 def test_what_a_user_may_not_do(connect: Connect, user: str, statement: str) -> None:
     """
     The permission is missing, and not only the read-only mode, which a user may turn off.
+
+    Args:
+        connect (Connect): Opens a connection as a user.
+        user (str): Who tries.
+        statement (str): What it tries.
     """
     connection = connect(user)
     connection.execute("SET TRANSACTION READ WRITE")
@@ -319,6 +377,9 @@ def test_what_a_user_may_not_do(connect: Connect, user: str, statement: str) -> 
 def test_mcp_user(connect: Connect) -> None:
     """
     The MCP user reads its four relations, in read-only mode and with a time limit.
+
+    Args:
+        connect (Connect): Opens a connection as a user.
     """
     mcp = connect("mcp")
 
@@ -332,6 +393,9 @@ def test_mcp_user(connect: Connect) -> None:
 def test_only_the_consumer_keeps_its_plans(connect: Connect) -> None:
     """
     PostgreSQL uses general plans for the consumer, and chooses by itself for the other two.
+
+    Args:
+        connect (Connect): Opens a connection as a user.
     """
     modes = {
         user: connect(user).execute("SHOW plan_cache_mode").fetchone()
@@ -344,6 +408,9 @@ def test_only_the_consumer_keeps_its_plans(connect: Connect) -> None:
 def test_users_have_no_special_power(connect: Connect) -> None:
     """
     None of the three users is a superuser, nor creates users or databases.
+
+    Args:
+        connect (Connect): Opens a connection as a user.
     """
     users = (
         connect("owner")
@@ -361,6 +428,9 @@ def test_users_have_no_special_power(connect: Connect) -> None:
 def test_no_offline_mode(alembic_config: Config) -> None:
     """
     `--sql` promises not to touch the database, so it is refused and not ignored.
+
+    Args:
+        alembic_config (Config): Where the migrations would run.
     """
     with pytest.raises(RuntimeError, match="--sql is not supported"):
         command.upgrade(alembic_config, "head", sql=True)

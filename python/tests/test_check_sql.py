@@ -88,6 +88,9 @@ def write(folder: Path, old: str = "", new: str = "") -> str:
 def smaller(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     Fewer histories and events, since Python starts slowly.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Changes the numbers of the check.
     """
     monkeypatch.setattr(check_sql, "HISTORIES", 15)
     monkeypatch.setattr(check_sql, "LARGE", 2_000)
@@ -99,6 +102,11 @@ def test_the_right_program(
 ) -> None:
     """
     Every case is right with the SQL of `rattle/consumer`.
+
+    Args:
+        tmp_path (Path): Where the program is written.
+        monkeypatch (pytest.MonkeyPatch): Changes the command line.
+        capsys (pytest.CaptureFixture[str]): Reads what the check says.
     """
     monkeypatch.setattr(sys, "argv", ["check_sql.py", write(tmp_path)])
     code = check_sql.main()
@@ -111,11 +119,20 @@ def test_a_wrong_program(tmp_path: Path) -> None:
     """
     Every break is seen by its group of cases. Each one has a PostgreSQL of its own, a few at the
     same time.
+
+    Args:
+        tmp_path (Path): Where the programs are written.
     """
 
     def seen(name: str) -> bool:
         """
         Whether some case went wrong.
+
+        Args:
+            name (str): Which break.
+
+        Returns:
+            bool: True if one did.
         """
         old, new, cases = BREAKS[name]
         folder = tmp_path / name.replace(" ", "-")
@@ -136,17 +153,38 @@ def test_a_wrong_case_gives_the_code_1(
 ) -> None:
     """
     One wrong case is enough for the check to fail.
+
+    Args:
+        tmp_path (Path): Where the program is written. It never runs.
+        monkeypatch (pytest.MonkeyPatch): Puts the wrong case in the place of the groups.
+        capsys (pytest.CaptureFixture[str]): Reads what the check says.
     """
 
     def wrong(_path: str, _variables: dict[str, str], _admin: Admin) -> Iterator[check_sql.Case]:
         """
         Gives a case that went wrong.
+
+        Args:
+            _path (str): Not used.
+            _variables (dict[str, str]): Not used.
+            _admin (Admin): Not used.
+
+        Yields:
+            check_sql.Case: The case.
         """
         yield "a case", 1, 2
 
     def alone(cases: check_sql.Group, path: str) -> list[check_sql.Case]:
         """
         Runs the case with no PostgreSQL.
+
+        Args:
+            cases (check_sql.Group): The group that the check asked for. Only one of them gets the
+                case.
+            path (str): The program.
+
+        Returns:
+            list[check_sql.Case]: The case, or none.
         """
         return list(wrong(path, {}, None)) if cases is counted else []  # type: ignore[arg-type]
 
@@ -172,6 +210,12 @@ def test_a_group_that_does_not_exist(
 ) -> None:
     """
     A wrong name ends the check before it starts anything, also together with a right one.
+
+    Args:
+        run (Callable[[], int]): The check.
+        right (str): The name of one of its groups.
+        names (list[str]): The names in the command, with `{right}` for that one.
+        monkeypatch (pytest.MonkeyPatch): Changes the command line, and lets nothing start.
     """
     given = [name.format(right=right) for name in names]
     monkeypatch.setattr(sys, "argv", ["a check", "/bin/false", *given])
@@ -183,6 +227,9 @@ def test_a_group_that_does_not_exist(
 def test_no_case_is_no_success(capsys: pytest.CaptureFixture[str]) -> None:
     """
     With no case, nothing was checked.
+
+    Args:
+        capsys (pytest.CaptureFixture[str]): Reads what the check says.
     """
     assert check_sql.verdict([("a case", 1, 1)]) == 0
     assert check_sql.verdict([("a case", 1, 1), ("another", 1, 2)]) == 1

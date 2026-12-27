@@ -41,6 +41,10 @@ def test_the_consumer_in_python(
 ) -> None:
     """
     It goes through its own death and through the outages of PostgreSQL.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Changes the command line.
+        capsys (pytest.CaptureFixture[str]): Reads what the check says.
     """
     names = [one.__name__ for one in SHARED]
     monkeypatch.setattr(sys, "argv", ["check_outages.py", RIGHT, *names, "--logs"])
@@ -53,6 +57,11 @@ def test_the_consumer_in_python(
 def test_a_wrong_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """
     Every group sees a program that does nothing, and none waits for it without end.
+
+    Args:
+        tmp_path (Path): Where the program is written.
+        monkeypatch (pytest.MonkeyPatch): Makes the waits of the check shorter, and its topics
+            smaller.
     """
     file = tmp_path / "wrong.py"
     file.write_text(WRONG)
@@ -74,6 +83,12 @@ def test_small_mistakes() -> None:
     def cases(place: Place) -> Iterator[Case]:
         """
         Save a topic, and then spoil what the consumer left.
+
+        Args:
+            place (Place): Where the consumer works.
+
+        Yields:
+            Case: What the check says of each mistake, and what it has to say.
         """
         place.fill(1_000)
         with place.running() as program:

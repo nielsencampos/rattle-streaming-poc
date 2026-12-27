@@ -56,7 +56,13 @@ def write_site(folder: Path, body: str) -> Path:
     ],
 )
 def test_good_links_pass(tmp_path: Path, body: str) -> None:
-    """What leads to something is no error."""
+    """
+    What leads to something is no error.
+
+    Args:
+        tmp_path (Path): Where the site is written.
+        body (str): What one of its pages has.
+    """
     site = write_site(tmp_path, body)
 
     assert check_site.check_links(site, check_site.read_pages(site)) == []
@@ -73,7 +79,14 @@ def test_good_links_pass(tmp_path: Path, body: str) -> None:
     ],
 )
 def test_bad_links_are_found(tmp_path: Path, body: str, error: str) -> None:
-    """What leads nowhere is an error, with the page that has it."""
+    """
+    What leads nowhere is an error, with the page that has it.
+
+    Args:
+        tmp_path (Path): Where the site is written.
+        body (str): What one of its pages has.
+        error (str): What the check has to say of it.
+    """
     site = write_site(tmp_path, body)
 
     assert check_site.check_links(site, check_site.read_pages(site)) == [
@@ -94,7 +107,14 @@ def test_bad_links_are_found(tmp_path: Path, body: str, error: str) -> None:
     ],
 )
 def test_diagrams_are_seen_in_a_browser(tmp_path: Path, script: str, errors: list[str]) -> None:
-    """A diagram that is not drawn, or is drawn as an error, does not pass."""
+    """
+    A diagram that is not drawn, or is drawn as an error, does not pass.
+
+    Args:
+        tmp_path (Path): Where the site is written.
+        script (str): What the page does with the diagram.
+        errors (list[str]): What the check has to say of it.
+    """
     site = write_site(tmp_path, DIAGRAM + script)
     count, found = check_site.check_diagrams(site, check_site.read_pages(site), timeout=2_000)
 
@@ -103,7 +123,12 @@ def test_diagrams_are_seen_in_a_browser(tmp_path: Path, script: str, errors: lis
 
 
 def test_the_server_stops_after_an_error(tmp_path: Path) -> None:
-    """If the browser breaks, no thread stays to watch a file number that is of another file now."""
+    """
+    If the browser breaks, no thread stays to watch a file number that is of another file now.
+
+    Args:
+        tmp_path (Path): The folder that is served.
+    """
     before = set(threading.enumerate())
 
     with pytest.raises(RuntimeError), check_site.serve(tmp_path, "/project/"):
@@ -115,7 +140,13 @@ def test_the_server_stops_after_an_error(tmp_path: Path) -> None:
 
 
 def test_main_says_what_is_wrong(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """The check fails with no site and with no diagram, and passes on a good site."""
+    """
+    The check fails with no site and with no diagram, and passes on a good site.
+
+    Args:
+        tmp_path (Path): Where the site is written.
+        capsys (pytest.CaptureFixture[str]): Reads what the check says.
+    """
     assert check_site.main(tmp_path) == 1
 
     site = write_site(tmp_path, "")

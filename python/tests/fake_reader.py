@@ -161,6 +161,9 @@ def records_of(body: bytes, base: int, flags: int, last: int) -> list[Line]:
 
     Returns:
         list[Line]: The offset, the line and the value of each record.
+
+    Raises:
+        Fault: If an offset is out of the batch, or out of order.
     """
     first, highest = struct.unpack(">qq", body[15:31])
     found: list[Line] = []
@@ -191,6 +194,9 @@ def records(data: bytes, start: int) -> tuple[list[Line], int]:
 
     Returns:
         tuple[list[Line], int]: The records from there on, and the next offset, or 0.
+
+    Raises:
+        Fault: If a batch goes back, has a wrong CRC or is compressed, or as in `records_of`.
     """
     found: list[Line] = []
     after = 0
@@ -223,6 +229,9 @@ def receive(server: socket.socket, api: int, count: int) -> bytes:
 
     Returns:
         bytes: The bytes.
+
+    Raises:
+        Fault: If a signal came, the time is over, or the connection broke.
     """
     data = b""
     while len(data) < count:
@@ -255,6 +264,9 @@ def request(server: socket.socket, sent: int, api: int, version: int, body: byte
 
     Returns:
         bytes: The response, after its header.
+
+    Raises:
+        Fault: If a signal came, or if the server did not answer this request, as in `receive`.
     """
     message = struct.pack(">hhi", api, version, sent) + CLIENT + body
     if select.select([asleep], [], [], 0)[0]:
@@ -282,6 +294,9 @@ def offset(server: socket.socket, sent: int, when: int) -> int:
 
     Returns:
         int: The offset.
+
+    Raises:
+        Fault: If the server gave an error, or as in `request`.
     """
     asks = struct.pack(">ii", -1, 1) + TOPIC + struct.pack(">iiq", 1, 0, when)
     answer = request(server, sent, 2, 1, asks)
@@ -298,6 +313,9 @@ def check_leader(leader: int, brokers: list[int]) -> None:
     Args:
         leader (int): The leader of the partition.
         brokers (list[int]): The numbers of the brokers.
+
+    Raises:
+        Fault: If there is none, more than one, or another one leads.
     """
     if len(brokers) != 1:
         raise Fault(f"{len(brokers)} brokers")
@@ -314,12 +332,21 @@ def announced(answer: bytes) -> int:
 
     Returns:
         int: The port.
+
+    Raises:
+        Fault: If the topic or the partition has an error, or if no single broker leads it.
     """
     fields = Reader(answer)
 
     def number(kind: str) -> Any:
         """
         Take a number.
+
+        Args:
+            kind (str): Its size and its sign, as `struct` writes them.
+
+        Returns:
+            Any: The number.
         """
         return struct.unpack(">" + kind, fields.take(struct.calcsize(kind)))[0]
 
@@ -377,6 +404,9 @@ class Client:
 
         Args:
             ms (int): How long.
+
+        Raises:
+            Over: If a signal came.
         """
         if select.select([asleep], [], [], ms / 1000)[0]:
             raise Over("signal in a wait")
@@ -402,6 +432,9 @@ class Client:
             found (list[Line]): The records.
             start (int): Where they start.
             after (int): The offset after them.
+
+        Raises:
+            Over: If the plan says to stop, or if a signal came in a wait.
         """
         again = 0, 500
         while found:
@@ -435,6 +468,10 @@ class Client:
 
         Returns:
             int: The next offset.
+
+        Raises:
+            Fault: If the response is wrong, or has an error that passes, or as in `request`.
+            Over: If the offset is out of the log, or as in `save`.
         """
         part = struct.pack(">iiiib", -1, longest, 1, 65536, 0) + struct.pack(">i", 1) + TOPIC
         body = request(server, sent, 1, 4, part + struct.pack(">iiqi", 1, 0, start, 65536))
@@ -461,6 +498,10 @@ class Client:
 
         Args:
             server (socket.socket): The connection.
+
+        Raises:
+            Fault: What went wrong, always in the end.
+            Over: If the client has to stop.
         """
         server.setblocking(False)
         server.connect_ex(("127.0.0.1", port))
@@ -487,6 +528,9 @@ class Client:
 
         Args:
             why (str): The fault.
+
+        Raises:
+            Over: If it has to stop: after a signal, a fault that stays, or a minute with no topic.
         """
         if why.endswith("signal"):
             raise Over(f"signal in {why}")
@@ -507,6 +551,9 @@ class Client:
     def forever(self) -> None:
         """
         Connects again and again.
+
+        Raises:
+            Over: Always, as in `serve` and `after`: nothing else ends it.
         """
         while True:
             with socket.socket() as server:

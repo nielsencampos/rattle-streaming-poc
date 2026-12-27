@@ -51,6 +51,9 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     Args:
         tmp_path (Path): Where it is written.
         monkeypatch (pytest.MonkeyPatch): Puts the folder first in the PATH.
+
+    Returns:
+        Path: Where the client is.
     """
     monkeypatch.setenv("PATH", str(tmp_path), prepend=":")
     program = give(tmp_path, FAKE, [SOCKET, CONNECT, CLOSE, AGAIN])
@@ -65,7 +68,7 @@ def use_cases(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
 
     Args:
         monkeypatch (pytest.MonkeyPatch): Puts the cases in place.
-        names (str): The names of the cases, or none for all of them.
+        *names (str): The names of the cases, or none for all of them.
     """
     every = [
         replace(
@@ -237,6 +240,12 @@ def test_a_wrong_end_is_refused_with_a_real_postgres(
     def nothing(*_arguments: object) -> Iterator[tuple[str, object, object]]:
         """
         Check nothing.
+
+        Args:
+            *_arguments (object): Not used.
+
+        Yields:
+            tuple[str, object, object]: Nothing: there is no case.
         """
         yield from ()
 

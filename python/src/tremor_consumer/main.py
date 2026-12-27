@@ -141,6 +141,10 @@ class Program:
 
         Returns:
             Place | None: The place, or None if nothing was ever saved.
+
+        Raises:
+            Leave: If a signal came.
+            CannotSave: If PostgreSQL refuses the consumer.
         """
         wait: float = FIRST_WAIT_SECONDS
 
@@ -163,6 +167,10 @@ class Program:
 
         Args:
             checked (Sequence[Checked]): The records, in order.
+
+        Raises:
+            Leave: If a signal came, but never in the middle of a save.
+            CannotSave: If the consumer has to stop.
         """
         wait: float = FIRST_WAIT_SECONDS
 

@@ -71,6 +71,12 @@ EVENT = Event(
 def is_in_the_page(line: str) -> bool:
     """
     Tell whether the page of the consumer has a line, with something in place of its capitals.
+
+    Args:
+        line (str): The level and the text of a line of the log.
+
+    Returns:
+        bool: True if one of the sentences has the same shape.
     """
     for level, sentence in SENTENCES:
         if sentence == "stopped: WHY":
@@ -92,6 +98,9 @@ def is_in_the_page(line: str) -> bool:
 def test_the_page_of_the_consumer(language: str) -> None:
     """
     The variables and the sentences are the same in the three languages, and so in `.env.example`.
+
+    Args:
+        language (str): The language of the page.
     """
     page = translate(ROOT / "docs" / "consumer.md", language).read_text(encoding="utf-8")
     first = re.compile(r"^\| (`.+?`) \|(?: (`.+?`) \|)?", re.MULTILINE)
@@ -108,6 +117,12 @@ def test_the_page_of_the_consumer(language: str) -> None:
 def good(number: int) -> Record:
     """
     Make a record with an event of its own. It is long, since Kafka waits for 1 MiB or 5 seconds.
+
+    Args:
+        number (int): Its offset, which is also in the ID of the event.
+
+    Returns:
+        Record: A record that the consumer saves.
     """
     event = replace(EVENT, event_id=f"id{number}", place="1 km N of Nowhere " * 30)
 
@@ -118,6 +133,12 @@ def good(number: int) -> Record:
 def kafka(migrated: Stack) -> Broker:
     """
     Give the Kafka of the tests, in a form that also writes raw batches, stops and starts.
+
+    Args:
+        migrated (Stack): The containers. The tables are not used here.
+
+    Returns:
+        Broker: The Kafka, with its container and its port.
     """
     port = int(migrated.environment["TREMOR_KAFKA_PORT"])
     name = migrated.compose("ps", "--quiet", "kafka").strip()
@@ -129,6 +150,12 @@ def kafka(migrated: Stack) -> Broker:
 def topic(kafka: Broker) -> str:
     """
     Make a topic of its own, which takes any time.
+
+    Args:
+        kafka (Broker): Where to make it.
+
+    Returns:
+        str: The name of the topic, which no other test has.
     """
     return kafka.topic(next(NAMES), **{"message.timestamp.after.max.ms": str(2**63 - 1)})
 
@@ -136,6 +163,12 @@ def topic(kafka: Broker) -> str:
 def fill(kafka: Broker, topic: str, records: list[Record]) -> None:
     """
     Write the records, each one in its batch if there are few.
+
+    Args:
+        kafka (Broker): Where the topic is.
+        topic (str): Its name.
+        records (list[Record]): What to write. Kafka gives the offsets, and the ones of the records
+            are not used.
     """
     kafka.fill(topic, [(one.time, one.key, one.value) for one in records])
 
@@ -148,6 +181,11 @@ class Running:
     def __init__(self, stack: Stack, topic: str, **more: str) -> None:
         """
         Start it.
+
+        Args:
+            stack (Stack): The containers, for the ports and the passwords.
+            topic (str): What it reads.
+            **more (str): Other variables, which take the place of the ones of the containers.
         """
         self.lines: list[str] = []
         self.process = subprocess.Popen(
@@ -172,12 +210,29 @@ class Running:
     def wait_for(self, text: str) -> None:
         """
         Wait for a line that has a text.
+
+        Args:
+            text (str): Any part of the line.
+
+        Raises:
+            AssertionError: If it did not come in `LIMIT_S` seconds.
         """
         wait_until(lambda: any(text in line for line in self.lines), lambda: "".join(self.lines))
 
     def leave(self, number: int | None = signal.SIGTERM) -> list[str]:
         """
-        Send a signal, or none, and give its whole log, with no time.
+        Send a signal, or none, wait for the end and give its whole log, with no time. Each line has
+        to be one of the page.
+
+        Args:
+            number (int | None): The signal. With None, it has to end by itself.
+
+        Returns:
+            list[str]: The lines, each one with its level and its text.
+
+        Raises:
+            AssertionError: If a line does not have the right form, or is not in the page.
+            subprocess.TimeoutExpired: If it did not end in `LIMIT_S` seconds.
         """
         if number is not None:
             self.process.send_signal(number)
@@ -202,6 +257,13 @@ class Running:
 def wait_until(condition: Callable[[], bool], what: Callable[[], object] = lambda: "") -> None:
     """
     Wait for something to be true.
+
+    Args:
+        condition (Callable[[], bool]): Says whether it is true already.
+        what (Callable[[], object]): Gives what to show if it never is.
+
+    Raises:
+        AssertionError: If it was not true in `LIMIT_S` seconds.
     """
     late = time.monotonic() + LIMIT_S
 
@@ -214,12 +276,26 @@ def wait_until(condition: Callable[[], bool], what: Callable[[], object] = lambd
 def run(database: Database, migrated: Stack) -> Iterator[Callable[..., Running]]:
     """
     Start consumers, and leave none behind.
+
+    Args:
+        database (Database): The tables, which have to be empty at the start.
+        migrated (Stack): The containers where the consumers work.
+
+    Yields:
+        Callable[..., Running]: Starts a consumer of a topic, with other variables if there are any.
     """
     started: list[Running] = []
 
     def start(topic: str, **more: str) -> Running:
         """
         Start one.
+
+        Args:
+            topic (str): What it reads.
+            **more (str): Other variables for it.
+
+        Returns:
+            Running: The consumer, which has just started.
         """
         started.append(Running(migrated, topic, **more))
 
@@ -236,6 +312,12 @@ def run(database: Database, migrated: Stack) -> Iterator[Callable[..., Running]]
 def without_time(lines: list[str]) -> list[str]:
     """
     Take the duration out of the lines of the batches, after checking that it is there.
+
+    Args:
+        lines (list[str]): The log.
+
+    Returns:
+        list[str]: The same lines, and the ones of the batches end at the next offset.
     """
     return [re.sub(r"(batch saved: .*), \d+ ms$", r"\1", line) for line in lines]
 
@@ -244,8 +326,14 @@ def test_the_examples(
     database: Database, kafka: Broker, topic: str, run: Callable[..., Running]
 ) -> None:
     """
-    The whole path: the tables are the expected ones, each refusal has its line, and it stops at
-    the unknown version, also when it starts again.
+    The whole path: the tables are the expected ones, each refusal has its line, and it stops at the
+    unknown version, also when it starts again.
+
+    Args:
+        database (Database): The tables, which are compared with the expected ones.
+        kafka (Broker): Where the examples are written.
+        topic (str): The topic of this test.
+        run (Callable[..., Running]): Starts the consumer, twice.
     """
     fill(kafka, topic, [to_record(one) for one in RECORDS])
     lines = run(topic).leave(None)
@@ -279,6 +367,12 @@ def test_records_of_a_transaction_that_was_cancelled(
 ) -> None:
     """
     They are saved as any other, as in Rattle (ADR 27), and not hidden as `librdkafka` does.
+
+    Args:
+        database (Database): The tables, where the three records have to be.
+        kafka (Broker): Where the two transactions happen.
+        topic (str): The topic of this test.
+        run (Callable[..., Running]): Starts the consumer.
     """
     producer = kafka.producer(transactional_id=topic)
     producer.init_transactions(30)
@@ -302,6 +396,12 @@ def test_records_of_a_transaction_that_was_cancelled(
 def test_kills(database: Database, kafka: Broker, topic: str, run: Callable[..., Running]) -> None:
     """
     Killed again and again while it saves, it loses nothing and repeats nothing.
+
+    Args:
+        database (Database): The tables, which say how far it got.
+        kafka (Broker): Where the records are written.
+        topic (str): The topic of this test.
+        run (Callable[..., Running]): Starts a consumer after each death.
     """
     records = [
         one if one.offset % 3 else replace(one, value=b"") for one in map(good, range(8_000))
@@ -347,6 +447,15 @@ def test_outages(
 ) -> None:
     """
     Kafka or PostgreSQL goes away in the middle of the work, and comes back. Nobody has to help.
+
+    Args:
+        database (Database): The tables. Its connection is opened again after the outage.
+        migrated (Stack): The containers, one of which goes away.
+        kafka (Broker): Where the records are written, before and after.
+        topic (str): The topic of this test.
+        run (Callable[..., Running]): Starts the consumer.
+        service (str): Who goes away: `kafka` or `postgres`.
+        how (str): The command of Compose that takes it away.
     """
     fill(kafka, topic, [good(number) for number in range(6_000)])
     consumer = run(topic)
@@ -376,6 +485,14 @@ def test_a_signal_during_an_outage(
 ) -> None:
     """
     It does not wait for who is not there, and leaves far below the 10 seconds of Docker.
+
+    Args:
+        migrated (Stack): The containers. Neither of them goes away: the consumer gets a port where
+            nobody is.
+        kafka (Broker): Not used here, but for the topic.
+        topic (str): The topic of this test.
+        run (Callable[..., Running]): Starts the consumer, with the wrong port.
+        service (str): Who is not there: `kafka` or `postgres`.
     """
     nowhere = {f"TREMOR_{service.upper()}_PORT": "1"}
     consumer = run(topic, **nowhere)
@@ -393,6 +510,12 @@ def test_a_signal_during_a_save(
 ) -> None:
     """
     The save ends first (ADR 35).
+
+    Args:
+        database (Database): Holds the save with a lock, and has the offset at the end.
+        kafka (Broker): Where the record is written.
+        topic (str): The topic of this test.
+        run (Callable[..., Running]): Starts the consumer.
     """
     fill(kafka, topic, [good(0)])
 
@@ -428,6 +551,14 @@ def test_another_log(
 ) -> None:
     """
     The log is not the one of the saved offset, so the consumer stops and saves nothing (ADR 41).
+
+    Args:
+        database (Database): The tables, where the last record is changed.
+        kafka (Broker): Where the records are written.
+        topic (str): The topic of this test.
+        run (Callable[..., Running]): Starts the consumer, before and after the change.
+        change (dict[str, Any]): The columns of the offset that change, and their new values.
+        expected (str): A part of the last line.
     """
     records = [good(number) for number in range(3)]
     fill(kafka, topic, records)
@@ -451,6 +582,9 @@ def test_another_log(
 def test_a_topic_that_comes_late(kafka: Broker) -> None:
     """
     It waits for the topic, and reads it from its start.
+
+    Args:
+        kafka (Broker): Where the topic is made, once the reader misses it.
     """
     name = next(NAMES)
     reader = Reader(f"127.0.0.1:{kafka.port}", name, None, lambda *_: None)
@@ -475,6 +609,10 @@ def test_a_topic_that_comes_late(kafka: Broker) -> None:
 def test_a_topic_that_never_comes(kafka: Broker, monkeypatch: pytest.MonkeyPatch) -> None:
     """
     It warns once, and after its time it stops. `check_stops.py` sees the second warning.
+
+    Args:
+        kafka (Broker): A Kafka without the topic.
+        monkeypatch (pytest.MonkeyPatch): Makes the time of a missing topic shorter.
     """
     told: list[tuple[str, str]] = []
     monkeypatch.setattr(reader_module, "MISSING_SECONDS", 3)
@@ -495,6 +633,11 @@ def test_a_reading_that_stands_still(
 ) -> None:
     """
     If Kafka has records and none comes, a new consumer reads them.
+
+    Args:
+        kafka (Broker): Where the records are written.
+        topic (str): The topic of this test.
+        monkeypatch (pytest.MonkeyPatch): Makes the time with nothing new shorter.
     """
     told: list[str] = []
     monkeypatch.setattr(reader_module, "QUIET_SECONDS", 7)
@@ -521,6 +664,11 @@ def test_a_question_that_loses_its_broker(
     """
     `librdkafka` may leave a broker with a question in flight, when Kafka is killed (issue 70). The
     consumer tells it, and goes on reading.
+
+    Args:
+        kafka (Broker): Where the record is written.
+        topic (str): The topic of this test.
+        monkeypatch (pytest.MonkeyPatch): Puts the question that fails in the place of the real one.
     """
     told: list[str] = []
     lost = KafkaException(KafkaError(KafkaError._DESTROY_BROKER))
@@ -530,6 +678,15 @@ def test_a_question_that_loses_its_broker(
     def lose_the_first(reader: Reader) -> tuple[int, int]:
         """
         Fail once as `librdkafka` does, and then really ask.
+
+        Args:
+            reader (Reader): The reader that asks.
+
+        Returns:
+            tuple[int, int]: What Kafka said: the first offset, and the one after the last.
+
+        Raises:
+            KafkaException: The first time.
         """
         if questions:
             raise questions.pop()
@@ -561,6 +718,10 @@ def test_an_error_in_the_middle(kafka: Broker, topic: str) -> None:
     """
     What came before an error is saved first, and the next reading starts after it. The same error
     goes to the log once in an outage.
+
+    Args:
+        kafka (Broker): Where the records are written, for the reading after the error.
+        topic (str): The topic of this test.
     """
 
     class Answer:
@@ -571,6 +732,10 @@ def test_an_error_in_the_middle(kafka: Broker, topic: str) -> None:
         def __init__(self, record: Record, code: int | None = None) -> None:
             """
             Keep what it says.
+
+            Args:
+                record (Record): What it has, if it is good.
+                code (int | None): The error, or None if it is good.
             """
             self.error = lambda: None if code is None else KafkaError(code)
             self.offset = lambda: record.offset
@@ -605,6 +770,12 @@ def test_an_error_in_the_middle(kafka: Broker, topic: str) -> None:
 def codes(what: str) -> list[int]:
     """
     Read in ADR 21 which errors of Kafka get this answer.
+
+    Args:
+        what (str): The first cell of the row of the table, such as `Stop`.
+
+    Returns:
+        list[int]: The numbers of the errors in that row.
     """
     (page,) = (ROOT / "docs" / "adr").glob("0021-*stop.md")
     (row,) = re.findall(rf"^\| {what} \| (.+) \|$", page.read_text(encoding="utf-8"), re.MULTILINE)
@@ -650,6 +821,11 @@ def test_what_each_error_of_kafka_means() -> None:
 def test_a_signal_during_a_try_that_fails(comes: bool, monkeypatch: pytest.MonkeyPatch) -> None:
     """
     There is no line of another try, since there is none. Without the signal, there is one.
+
+    Args:
+        comes (bool): Whether there is a signal.
+        monkeypatch (pytest.MonkeyPatch): Takes the wait away, and puts a store that fails in the
+            place of the real one.
     """
     handlers = {one: signal.getsignal(one) for one in (signal.SIGINT, signal.SIGTERM)}
     lines: list[tuple[str, str]] = []
@@ -658,6 +834,9 @@ def test_a_signal_during_a_try_that_fails(comes: bool, monkeypatch: pytest.Monke
     def save(_: object) -> None:
         """
         Fail the first time, in the middle of which the signal may come.
+
+        Raises:
+            TryAgain: The first time.
         """
         tries.append(None)
 
@@ -688,6 +867,10 @@ def test_a_signal_during_a_try_that_fails(comes: bool, monkeypatch: pytest.Monke
 def test_an_offset_that_goes_back(kafka: Broker, topic: str) -> None:
     """
     Kafka never does it, and nothing is saved twice if it does.
+
+    Args:
+        kafka (Broker): What the reader connects to. Nothing is written.
+        topic (str): The topic of this test.
     """
     reader = Reader(f"127.0.0.1:{kafka.port}", topic, None, lambda *_: None)
     reader.accept(good(5))
@@ -706,6 +889,12 @@ def test_a_wrong_password(
 ) -> None:
     """
     It leaves with code 0, so Docker does not start it again, after a single connection.
+
+    Args:
+        migrated (Stack): The containers, for the log of PostgreSQL.
+        database (Database): Not used here, but the tables are empty for the next test.
+        topic (str): The topic of this test.
+        run (Callable[..., Running]): Starts the consumer, with the wrong password.
     """
     refused = 'password authentication failed for user "tremor_consumer"'
     before = migrated.compose("logs", "postgres").count(refused)
@@ -723,6 +912,10 @@ def test_a_wrong_password(
 def test_the_shared_settings(case: dict[str, Any]) -> None:
     """
     Each value of testdata/settings-v1.json is accepted or refused, with the same sentence as in Go.
+
+    Args:
+        case (dict[str, Any]): One case of the shared file, with its variables and its settings or
+            its error.
     """
     if "error" in case:
         with pytest.raises(BadSettings) as caught:
@@ -740,6 +933,9 @@ def test_the_shared_settings(case: dict[str, Any]) -> None:
 def test_the_sentences_of_the_settings(language: str) -> None:
     """
     The page has each sentence of the shared file, and no other. So none of them has a value.
+
+    Args:
+        language (str): The language of the page.
     """
     page = translate(ROOT / "docs" / "consumer.md", language).read_text(encoding="utf-8")
     sentences = re.findall(r"^\| `((?:POSTGRES|TREMOR)_[A-Z_]+ .+?)` \|", page, re.MULTILINE)
@@ -756,6 +952,15 @@ def test_the_program_in_this_process(
 ) -> None:
     """
     The same program with nothing between, for the coverage: a refusal, an outage and a signal.
+
+    Args:
+        database (Database): The administrator, who refuses the consumer at first and ends its
+            connection later.
+        migrated (Stack): The containers, for the ports and the password.
+        kafka (Broker): Where the records are written.
+        monkeypatch (pytest.MonkeyPatch): Sets the variables, and takes back what the program does
+            with the errors.
+        capfd (pytest.CaptureFixture[str]): Reads the log.
     """
     for name in ("excepthook", "unraisablehook"):
         monkeypatch.setattr(sys, name, getattr(sys, name))

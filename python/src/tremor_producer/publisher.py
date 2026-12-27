@@ -65,6 +65,9 @@ class Publisher:
 
         Returns:
             int: How many were new.
+
+        Raises:
+            KafkaException: If the producer cannot go on, as in `on_delivery`.
         """
         sent: set[Version] = set()
 
@@ -101,6 +104,9 @@ class Publisher:
 
         Args:
             left (int): How many messages had no answer.
+
+        Raises:
+            KafkaException: If the producer cannot go on, as in `on_delivery`.
         """
         log.warning("%d message(s) with no answer from Kafka: using a new producer", left)
         # The old one makes its last calls to `on_delivery` here, and none after this.

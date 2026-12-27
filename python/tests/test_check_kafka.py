@@ -158,6 +158,12 @@ def test_a_wrong_client_is_refused(tmp_path: Path) -> None:
     def seen(mistake: str) -> list[str]:
         """
         Run its case with the client that makes it.
+
+        Args:
+            mistake (str): Which one, by its name.
+
+        Returns:
+            list[str]: What the case found wrong.
         """
         name, right, wrong = MISTAKES[mistake]
         assert PROGRAM.count(right) == 1, right

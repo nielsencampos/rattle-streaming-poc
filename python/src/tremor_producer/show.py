@@ -88,6 +88,9 @@ def main(arguments: list[str] | None = None) -> int:
 
     Returns:
         int: 0, or 1 if a message could not be read or a setting is wrong.
+
+    Raises:
+        KafkaException: If Kafka does not answer.
     """
     parser = argparse.ArgumentParser(description="Show the last messages of the topic.")
     parser.add_argument("--last", type=int, default=10, help="how many (10)")

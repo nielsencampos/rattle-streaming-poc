@@ -24,6 +24,9 @@ def test_reasons_of_the_page(language: str) -> None:
     """
     The list of docs/message-format.md has the reasons of the records, in the order of the first
     record of each one.
+
+    Args:
+        language (str): The language of the page.
     """
     page = translate(ROOT / "docs" / "message-format.md", language).read_text(encoding="utf-8")
     reasons = [one["expected"] for one in RECORDS]

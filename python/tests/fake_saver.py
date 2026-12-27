@@ -63,6 +63,9 @@ class Line:
 
         Args:
             to_write (bool): For room to write, and not for bytes to read.
+
+        Raises:
+            Ended: If a signal came, or if the time is over.
         """
         left = max(0, self.deadline - time.monotonic())
         waiting = [] if to_write else [self.socket.fileno()]
@@ -76,6 +79,9 @@ class Line:
     def connect(self) -> None:
         """
         Reach the server.
+
+        Raises:
+            Ended: If nobody is there, a signal came, or the time is over.
         """
         self.socket.connect_ex(("127.0.0.1", self.port))
         self.wait(to_write=True)
@@ -88,6 +94,9 @@ class Line:
 
         Args:
             request (bytes): What to send.
+
+        Raises:
+            Ended: If a signal came, or if the time is over.
         """
         while request:
             self.wait(to_write=True)
@@ -102,6 +111,9 @@ class Line:
 
         Returns:
             bytes: What came.
+
+        Raises:
+            Ended: If the connection was closed, a signal came, or the time is over.
         """
         read = b""
         while len(read) < count:
@@ -118,6 +130,10 @@ class Line:
 
         Returns:
             tuple[bytes, bytes]: Its letter, and what it says.
+
+        Raises:
+            Ended: If the message is an error of PostgreSQL, is not one that may come or has a wrong
+                size, or as in `read`.
         """
         while True:
             header = self.read(5)
@@ -141,6 +157,9 @@ class Line:
 
         Args:
             *wanted (bytes): The letter of each, with what it says.
+
+        Raises:
+            Ended: If another one came, or as in `hear`.
         """
         for one in wanted:
             kind, body = self.hear()
@@ -156,6 +175,10 @@ def prove(line: Line, password: str, nonce: bytes) -> None:
         line (Line): The connection.
         password (str): The password.
         nonce (bytes): The random text of this connection.
+
+    Raises:
+        Ended: If the server asks for something else, says something that is not good or does not
+            know the password, or as in `say` and `hear`.
     """
     code, offer = authentication(line)
     if code != 10 or b"SCRAM-SHA-256" not in offer.split(b"\0"):
@@ -181,6 +204,9 @@ def authentication(line: Line) -> tuple[int, bytes]:
 
     Returns:
         tuple[int, bytes]: Its number, and what comes after it.
+
+    Raises:
+        Ended: If the message is about something else, or as in `hear`.
     """
     kind, body = line.hear()
     if kind != b"R":
@@ -195,6 +221,9 @@ def check_given(given: bytes, nonce: bytes) -> None:
     Args:
         given (bytes): The text.
         nonce (bytes): The random text of this connection.
+
+    Raises:
+        Ended: If its shape, its random text, its salt or its count is wrong.
     """
     parts = re.fullmatch(rb"r=([^,]+),s=([^,]*),i=([1-9][0-9]*)", given)
     if not parts:
@@ -230,6 +259,10 @@ def enter(line: Line, sent: list[bytes], nonce: bytes) -> None:
         line (Line): The connection.
         sent (list[bytes]): What to send in each step.
         nonce (bytes): The random text of this connection.
+
+    Raises:
+        Ended: If the server did not let it in, or did not take the commands, or as in `connect`,
+            `say` and `hear`.
     """
     line.connect()
     line.say(sent[0])
@@ -253,6 +286,9 @@ def ask(line: Line, request: bytes) -> str:
 
     Returns:
         str: What came.
+
+    Raises:
+        Ended: If the answer is not one of a question, or as in `say` and `hear`.
     """
     line.say(request)
     line.hears(b"2")
@@ -276,6 +312,10 @@ def store(line: Line, first: int, count: int) -> None:
         line (Line): The connection.
         first (int): The number of the first event.
         count (int): How many there are.
+
+    Raises:
+        Ended: If a command did not change one row, or the answer is not one of a command, or as in
+            `say` and `hear`.
     """
     line.say(BEGIN)
     line.hears(b"1", b"2", b"CBEGIN\0", b"ZT")
@@ -395,6 +435,9 @@ def leave(line: Line) -> None:
 
     Args:
         line (Line): The connection.
+
+    Raises:
+        Ended: If the time is over. No signal stops this.
     """
     line.signals = []
     line.say(GOODBYE)
@@ -409,6 +452,9 @@ def offset_now(line: Line) -> str:
 
     Returns:
         str: What came.
+
+    Raises:
+        Ended: As in `ask`.
     """
     line.limit(int(sys.argv[2]))
     return ask(line, requests(0, 0)[2])
