@@ -217,7 +217,7 @@ pub(crate) fn ask(
 ///     One `close`.
 ///
 /// Not proved:
-///     That Linux frees the descriptor also if that gives an error, which is what Linux says.
+///     That Linux frees the descriptor also if `close` gives an error, which is what Linux says.
 #[partial]
 #[never_panics]
 #[unconfined]
