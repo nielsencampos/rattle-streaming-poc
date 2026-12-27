@@ -933,6 +933,21 @@ Broken on purpose: 32 changes, each one in a copy, and a copy with no change, wh
 
 **Not tried yet:** `check_try.py` with the proved program. Only the machine with the compiler can do it.
 
+## The producer checks its settings
+
+The producer took any topic and any port. A wrong one appeared only later, as an error of the Kafka library, after the feeds had been read. The port 70000 even became the port 4464, with no warning. Now `produce` and `show-messages` check both first, with the rules, the order and the sentences of the consumer.
+
+- **One place:** `tremor_producer/settings.py` has the rules, and the consumer in Python uses them too.
+- **The topic was read when the module was imported.** Now the program reads it when it starts, and gives it to what publishes.
+- **The exit code:** 0 without `--once`, as the consumers do, so that Docker does not start it again. With `--once`, and in `show-messages`, 1.
+- **The password and the port of PostgreSQL** are not of the producer. A case of `testdata/settings-v1.json` where only one of them is wrong is good for it.
+
+The tests try 65 of the 66 cases of that file in the producer. In the other one everything is wrong, and the sentence is that of the password. The tests see that with a wrong value, no feed is read, and no Kafka client is made. The real commands also ran with wrong values: one line, with no trace of the calls and without the value.
+
+**Broken on purpose:** 24 times, in the rules, in their order, in the sentence, in the exit codes and in what comes first. The tests saw them all.
+
+**The review found one that they did not see.** With `earthquakes` fixed in what publishes, or in what `show-messages` reads, the tests passed: they saw only the name that was given. Now a test uses a real Kafka with a topic of another name. `produce --once` publishes there, `show-messages` reads from there, and `earthquakes` stays empty. With each of the two broken, it fails.
+
 ## The server of the site check stays alive after an error
 
 On a machine where the browser did not open, `test_a_full_pipe_waits_for_nobody`, which has nothing to do with the site, failed together with the five browser tests. Alone it passed.

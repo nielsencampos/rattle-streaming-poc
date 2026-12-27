@@ -14,6 +14,9 @@ EXAMPLES: dict[str, Any] = json.loads(
     (ROOT / "testdata" / "records-v1.json").read_text(encoding="utf-8")
 )
 RECORDS: list[dict[str, Any]] = EXAMPLES["records"]
+SETTINGS: list[dict[str, Any]] = json.loads(
+    (ROOT / "testdata" / "settings-v1.json").read_text(encoding="utf-8")
+)["cases"]
 
 
 @pytest.mark.parametrize("language", (ENGLISH, *TRANSLATIONS))

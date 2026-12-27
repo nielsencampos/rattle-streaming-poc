@@ -41,7 +41,7 @@ Kafka tiene un nodo, que es broker y controller, y ninguna contraseña. Nunca cr
 
 ## El producer
 
-Un programa que hace una cosa a la vez: espera el próximo feed, lo lee, envía lo nuevo y aguarda a que Kafka confirme.
+Un programa que hace una cosa a la vez: espera el próximo feed, lo lee, envía lo nuevo y aguarda a que Kafka confirme. Antes del primer feed, verifica su [configuración](consumer.es-419.md#configuración), con las reglas del consumer.
 
 ```mermaid
 flowchart TD

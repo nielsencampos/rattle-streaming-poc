@@ -933,6 +933,21 @@ Roturas a propósito: 32 cambios, cada uno en una copia, y una copia sin cambios
 
 **Todavía sin probar:** `check_try.py` con el programa demostrado. Solo la máquina con el compilador puede hacerlo.
 
+## El producer verifica su configuración
+
+El producer aceptaba cualquier tópico y cualquier puerto. Un valor incorrecto solo aparecía después, como error de la biblioteca de Kafka, con los feeds ya leídos. El puerto 70000 hasta se convertía en el puerto 4464, sin aviso. Ahora `produce` y `show-messages` verifican los dos primero, con las reglas, el orden y las frases del consumer.
+
+- **Un solo lugar:** `tremor_producer/settings.py` tiene las reglas, y el consumer en Python también las usa.
+- **El tópico se leía cuando se importaba el módulo.** Ahora el programa lee el tópico cuando empieza, y lo entrega a quien publica.
+- **El código de salida:** 0 sin `--once`, como en los consumers, para que Docker no inicie el programa de nuevo. Con `--once`, y en `show-messages`, 1.
+- **La contraseña y el puerto de PostgreSQL** no son del producer. Un caso de `testdata/settings-v1.json` en el que solo una de ellas es incorrecta es bueno para él.
+
+Las pruebas pasan 65 de los 66 casos de ese archivo por el producer. En el otro todo es incorrecto, y la frase es la de la contraseña. Las pruebas ven que, con un valor incorrecto, no se lee ningún feed y no se crea ningún cliente de Kafka. Los comandos reales también se ejecutaron con valores incorrectos: una línea, sin la pila de llamadas y sin el valor.
+
+**Roto a propósito:** 24 veces, en las reglas, en su orden, en la frase, en los códigos de salida y en lo que viene primero. Las pruebas las vieron todas.
+
+**La revisión encontró una que no veían.** Con `earthquakes` fijo en quien publica, o en lo que lee `show-messages`, las pruebas pasaban: solo veían el nombre entregado. Ahora una prueba usa un Kafka real con un tópico de otro nombre. `produce --once` publica en él, `show-messages` lee de él, y `earthquakes` sigue vacío. Si se rompe cualquiera de los dos, la prueba falla.
+
 ## El servidor de la verificación del sitio sigue vivo después de un error
 
 En una máquina en la que el navegador no abría, `test_a_full_pipe_waits_for_nobody`, que no tiene nada que ver con el sitio, falló junto con las cinco pruebas del navegador. Sola, pasaba.
