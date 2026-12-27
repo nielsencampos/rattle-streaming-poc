@@ -1079,7 +1079,9 @@ The client waits at most about 5 seconds between two tries, so at least 11 of th
 | 3 | 64,001 | 24.94 | 2,566 |
 | 4 | 300,000 | 132.53 | 2,264 |
 
-**What is left out:** the producer, a network between machines, a limit of processor or memory for the program, and refused records. Python and Go were not measured.
+**Corrected later: rounds 1 to 3 have a mistake of the measurement.** Their time includes 5 seconds in which the program only waited. Without them, it is about 3,200 per second. Kafka answers when there is 1 MiB to read, or after 5 seconds ([decision 19](../adr/0019-checkpoints-that-kafka-waits-for.md)), and the last 7,001 records of this load have 1,027,449 bytes, a little less. The program does what it should, and round 4 does not have this wait. It was found when [the three consumers were measured](#the-step-in-the-three-consumers): 64 parts of about 280 ms are 18 seconds, and the round took 23. The times of the log then showed 5.006 seconds with nothing between two parts, always in the same place.
+
+**What is left out:** the producer, a network between machines, a limit of processor or memory for the program, and refused records. Python and Go were measured [later](#the-step-in-the-three-consumers).
 
 **The long round,** at each 50 parts:
 
@@ -1108,9 +1110,7 @@ The client waits at most about 5 seconds between two tries, so at least 11 of th
 
 After the analysis, PostgreSQL thinks that a new plan for each call of the command of the IDs is worth it. It made 24,090 plans in 24,355 calls, which took 3.6 seconds, more than the 1.4 of running them. The other two commands kept their general plan. It reads no more rows, so [decision 48](../adr/0048-how-python-sees-time-and-errors.md) does not see it.
 
-**`force_generic_plan` was only an experiment,** in one round of 64 parts, which started with empty tables, as all the others did. It was not measured with tables that are already full when the program starts, nor in a longer round. The program does not use it. A pull request of its own will measure the three consumers and decide.
-
-**It is not known if the consumers in Python and Go have the same step.** They use the same command, and were not measured.
+**`force_generic_plan` was only an experiment,** in one round of 64 parts, which started with empty tables, as all the others did. It was not measured with tables that are already full when the program starts, nor in a longer round. All that came [later](#the-step-in-the-three-consumers), with the three consumers.
 
 ### Broken on purpose
 
@@ -1128,7 +1128,7 @@ After the analysis, PostgreSQL thinks that a new plan for each call of the comma
 - **The small rises of the memory:** cause not known.
 - **More than 300 parts,** for the memory and for the time of a part.
 - **A log that repeats lines while Kafka is frozen:** there is only one try before it comes back. The same mistake is seen when Kafka stops or dies.
-- **The step of the time in Python and in Go.**
+- **The step of the time in Python and in Go:** measured [later](#the-step-in-the-three-consumers).
 
 **In the CI,** which does not have the compiler, the consumer in Python goes through the deaths of the program and the outages of PostgreSQL. The late `COMMIT` and the two groups of Kafka look at what is only of the one in Rattle, and the frozen PostgreSQL takes too long. A wrong program goes through all six, and each one sees it. `measure_consumer.py` runs there with 3 parts, to check its counts and not the speed.
 
@@ -1142,3 +1142,33 @@ After the analysis, PostgreSQL thinks that a new plan for each call of the comma
 These are one run of each, and the time changes from one run to another. The slowest part of `test` has the same 809 tests in both: it took 8 min 34 s with the new tests beside it, and 7 min 2 s without them. The probable cause is that they compete for the processor. The two new tests mostly wait, so they run at the same time.
 
 **No file is left without coverage.** The job `test` leaves `check_outages.py` and `measure_consumer.py` out of its count, and `outages` asks for 95% of each one: they have 96.46% and 98.89%. On a computer, `uv run pytest --cov` still counts everything together.
+
+## The step in the three consumers
+
+**The three have the step.** So `tremor_consumer` now always uses general plans, from one line in `create-users.sql` ([decision 62](../adr/0062-general-plans-for-the-consumers.md)). It is for the comparison of Phase 7, and not for real use. No program, migration or specification changed.
+
+54 rounds on the mini PC, one program at a time and nothing else running: three of each case, with the order of the programs changed. "As before" is without the setting, and "general" is with it, given from outside. The records per second are the median of three rounds:
+
+| Load | Plans | Rattle | Python | Go |
+|---|---|---|---|---|
+| 300,000 records, empty tables | As before | 2,279 | 2,304 | 2,393 |
+| 300,000 records, empty tables | General | 3,462 | 3,380 | 3,651 |
+| 64,001 records, with 300,000 already there | As before | 2,017 | 1,914 | 2,079 |
+| 64,001 records, with 300,000 already there | General | 3,475 | 3,307 | 3,661 |
+| 64,001 records, empty tables | As before | 2,582 | 3,354 | 3,670 |
+| 64,001 records, empty tables | General | 2,797 | 3,396 | 3,564 |
+
+- **What the step takes away:** from 32% to 34% in the long load, and 42% or 43% with full tables, where a part is slow from the first one.
+- **A part in the long load, as before:** from 275 to 484 ms in Rattle, from 248 to 463 in Python and from 269 to 463 in Go. These are the medians of the first and of the last 10 parts. With general plans, all of them stay between 246 and 292 ms.
+- **The rows read** were 3.43 for each record in the 54 rounds. The tables had the right counts at the end, and the three programs left the same content.
+- **The short load says little.** Python and Go end before the step comes, and the program in Rattle has the 5 seconds of wait in it. The probable cause of not seeing that wait in Python and Go is that they ask for the next records while they save.
+
+**The three libraries prepare the command of the IDs.** One round of each case, with one `ANALYZE` in the middle, showed it with `pg_stat_statements`. After the `ANALYZE`, PostgreSQL made a new plan in about 98% of the calls. With general plans, it made 2 in about 11,700 calls.
+
+**Cause not known:** in one of the three long rounds of Rattle with general plans, 10 parts took from 457 to 1,416 ms. It ended in 91.6 seconds, and the other two in 85.5 and 86.6.
+
+**The measurements are in the repository:** the [log of each round](../../measurements/phase-5/plan-step/logs), what was printed in the [first](../../measurements/phase-5/plan-step/rounds-1.log) and in the [second](../../measurements/phase-5/plan-step/rounds-2.log) series, the [raw numbers](../../measurements/phase-5/plan-step/rounds.jsonl) and the [plans](../../measurements/phase-5/plan-step/prepared.log). In them, `as it is` is what this text calls "as before". `long` is the load of 300,000 records, `full` the one that starts with full tables, and `empty` the short one.
+
+**To repeat them,** `measure_consumer.py` takes any of the three programs: the one in Rattle, `.venv/bin/consume`, or the one that `go build ./cmd/consume` makes. It uses general plans now. To measure as before, take the line out of `create-users.sql` in a copy of the project. **Three things cannot be repeated yet with only what is in the repository:** the rounds with full tables, the change of the order and the count of the plans. Their scripts come with the rehearsal of Phase 7.
+
+**Not checked:** a load of real earthquakes only, more than 364,001 records, the containers with 2 CPUs of Phase 7, and general plans for other commands.

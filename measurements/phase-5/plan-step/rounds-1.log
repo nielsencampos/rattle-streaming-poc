@@ -1,0 +1,51 @@
+64001 records: 55782 events of the week with a new ID (4117 with a real other ID and 25938 with an invented one), 5479 events that change their ID, and 2740 new versions | 300000 records: 261000 events of the week with a new ID (19282 with a real other ID and 121351 with an invented one), 26000 events that change their ID, and 13000 new versions
+dump 16858693
+empty  as it is rattle  1   24.85 s   2575/s first 281 last 506 rows 3.43 analyze 18.7 ok True
+empty  as it is python  1   19.23 s   3329/s first 266 last 277 rows 3.43 analyze 18.6 ok True
+empty  as it is go      1   17.44 s   3670/s first 270 last 272 rows 3.43 analyze None ok True
+empty  generic  python  1   18.85 s   3396/s first 249 last 265 rows 3.43 analyze 18.6 ok True
+empty  generic  go      1   17.97 s   3562/s first 274 last 290 rows 3.43 analyze None ok True
+empty  generic  rattle  1   23.13 s   2766/s first 280 last 286 rows 3.43 analyze 18.6 ok True
+full   as it is rattle  1   31.55 s   2028/s first 510 last 478 rows 3.43 analyze 15.0 ok True
+full   as it is python  1   33.43 s   1914/s first 478 last 478 rows 3.43 analyze 15.1 ok True
+full   as it is go      1   31.60 s   2025/s first 490 last 490 rows 3.43 analyze None ok True
+full   generic  python  1   19.35 s   3307/s first 265 last 278 rows 3.43 analyze 15.0 ok True
+full   generic  go      1   17.62 s   3633/s first 280 last 273 rows 3.43 analyze 14.9 ok True
+full   generic  rattle  1   18.42 s   3475/s first 286 last 286 rows 3.43 analyze 14.9 ok True
+empty  generic  go      2   17.73 s   3609/s first 272 last 276 rows 3.43 analyze None ok True
+empty  generic  rattle  2   22.67 s   2823/s first 274 last 280 rows 3.43 analyze 18.6 ok True
+empty  generic  python  2   19.00 s   3368/s first 260 last 268 rows 3.43 analyze 18.6 ok True
+empty  as it is python  2   18.95 s   3377/s first 250 last 268 rows 3.43 analyze 18.7 ok True
+empty  as it is go      2   17.33 s   3693/s first 272 last 272 rows 3.43 analyze None ok True
+empty  as it is rattle  2   24.60 s   2602/s first 275 last 493 rows 3.43 analyze 18.7 ok True
+full   generic  go      2   17.42 s   3675/s first 277 last 275 rows 3.43 analyze 14.9 ok True
+full   generic  rattle  2   18.32 s   3494/s first 284 last 286 rows 3.43 analyze 15.0 ok True
+full   generic  python  2   19.81 s   3231/s first 270 last 284 rows 3.43 analyze 14.8 ok True
+full   as it is python  2   33.47 s   1912/s first 480 last 486 rows 3.43 analyze 15.0 ok True
+full   as it is go      2   30.69 s   2085/s first 490 last 468 rows 3.43 analyze 15.0 ok True
+full   as it is rattle  2   31.73 s   2017/s first 506 last 482 rows 3.43 analyze 15.0 ok True
+empty  as it is go      3   17.51 s   3654/s first 270 last 272 rows 3.43 analyze None ok True
+empty  as it is rattle  3   24.79 s   2582/s first 280 last 496 rows 3.43 analyze 18.7 ok True
+empty  as it is python  3   19.08 s   3354/s first 258 last 270 rows 3.43 analyze 18.7 ok True
+empty  generic  rattle  3   22.88 s   2797/s first 276 last 286 rows 3.43 analyze 18.6 ok True
+empty  generic  python  3   18.42 s   3475/s first 246 last 259 rows 3.43 analyze 18.6 ok True
+empty  generic  go      3   17.96 s   3564/s first 278 last 278 rows 3.43 analyze None ok True
+full   as it is go      3   30.79 s   2079/s first 502 last 466 rows 3.43 analyze 15.0 ok True
+full   as it is rattle  3   31.83 s   2011/s first 512 last 482 rows 3.43 analyze 15.0 ok True
+full   as it is python  3   33.00 s   1939/s first 472 last 470 rows 3.43 analyze 15.0 ok True
+full   generic  rattle  3   18.42 s   3474/s first 288 last 286 rows 3.43 analyze 15.0 ok True
+full   generic  python  3   19.35 s   3307/s first 266 last 276 rows 3.43 analyze 15.1 ok True
+full   generic  go      3   17.48 s   3661/s first 272 last 275 rows 3.43 analyze 15.1 ok True
+long   generic  rattle  1   91.59 s   3275/s first 277 last 284 rows 3.43 analyze 78.8 ok True
+long   generic  python  1   88.75 s   3380/s first 262 last 291 rows 3.43 analyze 78.8 ok True
+long   generic  go      1   82.16 s   3651/s first 274 last 271 rows 3.43 analyze 78.9 ok True
+long   generic  python  2   88.87 s   3376/s first 256 last 292 rows 3.43 analyze 78.9 ok True
+long   generic  go      2   82.04 s   3657/s first 271 last 273 rows 3.43 analyze 78.9 ok True
+long   generic  rattle  2   85.46 s   3510/s first 277 last 285 rows 3.43 analyze 78.9 ok True
+long   generic  go      3   83.57 s   3590/s first 276 last 274 rows 3.43 analyze 78.9 ok True
+long   generic  rattle  3   86.65 s   3462/s first 280 last 288 rows 3.43 analyze 78.9 ok True
+long   generic  python  3   88.16 s   3403/s first 246 last 289 rows 3.43 analyze 78.9 ok True
+long   as it is python  1  129.69 s   2313/s first 247 last 463 rows 3.43 analyze 78.8 ok True
+long   as it is go      1  125.24 s   2395/s first 266 last 460 rows 3.43 analyze 78.8 ok True
+long   as it is rattle  1  131.67 s   2279/s first 273 last 486 rows 3.43 analyze 78.8 ok True
+done

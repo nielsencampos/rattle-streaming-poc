@@ -1,0 +1,8 @@
+64001 records: 55782 events of the week with a new ID (4117 with a real other ID and 25938 with an invented one), 5479 events that change their ID, and 2740 new versions | 300000 records: 261000 events of the week with a new ID (19282 with a real other ID and 121351 with an invented one), 26000 events that change their ID, and 13000 new versions
+long   as it is go      2  125.37 s   2393/s first 269 last 463 rows 3.43 analyze 78.8 ok True
+long   as it is rattle  2  132.10 s   2271/s first 278 last 484 rows 3.43 analyze 78.8 ok True
+long   as it is python  2  130.20 s   2304/s first 248 last 463 rows 3.43 analyze 78.8 ok True
+long   as it is rattle  3  130.65 s   2296/s first 275 last 478 rows 3.43 analyze 78.8 ok True
+long   as it is python  3  130.44 s   2300/s first 250 last 470 rows 3.43 analyze 78.8 ok True
+long   as it is go      3  125.84 s   2384/s first 270 last 463 rows 3.43 analyze 78.8 ok True
+done
