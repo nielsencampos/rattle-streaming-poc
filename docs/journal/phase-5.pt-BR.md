@@ -1434,3 +1434,17 @@ Um comentário dizia menos do que devia: `ask` também dá `Broken` depois de um
 | `Store.savePart`, `Store.write` | Uma linha que já está lá leva a uma nova leitura do offset | Um offset que outra pessoa moveu também leva, sem essa linha |
 
 **O que não é conferido:** nenhuma ferramenta compara um comentário com o código. Só quem lê os dois vê um erro.
+
+## O comentário de cada função em Go
+
+27/12/2026, em um contêiner na nuvem. A regra nova do mantenedor: toda função tem um comentário com os blocos que valem para ela, sem exceção para as internas, o pacote `servers` e os testes. E quem muda uma função muda o comentário dela no mesmo pull request.
+
+- **147 funções não tinham blocos,** ou não tinham todos. Agora têm, em quatro mudanças, uma para cada grupo de pastas. O código de cada uma foi lido antes, e nenhum defeito foi achado nele.
+- **Só comentários mudaram nos três primeiros.** Os arquivos sem os comentários são iguais antes e depois.
+- **O `scripts/check_go.sh` agora falha** se falta um comentário ou um bloco, ou se um bloco está lá à toa. Ele também compara os nomes em `Args:` com os parâmetros, na ordem deles: um que falta, que sobra ou que mudou falha.
+- **O que não conta como argumento:** o `t`, o `b` e o `m` de `testing`, e os que não têm nome, que a função não usa.
+- **`Raises:` é para um erro que volta.** Uma função que só faz um erro para outra dar tem esse erro em `Returns:`. Uma função auxiliar que para o teste diz isso na sua frase.
+
+**Quebrado de propósito.** O `TestWrongComments` tem 14 funções com um comentário errado e 3 com um certo. Cada regra da verificação foi depois tirada, uma de cada vez, e o teste sempre falhou. Nos arquivos reais, um argumento que mudou de nome, um que faltava, um a mais e um `Returns:` que faltava foram todos vistos.
+
+**O que a verificação não vê:** se uma frase é verdade. Só quem lê o código ao lado dela vê.
