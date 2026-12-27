@@ -1346,11 +1346,14 @@ One comment said less than it should: `ask` also gives `Broken` after a signal, 
 
 ## What the audit found in the consumer and in the producer
 
-2026-12-27. Three things, each one confirmed in the code first.
+2026-12-27. Four things, each one confirmed in the code first.
 
 - **The errors of Kafka had no test.** Nothing checked the 8 codes that pass, by [ADR 21](../adr/0021-how-long-to-wait-and-when-to-stop.md), nor the ones that count as a missing topic. Now a test of the consumer in Python reads the codes from the ADR. It also tries the ones that stop, a fatal error, and that the 60 seconds start again if Kafka has another problem.
 - **A line about a try that would not come.** If a signal came during a save that failed, the ones in Python and Go wrote `trying again in 1 s`, and then left. Now they write nothing, as the one in Rattle ([ADR 61](../adr/0061-what-the-program-carries-to-the-next-part.md)), and `docs/consumer.md` says it.
 - **A piece of the feed in the log.** If the whole feed came wrong, the producer wrote the error of `pydantic` as it was: many lines, with a part of the text. Now `explain` writes it, in one line and with no value, as it already did for one event. The other errors of a reading also start with their kind, such as `HTTPError`.
+- **A batch that came in two.** In the CI of pull request 111, the case `5 an unknown version` of `check_kafka.py` wanted three records in one batch and found 2 batches. `flush` does not wait for `linger.ms`, so `librdkafka` may send the first record alone. With its simulated broker that came in 52 of 60 tries, and in 48 of 60 with the topic already known and a busy processor. With a real Kafka here it never came in 300 tries, most of them with a busy processor, so the CI is the only place where the case failed by itself. Now the script writes the bytes of the batch, and nothing can divide it.
+
+With a producer that sends each record alone, which is the worst case, `5 an unknown version` and `9 a compacted topic` failed before and pass now. The second one had the same problem: with no batch of more than one record there were no holes. `11 compression` passes in both, since it does not count batches.
 
 **Seen failing:** 17 breaks in Python, among them each one of the 8 codes and each one of the 3 of a missing topic, and one in Go.
 

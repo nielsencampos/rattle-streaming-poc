@@ -215,6 +215,11 @@ def sent(
         raise RuntimeError(f"{topic}: the broker did not take the records")
 
 
+def now_ms() -> int:
+    """Gives the time for a record."""
+    return time.time_ns() // 1_000_000
+
+
 # ---- 1. From end to end
 
 
@@ -486,7 +491,7 @@ def unknown_version(case: Case) -> None:
     for topic, batches in (("versions-apart", 3), ("versions-together", 1)):
         case.kafka.topic(topic)
         for some in [[one] for one in values] if batches == 3 else [values]:
-            sent(case.kafka.producer(linger_ms=1000), topic, some)
+            case.kafka.together(topic, [(now_ms(), None, one) for one in some])
         found = len(case.kafka.dump(topic).batches)
         case.expect(found == batches, f"{topic}: {found} batches")
         truth = case.kafka.truth(topic)
@@ -650,10 +655,8 @@ def compacted(case: Case) -> None:
     sent(kafka.producer(enable_idempotence="true"), topic, [case.value("gone")], b"a")
     for number in range(8):
         time.sleep(0.2)
-        producer = kafka.producer(linger_ms=200)
-        for key in (b"a", b"b", str(number).encode()):
-            producer.produce(topic, case.value(number), key)
-        producer.flush()
+        keys = (b"a", b"b", str(number).encode())
+        kafka.together(topic, [(now_ms(), key, case.value(number)) for key in keys])
     late = time.monotonic() + LIMIT_S
     while True:
         found = kafka.dump(topic).batches
