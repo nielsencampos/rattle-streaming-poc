@@ -8,13 +8,23 @@ use pg_client::{Broken, Cause};
 ghost { use Rattle.consumer.specs.Words as rules };
 
 /// Adds a text.
+///
+/// Args:
+///     out: Where it goes, at its end. It keeps what it had.
+///     text: The text.
 pub(crate) fn add(out: &mut Vec<u8>, text: &str)
     ensures { out.new ≡ out.old ++ text.now }
 {
     out.extend_from_slice(text.as_bytes());
 }
 
-/// The code of an error of PostgreSQL, if it is 5 capital letters or digits.
+/// The code of an error of PostgreSQL, if it may go to the log.
+///
+/// Args:
+///     text: The code that the server wrote.
+///
+/// Returns:
+///     The same text, or `None` if it is not 5 capital letters or digits.
 fn code_of(text: &[u8]) -> Option<&[u8]>
     ensures { elim result [ Some code ↦ Some code.now | None ↦ None ] ≡ rules.code text.now }
 {
@@ -30,7 +40,15 @@ fn code_of(text: &[u8]) -> Option<&[u8]>
     Some(text)
 }
 
-/// Adds the code of an error of PostgreSQL, or `connection` if there is none.
+/// Adds the code of an error of PostgreSQL, or `connection` if there is none that may go to the
+/// log.
+///
+/// Args:
+///     out: Where the text goes, at its end.
+///     cause: The error.
+///
+/// Not proved:
+///     What it adds. Only some examples are tested.
 fn add_code(out: &mut Vec<u8>, cause: &Cause) {
     if let Cause::Server { problem } = cause {
         if let Some(code) = code_of(&problem.code) {
@@ -42,6 +60,15 @@ fn add_code(out: &mut Vec<u8>, cause: &Cause) {
 }
 
 /// What an error of PostgreSQL means, for the codes that a person may meet here.
+///
+/// Args:
+///     code: The code that the server wrote.
+///
+/// Returns:
+///     The meaning in words, and the same words for every other code.
+///
+/// Not proved:
+///     What it gives. Only some examples are tested.
 fn meaning(code: &[u8]) -> &'static str {
     if *code == b"28P01"[..] {
         "the password is wrong"
@@ -59,6 +86,13 @@ fn meaning(code: &[u8]) -> &'static str {
 }
 
 /// Adds why a connection broke.
+///
+/// Args:
+///     out: Where the text goes, at its end.
+///     why: The reason.
+///
+/// Not proved:
+///     What it adds. Only some examples are tested.
 fn add_broken(out: &mut Vec<u8>, why: Broken) {
     match why {
         Broken::Signal => add(out, "a signal came"),
@@ -73,13 +107,27 @@ fn add_broken(out: &mut Vec<u8>, why: Broken) {
     }
 }
 
-/// Adds which command of a transaction it was, from 1 on.
+/// Adds which command of a transaction it was.
+///
+/// Args:
+///     out: Where the text goes, at its end.
+///     command: Its place, from 0 on. In the text it goes from 1 on.
+///
+/// Not proved:
+///     What it adds. Only some examples are tested.
 fn add_command(out: &mut Vec<u8>, command: usize) {
     add(out, "command ");
     add_natural(out, (command as u64).saturating_add(1));
 }
 
 /// Adds what went wrong with PostgreSQL, with nothing that the server wrote.
+///
+/// Args:
+///     out: Where the text goes, at its end.
+///     cause: The error.
+///
+/// Not proved:
+///     What it adds. Only some examples are tested.
 fn add_cause(out: &mut Vec<u8>, cause: &Cause) {
     match cause {
         Cause::Line { why } => add_broken(out, *why),
@@ -120,6 +168,13 @@ fn add_cause(out: &mut Vec<u8>, cause: &Cause) {
 }
 
 /// Adds `PostgreSQL CODE: WHY`.
+///
+/// Args:
+///     out: Where the text goes, at its end.
+///     cause: The error.
+///
+/// Not proved:
+///     What it adds. Only some examples are tested.
 pub(crate) fn add_postgres(out: &mut Vec<u8>, cause: &Cause) {
     add(out, "PostgreSQL ");
     add_code(out, cause);
@@ -128,6 +183,13 @@ pub(crate) fn add_postgres(out: &mut Vec<u8>, cause: &Cause) {
 }
 
 /// Adds what is wrong with the records of a response, with the offset.
+///
+/// Args:
+///     out: Where the text goes, at its end.
+///     wrong: What the client found.
+///
+/// Not proved:
+///     What it adds. Only some examples are tested.
 fn add_wrong(out: &mut Vec<u8>, wrong: Wrong) {
     let (text, offset) = match wrong {
         Wrong::BatchOrder { base, lowest: _ } => ("the batch goes back at offset ", base),
@@ -158,6 +220,15 @@ fn add_wrong(out: &mut Vec<u8>, wrong: Wrong) {
 }
 
 /// Adds a text, a number, and another text.
+///
+/// Args:
+///     out: Where the text goes, at its end.
+///     before: The text before the number.
+///     number: The number.
+///     after: The text after it.
+///
+/// Not proved:
+///     What it adds. Only some examples are tested.
 fn add_with(out: &mut Vec<u8>, before: &str, number: i64, after: &str) {
     add(out, before);
     add_integer(out, number);
@@ -165,6 +236,13 @@ fn add_with(out: &mut Vec<u8>, before: &str, number: i64, after: &str) {
 }
 
 /// Adds what went wrong with Kafka.
+///
+/// Args:
+///     out: Where the text goes, at its end.
+///     fault: The problem.
+///
+/// Not proved:
+///     What it adds. Only some examples are tested.
 pub(crate) fn add_fault(out: &mut Vec<u8>, fault: Fault) {
     match fault {
         Fault::Connect { why } => {
@@ -247,6 +325,13 @@ pub(crate) fn add_fault(out: &mut Vec<u8>, fault: Fault) {
 }
 
 /// Adds why a wait failed.
+///
+/// Args:
+///     out: Where the text goes, at its end.
+///     why: The reason.
+///
+/// Not proved:
+///     What it adds. Only some examples are tested.
 pub(crate) fn add_wait(out: &mut Vec<u8>, why: Broken) {
     add(out, "a wait failed: ");
     add_broken(out, why);

@@ -46,7 +46,13 @@ pub enum Wrong {
     PostgresPort,
 }
 
-/// The text of a variable, or none if it is missing or empty.
+/// The text of a variable.
+///
+/// Args:
+///     found: The variable as it is in the environment, or `None` if it is not there.
+///
+/// Returns:
+///     The text, which has at least one byte, or `None` if the variable is missing or empty.
 fn given(found: Option<&[u8]>) -> Option<&[u8]>
     ensures { rules.given result ≡ rules.given found }
     ensures { (text : _) → result ≡ Some text → 0 < length text.now }
@@ -57,7 +63,13 @@ fn given(found: Option<&[u8]>) -> Option<&[u8]>
     }
 }
 
-/// Whether all the bytes are printable ASCII.
+/// Whether a text has only printable ASCII.
+///
+/// Args:
+///     text: The text.
+///
+/// Returns:
+///     True only if each byte is from the space to `~`. It is true for an empty text.
 fn is_printable(text: &[u8]) -> bool
     ensures { result ≡ secrets.printable text.now }
 {
@@ -69,7 +81,17 @@ fn is_printable(text: &[u8]) -> bool
     true
 }
 
-/// The password, or why it cannot be used.
+/// The password.
+///
+/// Args:
+///     found: The variable as it is in the environment, or `None` if it is not there.
+///
+/// Returns:
+///     The password, with at least one character.
+///
+/// Raises:
+///     NoPassword: If it is missing or empty.
+///     Password: If it has a character that is not printable ASCII.
 fn password(found: Option<&[u8]>) -> Result<Vec<u8>, Wrong>
     ensures { result ≡ rules.password found }
 {
@@ -86,6 +108,12 @@ fn password(found: Option<&[u8]>) -> Result<Vec<u8>, Wrong>
 }
 
 /// Whether a name of a topic may have this byte.
+///
+/// Args:
+///     byte: The byte.
+///
+/// Returns:
+///     True only for a letter with no accent, a digit, `.`, `_` and `-`.
 fn in_a_name(byte: u8) -> bool
     ensures { result ≡ rules.in_a_name byte }
 {
@@ -96,6 +124,12 @@ fn in_a_name(byte: u8) -> bool
 }
 
 /// Whether this is a name of a topic.
+///
+/// Args:
+///     name: The name.
+///
+/// Returns:
+///     True only if it has from 1 to 249 bytes, all of them of a name, and is neither `.` nor `..`.
 fn is_topic(name: &[u8]) -> bool
     ensures { result ≡ rules.is_topic name.now }
 {
@@ -110,7 +144,14 @@ fn is_topic(name: &[u8]) -> bool
     true
 }
 
-/// The topic, or none if it is not a name of one.
+/// The topic.
+///
+/// Args:
+///     found: The variable as it is in the environment, or `None` if it is not there.
+///
+/// Returns:
+///     The name, `earthquakes` if the variable is missing or empty, or `None` if it is not a name
+///     of a topic.
 fn topic(found: Option<&[u8]>) -> Option<Vec<u8>>
     ensures { result ≡ rules.topic found }
 {
@@ -126,7 +167,13 @@ fn topic(found: Option<&[u8]>) -> Option<Vec<u8>>
     }
 }
 
-/// The port that a text says, if it is one.
+/// The port that a text says.
+///
+/// Args:
+///     text: The text.
+///
+/// Returns:
+///     The port, or `None` if the text is not a number from 1 to 65535 in at most 5 digits.
 fn port_of(text: &[u8]) -> Option<u16>
     ensures { result ≡ rules.port_of text.now }
 {
@@ -145,7 +192,14 @@ fn port_of(text: &[u8]) -> Option<u16>
     }
 }
 
-/// The port of a variable, or the usual one if it is missing or empty.
+/// The port of a variable.
+///
+/// Args:
+///     found: The variable as it is in the environment, or `None` if it is not there.
+///     usual: The port to use if the variable is missing or empty.
+///
+/// Returns:
+///     The port, or `None` if the variable has something else.
 fn port(found: Option<&[u8]>, usual: u16) -> Option<u16>
     ensures { result ≡ rules.port found usual }
 {

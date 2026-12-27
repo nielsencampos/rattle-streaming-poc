@@ -67,6 +67,15 @@ pub enum Stop<'a> {
 }
 
 /// What a wrong variable is called.
+///
+/// Args:
+///     wrong: Which one, and why.
+///
+/// Returns:
+///     Its name and what is wrong with it, without its value.
+///
+/// Not proved:
+///     What it gives. Only some examples are tested.
 fn wrong_text(wrong: Wrong) -> &'static str {
     match wrong {
         Wrong::NoPassword => "POSTGRES_CONSUMER_PASSWORD is missing or empty",
@@ -80,6 +89,14 @@ fn wrong_text(wrong: Wrong) -> &'static str {
 }
 
 /// Adds where the log is, for an offset that is not in it.
+///
+/// Args:
+///     out: Where the text goes, at its end.
+///     numbers: The start and the end of the log and where the offset is, or `None` if Kafka did
+///         not say.
+///
+/// Not proved:
+///     What it adds. Only some examples are tested.
 fn add_place(out: &mut Vec<u8>, numbers: Option<(i64, i64, Place)>) {
     let Some((start, end, place)) = numbers else {
         add(out, "and Kafka did not say where the log is");
@@ -97,6 +114,14 @@ fn add_place(out: &mut Vec<u8>, numbers: Option<(i64, i64, Place)>) {
 }
 
 /// Adds two offsets.
+///
+/// Args:
+///     out: Where the text goes, at its end.
+///     from: The first one.
+///     to: The last one.
+///
+/// Not proved:
+///     What it adds. Only some examples are tested.
 fn add_range(out: &mut Vec<u8>, from: i64, to: i64) {
     add(out, "from ");
     add_integer(out, from);
@@ -105,12 +130,26 @@ fn add_range(out: &mut Vec<u8>, from: i64, to: i64) {
 }
 
 /// Adds an offset with its name.
+///
+/// Args:
+///     out: Where the text goes, at its end.
+///     offset: The offset.
+///
+/// Not proved:
+///     What it adds. Only some examples are tested.
 fn add_offset(out: &mut Vec<u8>, offset: i64) {
     add(out, "offset ");
     add_integer(out, offset);
 }
 
 /// Adds why the consumer stops.
+///
+/// Args:
+///     out: Where the text goes, at its end.
+///     why: The reason.
+///
+/// Not proved:
+///     What it adds. Only some examples are tested.
 fn add_stop(out: &mut Vec<u8>, why: Stop) {
     match why {
         Stop::Setting { wrong } => add(out, wrong_text(wrong)),
@@ -164,6 +203,16 @@ fn add_stop(out: &mut Vec<u8>, why: Stop) {
 }
 
 /// How much a sentence matters: the wrong level would hide it from who looks for errors.
+///
+/// Args:
+///     sentence: What happened.
+///
+/// Returns:
+///     `Error` if the consumer stops for good, `Info` if all is well or a signal asked for the end,
+///     and `Warning` for the others.
+///
+/// Not proved:
+///     What it gives. Only some examples are tested.
 fn level_of(sentence: Sentence) -> Level {
     match sentence {
         Sentence::FromTheStart { .. }
@@ -175,7 +224,14 @@ fn level_of(sentence: Sentence) -> Level {
     }
 }
 
-/// Adds how the consumer starts.
+/// Adds how the consumer starts, up to where from.
+///
+/// Args:
+///     out: Where the text goes, at its end.
+///     topic: The topic that it reads.
+///
+/// Not proved:
+///     What it adds. Only some examples are tested.
 fn add_started(out: &mut Vec<u8>, topic: &[u8]) {
     add(out, "started: topic ");
     out.extend_from_slice(topic);

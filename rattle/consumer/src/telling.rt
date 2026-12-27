@@ -37,6 +37,9 @@ pub fn has_log() -> bool {
 
 impl Teller {
     /// Starts with no line lost.
+    ///
+    /// Returns:
+    ///     A teller whose count is 0.
     pub(crate) fn new() -> Teller
         ensures { result.lost ≡ 0 }
     {

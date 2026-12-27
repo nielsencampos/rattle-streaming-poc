@@ -44,7 +44,13 @@ pub struct Place {
     pub last: Last,
 }
 
-/// The number that these bytes are, if they are exactly 8.
+/// A number of 64 bits, as PostgreSQL sends it.
+///
+/// Args:
+///     bytes: The bytes of a value.
+///
+/// Returns:
+///     The number, or `None` if they are not exactly 8 bytes.
 fn number(bytes: &[u8]) -> Option<i64>
     ensures { result ≡ rules.number bytes.now }
 {
@@ -55,7 +61,13 @@ fn number(bytes: &[u8]) -> Option<i64>
     }
 }
 
-/// The same for a value that may be NULL, which is `Some(None)`.
+/// A number of 64 bits that may be NULL.
+///
+/// Args:
+///     value: The value, or `None` if it is NULL.
+///
+/// Returns:
+///     `Some(None)` if it is NULL, the number if it has 8 bytes, and `None` for any other size.
 fn number_or_null(value: &Option<Vec<u8>>) -> Option<Option<i64>>
     ensures { result ≡ rules.number_or_null value.now }
 {
@@ -68,7 +80,15 @@ fn number_or_null(value: &Option<Vec<u8>>) -> Option<Option<i64>>
     }
 }
 
-/// The place that a row has, or nothing if it is not one that a consumer writes.
+/// The place that a row has.
+///
+/// Args:
+///     row: The next offset, the last one, its time and its key.
+///
+/// Returns:
+///     The place, or `None` for a row that no consumer writes: with other than 4 values, with an
+///     offset that is missing or of another size, with a time of another size, or with two offsets
+///     that do not follow each other.
 fn place_of(row: &Row) -> Option<Place>
     ensures { result ≡ rules.place_of row.now }
 {
@@ -101,8 +121,14 @@ fn place_of(row: &Row) -> Option<Place>
     })
 }
 
-/// What the answer says: `Some(None)` if there is no row, and nothing if it is no answer to our
-/// question.
+/// What the answer to the question of the offset says.
+///
+/// Args:
+///     rows: The rows of the answer.
+///
+/// Returns:
+///     The place, `Some(None)` if there is no row, and `None` for two rows or more, or for a row
+///     that no consumer writes.
 pub(crate) fn place_in(rows: &[Row]) -> Option<Option<Place>>
     ensures { result ≡ rules.place_in rows.now }
 {
@@ -118,8 +144,17 @@ pub(crate) fn place_in(rows: &[Row]) -> Option<Option<Place>>
     }
 }
 
-/// How many milliseconds are left until a deadline, and never more than a whole try. With no clock
-/// there are none, and then whoever waits finds that out too.
+/// How much time is left until a deadline.
+///
+/// Args:
+///     deadline: The moment, from `deadline_in`.
+///
+/// Returns:
+///     The milliseconds until it, and never more than a whole try. It is 0 if the deadline passed,
+///     or if Linux refuses the clock: then whoever waits finds that out too.
+///
+/// System calls:
+///     The clock, once.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -139,7 +174,19 @@ pub(crate) fn left(deadline: u64) -> u32
     (deadline - now) as u32
 }
 
-/// Opens a connection as the user of the consumer, with all its commands.
+/// Opens a connection as the user of the consumer, with its commands prepared.
+///
+/// Args:
+///     server: The server, with a port that is not 0.
+///
+/// Returns:
+///     The connection, ready to use.
+///
+/// Raises:
+///     The `Cause` that `open` of the client gives. The connection, if there was one, is closed.
+///
+/// Not proved:
+///     That the commands are `STATEMENTS`. That is seen in the code.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -166,8 +213,24 @@ fn enter(server: &Server) -> Result<Connection, Cause>
     )
 }
 
-/// Opens a connection and reads the place, all with one deadline, which it also gives, so that
-/// what comes next has only the time that is left.
+/// Opens a connection and reads where the last part ended, all with one deadline.
+///
+/// Args:
+///     server: The server, with a port that is not 0.
+///     partition: The partition.
+///
+/// Returns:
+///     The connection; the place, or `None` if the database answered with no row; and the deadline,
+///     so that what comes next has only the time that is left.
+///
+/// Raises:
+///     Line: Also if Linux refuses the clock. Nothing was opened then.
+///     Unexpected: Also for an answer that no consumer leaves there.
+///     The other causes: As `open` and `read` of the client give them.
+///     After any error the connection, if there was one, is closed, exactly once.
+///
+/// Not proved:
+///     That it ends, since that needs a clock that moves.
 #[partial]
 #[never_panics]
 #[unconfined]

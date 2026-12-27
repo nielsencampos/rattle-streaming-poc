@@ -2,7 +2,11 @@
 
 ghost { use Rattle.core.specs.Numbers.Decimal as decimal };
 
-/// Adds a number, with no zeros at its start.
+/// Adds a number in decimal, with no zeros at its start.
+///
+/// Args:
+///     out: Where the digits go, at its end. It keeps what it had.
+///     number: The number. 0 is one digit.
 pub(crate) fn add_natural(out: &mut Vec<u8>, number: u64)
     ensures { out.new ≡ out.old ++ decimal.of_natural number }
 {
@@ -20,7 +24,11 @@ pub(crate) fn add_natural(out: &mut Vec<u8>, number: u64)
     out.extend_from_slice(&buffer[at..]);
 }
 
-/// Adds a number that may be negative.
+/// Adds a number in decimal, with `-` before it if it is negative.
+///
+/// Args:
+///     out: Where the digits go, at its end. It keeps what it had.
+///     number: The number.
 pub(crate) fn add_integer(out: &mut Vec<u8>, number: i64)
     ensures { out.new ≡ out.old ++ decimal.of_integer number }
 {
