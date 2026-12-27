@@ -20,8 +20,14 @@ pub(crate) struct Teller {
 /// Whether there is somewhere to write the log. If not, the next file or connection would get its
 /// number, and the lines would go there. So this comes before anything is opened.
 ///
-/// - Gives: true if Linux knows the descriptor 2, and false if not. This is not proved, only
-///   tested.
+/// Returns:
+///     True if Linux knows the descriptor 2, and false if not.
+///
+/// Raises:
+///     Nothing.
+///
+/// Not proved:
+///     What it gives. That is only tested.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -37,13 +43,28 @@ impl Teller {
         Teller { lost: 0 }
     }
 
-    /// Writes a sentence, or counts it as lost. It never waits for who reads the log.
+    /// Writes a sentence, or counts it as lost.
     ///
-    /// - Takes: `what`, the sentence.
-    /// - Gives: true if its line went out whole. If other lines were lost before, one line says how
-    ///   many first. If that one does not go out, `what` is not tried, and is one more in the
-    ///   count.
-    /// - System calls: only those of `log::write`, for one line or two.
+    /// Args:
+    ///     what: The sentence.
+    ///
+    /// Returns:
+    ///     True if no line is counted as lost any more, which is after the line of `what` went out
+    ///     whole. If other lines were lost before, one line says how many first. If that one does
+    ///     not go out, `what` is not tried, and is one more in the count.
+    ///
+    /// Raises:
+    ///     Nothing.
+    ///
+    /// System calls:
+    ///     Only those of `log::write`. The contract would also allow the clock.
+    ///
+    /// Not proved:
+    ///     That the line that it writes is the one of `what`, and that true means that it went out.
+    ///     The contract only ties true to a count of 0.
+    ///     How many lines it writes, which is one or two, and what the count is after a line is
+    ///     lost.
+    ///     That it never waits for who reads the log: see `log::write`.
     #[partial]
     #[never_panics]
     #[unconfined]

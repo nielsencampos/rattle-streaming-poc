@@ -172,19 +172,33 @@ fn judge(message: Message, time_ms: Option<i64>, key: Option<&[u8]>) -> Result<E
 
 /// Says what to do with a record: save its event, refuse it, or stop. It does no IO.
 ///
-/// - Takes: `time_ms`, when the record entered Kafka, `key` and `value`. Each one may be missing,
-///   and missing is not the same as empty.
-/// - Gives: `UnknownVersion`, with the first byte of the value, if that is not 1, whatever the key
-///   and the time are; `Refused`, with the first reason of the list of docs/message-format.md that
-///   the record has; and `Event`, with the fields of the message and the time, if it has none.
-/// - Always: only one answer fits each record, so a good event is never refused. The reasons from
-///   `NoKey` on are only given for a value that is a message of version 1. An `Event` is inside
-///   every limit of the list, and its id is the key.
-/// - Errors: none besides those answers. It always ends and never panics. That it does not run out
-///   of memory or stack is only tested, not proved.
-/// - Up to who calls: Kafka writes -1 for a record with no time, and that has to come here as
-///   `None`, as the Kafka client gives it. `Some(-1)` is taken as a date, the last millisecond of
-///   1969, and is accepted.
+/// Args:
+///     time_ms: When the record entered Kafka. It may be missing.
+///     key: The key of the record. It may be missing, which is not the same as empty.
+///     value: The value of the record. It may be missing, which is not the same as empty.
+///
+/// Returns:
+///     UnknownVersion: With the first byte of the value, if that is not 1, whatever the key and the
+///         time are.
+///     Refused: With the first reason of the list of docs/message-format.md that the record has.
+///     Event: With the fields of the message and the time, if it has none.
+///
+/// Raises:
+///     Nothing besides those answers.
+///
+/// Always:
+///     Only one answer fits each record, so a good event is never refused.
+///     The reasons from `NoKey` on are only given for a value that is a message of version 1.
+///     An `Event` is inside every limit of the list, and its id is the key.
+///     It ends and never panics.
+///
+/// Not proved:
+///     That it does not run out of memory or stack. That is tested.
+///
+/// Up to who calls:
+///     Kafka writes -1 for a record with no time, and that has to come here as `None`, as the Kafka
+///     client gives it. `Some(-1)` is taken as a date, the last millisecond of 1969, and is
+///     accepted.
 pub fn check(time_ms: Option<i64>, key: Option<&[u8]>, value: Option<&[u8]>) -> Checked
     ensures { rules.Answer (rules.came_as time_ms key value) result }
 {
