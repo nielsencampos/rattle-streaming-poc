@@ -1456,8 +1456,8 @@ Un comentario decía menos de lo que debía: `ask` también da `Broken` después
 
 27/12/2026, en un contenedor en la nube. La regla nueva del responsable del proyecto: toda función tiene un comentario con los bloques que valen para ella, sin excepción para las internas, el paquete `servers` y las pruebas. Y quien cambia una función cambia su comentario en el mismo pull request.
 
-- **147 funciones no tenían bloques,** o no los tenían todos. Ahora los tienen, en cuatro pull requests por carpeta. El código de cada una se leyó antes, y no se encontró ningún defecto en él.
-- **Solo cambiaron comentarios en los tres primeros.** Los archivos sin los comentarios son iguales antes y después.
+- **147 funciones no tenían bloques,** o no los tenían todos. Ahora los tienen. El código de cada una se leyó antes, y no se encontró ningún defecto en él.
+- **El único código que cambió es el verificador,** en `go/internal/style`. Los demás archivos, sin los comentarios, son iguales antes y después.
 - **`scripts/check_go.sh` ahora falla** si falta un comentario o un bloque, o si un bloque está ahí para nada. También compara los nombres en `Args:` con los parámetros, en su orden: uno que falta, que sobra o que cambió falla.
 - **Lo que no cuenta como argumento:** la `t`, la `b` y la `m` de `testing`, y los que no tienen nombre, que la función no usa.
 - **`Raises:` es para aquello con lo que la propia función falla.** Una función que solo hace un error para que otra lo dé tiene ese error en `Returns:`. Una función auxiliar que detiene la prueba lo dice en su frase.

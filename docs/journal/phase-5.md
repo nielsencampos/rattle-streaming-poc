@@ -1456,8 +1456,8 @@ One comment said less than it should: `ask` also gives `Broken` after a signal, 
 
 2026-12-27, in a container in the cloud. The new rule of the maintainer: every function has a comment with the blocks that apply to it, with no exception for the internal ones, the package `servers` and the tests. And who changes a function changes its comment in the same pull request.
 
-- **147 functions had no block,** or not all of them. They have them now, in four pull requests by folder. The code of each one was read first, and no defect was found in it.
-- **Only comments changed in the first three.** The files with no comments are the same before and after.
+- **147 functions had no block,** or not all of them. They have them now. The code of each one was read first, and no defect was found in it.
+- **The only code that changed is the check,** in `go/internal/style`. The other files with no comments are the same before and after.
 - **`scripts/check_go.sh` now fails** if a comment or a block is missing, or if a block is there for nothing. It also compares the names in `Args:` with the parameters, in their order: one that is missing, that is too many or that changed fails.
 - **Some arguments do not count:** the `t`, the `b` and the `m` of `testing`, and the ones with no name, which the function does not use.
 - **`Raises:` is for what the function itself fails with.** A function that only makes an error for somebody else to give has it in `Returns:`. A helper that stops the test says so in its sentence.
