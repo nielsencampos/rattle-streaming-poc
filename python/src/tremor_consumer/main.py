@@ -11,7 +11,7 @@ import logging
 import os
 import re
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
@@ -223,6 +223,19 @@ class Program:
         return min(2 * seconds, LONGEST_WAIT_SECONDS)
 
 
+def forget_postgres(environment: MutableMapping[str, str]) -> None:
+    """
+    Take out the variables of PostgreSQL itself, such as PGHOSTADDR and PGSERVICE: `libpq` would
+    read them, and only the settings of docs/consumer.md may change the connection.
+
+    Args:
+        environment (MutableMapping[str, str]): The variables, which lose every name that starts
+            with `PG`.
+    """
+    for name in [name for name in environment if name.startswith("PG")]:
+        del environment[name]
+
+
 def main() -> int:
     """
     Run the consumer.
@@ -234,6 +247,7 @@ def main() -> int:
     log.catch_the_rest()
     # It would write its warnings on the standard error, in another format.
     logging.getLogger("psycopg").setLevel(logging.CRITICAL + 1)
+    forget_postgres(os.environ)
 
     try:
         Program(read_settings(os.environ), log, Signals()).run()

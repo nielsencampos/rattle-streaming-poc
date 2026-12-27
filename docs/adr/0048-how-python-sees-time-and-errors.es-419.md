@@ -31,6 +31,8 @@ El consumer en Python usa `psycopg`, que usa libpq, el cliente del propio Postgr
 
 Esta decisión decía que, así, era siempre por un buen índice, y eso estaba mal. Con arrays, el comando de ese momento todavía podía recorrer un índice entero, si el plan se hacía con casi ninguna fila en la tabla. La [decisión 58](0058-one-command-for-the-rule-of-the-ids.es-419.md) cambia el comando.
 
+**Ninguna variable del propio PostgreSQL,** como [en el de Go](0053-how-go-reads-kafka.es-419.md). El programa quita de su entorno toda variable que empieza con `PG`: `libpq` las leería, y con `PGHOSTADDR` iría a otra dirección. Esto se agregó el 27/12/2026.
+
 ## Consecuencias
 
 - Una prueba cuenta las filas leídas, por un índice o no, a partir de una tabla nueva, de una vacía y de una pequeña: unas 3 por cada evento. Falla si se quita cualquier parte de esta decisión.

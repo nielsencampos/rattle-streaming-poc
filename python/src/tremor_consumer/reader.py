@@ -252,7 +252,9 @@ class Reader:
             self.missing_since = None
             self.warn(error)
         elif code == KafkaError._AUTO_OFFSET_RESET:
-            raise CannotRead(f"offset {self.position} is not in the log, {self.limits()}")
+            # With no position it asked for the start, which moved before the first reading.
+            asked: int | str = "of the start" if self.position is None else self.position
+            raise CannotRead(f"offset {asked} is not in the log, {self.limits()}")
         else:
             raise CannotRead(f"Kafka: {error.name()}: {error.str()}")
 

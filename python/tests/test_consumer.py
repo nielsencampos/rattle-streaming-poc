@@ -814,6 +814,10 @@ def test_what_each_error_of_kafka_means() -> None:
         with pytest.raises(CannotRead):
             reader.judge(error)
 
+    # Before the first record there is no offset to tell.
+    with pytest.raises(CannotRead, match="^offset of the start is not in the log, and Kafka did"):
+        reader.judge(KafkaError(KafkaError._AUTO_OFFSET_RESET))
+
     reader.close()
 
 
@@ -973,6 +977,10 @@ def test_the_program_in_this_process(
     for name in ("POSTGRES_CONSUMER_PASSWORD", "TREMOR_KAFKA_PORT", "TREMOR_POSTGRES_PORT"):
         monkeypatch.setenv(name, migrated.environment[name])
 
+    # Each of them alone would stop or change the connection.
+    monkeypatch.setenv("PGHOSTADDR", "127.0.0.2")
+    monkeypatch.setenv("PGSERVICE", "nobody")
+
     handlers = {one: signal.getsignal(one) for one in (signal.SIGINT, signal.SIGTERM)}
     alter = "ALTER ROLE tremor_consumer CONNECTION LIMIT "
     ended = (
@@ -982,15 +990,17 @@ def test_the_program_in_this_process(
 
     def outside() -> None:
         """
-        What happens to it.
+        What happens to it. The signal goes also after a failure, or the program would never end.
         """
-        time.sleep(0.5)
-        database.admin.execute(alter + "-1")
-        wait_until(lambda: database.next_offset() == 3)
-        database.admin.execute(ended)
-        fill(kafka, topic, [good(3)])
-        wait_until(lambda: database.next_offset() == 4)
-        os.kill(os.getpid(), signal.SIGTERM)
+        try:
+            time.sleep(0.5)
+            database.admin.execute(alter + "-1")
+            wait_until(lambda: database.next_offset() == 3)
+            database.admin.execute(ended)
+            fill(kafka, topic, [good(3)])
+            wait_until(lambda: database.next_offset() == 4)
+        finally:
+            os.kill(os.getpid(), signal.SIGTERM)
 
     database.admin.execute(alter + "0")
     helper = threading.Thread(target=outside)

@@ -31,6 +31,8 @@ The consumer in Python uses `psycopg`, which uses libpq, the client of PostgreSQ
 
 This decision said that it was then always by a good index, and that was wrong. With arrays, the command of then could still go through a whole index, if the plan was made with almost no rows in the table. [Decision 58](0058-one-command-for-the-rule-of-the-ids.md) changes the command.
 
+**No variable of PostgreSQL itself,** as in [the one in Go](0053-how-go-reads-kafka.md). The program takes out of its environment every variable that starts with `PG`: `libpq` would read them, and with `PGHOSTADDR` it would go to another address. This was added on 2026-12-27.
+
 ## Consequences
 
 - A test counts the rows that are read, by an index or not, from a new table, an empty one and a small one: about 3 for each event. It fails if any part of this decision is taken away.
