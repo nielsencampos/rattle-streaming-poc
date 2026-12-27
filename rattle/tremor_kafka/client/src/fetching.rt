@@ -25,7 +25,24 @@ pub(crate) enum Found {
     OutOfRange,
 }
 
-/// Reads the response to the request `id`, which asked for `from`.
+/// Reads the response to a Fetch.
+///
+/// Args:
+///     settings: The settings of the client.
+///     id: The number of the request.
+///     from: The offset that it asked for.
+///     response: The response.
+///
+/// Returns:
+///     Gave: The records from `from` on, and the next offset.
+///     OutOfRange: Kafka says that the offset is not in the log.
+///
+/// Raises:
+///     Decoder: If the response cannot be read.
+///     NotAsked: If it is not about what was asked.
+///     Quota: If Kafka asks to wait.
+///     Code: With any other error of Kafka.
+///     Records: If the records are not in order, or have another defect that `choose` finds.
 fn read_fetch(settings: &Settings, id: i32, from: i64, response: &[u8]) -> Result<Found, Fault>
     ensures { loops.found_seen result ≡ loops.read_fetch settings.now id from response.now }
 {
@@ -45,7 +62,29 @@ fn read_fetch(settings: &Settings, id: i32, from: i64, response: &[u8]) -> Resul
     }
 }
 
-/// Asks for the records from an offset on. After any fault the connection is closed, once.
+/// Asks for the records from an offset on.
+///
+/// Args:
+///     connection: The connection.
+///     settings: The settings of the client. The topic is shorter than 32,768 bytes.
+///     from: The offset.
+///
+/// Returns:
+///     What came, as `read_fetch` gives it, and the connection for the next request.
+///
+/// Raises:
+///     Request, Size, Correlation: Those of a request.
+///     The others: Those of `read_fetch`.
+///     After any error the connection is closed, once.
+///
+/// System calls:
+///     Those of one request, and that `close`.
+///
+/// Time:
+///     The request may take `max_wait_ms`, or 0 if it is negative, and 10 seconds more.
+///
+/// Not proved:
+///     That it ends, since that needs a clock that moves.
 #[partial]
 #[never_panics]
 #[unconfined]

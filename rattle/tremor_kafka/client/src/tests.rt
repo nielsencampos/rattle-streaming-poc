@@ -5,7 +5,15 @@ use super::*;
 use crate::pace::function_wait;
 use codec::{Batch, Fetch, FetchPartition, FetchTopic, Record, RecordSet};
 
-/// A record with the deltas of its time and offset, and a value of one byte.
+/// Makes a record with no key and no header.
+///
+/// Args:
+///     time: Its time, from the first time of the batch.
+///     offset: Its offset, from the base offset of the batch.
+///     value: The only byte of its value.
+///
+/// Returns:
+///     The record.
 #[partial]
 fn entry(time: i64, offset: i32, value: u8) -> Record {
     let mut bytes = Vec::new();
@@ -20,7 +28,16 @@ fn entry(time: i64, offset: i32, value: u8) -> Record {
     }
 }
 
-/// A batch whose first time is 1,000 and whose highest is 2,000.
+/// Makes a batch whose first time is 1,000 and whose highest is 2,000.
+///
+/// Args:
+///     base: Its base offset.
+///     last: Its last offset, from the base one.
+///     control: Whether it is a control batch.
+///     records: Its records.
+///
+/// Returns:
+///     The batch.
 #[partial]
 fn batch(base: i64, last: i32, control: bool, records: Vec<Record>) -> Batch {
     Batch {
@@ -39,7 +56,13 @@ fn batch(base: i64, last: i32, control: bool, records: Vec<Record>) -> Batch {
     }
 }
 
-/// `count` records in a row, each a millisecond after the one before it.
+/// Makes records in a row, each a millisecond after the one before it.
+///
+/// Args:
+///     count: How many.
+///
+/// Returns:
+///     The records, from offset and time 0 of the batch on.
 #[partial]
 fn in_a_row(count: i32) -> Vec<Record> {
     let mut records = Vec::new();
@@ -49,7 +72,13 @@ fn in_a_row(count: i32) -> Vec<Record> {
     records
 }
 
-/// The error that `choose` gave, if it gave one.
+/// Gives the error of `choose`.
+///
+/// Args:
+///     result: What `choose` gave.
+///
+/// Returns:
+///     The error, or `None` if it gave none.
 #[partial]
 fn wrong_in(result: Result<Chosen, Wrong>) -> Option<Wrong> {
     match result {
@@ -58,7 +87,16 @@ fn wrong_in(result: Result<Chosen, Wrong>) -> Option<Wrong> {
     }
 }
 
-/// Whether `records` are `count` records from `offset` on, each a millisecond after the other.
+/// Whether these are records in a row, each a millisecond after the other.
+///
+/// Args:
+///     records: The records.
+///     offset: The offset of the first one.
+///     time: The time of the first one.
+///     count: How many they have to be.
+///
+/// Returns:
+///     True only if they are.
 #[partial]
 fn rows(records: Vec<Handed>, offset: i64, time: i64, count: usize) -> bool {
     let mut good = records.len() == count;
@@ -144,7 +182,14 @@ fn many_batches() {
     assert!(chosen.next == 100_000 && chosen.records.len() == 100_000);
 }
 
-/// A response with one partition of one topic, "ab", and an error code.
+/// Makes a response with one partition of one topic, "ab", with null records.
+///
+/// Args:
+///     index: The index of the partition.
+///     error_code: Its error code.
+///
+/// Returns:
+///     The response, to the request 6.
 #[partial]
 fn fetched(index: i32, error_code: i16) -> Fetch {
     let mut partitions = Vec::new();

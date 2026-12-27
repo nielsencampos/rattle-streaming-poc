@@ -11,7 +11,13 @@ use pg_codec::{Message, Status, Value, next};
 /// The largest message of these tests.
 const LIMIT: u32 = 1_000;
 
-/// The next message, which has to be there.
+/// Reads the next message, which has to be there. If it is not, the test fails.
+///
+/// Args:
+///     input: The bytes that are left. It moves past the message.
+///
+/// Returns:
+///     The message.
 #[partial]
 fn take<'a>(input: &mut &'a [u8]) -> Message<'a> {
     let Ok(Some(message)) = next(input, LIMIT) else {
@@ -95,7 +101,14 @@ fn real_prepare() {
     assert!(matches!(hear_prepared(one_left, &early), Prepared::Unexpected));
 }
 
-/// The first command that is wrong, by its place.
+/// Prepares a good command, and then another one.
+///
+/// Args:
+///     sql: The SQL of the second one.
+///     name: Its name.
+///
+/// Returns:
+///     Why they are refused, with the place of the wrong one, or `None` if they are taken.
 #[partial]
 fn wrong(sql: &[u8], name: &[u8]) -> Option<NotPrepared> {
     let bad = Statement {

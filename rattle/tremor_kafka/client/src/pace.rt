@@ -36,6 +36,14 @@ enum Course {
 }
 
 /// What a broken connection leads to.
+///
+/// Args:
+///     why: Why it broke.
+///
+/// Returns:
+///     Leave: For a signal.
+///     Again: For the time that passed, and for a connection that was closed or lost.
+///     Stop: For a defect of ours.
 fn course_of_broken(why: Broken) -> Course
     ensures { loops.course_seen result ≡ loops.course_of_broken why }
 {
@@ -47,6 +55,16 @@ fn course_of_broken(why: Broken) -> Course
 }
 
 /// What each fault leads to.
+///
+/// Args:
+///     fault: The fault.
+///
+/// Returns:
+///     Leave: For a signal.
+///     Again: For what may pass, forever.
+///     AgainAfter: The same, with the wait that a quota asks for.
+///     ForAMinute: For a topic or a partition that is not there, which may be new.
+///     Stop: For any other.
 fn course(fault: Fault) -> Course
     ensures { loops.course_seen result ≡ loops.course fault }
 {
@@ -66,6 +84,14 @@ fn course(fault: Fault) -> Course
 }
 
 /// The waits after one more try.
+///
+/// Args:
+///     missing_since: When Kafka began to say that the partition is not there, or `None` if this
+///         try did not say so.
+///     pace: The waits before this try.
+///
+/// Returns:
+///     The waits, with twice the last one, up to 5 seconds, and with one try more.
 fn slower(missing_since: Option<u64>, pace: Pace) -> Pace
     ensures { result ≡ loops.slower missing_since pace }
 {
@@ -76,7 +102,17 @@ fn slower(missing_since: Option<u64>, pace: Pace) -> Pace
     }
 }
 
-/// What comes after a fault, at the moment `now`.
+/// What comes after a fault.
+///
+/// Args:
+///     now: The time of the clock, in milliseconds. It counts only for a partition that is not
+///         there.
+///     pace: The waits so far.
+///     fault: The fault.
+///
+/// Returns:
+///     Retry: Try again after this wait, with these waits from then on.
+///     Over: Stop, with the cause. A partition that is not there has 60 seconds in a row.
 fn after_fault(now: u64, pace: Pace, fault: Fault) -> Step
     ensures { result ≡ loops.after_fault now pace fault }
 {
@@ -118,6 +154,17 @@ fn after_fault(now: u64, pace: Pace, fault: Fault) -> Step
 
 /// What comes after a fault, now. Only the 60 seconds need the clock, so no other reason is lost if
 /// the clock fails.
+///
+/// Args:
+///     pace: The waits so far.
+///     fault: The fault.
+///
+/// Returns:
+///     The step of `after_fault`, or `Over` with `Wait` if the clock was needed and Linux refused
+///     it.
+///
+/// System calls:
+///     `clock_gettime`, only for a partition that is not there.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -139,6 +186,13 @@ pub(crate) fn next_step(pace: Pace, fault: Fault) -> Step
 }
 
 /// The wait after the function asks to try again.
+///
+/// Args:
+///     progress: Whether it saved something this time.
+///     last: The wait before this one, in milliseconds.
+///
+/// Returns:
+///     1 second if it did, and if not, twice the last wait, up to 30 seconds.
 pub(crate) fn function_wait(progress: bool, last: u64) -> u64
     ensures { result ≡ loops.function_wait progress last }
 {
@@ -150,6 +204,12 @@ pub(crate) fn function_wait(progress: bool, last: u64) -> u64
 }
 
 /// Why a wait ended, when the time did not just pass.
+///
+/// Args:
+///     why: How it ended.
+///
+/// Returns:
+///     `None` if the time passed, and if not the cause to stop: a signal, or an error of the wait.
 fn cut_short(why: Broken) -> Option<Cause>
     ensures { result ≡ loops.cut_short why }
 {
@@ -161,7 +221,21 @@ fn cut_short(why: Broken) -> Option<Cause>
 }
 
 /// Waits between two tries. A signal ends it at once, and an interrupted `poll` waits for the time
-/// that is left. Gives nothing if the time passed, and why the client has to stop if not.
+/// that is left.
+///
+/// Args:
+///     signals: The descriptor of the signals.
+///     wait_ms: How long, in milliseconds, less than 2^32.
+///
+/// Returns:
+///     `None` if the time passed, and if not why the client has to stop.
+///
+/// System calls:
+///     The clock, and then the clock and one `poll` in each turn. They never have the socket of a
+///     connection.
+///
+/// Not proved:
+///     That it ends, since that needs a clock that moves.
 #[partial]
 #[never_panics]
 #[unconfined]

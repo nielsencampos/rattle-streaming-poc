@@ -2,7 +2,9 @@
 Test Scan Rattle
 
 The scan must find a hole, an axiom and a skipped proof, and must not mistake a comment, a quoted
-text, a name that ends in `?` or Bazel's output for one. It also passes on the real `rattle/`.
+text, a name that ends in `?` or Bazel's output for one. It must also find a function of Rattle
+whose comment is missing, or is not of what the function takes and gives. And it passes on the real
+`rattle/`.
 """
 
 from pathlib import Path
@@ -19,9 +21,20 @@ name = "?"
 """
 
 CLEAN_RATTLE = """//! Exits with 0. No axiom.
+/// Gives the same text.
+///
+/// Args:
+///     text: The text.
+///
+/// Returns:
+///     The text.
 fn first<'a>(text: &'a [u8]) -> &'a [u8] {
     text
 }
+/// Does nothing.
+///
+/// Returns:
+///     0, always.
 fn main() -> u8 {
     let text = b"sorry?";
     let quote = b'\\'';
@@ -65,6 +78,81 @@ def test_width_counts_characters(tmp_path: Path, capsys: pytest.CaptureFixture[s
     write(tmp_path, "a/src/lib.rt", "fn f() {}\n// " + "≡" * 98 + "\n")
     assert main(tmp_path) == 1
     assert "a/src/lib.rt:2: 101 characters, more than 100" in capsys.readouterr().out
+
+
+ARGS = "/// Args:\n///     a: One.\n///     b: Two,\n///         in all: both.\n"
+GIVES = "/// Returns:\n///     A number.\n"
+FAILS = "/// Raises:\n///     Short: If it ends.\n"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "/// Checks it.\n#[test]\nfn f() {}\n",
+        f"/// It.\n///\n{ARGS}fn f(a: u8, b: u8) {{}}\n",
+        f"/// It.\n///\n{ARGS}fn f<'a, F: Fn(u8, u8) -> u8>(mut a: &'a [u8; 2], b: F) {{}}\n",
+        f"/// It.\n///\n{ARGS}fn f(\n    &mut self,\n    a: (u8, u8),\n    b: u8,\n);\n",
+        f"/// It.\n///\n{ARGS}fn f(&'a self, a: u8, _: u8, b: u8) {{}}\n",
+        f"/// It.\n///\n{GIVES}#[partial]\npub(crate) fn f() -> u8 {{ 0 }}\n",
+        f"/// It.\n///\n{GIVES}///\n{FAILS}pub fn f() -> Result<u8, Error> {{ Ok(0) }}\n",
+        f"/// It.\n///\n{GIVES}///\n{FAILS}fn f() -> io::Result<u8> {{ Ok(0) }}\n",
+        "/// It.\n///\n/// Raises:\n///     Nothing.\npub fn f() {}\n",
+        "/// It.\n///\n/// Returns:\n///     Nothing. All is closed.\nfn f() {}\n",
+        '// fn f(a: u8) is not a function.\nconst A: &str = "\nfn f() {}";\n',
+    ],
+)
+def test_right_comments_pass(text: str, tmp_path: Path) -> None:
+    """
+    A comment with the blocks that apply to its function passes, however the function is written.
+
+    Args:
+        text (str): The function.
+        tmp_path (Path): The project made for the test.
+    """
+    write(tmp_path, "a/src/lib.rt", text)
+
+    assert main(tmp_path) == 0
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("fn f() {}\n", "a/src/lib.rt:1: f has no comment"),
+        ("// Not this.\n#[test]\nfn f() {}\n", "a/src/lib.rt:3: f has no comment"),
+        ("///\nfn f() {}\n", "f has no comment"),
+        ("/// It.\nfn f(a: u8) {}\n", "f takes ['a'], and Args: has []"),
+        (f"/// It.\n///\n{ARGS}fn f(a: u8) {{}}\n", "f takes ['a'], and Args: has ['a', 'b']"),
+        (f"/// It.\n///\n{ARGS}fn f(b: u8, a: u8) {{}}\n", "f takes ['b', 'a'], and Args: has"),
+        (f"/// It.\n///\n{ARGS}fn f(a: u8, c: u8) {{}}\n", "f takes ['a', 'c'], and Args: has"),
+        (f"/// It.\n///\n{ARGS}fn f(a: u8, b: u8, c: u8) {{}}\n", "f takes ['a', 'b', 'c'], and"),
+        (
+            "/// It.\n///\n/// Args:\n///     None.\nfn f(&self) {}\n",
+            "f has Args:, and takes nothing",
+        ),
+        ("/// It.\nfn f() -> u8 { 0 }\n", "f has no Returns:"),
+        ("/// It.\n///\n/// Returns:\n///\n/// More.\nfn f() -> u8 { 0 }\n", "f has no Returns:"),
+        (f"/// It.\n///\n{GIVES}fn f() {{}}\n", "f has Returns:, which does not apply to it"),
+        (f"/// It.\n///\n{GIVES}fn f() -> Result<u8, u8> {{ Ok(0) }}\n", "f has no Raises:"),
+        ("/// It.\npub fn f() {}\n", "f has no Raises:"),
+        (f"/// It.\n///\n{FAILS}fn f() {{}}\n", "f has Raises:, which does not apply to it"),
+    ],
+)
+def test_wrong_comments_fail(
+    text: str, found: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    A comment that is missing, or that is not of what the function takes and gives, fails.
+
+    Args:
+        text (str): The function.
+        found (str): What the scan must print.
+        tmp_path (Path): The project made for the test.
+        capsys (pytest.CaptureFixture[str]): What the scan prints.
+    """
+    write(tmp_path, "a/src/lib.rt", text)
+
+    assert main(tmp_path) == 1
+    assert found in capsys.readouterr().out
 
 
 def test_the_real_folder_passes() -> None:

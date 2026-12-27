@@ -94,7 +94,18 @@ pub fn list_offsets_request(
     framed
 }
 
-/// A partition: its index, error code, timestamp and offset.
+/// Reads a partition: its index, error code, timestamp and offset.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past it. After an error, nothing is promised about
+///         it.
+///
+/// Returns:
+///     The partition.
+///
+/// Raises:
+///     Wire: If a field is cut short.
 fn read_partition(total: usize, input: &mut &[u8]) -> Result<PartitionOffset, Error>
     ensures {
         offsets.partition_read result leaving input.new.now ≡ offsets.partition total input.old.now
@@ -112,7 +123,20 @@ fn read_partition(total: usize, input: &mut &[u8]) -> Result<PartitionOffset, Er
     })
 }
 
-/// A topic: its name and its partitions, read by a loop.
+/// Reads a topic: its name and its partitions, by a loop.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past it. After an error, nothing is promised about
+///         it.
+///
+/// Returns:
+///     The topic, with the partitions in order.
+///
+/// Raises:
+///     Wire: If a field is cut short.
+///     Null: If a text or a count that may not be null has a negative length.
+///     TooMany: If a count is above the bytes left.
 fn read_topic(total: usize, input: &mut &[u8]) -> Result<TopicOffsets, Error>
     ensures { offsets.topic_read result leaving input.new.now ≡ offsets.topic total input.old.now }
 {

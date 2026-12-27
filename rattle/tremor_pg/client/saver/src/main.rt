@@ -25,7 +25,13 @@ const LIMIT: u32 = 65_536;
 const TEXT: u32 = 25;
 const BIGINT: u32 = 20;
 
-/// Gives one of the arguments as a number, or 0.
+/// Reads one of the arguments as a number.
+///
+/// Args:
+///     place: Which one. The first one after the name of the program is 1.
+///
+/// Returns:
+///     The number, or 0 if the argument is missing or is not a number.
 fn argument(place: usize) -> u32 {
     match std::env::args().nth(place) {
         Some(text) => text.parse().unwrap_or(0),
@@ -33,7 +39,14 @@ fn argument(place: usize) -> u32 {
     }
 }
 
-/// Gives one of the arguments as a text, or another one if it is empty or not there.
+/// Reads one of the arguments as a text.
+///
+/// Args:
+///     place: Which one. The first one after the name of the program is 1.
+///     other: The text to use if it is empty or missing.
+///
+/// Returns:
+///     One of the two texts.
 fn text_or(place: usize, other: &str) -> String {
     match std::env::args().nth(place) {
         Some(text) if !text.is_empty() => text,
@@ -42,6 +55,12 @@ fn text_or(place: usize, other: &str) -> String {
 }
 
 /// Says why a connection broke.
+///
+/// Args:
+///     why: The reason.
+///
+/// Returns:
+///     The words for the output.
 fn told_broken(why: Broken) -> String {
     match why {
         Broken::Signal => format!("signal"),
@@ -53,7 +72,13 @@ fn told_broken(why: Broken) -> String {
     }
 }
 
-/// Says what is wrong in the first text of the server in SCRAM, with no part of it.
+/// Says what is wrong in the first text of the server in SCRAM.
+///
+/// Args:
+///     problem: What is wrong.
+///
+/// Returns:
+///     The words for the output, with no part of that text but the number of iterations.
 fn told_exchange(problem: WrongExchange) -> String {
     match problem {
         WrongExchange::Shape => format!("exchange: shape"),
@@ -64,6 +89,12 @@ fn told_exchange(problem: WrongExchange) -> String {
 }
 
 /// Says why something did not work.
+///
+/// Args:
+///     why: The reason.
+///
+/// Returns:
+///     The words for the output. Of an error of PostgreSQL, they are its severity and its code.
 fn told(why: Cause) -> String {
     match why {
         Cause::Line { why } => told_broken(why),
@@ -90,7 +121,14 @@ fn told(why: Cause) -> String {
     }
 }
 
-/// The number of 64 bits in the only value of the only row, if it is so.
+/// Reads the offset in the answer.
+///
+/// Args:
+///     rows: The rows of the answer.
+///
+/// Returns:
+///     The number of 64 bits in the only value of the only row, or `None` if the answer is anything
+///     else.
 fn offset_in(rows: &[Row]) -> Option<i64> {
     if rows.len() != 1 || rows[0].len() != 1 {
         return None;
@@ -104,7 +142,13 @@ fn offset_in(rows: &[Row]) -> Option<i64> {
     }
 }
 
-/// The offset in words, or a text that says that there is none.
+/// Says what the answer has.
+///
+/// Args:
+///     rows: The rows of the answer.
+///
+/// Returns:
+///     The offset in words, `null` for one row with anything else, or how many rows there are.
 fn told_offset(rows: &[Row]) -> String {
     if let Some(number) = offset_in(rows) {
         return format!("offset {number}");
@@ -116,6 +160,14 @@ fn told_offset(rows: &[Row]) -> String {
 }
 
 /// Asks for the offset.
+///
+/// Args:
+///     connection: The connection.
+///     limit_ms: How long it may take, in milliseconds.
+///     said: The words for the output, which get what happened.
+///
+/// Returns:
+///     The connection, or `None` if it did not work, since it is closed then.
 fn ask(connection: Connection, limit_ms: u32, said: &mut String) -> Option<Connection>
     always io { ⊤ }
 {
@@ -131,7 +183,16 @@ fn ask(connection: Connection, limit_ms: u32, said: &mut String) -> Option<Conne
     }
 }
 
-/// Saves events with the numbers `first`, `first + 1` and so on, and moves the offset past them.
+/// Saves events with numbers in a row, and moves the offset past them.
+///
+/// Args:
+///     connection: The connection.
+///     limit_ms: How long it may take, in milliseconds.
+///     first: The number of the first event, which is where the offset has to be.
+///     count: How many events.
+///
+/// Returns:
+///     How the transaction ended.
 fn store(connection: Connection, limit_ms: u32, first: i64, count: u32) -> Save
     always io { ⊤ }
 {
@@ -174,6 +235,13 @@ fn store(connection: Connection, limit_ms: u32, first: i64, count: u32) -> Save
 }
 
 /// Saves one batch, says how it ended, and asks for the offset again if it can.
+///
+/// Args:
+///     connection: The connection.
+///     limit_ms: How long it may take, in milliseconds.
+///     first: The number of the first event.
+///     count: How many events.
+///     said: The words for the output, which get what happened.
 fn store_once(connection: Connection, limit_ms: u32, first: i64, count: u32, said: &mut String)
     always io { ⊤ }
 {
@@ -193,6 +261,16 @@ fn store_once(connection: Connection, limit_ms: u32, first: i64, count: u32, sai
 }
 
 /// Opens a connection with the commands of the arguments.
+///
+/// Args:
+///     port: The port of PostgreSQL, which is not 0.
+///     signals: The descriptor of the signals.
+///
+/// Returns:
+///     The connection.
+///
+/// Raises:
+///     The `Cause` that `open` of the client gives.
 fn enter(port: u16, signals: u32) -> Result<Connection, Cause>
     requires { 0 < port }
     always io { ⊤ }
@@ -230,7 +308,15 @@ fn enter(port: u16, signals: u32) -> Result<Connection, Cause>
     open(port, signals, argument(2), LIMIT, &who, &statements, asked)
 }
 
-/// Goes through all the steps once.
+/// Goes through all the steps once: opens, asks for the offset, and saves a batch if it is asked
+/// to.
+///
+/// Args:
+///     port: The port of PostgreSQL, which is not 0.
+///     signals: The descriptor of the signals.
+///
+/// Returns:
+///     The words for the output, with what each step did.
 fn once(port: u16, signals: u32) -> String
     requires { 0 < port }
     always io { ⊤ }
@@ -258,9 +344,18 @@ fn once(port: u16, signals: u32) -> String
     said
 }
 
-/// Saves batches of `count` events from the offset that is there up to `end`, and says each one at
-/// once. It reads the offset before each batch, and so a signal stops it between two of them. If
-/// anything goes wrong it says why and leaves, and whoever started it starts it again.
+/// Saves batches from the offset that is there on, and says each one at once. It reads the offset
+/// before each batch, and so a signal stops it between two of them. If anything goes wrong it
+/// leaves, and whoever started it starts it again.
+///
+/// Args:
+///     port: The port of PostgreSQL, which is not 0.
+///     signals: The descriptor of the signals.
+///     end: The offset to stop at.
+///     count: How many events each batch has.
+///
+/// Returns:
+///     The words for the output: the last offset, or what went wrong.
 fn go_on(port: u16, signals: u32, end: i64, count: u32) -> String
     requires { 0 < port }
     always io { ⊤ }
@@ -296,7 +391,11 @@ fn go_on(port: u16, signals: u32, end: i64, count: u32) -> String
     }
 }
 
-/// The number of the next descriptor, which grows if one was left open.
+/// Asks Linux for a socket, and closes it.
+///
+/// Returns:
+///     The number of the next descriptor, which grows if one was left open, or the error of Linux,
+///     which is negative.
 fn next_descriptor() -> isize
     always io { ⊤ }
 {
@@ -307,7 +406,15 @@ fn next_descriptor() -> isize
     answer
 }
 
-/// Goes through the steps as many times as the arguments say, or goes on if they say 0.
+/// Goes through the steps as many times as the arguments say, or goes on if they say 0. How the
+/// last time ended goes to standard error.
+///
+/// Args:
+///     signals: The signals of the program.
+///
+/// Returns:
+///     0: It did so, however it ended.
+///     102: The port is missing or wrong, or the descriptor of the signals is.
 fn run(signals: &Signals) -> u8
     always io { ⊤ }
 {
@@ -337,10 +444,15 @@ fn run(signals: &Signals) -> u8
 /// Takes a port, the limits to open and read and to save, in milliseconds, the first number, how
 /// many events, how many times, and perhaps other commands for the events, the question and the
 /// offset. With 0 times, it saves batches of so many events until the offset gets to that number.
+///
 /// The password is in the variable `SAVER_PASSWORD`, since anybody on the computer can read the
 /// arguments. Without the variable there is none, and an empty one is refused. The user is in
 /// `SAVER_USER`, or `postgres` without it. With `SAVER_BY_INDEX`, whatever it has, PostgreSQL is
 /// asked not to read whole tables.
+///
+/// Returns:
+///     101: It cannot listen to the signals.
+///     Any other: The code of `run`.
 fn main() -> u8
     always io { ⊤ }
 {

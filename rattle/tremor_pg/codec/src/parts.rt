@@ -21,7 +21,13 @@ pub enum Why {
     Unknown,
 }
 
-/// Where the first zero byte is, if there is one.
+/// Where the first zero byte is.
+///
+/// Args:
+///     text: The bytes.
+///
+/// Returns:
+///     Its place, from 0 on, or `None` if there is none.
 pub(crate) fn zero_at(text: &[u8]) -> Option<usize>
     ensures { result ≡ rules.zero_at text.now }
 {
@@ -35,7 +41,17 @@ pub(crate) fn zero_at(text: &[u8]) -> Option<usize>
     None
 }
 
-/// The next text, without the zero byte at its end. `input` moves past that byte.
+/// Reads the next text.
+///
+/// Args:
+///     input: The bytes that are left. It moves past the zero byte at its end. After an error,
+///         nothing is promised about it.
+///
+/// Returns:
+///     The text, without that byte.
+///
+/// Raises:
+///     Unterminated: If there is no zero byte.
 pub(crate) fn read_text<'a>(input: &mut &'a [u8]) -> Result<&'a [u8], Why>
     ensures { rules.TextRead (rules.text input.old.now) result input.new.now }
 {
@@ -47,8 +63,18 @@ pub(crate) fn read_text<'a>(input: &mut &'a [u8]) -> Result<&'a [u8], Why>
     Ok(&whole[..end])
 }
 
-/// The next value of a row: its size as an int32, and its bytes. A size of -1 is NULL, which is not
-/// the same as an empty value.
+/// Reads the next value of a row: its size as an int32, and its bytes.
+///
+/// Args:
+///     input: The bytes that are left. It moves past it. After an error, nothing is promised about
+///         it.
+///
+/// Returns:
+///     The bytes, or `None` for a size of -1, which is NULL. That is not the same as an empty
+///     value.
+///
+/// Raises:
+///     Wire: If the bytes end before. Any other negative size is read as a very large one.
 pub(crate) fn read_value<'a>(input: &mut &'a [u8]) -> Result<Option<&'a [u8]>, Why>
     ensures { rules.ValueRead (rules.value input.old.now) result input.new.now }
 {
@@ -66,6 +92,15 @@ pub(crate) fn read_value<'a>(input: &mut &'a [u8]) -> Result<Option<&'a [u8]>, W
 }
 
 /// Refuses bytes after the last field.
+///
+/// Args:
+///     input: The bytes that are left.
+///
+/// Returns:
+///     Nothing, if there are none.
+///
+/// Raises:
+///     Trailing: If there are, with how many.
 pub(crate) fn end(input: &[u8]) -> Result<(), Why>
     ensures { result ≡ rules.nothing_left input.now }
 {

@@ -33,7 +33,14 @@ pub struct Reply {
     pub expected: Vec<u8>,
 }
 
-/// What comes before the first comma, and after it.
+/// Cuts a text at its first comma.
+///
+/// Args:
+///     text: The text.
+///
+/// Returns:
+///     What comes before the comma, and what comes after it. With no comma, all of the text and
+///     nothing.
 fn split(text: &[u8]) -> (&[u8], &[u8])
     ensures before { result.0.now ≡ rules.before text.now }
     ensures after { result.1.now ≡ rules.after text.now }
@@ -48,8 +55,16 @@ fn split(text: &[u8]) -> (&[u8], &[u8])
     (text, &[])
 }
 
-/// The three parts of the first message of the server: the random text, the salt and the
-/// iterations.
+/// The three parts of the first message of the server.
+///
+/// Args:
+///     text: The message.
+///
+/// Returns:
+///     The random text of both sides, the salt in Base64, and the digits of the iterations.
+///
+/// Raises:
+///     Shape: If they are not `r=`, `s=` and `i=`, in this order.
 fn fields(text: &[u8]) -> Result<(&[u8], &[u8], &[u8]), Problem>
     ensures {
         elim result [
@@ -72,7 +87,16 @@ fn fields(text: &[u8]) -> Result<(&[u8], &[u8], &[u8]), Problem>
     Ok((both, salt, digits))
 }
 
-/// The salt, which is not empty.
+/// Reads the salt.
+///
+/// Args:
+///     text: The salt, in Base64.
+///
+/// Returns:
+///     Its bytes, at least one.
+///
+/// Raises:
+///     Salt: If it is empty, or is not Base64.
 fn salt_of(text: &[u8]) -> Result<Vec<u8>, Problem>
     ensures { result ≡ rules.salt_of text.now }
 {
@@ -85,7 +109,17 @@ fn salt_of(text: &[u8]) -> Result<Vec<u8>, Problem>
     Ok(salt)
 }
 
-/// The iterations, inside the limits.
+/// Reads the number of iterations.
+///
+/// Args:
+///     digits: The digits.
+///
+/// Returns:
+///     The number, from 4,096 to 100,000.
+///
+/// Raises:
+///     Shape: If they are not a number, or start with 0.
+///     Iterations: If the number is outside those limits.
 fn iterations_of(digits: &[u8]) -> Result<u32, Problem>
     ensures value { result ≡ rules.iterations_of digits.now }
     ensures some { elim result [ | Err _ ↦ 0 < 1 | Ok count ↦ 0 < count ] }
@@ -102,7 +136,14 @@ fn iterations_of(digits: &[u8]) -> Result<u32, Problem>
     Ok(count as u32)
 }
 
-/// Two texts of the same size, byte xor byte.
+/// Two texts, byte xor byte.
+///
+/// Args:
+///     x: A text.
+///     y: Another one, of the same size.
+///
+/// Returns:
+///     The result. If the sizes were not the same, it would have the shorter one.
 fn xored(x: &[u8], y: &[u8]) -> Vec<u8>
     ensures { result ≡ keys.xored x.now y.now }
 {
@@ -117,8 +158,14 @@ fn xored(x: &[u8], y: &[u8]) -> Vec<u8>
     out
 }
 
-/// What the client says before its random text, without the `n,,`: the name, which is empty for
-/// PostgreSQL.
+/// What the client says before its random text, and that text, without the `n,,` of the start.
+///
+/// Args:
+///     name: The name, which is empty for PostgreSQL.
+///     nonce: The random text of the client.
+///
+/// Returns:
+///     The text.
 fn bare(name: &[u8], nonce: &[u8]) -> Vec<u8>
     ensures { result ≡ rules.bare name.now nonce.now }
 {
@@ -129,7 +176,15 @@ fn bare(name: &[u8], nonce: &[u8]) -> Vec<u8>
     out
 }
 
-/// The text that both sides sign.
+/// The text that both sides sign: the three messages, with commas between them.
+///
+/// Args:
+///     first: The first message of the client, without the `n,,`.
+///     server: The first message of the server.
+///     without: The last message of the client, without the proof.
+///
+/// Returns:
+///     The text.
 fn signed_text(first: &[u8], server: &[u8], without: &[u8]) -> Vec<u8>
     ensures { result ≡ rules.signed_text first.now server.now without.now }
 {
@@ -141,7 +196,14 @@ fn signed_text(first: &[u8], server: &[u8], without: &[u8]) -> Vec<u8>
     out
 }
 
-/// The proof that the client knows the password, from the salted one.
+/// The proof that the client knows the password.
+///
+/// Args:
+///     salted: The salted password.
+///     text: The text that both sides sign.
+///
+/// Returns:
+///     The 32 bytes of the proof.
 fn proof(salted: &[u8], text: &[u8]) -> Vec<u8>
     ensures { result ≡ rules.proof salted.now text.now }
 {
@@ -150,6 +212,14 @@ fn proof(salted: &[u8], text: &[u8]) -> Vec<u8>
 }
 
 /// A text, a word and then some bytes in Base64.
+///
+/// Args:
+///     text: The text.
+///     word: The word.
+///     bytes: The bytes.
+///
+/// Returns:
+///     The three, one after the other.
 fn with_base64(text: &[u8], word: &[u8], bytes: &[u8]) -> Vec<u8>
     ensures { result ≡ text.now ++ word.now ++ texts.encode bytes.now }
 {
@@ -159,7 +229,17 @@ fn with_base64(text: &[u8], word: &[u8], bytes: &[u8]) -> Vec<u8>
     out
 }
 
-/// The last messages of both sides, from the salted password.
+/// The last messages of both sides.
+///
+/// Args:
+///     salted: The salted password.
+///     first: The first message of the client, without the `n,,`.
+///     server: The first message of the server.
+///     both: The random text of both sides.
+///
+/// Returns:
+///     The message to send, with the proof, and the one that a server that knows the password
+///     answers.
 fn last_messages(salted: &[u8], first: &[u8], server: &[u8], both: &[u8]) -> Reply
     ensures {
         (result.message, result.expected)
@@ -176,8 +256,24 @@ fn last_messages(salted: &[u8], first: &[u8], server: &[u8], both: &[u8]) -> Rep
     }
 }
 
-/// The answer to the first message of the server, for a client with this name: the example of
-/// RFC 7677 has one.
+/// The answer to the first message of the server, for a client with a name: the example of RFC 7677
+/// has one.
+///
+/// Args:
+///     name: The name, as it goes in the message.
+///     password: The password.
+///     nonce: The random text of the client.
+///     server: The first message of the server.
+///
+/// Returns:
+///     The last message of the client, and the one that the server has to answer.
+///
+/// Raises:
+///     The first of these.
+///     Shape: If the message does not have its three parts.
+///     Nonce: If its random text does not start with the one of the client, or adds nothing to it.
+///     Salt: If the salt is empty, or is not Base64.
+///     Shape or Iterations: If the number of iterations is not a number, or is outside the limits.
 pub(crate) fn answer_as(
     name: &[u8],
     password: &[u8],

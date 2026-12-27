@@ -7,7 +7,14 @@ use crate::captured::{
     API_VERSIONS_UNKNOWN_RESPONSE, API_VERSIONS_V3_REQUEST, API_VERSIONS_V3_RESPONSE,
 };
 
-/// The versions that the response gives for one API, if it has it.
+/// Looks for an API in a response.
+///
+/// Args:
+///     response: The response.
+///     key: The key of the API.
+///
+/// Returns:
+///     Its lowest and highest versions, or `None` if it is not there.
 #[partial]
 fn versions_of(response: &ApiVersions, key: i16) -> Option<(i16, i16)> {
     for api in response.keys.as_slice() {
@@ -119,7 +126,13 @@ fn refusal_that_is_wrong() {
     );
 }
 
-/// A response with one API, Fetch from 4 to 18, made here, with these tagged fields at the end.
+/// Makes a response with one API, Fetch from 4 to 18.
+///
+/// Args:
+///     tags: The tagged fields at the end, with their count.
+///
+/// Returns:
+///     The bytes of the response.
 #[partial]
 fn with_tags(tags: &[u8]) -> Vec<u8> {
     let mut bytes = Vec::new();

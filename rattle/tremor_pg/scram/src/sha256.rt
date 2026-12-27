@@ -19,7 +19,14 @@ pub(crate) const START: [u32; 8] = [
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
 ];
 
-/// One round. `sum` is its constant plus its word of the schedule.
+/// One round.
+///
+/// Args:
+///     state: The state before it.
+///     sum: The constant of the round plus its word of the schedule.
+///
+/// Returns:
+///     The state after it.
 fn round(state: [u32; 8], sum: u32) -> [u32; 8]
     ensures { result ≡ rules.round state sum }
 {
@@ -45,7 +52,16 @@ fn round(state: [u32; 8], sum: u32) -> [u32; 8]
     ]
 }
 
-/// A word of the schedule, from those 2, 7, 15 and 16 before it.
+/// A word of the schedule, from four words before it.
+///
+/// Args:
+///     w2: The one that is 2 before.
+///     w7: The one that is 7 before.
+///     w15: The one that is 15 before.
+///     w16: The one that is 16 before.
+///
+/// Returns:
+///     The word.
 fn next(w2: u32, w7: u32, w15: u32, w16: u32) -> u32
     ensures { result ≡ rules.next w2 w7 w15 w16 }
 {
@@ -58,6 +74,12 @@ fn next(w2: u32, w7: u32, w15: u32, w16: u32) -> u32
 }
 
 /// The last 16 words of the schedule, one word further.
+///
+/// Args:
+///     words: The 16 words.
+///
+/// Returns:
+///     The last 15 of them, and the next one.
 fn slide(words: [u32; 16]) -> [u32; 16]
     ensures { result ≡ rules.slide words }
 {
@@ -66,7 +88,14 @@ fn slide(words: [u32; 16]) -> [u32; 16]
     [b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, new]
 }
 
-/// The state after a block of 16 words.
+/// Takes one block.
+///
+/// Args:
+///     state: The state before it.
+///     block: The block, as words.
+///
+/// Returns:
+///     The state after it.
 pub(crate) fn compress(state: [u32; 8], block: [u32; 16]) -> [u32; 8]
     ensures { result ≡ rules.compress state block }
 {
@@ -90,7 +119,13 @@ pub(crate) fn compress(state: [u32; 8], block: [u32; 16]) -> [u32; 8]
     ]
 }
 
-/// A block as 16 words, each with its most significant byte first.
+/// A block as words, each with its most significant byte first.
+///
+/// Args:
+///     block: The 64 bytes.
+///
+/// Returns:
+///     The 16 words.
 fn words_of(block: &[u8; 64]) -> [u32; 16]
     ensures { result ≡ rules.words_of block.now }
 {
@@ -106,7 +141,14 @@ fn words_of(block: &[u8; 64]) -> [u32; 16]
     words
 }
 
-/// The state after all the whole blocks, and the bytes that are left, fewer than 64.
+/// Takes all the whole blocks.
+///
+/// Args:
+///     state: The state before them.
+///     bytes: The bytes.
+///
+/// Returns:
+///     The state after them, and the bytes that are left, fewer than 64.
 pub(crate) fn absorb<'a>(state: [u32; 8], bytes: &'a [u8]) -> ([u32; 8], &'a [u8])
     ensures state { result.0 ≡ rules.blocks (length bytes.now / 64) state bytes.now }
     ensures rest { result.1.now ≡ drop (length bytes.now / 64 * 64) bytes.now }
@@ -121,6 +163,12 @@ pub(crate) fn absorb<'a>(state: [u32; 8], bytes: &'a [u8]) -> ([u32; 8], &'a [u8
 }
 
 /// The words of a state, as bytes.
+///
+/// Args:
+///     state: The state.
+///
+/// Returns:
+///     The 32 bytes, with the most significant one of each word first.
 pub(crate) fn bytes_of(state: [u32; 8]) -> Vec<u8>
     ensures { result ≡ rules.bytes_of state }
 {
@@ -131,7 +179,14 @@ pub(crate) fn bytes_of(state: [u32; 8]) -> Vec<u8>
     out
 }
 
-/// The last blocks: the bytes that no whole block took, and the padding of a message of `size`.
+/// The last blocks: the bytes that no whole block took, and the padding.
+///
+/// Args:
+///     rest: Those bytes.
+///     size: The size of the whole message, which ends with them.
+///
+/// Returns:
+///     The bytes of the one or two blocks.
 fn last_blocks(rest: &[u8], size: usize) -> Vec<u8>
     requires { length rest.now ≡ size % 64 }
     ensures { result ≡ rest.now ++ rules.padding size }
@@ -145,8 +200,15 @@ fn last_blocks(rest: &[u8], size: usize) -> Vec<u8>
     last
 }
 
-/// The state after the last bytes of a message and its padding, when `state` is the one after the
-/// first `before` bytes, which are whole blocks.
+/// Takes the last bytes of a message, and its padding.
+///
+/// Args:
+///     state: The state after the bytes before these.
+///     before: How many bytes those were: 0 or 64.
+///     bytes: The last bytes, as many as they are.
+///
+/// Returns:
+///     The last state, which is the SHA-256 of the message as words.
 pub(crate) fn finish(state: [u32; 8], before: usize, bytes: &[u8]) -> [u32; 8]
     requires whole { before % 64 ≡ 0 }
     requires small { before ≤ 64 }
