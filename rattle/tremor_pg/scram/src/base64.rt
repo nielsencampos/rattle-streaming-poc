@@ -3,6 +3,12 @@
 ghost { use Rattle.scram.specs.Base64 as rules };
 
 /// The letter of 6 bits.
+///
+/// Args:
+///     bits: The bits, as a number below 64.
+///
+/// Returns:
+///     The letter of Base64.
 fn letter(bits: u32) -> u8
     requires { bits < 64 }
     ensures { result ≡ rules.letter bits }
@@ -22,6 +28,14 @@ fn letter(bits: u32) -> u8
 }
 
 /// The 4 letters of 3 bytes.
+///
+/// Args:
+///     a: The first byte.
+///     b: The second one.
+///     c: The third one.
+///
+/// Returns:
+///     The letters, in order.
 fn letters(a: u8, b: u8, c: u8) -> [u8; 4]
     ensures {
         let all = rules.group a b c in
@@ -79,7 +93,13 @@ pub fn encode(bytes: &[u8]) -> Vec<u8>
     out
 }
 
-/// The 6 bits of a letter. For any other byte it is some number.
+/// The 6 bits of a letter.
+///
+/// Args:
+///     byte: The letter.
+///
+/// Returns:
+///     Its bits, as a number. For a byte that is not of Base64 it is some number below 256.
 fn value(byte: u8) -> u32
     ensures value { result ≡ rules.value byte }
     ensures small { result < 256 }
@@ -97,6 +117,12 @@ fn value(byte: u8) -> u32
 }
 
 /// The bytes that a text would have, if it were Base64. It checks nothing: `decode` does.
+///
+/// Args:
+///     text: The text.
+///
+/// Returns:
+///     The bytes, up to the first `=` in its place, or to the last whole group of 4 letters.
 fn rough(text: &[u8]) -> Vec<u8>
     ensures { result ≡ rules.rough text.now }
 {

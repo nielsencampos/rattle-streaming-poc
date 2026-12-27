@@ -130,7 +130,18 @@ pub fn fetch_request(
     framed
 }
 
-/// An aborted transaction: its producer and its first offset.
+/// Reads an aborted transaction: its producer and its first offset.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past it. After an error, nothing is promised about
+///         it.
+///
+/// Returns:
+///     The transaction.
+///
+/// Raises:
+///     Wire: If a field is cut short.
 fn read_aborted(total: usize, input: &mut &[u8]) -> Result<AbortedTransaction, Error>
     ensures {
         fetch.aborted_read result leaving input.new.now ≡ fetch.aborted total input.old.now
@@ -144,7 +155,19 @@ fn read_aborted(total: usize, input: &mut &[u8]) -> Result<AbortedTransaction, E
     })
 }
 
-/// The aborted transactions, which may be null, read by a loop.
+/// Reads the aborted transactions, by a loop.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past them. After an error, nothing is promised
+///         about it.
+///
+/// Returns:
+///     The transactions, in order, or `None` if the list is null.
+///
+/// Raises:
+///     Wire: If a field is cut short.
+///     TooMany: If the count is above the bytes left.
 fn read_aborted_list(
     total: usize,
     input: &mut &[u8],
@@ -169,7 +192,19 @@ fn read_aborted_list(
     Ok(Some(found))
 }
 
-/// The records of a partition: their length, which may be null, then record batches v2.
+/// Reads the records of a partition: their length, then record batches v2.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past them. After an error, nothing is promised
+///         about it.
+///
+/// Returns:
+///     The records, or `None` if the length is negative, which is null.
+///
+/// Raises:
+///     Wire: If the length or the bytes are cut short.
+///     Every error of `decode_records`, with the position in the whole message.
 fn read_records(total: usize, input: &mut &[u8]) -> Result<Option<RecordSet>, Error>
     ensures {
         fetch.records_read result leaving input.new.now ≡ fetch.records total input.old.now
@@ -192,7 +227,18 @@ fn read_records(total: usize, input: &mut &[u8]) -> Result<Option<RecordSet>, Er
     Ok(Some(set))
 }
 
-/// A partition: its index, error code, offsets, aborted transactions and records.
+/// Reads a partition: its index, error code, offsets, aborted transactions and records.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past it. After an error, nothing is promised about
+///         it.
+///
+/// Returns:
+///     The partition.
+///
+/// Raises:
+///     Those of its fields, of `read_aborted_list` and of `read_records`.
 fn read_partition(total: usize, input: &mut &[u8]) -> Result<FetchPartition, Error>
     ensures {
         fetch.partition_read result leaving input.new.now ≡ fetch.partition total input.old.now
@@ -214,7 +260,21 @@ fn read_partition(total: usize, input: &mut &[u8]) -> Result<FetchPartition, Err
     })
 }
 
-/// A topic: its name and its partitions, read by a loop.
+/// Reads a topic: its name and its partitions, by a loop.
+///
+/// Args:
+///     total: The size of the whole message, for the positions in the errors.
+///     input: The bytes that are left. It moves past it. After an error, nothing is promised about
+///         it.
+///
+/// Returns:
+///     The topic, with the partitions in order.
+///
+/// Raises:
+///     Wire: If a field is cut short.
+///     Null: If a text or a count that may not be null has a negative length.
+///     TooMany: If a count is above the bytes left.
+///     Those of `read_partition`.
 fn read_topic(total: usize, input: &mut &[u8]) -> Result<FetchTopic, Error>
     ensures { fetch.topic_read result leaving input.new.now ≡ fetch.topic total input.old.now }
 {

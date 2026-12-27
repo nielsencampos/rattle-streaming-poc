@@ -1502,6 +1502,44 @@ Com um producer que envia cada registro sozinho, que é o pior caso, `5 an unkno
 
 **Também não conferido:** uma máquina muito ocupada. O `postgres_late` mede as esperas com 0,5 segundo de folga, e no CI ele roda ao lado de outros três grupos. A regra é que o que mede tempo roda sozinho, então essa folga pode ser curta ali. Ele passou na primeira execução, em que o job inteiro levou 240 segundos.
 
+## O comentário de cada função em Rattle
+
+27/12/2026, no mini PC. A mesma regra do Go, para as 1.011 funções de `rattle/`.
+
+- **483 funções não tinham os blocos que valem para elas,** ou não tinham todos, e 14 delas não tinham nenhum comentário. Agora têm, em uma série de pull requests que acaba neste, o quinto. O código e o contrato de cada uma foram lidos antes, e nenhum defeito foi achado neles.
+- **O código é o mesmo.** Sem as linhas que começam com `///`, cada arquivo é idêntico ao de antes.
+- **O que não está provado vai em `Not proved:`,** também nas funções internas. As frases do log e quase todo o `program.rt` não têm contrato sobre o que fazem, e os comentários dizem isso.
+- **O `scripts/scan_rattle.py` agora falha** se falta um comentário ou um bloco, ou se um bloco está lá à toa. Ele também compara os nomes em `Args:` com os argumentos, na ordem deles. Ele não precisa do compilador, então o CI também o roda.
+- **O que ele não conta:** o `self` e os argumentos sem nome. Um bloco que só diz `Nothing` pode ficar, porque uma função pública que não pode falhar tem de dizer isso em `Raises:`.
+
+Estes 7 comentários antigos estavam errados:
+
+| Função | O que dizia | O que o código faz |
+|---|---|---|
+| `work` do consumer | Um sinal só é visto entre duas partes | Ele também para uma tentativa que abre uma conexão e lê o offset |
+| `next_part` do consumer | A parte tem de estar depois do offset do banco | Ela pode estar nesse offset, que é o próximo a salvar |
+| `reason` de `line` | Um erro é de uma conexão perdida, ou um defeito | `Lost` é também para o que falta ao Linux por um momento, como memória |
+| `told_offset` do `saver` | Um texto que diz que não há offset | Diz `null` para uma linha com qualquer outra coisa, ou quantas linhas há |
+| `with`, nos testes de `event` | Os bytes mudam a partir de um lugar | Só mudam tantos quantos são os novos |
+| `with_headers`, nos testes do codec do Kafka | Faz um registro, com um argumento que não existe | Faz um lote inteiro |
+| `refused`, nos testes de Base64 | O texto não tem bytes | Diz se o `decode` recusa o texto |
+
+Outros três não estavam errados, mas incompletos: `decode_records`, `skip_tagged_fields` e a leitura de ApiVersions diziam só um dos dois erros de um varint. Ele pode ser longo demais, e o valor dele também pode não caber no número.
+
+**Os comentários novos também tiveram erros.** Dois diziam mais do que está provado: onde fica o `input` depois de um erro, em `wire`, e que o offset só anda se algo foi salvo, em `after` do consumer. Outros dois diziam que uma função não tem contrato, e ela tem um pequeno. O primeiro foi visto em uma segunda leitura dos contratos, e os demais pelo mantenedor. Nenhuma verificação vê isso.
+
+**Quebrado de propósito.** O teste do `scan_rattle.py` tem 15 funções com um comentário errado e 11 textos que têm de passar. Cada uma de 20 partes da verificação foi depois tirada, uma de cada vez. Na primeira vez, o teste não viu uma delas, a do bloco com título e nada embaixo, e agora vê. Em uma cópia de um arquivo real, um argumento que mudou de nome, um que faltava, um a mais, um `Returns:` que faltava e um arquivo sem comentários foram todos vistos.
+
+**Os programas em Rattle foram testados de novo,** com servidores reais, na `main` do commit `eed756c`. As verificações rodaram uma de cada vez, sem mais nada junto:
+
+| Verificação | Programa | Casos que passaram |
+|---|---|---|
+| `check_kafka.py` | `reader` | 15 de 15 |
+| `check_stops.py` | `consume` | 67 de 67 |
+| `check_outages.py` | `consume` | 107 de 107 |
+
+Isso fecha o primeiro "Não conferido" da seção anterior a esta: o programa em Rattle passa com o `check_stops.py` como ele está agora.
+
 ## O consumer em Go também passa por todos os grupos do check_stops.py
 
 27/12/2026, em um contêiner na nuvem com 4 núcleos. A auditoria viu que nenhum grupo do `check_stops.py` rodava no CI com o programa em Go: eles só tinham sido rodados à mão. Agora os oito rodam, com servidores reais.
@@ -1510,7 +1548,7 @@ Com um producer que envia cada registro sozinho, que é o pior caso, `5 an unkno
 - **As palavras dele** estão no teste, ao lado das do Python: cinco frases do `franz-go` e do `pgx`, que o `docs/consumer.md` permite. Ele não tem nenhuma outra exceção. Em 14 execuções do `another_log`, 12 delas quatro de cada vez, ele não deu nenhum aviso antes de parar, então o teste não permite nenhum.
 - **O `together` também espera por ele.** O `franz-go` também pede mais por conta própria, como o `librdkafka`. Mas ele nunca sai da porta que recebeu, então o `relay` não muda nada para ele, como para o programa em Rattle. São agora dois campos de `Words`, `asks_ahead` e `leads`. As linhas que a verificação espera, com `next offset 3` ou `from offset 3` no fim, são as que o programa em Go escreve.
 - **Onde roda:** no job `go`, depois do `check_go.sh` e não ao lado dele, porque o `postgres_late` e o `kafka_long` medem quanto o programa espera. Quatro grupos rodam de cada vez, então há 8 servidores, um Kafka e um PostgreSQL para cada grupo.
-- **Quanto custa:** 2 minutos e 24 segundos aqui. No CI, o job levava de 2,5 a 3 minutos antes, e o mais longo, o `test`, leva 5,5, então o total deve ficar mais ou menos igual.
+- **Quanto custa:** no CI, o job `go` levou 342 segundos, e 159 deles são do passo novo. Antes, ele levou 152 e 185 em duas execuções. O mais longo ainda é o `test`, com 378, então o CI inteiro não demora mais.
 
 **Visto falhar:** dez cópias erradas do programa, cada uma pelo grupo que olha para aquilo:
 
@@ -1527,4 +1565,4 @@ Com um producer que envia cada registro sozinho, que é o pior caso, `5 an unkno
 | As linhas perdidas só são contadas até 9 | `full_log` |
 | Só os records de transações terminadas são lidos | `cancelled` |
 
-**Não conferido:** o tempo no próprio CI, que só se sabe quando ele roda lá.
+**Não conferido:** o programa em Rattle com os dois campos novos de `Words`. Só a máquina com o compilador pode rodá-lo.

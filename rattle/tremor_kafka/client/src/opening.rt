@@ -27,6 +27,19 @@ pub const EARLIEST: i64 = -2;
 pub const LATEST: i64 = -1;
 
 /// Keeps the connection if the answer is good, and closes it if not.
+///
+/// Args:
+///     connection: The connection.
+///     read: What the answer said, or its fault.
+///
+/// Returns:
+///     What the answer said, and the same connection.
+///
+/// Raises:
+///     The same fault. The connection is closed, once.
+///
+/// System calls:
+///     That `close`, or none.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -50,6 +63,24 @@ pub(crate) fn keep<A>(
 }
 
 /// Asks which versions the broker takes, and goes on only if it takes those of this client.
+///
+/// Args:
+///     connection: The connection.
+///     limit: The largest response.
+///
+/// Returns:
+///     Nothing, and the connection for the next request.
+///
+/// Raises:
+///     Request, Size, Correlation: Those of a request.
+///     The others: Those of `read_versions`.
+///     After any error the connection is closed, once.
+///
+/// System calls:
+///     Those of one request, and that `close`.
+///
+/// Not proved:
+///     That it ends, since that needs a clock that moves.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -71,6 +102,26 @@ fn check_versions(connection: Connection, limit: u32) -> Result<((), Connection)
 }
 
 /// Asks where the partition is, and goes on only if the only broker leads it.
+///
+/// Args:
+///     connection: The connection.
+///     topic: The topic, shorter than 32,768 bytes.
+///     partition: The partition.
+///     limit: The largest response.
+///
+/// Returns:
+///     The host and the port that the broker announces, and the connection for the next request.
+///
+/// Raises:
+///     Request, Size, Correlation: Those of a request.
+///     The others: Those of `read_place`.
+///     After any error the connection is closed, once.
+///
+/// System calls:
+///     Those of one request, and that `close`.
+///
+/// Not proved:
+///     That it ends, since that needs a clock that moves.
 #[partial]
 #[never_panics]
 #[unconfined]

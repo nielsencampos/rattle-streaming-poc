@@ -28,7 +28,14 @@ pub enum NotAsked {
     Other,
 }
 
-/// The partition: its error code, or its records if the code is 0. Null records are none.
+/// What the partition says.
+///
+/// Args:
+///     found: The partition, as the decoder gave it.
+///
+/// Returns:
+///     Failed: Its error code, if it is not 0.
+///     Records: Its records. Null records are none.
 fn read_partition(found: FetchPartition) -> Answer
     ensures { answers.answer_seen result ≡ answers.of_partition (partition_seen found) }
 {

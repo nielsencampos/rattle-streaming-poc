@@ -54,7 +54,17 @@ pub enum Error {
     Body { kind: u8, why: Why },
 }
 
-/// The values of a row: how many, as an int16, and each one.
+/// Reads the values of a row: how many, as an int16, and each one.
+///
+/// Args:
+///     input: The bytes that are left. It moves past them. After an error, nothing is promised
+///         about it.
+///
+/// Returns:
+///     The values, in order. One that is NULL is `None`.
+///
+/// Raises:
+///     Wire: If the bytes end before.
 fn read_row<'a>(input: &mut &'a [u8]) -> Result<Vec<Option<&'a [u8]>>, Why>
     ensures { rules.RowRead (rules.row input.old.now) result input.new.now }
 {
@@ -74,6 +84,15 @@ fn read_row<'a>(input: &mut &'a [u8]) -> Result<Vec<Option<&'a [u8]>>, Why>
 }
 
 /// The state of the transaction, from its letter.
+///
+/// Args:
+///     byte: The letter.
+///
+/// Returns:
+///     `Idle` for `I`, `Open` for `T`, and `Failed` for `E`.
+///
+/// Raises:
+///     Status: For any other byte.
 fn read_status(byte: u8) -> Result<Status, Why>
     ensures { result ≡ rules.status byte }
 {
@@ -85,7 +104,17 @@ fn read_status(byte: u8) -> Result<Status, Why>
     }
 }
 
-/// A number of 4 bytes.
+/// Reads a number of 4 bytes, with no sign.
+///
+/// Args:
+///     input: The bytes that are left. It moves past it. After an error, nothing is promised about
+///         it.
+///
+/// Returns:
+///     The number.
+///
+/// Raises:
+///     Wire: If the bytes end before.
 fn read_number(input: &mut &[u8]) -> Result<u32, Why>
     ensures { rules.NumberRead (rules.number input.old.now) result input.new.now }
 {
@@ -95,7 +124,17 @@ fn read_number(input: &mut &[u8]) -> Result<u32, Why>
     }
 }
 
-/// What PostgreSQL asks for to let the client in.
+/// Reads what PostgreSQL asks for to let the client in.
+///
+/// Args:
+///     body: The bytes of the message, without its kind and its size.
+///
+/// Returns:
+///     The number of what it asks for, and the bytes that follow it, which are not read here.
+///
+/// Raises:
+///     Wire: If the bytes end before.
+///     Trailing: If bytes follow a 0, which asks for nothing.
 fn read_authentication(body: &[u8]) -> Result<Message, Why>
     ensures { rules.seen result ≡ rules.authentication body.now }
 {
@@ -107,7 +146,17 @@ fn read_authentication(body: &[u8]) -> Result<Message, Why>
     Ok(Message::Authentication { code, extra: input })
 }
 
-/// A setting of the server.
+/// Reads a setting of the server.
+///
+/// Args:
+///     body: The bytes of the message, without its kind and its size.
+///
+/// Returns:
+///     Its name and its value.
+///
+/// Raises:
+///     Unterminated: If a text has no zero byte at its end.
+///     Trailing: If bytes are left after it.
 fn read_parameter(body: &[u8]) -> Result<Message, Why>
     ensures { rules.seen result ≡ rules.parameter body.now }
 {
@@ -118,7 +167,16 @@ fn read_parameter(body: &[u8]) -> Result<Message, Why>
     Ok(Message::Parameter { name, value })
 }
 
-/// The key to cancel a command.
+/// Reads the key to cancel a command.
+///
+/// Args:
+///     body: The bytes of the message, without its kind and its size.
+///
+/// Returns:
+///     The number of the process, and all the other bytes, which are the key.
+///
+/// Raises:
+///     Wire: If the bytes end before.
 fn read_backend_key(body: &[u8]) -> Result<Message, Why>
     ensures { rules.seen result ≡ rules.backend_key body.now }
 {
@@ -130,7 +188,18 @@ fn read_backend_key(body: &[u8]) -> Result<Message, Why>
     })
 }
 
-/// The end of a group.
+/// Reads the end of a group.
+///
+/// Args:
+///     body: The bytes of the message, without its kind and its size.
+///
+/// Returns:
+///     The state of the transaction.
+///
+/// Raises:
+///     Wire: If the bytes end before.
+///     Trailing: If bytes are left after it.
+///     Status: If the letter is not of a state.
 fn read_ready(body: &[u8]) -> Result<Message, Why>
     ensures { rules.seen result ≡ rules.ready body.now }
 {
@@ -144,7 +213,18 @@ fn read_ready(body: &[u8]) -> Result<Message, Why>
     Ok(Message::Ready { status })
 }
 
-/// The end of a command.
+/// Reads the end of a command.
+///
+/// Args:
+///     body: The bytes of the message, without its kind and its size.
+///
+/// Returns:
+///     What the command did.
+///
+/// Raises:
+///     Unterminated: If a text has no zero byte at its end.
+///     Trailing: If bytes are left after it.
+///     Those of `read_tag`.
 fn read_complete(body: &[u8]) -> Result<Message, Why>
     ensures { rules.seen result ≡ rules.complete body.now }
 {
@@ -155,7 +235,17 @@ fn read_complete(body: &[u8]) -> Result<Message, Why>
     Ok(Message::Complete { tag })
 }
 
-/// One row.
+/// Reads one row.
+///
+/// Args:
+///     body: The bytes of the message, without its kind and its size.
+///
+/// Returns:
+///     Its values, in order.
+///
+/// Raises:
+///     Wire: If the bytes end before.
+///     Trailing: If bytes are left after it.
 fn read_data_row(body: &[u8]) -> Result<Message, Why>
     ensures { rules.seen result ≡ rules.data_row body.now }
 {
@@ -165,7 +255,17 @@ fn read_data_row(body: &[u8]) -> Result<Message, Why>
     Ok(Message::Row { values })
 }
 
-/// An error, or a notice.
+/// Reads an error, or a notice.
+///
+/// Args:
+///     body: The bytes of the message, without its kind and its size.
+///
+/// Returns:
+///     Its severity, its code and its text.
+///
+/// Raises:
+///     Those of `read_report`.
+///     Trailing: If bytes are left after it.
 fn read_whole_report(body: &[u8]) -> Result<Report, Why>
     ensures { rules.report_seen result ≡ rules.whole_report body.now }
 {
@@ -176,6 +276,18 @@ fn read_whole_report(body: &[u8]) -> Result<Report, Why>
 }
 
 /// What the bytes of a message mean, from its kind.
+///
+/// Args:
+///     kind: The letter of the message.
+///     body: Its bytes, without the kind and the size.
+///
+/// Returns:
+///     The message.
+///
+/// Raises:
+///     Unknown: For a kind that this client does not read.
+///     Trailing: If bytes are left after what the kind has.
+///     Those of the reader of the kind.
 fn decode(kind: u8, body: &[u8]) -> Result<Message, Why>
     ensures { rules.seen result ≡ rules.decode kind body.now }
 {

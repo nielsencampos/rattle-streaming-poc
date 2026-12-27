@@ -76,7 +76,14 @@ fn list_offsets_requests_as_captured() {
     assert!(framed_as(latest, &LIST_OFFSETS_V1_LATEST_REQUEST));
 }
 
-/// The offset of partition 0 in one of the real responses.
+/// Reads the offset of partition 0 in one of the real responses. The topic has to be `earthquakes`.
+///
+/// Args:
+///     bytes: The bytes of the response.
+///
+/// Returns:
+///     The first partition of the first topic, or `None` if it is not there or the response cannot
+///     be read.
 #[partial]
 fn offset_of(bytes: &[u8]) -> Option<PartitionOffset> {
     let Ok(offsets) = decode_list_offsets_response(bytes) else {
@@ -122,7 +129,13 @@ fn every_cut() {
     }
 }
 
-/// The bytes, then one more.
+/// Adds a byte 0 at the end.
+///
+/// Args:
+///     bytes: The bytes.
+///
+/// Returns:
+///     A copy of them, with one more.
 #[partial]
 fn one_byte_more(bytes: &[u8]) -> Vec<u8> {
     let mut longer = Vec::new();
@@ -199,7 +212,14 @@ fn count_of_partitions_at_the_limit() {
     );
 }
 
-/// The bytes before a count, the count, and then only 3 bytes.
+/// Makes bytes that end 3 bytes after a count.
+///
+/// Args:
+///     before: What comes before the count.
+///     count: The count.
+///
+/// Returns:
+///     The bytes.
 #[partial]
 fn with_count(before: &[u8], count: u32) -> Vec<u8> {
     let mut bytes = Vec::new();
@@ -343,7 +363,13 @@ fn count_of_offset_topics_at_the_limit() {
     assert!(found == Some(one_more));
 }
 
-/// The start of a Metadata response with no broker and no cluster id, ready for its topics.
+/// Makes the start of a Metadata response with no broker and no cluster id, ready for its topics.
+///
+/// Args:
+///     topics: The count of the topics.
+///
+/// Returns:
+///     The bytes, up to that count.
 #[partial]
 fn metadata_start(topics: u32) -> Vec<u8> {
     let mut bytes = Vec::new();
@@ -355,7 +381,11 @@ fn metadata_start(topics: u32) -> Vec<u8> {
     bytes
 }
 
-/// A partition with one replica, in sync.
+/// Adds a partition with one replica, in sync.
+///
+/// Args:
+///     bytes: The response so far. The partition goes at its end.
+///     index: The index of the partition.
 #[partial]
 fn add_partition(bytes: &mut Vec<u8>, index: u32) {
     wire::write_bytes(bytes, &[0, 0]);

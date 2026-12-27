@@ -60,11 +60,23 @@ with psycopg.connect(
 def python(tmp_path: Path) -> Callable[[str], str]:
     """
     Make commands that run a program in Python.
+
+    Args:
+        tmp_path (Path): Where the programs are written.
+
+    Returns:
+        Callable[[str], str]: Writes a program, and gives the command that runs it.
     """
 
     def command(program: str) -> str:
         """
         Write the program, and give its command.
+
+        Args:
+            program (str): The text of the program.
+
+        Returns:
+            str: The command.
         """
         file = tmp_path / f"program{len(list(tmp_path.iterdir()))}.py"
         file.write_text(program)
@@ -80,6 +92,10 @@ def test_the_consumer_in_python_and_one_that_lies(
     """
     From end to end: the first one is as expected in both topics, and the only difference of the
     other one is said twice in each, with the table, the row, the column and both values.
+
+    Args:
+        capfd (pytest.CaptureFixture[str]): Reads what the script says.
+        python (Callable[[str], str]): Makes the command of the one that lies.
     """
     assert main(["--consumer", "python=uv run consume", "--consumer", f"liar={python(LIAR)}"]) == 1
 
@@ -102,6 +118,12 @@ def test_the_consumer_in_python_and_one_that_lies(
 def found(database: Database) -> Iterator[Callable[[], Tables]]:
     """
     Fill the real tables with the examples, and give what reads them.
+
+    Args:
+        database (Database): The empty tables.
+
+    Yields:
+        Callable[[], Tables]: Reads the tables, with the times in UTC.
     """
     store = database.store()
     database.admin.execute("SET timezone = 'UTC'")
@@ -115,6 +137,9 @@ def found(database: Database) -> Iterator[Callable[[], Tables]]:
 def expected() -> Tables:
     """
     Give the tables of the examples, with the topic that the tests of the store use.
+
+    Returns:
+        Tables: The rows of each table.
     """
     return of_the_examples("earthquakes", EXAMPLES)
 
@@ -152,6 +177,12 @@ def test_a_change_in_the_tables(
 ) -> None:
     """
     A value, a row less, a row more and the offset: it sees each one, and nothing else.
+
+    Args:
+        database (Database): Who changes the tables.
+        found (Callable[[], Tables]): Reads them.
+        change (LiteralString): The command that changes them.
+        said (str): What the script has to say, one line for each difference.
     """
     assert differences("A", expected(), "B", found()) == []
 
@@ -163,6 +194,10 @@ def test_a_change_in_the_tables(
 def test_new_columns_and_tables(database: Database, found: Callable[[], Tables]) -> None:
     """
     What a new migration adds is compared too, and only the times of the saving are left out.
+
+    Args:
+        database (Database): Who adds a column and a table.
+        found (Callable[[], Tables]): Reads the tables.
     """
     compared = {table: set(next(iter(rows.values()))) for table, rows in found().items()}
     columns: dict[str, set[str]] = {}
@@ -220,6 +255,12 @@ def test_the_real_messages() -> None:
 def log_of(*texts: str) -> list[str]:
     """
     Write lines as a consumer does.
+
+    Args:
+        *texts (str): The level and the text of each line.
+
+    Returns:
+        list[str]: The lines, all with the same time.
     """
     return [f"2026-12-26T00:00:00.000Z {text}\n" for text in texts]
 
@@ -255,6 +296,9 @@ def test_the_log() -> None:
 def test_many_differences(capsys: pytest.CaptureFixture[str]) -> None:
     """
     Only the first ones are shown, and how many are left.
+
+    Args:
+        capsys (pytest.CaptureFixture[str]): Reads what the script says.
     """
     assert not tell("all", [str(number) for number in range(25)])
     assert capsys.readouterr().out.splitlines()[-2:] == ["  19", "  and 5 more"]
@@ -308,6 +352,16 @@ def test_a_consumer_that_does_not_get_there(
     """
     One that leaves before, that never ends, that does not hear SIGTERM or that does not hand it
     over: a clear error, with the end of its log, and nothing left behind.
+
+    Args:
+        database (Database): The empty tables, where the program writes the offset.
+        migrated (Stack): The containers, for the variables.
+        python (Callable[[str], str]): Makes the command of the program.
+        monkeypatch (pytest.MonkeyPatch): Makes the waits shorter, and keeps the program that was
+            started.
+        case (Case): The topic, and where a consumer has to get to.
+        program (str): What it does after it is ready to save an offset.
+        why (str): What the error has to say.
     """
     monkeypatch.setattr(compare_consumers, "STILL_S", 5.0)
     monkeypatch.setattr(compare_consumers, "LEAVES_IN_S", 1.0)
@@ -317,6 +371,12 @@ def test_a_consumer_that_does_not_get_there(
     def remember(process: subprocess.Popen[str]) -> compare_consumers.Program:
         """
         Keep the program, to look for it later.
+
+        Args:
+            process (subprocess.Popen[str]): The process of the consumer.
+
+        Returns:
+            compare_consumers.Program: The program, as the script makes it.
         """
         groups.append(original(process))
 
@@ -335,11 +395,26 @@ def test_one_fails_and_the_others_go_on(
 ) -> None:
     """
     The rest is compared with the first one that got there, and the result is still an error.
+
+    Args:
+        kafka (Broker): The Kafka of the tests. The consumers are not real.
+        monkeypatch (pytest.MonkeyPatch): Puts what each consumer leaves in the place of running it.
+        capsys (pytest.CaptureFixture[str]): Reads what the script says.
     """
 
     def pretend(command: str, case: Case, *_: object) -> Tables:
         """
         Leave what is expected, or fail.
+
+        Args:
+            command (str): What takes the place of the command of a consumer.
+            case (Case): What is expected.
+
+        Returns:
+            Tables: The tables that are expected.
+
+        Raises:
+            Failed: If the command is `fails`.
         """
         if command == "fails":
             raise Failed("why")
@@ -371,6 +446,9 @@ def test_a_command_that_is_not_there() -> None:
 def test_wrong_arguments(names: list[str]) -> None:
     """
     Each consumer needs a command and a name of its own.
+
+    Args:
+        names (list[str]): What comes after each `--consumer`.
     """
     with pytest.raises(SystemExit):
         main([part for name in names for part in ("--consumer", name)])
@@ -379,6 +457,10 @@ def test_wrong_arguments(names: list[str]) -> None:
 def test_capture_of_the_feed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """
     The file has the messages of the feed, in its form.
+
+    Args:
+        tmp_path (Path): Where the file goes.
+        capsys (pytest.CaptureFixture[str]): Reads what the script says.
     """
     source = (Path(__file__).parent / "fixtures" / "feed.geojson").as_uri()
 

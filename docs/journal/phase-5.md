@@ -1502,6 +1502,44 @@ With a producer that sends each record alone, which is the worst case, `5 an unk
 
 **Not checked either:** a very busy machine. `postgres_late` measures the waits with 0.5 seconds to spare, and in the CI it runs beside three other groups. The rule is that what measures time runs alone, so this may be too short there. It passed in the first run, when the whole job took 240 seconds.
 
+## The comment of every function in Rattle
+
+2026-12-27, on the mini PC. The same rule as in Go, for the 1,011 functions of `rattle/`.
+
+- **483 functions had no block that applies to them,** or not all of them, and 14 of these had no comment at all. They have them now, in four pull requests of comments and this one. The code and the contract of each one were read first, and no defect was found in them.
+- **The code is the same.** Without the lines that start with `///`, each file is identical to the one before.
+- **What is not proved goes in `Not proved:`,** also for the internal functions. The sentences of the log and most of `program.rt` have no contract about what they do, and their comments say so.
+- **`scripts/scan_rattle.py` now fails** if a comment or a block is missing, or if a block is there for nothing. It also compares the names in `Args:` with the arguments, in their order. It needs no compiler, so the CI runs it too.
+- **What it does not count:** `self` and the arguments with no name. A block that only says `Nothing` may stay, since a public function that cannot fail has to say it in `Raises:`.
+
+These 7 old comments were wrong:
+
+| Function | What it said | What the code does |
+|---|---|---|
+| `work` of the consumer | A signal is only looked at between two parts | It also stops a try that opens a connection and reads the offset |
+| `next_part` of the consumer | The part has to be after the offset of the database | It may be at that offset, which is the next one to save |
+| `reason` of `line` | An error is of a lost connection, or a defect | `Lost` is also for what Linux lacks for now, such as memory |
+| `told_offset` of `saver` | A text that says that there is no offset | It says `null` for one row with anything else, or how many rows there are |
+| `with`, in the tests of `event` | The bytes change from a place on | Only as many change as the new ones are |
+| `with_headers`, in the tests of the Kafka codec | It makes a record, with an argument that does not exist | It makes a whole batch |
+| `refused`, in the tests of Base64 | The text has no bytes | It says whether `decode` refuses the text |
+
+Three others were not wrong, but not complete: `decode_records`, `skip_tagged_fields` and the reader of ApiVersions named only one of the two errors of a varint. It may be too long, and its value may also not fit in the number.
+
+**The new comments had mistakes too.** Two said more than what is proved: where `input` is after an error, in `wire`, and that the offset only moves if something was saved, in `after` of the consumer. Two others said that a function has no contract, and it has a small one. The first was seen in a second reading of the contracts, and the others by the maintainer. No check sees that.
+
+**Broken on purpose.** The test of `scan_rattle.py` has 15 functions with a wrong comment and 11 texts that have to pass. Each of 20 parts of the check was then taken out, one at a time. The first time, the test did not see one of them, the block with a title and nothing under it, and now it does. In a copy of a real file, an argument that changed its name, one that was missing, one too many, a missing `Returns:` and a file with no comments were all seen.
+
+**The programs in Rattle were tested again,** with real servers, on the `main` of commit `eed756c`. The checks ran one at a time, with nothing else beside them:
+
+| Check | Program | Cases that passed |
+|---|---|---|
+| `check_kafka.py` | `reader` | 15 of 15 |
+| `check_stops.py` | `consume` | 67 of 67 |
+| `check_outages.py` | `consume` | 107 of 107 |
+
+This closes the first "Not checked" of the section before this one: the program in Rattle passes with `check_stops.py` as it is now.
+
 ## The consumer in Go goes through all the groups of check_stops.py too
 
 2026-12-27, in a container in the cloud with 4 cores. The audit saw that no group of `check_stops.py` ran in the CI with the program in Go: they had only been run by hand. Now all eight do, with real servers.
@@ -1510,7 +1548,7 @@ With a producer that sends each record alone, which is the worst case, `5 an unk
 - **Its own words** are in the test, next to the ones of Python: five sentences of `franz-go` and of `pgx`, which `docs/consumer.md` allows. It gets no other exception. In 14 runs of `another_log`, 12 of them four at a time, it gave no warning before it stopped, so the test does not allow any.
 - **`together` waits for it too.** `franz-go` also asks for more by itself, as `librdkafka` does. But it never leaves the port that it got, so the `relay` changes nothing for it, as for the one in Rattle. These are now two fields of `Words`, `asks_ahead` and `leads`. The lines that the check waits for, with `next offset 3` or `from offset 3` at the end, are the ones that the program in Go writes.
 - **Where it runs:** in the job `go`, after `check_go.sh` and not beside it, since `postgres_late` and `kafka_long` measure how long the program waits. Four groups run at a time, so there are 8 servers, a Kafka and a PostgreSQL for each group.
-- **What it costs:** 2 minutes and 24 seconds here. In the CI, the job took from 2.5 to 3 minutes before, and the longest one, `test`, takes 5.5, so the whole should take about the same.
+- **What it costs:** in the CI, the job `go` took 342 seconds, and 159 of them are of the new step. Before, it took 152 and 185 in two runs. The longest one is still `test`, with 378, so the whole CI does not take longer.
 
 **Seen failing:** ten wrong copies of the program, each one by the group that looks at that:
 
@@ -1527,4 +1565,4 @@ With a producer that sends each record alone, which is the worst case, `5 an unk
 | The lost lines are counted only up to 9 | `full_log` |
 | Only the records of finished transactions are read | `cancelled` |
 
-**Not checked:** the time in the CI itself, which is only known when it runs there.
+**Not checked:** the program in Rattle with the two new fields of `Words`. Only the machine with the compiler can run it.

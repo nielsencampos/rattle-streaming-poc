@@ -27,6 +27,9 @@ class Kafka:
     def servers(self) -> str:
         """
         Give the address of the Kafka of `docker/docker-compose.yml`.
+
+        Returns:
+            str: The host and the port, as `librdkafka` asks for them.
         """
         return f"localhost:{self.port}"
 

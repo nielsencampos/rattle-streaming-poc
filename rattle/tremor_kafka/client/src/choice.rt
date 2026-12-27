@@ -54,7 +54,14 @@ pub enum Wrong {
     OnlyCut { from: i64, cut: usize },
 }
 
-/// The sum, or none if it does not fit in 64 bits.
+/// Adds two numbers.
+///
+/// Args:
+///     a: A number.
+///     b: Another one.
+///
+/// Returns:
+///     The sum, or `None` if it does not fit in 64 bits.
 fn sum(a: i64, b: i64) -> Option<i64>
     ensures fits { (n : ℤ) → result ≡ Some n → (n ≡ a +ℤ b) × (choice.too_big (a +ℤ b) ≡ false) }
     ensures none { result ≡ None → choice.too_big (a +ℤ b) ≡ true }
@@ -66,8 +73,21 @@ fn sum(a: i64, b: i64) -> Option<i64>
     }
 }
 
-/// One record of a batch that is not a control batch: what the application gets of it, or none if
-/// it is before `from`. `lowest` is the offset after the record before it.
+/// What the application gets of one record of a batch that is not a control batch.
+///
+/// Args:
+///     from: The offset that was asked for.
+///     lowest: The offset after the record before it, or the start of the batch.
+///     batch: The batch, whose last offset fits in 64 bits.
+///     entry: The record.
+///
+/// Returns:
+///     The record with its offset and its time, or `None` if it is before `from`.
+///
+/// Raises:
+///     RecordOffset: If its offset does not fit in 64 bits.
+///     RecordOrder: If it is before `lowest`, or after the end of the batch.
+///     Time: If its time does not fit. Of a record before `from`, the time is not looked at.
 fn pick(from: i64, lowest: i64, batch: &Batch, entry: Record) -> Result<Option<Handed>, Wrong>
     requires end { choice.too_big (batch.now.base_offset +ℤ batch.now.last_offset_delta) ≡ false }
     ensures {
@@ -117,8 +137,23 @@ fn pick(from: i64, lowest: i64, batch: &Batch, entry: Record) -> Result<Option<H
     }))
 }
 
-/// One batch: its records that are wanted go to the end of `out`. Gives the offset after it.
-/// `lowest` is the offset after the batch before it.
+/// Takes the records that are wanted from one batch.
+///
+/// Args:
+///     from: The offset that was asked for.
+///     lowest: The offset after the batch before it.
+///     batch: The batch.
+///     out: Where the records go, at its end. After an error, nothing is promised about it.
+///
+/// Returns:
+///     The offset after the batch. A control batch only gives this.
+///
+/// Raises:
+///     The first of these that the batch has.
+///     BatchOrder: If it starts before `lowest`.
+///     BatchEnd: If it ends before its start.
+///     NextOffset: If the offset after it does not fit in 64 bits.
+///     Those of `pick`, for the first bad record.
 fn take_batch(from: i64, lowest: i64, batch: Batch, out: &mut Vec<Handed>) -> Result<i64, Wrong>
     ensures good {
         (next : ℤ) → result ≡ Ok next

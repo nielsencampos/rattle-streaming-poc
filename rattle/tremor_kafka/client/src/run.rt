@@ -192,6 +192,9 @@ pub trait Handler {
         ensures saved { position self.new ≡ Some (loops.saved_to next result) };
 
     /// Takes note of an event, such as in a log. It changes nothing of what is saved.
+    ///
+    /// Args:
+    ///     event: What happened. An `AskedAgain` says the offset that is really saved.
     fn report(&mut self, event: Event)
         requires { loops.Fits (position self.old) event }
         ensures { position self.new ≡ position self.old };

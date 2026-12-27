@@ -15,7 +15,17 @@ pub enum Unheard {
     Size { size: i32, limit: u32 },
 }
 
-/// The size in the first 4 bytes of a response, if it is from 4 to `limit`.
+/// The size of a response.
+///
+/// Args:
+///     header: Its first 4 bytes.
+///     limit: The largest size that is taken.
+///
+/// Returns:
+///     The size of what comes after them, from 4 to `limit`.
+///
+/// Raises:
+///     Size: If it is any other, also a negative one.
 fn size_in(header: &[u8], limit: u32) -> Result<usize, Unheard>
     requires { length header.now ≡ 4 }
     ensures { result ≡ message_rules.size_in limit header.now }

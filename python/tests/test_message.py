@@ -26,6 +26,9 @@ EVENT = decode(bytes.fromhex(EXAMPLES["valid"][0]["hex"]))
 def test_from_the_feed_to_bytes(example: dict[str, Any]) -> None:
     """
     An event of the feed gives exactly the fields and the bytes of the example.
+
+    Args:
+        example (dict[str, Any]): An event of the feed, with its fields and its bytes.
     """
     event = to_event(Feature.model_validate(example["feature"]))
 
@@ -38,6 +41,9 @@ def test_from_the_feed_to_bytes(example: dict[str, Any]) -> None:
 def test_bytes_that_are_not_a_message(example: dict[str, Any]) -> None:
     """
     The decoder refuses them, and with its own error.
+
+    Args:
+        example (dict[str, Any]): The wrong bytes.
     """
     with pytest.raises(MessageError):
         decode(bytes.fromhex(example["hex"]))
@@ -47,6 +53,9 @@ def test_bytes_that_are_not_a_message(example: dict[str, Any]) -> None:
 def test_no_part_of_a_message_is_a_message(example: dict[str, Any]) -> None:
     """
     A message cut at any point is refused.
+
+    Args:
+        example (dict[str, Any]): A good message, to be cut.
     """
     data = bytes.fromhex(example["hex"])
 
@@ -69,6 +78,9 @@ def test_no_part_of_a_message_is_a_message(example: dict[str, Any]) -> None:
 def test_events_that_do_not_fit(event: Event) -> None:
     """
     What does not fit a field is refused, and never cut.
+
+    Args:
+        event (Event): An event with one field that is too large, or that has no UTF-8.
     """
     with pytest.raises(MessageError):
         encode(event)
@@ -87,6 +99,9 @@ def test_the_longest_string_fits() -> None:
 def test_example_of_the_page(language: str) -> None:
     """
     The bytes that docs/message-format.md explains, one field per row, are the ones of an example.
+
+    Args:
+        language (str): The language of the page.
     """
     page = translate(ROOT / "docs" / "message-format.md", language).read_text(encoding="utf-8")
     rows = re.findall(r"^\| `([0-9a-f ]+)` \|", page, re.MULTILINE)

@@ -88,7 +88,15 @@ def test_the_copy_of_postgres_is_up_to_date() -> None:
 
 
 def digests(name: str) -> bytes:
-    """All the bytes that a file of Rattle tests of `scram` expects, in order."""
+    """
+    Read all the bytes that a file of Rattle tests of `scram` expects, in order.
+
+    Args:
+        name (str): The name of the file.
+
+    Returns:
+        bytes: The bytes.
+    """
     text = (ROOT / "rattle/tremor_pg/scram/src" / name).read_text(encoding="utf-8")
     return bytes(int(byte, 16) for byte in re.findall(r"0x([0-9A-F]{2})\b", text))
 

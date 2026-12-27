@@ -15,8 +15,20 @@ pub struct Report<'a> {
     pub text: &'a [u8],
 }
 
-/// The fields of a report, until the zero byte that ends them. One that comes twice counts as the
-/// last, and the others are skipped.
+/// Reads the fields of a report, until the zero byte that ends them. One that comes twice counts as
+/// the last, and the ones that this client does not use are skipped.
+///
+/// Args:
+///     input: The bytes that are left. It moves past that byte. After an error, nothing is promised
+///         about it.
+///
+/// Returns:
+///     The severity, the code and the text.
+///
+/// Raises:
+///     Unterminated: If a field, or the report, has no zero byte at its end.
+///     Missing: If one of the three is not there, with its letter. The severity is looked at first,
+///         and then the code.
 pub(crate) fn read_report<'a>(input: &mut &'a [u8]) -> Result<Report<'a>, Why>
     ensures { rules.ReportRead (rules.report input.old.now) result input.new.now }
 {

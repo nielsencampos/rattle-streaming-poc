@@ -72,7 +72,14 @@ pub fn crc32c(bytes: &[u8]) -> u32
     register ^ 0xFFFF_FFFF
 }
 
-/// One byte, with the table: the same as its 8 steps of the division.
+/// Takes one byte into the CRC, with the table: the same as its 8 steps of the division.
+///
+/// Args:
+///     register: The CRC so far.
+///     byte: The byte.
+///
+/// Returns:
+///     The CRC after it.
 fn feed(register: u32, byte: u8) -> u32
     ensures { result ≡ specs.feed register byte }
 {
