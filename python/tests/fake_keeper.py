@@ -112,6 +112,9 @@ def of_the_event(time_ms: int, value: bytes) -> list[Command]:
 
     Returns:
         list[Command]: The event, its version and the rule of the IDs, in this order.
+
+    Raises:
+        MessageError: If the message is not good.
     """
     event = decode(value)
     updated = instant(event.updated)
@@ -134,6 +137,9 @@ def commands(part: BinaryIO, size: int) -> tuple[int | None, list[Command], list
     Returns:
         tuple[int | None, list[Command], list[int], int | None]: The offset before it, all its
             commands, its offsets, and the version that ended it, or None.
+
+    Raises:
+        MessageError: If a message that has to be good is not.
     """
     here = [os.environ["TREMOR_TOPIC"], 0]
     before, made, offsets, last, version = number(part), [], [], None, None
