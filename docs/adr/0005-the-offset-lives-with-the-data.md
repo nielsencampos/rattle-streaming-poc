@@ -16,7 +16,7 @@ The consumer may die at any moment. No earthquake may be lost, and none may be s
 
 ## Decision
 
-The offset is a row in `consumer_offsets`, and it moves in the same transaction as the events. The update asks for the offset that this consumer started from. If no row changes, another consumer got there first, and everything is rolled back.
+The offset is a row in `consumer_offsets`, and it moves in the same transaction as the events. The update asks for the offset that this consumer started from. If no row changes, another consumer got there first, and everything is rolled back. [Decision 42](0042-after-not-known-read-the-offset.md) completes this: it may also be a `COMMIT` of this same consumer whose answer was lost, so the consumer reads the offset again before it decides.
 
 ## Consequences
 
