@@ -1172,3 +1172,28 @@ These are one run of each, and the time changes from one run to another. The slo
 **To repeat them,** `measure_consumer.py` takes any of the three programs: the one in Rattle, `.venv/bin/consume`, or the one that `go build ./cmd/consume` makes. It uses general plans now. To measure as before, take the line out of `create-users.sql` in a copy of the project. **Three things cannot be repeated yet with only what is in the repository:** the rounds with full tables, the change of the order and the count of the plans. Their scripts come with the rehearsal of Phase 7.
 
 **Not checked:** a load of real earthquakes only, more than 364,001 records, the containers with 2 CPUs of Phase 7, and general plans for other commands.
+
+## The rehearsal takes the whole catalog
+
+2026-12-27, in the planning session, in a container in the cloud. The maintainer changed the idea of the [rehearsal of Phase 7](../plan.md#a-rehearsal-of-phase-7) before any code of it.
+
+**What was wrong with the plan:** it asked for "a part" of the catalog of the USGS, and did not say how much. The planning session proposed 300,000 events, and a small part with new versions. The maintainer refused both. A rehearsal with a part says little of how long the whole takes, and Phase 7 will not read recent changes. So the rehearsal takes everything, up to an end that is the same for the three, one image at a time and with nothing else running. Its times then say whether Phase 7 needs a cut.
+
+**How large it is:** about 4 to 5 million events. This is an estimate, from the counts of some years: 60,557 in 1990, 129,529 in 2008, 189,121 in 2019 and 140,723 in 2025. The question about the whole catalog failed, with error 503, so nobody insisted. At about 3,400 per second, each consumer would take from 20 to 25 minutes. Nothing above 364,001 records was measured.
+
+**The old events are read.** Six samples of the catalog, with 5,512 events, went through the reader of the producer and the validator in Python. None was malformed, also the ones before 1970, whose time is negative:
+
+| Sample | Events | Refused |
+|---|---|---|
+| 1906 – 1911 | 512 | 144 |
+| 1965 | 1,000 | 31 |
+| 1985 | 1,000 | 207 |
+| 2003 | 1,000 | 20 |
+| 2019 | 1,000 | 1 |
+| 2025 | 1,000 | 0 |
+
+- **The reasons:** 264 with no magnitude, 138 with no depth, and 1 with a magnitude out of range. The old ones are refused more, so the rehearsal will also use the table of the refused much more than the feed does.
+- **No ID came twice,** and about 1 event in 10 has another ID.
+- **Not checked:** the whole catalog, and these samples in Go and in Rattle.
+
+**Still open:** whether each image keeps the limit of 2 CPUs of the plan, or has the whole machine.

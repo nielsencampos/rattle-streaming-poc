@@ -102,12 +102,14 @@ Phase 7 measures the speed of the three consumers. Before Phase 5 ends, each one
 
 - **Before it, a review of everything.** When the three consumers are done and leave the same tables, `ponytail-audit` reads the whole project, and small pull requests fix what it finds. The SQL of the three was put side by side before, on 2026-12-26: the maintainer decided that all use the same command of the IDs, the one of Rattle, which was the fastest. Only then come the Docker images, each one reviewed in its own pull request.
 - **As in Phase 7:** one at a time, on the mini PC, each in its own container with 2 CPUs and at most 16 GiB of memory. There is one PostgreSQL and one database, with the schemas `go_1`, `python_1` and `rattle_1`, and it starts again before each run.
-- **The load:** real earthquakes, a part of the historical catalog of the USGS, downloaded once and kept in a file. The same messages go to the three.
+- **The load:** the whole historical catalog of the USGS, up to the day of the download. It is downloaded once and kept in a file, outside of Git, and the repository has its SHA-256 and the program that downloads it. The same messages go to the three, and the topic is full before, so the end is the same for all. Nothing new comes in during a run.
 - **Before measuring:** `SHOW plan_cache_mode`, asked as `tremor_consumer`, has to answer `force_generic_plan`, or the run stops. Without it, PostgreSQL takes a good part of the time to make plans again ([ADR 62](adr/0062-general-plans-for-the-consumers.md)).
 - **The measurements:** events saved per second, CPU time, peak memory and bytes written to disk.
 - **The files that stay:** the whole log of each consumer and the raw numbers, in `measurements/phase-5/`, in this repository. Nobody edits them after the run.
-- **It passes if** the three leave the same tables, except the times of the saving, and the count of each log is the one of its tables. Everything that had to change goes in a list, in the journal.
-- **What stays for Phase 7:** the three runs of each with the order changed, the full load, the published images, the MCP servers and the report.
+- **It passes if** nothing strange fails, the three leave the same tables, except the times of the saving, and the count of each log is the one of its tables. A time that is very different from the others has its cause looked for, and it does not have to become equal: it may be the result. Everything that had to change goes in a list, in the journal.
+- **If an image has to change,** the work goes back: correct, review, make the image again and test. If the change may affect the measurements, the three run again, and not only the one that changed.
+- **What it decides for Phase 7:** how long each run takes with everything, and so whether the load needs a cut, and where.
+- **What stays for Phase 7:** the three runs of each with the order changed, the published images, the MCP servers and the report.
 - **What this does not say:** which one is faster. It is one run of each, and the journal gives the numbers with that warning.
 
 ### Rules of the Kafka client
