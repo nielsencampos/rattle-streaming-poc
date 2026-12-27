@@ -8,7 +8,6 @@ import subprocess
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from socket import socket
 
 import psycopg
 import pytest
@@ -16,6 +15,7 @@ from alembic import command
 from alembic.config import Config
 
 from doc_files import ROOT
+from real_kafka import free_ports
 
 type Connect = Callable[[str], psycopg.Connection]
 
@@ -68,26 +68,12 @@ class Stack:
         )
 
 
-def free_ports() -> list[str]:
-    """
-    Find two ports that nobody uses.
-
-    Returns:
-        list[str]: The ports.
-    """
-    with socket() as first, socket() as second:
-        for one in (first, second):
-            one.bind(("127.0.0.1", 0))
-
-        return [str(one.getsockname()[1]) for one in (first, second)]
-
-
 @pytest.fixture(scope="session")
 def stack() -> Iterator[Stack]:
     """
     Start the containers once for all the tests, with passwords full of symbols.
     """
-    kafka_port, postgres_port = free_ports()
+    kafka_port, postgres_port = map(str, free_ports(2))
     passwords = {
         f"POSTGRES_{user}_PASSWORD": f"{user} %40 :/?#@ \"'\\ $x"
         for user in ("ADMIN", "OWNER", "CONSUMER", "MCP")

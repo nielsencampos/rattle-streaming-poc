@@ -1314,3 +1314,15 @@ Foram 54 rodadas no mini PC, um programa de cada vez e sem mais nada rodando: tr
 | `M` nenhum texto de mensagem recusada no log | `full_log` | `full_log` (à mão) | `full_log` |
 
 **Os testes que faltam não foram escritos.** A revisão geral decide quais valem a pena.
+
+## As verificações recusam um grupo que não existe
+
+27/12/2026. A auditoria do projeto não achou defeito nos dados. Achou alguns nas verificações, e cada um foi confirmado no código antes.
+
+- **Um nome de grupo errado.** O `check_try.py` só com um nome errado dizia `0 of 0 cases` e saía com código 0. O `check_consumer.py`, o `check_outages.py` e o `check_stops.py` quebravam com um erro do Python. Com um nome certo ao lado do errado, os quatro ignoravam o errado. Agora um nome que não é de nenhum grupo encerra a verificação antes de iniciar qualquer coisa, e zero casos é uma falha.
+- **Uma função só.** As linhas que mostram `ok` ou `WRONG` e escolhem o código de saída estavam em cinco scripts. Agora estão em `verdict`, no `check_sql.py`, e a escolha dos grupos está em `named`.
+- **Um consumer mudo.** Nenhum teste mostrava que o `no_topic` o vê. Agora há um teste para isso, sem nenhum servidor: um programa pequeno escreve um log com as horas que o teste diz. Ele também tenta avisos que vêm cedo demais, tarde demais ou uma vez só, e logs do `kafka_long` e do `postgres_late`. No `check_consumer.py`, o `without_kafka` ganhou o mesmo. Os outros grupos precisam de um servidor real para dizer algo, e por isso ficam como estavam.
+- **O `docker()` não era igual nos dois lugares.** As duas funções falhavam com erros diferentes, e o `check_kills.py` esperava por um deles enquanto o PostgreSQL volta. Agora ele espera pelo que ficou. O `free_ports` também é um só.
+- **Coisas pequenas:** 12 funções internas ganharam docstring, e três entradas sem uso saíram do `text_check.toml`. `a RST` continua em um comentário do `rattle/line/specs/Socket.antt`, porque o `rattle/` não mudou aqui.
+
+**Visto falhar:** com o `no_topic` de antes da [correção](#o-consumer-em-python-avisa-que-o-tópico-não-existe), os quatro logs errados de um tópico ausente passam, e o teste falha. Outras sete quebras foram vistas: os nomes sem recusa, zero casos como certo, um caso errado como certo, o tempo entre dois avisos do Kafka, as esperas reais pelo PostgreSQL, avisos repetidos sem Kafka, e o erro antigo no `check_kills.py`.

@@ -75,6 +75,7 @@ def reply(chunk: int) -> Callable[[socket.socket, Case], None]:
     """Makes a server that answers with the whole response, in pieces of this size."""
 
     def serve(client: socket.socket, case: Case) -> None:
+        """Answers in pieces, and waits for the client to close."""
         take(client, case)
         client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         data = framed(case.response)
@@ -96,6 +97,7 @@ def raw(data: bytes, *, stay: bool) -> Callable[[socket.socket, Case], None]:
     """Makes a server that sends these bytes, and then closes or stays."""
 
     def serve(client: socket.socket, case: Case) -> None:
+        """Sends the bytes after the whole request."""
         take(client, case)
         client.sendall(data)
         if stay:
@@ -124,7 +126,7 @@ def trickle(client: socket.socket, case: Case) -> None:
 
 
 def reset(client: socket.socket, case: Case) -> None:
-    """Drops the connection with a RST after a part of the request."""
+    """Drops the connection with an RST after a part of the request."""
     client.recv(10)
     client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
 

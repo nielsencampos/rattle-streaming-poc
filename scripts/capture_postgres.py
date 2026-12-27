@@ -32,6 +32,8 @@ from typing import Any, Final
 
 from psycopg import pq
 
+from real_kafka import docker
+
 ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 OUT: Final[Path] = ROOT / "testdata" / "postgres-19.0"
 COMPOSE: Final[Path] = ROOT / "docker" / "docker-compose.yml"
@@ -45,20 +47,6 @@ VALUES: Final[list[Any]] = [
     struct.pack(">i", 7),
     b"",
 ]
-
-
-def docker(*arguments: str) -> str:
-    """
-    Run Docker.
-
-    Args:
-        *arguments (str): What to run.
-
-    Returns:
-        str: What it printed.
-    """
-    command = ["docker", *arguments]
-    return subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
 
 
 def image() -> str:
@@ -93,7 +81,7 @@ def container(password: str | None = None, *rules: str) -> Iterator[str]:
     method = "trust" if password is None else "scram-sha-256"
     settings = [f"POSTGRES_HOST_AUTH_METHOD={method}", f"POSTGRES_PASSWORD={password or ''}"]
     given = [part for setting in settings for part in ("--env", setting)]
-    name = docker("run", "--detach", *given, "--publish", "127.0.0.1::5432", image())
+    name = docker("run", "--detach", *given, "--publish", "127.0.0.1::5432", image()).strip()
     try:
         wait_for(name)
         first = "\\n".join(("host all asks all scram-sha-256", *rules))

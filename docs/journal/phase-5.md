@@ -1314,3 +1314,15 @@ These are one run of each, and the time changes from one run to another. The slo
 | `M` no text of a refused message in the log | `full_log` | `full_log` (hand) | `full_log` |
 
 **The tests that are missing were not written.** The general review decides which ones are worth it.
+
+## The checks refuse a group that does not exist
+
+2026-12-27. The audit of the project found no defect in the data. It found some in the checks, and each one was confirmed in the code first.
+
+- **A wrong name of a group.** `check_try.py` with only a wrong name said `0 of 0 cases` and left with code 0. `check_consumer.py`, `check_outages.py` and `check_stops.py` broke with an error of Python. With a right name beside the wrong one, the four ignored the wrong one. Now a name that is of no group ends the check before it starts anything, and zero cases is a failure.
+- **One function.** The lines that show `ok` or `WRONG` and choose the exit code were in five scripts. They are in `verdict`, in `check_sql.py`, and the choice of the groups is in `named`.
+- **A silent consumer.** No test showed that `no_topic` sees it. Now one does, with no server: a small program writes a log with the times that the test says. It also tries warnings that come too early, too late or only once, and logs of `kafka_long` and `postgres_late`. In `check_consumer.py`, `without_kafka` got the same. The other groups need a real server to say anything, so they stay as they were.
+- **`docker()` was not the same twice.** The two functions failed with different errors, and `check_kills.py` waited for one of them while PostgreSQL comes back. It now waits for the one that stayed. `free_ports` is also only one.
+- **Small things:** 12 inner functions got a docstring, and three entries that had no more use are out of `text_check.toml`. `a RST` is still in a comment of `rattle/line/specs/Socket.antt`, since `rattle/` did not change here.
+
+**Seen failing:** with the `no_topic` of before the [correction](#the-consumer-in-python-warns-of-a-missing-topic), the four wrong logs of a missing topic pass, and the test fails. Seven other breaks were seen: the names not refused, zero cases as right, a wrong case as right, the time between two warnings of Kafka, the real waits for PostgreSQL, repeated warnings with no Kafka, and the old error in `check_kills.py`.

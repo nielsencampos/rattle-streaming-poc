@@ -45,7 +45,9 @@ from check_sql import (
     group,
     keeper,
     moved,
+    named,
     raw,
+    verdict,
     version,
 )
 from compare_consumers import read_tables, saved
@@ -554,22 +556,18 @@ def no_answer(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Ca
 
 def main() -> int:
     """Runs every case, and returns 1 if any went wrong."""
-    path, names = os.path.abspath(sys.argv[1]), sys.argv[2:]
+    path = os.path.abspath(sys.argv[1])
     quick: list[Group] = [places, offsets, errors, cuts]
     slow: list[Group] = [waiting, limits, signals, no_answer]
-    results = []
+    chosen, results = named(quick + slow, sys.argv[2:]), []
     for groups in (quick, slow):
-        together = [one for one in groups if not names or one.__name__ in names]
+        together = [one for one in groups if one in chosen]
         if not together:
             continue
         with ThreadPoolExecutor(len(together)) as pool:
             for cases in pool.map(lambda one: group(one, path), together):
                 results += cases
-    for about, found, wanted in results:
-        print(f"{'ok' if found == wanted else 'WRONG'}: {about}: {found}")
-    failures = sum(found != wanted for _, found, wanted in results)
-    print(f"{len(results) - failures} of {len(results)} cases")
-    return 1 if failures else 0
+    return verdict(results)
 
 
 if __name__ == "__main__":

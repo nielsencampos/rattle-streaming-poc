@@ -8,6 +8,8 @@ not have the compiler of Rattle, so the right one is the consumer in Python. The
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -15,8 +17,8 @@ import check_consumer
 import check_outages
 import check_postgres
 import check_stops
-from check_outages import group
-from check_stops import GROUPS, cancelled, full_log, no_topic
+from check_outages import Place, group
+from check_stops import GROUPS, cancelled, full_log, kafka_long, no_topic, postgres_late
 from compare_consumers import MARK, Failed, started
 from test_check_consumer import RIGHT, WRONG
 
@@ -55,6 +57,98 @@ def test_a_wrong_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         found = list(pool.map(lambda one: group(one, f"{sys.executable} {file}")[0], GROUPS))
     seen = [any(got != wanted for _, got, wanted in cases) for cases in found]
     assert seen == [True] * len(GROUPS)
+
+
+class NoServers(Place):
+    """
+    A place with no server, where everything that a group does to one works.
+    """
+
+    def __post_init__(self) -> None:
+        """
+        Look for nothing.
+        """
+
+    def nothing(self, *_: object) -> None:
+        """
+        Take the place of what changes a server.
+        """
+
+    fill = down = up = nothing  # type: ignore[assignment]
+
+    def finishes(self) -> bool:
+        """
+        Wait for the first line, and say that all is saved.
+        """
+        return check_consumer.until(lambda: self.programs[-1].lines)
+
+    def wrong_rows(self) -> list[str]:
+        """
+        Say that the tables are right.
+        """
+        return []
+
+
+# It writes each line with the time that the test says, and then ends, or waits for SIGTERM.
+TELLS = """
+import signal, sys, time
+signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGTERM])
+for at, text in LINES:
+    print(f"2026-01-01T00:{at // 60:02}:{at % 60:06.3f}Z {text}", file=sys.stderr, flush=True)
+if ENDS:
+    time.sleep(1)
+else:
+    signal.sigwait([signal.SIGTERM])
+"""
+HELLO = "INFO started: topic never, from the start"
+GONE = "ERROR stopped: there is no partition 0 of a topic never"
+ONCE, AGAIN = "    it warns at once", "    and again, only after 30 seconds"
+WAIT_1, WAIT_2 = (f"WARNING trying again in {wait} s: why" for wait in (1, 2))
+
+
+@pytest.mark.parametrize(
+    ("cases", "lines", "wrong"),
+    [
+        (no_topic, [(0, HELLO), (1, "K"), (31, "K"), (61, GONE)], []),
+        (no_topic, [(0, HELLO), (1, "K"), (31, "K"), (61, "K"), (61, GONE)], []),
+        (no_topic, [(0, HELLO), (61, GONE)], [ONCE, AGAIN]),
+        (no_topic, [(0, HELLO), (1, "K"), (61, GONE)], [AGAIN]),
+        (no_topic, [(0, HELLO), (1, "K"), (21, "K"), (51, "K"), (61, GONE)], [AGAIN]),
+        (no_topic, [(0, HELLO), (20, "K"), (50, "K"), (61, GONE)], [ONCE]),
+        (kafka_long, [(0, "K"), (31, "K")], []),
+        (kafka_long, [(0, "K")], ["the same warning goes out again"]),
+        (kafka_long, [(0, "K"), (20, "K")], ["    after 30 seconds"]),
+        (postgres_late, [(0, WAIT_1), (1, WAIT_2), (3, WAIT_2)], []),
+        (postgres_late, [(0, WAIT_1), (1, WAIT_1), (2, WAIT_1)], ["    the waits of the log"]),
+        (
+            postgres_late,
+            [(0, WAIT_1), (0, WAIT_2), (0, WAIT_2)],
+            ["    and the ones that happened"],
+        ),
+    ],
+)
+def test_what_the_log_has_to_say(
+    cases: check_outages.Group,
+    lines: list[tuple[int, str]],
+    wrong: list[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A consumer that says too little, too much or at the wrong time is seen by the case that looks at
+    that, and by no other. The times are those of the log, so nobody waits for them.
+    """
+    monkeypatch.setattr(check_stops, "MISSING_S", 1)
+    monkeypatch.setattr(check_stops, "WAITS", [1, 2, 2])
+    file = tmp_path / "tells.py"
+    told = [(at, "WARNING Kafka: gone" if text == "K" else text) for at, text in lines]
+    file.write_text(f"LINES, ENDS = {told}, {cases is no_topic}\n{TELLS}")
+    kafka: Any = SimpleNamespace(topics=list)
+    place = NoServers(f"{sys.executable} {file}", {}, None, kafka, "never")  # type: ignore[arg-type]
+    if wrong and cases is kafka_long and len(lines) == 1:
+        monkeypatch.setattr(check_stops, "LATE_S", 1 - check_stops.QUIET_S)
+    found = [about for about, got, wanted in cases(place) if got != wanted]
+    assert found == wrong
 
 
 @pytest.mark.parametrize("told", ["a-password", MARK])
