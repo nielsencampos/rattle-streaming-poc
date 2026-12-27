@@ -1496,11 +1496,11 @@ Estos 7 comentarios antiguos estaban equivocados:
 | `work` del consumer | Una señal solo se ve entre dos partes | También detiene un intento que abre una conexión y lee el offset |
 | `next_part` del consumer | La parte tiene que estar después del offset de la base | Puede estar en ese offset, que es el próximo por guardar |
 | `reason` de `line` | Un error es de una conexión perdida, o un defecto | `Lost` es también para lo que le falta a Linux por un momento, como memoria |
-| `told_offset` del saver | Un texto que dice que no hay offset | Dice `null` para una fila con cualquier otra cosa, o cuántas filas hay |
+| `told_offset` de `saver` | Un texto que dice que no hay offset | Dice `null` para una fila con cualquier otra cosa, o cuántas filas hay |
 | `with`, en las pruebas de `event` | Los bytes cambian a partir de un lugar | Solo cambian tantos como son los nuevos |
 | `with_headers`, en las pruebas del codec de Kafka | Hace un registro, con un argumento que no existe | Hace un lote entero |
 | `refused`, en las pruebas de Base64 | El texto no tiene bytes | Dice si `decode` rechaza el texto |
 
-**Los comentarios nuevos también tuvieron errores.** Dos decían más de lo que está probado: dónde queda `input` después de un error, en `wire`, y que el offset solo avanza si algo se guardó, en `after` del consumer. Otros dos decían que una función no tiene contrato, y tiene uno pequeño. El primero se vio cuando se leyó la especificación para otra función, y los demás los vio el responsable del proyecto. Ninguna verificación ve eso.
+**Los comentarios nuevos también tuvieron errores.** Dos decían más de lo que está probado: dónde queda `input` después de un error, en `wire`, y que el offset solo avanza si algo se guardó, en `after` del consumer. Otros dos decían que una función no tiene contrato, y tiene uno pequeño. El primero se vio en una segunda lectura de los contratos, y los demás los vio el responsable del proyecto. Ninguna verificación ve eso.
 
-**Roto a propósito.** La prueba del scan tiene 15 funciones con un comentario equivocado y 11 textos que tienen que pasar. Después se quitó cada una de 20 partes de la verificación, una a la vez. La primera vez, la prueba no vio una de ellas, la del bloque con título y nada debajo, y ahora la ve. En una copia de un archivo real, un argumento que cambió de nombre, uno que faltaba, uno de más, un `Returns:` que faltaba y un archivo sin comentarios se vieron todos.
+**Roto a propósito.** La prueba de `scan_rattle.py` tiene 15 funciones con un comentario equivocado y 11 textos que tienen que pasar. Después se quitó cada una de 20 partes de la verificación, una a la vez. La primera vez, la prueba no vio una de ellas, la del bloque con título y nada debajo, y ahora la ve. En una copia de un archivo real, un argumento que cambió de nombre, uno que faltaba, uno de más, un `Returns:` que faltaba y un archivo sin comentarios se vieron todos.

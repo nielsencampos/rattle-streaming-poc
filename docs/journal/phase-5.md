@@ -1496,11 +1496,11 @@ These 7 old comments were wrong:
 | `work` of the consumer | A signal is only looked at between two parts | It also stops a try that opens a connection and reads the offset |
 | `next_part` of the consumer | The part has to be after the offset of the database | It may be at that offset, which is the next one to save |
 | `reason` of `line` | An error is of a lost connection, or a defect | `Lost` is also for what Linux lacks for now, such as memory |
-| `told_offset` of the saver | A text that says that there is no offset | It says `null` for one row with anything else, or how many rows there are |
+| `told_offset` of `saver` | A text that says that there is no offset | It says `null` for one row with anything else, or how many rows there are |
 | `with`, in the tests of `event` | The bytes change from a place on | Only as many change as the new ones are |
 | `with_headers`, in the tests of the Kafka codec | It makes a record, with an argument that does not exist | It makes a whole batch |
 | `refused`, in the tests of Base64 | The text has no bytes | It says whether `decode` refuses the text |
 
-**The new comments had mistakes too.** Two said more than what is proved: where `input` is after an error, in `wire`, and that the offset only moves if something was saved, in `after` of the consumer. Two others said that a function has no contract, and it has a small one. The first was seen when the specification was read for another function, and the others by the maintainer. No check sees that.
+**The new comments had mistakes too.** Two said more than what is proved: where `input` is after an error, in `wire`, and that the offset only moves if something was saved, in `after` of the consumer. Two others said that a function has no contract, and it has a small one. The first was seen in a second reading of the contracts, and the others by the maintainer. No check sees that.
 
-**Broken on purpose.** The test of the scan has 15 functions with a wrong comment and 11 texts that have to pass. Each of 20 parts of the check was then taken out, one at a time. The first time, the test did not see one of them, the block with a title and nothing under it, and now it does. In a copy of a real file, an argument that changed its name, one that was missing, one too many, a missing `Returns:` and a file with no comments were all seen.
+**Broken on purpose.** The test of `scan_rattle.py` has 15 functions with a wrong comment and 11 texts that have to pass. Each of 20 parts of the check was then taken out, one at a time. The first time, the test did not see one of them, the block with a title and nothing under it, and now it does. In a copy of a real file, an argument that changed its name, one that was missing, one too many, a missing `Returns:` and a file with no comments were all seen.

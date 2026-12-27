@@ -2,9 +2,9 @@
 # Proves everything in rattle/ and prints the summary to paste in a pull request (ADR 8).
 #
 # It fails if the compiler is not the pinned one, if scan_rattle.py finds a hole, an axiom, a skipped
-# proof, a line over 100 characters or a function with a wrong comment or none, if a file is not laid out as Rattle's formatters lay it out, if
-# any proof or test fails, or if the build prints an axiom. Bazel's own log goes to
-# .cache/check_rattle.log. Arguments go to Bazel, such as --jobs=4.
+# proof, a line over 100 characters or a function with a wrong comment or none, if a file is not laid
+# out as Rattle's formatters lay it out, if any proof or test fails, or if the build prints an axiom.
+# Bazel's own log goes to .cache/check_rattle.log. Arguments go to Bazel, such as --jobs=4.
 #
 #   scripts/check_rattle.sh
 #   scripts/check_rattle.sh --jobs=4
