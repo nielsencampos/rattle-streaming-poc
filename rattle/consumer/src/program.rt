@@ -90,7 +90,8 @@ fn pause(signals: u32, wait_ms: u32) -> Option<Early> {
 ///     It waits 1 second after the first try, and then twice the wait before, up to 30 seconds.
 ///
 /// Not proved:
-///     The waits, the errors and that it ends. It has no contract: this is only read and tested.
+///     The waits, the errors and that it ends. The contract only asks for the port. The rest is
+///     only read and tested.
 #[partial]
 #[never_panics]
 #[unconfined]
@@ -284,7 +285,8 @@ fn asked_of_kafka(settings: &Settings, start: Start) -> client::Settings
 ///     teller: Who writes the log.
 ///
 /// Not proved:
-///     The last line, and that it ends. It has no contract: this is only read and tested.
+///     The last line, and that it ends. The contract only asks for the port. The rest is only read
+///     and tested.
 #[partial]
 #[never_panics]
 #[unconfined]
