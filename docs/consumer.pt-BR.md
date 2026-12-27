@@ -17,7 +17,7 @@ O producer e o `show-messages` também usam o tópico e a porta do Kafka, e conf
 | `TREMOR_KAFKA_PORT` | `9092` | A porta do Kafka neste computador: de 1 a 5 algarismos, e de 1 a 65535. |
 | `TREMOR_POSTGRES_PORT` | `5432` | A porta do PostgreSQL neste computador, com a mesma regra. |
 
-O endereço é sempre `127.0.0.1`, o banco é `tremor` e a partição é a 0. Para iniciar o de Python, em `python/`: `uv run --env-file ../.env consume`. O de Go, em `go/`: `(set -a; . ../.env; go run ./cmd/consume)`. O de Rattle, em `rattle/`, no computador que tem o compilador: `bazel build //consumer/program:consume`, e depois `(set -a; . ../.env; bazel-bin/consumer/program/consume)`. Só um consumer roda de cada vez.
+O endereço é sempre `127.0.0.1`, o banco é `tremor` e a partição é a 0. Nenhuma variável do próprio PostgreSQL, como `PGHOSTADDR`, muda a conexão. Para iniciar o de Python, em `python/`: `uv run --env-file ../.env consume`. O de Go, em `go/`: `(set -a; . ../.env; go run ./cmd/consume)`. O de Rattle, em `rattle/`, no computador que tem o compilador: `bazel build //consumer/program:consume`, e depois `(set -a; . ../.env; bazel-bin/consumer/program/consume)`. Só um consumer roda de cada vez.
 
 ## Frases do log
 
@@ -30,8 +30,8 @@ A [decisão 45](adr/0045-one-line-that-may-be-lost.pt-BR.md) diz como uma linha 
 | `INFO` | `batch saved: RECORDS records, next offset OFFSET, MS ms` | Uma linha para cada parte, quando ela inteira está salva. Uma parte tem até 1.000 records, e normalmente é uma transação ([decisão 40](adr/0040-a-large-response-is-saved-in-parts.pt-BR.md)). `RECORDS` conta os salvos e os recusados. |
 | `INFO` | `stopped: a signal asked for it` | SIGTERM ou SIGINT. |
 | `WARNING` | `refused: offset OFFSET, REASON` | Uma linha para cada record recusado, antes da linha da parte dele. `REASON` é um dos motivos da [lista](message-format.pt-BR.md#o-que-um-consumer-recusa-e-em-que-ordem). |
-| `WARNING` | `trying again in SECONDS s: WHY` | O PostgreSQL não aceitou uma parte, ou não está lá quando o consumer inicia, e isso pode passar. Depois de um sinal não há linha, porque não há outra tentativa. Se a resposta de um `COMMIT` se perde, o de Rattle tenta de novo na hora, sem linha, e só escreve isto e espera na segunda vez seguida. Os de Python e Go fazem isso já na primeira ([decisão 61](adr/0061-what-the-program-carries-to-the-next-part.pt-BR.md)). |
-| `WARNING` | `Kafka: WHY` | Um problema com o Kafka que passa. O cliente se conecta de novo sozinho. Cada tipo de erro sai uma vez em uma queda, e de novo a cada 30 segundos enquanto ela dura. |
+| `WARNING` | `trying again in SECONDS s: WHY` | O PostgreSQL não aceitou uma parte, ou não está lá quando o consumer inicia, e isso pode passar. Depois de um sinal não há linha, porque não há outra tentativa. Se a resposta de um `COMMIT` se perde, o de Rattle tenta de novo na hora, sem linha, e só escreve isto e espera na segunda vez seguida. Os de Python e Go fazem isso já na primeira. Se só uma recusa, ou a linha do offset, já estava lá, é o contrário: o de Python escreve isto e espera, e os outros tentam de novo na hora ([decisão 61](adr/0061-what-the-program-carries-to-the-next-part.pt-BR.md)). |
+| `WARNING` | `Kafka: WHY` | Um problema com o Kafka que passa. O cliente se conecta de novo sozinho. Cada tipo de erro sai uma vez em uma queda, e de novo a cada 30 segundos enquanto ela dura. Para o de Rattle, uma queda termina com qualquer leitura boa, mesmo vazia. Para os de Python e Go, ela termina quando chega algo novo do tópico: uma segunda queda antes disso é a mesma. |
 | `WARNING` | `LINES log lines lost` | Linhas que não acharam espaço, como explicado abaixo. |
 | `ERROR` | `stopped: WHY` | Parou de vez, e alguém precisa olhar. |
 
@@ -52,10 +52,10 @@ O que vem depois de `stopped: `, como erro. O código do programa é 0 em todos 
 | `TREMOR_POSTGRES_PORT is not a port` | O mesmo. |
 | `offset OFFSET: version VERSION is unknown` | Uma mensagem de outra versão. Tudo antes dela está salvo. |
 | `the record at offset OFFSET is not the one that was saved: the topic was made again, or lost its end` | Outro log ([decisão 41](adr/0041-the-consumer-recognizes-the-log.pt-BR.md)). |
-| `offset OFFSET is not in the log, WHY` | O log é mais curto do que o que foi salvo, ou o começo dele sumiu. |
+| `offset OFFSET is not in the log, WHY` | O log é mais curto do que o que foi salvo, ou o começo dele sumiu. Se nenhum record chegou ainda, o de Python escreve `of the start` no lugar do número. |
 | `there is no partition 0 of a topic TOPIC` | Por 60 segundos. |
-| `a refused record from OFFSET to OFFSET is already there, and the offset is not: is it another log with the same name?` | Também outro log ([decisão 47](adr/0047-a-row-that-is-already-there.pt-BR.md)). Os dois são o primeiro e o último record da parte. |
-| `the offset is OFFSET, and not from OFFSET to OFFSET: somebody else moves it` | Dois consumers ao mesmo tempo. O primeiro `OFFSET` é o do banco, ou `missing` se a linha sumiu. O segundo é o que estava salvo antes da parte, ou o do primeiro record dela se nada estava. O terceiro é o seguinte ao último record dela. |
+| `a refused record from OFFSET to OFFSET is already there, and the offset is not: is it another log with the same name?` | Também outro log ([decisão 47](adr/0047-a-row-that-is-already-there.pt-BR.md)). Os dois são o primeiro e o último record da parte. Se a parte já estava salva até o meio, o de Rattle começa no primeiro record que falta. |
+| `the offset is OFFSET, and not from OFFSET to OFFSET: somebody else moves it` | Dois consumers ao mesmo tempo. O primeiro `OFFSET` é o do banco, ou `missing` se a linha sumiu. O segundo é o que estava salvo antes da parte, ou o do primeiro record dela se nada estava. O terceiro é o seguinte ao último record dela. Se a parte já estava salva até o meio, o segundo é onde ela parou, mas no de Go ele ainda é o de antes da parte. |
 | `Kafka: WHY` | O Kafka ou o cliente dele deu um erro que não passa. |
 | `PostgreSQL CODE: WHY` | O PostgreSQL deu um erro que não passa. `CODE` tem 5 caracteres, ou é `connection` se não houver código. |
 
