@@ -1361,3 +1361,22 @@ One comment said less than it should: `ask` also gives `Broken` after a signal, 
 | Each of the three limits, with 1 second more | `TestDefaultLimits` |
 | The code of before, with the line after the signal | The new test of the signal, and no other of its package |
 | Another number of the unknown version | `TestSharedTopic`, with no need of the test that is gone |
+
+## The comments of the Go code
+
+2026-12-27, in a container in the cloud. The maintainer wants the layout of the Python comments in Go too, as in Rattle. The code of each function was read before its comment was written again.
+
+- **41 comments in 13 files** have now `Args:`, `Returns:` and `Raises:`, and blocks such as `Time:` and `Up to who calls:` where they are needed. An obvious function keeps its one sentence, and so do the tests and the package `servers`, which only they use.
+- **Only comments change.** The parser of Go read the 35 files with no comments, before and after, and what it printed is the same.
+- **No defect was found in the code.** These 6 old comments were wrong, or left something out:
+
+| Function | What the comment said | What the code does |
+|---|---|---|
+| `kafka.New` | Each problem that passes goes to `warn` | Each kind goes only once in an outage, and again after 30 seconds |
+| `kafka.New` | The reader starts after a position | It starts at the last record that was saved, and does not hand it over |
+| `Reader.Close` | It ends the connections | It waits 500 ms, and the library may still be closing |
+| `Reader.question` | The count starts again in two cases | There is a third one: the topic is missing |
+| `Reader.problem` | It gives no error if this one passes | Nor while the topic is missing for less than 60 seconds |
+| `Store.savePart`, `Store.write` | A row that is already there leads to a new reading of the offset | So does an offset that somebody else moved, with no such row |
+
+**What is not checked:** no tool compares a comment with the code. Only somebody who reads both sees a mistake.

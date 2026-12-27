@@ -1361,3 +1361,22 @@ Un comentario decía menos de lo que debía: `ask` también da `Broken` después
 | Cada uno de los tres límites, con 1 segundo más | `TestDefaultLimits` |
 | El código de antes, con la línea después de la señal | La prueba nueva de la señal, y ninguna otra de su paquete |
 | Otro número en la versión desconocida | `TestSharedTopic`, sin necesitar la prueba que salió |
+
+## Los comentarios del código en Go
+
+27/12/2026, en un contenedor en la nube. El responsable del proyecto quiere el formato de los comentarios de Python también en Go, como en Rattle. El código de cada función se leyó antes de escribir de nuevo su comentario.
+
+- **41 comentarios en 13 archivos** tienen ahora `Args:`, `Returns:` y `Raises:`, y bloques como `Time:` y `Up to who calls:` donde hacen falta. Una función obvia se queda con su única frase, y también las pruebas y el paquete `servers`, que solo ellas usan.
+- **Solo cambian comentarios.** El parser de Go leyó los 35 archivos sin los comentarios, antes y después, y lo que imprimió es igual.
+- **No se encontró ningún defecto en el código.** Estos 6 comentarios antiguos estaban mal, o dejaban algo afuera:
+
+| Función | Lo que decía el comentario | Lo que hace el código |
+|---|---|---|
+| `kafka.New` | Cada problema que pasa va a `warn` | Cada tipo va solo una vez en una caída, y otra vez después de 30 segundos |
+| `kafka.New` | El lector empieza después de una posición | Empieza en el último `record` que se guardó, y no lo entrega |
+| `Reader.Close` | Termina las conexiones | Espera 500 ms, y la biblioteca todavía puede estar cerrando |
+| `Reader.question` | La cuenta vuelve a empezar en dos casos | Hay un tercero: el tópico está ausente |
+| `Reader.problem` | No da error si este pasa | Tampoco mientras el tópico está ausente hace menos de 60 segundos |
+| `Store.savePart`, `Store.write` | Una fila que ya está ahí lleva a una nueva lectura del offset | Un offset que otra persona movió también, sin esa fila |
+
+**Lo que no se verifica:** ninguna herramienta compara un comentario con el código. Solo quien lee los dos ve un error.

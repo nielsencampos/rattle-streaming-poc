@@ -1361,3 +1361,22 @@ Um comentário dizia menos do que devia: `ask` também dá `Broken` depois de um
 | Cada um dos três limites, com 1 segundo a mais | `TestDefaultLimits` |
 | O código de antes, com a linha depois do sinal | O teste novo do sinal, e nenhum outro do pacote |
 | Outro número na versão desconhecida | `TestSharedTopic`, sem precisar do teste que saiu |
+
+## Os comentários do código em Go
+
+27/12/2026, em um contêiner na nuvem. O mantenedor quer o formato dos comentários do Python também no Go, como em Rattle. O código de cada função foi lido antes de o comentário dela ser escrito de novo.
+
+- **41 comentários em 13 arquivos** têm agora `Args:`, `Returns:` e `Raises:`, e blocos como `Time:` e `Up to who calls:` onde é preciso. Uma função óbvia fica com a sua única frase, e assim também os testes e o pacote `servers`, que só eles usam.
+- **Só comentários mudam.** O parser do Go leu os 35 arquivos sem os comentários, antes e depois, e o que ele imprimiu é igual.
+- **Nenhum defeito foi achado no código.** Estes 6 comentários antigos estavam errados, ou deixavam algo de fora:
+
+| Função | O que o comentário dizia | O que o código faz |
+|---|---|---|
+| `kafka.New` | Cada problema que passa vai para `warn` | Cada tipo vai só uma vez em uma queda, e de novo depois de 30 segundos |
+| `kafka.New` | O leitor começa depois de uma posição | Ele começa no último record que foi salvo, e não o entrega |
+| `Reader.Close` | Ele termina as conexões | Ele espera 500 ms, e a biblioteca ainda pode estar fechando |
+| `Reader.question` | A conta recomeça em dois casos | Há um terceiro: o tópico está ausente |
+| `Reader.problem` | Não dá erro se este passa | Nem enquanto o tópico está ausente há menos de 60 segundos |
+| `Store.savePart`, `Store.write` | Uma linha que já está lá leva a uma nova leitura do offset | Um offset que outra pessoa moveu também leva, sem essa linha |
+
+**O que não é conferido:** nenhuma ferramenta compara um comentário com o código. Só quem lê os dois vê um erro.
