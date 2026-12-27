@@ -2,9 +2,11 @@
 Test Check Stops
 
 The check of why the consumer stops must accept a right consumer and refuse a wrong one. The CI does
-not have the compiler of Rattle, so the right one is the consumer in Python. The servers are real.
+not have the compiler of Rattle, so the right ones are the consumers in Python and in Go. The
+servers are real.
 """
 
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -37,30 +39,97 @@ PYTHON = Words(
     tail=" (after ",
     librdkafka=True,
 )
+# The same of the one in Go: the words of `franz-go` and of `pgx`. No warning may come before it
+# stops, and none of its warnings of Kafka has a part that changes.
+GO = Words(
+    "which goes from 5 to 5",
+    "which goes from 0 to 2",
+    'PostgreSQL 28P01: password authentication failed for user "tremor_consumer"',
+    "PostgreSQL 42501: permission denied for table earthquake_revisions",
+    'PostgreSQL 42P01: relation "earthquake_revisions" does not exist',
+    librdkafka=True,
+)
+# With all the groups at once, the machine of the CI would have 16 servers.
+halves = pytest.mark.parametrize("half", [GROUPS[::2], GROUPS[1::2]], ids=["one half", "the other"])
 
 
-@pytest.mark.parametrize("half", [GROUPS[::2], GROUPS[1::2]], ids=["one half", "the other"])
+@pytest.fixture(scope="module")
+def go_consumer(tmp_path_factory: pytest.TempPathFactory) -> str:
+    """
+    Build the consumer in Go.
+
+    Args:
+        tmp_path_factory (pytest.TempPathFactory): Makes the folder of the program.
+
+    Returns:
+        str: The path of the program.
+    """
+    program = tmp_path_factory.mktemp("go") / "consume"
+    folder = Path(__file__).parents[2] / "go"
+    subprocess.run(["go", "build", "-o", program, "./cmd/consume"], cwd=folder, check=True)
+    return str(program)
+
+
+def every_case_is_right(
+    path: str,
+    words: Words,
+    half: list[check_outages.Group],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    Take a consumer through some groups, with its own words.
+
+    Args:
+        path (str): The program.
+        words (Words): What it says in its own way.
+        half (list[check_outages.Group]): The groups that run together.
+        monkeypatch (pytest.MonkeyPatch): Changes the words and the command line.
+        capsys (pytest.CaptureFixture[str]): Reads what the check says.
+    """
+    names = [one.__name__ for one in half]
+    monkeypatch.setattr(check_stops, "WORDS", words)
+    monkeypatch.setattr(sys, "argv", ["check_stops.py", path, *names, "--logs"])
+    code = check_outages.main(GROUPS)
+    said = capsys.readouterr().out
+    assert code == 0, said
+    assert all(f"---- {name}" in said for name in names)
+
+
+@halves
 def test_the_consumer_in_python(
     half: list[check_outages.Group],
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """
-    It goes through every group, with its own words. With all at once, the machine of the CI would
-    have 16 servers.
+    It goes through every group.
 
     Args:
         half (list[check_outages.Group]): The groups that run together.
         monkeypatch (pytest.MonkeyPatch): Changes the words and the command line.
         capsys (pytest.CaptureFixture[str]): Reads what the check says.
     """
-    names = [one.__name__ for one in half]
-    monkeypatch.setattr(check_stops, "WORDS", PYTHON)
-    monkeypatch.setattr(sys, "argv", ["check_stops.py", RIGHT, *names, "--logs"])
-    code = check_outages.main(GROUPS)
-    said = capsys.readouterr().out
-    assert code == 0, said
-    assert all(f"---- {name}" in said for name in names)
+    every_case_is_right(RIGHT, PYTHON, half, monkeypatch, capsys)
+
+
+@halves
+def test_the_consumer_in_go(
+    half: list[check_outages.Group],
+    go_consumer: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    It goes through every group too. The CI runs this one in the job of Go.
+
+    Args:
+        half (list[check_outages.Group]): The groups that run together.
+        go_consumer (str): The program.
+        monkeypatch (pytest.MonkeyPatch): Changes the words and the command line.
+        capsys (pytest.CaptureFixture[str]): Reads what the check says.
+    """
+    every_case_is_right(go_consumer, GO, half, monkeypatch, capsys)
 
 
 def test_a_wrong_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

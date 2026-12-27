@@ -12,7 +12,7 @@ minute. Needs Docker. In `python/`:
     uv run python ../scripts/check_stops.py ../rattle/bazel-bin/consumer/program/consume
 
 The words that it asks for are the ones of the consumer in Rattle. `test_check_stops.py` puts the
-ones of the consumer in Python in their place, and the CI runs it.
+ones of the consumers in Python and in Go in their place, and the CI runs it.
 
 With names of groups after the program, such as `together full_log`, only those run.
 """
@@ -86,8 +86,9 @@ class Words:
     table: str
     passing: tuple[str, ...] = ()  # the warnings that may come before it stops
     tail: str = "\n"  # where the part of a warning of Kafka that changes each time starts
-    # Whether its client is `librdkafka`. It goes on to the address that Kafka gives, and asks for
-    # more by itself, before the program has done anything with what came.
+    # Whether its client is `librdkafka`, or asks for more by itself as it does, before the program
+    # has done anything with what came. `librdkafka` also goes on to the address that Kafka gives.
+    # The one of Go does not: it never leaves the port that it got.
     librdkafka: bool = False
 
 

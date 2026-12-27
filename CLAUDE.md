@@ -40,7 +40,7 @@ uv run playwright install --only-shell chromium                  # the browser o
 uv run ruff check --config pyproject.toml . ../scripts           # lint (add --fix to correct)
 uv run ruff format --config pyproject.toml . ../scripts          # format (CI adds --check)
 uv run mypy                                                      # types, strict
-uv run pytest --cov                                              # tests, needs Docker and a browser, fails under 95%
+uv run pytest --cov                                              # tests, needs Docker, Go and a browser, fails under 95%
 uv run codespell --toml pyproject.toml ..                        # spelling of everything in English
 uv run python ../scripts/check_docs.py                           # links and equal structure
 uv run python ../scripts/scan_rattle.py                          # no hole, axiom or skipped proof in rattle/

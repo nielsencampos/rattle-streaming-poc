@@ -109,13 +109,14 @@ jobs:
         run: uv sync --locked
 
       # They mostly wait, so they run at the same time. The job `test` leaves these scripts out of
-      # its coverage, and here each one has to get to the same limit alone.
+      # its coverage, and here each one has to get to the same limit alone. The consumer in Go goes
+      # through check_stops.py in the job `go`.
       - name: Run the tests of the three scripts, and check the coverage of each
         run: |
-          part() { COVERAGE_FILE=".coverage.$1" uv run pytest --cov --cov-report= --cov-fail-under=0 "tests/test_$1.py"; }
+          part() { COVERAGE_FILE=".coverage.$1" uv run pytest --cov --cov-report= --cov-fail-under=0 "tests/test_$1.py" "${@:2}"; }
           part measure_consumer > measure.log 2>&1 &
           measure=$!
-          part check_stops > stops.log 2>&1 &
+          part check_stops --deselect tests/test_check_stops.py::test_the_consumer_in_go > stops.log 2>&1 &
           stops=$!
           part check_outages || failed=1
           wait "$measure" || failed=1
@@ -152,6 +153,10 @@ jobs:
 
       - name: Check the format, the code and its rules, and run the tests with coverage
         run: ../scripts/check_go.sh
+
+      # After the others, and not beside them: some of its cases measure how long the program waits.
+      - name: See why the program stops, with real servers
+        run: uv run pytest tests/test_check_stops.py::test_the_consumer_in_go
 
   text:
     runs-on: ubuntu-24.04

@@ -1501,3 +1501,30 @@ Con un producer que envía cada registro solo, que es el peor caso, `5 an unknow
 **Sin verificar:** el programa en Rattle con el script como está ahora. Sus palabras y su intermediario son los mismos, pero solo la máquina que tiene el compilador puede ejecutarlo.
 
 **Tampoco verificado:** una máquina muy ocupada. `postgres_late` mide las esperas con 0,5 segundos de margen, y en el CI se ejecuta al lado de otros tres grupos. La regla es que lo que mide tiempo se ejecuta solo, así que ese margen puede ser corto ahí. Pasó en la primera ejecución, en la que el job entero tardó 240 segundos.
+
+## El consumer en Go también pasa por todos los grupos de check_stops.py
+
+27/12/2026, en un contenedor en la nube con 4 núcleos. La auditoría vio que ningún grupo de `check_stops.py` se ejecutaba en el CI con el programa en Go: solo se habían ejecutado a mano. Ahora se ejecutan los ocho, con servidores reales.
+
+- **No se encontró ninguna diferencia en el programa.** Pasó los 68 casos la primera vez, y nada en `go/` cambia.
+- **Sus palabras** están en la prueba, al lado de las de Python: cinco frases de `franz-go` y de `pgx`, que `docs/consumer.md` permite. No tiene ninguna otra excepción. En 14 ejecuciones de `another_log`, 12 de ellas de a cuatro, no dio ningún aviso antes de detenerse, así que la prueba no permite ninguno.
+- **`together` también lo espera.** `franz-go` también pide más por su cuenta. Las líneas que la verificación espera, con `next offset 3` o `from offset 3` al final, son las que el programa en Go escribe.
+- **Dónde se ejecuta:** en el job `go`, después de `check_go.sh` y no al lado, porque `postgres_late` y `kafka_long` miden cuánto espera el programa. Se ejecutan cuatro grupos a la vez, así que hay 8 servidores, un Kafka y un PostgreSQL para cada grupo.
+- **Cuánto cuesta:** 2 minutos y 24 segundos aquí. En el CI, el job tardaba de 2,5 a 3 minutos antes, y el más largo, `test`, tarda 5,5, así que el total debería quedar más o menos igual.
+
+**Visto fallar:** diez copias equivocadas del programa, cada una por el grupo que mira eso:
+
+| Lo que se cambió | Lo que lo vio |
+|---|---|
+| La espera más larga es de 20 segundos | `postgres_late` |
+| El mismo aviso de Kafka sale otra vez después de 20 segundos | `kafka_long` |
+| Nunca sale otra vez | `no_topic` |
+| El primer `record` no se compara con el último que se guardó | `another_log` |
+| La frase no tiene los límites del log | `another_log` |
+| Un offset después del final de la parte no se mira | `together` |
+| Un error de falta de permiso pasa | `refused_by_postgres` |
+| Una contraseña equivocada pasa | `refused_by_postgres` |
+| Las líneas perdidas solo se cuentan hasta 9 | `full_log` |
+| Solo se leen los `records` de transacciones terminadas | `cancelled` |
+
+**No verificado:** el tiempo en el propio CI, que solo se sabe cuando se ejecuta allí.

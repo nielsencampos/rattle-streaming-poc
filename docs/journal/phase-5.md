@@ -1501,3 +1501,30 @@ With a producer that sends each record alone, which is the worst case, `5 an unk
 **Not checked:** the program in Rattle with the script as it is now. Its words and its relay are the same, but only the machine with the compiler can run it.
 
 **Not checked either:** a very busy machine. `postgres_late` measures the waits with 0.5 seconds to spare, and in the CI it runs beside three other groups. The rule is that what measures time runs alone, so this may be too short there. It passed in the first run, when the whole job took 240 seconds.
+
+## The consumer in Go goes through all the groups of check_stops.py too
+
+2026-12-27, in a container in the cloud with 4 cores. The audit saw that no group of `check_stops.py` ran in the CI with the program in Go: they had only been run by hand. Now all eight do, with real servers.
+
+- **No difference was found in the program.** It passed the 68 cases the first time, and nothing in `go/` changes.
+- **Its own words** are in the test, next to the ones of Python: five sentences of `franz-go` and of `pgx`, which `docs/consumer.md` allows. It gets no other exception. In 14 runs of `another_log`, 12 of them four at a time, it gave no warning before it stopped, so the test does not allow any.
+- **`together` waits for it too.** `franz-go` also asks for more by itself. The lines that the check waits for, with `next offset 3` or `from offset 3` at the end, are the ones that the program in Go writes.
+- **Where it runs:** in the job `go`, after `check_go.sh` and not beside it, since `postgres_late` and `kafka_long` measure how long the program waits. Four groups run at a time, so there are 8 servers, a Kafka and a PostgreSQL for each group.
+- **What it costs:** 2 minutes and 24 seconds here. In the CI, the job took from 2.5 to 3 minutes before, and the longest one, `test`, takes 5.5, so the whole should take about the same.
+
+**Seen failing:** ten wrong copies of the program, each one by the group that looks at that:
+
+| What was changed | What saw it |
+|---|---|
+| The longest wait is 20 seconds | `postgres_late` |
+| The same warning of Kafka goes out again after 20 seconds | `kafka_long` |
+| It never goes out again | `no_topic` |
+| The first record is not compared with the last one that was saved | `another_log` |
+| The sentence has no limits of the log | `another_log` |
+| An offset after the end of the part is not looked at | `together` |
+| An error of no permission passes | `refused_by_postgres` |
+| A wrong password passes | `refused_by_postgres` |
+| The lost lines are counted only up to 9 | `full_log` |
+| Only the records of finished transactions are read | `cancelled` |
+
+**Not checked:** the time in the CI itself, which is only known when it runs there.
