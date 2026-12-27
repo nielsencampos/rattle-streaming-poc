@@ -1378,13 +1378,30 @@ Un comentario decía menos de lo que debía: `ask` también da `Broken` después
 - **Algunos decían menos de lo que debían.** `next` omitía algunos motivos de `Body`, `open` y `read` omitían el tiempo que se acaba, y `hear_entry` omitía el cliente sin contraseña.
 - **Los estándares:** los comentarios de SHA-256, HMAC, PBKDF2, Base64 y SCRAM ahora dicen que la especificación solo se comparó con el estándar mediante ejemplos.
 
-**Lo que esto enseñó.** El formato nuevo se pidió solo para facilitar la lectura. Pero, en un párrafo, una frase demostrada y otra que solo es verdad parecen iguales. Con `Returns:`, `Raises:` y `Not proved:`, cada línea necesita un lugar, y para elegirlo hay que preguntar qué dice el contrato. Esa pregunta encontró la mayoría de los 19 hasta aquí.
+**El resto: 51 comentarios en 18 archivos.** `consumer` tiene 14 en 10 archivos, `wire` 24 en uno, `line` 8 en dos, `log` 2 en dos, `event` 2 en dos, y `here` uno. No se encontró ningún defecto en el código ni en los contratos. Estos 9 comentarios antiguos decían más de lo que demuestra su contrato:
 
-- **Una segunda lectura también ayudó.** Una auditoría leyó los comentarios con los contratos al lado y encontró la configuración rechazada de `run` y el COMMIT de `save`. Después de ese, el mismo error se encontró en `lost`. La auditoría tiene uno más, para el último pull request.
+| Función | Lo que decía | Lo que está demostrado |
+|---|---|---|
+| `say` | Devuelve `true` si la línea salió entera | Solo que el `true` viene con 0 líneas perdidas en la cuenta. No que la línea es esta, ni que salió |
+| `connect` de `line` | Después de cualquier error el socket se cierra | Sin un socket de Linux, no hay nada que cerrar |
+| `start` | 8 segundos para todo, y ningún lugar si nunca se guardó nada | El final puede llegar un poco después: solo la despedida tiene 1 segundo. Y solo que la base de datos respondió sin ninguna fila |
+| `try_part` | Solo dos cosas pueden atrasar el final, y ninguna señal interrumpe una transacción | El cálculo de la contraseña también puede. Que `poll` ignora un descriptor -1 viene de Linux |
+| `write` de `log` | La parte de una línea que Linux aceptó queda ahí, y la próxima línea sigue desde ahí | Solo qué llamadas hace. El resto viene de Linux |
+| `rows` | Cualquier otro número de filas deshace la parte | Solo que el comando pide exactamente 1 fila. Quien deshace la parte es el cliente y PostgreSQL |
+| `saved_up_to` | Lo que tiene la base de datos es siempre el offset después del último registro guardado | Nada sobre la base de datos |
+| `take_part` y `read` | El consumidor se detiene en una versión desconocida | Solo que dan el número de la versión. Detenerse le toca a quien llama |
+
+- **Algunos decían menos de lo que debían.** `write` omitía el reloj antes de 1970, `deadline_in` el mayor momento, `wait_for_it` una respuesta de `poll` que no significa nada, y `try_part` que la conexión puede estar cerrada también después de `Saved`.
+- **Tres comentarios de las dos primeras partes cambiaron de nuevo,** en tres archivos: `close` y `save` del cliente de Kafka y `save` del cliente de PostgreSQL no tenían `Raises:`. Si el fallo es una de las respuestas, dice `Nothing besides those answers.`
+- **Una especificación cambia, solo en un comentario:** `a RST` ahora es `an RST` en `line/specs/Socket.antt`.
+
+**En total: 110 comentarios en 48 archivos,** y 28 de ellos decían más de lo que está demostrado, u otra cosa.
+
+**Lo que esto enseñó.** El formato nuevo se pidió solo para facilitar la lectura. Pero, en un párrafo, una frase demostrada y otra que solo es verdad parecen iguales. Con `Returns:`, `Raises:` y `Not proved:`, cada línea necesita un lugar, y para elegirlo hay que preguntar qué dice el contrato. Esa pregunta encontró la mayoría de los 28.
+
+- **Una segunda lectura también ayudó.** Una auditoría leyó los comentarios con los contratos al lado y encontró la configuración rechazada de `run`, el COMMIT de `save` y el `true` de `say`. Después del de `save`, el mismo error se encontró en `lost`.
 - **Nadie demuestra un comentario.** El compilador demuestra que el código hace lo que dice el contrato. No lee el `///`, así que un comentario puede estar equivocado con todo en verde. Solo lo ve una persona o una revisión que lea los dos.
-- **Ninguno de los 19 escondía un defecto en el código.** El código hacía lo que dice el contrato, y el comentario prometía más, u otra cosa. Pero quien confía en el comentario y no lee AnTT contaría con una promesa que nadie demostró.
-
-- **Ninguno de los 11 escondía un defecto en el código.** El código hacía lo que dice el contrato, y el comentario prometía más. Pero quien confía en el comentario y no lee AnTT contaría con una promesa que nadie demostró.
+- **Ninguno de los 28 escondía un defecto en el código.** El código hacía lo que dice el contrato, y el comentario prometía más, u otra cosa. Pero quien confía en el comentario y no lee AnTT contaría con una promesa que nadie demostró.
 
 ## Las verificaciones rechazan un grupo que no existe
 

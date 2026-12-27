@@ -43,17 +43,33 @@ fn read_message(bytes: &[u8]) -> Option<Message>
 
 /// Reads the bytes of a record as a message of version 1. It does no IO.
 ///
-/// - Takes: `bytes`, the whole value of a record, whatever it has.
-/// - Gives: `Message`, with every field, if `bytes` are a message from the first byte to the last;
-///   `UnknownVersion`, with the first byte, if that is not 1, even if the rest is wrong too; and
-///   `Malformed` in any other case, without saying what is wrong.
-/// - Always: the bytes of every message of version 1 give `Message`, and no two messages have the
-///   same bytes. A message that is given has only texts in UTF-8, each with at most 32,767 bytes.
-/// - Errors: none besides those answers. It always ends and never panics. That it does not run out
-///   of memory or stack is only tested, not proved.
-/// - Up to who calls: a value with no bytes also gives `Malformed`, but its reason is another one,
-///   `empty message` (ADR 46). Look at it before calling. The limits of the numbers, an empty id,
-///   a repeated one and the character zero are for the validator: here they are accepted.
+/// Args:
+///     bytes: The whole value of a record, whatever it has.
+///
+/// Returns:
+///     Message: With every field, if `bytes` are a message from the first byte to the last.
+///     UnknownVersion: With the first byte, if that is not 1, even if the rest is wrong too.
+///     Malformed: In any other case, without saying what is wrong.
+///
+/// Raises:
+///     Nothing besides those answers.
+///
+/// Always:
+///     The bytes of every message of version 1 give `Message`, and no two messages have the same
+///     bytes.
+///     A message that is given has only texts in UTF-8, each with at most 32,767 bytes.
+///     It ends and never panics.
+///
+/// Not proved:
+///     That it does not run out of memory or stack. That is tested.
+///
+/// Not checked:
+///     The limits of the numbers, an empty id, a repeated one and the character zero. They are for
+///     the validator: here they are accepted.
+///
+/// Up to who calls:
+///     A value with no bytes also gives `Malformed`, but its reason is another one, `empty message`
+///     (ADR 46). Look at it before calling.
 pub fn decode(bytes: &[u8]) -> Decoded
     ensures answer { rules.Answer bytes.now result }
     ensures good {

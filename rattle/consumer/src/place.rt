@@ -205,15 +205,36 @@ pub(crate) fn look(
 
 /// Opens the first connection and reads where the last part ended.
 ///
-/// - Takes: the `server`, with a port that is not 0, and the `partition`.
-/// - Gives: the connection, ready for `try_part`, and the place, or `None` if nothing was ever
-///   saved from this partition. The offset of the place is the one after its last record.
-/// - Errors: the `Cause` of the client. `Unexpected` is also for a row that no consumer writes,
-///   such as one whose two offsets do not follow each other. The connection is closed, exactly
-///   once.
-/// - Time: 8 seconds for all of it. A signal stops it at once.
-/// - Not proved, but tested: that the question asks for these four columns, in this order. That
-///   the commands of the connection are `STATEMENTS` is seen in the code.
+/// Args:
+///     server: The server, with a port that is not 0.
+///     partition: The partition.
+///
+/// Returns:
+///     The connection, ready for `try_part`, and the place, or `None` if the database answered with
+///     no row. The offset of the place is the one after its last record.
+///
+/// Raises:
+///     Unexpected: Also for a row that no consumer writes, such as one whose two offsets do not
+///         follow each other.
+///     The other causes: As `open` and `read` of the client give them, and `Line` if Linux refuses
+///         the clock.
+///     After any error the connection, if there was one, is closed, exactly once.
+///
+/// Time:
+///     8 seconds for all of it. The end may come later by the time between two readings of the
+///     clock, by the calculation of the password, which nothing stops, and by the second of the
+///     goodbye.
+///
+/// Signals:
+///     One stops the connection and the reading at once, but not the goodbye: see `close` of the
+///     client.
+///
+/// Not proved:
+///     That it ends, since that needs a clock that moves.
+///     That no row means that nothing was ever saved from this partition. That is what the
+///     consumers write.
+///     That the question asks for these four columns, in this order. That is tested.
+///     That the commands of the connection are `STATEMENTS`. That is seen in the code.
 #[partial]
 #[never_panics]
 #[unconfined]

@@ -184,13 +184,25 @@ fn add_started(out: &mut Vec<u8>, topic: &[u8]) {
 
 /// Makes one sentence of the log, for `log::write`. It does no IO.
 ///
-/// - Takes: `sentence`, what happened, with its numbers.
-/// - Gives: its level and its text, in the words of `docs/consumer.md`. That is tested, not proved.
-///   Seconds are whole: the rest of the milliseconds is left out.
-/// - What a server wrote never goes out, but for the code of an error of PostgreSQL, if it is 5
-///   capital letters or digits. That it is checked is proved, and that nothing else goes out is
-///   only read and tested. No sentence has the value of a wrong variable.
-/// - Errors: none. It always ends and never panics.
+/// Args:
+///     sentence: What happened, with its numbers.
+///
+/// Returns:
+///     Its level and its text, in the words of `docs/consumer.md`. Seconds are whole: the rest of
+///     the milliseconds is left out.
+///
+/// Raises:
+///     Nothing.
+///
+/// Always:
+///     It ends and never panics.
+///
+/// Not proved:
+///     The level and the words. They are tested.
+///     That nothing that a server wrote goes out, but for the code of an error of PostgreSQL, if it
+///     is 5 capital letters or digits. That the code is checked is proved, and the rest is only
+///     read and tested.
+///     That no sentence has the value of a wrong variable. That is seen in `Wrong`, which has none.
 pub fn sentence(sentence: Sentence) -> (Level, Vec<u8>) {
     let mut out = Vec::new();
     match sentence {

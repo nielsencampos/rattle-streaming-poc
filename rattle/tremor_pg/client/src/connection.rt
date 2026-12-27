@@ -324,6 +324,9 @@ pub fn read(
 ///         that none of its bytes went out.
 ///     In any end but the one that gives the connection back, it is closed, exactly once.
 ///
+/// Raises:
+///     Nothing besides those answers.
+///
 /// Signals:
 ///     None stops it: it goes on until it ends by itself or by `limit_ms`.
 ///
