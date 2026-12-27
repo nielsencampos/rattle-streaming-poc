@@ -130,7 +130,22 @@ Una fila, con la última migration que corrió. Solo la usa Alembic. Cambia con 
 
 - **El consumer lee lo que escribe** porque un `INSERT` con `ON CONFLICT` busca la fila antes.
 - **El usuario del MCP** está en modo de solo lectura, y cada consulta se detiene después de 5 segundos. Una sesión podría desactivar ambos, pero seguiría teniendo solo `SELECT`.
-- **El superusuario** de la imagen, `postgres`, solo crea estos tres.
+- **El consumer** siempre corre sus comandos con planes generales, `plan_cache_mode = force_generic_plan` ([ADR 62](adr/0062-general-plans-for-the-consumers.es-419.md)). Es una configuración de `create-users.sql`, para la comparación de los consumers.
+- **El superusuario** de la imagen, `postgres`, solo crea estos tres, con sus configuraciones.
+
+Una base de datos creada antes de la ADR 62 no tiene la configuración del consumer. Esto la pone, desde la raíz del proyecto, y vale para las conexiones que se abren después:
+
+```bash
+docker compose --env-file .env -f docker/docker-compose.yml exec postgres sh -c \
+  'PGPASSWORD=$POSTGRES_PASSWORD psql -U postgres -c "ALTER ROLE tremor_consumer SET plan_cache_mode = force_generic_plan"'
+```
+
+Esto la verifica, y tiene que responder `force_generic_plan`:
+
+```bash
+docker compose --env-file .env -f docker/docker-compose.yml exec postgres sh -c \
+  'PGPASSWORD=$POSTGRES_CONSUMER_PASSWORD psql -U tremor_consumer -d tremor -Atc "SHOW plan_cache_mode"'
+```
 
 ## Índices y claves
 

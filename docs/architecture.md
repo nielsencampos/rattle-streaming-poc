@@ -152,7 +152,7 @@ erDiagram
     consumer_offsets ||--o{ rejected_events : "topic, partition_id"
 ```
 
-Each program has its own user, with what its job needs and no more. The offset is in the database, next to the events ([ADR 5](adr/0005-the-offset-lives-with-the-data.md)).
+Each program has its own user, with what its job needs and no more. The one of the consumers also has a setting for how PostgreSQL plans their commands ([ADR 62](adr/0062-general-plans-for-the-consumers.md)). The offset is in the database, next to the events ([ADR 5](adr/0005-the-offset-lives-with-the-data.md)).
 
 ```mermaid
 flowchart LR

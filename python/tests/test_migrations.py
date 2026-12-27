@@ -329,6 +329,18 @@ def test_mcp_user(connect: Connect) -> None:
     assert mcp.execute("SHOW transaction_read_only").fetchone() == ("on",)
 
 
+def test_only_the_consumer_keeps_its_plans(connect: Connect) -> None:
+    """
+    PostgreSQL uses general plans for the consumer, and chooses by itself for the other two.
+    """
+    modes = {
+        user: connect(user).execute("SHOW plan_cache_mode").fetchone()
+        for user in ("owner", "consumer", "mcp")
+    }
+
+    assert modes == {"owner": ("auto",), "consumer": ("force_generic_plan",), "mcp": ("auto",)}
+
+
 def test_users_have_no_special_power(connect: Connect) -> None:
     """
     None of the three users is a superuser, nor creates users or databases.

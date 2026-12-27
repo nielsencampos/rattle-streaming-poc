@@ -1,0 +1,41 @@
+== rattle, as it is: after ANALYZE | query|calls|plans|custom|generic|plan ms|exec ms
+INSERT INTO earthquake_revisions (even|11717|1|0|11717|0|283
+INSERT INTO earthquakes (event_id, occ|11716|2|0|11716|0|654
+WITH named AS MATERIALIZED (SELECT $1 |11717|11571|11570|147|1711|641
+   parts [280, 280, 277, 276, 278, 279, 280, 280, 398, 475, 472, 478, 475, 476, 484, 478, 478, 476, 474, 475]
+owner may NOT: ALTER ROLE tremor_consumer SET plan_cache_mode = force_generic_plan | permission denied to alter role
+owner may NOT: ALTER ROLE tremor_consumer IN DATABASE tremor SET plan_cache_mode = force_generic_plan | permission denied to alter role
+owner may: ALTER DATABASE tremor SET plan_cache_mode = force_generic_plan
+== rattle, generic: after ANALYZE | query|calls|plans|custom|generic|plan ms|exec ms
+INSERT INTO earthquake_revisions (even|11757|2|0|11757|0|285
+INSERT INTO earthquakes (event_id, occ|11757|2|0|11757|0|673
+WITH named AS MATERIALIZED (SELECT $1 |11758|2|0|11758|1|620
+   parts [267, 280, 286, 282, 285, 286, 285, 287, 296, 292, 294, 292, 290, 289, 291, 294, 290, 293, 291, 290]
+== python, as it is: after ANALYZE | query|calls|plans|custom|generic|plan ms|exec ms
+INSERT INTO earthquake_revisions (even|11716|1|0|11716|0|291
+INSERT INTO earthquakes (
+    event_id|11716|1|0|11716|0|578
+WITH named AS MATERIALIZED (
+    SELEC|11716|11541|11540|176|1755|667
+   parts [285, 256, 261, 254, 249, 250, 253, 251, 387, 489, 483, 474, 462, 460, 460, 464, 469, 468, 468, 463]
+== python, generic: after ANALYZE | query|calls|plans|custom|generic|plan ms|exec ms
+INSERT INTO earthquake_revisions (even|11777|2|0|11777|0|277
+INSERT INTO earthquakes (
+    event_id|11777|2|0|11777|0|554
+WITH named AS MATERIALIZED (
+    SELEC|11778|2|0|11778|1|606
+   parts [274, 283, 281, 251, 253, 256, 251, 258, 272, 270, 272, 279, 274, 275, 272, 273, 276, 271, 270, 273]
+== go, as it is: after ANALYZE | query|calls|plans|custom|generic|plan ms|exec ms
+INSERT INTO earthquake_revisions (even|11739|1|0|11739|0|288
+INSERT INTO earthquakes (
+    event_id|11739|2|0|11739|0|580
+WITH named AS MATERIALIZED (
+    SELEC|11739|11583|11582|157|1730|665
+   parts [267, 291, 288, 288, 288, 285, 274, 264, 409, 479, 475, 474, 469, 493, 479, 474, 475, 472, 475, 478]
+== go, generic: after ANALYZE | query|calls|plans|custom|generic|plan ms|exec ms
+INSERT INTO earthquake_revisions (even|11738|2|0|11738|0|288
+INSERT INTO earthquakes (
+    event_id|11738|2|0|11738|0|571
+WITH named AS MATERIALIZED (
+    SELEC|11739|2|0|11739|1|621
+   parts [274, 265, 286, 277, 291, 283, 281, 285, 292, 278, 274, 287, 281, 287, 283, 283, 288, 276, 283, 273]

@@ -21,6 +21,10 @@ CREATE ROLE tremor_consumer LOGIN PASSWORD :'consumer_password';
 -- Answers the questions of the MCP server.
 CREATE ROLE tremor_mcp LOGIN PASSWORD :'mcp_password' CONNECTION LIMIT 5;
 
+-- After an ANALYZE, PostgreSQL would plan the command of the IDs again in almost every call. This is
+-- for all the commands of this user, also new ones (ADR 62).
+ALTER ROLE tremor_consumer SET plan_cache_mode = force_generic_plan;
+
 ALTER ROLE tremor_mcp SET default_transaction_read_only = on;
 ALTER ROLE tremor_mcp SET statement_timeout = '5s';
 ALTER ROLE tremor_mcp SET idle_in_transaction_session_timeout = '10s';

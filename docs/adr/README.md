@@ -67,3 +67,4 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 59 | [The 8 seconds are of the whole try](0059-the-eight-seconds-are-of-the-whole-try.md) |
 | 60 | [The two offsets of a row follow each other](0060-the-two-offsets-follow-each-other.md) |
 | 61 | [What the program carries to the next part](0061-what-the-program-carries-to-the-next-part.md) |
+| 62 | [General plans for the consumers, for the comparison](0062-general-plans-for-the-consumers.md) |
