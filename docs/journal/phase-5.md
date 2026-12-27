@@ -1368,6 +1368,7 @@ One comment said less than it should: `ask` also gives `Broken` after a signal, 
 | `take_part` and `read` | The consumer stops at an unknown version | Only that they give the number of the version. To stop is up to who calls |
 
 - **Some said less than they should.** `write` left out the clock before 1970, `deadline_in` the largest moment, `wait_for_it` an answer of `poll` that means nothing, and `try_part` that the connection may be closed also after `Saved`.
+- **Three comments of the first two parts changed again,** in three files: `close` and `save` of the Kafka client and `save` of the PostgreSQL one had no `Raises:`. If a failure is one of the answers, it says `Nothing besides those answers.`
 - **One specification changes, only in a comment:** `a RST` is now `an RST` in `line/specs/Socket.antt`.
 
 **In all: 110 comments in 48 files,** and 28 of them said more than what is proved, or something else.

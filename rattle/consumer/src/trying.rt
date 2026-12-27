@@ -250,6 +250,9 @@ fn look_first(
 ///     The others: The link is `Shut`, and the connection, if there was one, is closed, exactly
 ///         once.
 ///
+/// Raises:
+///     Nothing besides those answers.
+///
 /// Time:
 ///     8 seconds for all of it, from the new connection to the answer to COMMIT. Each step gets
 ///     what is left. The end may come later by the time between two readings of the clock, by the

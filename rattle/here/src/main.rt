@@ -24,6 +24,9 @@ const SOCK_STREAM: u32 = 1;
 ///     4: Fewer than 16 bytes came back.
 ///     5: The 16 bytes that came back were other ones.
 ///
+/// Raises:
+///     Nothing besides those answers.
+///
 /// Always:
 ///     It never panics.
 ///

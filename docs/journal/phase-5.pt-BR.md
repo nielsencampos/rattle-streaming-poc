@@ -1368,6 +1368,7 @@ Um comentário dizia menos do que devia: `ask` também dá `Broken` depois de um
 | `take_part` e `read` | O consumidor para em uma versão desconhecida | Só que eles dão o número da versão. Parar é com quem chama |
 
 - **Alguns diziam menos do que deviam.** `write` omitia o relógio antes de 1970, `deadline_in` o maior momento, `wait_for_it` uma resposta do `poll` que não quer dizer nada, e `try_part` que a conexão pode estar fechada também depois de `Saved`.
+- **Três comentários das duas primeiras partes mudaram de novo,** em três arquivos: `close` e `save` do cliente do Kafka e `save` do cliente do PostgreSQL não tinham `Raises:`. Se a falha é uma das respostas, ele diz `Nothing besides those answers.`
 - **Uma especificação muda, só em um comentário:** `a RST` agora é `an RST` em `line/specs/Socket.antt`.
 
 **No total: 110 comentários em 48 arquivos,** e 28 deles diziam mais do que está provado, ou outra coisa.
