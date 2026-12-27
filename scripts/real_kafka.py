@@ -230,12 +230,18 @@ class Broker:
             (code,) = struct.unpack_from(">h", answer, 4 + 4 + 2 + len(topic) + 4 + 4)
         return int(code)
 
+    def together(self, topic: str, records: list[Raw]) -> None:
+        """Writes records in one batch, always. A producer of `librdkafka` may divide them on a
+        busy computer, whatever its `linger.ms`: `flush` does not wait for it.
+        """
+        if code := self.write(topic, batch_of(records)):
+            raise RuntimeError(f"{topic}: Kafka refused a batch, with error {code}")
+
     def fill(self, topic: str, records: list[Raw]) -> None:
         """Writes records as they are, each one in its batch if there are few."""
         size = 1 if len(records) < 200 else 500
         for start in range(0, len(records), size):
-            if code := self.write(topic, batch_of(records[start : start + size])):
-                raise RuntimeError(f"{topic}: Kafka refused a batch, with error {code}")
+            self.together(topic, records[start : start + size])
 
     def run(self, tool: str, *arguments: str) -> str:
         """Runs a tool of Kafka inside the container."""

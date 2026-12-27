@@ -94,6 +94,10 @@ type Store struct {
 //	password: The one of tremor_consumer.
 //	topic: The only one that this Store saves.
 //
+// Returns:
+//
+//	The Store. Start comes first.
+//
 // Raises:
 //
 //	An error if pgx refuses the settings.
@@ -232,6 +236,15 @@ func check(records []Record) ([]checked, error) {
 }
 
 // describe gives what the log tells of a part.
+//
+// Args:
+//
+//	part: The whole part, also what an earlier try saved.
+//	took: The time of the last try.
+//
+// Returns:
+//
+//	The numbers of the part, and its refusals in order.
 func describe(part []checked, took time.Duration) Part {
 	told := Part{Records: len(part), Next: after(part), Took: took}
 	for _, record := range part {
@@ -244,6 +257,14 @@ func describe(part []checked, took time.Duration) Part {
 }
 
 // after gives the offset that follows a part.
+//
+// Args:
+//
+//	part: At least one record.
+//
+// Returns:
+//
+//	The offset of the last one, and 1 more.
 func after(part []checked) int64 {
 	return part[len(part)-1].Offset + 1
 }
@@ -294,6 +315,14 @@ func (s *Store) savePart(signal context.Context, part []checked) (time.Duration,
 
 // left gives the records of a part that are not saved yet: all of them, unless the offset stopped
 // inside it.
+//
+// Args:
+//
+//	part: The whole part, whose last record is not saved.
+//
+// Returns:
+//
+//	The end of the part, from the offset of the database on.
 func (s *Store) left(part []checked) []checked {
 	for s.next != nil && part[0].Offset < *s.next {
 		part = part[1:]
@@ -302,6 +331,14 @@ func (s *Store) left(part []checked) []checked {
 }
 
 // connect opens a connection if there is none.
+//
+// Args:
+//
+//	ctx: The signal, with the limit of time.
+//
+// Raises:
+//
+//	What failed gives.
 func (s *Store) connect(ctx context.Context) error {
 	if s.conn != nil {
 		return nil
@@ -406,6 +443,17 @@ func (s *Store) settle(ctx context.Context, part []checked) (bool, error) {
 }
 
 // movedError is for an offset that only another consumer, or a person, could have left there.
+//
+// Args:
+//
+//	found: The offset in the database, or "missing".
+//	first: The offset that was saved before the part, or the one of its first record if none
+//	    was.
+//	end: The one after its last record.
+//
+// Returns:
+//
+//	The error, with the sentence of docs/consumer.md.
 func movedError(found string, first, end int64) error {
 	return fmt.Errorf("the offset is %s, and not from %d to %d: somebody else moves it",
 		found, first, end)

@@ -16,7 +16,7 @@ from http.client import HTTPException
 from threading import Event as Flag
 from typing import Final
 
-from tremor_producer.feed import parse
+from tremor_producer.feed import explain, parse
 from tremor_producer.publisher import Publisher
 from tremor_producer.settings import BadSettings, Kafka, read_kafka
 from tremor_producer.source import Source, usgs_sources
@@ -49,7 +49,7 @@ def read_once(source: Source, publisher: Publisher) -> bool:
         text, last_modified = answer
         records, malformed = parse(text)
     except (OSError, HTTPException, ValueError) as error:
-        log.error("%s: could not be read: %s", source.name, error)
+        log.error("%s: could not be read: %s", source.name, explain(error))
 
         return False
 

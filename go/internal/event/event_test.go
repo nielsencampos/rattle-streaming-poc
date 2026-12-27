@@ -26,7 +26,12 @@ type sharedTopic struct {
 	Stops   []sharedRecord
 }
 
-// readJSON fills a value with a file of testdata/.
+// readJSON reads a file of testdata/, or stops the test.
+//
+// Args:
+//
+//	name: The name of the file, with no folder.
+//	value: A pointer to what the file fills.
 func readJSON(t testing.TB, name string, value any) {
 	t.Helper()
 	text, err := os.ReadFile("../../../testdata/" + name)
@@ -38,7 +43,15 @@ func readJSON(t testing.TB, name string, value any) {
 	}
 }
 
-// fromHex gives bytes that are never nil, or stops the test.
+// fromHex decodes a text in hexadecimal, or stops the test.
+//
+// Args:
+//
+//	text: Two digits for each byte.
+//
+// Returns:
+//
+//	The bytes, which are never nil: no byte is not a missing value.
 func fromHex(t testing.TB, text string) []byte {
 	t.Helper()
 	decoded, err := hex.DecodeString(text)
@@ -48,7 +61,12 @@ func fromHex(t testing.TB, text string) []byte {
 	return decoded
 }
 
-// record gives what would come from Kafka.
+// record makes what would come from Kafka.
+//
+// Returns:
+//
+//	The record. What the file does not have is missing: the time is NoTime, and the key or
+//	    the value is nil.
 func (s sharedRecord) record(t testing.TB) Record {
 	t.Helper()
 	record := Record{Time: NoTime}
@@ -65,6 +83,14 @@ func (s sharedRecord) record(t testing.TB) Record {
 }
 
 // outcome says what Check gave, in the words of the file.
+//
+// Args:
+//
+//	record: The one to check.
+//
+// Returns:
+//
+//	"saved", "stop" for an unknown version, or the reason to refuse it.
 func outcome(record Record) string {
 	_, reason, err := Check(record)
 	if _, unknown := errors.AsType[UnknownVersionError](err); unknown {

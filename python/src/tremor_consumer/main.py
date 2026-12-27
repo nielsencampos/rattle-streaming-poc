@@ -195,7 +195,8 @@ class Program:
 
     def wait(self, seconds: float, error: TryAgain) -> float:
         """
-        Tell why it was not saved, and wait before the next try.
+        Tell why it was not saved, and wait before the next try. After a signal there is no other
+        try, so there is no line either.
 
         Args:
             seconds (float): How long.
@@ -203,7 +204,11 @@ class Program:
 
         Returns:
             float: How long to wait the next time.
+
+        Raises:
+            Leave: If a signal came, before or during the wait.
         """
+        self.signals.check()
         self.log.write("WARNING", f"trying again in {seconds:g} s: {error}")
         self.signals.sleep(seconds)
 

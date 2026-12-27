@@ -174,12 +174,31 @@ def test_schedule() -> None:
     assert feed.due == 900
 
 
-@pytest.mark.parametrize(("status", "text"), [(500, FEED), (200, b"<html>"), (0, b"")])
+@pytest.mark.parametrize(
+    ("status", "text", "why"),
+    [
+        (500, FEED, "HTTPError: HTTP Error 500: Internal Server Error"),
+        (200, b"<html>", "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"),
+        (0, b"", "TimeoutError: timed out"),
+        (
+            200,
+            b'{"type": "made up\\nin two lines", "features": "made up"}',
+            "type: Input should be 'FeatureCollection'; features: Input should be a valid list",
+        ),
+        (200, b'["made up"]', "Input should be a valid dictionary or instance of Feed"),
+    ],
+)
 def test_a_feed_that_cannot_be_read(
-    usgs: FakeUsgs, status: int, text: bytes, monkeypatch: pytest.MonkeyPatch
+    usgs: FakeUsgs,
+    status: int,
+    text: bytes,
+    why: str,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """
-    An error, a page that is not a feed and no answer at all are failures, and not crashes.
+    An error, a page that is not a feed and no answer at all are failures, and not crashes. The log
+    says why in one line, with nothing of the feed.
     """
     monkeypatch.setattr(source, "TIMEOUT_SECONDS", 0.2)
     usgs.status, usgs.text = status, text
@@ -187,6 +206,7 @@ def test_a_feed_that_cannot_be_read(
 
     assert not main.read_once(feed, Publisher("127.0.0.1:1", TOPIC))
     assert feed.last_modified is None
+    assert [one.getMessage() for one in caplog.records] == [f"feed: could not be read: {why}"]
 
 
 def test_the_same_version_goes_once(

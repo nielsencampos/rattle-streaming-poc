@@ -22,6 +22,16 @@ type result struct {
 }
 
 // save calls Save once, and leaves the time of each part out of what was told.
+//
+// Args:
+//
+//	ctx: The signal.
+//	s: The Store.
+//	records: The records, in order.
+//
+// Returns:
+//
+//	What was told, what is left and the error.
 func save(ctx context.Context, s *Store, records []Record) result {
 	var r result
 	r.left, r.err = s.Save(ctx, records, func(p Part) {
@@ -32,13 +42,27 @@ func save(ctx context.Context, s *Store, records []Record) result {
 }
 
 // saveBeside calls Save in a goroutine, for a test that does something while it waits.
+//
+// Args:
+//
+//	ctx: The signal.
+//	s: The Store, which nobody else may use until the result comes.
+//	records: The records, in order.
+//
+// Returns:
+//
+//	Where the result comes, once.
 func saveBeside(ctx context.Context, s *Store, records []Record) <-chan result {
 	done := make(chan result, 1)
 	go func() { done <- save(ctx, s, records) }()
 	return done
 }
 
-// wantPasses stops the test if the error is not one that passes.
+// wantPasses stops the test if the error is not one that passes, or if a part was told.
+//
+// Args:
+//
+//	r: What Save gave.
 func wantPasses(t *testing.T, r result) {
 	t.Helper()
 	if problem, ok := errors.AsType[*Error](r.err); !ok || !problem.Passes || len(r.told) > 0 {
@@ -47,6 +71,11 @@ func wantPasses(t *testing.T, r result) {
 }
 
 // wantSaved stops the test if the parts were not told once, or if something is left.
+//
+// Args:
+//
+//	r: What Save gave.
+//	parts: The parts, in order, with no time.
 func wantSaved(t *testing.T, r result, parts ...Part) {
 	t.Helper()
 	if r.err != nil || len(r.left) > 0 || !reflect.DeepEqual(r.told, parts) {
@@ -54,7 +83,13 @@ func wantSaved(t *testing.T, r result, parts ...Part) {
 	}
 }
 
-// wantRows checks how many rows there are of each kind, and the offset.
+// wantRows stops the test if the tables do not have so many rows of each kind, and the offset.
+//
+// Args:
+//
+//	events: How many events, each one with one version.
+//	refusals: How many refused records.
+//	next: The offset, or -1 for no row.
 func (db *database) wantRows(t *testing.T, events, refusals, next int64) {
 	t.Helper()
 	found := [4]int64{
@@ -272,6 +307,11 @@ func TestCommitOutOfTime(t *testing.T) {
 }
 
 // wantStops checks an error that stops the consumer, with nothing told.
+//
+// Args:
+//
+//	r: What Save gave.
+//	sentence: The whole text of the error.
 func wantStops(t *testing.T, r result, sentence string) {
 	t.Helper()
 	if _, passes := errors.AsType[*Error](r.err); passes || r.err == nil ||
@@ -354,7 +394,15 @@ func TestPosition(t *testing.T) {
 	}
 }
 
-// withoutTime gives the record as Kafka does when it has no time.
+// withoutTime takes the time out of a record, as Kafka does when it has none.
+//
+// Args:
+//
+//	r: The record.
+//
+// Returns:
+//
+//	The same record, with the time -1.
 func withoutTime(r Record) Record {
 	r.Time = -1
 	return r
@@ -401,6 +449,12 @@ func TestSignal(t *testing.T) {
 }
 
 // wantStopsAtOnce cancels a call after an event, and checks that it ends soon after the signal.
+//
+// Args:
+//
+//	name: The words for the call, if it does not.
+//	call: What to cancel. It runs in a goroutine.
+//	event: Waits until the call is where the signal has to find it.
 func wantStopsAtOnce(t *testing.T, name string, call func(context.Context) error, event func()) {
 	t.Helper()
 	ctx, signal := context.WithCancel(context.Background())
