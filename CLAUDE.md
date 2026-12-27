@@ -98,6 +98,8 @@ cd ../python && uv run python ../scripts/check_try.py ../rattle/bazel-bin/consum
 bazel build //consumer/program:consume                   # the consumer, for the next lines
 (set -a; . ../.env; bazel-bin/consumer/program/consume)    # the consumer in Rattle, until Ctrl+C
 cd ../python && uv run python ../scripts/check_consumer.py ../rattle/bazel-bin/consumer/program/consume    # its log, its waits and SIGTERM, with servers of its own; needs Docker
+cd ../python && uv run python ../scripts/check_outages.py ../rattle/bazel-bin/consumer/program/consume    # the program and its servers, killed, stopped and frozen; needs Docker
+cd ../python && uv run python ../scripts/measure_consumer.py ../rattle/bazel-bin/consumer/program/consume    # its speed and its memory, alone, in 4 minutes; needs Docker
 bazel build //log/teller                                # a program that writes log lines, for the next line
 python3 ../scripts/check_log.py bazel-bin/log/teller/teller    # with a full pipe, a closed one and a full disk; needs strace
 ../scripts/check_rattle.sh                              # proves everything, prints the summary for the PR
