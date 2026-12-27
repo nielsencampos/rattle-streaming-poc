@@ -100,7 +100,7 @@ A proof covers only what its specification says: if the specification is wrong, 
 
 Phase 7 measures the speed of the three consumers. Before Phase 5 ends, each one runs once, almost as it will run there, so that what has to change shows up while the code is still being made.
 
-- **Before it, a review of everything.** When the three consumers are done and leave the same tables, `ponytail-audit` reads the whole project, and small pull requests fix what it finds. It also puts the SQL of the three side by side: Phase 7 asks for the same one, and the texts are different today, so the maintainer decides what to do. Only then come the Docker images, each one reviewed in its own pull request.
+- **Before it, a review of everything.** When the three consumers are done and leave the same tables, `ponytail-audit` reads the whole project, and small pull requests fix what it finds. The SQL of the three was put side by side before, on 2026-12-26: the maintainer decided that all use the same command of the IDs, the one of Rattle, which was the fastest. Only then come the Docker images, each one reviewed in its own pull request.
 - **As in Phase 7:** one at a time, on the mini PC, each in its own container with 2 CPUs and at most 16 GiB of memory. There is one PostgreSQL and one database, with the schemas `go_1`, `python_1` and `rattle_1`, and it starts again before each run.
 - **The load:** real earthquakes, a part of the historical catalog of the USGS, downloaded once and kept in a file. The same messages go to the three.
 - **The measurements:** events saved per second, CPU time, peak memory and bytes written to disk.
@@ -255,6 +255,9 @@ COMMENT ON COLUMN consumer_offsets.last_record_time_ms IS
 COMMENT ON COLUMN consumer_offsets.last_record_key IS
     'Key of the last record, byte for byte as it came from Kafka. Null when the record has none.';
 
+ALTER TABLE consumer_offsets
+    ADD CONSTRAINT consumer_offsets_follow CHECK (next_offset = last_record_offset + 1);
+
 CREATE INDEX earthquakes_superseded_by_idx ON earthquakes (superseded_by)
     WHERE superseded_by IS NOT NULL;
 ```
@@ -262,6 +265,7 @@ CREATE INDEX earthquakes_superseded_by_idx ON earthquakes (superseded_by)
 - Every table and column has a `COMMENT ON`, so the description lives in the database. A test fails if one is missing.
 - The upsert overwrites only when the new `updated_at` is later.
 - A view, `current_earthquakes`, leaves out the rows with `superseded_by`. The row with the latest `updated_at` is the current one, whatever the order of arrival ([ADR 6](adr/0006-an-event-may-change-its-id.md)).
+- The two offsets of a row follow each other, and the table refuses any other row ([ADR 60](adr/0060-the-two-offsets-follow-each-other.md)). With a gap between them, a consumer could leave out records with no word.
 - The offset moves with `UPDATE ... WHERE next_offset = <the one read>`. If no row changes, another consumer got there first, and the transaction rolls back.
 - Migrations: Alembic 1.20.1 with plain SQL, as in Dummy User Manager.
 
@@ -308,12 +312,14 @@ site/              Starlight, built from docs/
 Phase 7 writes `docs/poc-report.md`, with:
 
 - **What each layer caught:** the proofs, the bugs planted on purpose, the tests, the review between two sessions, and the maintainer, with the examples of the journals. Also what a layer let through.
-- **Rattle, Go and Python, side by side:** three consumers read the same topic and save to the same database of PostgreSQL, each to its own schema, with the same batches and transactions. The load is real earthquakes from the historical catalog of the USGS, since the feed is too small. It is downloaded once and kept in a file, because the USGS revises its events. Reading and decoding is measured apart from the whole path, where PostgreSQL may be the limit. The numbers go in as they are, even if Rattle loses.
+- **Rattle, Go and Python, side by side:** three consumers read the same topic and save to the same database of PostgreSQL, each to its own schema, with the same limits for each batch. The load is real earthquakes from the historical catalog of the USGS, since the feed is too small. It is downloaded once and kept in a file, because the USGS revises its events. Reading and decoding is measured apart from the whole path, where PostgreSQL may be the limit. The numbers go in as they are, even if Rattle loses.
   - **One at a time, on the mini PC:** each consumer runs alone, in its own container with 2 CPUs and at most 16 GiB of memory. The topic is filled before, and each one reads until the end of it.
   - **One PostgreSQL and one database, with a schema for each run:** `go_1`, `python_1`, `rattle_1` and so on, nine in all. It is restarted before each run, so that nobody starts with what the run before left in memory. All nine stay there for the checks at the end.
   - **One user for the consumers, and the administrator,** each with its own password, in `.env`. The three use `tremor_consumer`, as in Phase 5, so the programs do not change. Only one runs at a time, and the user can only read and write in the schema of that run. No consumer uses the administrator, which creates the users, the schemas and the tables, says which schema each run uses, clears what PostgreSQL still has to tidy up between two runs, and checks the data of all nine at the end.
   - **Each image runs three times,** in three rounds with the order changed, since the machine warms up: Go, Python, Rattle; Python, Rattle, Go; Rattle, Go, Python. The report shows the three numbers of each one, and not only the average.
-  - **The same for all:** the SQL, the batches, the validation, empty tables at the start, and fixed CPUs, apart from those of Kafka and PostgreSQL. The containers use the network of the machine, since the client in Rattle only connects to 127.0.0.1.
+  - **The same for all:** the SQL, the limits of the batches, the validation, what stays in the tables, empty tables at the start, and fixed CPUs, apart from those of Kafka and PostgreSQL. The containers use the network of the machine, since the client in Rattle only connects to 127.0.0.1.
+  - **The same SQL, since 2026-12-26.** Each consumer wrote its own first, from the same decisions and without reading the others, so that one mistake would not be in all. The tables were equal, and the command of the IDs had three texts with three speeds. In the cloud, with the same client, 200,000 rows and 9 rounds of 1,000 events, the median was 317 ms with the text of Rattle, 427 with the one of Go and 563 with the one of Python. From here on, all use the one of Rattle, so that the comparison is of the programs. The other commands do the same. Only Rattle turns the integers into decimals inside the SQL, and the report says so.
+  - **Batches that are almost the same:** at most 1,000 records in each transaction. The one in Go also ends a batch where a response of Kafka ends, and the one in Python does not. With 60,000 records, that was 61 transactions against 60, in one run of each. The report says how many each one made.
   - **The same care in the code:** Go and Python follow the rules of this repository, each with its own libraries: a doc comment in every file, type and function, short functions, an automatic check of the code, tests, and exact versions. So the comparison is between three programs written with the same care.
   - **Measured:** messages saved per second, CPU time per million messages, the peak of memory, and the bytes written to the disk and the space that the tables take. The time of each batch and the total time come from the log.
   - **The comparison and its reports are in Python:** it reads the schema of each run, as the administrator, for the messages, and Docker, during the run, for memory, disk and CPU. It measures each consumer apart from PostgreSQL, and keeps the raw numbers.
