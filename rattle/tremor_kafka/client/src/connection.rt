@@ -106,7 +106,8 @@ fn fault_of(why: Unopened) -> Fault
 ///     Connect: With the reason: Linux refused one of the calls or the connection, the time
 ///         passed, or a signal came.
 ///     Itself: If the socket connected to itself.
-///     After any error the socket is closed, once, by the last call.
+///     After any error the socket is closed, once, by the last call. If Linux gave no socket, there
+///     is nothing to close.
 ///
 /// System calls:
 ///     Those of `line::connect`. This holds at any moment, also if it never ends.
@@ -213,8 +214,10 @@ pub(crate) fn ask(
 ///     connection: The connection, which is no more.
 ///
 /// System calls:
-///     One `close`. Linux frees the descriptor also if that gives an error, which is what Linux
-///     says and is not proved.
+///     One `close`.
+///
+/// Not proved:
+///     That Linux frees the descriptor also if that gives an error, which is what Linux says.
 #[partial]
 #[never_panics]
 #[unconfined]
