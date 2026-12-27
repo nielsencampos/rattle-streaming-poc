@@ -26,7 +26,7 @@ fn found() -> Found<'static> {
 /// Returns:
 ///     0: The program chose to end, and the last line of the log says why (ADR 44).
 ///     1: There is nowhere to write the log, or it cannot listen to the signals. Nothing was
-///     opened.
+///         opened.
 ///
 /// Not proved:
 ///     What the two codes mean. That is tested.

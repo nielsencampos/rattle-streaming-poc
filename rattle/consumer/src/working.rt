@@ -241,8 +241,8 @@ impl<'a> State<'a> {
         let _ = self.teller.say(Sentence::Saved { records, next, ms });
     }
 
-    /// Takes note of how a try ended, and says what comes next. The offset moves only if the try
-    /// saved something.
+    /// Takes note of how a try ended, and says what comes next. The offset changes only after
+    /// `Saved` and `Inside`.
     ///
     /// Args:
     ///     tried: How it ended.
