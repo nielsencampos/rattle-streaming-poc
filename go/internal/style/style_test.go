@@ -21,7 +21,11 @@ const (
 	tabWidth         = 4
 )
 
-// goFiles lists every file in Go of the module.
+// goFiles looks for every file in Go of the module, and stops the test if there is none.
+//
+// Returns:
+//
+//	The paths, from the folder of this package.
 func goFiles(t *testing.T) []string {
 	t.Helper()
 	var files []string
@@ -57,6 +61,10 @@ func TestEveryFileFollowsTheRules(t *testing.T) {
 }
 
 // checkLines looks for lines that are too long.
+//
+// Args:
+//
+//	path: The file.
 func checkLines(t *testing.T, path string) {
 	t.Helper()
 	file, err := os.Open(path)
@@ -74,6 +82,11 @@ func checkLines(t *testing.T, path string) {
 }
 
 // checkDeclaration looks for a function or a type with no comment, and for a long function.
+//
+// Args:
+//
+//	files: What turns a position of the declaration into a file and a line.
+//	declaration: One of the top of a file.
 func checkDeclaration(t *testing.T, files *token.FileSet, declaration ast.Decl) {
 	t.Helper()
 	start := files.Position(declaration.Pos())
