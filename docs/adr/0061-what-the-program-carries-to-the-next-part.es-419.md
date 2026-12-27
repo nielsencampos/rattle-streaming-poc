@@ -21,6 +21,8 @@ Las piezas del consumer en Rattle se probaron una por una: cómo se corta una pa
 - Cada intento recibe la conexión y el offset que dejó el anterior, y los registros siguientes, en orden. Solo una respuesta de PostgreSQL mueve el offset, o la cuenta de lo que está guardado.
 - Lo que oye el cliente es lo que `saved_up_to` da para esa cuenta.
 - Después de una parte que guardó algo, solo hay otra si se le preguntó a Linux por las señales, y no había ninguna.
+- La entrega siguiente empieza con la conexión y el offset que dejó la última. La primera empieza con los que se leyeron.
+- Un registro solo cuenta como ya guardado si es el primero, y el mismo que tiene la base de datos: el mismo offset, el mismo tiempo y la misma clave.
 
 **"No se sabe" se intenta otra vez de inmediato,** lo que lee primero el offset. La segunda vez seguida, el cliente espera, como después de cualquier otra falla que pasa.
 
@@ -34,6 +36,7 @@ Las piezas del consumer en Rattle se probaron una por una: cómo se corta una pa
 
 ## Consecuencias
 
+- El contrato de `save` del cliente no tiene lugar para la conexión y el offset. Por eso, todo el trabajo está en funciones nuestras, con contratos que los tienen, y `save` y `report` solo llaman a una cada uno. Nada demuestra que solo hacen eso, ni que el programa pasa lo que leyó al comienzo: se lee en el código, en tres líneas.
 - Con la decisión 59, ningún registro se da por guardado sin una respuesta de PostgreSQL, de la primera parte a la última. La única excepción es el registro que se guardó antes de que el programa empezara ([41](0041-the-consumer-recognizes-the-log.es-419.md)).
-- No está demostrado, pero sí verificado con servidores reales: que ese primer registro se compara, qué líneas van al log y cuándo, las esperas del comienzo, y cómo termina el programa.
+- No está demostrado, pero sí verificado con servidores reales: qué líneas van al log y cuándo, las esperas del comienzo, y cómo termina el programa.
 - Lo que Linux dice de las señales solo se mira entre dos partes. La parte que se está guardando termina antes ([35](0035-a-signal-does-not-stop-a-save.es-419.md)).

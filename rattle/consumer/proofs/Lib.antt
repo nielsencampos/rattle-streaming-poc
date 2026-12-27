@@ -29,8 +29,10 @@ pub from Rattle.consumer.crate.proofs.Calls use
     trying-try_part-io-returns, trying-try_part-io-returns-in-End, place-enter-io-returns
 pub from Rattle.consumer.crate.proofs.Working use
     working-impl-Handler-for-Worker-save-returns,
-    working-impl-Handler-for-Worker-save-returns-in-Err,
-    working-impl-Handler-for-Worker-save-work-verdict-requires-clause-records,
+    working-impl-Handler-for-Worker-save-deliver-requires-clause-records,
+    working-impl-State-a-hear-io-returns,
+    working-impl-Worker-a-deliver-io-returns,
+    working-impl-Worker-a-deliver-returns-clause-same,
     telling-impl-Teller-say-io-returns,
     telling-impl-Teller-say-io-returns-then-not-write,
     working-asked_to_leave-io-poll-requires,

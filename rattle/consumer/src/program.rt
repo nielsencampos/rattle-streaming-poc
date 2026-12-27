@@ -203,16 +203,13 @@ fn asked_of_kafka(settings: &Settings, start: Start) -> client::Settings
 fn follow(
     settings: &Settings,
     server: Server,
+    partition: Partition,
     connection: Connection,
     place: Option<Place>,
     teller: Teller,
 )
     requires { 0 < server.port }
 {
-    let partition = Partition {
-        topic: &settings.topic,
-        number: PARTITION,
-    };
     let start = match &place {
         Some(place) => Start::At {
             offset: place.last.offset,
@@ -235,12 +232,13 @@ fn follow(
 ///
 /// - Takes: `found`, the variables of the environment; and `signals`, the descriptor of the signals
 ///   that ask the program to leave. The standard error has to be open: see `has_log`.
-/// - Gives: nothing. When it comes back, every connection is closed, once.
+/// - Gives: nothing. When it comes back, every connection is closed, once: the compiler refuses a
+///   program that forgets one.
 /// - Errors: they all go to the log, in the words of `docs/consumer.md`. An error that passes is
 ///   tried again, with a wait that grows.
-/// - What it calls is proved in `try_part` and `work`: which commands each part has, with which
-///   offset, and that the client of Kafka only hears that a record is saved after an answer of
-///   PostgreSQL said so.
+/// - What it calls is proved in `try_part`, `work` and `deliver`: which commands each part has,
+///   with which offset, and that the client of Kafka only hears that a record is saved after an
+///   answer of PostgreSQL said so, or if it is the one that was there when the program started.
 /// - Not proved, only tested: which line each end has, how long the waits are at the start, and
 ///   that it ends.
 #[partial]
@@ -276,7 +274,7 @@ pub fn consume(found: Found, signals: u32) {
                 },
                 None => Sentence::FromTheStart { topic },
             });
-            follow(&settings, server, connection, place, teller);
+            follow(&settings, server, partition, connection, place, teller);
         }
         Err(early) => say_early(&mut teller, &early),
     }

@@ -941,6 +941,8 @@ Broken on purpose: 32 changes, each one in a copy, and a copy with no change, wh
 
 **A test found a mistake that the proof had accepted.** Between two parts, the program looked for a signal with a wait that had already ended, and that wait returned before it asked Linux. So a SIGTERM was only seen after the whole delivery, or in the next wait. The contract said nothing of it. Now the program asks Linux directly, and the contract says that there is no other part without that question.
 
+**The review found a hole of the same kind.** The client calls `save` once for each delivery, and the contract of `save` says nothing of our connection and our offset. So the proof followed the offset inside a delivery, but not from one delivery to the next. Three programs broken there passed the proof and all the tests: one that forgets the offset between two deliveries, one that forgets it when it writes the log, and one that starts with the wrong one. Now the work is in functions of ours, whose contracts have both, and the proof refuses the three. The new contract also says which record is taken as already saved, which only the tests saw before.
+
 **A new script, `check_consumer.py`,** starts the program with a Kafka and seven servers of PostgreSQL of its own: 42 cases, in about 40 seconds.
 
 | What was done | What was seen |
@@ -957,17 +959,19 @@ Broken on purpose: 32 changes, each one in a copy, and a copy with no change, wh
 
 **The rule of [decision 60](../adr/0060-the-two-offsets-follow-each-other.md)** was missing one check, which only this machine can do: `check_try.py` with the proved program. It ran with the migration 0005: 70 of 70 cases, in 26 seconds.
 
-Broken on purpose: 31 changes, each one in a copy, and a copy with no change, which passed.
+Broken on purpose: 36 changes, each one in a copy, and a copy with no change, which passed. After the contract changed, all of them ran again.
 
 | Where the mistake was | How many | The proof refused | Only the tests saw | Nobody saw |
 |---|---|---|---|---|
-| In the path of the offset, and in the question about the signals | 16 | 16 | 0 | 0 |
-| In what the specification leaves out | 15 | 0 | 15 | 0 |
+| In the path of the offset, in the record that is known, and in the question about the signals | 24 | 24 | 0 | 0 |
+| In what the specification leaves out | 11 | 0 | 11 | 0 |
+| In the line where `save` calls our function | 1 | 0 | 0 | 1 |
 
 - **The proof refused,** for example: the offset of before kept after a part that was saved, all the delivery told as saved, "not known" taken as saved, and a question about the signals that asks for another thing.
-- **The specification leaves out** the comparison of the first record, the lines of the log, the waits at the start and the end of the program. A specification of that would repeat the code.
-- **One of the 15 passed all the tests at first:** the whole first delivery taken as known, which loses its new records. The case with the known record and a new one together exists because of it.
-- **Two of the 15** are only seen by the tests of the package: the count of a part that was saved to the middle. That case with real servers is for the next part.
+- **The specification leaves out** the lines of the log, the waits at the start and the end of the program. A specification of that would repeat the code.
+- **One of the 24 passed all the tests at first,** and the proof too, before the new contract: the whole first delivery taken as known, which loses its new records. The case with the known record and a new one together exists because of it.
+- **Nobody saw one:** a `save` that forgets the offset right before it calls our function. The contract of the client has no place for it. It is one line, to be read, and [decision 61](../adr/0061-what-the-program-carries-to-the-next-part.md) says so.
+- **Two of the 11** are only seen by the tests of the package: the count of a part that was saved to the middle. That case with real servers is for the next part.
 - **Two others do not count.** They also changed the specification, and the proof stopped only because its steps did not fit. The one without the question about the signals is the mistake above, which the proof had really accepted.
 
 **In the CI,** which does not have the compiler, the consumer in Python takes the place of the one in Rattle in three of the seven groups. A wrong program goes through all of them, and each one sees it.

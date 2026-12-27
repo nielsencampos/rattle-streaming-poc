@@ -20,7 +20,8 @@ pub(crate) struct Teller {
 /// Whether there is somewhere to write the log. If not, the next file or connection would get its
 /// number, and the lines would go there. So this comes before anything is opened.
 ///
-/// - Gives: true only if Linux knows the descriptor 2.
+/// - Gives: true if Linux knows the descriptor 2, and false if not. This is not proved, only
+///   tested.
 #[partial]
 #[never_panics]
 #[unconfined]

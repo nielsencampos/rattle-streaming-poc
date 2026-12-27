@@ -264,6 +264,9 @@ impl<'a> State<'a> {
             (done : ℕ) × (known ≤ done)
             × (loops.saved_to next result.0 ≡ settling.saved_up_to records.now done next)
         }
+        ensures same {
+            (self.new.server ≡ self.old.server) × (self.new.partition ≡ self.old.partition)
+        }
         ensures io {
             rules.Answers self.old.server self.old.partition records.now next link self.old.before
                 known io.old io.new result self.new.before
@@ -304,13 +307,43 @@ impl<'a> State<'a> {
             }
         }
     }
+
+    /// Says how long the wait is, and the problems with Kafka that are news.
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn hear(&mut self, event: Event)
+        always io { ⊤ }
+        ensures same {
+            (self.new.server ≡ self.old.server) × (self.new.partition ≡ self.old.partition)
+            × (self.new.before ≡ self.old.before)
+        }
+        ensures io { telling.Aside io.old io.new }
+    {
+        match event {
+            Event::Retry { fault, number, .. } => {
+                if self.outage.is_news(fault, number, time_now()) {
+                    let _ = self.teller.say(Sentence::Kafka { fault });
+                }
+            }
+            Event::AskedAgain { wait_ms, .. } => {
+                if let Some(cause) = self.why.take() {
+                    if !is_signal(&cause) {
+                        let cause = &cause;
+                        let _ = self.teller.say(Sentence::TryingAgain { wait_ms, cause });
+                    }
+                }
+            }
+            Event::Connected { .. } | Event::Stopping { .. } => {}
+        }
+    }
 }
 
 /// How many of the first records were already saved: one if a last record is expected, and none if
 /// not. If the first one is not it, this is not the log that it came from (ADR 41).
 fn known_of(expected: Option<Last>, records: &[Handed]) -> Result<usize, Ending>
     requires { 0 < length records.now }
-    ensures { (known : ℕ) → result ≡ Ok known → known ≤ length records.now }
+    ensures { (known : ℕ) → result ≡ Ok known → rules.Known expected records.now known }
 {
     let Some(last) = expected else {
         return Ok(0);
@@ -338,9 +371,16 @@ impl<'a> Worker<'a> {
         teller: Teller,
     ) -> Worker<'a>
         requires { 0 < server.port }
-        ensures {
+        ensures told {
             result.told ≡ elim place [ Some place ↦ Some place.last.offset | None ↦ None ]
         }
+        ensures expected {
+            result.expected ≡ elim place [ Some place ↦ Some place.last | None ↦ None ]
+        }
+        ensures before {
+            result.state.before ≡ elim place [ Some place ↦ Some place.next | None ↦ None ]
+        }
+        ensures link { result.link ≡ types.trying-Link.Open connection }
     {
         let (before, told, expected) = match place {
             Some(Place { next, last }) => (Some(next), Some(last.offset), Some(last)),
@@ -361,23 +401,33 @@ impl<'a> Worker<'a> {
             told,
         }
     }
-}
 
-impl Handler for Worker<'_> {
-    type Reason = Ending;
-    ghost position = { λ it. it.told };
-
-    /// Saves the records that are not saved yet.
+    /// Saves the records of one delivery that are not saved yet. The connection and the offset that
+    /// it leaves are the ones that the next delivery starts with.
     #[partial]
     #[never_panics]
     #[unconfined]
-    fn save(
-        &mut self,
-        _settings: &Settings,
-        records: &[Handed],
-        start: i64,
-        next: i64,
-    ) -> Verdict<Ending> {
+    fn deliver(&mut self, records: &[Handed], start: i64, next: i64) -> Verdict<Ending>
+        requires some { 0 < length records.now }
+        requires records { taking.Growing records.now }
+        always io { ⊤ }
+        ensures told { self.new.told ≡ Some (loops.saved_to next result) }
+        ensures inside {
+            (loops.saved_to next result ≡ start)
+            ⊎ ((done : ℕ)
+                × (loops.saved_to next result ≡ settling.saved_up_to records.now done next))
+        }
+        ensures known { self.new.expected ≡ None }
+        ensures same {
+            (self.new.state.server ≡ self.old.state.server)
+            × (self.new.state.partition ≡ self.old.state.partition)
+        }
+        ensures io {
+            rules.Delivered self.old.state.server self.old.state.partition records.now start next
+                self.old.expected self.old.link self.old.state.before io.old io.new result
+                self.new.link self.new.state.before
+        }
+    {
         let known = match known_of(self.expected.take(), records) {
             Ok(known) => known,
             Err(reason) => {
@@ -405,30 +455,32 @@ impl Handler for Worker<'_> {
         });
         verdict
     }
+}
 
-    /// Says how long the wait is, and the problems with Kafka that are news.
+impl Handler for Worker<'_> {
+    type Reason = Ending;
+    ghost position = { λ it. it.told };
+
+    /// Saves the records that are not saved yet. It is only `deliver`, since the contract of the
+    /// client has no place for the connection and the offset.
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn save(
+        &mut self,
+        _settings: &Settings,
+        records: &[Handed],
+        start: i64,
+        next: i64,
+    ) -> Verdict<Ending> {
+        self.deliver(records, start, next)
+    }
+
+    /// Says what is news of an event. It is only `hear`, which cannot touch the connection.
     #[partial]
     #[never_panics]
     #[unconfined]
     fn report(&mut self, event: Event) {
-        match event {
-            Event::Retry { fault, number, .. } => {
-                if self.state.outage.is_news(fault, number, time_now()) {
-                    let _ = self.state.teller.say(Sentence::Kafka { fault });
-                }
-            }
-            Event::AskedAgain { wait_ms, .. } => {
-                if let Some(cause) = self.state.why.take() {
-                    if !is_signal(&cause) {
-                        let cause = &cause;
-                        let _ = self
-                            .state
-                            .teller
-                            .say(Sentence::TryingAgain { wait_ms, cause });
-                    }
-                }
-            }
-            Event::Connected { .. } | Event::Stopping { .. } => {}
-        }
+        self.state.hear(event);
     }
 }

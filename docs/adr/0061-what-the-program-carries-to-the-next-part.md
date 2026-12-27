@@ -21,6 +21,8 @@ The pieces of the consumer in Rattle were proved one by one: how a part is cut, 
 - Each try gets the connection and the offset that the try before it left, and the next records, in order. Only an answer of PostgreSQL moves the offset, or the count of what is saved.
 - What the client hears is what `saved_up_to` gives for that count.
 - After a part that saved something, there is only another one if Linux was asked about the signals, and had none.
+- The next delivery starts with the connection and the offset that the last one left. The first one starts with the ones that were read.
+- A record is only taken as already saved if it is the first one, and the one that the database has: the same offset, time and key.
 
 **"Not known" is tried again at once,** which reads the offset first. The second time in a row, the client waits, as after any other failure that passes.
 
@@ -34,6 +36,7 @@ The pieces of the consumer in Rattle were proved one by one: how a part is cut, 
 
 ## Consequences
 
+- The contract of the client's `save` has no place for the connection and the offset. So all the work is in functions of ours, with contracts that have them, and `save` and `report` only call one each. Nothing proves that they do only that, nor that the program passes on what it read at the start: that is read in the code, three lines.
 - With the decision 59, no record is told as saved without an answer of PostgreSQL, from the first part to the last. The only exception is the record that was saved before the program started ([41](0041-the-consumer-recognizes-the-log.md)).
-- Not proved, but tested: that this first record is compared, which lines go to the log and when, the waits at the start, and how the program ends.
+- Not proved, but tested: which lines go to the log and when, the waits at the start, and how the program ends.
 - What Linux says of the signals is only looked at between two parts. The part that is being saved ends first ([35](0035-a-signal-does-not-stop-a-save.md)).

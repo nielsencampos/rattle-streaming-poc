@@ -941,6 +941,8 @@ Roturas a propósito: 32 cambios, cada uno en una copia, y una copia sin cambios
 
 **Una prueba encontró un error que la demostración había aceptado.** Entre dos partes, el programa buscaba una señal con una espera que ya había terminado, y esa espera volvía antes de preguntarle a Linux. Por eso, un SIGTERM solo se veía después de toda la entrega, o en la espera siguiente. El contrato no decía nada de eso. Ahora el programa le pregunta directamente a Linux, y el contrato dice que no hay otra parte sin esa pregunta.
 
+**La revisión encontró un hueco del mismo tipo.** El cliente llama a `save` una vez por cada entrega, y el contrato de `save` no dice nada de nuestra conexión ni de nuestro offset. Por eso, la demostración seguía el offset dentro de una entrega, pero no de una entrega a la siguiente. Tres programas rotos ahí pasaron la demostración y todas las pruebas: uno que olvida el offset entre dos entregas, uno que lo olvida cuando escribe el log, y uno que empieza con el equivocado. Ahora el trabajo está en funciones nuestras, con contratos que tienen los dos, y la demostración rechaza los tres. El contrato nuevo también dice qué registro cuenta como ya guardado, lo que antes solo veían las pruebas.
+
 **Un script nuevo, `check_consumer.py`,** inicia el programa con un Kafka y siete servidores de PostgreSQL propios: 42 casos, en unos 40 segundos.
 
 | Lo que se hizo | Lo que se vio |
@@ -957,17 +959,19 @@ Roturas a propósito: 32 cambios, cada uno en una copia, y una copia sin cambios
 
 **Para la regla de la [decisión 60](../adr/0060-the-two-offsets-follow-each-other.es-419.md)** faltaba una verificación, que solo esta máquina puede hacer: `check_try.py` con el programa demostrado. Se ejecutó con la migration 0005: 70 de 70 casos, en 26 segundos.
 
-Roturas a propósito: 31 cambios, cada uno en una copia, y una copia sin cambios, que pasó.
+Roturas a propósito: 36 cambios, cada uno en una copia, y una copia sin cambios, que pasó. Después del cambio del contrato, todos se ejecutaron otra vez.
 
 | Dónde estaba el error | Cuántos | La demostración rechazó | Solo las pruebas vieron | Nadie vio |
 |---|---|---|---|---|
-| En el camino del offset, y en la pregunta sobre las señales | 16 | 16 | 0 | 0 |
-| En lo que la especificación deja afuera | 15 | 0 | 15 | 0 |
+| En el camino del offset, en el registro conocido y en la pregunta sobre las señales | 24 | 24 | 0 | 0 |
+| En lo que la especificación deja afuera | 11 | 0 | 11 | 0 |
+| En la línea donde `save` llama a nuestra función | 1 | 0 | 0 | 1 |
 
 - **La demostración rechazó,** por ejemplo: el offset de antes que queda después de una parte guardada, toda la entrega dada por guardada, "no se sabe" tratado como guardado, y una pregunta sobre las señales que pide otra cosa.
-- **La especificación deja afuera** la comparación del primer registro, las líneas del log, las esperas del comienzo y el final del programa. Una especificación de eso repetiría el código.
-- **Uno de los 15 pasó todas las pruebas al principio:** toda la primera entrega tratada como conocida, lo que pierde los registros nuevos. El caso con el registro conocido y uno nuevo juntos existe por eso.
-- **Dos de los 15** solo los ven las pruebas del paquete: la cuenta de una parte que se guardó hasta la mitad. Ese caso con servidores reales queda para la parte siguiente.
+- **La especificación deja afuera** las líneas del log, las esperas del comienzo y el final del programa. Una especificación de eso repetiría el código.
+- **Uno de los 24 pasó todas las pruebas al principio,** y también la demostración, antes del contrato nuevo: toda la primera entrega tratada como conocida, lo que pierde los registros nuevos. El caso con el registro conocido y uno nuevo juntos existe por eso.
+- **Uno no lo vio nadie:** un `save` que olvida el offset justo antes de llamar a nuestra función. El contrato del cliente no tiene lugar para eso. Es una línea, para leer, y la [decisión 61](../adr/0061-what-the-program-carries-to-the-next-part.es-419.md) lo dice.
+- **Dos de los 11** solo los ven las pruebas del paquete: la cuenta de una parte que se guardó hasta la mitad. Ese caso con servidores reales queda para la parte siguiente.
 - **Otros dos no cuentan.** También cambiaban la especificación, y la demostración se detuvo solo porque sus pasos no encajaban. El que quita la pregunta sobre las señales es el error de arriba, que la demostración sí había aceptado.
 
 **En el CI,** que no tiene el compilador, el consumer en Python toma el lugar del de Rattle en tres de los siete grupos. Un programa incorrecto pasa por todos, y cada uno lo ve.

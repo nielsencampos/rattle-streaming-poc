@@ -6,6 +6,7 @@ brokers here are real too. Only the client is a small one in Python, since the C
 compiler of Rattle.
 """
 
+import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -76,7 +77,8 @@ def test_the_right_client_passes(
 
     said = capsys.readouterr().out
     assert (code, "WRONG" in said) == (0, False), said
-    left = real_kafka.docker("ps", "-aq", "--filter", "name=tremor-check-kafka")
+    # Only its own: another check may be running at the same time.
+    left = real_kafka.docker("ps", "-aq", "--filter", f"name=tremor-check-kafka-{os.getpid()}-")
     assert left == ""
 
 

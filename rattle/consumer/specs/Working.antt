@@ -6,22 +6,23 @@ from Rattle.client.types use choice-Handed as Handed, run-Verdict as Verdict
 from Rattle.client.specs.Loop use saved_to
 from Rattle.consumer.specs.Part use Good, last_of
 from Rattle.consumer.specs.Settling use saved_up_to
-from Rattle.consumer.specs.Taking use Taken
+from Rattle.consumer.specs.Taking use Same, Taken
 from Rattle.consumer.specs.Telling use Aside
 from Rattle.consumer.specs.Trying use TriedOnce
 from Rattle.consumer.types use
-    item-Item as Item, part-Partition as Partition, place-Server as Server,
+    item-Item as Item, part-Partition as Partition, place-Server as Server, taking-Last as Last,
     trying-Link as Link, trying-Tried as Tried, working-Next as Next
 from Rattle.core.specs.Numbers.Bits use little_endian
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends, request
 from RattleDenotation.Platform use SystemRequest
-from RattleGenerated.Prelude use Ok, Option, Some
+from RattleGenerated.Prelude use None, Ok, Option, Some
 from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌
 from native.List use drop, length
 from native.Bool use eqb
 from std.Bool use Bool, false, not, true
 from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
 -- How many records of a part are saved after a try, as PostgreSQL answered.
@@ -100,3 +101,22 @@ Answers server partition records next first start known from after result before
     (done : ℕ) × (free : Bool)
     × Worked server partition records first start known from after result.1 before done free
     × (saved_to next result.0 ≡ saved_up_to records done next)
+
+-- ---- One delivery
+
+-- How many of the first records were already saved when the program started: only the first one,
+-- and only if a last record is expected and this is it (ADR 41).
+abbrev pub Known : Option Last → List Handed → (known : ℕ) → Type 0
+Known None _ known = known ≡ 0
+Known (Some _) [] _ = ⊥
+Known (Some last) (first ∷ _) known = (known ≡ 1) × Same last first
+
+-- What one delivery leaves for the next one. Either nothing was done, and the connection and the
+-- offset stay, or the work went on from them, after the records that were known.
+abbrev pub Delivered : {R : Type 0} → Server → Partition → List Handed → (start next : ℤ)
+    → (expected : Option Last) → Link → (before : Option ℤ) → (from after : List Exchange)
+    → Verdict R → Link → (left : Option ℤ) → Type 0
+Delivered server partition records start next expected link before from after verdict kept left =
+    ((after ≡ from) × (kept ≡ link) × (left ≡ before) × (saved_to next verdict ≡ start))
+    ⊎ ((known : ℕ) × Known expected records known
+        × Answers server partition records next link before known from after (verdict, kept) left)

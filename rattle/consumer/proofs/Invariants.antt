@@ -119,10 +119,13 @@ working-impl-State-a-tell_saved-io = record {
     × Aside now.io.old now.io.now;
 }
 
--- What is done never goes back, and never past the end.
+-- What is done never goes back, and never past the end. The server and the partition stay.
 abbrev pub working-impl-State-a-work {𝓁} : working-impl-State-a-work-given {𝓁, _}
 working-impl-State-a-work = record {
-  parts = λ now. (now.args.known ≤ now.done) × (now.done ≤ length now.records.now);
+  parts = λ now.
+    (now.args.known ≤ now.done) × (now.done ≤ length now.records.now)
+    × (now.self.old.server ≡ now.args.self.old.server)
+    × (now.self.old.partition ≡ now.args.self.old.partition);
 }
 
 -- The same, and all the calls so far are tries of the next records, looks at the signals, or lines

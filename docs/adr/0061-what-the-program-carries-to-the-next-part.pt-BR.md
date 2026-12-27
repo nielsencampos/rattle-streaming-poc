@@ -21,6 +21,8 @@ As peças do consumer em Rattle foram provadas uma a uma: como uma parte é cort
 - Cada tentativa recebe a conexão e o offset que a anterior deixou, e os próximos registros, em ordem. Só uma resposta do PostgreSQL muda o offset, ou a conta do que está salvo.
 - O que o cliente ouve é o que `saved_up_to` dá para essa conta.
 - Depois de uma parte que salvou algo, só há outra se o Linux foi perguntado sobre os sinais, e não havia nenhum.
+- A entrega seguinte começa com a conexão e o offset que a última deixou. A primeira começa com os da leitura do começo.
+- Um registro só conta como já salvo se for o primeiro, e o mesmo que o banco tem: o mesmo offset, o mesmo tempo e a mesma chave.
 
 **"Não se sabe" é tentado de novo na hora,** o que lê o offset primeiro. Na segunda vez seguida, o cliente espera, como depois de qualquer outra falha que passa.
 
@@ -34,6 +36,7 @@ As peças do consumer em Rattle foram provadas uma a uma: como uma parte é cort
 
 ## Consequências
 
+- O contrato do `save` do cliente não tem lugar para a conexão e o offset. Por isso, todo o trabalho está em funções nossas, com contratos que os têm, e `save` e `report` só chamam uma cada. Nada prova que eles só fazem isso, nem que o programa passa adiante o que leu no começo: é o que se lê no código, em três linhas.
 - Com a decisão 59, nenhum registro é dado por salvo sem uma resposta do PostgreSQL, da primeira parte à última. A única exceção é o registro salvo antes de o programa começar ([41](0041-the-consumer-recognizes-the-log.pt-BR.md)).
-- Não está provado, mas testado: que esse primeiro registro é comparado, que linhas vão para o log e quando, as esperas do começo, e como o programa termina.
+- Não está provado, mas testado: que linhas vão para o log e quando, as esperas do começo, e como o programa termina.
 - O que o Linux diz dos sinais só é olhado entre duas partes. A parte que está sendo salva termina antes ([35](0035-a-signal-does-not-stop-a-save.pt-BR.md)).
