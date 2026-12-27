@@ -1131,3 +1131,14 @@ Después del análisis, PostgreSQL cree que vale la pena un plan nuevo para cada
 - **El escalón del tiempo en Python y en Go.**
 
 **En el CI,** que no tiene el compilador, el consumer en Python pasa por las muertes del programa y por las caídas de PostgreSQL. El `COMMIT` atrasado y los dos grupos de Kafka miran lo que es solo del consumer en Rattle, y el PostgreSQL congelado tarda demasiado. Un programa incorrecto pasa por los seis, y cada uno lo ve. `measure_consumer.py` se ejecuta ahí con 3 partes, para verificar las cuentas y no la velocidad.
+
+**El job de las pruebas se dividió.** Con las dos pruebas nuevas en el job `test`, tomó 8 min 54 s, con un límite de 10. En las ejecuciones antes de este pull request, tomó de 5 min 44 s a 7 min 42 s. Ahora tienen un job propio, `outages`, en otra máquina:
+
+| Job | Antes de la división | Después |
+|---|---|---|
+| `test` | 8 min 54 s | 7 min 19 s |
+| `outages` | | 1 min 59 s |
+
+Es una ejecución de cada uno, y el tiempo cambia de una a otra. La parte más lenta de `test` tiene las mismas 809 pruebas en las dos: tomó 8 min 34 s con las pruebas nuevas al lado, y 7 min 2 s sin ellas. La causa probable es que compiten por el procesador. Las dos pruebas nuevas pasan la mayor parte del tiempo esperando, así que se ejecutan en paralelo.
+
+**Ningún archivo queda sin cobertura.** El job `test` deja `check_outages.py` y `measure_consumer.py` afuera de su cuenta, y `outages` pide 95% de cada uno: tienen 96,46% y 98,89%. En una computadora, `uv run pytest --cov` sigue contando todo junto.

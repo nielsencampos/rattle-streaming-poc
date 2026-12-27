@@ -1131,3 +1131,14 @@ After the analysis, PostgreSQL thinks that a new plan for each call of the comma
 - **The step of the time in Python and in Go.**
 
 **In the CI,** which does not have the compiler, the consumer in Python goes through the deaths of the program and the outages of PostgreSQL. The late `COMMIT` and the two groups of Kafka look at what is only of the one in Rattle, and the frozen PostgreSQL takes too long. A wrong program goes through all six, and each one sees it. `measure_consumer.py` runs there with 3 parts, to check its counts and not the speed.
+
+**The job of the tests was divided.** With the two new tests in the job `test`, it took 8 min 54 s, with a limit of 10. In the runs before this pull request, it took from 5 min 44 s to 7 min 42 s. Now they have a job of their own, `outages`, on another machine:
+
+| Job | Before the division | After |
+|---|---|---|
+| `test` | 8 min 54 s | 7 min 19 s |
+| `outages` | | 1 min 59 s |
+
+These are one run of each, and the time changes from one run to another. The slowest part of `test` has the same 809 tests in both: it took 8 min 34 s with the new tests beside it, and 7 min 2 s without them. The probable cause is that they compete for the processor. The two new tests mostly wait, so they run at the same time.
+
+**No file is left without coverage.** The job `test` leaves `check_outages.py` and `measure_consumer.py` out of its count, and `outages` asks for 95% of each one: they have 96.46% and 98.89%. On a computer, `uv run pytest --cov` still counts everything together.
