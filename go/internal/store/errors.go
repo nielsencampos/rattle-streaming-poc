@@ -29,6 +29,10 @@ type Error struct {
 }
 
 // Error gives the sentence of docs/consumer.md.
+//
+// Returns:
+//
+//	The sentence, with the code and the words.
 func (e *Error) Error() string {
 	return fmt.Sprintf("PostgreSQL %s: %s", e.Code, e.Why)
 }

@@ -1465,6 +1465,20 @@ Con un producer que envía cada registro solo, que es el peor caso, `5 an unknow
 
 **Visto fallar:** 17 roturas, todas en Python, entre ellas cada uno de los 8 códigos y cada uno de los 3 de un tópico ausente.
 
+## El comentario de cada función en Go
+
+27/12/2026, en un contenedor en la nube. La regla nueva del responsable del proyecto: toda función tiene un comentario con los bloques que valen para ella, sin excepción para las internas, el paquete `servers` y las pruebas. Y quien cambia una función cambia su comentario en el mismo pull request.
+
+- **147 funciones no tenían bloques,** o no los tenían todos. Ahora los tienen. El código de cada una se leyó antes, y no se encontró ningún defecto en él.
+- **El único código que cambió es el verificador,** en `go/internal/style`. Los demás archivos, sin los comentarios, son iguales antes y después.
+- **`scripts/check_go.sh` ahora falla** si falta un comentario o un bloque, o si un bloque está ahí para nada. También compara los nombres en `Args:` con los parámetros, en su orden: uno que falta, que sobra o que cambió falla.
+- **Lo que no cuenta como argumento:** la `t`, la `b` y la `m` de `testing`, y los que no tienen nombre, que la función no usa.
+- **`Raises:` es para aquello con lo que la propia función falla.** Una función que solo hace un error para que otra lo dé tiene ese error en `Returns:`. Una función auxiliar que detiene la prueba lo dice en su frase.
+
+**Roto a propósito.** `TestWrongComments` tiene 14 funciones con un comentario equivocado y 3 con uno correcto. Después se quitó cada regla de la verificación, una a la vez, y la prueba falló todas las veces. En los archivos reales, un argumento que cambió de nombre, uno que faltaba, uno de más y un `Returns:` que faltaba se vieron todos.
+
+**Lo que la verificación no ve:** si una frase es verdad. Solo lo ve quien lee el código al lado.
+
 ## El consumer en Python pasa por todos los grupos de check_stops.py
 
 27/12/2026. En el CI, solo pasaba por tres de los ocho grupos. Los otros cinco miraban frases que son solo del consumer en Rattle, o medían esperas. Ahora pasa por todos, con servidores reales.
@@ -1484,3 +1498,5 @@ Con un producer que envía cada registro solo, que es el peor caso, `5 an unknow
 **Visto fallar:** siete copias incorrectas del programa, cada una en el caso que mira eso. Tenían la espera más larga de 20 segundos, el aviso de nuevo después de 20, ninguna comparación con el último registro, ningún límite en la frase, ninguna atención a un offset que otra persona movió, y un nuevo intento después de la falta de permiso y después de una contraseña incorrecta.
 
 **Sin verificar:** el programa en Rattle con el script como está ahora. Sus palabras y su intermediario son los mismos, pero solo la máquina que tiene el compilador puede ejecutarlo.
+
+**Tampoco verificado:** una máquina muy ocupada. `postgres_late` mide las esperas con 0,5 segundos de margen, y en el CI se ejecuta al lado de otros tres grupos. La regla es que lo que mide tiempo se ejecuta solo, así que ese margen puede ser corto ahí. Pasó en la primera ejecución, en la que el job entero tardó 240 segundos.

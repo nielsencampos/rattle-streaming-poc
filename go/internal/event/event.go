@@ -64,6 +64,10 @@ type UnknownVersionError struct {
 }
 
 // Error says which version came.
+//
+// Returns:
+//
+//	The sentence. The log has another one, with the offset too.
 func (e UnknownVersionError) Error() string {
 	return fmt.Sprintf("unknown version %d of the message", e.Version)
 }
@@ -139,17 +143,43 @@ func Check(record Record) (Event, Reason, error) {
 	return decoded.Event, "", nil
 }
 
-// outside says whether a number is below the lowest or above the highest.
+// outside says whether a number is out of its limits.
+//
+// Args:
+//
+//	value: The number.
+//	lowest: The smallest one that is good.
+//	highest: The largest one that is good.
+//
+// Returns:
+//
+//	True if it is below the lowest or above the highest.
 func outside[T int16 | int32 | int64](value, lowest, highest T) bool {
 	return value < lowest || value > highest
 }
 
 // badTime says whether a time is before the year 1 or after the year 9999.
+//
+// Args:
+//
+//	ms: Milliseconds since 1970, in UTC.
+//
+// Returns:
+//
+//	True if it is.
 func badTime(ms int64) bool {
 	return outside(ms, minTime, maxTime)
 }
 
-// hasZero says whether any text of the event has the character zero, which PostgreSQL refuses.
+// hasZero looks for the character zero, which PostgreSQL refuses.
+//
+// Args:
+//
+//	e: The event.
+//
+// Returns:
+//
+//	True if any of its texts has one, the other IDs included.
 func hasZero(e Event) bool {
 	texts := append(slices.Clone(e.OtherIDs), e.ID, e.Type, e.Status, e.Network)
 	for _, text := range []*string{e.Place, e.MagnitudeType} {

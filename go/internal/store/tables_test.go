@@ -44,6 +44,10 @@ FROM consumer_offsets`,
 }
 
 // tables reads every table.
+//
+// Returns:
+//
+//	The rows of each table, by its name, in the form of the file.
 func (db *database) tables(t *testing.T) map[string][]row {
 	t.Helper()
 	found := map[string][]row{}
@@ -62,7 +66,21 @@ func (db *database) tables(t *testing.T) map[string][]row {
 	return found
 }
 
-// saveIn saves the records in calls of a size, and gives what was told and the error that stopped.
+// saveIn saves the records in many calls.
+//
+// Args:
+//
+//	s: The Store, which has read the offset.
+//	records: The records, in order.
+//	size: How many go in each call.
+//
+// Returns:
+//
+//	What was told of each part, also if there is an error.
+//
+// Raises:
+//
+//	The first error of Save. Nothing is saved after it.
 func saveIn(s *Store, records []Record, size int) ([]Part, error) {
 	var told []Part
 	for start := 0; start < len(records); start += size {
@@ -111,7 +129,16 @@ func TestSharedTables(t *testing.T) {
 	}
 }
 
-// without takes a piece out of a command.
+// without takes a piece out of a command. The test stops if the piece is not there exactly once.
+//
+// Args:
+//
+//	sql: The command.
+//	piece: The text to take out.
+//
+// Returns:
+//
+//	The command with no such piece.
 func without(t *testing.T, sql, piece string) string {
 	t.Helper()
 	if strings.Count(sql, piece) != 1 {
@@ -121,6 +148,11 @@ func without(t *testing.T, sql, piece string) string {
 }
 
 // checkTold compares what was told of the parts with the file.
+//
+// Args:
+//
+//	file: What is expected of each record.
+//	told: The parts, in order. There is at least one.
 func checkTold(t *testing.T, file servers.Shared, told []Part) {
 	t.Helper()
 	total, refused, next := 0, []Refusal(nil), int64(0)
@@ -202,6 +234,10 @@ func TestLargePart(t *testing.T) {
 }
 
 // wantLargePart saves two whole parts and one refusal after the first rows, by a new connection.
+//
+// Args:
+//
+//	first: The offset of the last record that is already saved.
 func (db *database) wantLargePart(t *testing.T, first int64) {
 	t.Helper()
 	var records []Record
@@ -219,8 +255,16 @@ func (db *database) wantLargePart(t *testing.T, first int64) {
 	db.wantFewRowsRead(t, 2*maxPart)
 }
 
-// renamed gives an event for each odd offset, and a new ID of the same event for the next one. So
+// renamed makes an event for each odd offset, and a new ID of the same event for the next one. So
 // half of the rows point to another, and the index of the pointers grows too.
+//
+// Args:
+//
+//	offset: Its place in the log.
+//
+// Returns:
+//
+//	The record.
 func renamed(offset int64) Record {
 	if offset%2 == 1 {
 		return quake(offset, 1, fmt.Sprint("old", offset))
@@ -228,8 +272,12 @@ func renamed(offset int64) Record {
 	return quake(offset, 2, fmt.Sprint("new", offset), fmt.Sprint("old", offset-1))
 }
 
-// wantFewRowsRead checks the counts of PostgreSQL after so many new events. The rule of the IDs
-// finds the few rows of each group, by their key and by the pointers.
+// wantFewRowsRead checks the counts of PostgreSQL, which started at 0. The rule of the IDs finds
+// the few rows of each group, by their key and by the pointers.
+//
+// Args:
+//
+//	events: How many new events were saved.
 func (db *database) wantFewRowsRead(t *testing.T, events int64) {
 	t.Helper()
 	const table = " FROM pg_stat_user_tables WHERE relname = 'earthquakes'"
@@ -251,6 +299,12 @@ type model struct {
 }
 
 // read adds a message: its row, and one set with those of all its IDs that have a row.
+//
+// Args:
+//
+//	set: The number of the new set, which no other message has.
+//	version: The one of the message.
+//	ids: The ID of the event, and then its other IDs.
 func (m *model) read(set int, version int64, ids []string) {
 	if old, there := m.versions[ids[0]]; !there || version > old {
 		m.versions[ids[0]] = version
@@ -271,7 +325,12 @@ func (m *model) read(set int, version int64, ids []string) {
 	}
 }
 
-// current gives, for each ID, the one of its set with the latest version, or the smallest in a tie.
+// current finds which ID is the current one of each set: the one with the latest version, or the
+// smallest in a tie.
+//
+// Returns:
+//
+//	The current ID, for each ID that has a row.
 func (m *model) current() map[string]string {
 	best := map[int]string{}
 	for id, set := range m.group {
@@ -317,7 +376,15 @@ func TestIDsFollowTheModel(t *testing.T) {
 	}
 }
 
-// current gives, for each ID with a prefix, the one that is current by the table.
+// current asks the table which ID is the current one of each event.
+//
+// Args:
+//
+//	prefix: The start of the IDs to look at.
+//
+// Returns:
+//
+//	The current ID, for each ID with that prefix.
 func (db *database) current(t *testing.T, prefix string) map[string]string {
 	t.Helper()
 	rows, err := db.Admin.Query(context.Background(), `
