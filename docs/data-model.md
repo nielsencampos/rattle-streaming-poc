@@ -130,7 +130,22 @@ One row, with the last migration that ran. Only Alembic uses it. It changes with
 
 - **The consumer reads what it writes** because an `INSERT` with `ON CONFLICT` looks for the row first.
 - **The MCP user** is in read-only mode, and each query stops after 5 seconds. A session could turn both off, but it would still have only `SELECT`.
-- **The superuser** of the image, `postgres`, only creates these three.
+- **The consumer** always runs its commands with general plans, `plan_cache_mode = force_generic_plan` ([ADR 62](adr/0062-general-plans-for-the-consumers.md)). It is a setting of `create-users.sql`, for the comparison of the consumers.
+- **The superuser** of the image, `postgres`, only creates these three, with their settings.
+
+A database made before ADR 62 does not have the setting of the consumer. This gives it, from the root of the project, for the connections that open after it:
+
+```bash
+docker compose --env-file .env -f docker/docker-compose.yml exec postgres sh -c \
+  'PGPASSWORD=$POSTGRES_PASSWORD psql -U postgres -c "ALTER ROLE tremor_consumer SET plan_cache_mode = force_generic_plan"'
+```
+
+This checks it, and has to answer `force_generic_plan`:
+
+```bash
+docker compose --env-file .env -f docker/docker-compose.yml exec postgres sh -c \
+  'PGPASSWORD=$POSTGRES_CONSUMER_PASSWORD psql -U tremor_consumer -d tremor -Atc "SHOW plan_cache_mode"'
+```
 
 ## Indexes and keys
 

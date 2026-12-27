@@ -67,3 +67,4 @@ Un ADR (registro de decisión de arquitectura) es una nota corta sobre una decis
 | 59 | [Los 8 segundos son de todo el intento](0059-the-eight-seconds-are-of-the-whole-try.es-419.md) |
 | 60 | [Los dos `offsets` de una fila se siguen](0060-the-two-offsets-follow-each-other.es-419.md) |
 | 61 | [Lo que el programa lleva a la parte siguiente](0061-what-the-program-carries-to-the-next-part.es-419.md) |
+| 62 | [Planes generales para los consumers, para la comparación](0062-general-plans-for-the-consumers.es-419.md) |

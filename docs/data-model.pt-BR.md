@@ -130,7 +130,22 @@ O `tremor_owner` é o dono das tabelas e roda as migrations. Os outros dois têm
 
 - **O consumer lê o que grava** porque um `INSERT` com `ON CONFLICT` procura a linha antes.
 - **O usuário do MCP** fica em modo só leitura, e cada consulta para depois de 5 segundos. Uma sessão poderia desligar os dois, mas continuaria só com `SELECT`.
-- **O superusuário** da imagem, `postgres`, só cria esses três.
+- **O consumer** sempre roda os comandos dele com planos gerais, `plan_cache_mode = force_generic_plan` ([ADR 62](adr/0062-general-plans-for-the-consumers.pt-BR.md)). É uma configuração do `create-users.sql`, para a comparação dos consumers.
+- **O superusuário** da imagem, `postgres`, só cria esses três, com as configurações deles.
+
+Um banco criado antes da ADR 62 não tem a configuração do consumer. Isto a coloca, a partir da raiz do projeto, e vale para as conexões abertas depois:
+
+```bash
+docker compose --env-file .env -f docker/docker-compose.yml exec postgres sh -c \
+  'PGPASSWORD=$POSTGRES_PASSWORD psql -U postgres -c "ALTER ROLE tremor_consumer SET plan_cache_mode = force_generic_plan"'
+```
+
+Isto confere, e tem que responder `force_generic_plan`:
+
+```bash
+docker compose --env-file .env -f docker/docker-compose.yml exec postgres sh -c \
+  'PGPASSWORD=$POSTGRES_CONSUMER_PASSWORD psql -U tremor_consumer -d tremor -Atc "SHOW plan_cache_mode"'
+```
 
 ## Índices e chaves
 
