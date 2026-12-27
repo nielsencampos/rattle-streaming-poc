@@ -1267,3 +1267,50 @@ Foram 54 rodadas no mini PC, um programa de cada vez e sem mais nada rodando: tr
 **Visto falhar:** o grupo `no_topic` com o código antigo, 4 de 6 casos certos, e com o novo, 6 de 6. Outras quatro cópias erradas também foram vistas: um aviso para cada código, um a cada pergunta, um só, e um a cada 20 segundos. O programa em Go passa sem nenhuma mudança.
 
 **Não conferido:** o programa em Rattle com a verificação nova. Só a máquina que tem o compilador pode fazer isso.
+
+## A comparação final dos três consumers
+
+27/12/2026, no mini PC. Rattle, Python e Go leram os mesmos tópicos, um de cada vez e nunca juntos. Isto confere que eles deixam o mesmo resultado, e não diz nada da velocidade. Foram duas rodadas, porque a primeira achou uma diferença.
+
+| | Primeira rodada | Segunda rodada |
+|---|---|---|
+| A `main`, no commit | `2973683` | `35bfe91` |
+| `compare_consumers.py`, em três ordens | 30 comparações, todas iguais | 30 comparações, todas iguais |
+| `no_topic`, `full_log` e `cancelled`, com o Python | 19 de 19 | 21 de 21 |
+| Os mesmos, com o Go | 19 de 19 | 21 de 21 |
+| Os mesmos, com o Rattle | não rodou | 21 de 21 |
+
+- **As três ordens:** cada consumer foi o primeiro uma vez. Os programas em Go e em Rattle foram compilados a partir do commit da rodada.
+- **O que é comparado:** todas as colunas de todas as tabelas, menos os horários da gravação, as linhas dos records recusados, a contagem dos records, a última linha e o código de saída. São dois tópicos: os exemplos com uma semana de terremotos reais, e um com uma mensagem de versão desconhecida.
+- **A diferença da primeira rodada:** o consumer em Python não avisava enquanto o tópico faltava. A verificação não viu isso, porque descartava essas linhas: foi visto na leitura dos logs. A [correção](#o-consumer-em-python-avisa-que-o-tópico-não-existe) veio antes da segunda rodada, e a verificação tem dois casos a mais desde então.
+- **Na segunda rodada,** os três avisaram logo e de novo depois de 30 segundos. O Python e o Go também avisaram ao parar, o que é permitido. Assim, o programa em Rattle, que aquela correção tinha deixado por conferir, também passa.
+- **As linhas perdidas:** com o log cheio, a soma foi 6.679 nos três.
+
+**Qual teste cobre cada caso.** Os casos são os de [por que o consumer em Rattle para](#por-que-o-consumer-em-rattle-para), e o H, que ficou de fora lá. As letras vêm do PR 104. A tabela vem da leitura dos testes no segundo commit. Os nomes sem outro lugar são grupos do `check_stops.py`, ou testes do consumer daquela coluna.
+
+- **(parte):** só uma parte do programa, como o leitor ou o código que salva.
+- **(à mão):** rodado à mão nesta comparação, e não no CI.
+- O CI não tem o compilador do Rattle, então toda a coluna dele só roda no mini PC.
+
+| Caso | Python | Go | Rattle |
+|---|---|---|---|
+| `A` começo do log apagado | Nenhum | `TestNotInLog` (parte) | `another_log` |
+| `A` log mais curto do que o que foi salvo | `test_another_log`, que muda o offset salvo | `TestNotInLog` (parte) | `another_log` |
+| `B` tópico que não existe | `no_topic`, `test_a_topic_that_never_comes` (parte) | `TestTopicThatIsNotThere` (parte), `no_topic` (à mão) | `no_topic` |
+| `C` dois programas juntos | Nenhum. Com o offset mudado à mão: `test_somebody_else_moves_the_offset` (parte) | `TestSomebodyElseMovesTheOffset` (parte) | `together` |
+| `C` linha do offset apagada | `test_somebody_else_moves_the_offset` (parte) | `TestSomebodyElseMovesTheOffset` (parte) | `together` |
+| `D` recusa de outro log | `test_another_log_with_the_same_name` (parte) | `TestSomebodyElseMovesTheOffset` (parte) | `another_log` |
+| `E` sem permissão, `42501` | `test_which_errors_pass` (parte), sem banco | Nenhum | `refused_by_postgres` |
+| `E` tabela que falta, `42P01` | `test_which_errors_pass` (parte), sem banco | `TestWhichErrorsPass` (parte), sem banco | `refused_by_postgres` |
+| `F` transação cancelada | `test_records_of_a_transaction_that_was_cancelled`, `cancelled` | `TestMarksOfTransactions` (parte), `cancelled` (à mão) | `cancelled` |
+| `G` as linhas perdidas são contadas | `full_log`, `test_a_full_pipe_waits_for_nobody` (parte) | `TestLostLines` (parte), `TestPipeThatFillsUp` (parte), `full_log` (à mão) | `full_log` |
+| `H` cota | Nenhum | Nenhum | `check_kafka.py` (parte) |
+| `H` lote comprimido | Nenhum | Nenhum | `check_kafka.py` (parte) |
+| `I` senha errada, uma tentativa | `test_a_wrong_password` | `TestStops` | `refused_by_postgres`, também 3 segundos depois |
+| `J` aviso do Kafka de novo a cada 30 s | `no_topic`, só para o tópico que falta | `no_topic` (à mão), só para o tópico que falta | `kafka_long`, `no_topic` |
+| `K` espera que dobra até 30 s | Nenhum. Só a espera de 1 segundo: `test_the_program_in_this_process` | Nenhum. Só até 2 segundos: `TestSignal` | `postgres_late` |
+| `L` SIGINT | `test_a_signal_during_an_outage`, `cancelled` | `cancelled` (à mão) | `cancelled` |
+| `M` nenhuma senha no log | `test_a_wrong_password`, todo programa que os scripts iniciam | `TestWrongPassword` (parte), todo programa que os scripts iniciam (à mão) | todo programa que os scripts iniciam |
+| `M` nenhum texto de mensagem recusada no log | `full_log` | `full_log` (à mão) | `full_log` |
+
+**Os testes que faltam não foram escritos.** A revisão geral decide quais valem a pena.
