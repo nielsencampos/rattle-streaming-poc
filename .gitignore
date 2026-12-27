@@ -21,6 +21,9 @@ htmlcov/
 .env.*
 !.env.example
 
+# Texts of the maintainer that are not ready
+/draft/
+
 # Bazel
 /rattle/bazel-*
 /rattle/local.bazelrc

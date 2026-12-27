@@ -102,11 +102,14 @@ A Fase 7 mede a velocidade dos três consumers. Antes de a Fase 5 terminar, cada
 
 - **Antes dele, uma revisão de tudo.** Quando os três consumers estiverem prontos e deixarem as mesmas tabelas, a `ponytail-audit` lê o projeto inteiro, e pull requests pequenos corrigem o que ela achar. O SQL dos três foi posto lado a lado antes, em 26/12/2026: o mantenedor decidiu que todos usam o mesmo comando dos IDs, o do Rattle, que foi o mais rápido. Só depois vêm as imagens Docker, cada uma revisada no seu pull request.
 - **Como na Fase 7:** um de cada vez, no mini PC, cada um no seu contêiner com 2 CPUs e no máximo 16 GiB de memória. Há um PostgreSQL e um banco só, com um schema para cada consumer, `go_1`, `python_1` e `rattle_1`, e ele é reiniciado antes de cada execução.
-- **A carga:** terremotos reais, uma parte do catálogo histórico da USGS, baixada uma vez e guardada em um arquivo. As mesmas mensagens vão para os três.
+- **A carga:** o catálogo histórico inteiro da USGS, até o dia do download. Ele é baixado uma vez e guardado em um arquivo, fora do Git, e o repositório tem o SHA-256 dele e o programa que o baixa. As mesmas mensagens vão para os três, e o tópico é preenchido antes, então o fim é o mesmo para todos. Nada novo entra durante uma execução.
+- **Antes de medir:** `SHOW plan_cache_mode`, perguntado como `tremor_consumer`, tem que responder `force_generic_plan`, ou a rodada para. Sem isso, o PostgreSQL gasta boa parte do tempo refazendo planos ([ADR 62](adr/0062-general-plans-for-the-consumers.pt-BR.md)).
 - **As medidas:** eventos salvos por segundo, tempo de CPU, pico de memória e bytes gravados no disco.
-- **Os arquivos que ficam:** o log inteiro de cada consumer e os números brutos, em `measurements/phase-5/`, neste repositório. Ninguém os edita depois da execução.
-- **Ele passa se** os três deixam as mesmas tabelas, menos as horas da gravação, e a contagem de cada log é a das suas tabelas. O que precisou mudar vira uma lista, no diário.
-- **O que fica para a Fase 7:** as três execuções de cada um com a ordem trocada, a carga completa, as imagens publicadas, os servidores MCP e o relatório.
+- **Os arquivos que ficam:** o log inteiro de cada consumer, comprimido, e os números brutos, em `measurements/phase-5/`, neste repositório. Ninguém os edita depois da execução.
+- **Ele passa se** nada estranho falha, os três deixam as mesmas tabelas, menos as horas da gravação, e a contagem de cada log é a das suas tabelas. Quando um tempo é muito diferente dos outros, a causa é procurada, e ele não precisa ficar igual: pode ser o resultado. O que precisou mudar vira uma lista, no diário.
+- **Se uma imagem precisa mudar,** o trabalho volta: corrigir, revisar, fazer a imagem de novo e testar. Se a mudança pode afetar as medidas, os três rodam de novo, e não só o que mudou.
+- **O que ele decide para a Fase 7:** quanto tempo cada execução leva com tudo e, com isso, se a carga precisa de um corte, e onde.
+- **O que fica para a Fase 7:** as três execuções de cada um com a ordem trocada, as imagens publicadas, os servidores MCP e o relatório.
 - **O que isto não diz:** qual é o mais rápido. É uma execução de cada um, e o diário dá os números com esse aviso.
 
 ### Regras do cliente Kafka

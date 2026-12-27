@@ -1172,3 +1172,28 @@ Fueron 54 rondas en la mini PC, un programa a la vez y sin nada más en marcha: 
 **Para repetirlas,** `measure_consumer.py` acepta cualquiera de los tres programas: el de Rattle, `.venv/bin/consume`, o el que crea `go build ./cmd/consume`. Ahora usa planes generales. Para medir como antes, quita la línea de `create-users.sql` en una copia del proyecto. **Tres cosas todavía no se pueden repetir solo con lo que está en el repositorio:** las rondas con tablas llenas, el cambio del orden y la cuenta de los planes. Sus scripts vienen con el ensayo de la Fase 7.
 
 **Sin verificar:** una carga solo de terremotos reales, más de 364.001 registros, los contenedores con 2 procesadores de la Fase 7, y planes generales para otros comandos.
+
+## El ensayo usa el catálogo completo
+
+27/12/2026, en la sesión de planificación, en un contenedor en la nube. El mantenedor cambió la idea del [ensayo de la Fase 7](../plan.es-419.md#un-ensayo-de-la-fase-7) antes de que existiera código para él.
+
+**Lo que estaba mal en el plan:** pedía "una parte" del catálogo del USGS, y no decía cuánto. La sesión de planificación propuso 300.000 eventos, y una parte pequeña con versiones nuevas. El mantenedor rechazó las dos cosas. Un ensayo con una parte dice poco de cuánto tarda el todo, y la Fase 7 no va a leer cambios recientes. Entonces el ensayo usa todo, hasta un final que es el mismo para los tres, una imagen a la vez y sin nada más en marcha. Sus tiempos dicen después si la Fase 7 necesita un corte.
+
+**El tamaño:** entre 4 y 5 millones de eventos. Es una estimación, a partir del conteo de algunos años: 60.557 en 1990, 129.529 en 2008, 189.121 en 2019 y 140.723 en 2025. La pregunta sobre el catálogo completo falló, con el error 503, y nadie insistió. A unos 3.400 por segundo, cada consumer tardaría de 20 a 25 minutos. No se midió nada por encima de 364.001 registros.
+
+**Los eventos antiguos se leen.** Seis muestras del catálogo, con 5.512 eventos, pasaron por el lector del producer y por el validador en Python. Ninguno estaba mal formado, tampoco los de antes de 1970, que tienen la hora negativa:
+
+| Muestra | Eventos | Rechazados |
+|---|---|---|
+| 1906 – 1911 | 512 | 144 |
+| 1965 | 1.000 | 31 |
+| 1985 | 1.000 | 207 |
+| 2003 | 1.000 | 20 |
+| 2019 | 1.000 | 1 |
+| 2025 | 1.000 | 0 |
+
+- **Los motivos:** 264 sin magnitud, 138 sin profundidad, y 1 con la magnitud fuera del intervalo. Los antiguos se rechazan más, así que el ensayo también va a usar la tabla de los rechazados mucho más que el feed.
+- **Ningún ID vino dos veces,** y cerca de 1 evento de cada 10 tiene otro ID.
+- **Sin verificar:** el catálogo completo, y estas muestras en Go y en Rattle.
+
+**Los límites se quedan:** 2 CPU y como máximo 16 GiB de memoria para cada imagen, como dice el plan. Lo que pide el mantenedor es que ningún consumer compita con otro: hay un producer y una partición, y los tres nunca se ejecutan al mismo tiempo.
