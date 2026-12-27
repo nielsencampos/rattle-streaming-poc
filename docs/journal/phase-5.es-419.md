@@ -948,6 +948,14 @@ Las pruebas pasan 65 de los 66 casos de ese archivo por el producer. En el otro 
 
 **La revisión encontró una que no veían.** Con `earthquakes` fijo en quien publica, o en lo que lee `show-messages`, las pruebas pasaban: solo veían el nombre entregado. Ahora una prueba usa un Kafka real con un tópico de otro nombre. `produce --once` publica en él, `show-messages` lee de él, y `earthquakes` sigue vacío. Si se rompe cualquiera de los dos, la prueba falla.
 
+## El servidor de la verificación del sitio sigue vivo después de un error
+
+En una máquina en la que el navegador no abría, `test_a_full_pipe_waits_for_nobody`, que no tiene nada que ver con el sitio, falló junto con las cinco pruebas del navegador. Sola, pasaba.
+
+**La causa:** `serve`, en `scripts/check_site.py`, solo detenía su servidor si nada se rompía. Después de un error, su hilo seguía vigilando el número de un socket ya cerrado. Linux da ese número al próximo archivo que se abre. Cuando era el pipe de la otra prueba, el hilo lo mantenía abierto, y una escritura sin lector funcionaba.
+
+Depende del número, y por eso solo ocurre a veces. Con el número forzado, la escritura funcionó 3 veces de 3, y ninguna con el servidor detenido. Ahora se detiene en todos los casos, con un `finally`, y una prueba ve que no queda ningún hilo. **Roto a propósito:** sin el `finally`, esa prueba falla.
+
 ## El programa del consumer en Rattle
 
 26/12/2026, en la mini PC, con el compilador. La cuarta parte une las piezas: la configuración, la primera lectura, las partes de cada entrega, el log y las señales. La [decisión 61](../adr/0061-what-the-program-carries-to-the-next-part.es-419.md) tiene las reglas y lo que está demostrado. Lo que ya estaba aprobado no cambió.

@@ -3,6 +3,7 @@ Tests of `scripts/check_site.py`, each one on a small site made for it. The ones
 a real browser. The CI also runs the script on the real site.
 """
 
+import threading
 from pathlib import Path
 
 import pytest
@@ -99,6 +100,18 @@ def test_diagrams_are_seen_in_a_browser(tmp_path: Path, script: str, errors: lis
 
     assert count == 1
     assert found == [f"journal/page/index.html: {error}" for error in errors]
+
+
+def test_the_server_stops_after_an_error(tmp_path: Path) -> None:
+    """If the browser breaks, no thread stays to watch a file number that is of another file now."""
+    before = set(threading.enumerate())
+
+    with pytest.raises(RuntimeError), check_site.serve(tmp_path, "/project/"):
+        (server,) = set(threading.enumerate()) - before
+        raise RuntimeError("no browser")
+
+    server.join(5)
+    assert not server.is_alive()
 
 
 def test_main_says_what_is_wrong(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
