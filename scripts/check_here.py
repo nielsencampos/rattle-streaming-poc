@@ -18,7 +18,14 @@ CASES = [
 
 
 def answer_once(listener: socket.socket, reply: bytes, received: list[bytes]) -> None:
-    """Accepts one client, keeps what it sends and replies."""
+    """
+    Accepts one client, keeps what it sends and replies.
+
+    Args:
+        listener (socket.socket): Where the client comes in.
+        reply (bytes): What it gets.
+        received (list[bytes]): Gets what it sent.
+    """
     client, _ = listener.accept()
     with client:
         received.append(client.recv(64))
@@ -26,7 +33,19 @@ def answer_once(listener: socket.socket, reply: bytes, received: list[bytes]) ->
 
 
 def run_case(program: str, reply: bytes | None) -> tuple[int, list[bytes]]:
-    """Runs the program with a server that replies this, or with none, and returns its code."""
+    """
+    Runs the program with a server at its port, or with none.
+
+    Args:
+        program (str): The path of the program.
+        reply (bytes | None): What the server says, or None for no server.
+
+    Returns:
+        tuple[int, list[bytes]]: The exit code, and what the server got.
+
+    Raises:
+        subprocess.TimeoutExpired: If the program takes more than 10 seconds.
+    """
     received: list[bytes] = []
     if reply is None:
         return subprocess.run([program], timeout=10, check=False).returncode, received
@@ -40,7 +59,12 @@ def run_case(program: str, reply: bytes | None) -> tuple[int, list[bytes]]:
 
 
 def main() -> int:
-    """Runs every case and returns 1 if any went wrong."""
+    """
+    Runs every case.
+
+    Returns:
+        int: 1 if any went wrong, or 0.
+    """
     failures = 0
     for name, reply, expected in CASES:
         code, received = run_case(sys.argv[1], reply)

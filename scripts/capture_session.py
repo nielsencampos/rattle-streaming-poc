@@ -285,6 +285,9 @@ def stopped(port: int, admin: psycopg.Connection) -> Iterator[Exchange]:
 
     Yields:
         Exchange: Each one.
+
+    Raises:
+        ValueError: If the row of the COMMIT that was stopped is not there.
     """
     stop = "select pg_terminate_backend(pid) from pg_stat_activity where state = %s"
     client = ready(port)

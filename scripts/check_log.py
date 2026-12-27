@@ -34,7 +34,17 @@ ASKS = "poll([{fd=2, events=POLLOUT}], 1, 0)"
 
 
 def expected_line(time_ms: int, level: str, text: bytes) -> str:
-    """Writes the line that the decision 45 asks for."""
+    """
+    Writes the line that the decision 45 asks for.
+
+    Args:
+        time_ms (int): Milliseconds since 1970.
+        level (str): The level, as it is written.
+        text (bytes): The text that the program got.
+
+    Returns:
+        str: The line, with its line break.
+    """
     moment = EPOCH + datetime.timedelta(milliseconds=min(time_ms, LAST_MS))
     shown = "".join(
         chr(byte) if 32 <= byte <= 126 and byte != ord("\\") else f"\\x{byte:02x}"
@@ -45,7 +55,18 @@ def expected_line(time_ms: int, level: str, text: bytes) -> str:
 
 
 def milliseconds(stamp: str) -> int:
-    """Reads the time of a line as milliseconds since 1970."""
+    """
+    Reads the time of a line as milliseconds since 1970.
+
+    Args:
+        stamp (str): The time, as in a line.
+
+    Returns:
+        int: Milliseconds since 1970.
+
+    Raises:
+        ValueError: If it does not have the form of a time.
+    """
     moment = datetime.datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S.%fZ")
     return round((moment - EPOCH) / datetime.timedelta(milliseconds=1))
 
@@ -66,10 +87,26 @@ def tell(
     level: int = 0,
     inject: str | None = None,
 ) -> tuple[Told, list[str]]:
-    """Runs the program with this standard error, or with none, and gives the calls it made on it.
+    """
+    Runs the program with a standard error, or with none.
 
-    `inject` is what `strace` answers in the place of Linux, or an empty text to only look. With
-    `None` it does not run, since it gives a program without a standard error one of its own.
+    With a rule, or with an empty one, it runs under `strace`. With None it does not, since `strace`
+    gives a program without a standard error one of its own.
+
+    Args:
+        program (str): The path of the program.
+        error (int | None): The number of the file that is its standard error, or None for none.
+        text (bytes): The text of each line.
+        times (int): How many lines.
+        level (int): The number of the level.
+        inject (str | None): What `strace` answers in the place of Linux, or an empty text to only
+            look.
+
+    Returns:
+        tuple[Told, list[str]]: What the program said, and the calls that `strace` saw.
+
+    Raises:
+        subprocess.TimeoutExpired: If the program does not end.
     """
     command = [program, str(level), str(times)]
     with tempfile.TemporaryDirectory() as folder:
@@ -93,19 +130,47 @@ def tell(
 
 
 def judge(told: Told, went: str) -> list[str]:
-    """Compares what the program said with what it had to say."""
+    """
+    Compares what the program said with what it had to say.
+
+    Args:
+        told (Told): What the program said, and its code.
+        went (str): What it had to say: how many lines went out.
+
+    Returns:
+        list[str]: What is wrong, or nothing.
+    """
     expected = Told(f"{went}\n", 0)
     return [] if told == expected else [f"it gave {told}, not {expected}"]
 
 
 def read_all(pipe: int) -> bytes:
-    """Reads what is in a pipe that nobody writes any more."""
+    """
+    Reads what is in a pipe that nobody writes any more.
+
+    Args:
+        pipe (int): The number of the end that reads. It is closed after this.
+
+    Returns:
+        bytes: All the bytes.
+    """
     with os.fdopen(pipe, "rb") as reader:
         return reader.read()
 
 
 def right_lines(data: bytes, level: str, text: bytes, since: int) -> list[str]:
-    """Checks that there are only whole lines, each with a time between `since` and now."""
+    """
+    Checks that there are only whole lines, each with a time between `since` and now.
+
+    Args:
+        data (bytes): The lines.
+        level (str): The level that each one has to have.
+        text (bytes): The text that the program got.
+        since (int): The earliest time, in milliseconds since 1970.
+
+    Returns:
+        list[str]: The first thing that is wrong, or nothing.
+    """
     until, last = time.time_ns() // 1_000_000, since
     for line in data.decode("ascii").splitlines(keepends=True):
         try:
@@ -121,7 +186,17 @@ def right_lines(data: bytes, level: str, text: bytes, since: int) -> list[str]:
 
 
 def to_a_reader(program: str, text: bytes, level: int = 0) -> list[str]:
-    """Writes three lines on a pipe that somebody reads."""
+    """
+    Writes three lines on a pipe that somebody reads.
+
+    Args:
+        program (str): The path of the program.
+        text (bytes): The text of each line.
+        level (int): The number of the level.
+
+    Returns:
+        list[str]: What is wrong, or nothing.
+    """
     since = time.time_ns() // 1_000_000
     reader, writer = os.pipe()
     told, _ = tell(program, writer, text, 3, level)
@@ -132,7 +207,15 @@ def to_a_reader(program: str, text: bytes, level: int = 0) -> list[str]:
 
 
 def fill(writer: int) -> int:
-    """Fills a pipe, and says how many bytes that took."""
+    """
+    Fills a pipe.
+
+    Args:
+        writer (int): The number of the end that writes.
+
+    Returns:
+        int: How many bytes that took.
+    """
     os.set_blocking(writer, False)
     size = 0
     try:
@@ -144,7 +227,15 @@ def fill(writer: int) -> int:
 
 
 def full(program: str) -> list[str]:
-    """Nobody reads, and the pipe is full: the lines are lost, and the program goes on."""
+    """
+    Nobody reads, and the pipe is full: the lines are lost, and the program goes on.
+
+    Args:
+        program (str): The path of the program.
+
+    Returns:
+        list[str]: What is wrong, or nothing.
+    """
     reader, writer = os.pipe()
     size = fill(writer)
     told, _ = tell(program, writer, EVIL, 3)
@@ -154,7 +245,15 @@ def full(program: str) -> list[str]:
 
 
 def fills_up(program: str) -> list[str]:
-    """Nobody reads, and the longest lines fill the pipe: only whole ones are there."""
+    """
+    Nobody reads, and the longest lines fill the pipe: only whole ones are there.
+
+    Args:
+        program (str): The path of the program.
+
+    Returns:
+        list[str]: What is wrong, or nothing.
+    """
     since = time.time_ns() // 1_000_000
     reader, writer = os.pipe()
     told, _ = tell(program, writer, LONG, 200, 1)
@@ -166,7 +265,15 @@ def fills_up(program: str) -> list[str]:
 
 
 def nobody(program: str) -> list[str]:
-    """The other end of the pipe is closed."""
+    """
+    The other end of the pipe is closed.
+
+    Args:
+        program (str): The path of the program.
+
+    Returns:
+        list[str]: What is wrong, or nothing.
+    """
     reader, writer = os.pipe()
     os.close(reader)
     told, _ = tell(program, writer, EVIL, 3)
@@ -175,20 +282,44 @@ def nobody(program: str) -> list[str]:
 
 
 def no_descriptor(program: str) -> list[str]:
-    """The program starts with no standard error, and opens nothing."""
+    """
+    The program starts with no standard error, and opens nothing.
+
+    Args:
+        program (str): The path of the program.
+
+    Returns:
+        list[str]: What is wrong, or nothing.
+    """
     told, _ = tell(program, None, EVIL, 3)
     return judge(told, "0 of 3")
 
 
 def no_space(program: str) -> list[str]:
-    """A disk with no space."""
+    """
+    A disk with no space.
+
+    Args:
+        program (str): The path of the program.
+
+    Returns:
+        list[str]: What is wrong, or nothing.
+    """
     with open("/dev/full", "wb") as error:
         told, _ = tell(program, error.fileno(), EVIL, 3)
     return judge(told, "0 of 3")
 
 
 def to_a_file(program: str) -> list[str]:
-    """A file that had something already, which stays."""
+    """
+    A file that had something already, which stays.
+
+    Args:
+        program (str): The path of the program.
+
+    Returns:
+        list[str]: What is wrong, or nothing.
+    """
     since = time.time_ns() // 1_000_000
     with tempfile.TemporaryFile("a+b") as error:
         error.write(b"before\n")
@@ -202,7 +333,18 @@ def to_a_file(program: str) -> list[str]:
 
 
 def traced(program: str, inject: str, went: str, expected: list[str]) -> list[str]:
-    """Writes one line under `strace`, and compares its calls."""
+    """
+    Writes one line under `strace`, and compares its calls.
+
+    Args:
+        program (str): The path of the program.
+        inject (str): What `strace` answers in the place of Linux, or an empty text to only look.
+        went (str): What the program has to say.
+        expected (list[str]): The calls that it has to make, without what they gave.
+
+    Returns:
+        list[str]: What is wrong, or nothing.
+    """
     reader, writer = os.pipe()
     told, calls = tell(program, writer, b"seen", 1, 0, inject)
     os.close(writer)
@@ -214,7 +356,15 @@ def traced(program: str, inject: str, went: str, expected: list[str]) -> list[st
 
 
 def cases(program: str) -> dict[str, Callable[[], list[str]]]:
-    """Lists every case, by its name."""
+    """
+    Lists every case, by its name.
+
+    Args:
+        program (str): The path of the program.
+
+    Returns:
+        dict[str, Callable[[], list[str]]]: What runs each case, and gives what is wrong.
+    """
     both = [ASKS, "write(2"]
     return {
         "a reader": lambda: to_a_reader(program, b"batch saved"),
@@ -235,7 +385,15 @@ def cases(program: str) -> dict[str, Callable[[], list[str]]]:
 
 
 def run(case: Callable[[], list[str]]) -> list[str]:
-    """Runs one case, and says so if the program waits forever."""
+    """
+    Runs one case, and says so if the program waits forever.
+
+    Args:
+        case (Callable[[], list[str]]): What runs it.
+
+    Returns:
+        list[str]: What is wrong, or nothing.
+    """
     try:
         return case()
     except subprocess.TimeoutExpired:
@@ -243,7 +401,12 @@ def run(case: Callable[[], list[str]]) -> list[str]:
 
 
 def main() -> int:
-    """Runs every case at the same time, and says which are wrong."""
+    """
+    Runs every case at the same time, and says which are wrong.
+
+    Returns:
+        int: 0 if all are right, 1 if any is wrong, or 2 if the command is.
+    """
     if len(sys.argv) != 2:
         print("usage: check_log.py PROGRAM", file=sys.stderr)
         return 2

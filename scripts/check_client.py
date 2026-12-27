@@ -51,17 +51,41 @@ class Case:
 
 
 def message(size: int) -> bytes:
-    """Gives the bytes that the probe sends, or a response with this many bytes."""
+    """
+    Gives the bytes that the probe sends, or a response with this many bytes.
+
+    Args:
+        size (int): How many bytes.
+
+    Returns:
+        bytes: The numbers from 0 to 250, again and again.
+    """
     return (bytes(range(251)) * (size // 251 + 1))[:size]
 
 
 def framed(body: bytes) -> bytes:
-    """Puts the size in front, as Kafka does."""
+    """
+    Puts the size in front, as Kafka does.
+
+    Args:
+        body (bytes): The message.
+
+    Returns:
+        bytes: Its size, in 4 bytes, and the message.
+    """
     return struct.pack(">i", len(body)) + body
 
 
 def take(client: socket.socket, case: Case, chunk: int = MIB, pause: float = 0) -> None:
-    """Reads the whole request, perhaps slowly."""
+    """
+    Reads the whole request, perhaps slowly, and keeps it in the case.
+
+    Args:
+        client (socket.socket): The connection.
+        case (Case): Says how many bytes to read, and gets them.
+        chunk (int): How many bytes to ask for at once, at most.
+        pause (float): How long to wait after each piece, in seconds.
+    """
     parts = []
     left = case.request
     while left > 0 and (part := client.recv(min(chunk, left))):
@@ -72,10 +96,24 @@ def take(client: socket.socket, case: Case, chunk: int = MIB, pause: float = 0) 
 
 
 def reply(chunk: int) -> Callable[[socket.socket, Case], None]:
-    """Makes a server that answers with the whole response, in pieces of this size."""
+    """
+    Makes a server that answers with the whole response, in pieces of this size.
+
+    Args:
+        chunk (int): How many bytes go in each piece, at most.
+
+    Returns:
+        Callable[[socket.socket, Case], None]: What the server does with a client.
+    """
 
     def serve(client: socket.socket, case: Case) -> None:
-        """Answers in pieces, and waits for the client to close."""
+        """
+        Answers in pieces, and waits for the client to close.
+
+        Args:
+            client (socket.socket): The connection.
+            case (Case): Has the response.
+        """
         take(client, case)
         client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         data = framed(case.response)
@@ -87,17 +125,38 @@ def reply(chunk: int) -> Callable[[socket.socket, Case], None]:
 
 
 def slow_reader(client: socket.socket, case: Case) -> None:
-    """Takes the request in small pieces, with pauses, and answers."""
+    """
+    Takes the request in small pieces, with pauses, and answers.
+
+    Args:
+        client (socket.socket): The connection.
+        case (Case): Has the response.
+    """
     take(client, case, chunk=256 * 1024, pause=0.005)
     client.sendall(framed(case.response))
     client.recv(1)
 
 
 def raw(data: bytes, *, stay: bool) -> Callable[[socket.socket, Case], None]:
-    """Makes a server that sends these bytes, and then closes or stays."""
+    """
+    Makes a server that sends these bytes, and then closes or stays.
+
+    Args:
+        data (bytes): What it sends, as it is, with no size in front.
+        stay (bool): Whether it waits for the client to close.
+
+    Returns:
+        Callable[[socket.socket, Case], None]: What the server does with a client.
+    """
 
     def serve(client: socket.socket, case: Case) -> None:
-        """Sends the bytes after the whole request."""
+        """
+        Sends the bytes after the whole request.
+
+        Args:
+            client (socket.socket): The connection.
+            case (Case): Gets the request.
+        """
         take(client, case)
         client.sendall(data)
         if stay:
@@ -107,18 +166,36 @@ def raw(data: bytes, *, stay: bool) -> Callable[[socket.socket, Case], None]:
 
 
 def silent(client: socket.socket, case: Case) -> None:
-    """Takes the request and never answers."""
+    """
+    Takes the request and never answers.
+
+    Args:
+        client (socket.socket): The connection.
+        case (Case): Gets the request.
+    """
     take(client, case)
     client.recv(1)
 
 
 def deaf(_: socket.socket, case: Case) -> None:
-    """Never reads: the buffers fill, and the send can't end."""
+    """
+    Never reads: the buffers fill, and the send can't end. The connection stays open until the
+    program ended.
+
+    Args:
+        case (Case): Says when the program ended.
+    """
     case.ended.wait(10)
 
 
 def trickle(client: socket.socket, case: Case) -> None:
-    """Sends one byte each 20 ms, for as long as the client is there."""
+    """
+    Sends one byte each 20 ms, for as long as the client is there.
+
+    Args:
+        client (socket.socket): The connection.
+        case (Case): Gets the request.
+    """
     take(client, case)
     for byte in framed(message(100_000)):
         client.sendall(bytes([byte]))
@@ -126,15 +203,25 @@ def trickle(client: socket.socket, case: Case) -> None:
 
 
 def reset(client: socket.socket, case: Case) -> None:
-    """Drops the connection with an RST after a part of the request."""
+    """
+    Drops the connection with an RST after a part of the request.
+
+    Args:
+        client (socket.socket): The connection.
+        case (Case): Not used.
+    """
     client.recv(10)
     client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
 
 
 def finish_and_reset(client: socket.socket, _: Case) -> None:
-    """Says that it is done, and then drops what still comes: a send gives EPIPE, and a SIGPIPE.
+    """
+    Says that it is done, and then drops what still comes: a send gives EPIPE, and a SIGPIPE.
 
     A program in Rattle starts by ignoring SIGPIPE, so it would live: strace says if one was sent.
+
+    Args:
+        client (socket.socket): The connection.
     """
     client.recv(10)
     client.shutdown(socket.SHUT_WR)
@@ -142,7 +229,12 @@ def finish_and_reset(client: socket.socket, _: Case) -> None:
 
 
 def close_early(client: socket.socket, _: Case) -> None:
-    """Reads a part of the request and closes, with bytes still to be read."""
+    """
+    Reads a part of the request and closes, with bytes still to be read.
+
+    Args:
+        client (socket.socket): The connection.
+    """
     client.recv(10)
 
 
@@ -251,7 +343,13 @@ CASES = [
 
 
 def accept(listener: socket.socket, case: Case) -> None:
-    """Takes one client and serves it. A client that leaves early is what some cases want."""
+    """
+    Takes one client and serves it. A client that leaves early is what some cases want.
+
+    Args:
+        listener (socket.socket): Where the client comes in.
+        case (Case): What to do with it. It is told when the client is there.
+    """
     with contextlib.suppress(OSError):
         client, _ = listener.accept()
         case.held.set()
@@ -262,7 +360,19 @@ def accept(listener: socket.socket, case: Case) -> None:
 def started(
     program: str, port: int, case: Case, log: str, files: tuple[IO[bytes], IO[bytes]]
 ) -> subprocess.Popen[bytes]:
-    """Starts the probe, with its calls counted or its memory limited if the case says so."""
+    """
+    Starts the probe, with its calls counted or its memory limited if the case says so.
+
+    Args:
+        program (str): The path of the probe.
+        port (int): Where the server is.
+        case (Case): The numbers for the probe, and what is counted or limited.
+        log (str): Where `strace` writes the calls.
+        files (tuple[IO[bytes], IO[bytes]]): Where the standard output and the standard error go.
+
+    Returns:
+        subprocess.Popen[bytes]: The process, which is `strace` or `prlimit` if the case needs them.
+    """
     numbers = [port, case.request, case.limit_ms, case.limit, case.socket_number]
     command = [program, *map(str, numbers)]
     if case.most_calls is not None:
@@ -273,7 +383,15 @@ def started(
 
 
 def ending(process: subprocess.Popen[bytes]) -> int:
-    """Waits for the end and gives the exit code. A program that hangs is killed."""
+    """
+    Waits for the end. A program that hangs is killed.
+
+    Args:
+        process (subprocess.Popen[bytes]): The probe.
+
+    Returns:
+        int: The exit code.
+    """
     try:
         return process.wait(timeout=HUNG_AFTER_S)
     except subprocess.TimeoutExpired:
@@ -282,7 +400,15 @@ def ending(process: subprocess.Popen[bytes]) -> int:
 
 
 def judge(case: Case, code: int, output: tuple[bytes, bytes], seconds: float) -> None:
-    """Compares how it ended with how it had to end."""
+    """
+    Compares how it ended with how it had to end. What is wrong goes in the case.
+
+    Args:
+        case (Case): How it had to end.
+        code (int): The exit code.
+        output (tuple[bytes, bytes]): The standard output and the standard error.
+        seconds (float): How long it took.
+    """
     response, outcome = output[0], output[1].decode()
     low, high = case.seconds
     if code != 0 or not re.fullmatch(case.outcome, outcome):
@@ -296,7 +422,16 @@ def judge(case: Case, code: int, output: tuple[bytes, bytes], seconds: float) ->
 
 
 def run(program: str, case: Case) -> str:
-    """Runs one case, and gives a line about it."""
+    """
+    Runs one case. What is wrong goes in the case.
+
+    Args:
+        program (str): The path of the probe.
+        case (Case): The case.
+
+    Returns:
+        str: A line about it: how it ended, how long it took and how many calls it made.
+    """
     with (
         socket.create_server(("127.0.0.1", 0)) as listener,
         tempfile.TemporaryDirectory() as folder,
@@ -335,7 +470,12 @@ def run(program: str, case: Case) -> str:
 
 
 def main() -> int:
-    """Runs every case, and returns 1 if any went wrong."""
+    """
+    Runs every case.
+
+    Returns:
+        int: 1 if any went wrong, or 0.
+    """
     program = os.path.abspath(sys.argv[1])
     failures = 0
     with ThreadPoolExecutor(max_workers=4) as pool:
