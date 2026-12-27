@@ -261,6 +261,9 @@ def exchange(port: int, request: bytes) -> bytes:
 
     Returns:
         bytes: The response, without the size.
+
+    Raises:
+        ConnectionError: As in `read_exactly`.
     """
     with socket.create_connection(("127.0.0.1", port), timeout=10) as connection:
         connection.sendall(struct.pack(">i", len(request)) + request)
@@ -301,6 +304,9 @@ def capture(port: int, out: Path = OUT) -> list[Path]:
 
     Returns:
         list[Path]: The files written.
+
+    Raises:
+        ConnectionError: As in `exchange`.
     """
     out.mkdir(parents=True, exist_ok=True)
     written = []
@@ -328,6 +334,9 @@ def main(arguments: list[str] | None = None) -> int:
 
     Returns:
         int: 0.
+
+    Raises:
+        ConnectionError: As in `capture`.
     """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[1])
     parser.add_argument("--port", type=int, default=9092)

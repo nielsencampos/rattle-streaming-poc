@@ -12,6 +12,7 @@ Rules for AI assistants, and people, who work on this project. Read [docs/plan.m
 - In Rattle, the `///` of each public function says, in plain English and without the contract's symbols, what it takes, what it gives, when it fails and with which error, and what happens to `input` or `out`, also after an error, so that someone who does not read AnTT can check it. It says nothing that the contract does not prove, unless it says so.
 - Every function in Rattle, Go and Python has a comment, also the internal ones, the helper programs and the tests. What it takes, what it gives and how it fails go in `Args:`, `Returns:` and `Raises:`, in blocks, with the content indented by 4 spaces, as in the Python docstrings. It has only the blocks that apply to it: one that takes nothing, gives nothing and cannot fail has no block, only a sentence or two. The names in `Args:` are the ones of the function, all of them, in the same order. These do not count: `self`, the `cls` of Python, in Go the ones of `testing`, and the ones with no name. A function that only makes an error for another one to give has it in `Returns:`. In Rattle, a public function that cannot fail says `Nothing.` in `Raises:`.
 - Who changes a function changes its comment in the same pull request, in the three languages.
+- In Python, what a generator gives goes in `Yields:`. `check_comments.py` compares the blocks of the Python with its functions, and `scan_rattle.py` the ones of Rattle.
 - What has no such name in Python gets a block of its own, such as `System calls:` and `Not proved:`. The example is `rattle/tremor_kafka/client/src/connection.rt`.
 - A comment in `go/` has the same layout: its first sentence starts with the name of the function, for `go doc`, and the spaces are the ones of `gofmt`.
 - Never `latest`: images by tag and digest, packages by exact version, actions by commit SHA, runners by version.
@@ -43,6 +44,7 @@ uv run mypy                                                      # types, strict
 uv run pytest --cov                                              # tests, needs Docker, Go and a browser, fails under 95%
 uv run codespell --toml pyproject.toml ..                        # spelling of everything in English
 uv run python ../scripts/check_docs.py                           # links and equal structure
+uv run python ../scripts/check_comments.py                       # no comment or block missing in the Python, nor with other names
 uv run python ../scripts/scan_rattle.py                          # no hole, axiom or skipped proof in rattle/
 uv run python ../scripts/capture_kafka.py --port 9092 --out /tmp/capture   # bytes of a real Kafka; copy the new ones to testdata/
 uv run python ../scripts/capture_postgres.py --out /tmp/capture   # the same for PostgreSQL, in a container of its own; needs Docker

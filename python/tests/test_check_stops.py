@@ -136,6 +136,10 @@ def test_the_consumer_in_go(
 def test_a_wrong_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """
     Every group sees a program that does nothing, and none waits for it without end.
+
+    Args:
+        tmp_path (Path): Where the program goes.
+        monkeypatch (pytest.MonkeyPatch): Makes the waits short.
     """
     file = tmp_path / "wrong.py"
     file.write_text(WRONG)
@@ -170,12 +174,18 @@ class NoServers(Place):
     def finishes(self) -> bool:
         """
         Wait for the first line, and say that all is saved.
+
+        Returns:
+            bool: True if the line came in time.
         """
         return check_consumer.until(lambda: self.programs[-1].lines)
 
     def wrong_rows(self) -> list[str]:
         """
         Say that the tables are right.
+
+        Returns:
+            list[str]: No difference.
         """
         return []
 
@@ -228,6 +238,14 @@ def test_what_the_log_has_to_say(
     """
     A consumer that says too little, too much or at the wrong time is seen by the case that looks at
     that, and by no other. The times are those of the log, so nobody waits for them.
+
+    Args:
+        cases (check_outages.Group): The group.
+        lines (list[tuple[int, str]]): The second and the text of each line, where `K` is a warning
+            of Kafka.
+        wrong (list[str]): The cases that must be wrong.
+        tmp_path (Path): Where the program goes.
+        monkeypatch (pytest.MonkeyPatch): Makes the waits short.
     """
     monkeypatch.setattr(check_stops, "MISSING_S", 1)
     monkeypatch.setattr(check_stops, "WAITS", [1, 2, 2])
@@ -246,6 +264,9 @@ def test_what_the_log_has_to_say(
 def test_a_log_that_tells(told: str) -> None:
     """
     No program may write a password in its log, nor a text of a message.
+
+    Args:
+        told (str): What the program writes.
     """
     variables = {"POSTGRES_CONSUMER_PASSWORD": "a-password"}
     command = f"sh -c 'echo it is {told}, and more >&2'"

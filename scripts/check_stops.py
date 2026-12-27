@@ -105,8 +105,15 @@ WORDS = Words(
 
 
 def marked(offset: int) -> Record:
-    """Makes a record that is refused, two in three times, with a text that no log may have: in its
+    """
+    Makes a record that is refused, two in three times, with a text that no log may have: in its
     key, or in a message that ends too early.
+
+    Args:
+        offset (int): The offset of the record.
+
+    Returns:
+        Record: The record.
     """
     one = good(offset)
     assert one.value is not None
@@ -137,17 +144,41 @@ def stops(place: Place, program: Program, why: str, start: str) -> tuple[object,
 
 
 def times(program: Program, text: str) -> list[float]:
-    """Gives when each line that starts like this was written."""
+    """
+    Read when the lines that start in some way were written.
+
+    Args:
+        program (Program): The program.
+        text (str): How they start.
+
+    Returns:
+        list[float]: The time of each one, in seconds.
+    """
     found = [line.split(" ", 1) for line in program.lines]
     return [datetime.fromisoformat(at).timestamp() for at, line in found if line.startswith(text)]
 
 
 def make_again(place: Place, count: int) -> None:
-    """Makes the topic again, with the same name and other records."""
+    """
+    Make the topic again, with the same name and other records.
+
+    Args:
+        place (Place): Where the topic is.
+        count (int): How many records it gets.
+
+    Raises:
+        RuntimeError: As in `Broker.fill`.
+        ConnectionError: As in `Broker.fill`.
+    """
     place.kafka.admin.delete_topics([place.topic])[place.topic].result(20)
 
     def is_made() -> bool:
-        """Kafka may still be deleting the old one."""
+        """
+        Try to make it: Kafka may still be deleting the old one.
+
+        Returns:
+            bool: True if it is there.
+        """
         with contextlib.suppress(KafkaException):
             place.kafka.topic(place.topic, **{"message.timestamp.after.max.ms": str(2**63 - 1)})
             return True
@@ -169,6 +200,11 @@ def another_log(place: Place) -> Iterator[Case]:
 
     Yields:
         Case: Each case.
+
+    Raises:
+        Failed: As in `Place.running`.
+        RuntimeError: As in `Place.fill` and `make_again`.
+        ConnectionError: As in `Place.fill` and `make_again`.
     """
     place.fill(5)
     with place.running() as program:
@@ -216,8 +252,18 @@ def another_log(place: Place) -> Iterator[Case]:
 
 
 def no_topic(place: Place) -> Iterator[Case]:
-    """Asks for a topic that nobody makes. It warns at once and again after 30 seconds, stops after
-    a minute, and does not make it.
+    """
+    Ask for a topic that nobody makes. It warns at once and again after 30 seconds, stops after a
+    minute, and does not make it.
+
+    Args:
+        place (Place): Where it works.
+
+    Yields:
+        Case: Each case.
+
+    Raises:
+        Failed: As in `Place.running`.
     """
     place.topic = "never"
     start = time.monotonic()
@@ -254,6 +300,11 @@ def together(place: Place) -> Iterator[Case]:
 
     Yields:
         Case: Each case.
+
+    Raises:
+        Failed: As in `Place.running`.
+        RuntimeError: As in `Place.fill`.
+        ConnectionError: As in `Place.fill`.
     """
     place.fill(3, good)
     with (
@@ -305,6 +356,11 @@ def refused_by_postgres(place: Place) -> Iterator[Case]:
 
     Yields:
         Case: Each case.
+
+    Raises:
+        Failed: As in `Place.running`.
+        RuntimeError: As in `Place.fill`.
+        ConnectionError: As in `Place.fill`.
     """
     wrong = {"POSTGRES_CONSUMER_PASSWORD": "a-wrong-password"}
     with place.running(**wrong) as program:
@@ -313,7 +369,12 @@ def refused_by_postgres(place: Place) -> Iterator[Case]:
         yield "    what it said", texts(program), [STOPPED + why]
 
     def tries() -> int:
-        """Counts the entries that PostgreSQL refused."""
+        """
+        Count the entries that PostgreSQL refused.
+
+        Returns:
+            int: How many there were.
+        """
         return logs(place.postgres).count(REFUSED_ENTRY)
 
     yield "    PostgreSQL refused it", until(lambda: tries() > 0), True
@@ -349,8 +410,20 @@ def refused_by_postgres(place: Place) -> Iterator[Case]:
 
 
 def full_log(place: Place) -> Iterator[Case]:
-    """Nobody reads the log while it saves, twice. The lines that went out and the ones that it says
-    that were lost are all of them, and no record is lost.
+    """
+    Leave the log with no reader while it saves, twice. The lines that went out and the ones that it
+    says that were lost are all of them, and no record is lost.
+
+    Args:
+        place (Place): Where it works.
+
+    Yields:
+        Case: Each case.
+
+    Raises:
+        Failed: As in `Place.running`.
+        RuntimeError: As in `Place.fill`.
+        ConnectionError: As in `Place.fill`.
     """
     with tempfile.TemporaryDirectory() as folder:
         fifo = Path(folder) / "log"
@@ -384,8 +457,20 @@ def full_log(place: Place) -> Iterator[Case]:
 
 
 def cancelled(place: Place) -> Iterator[Case]:
-    """Reads a transaction that was cancelled, which is saved as any other (ADR 27), and leaves by
+    """
+    Read a transaction that was cancelled, which is saved as any other (ADR 27), and leave by
     SIGINT. The next program goes on after the mark of Kafka, which is no record.
+
+    Args:
+        place (Place): Where it works.
+
+    Yields:
+        Case: Each case.
+
+    Raises:
+        Failed: As in `Place.running`.
+        RuntimeError: As in `Place.fill`.
+        ConnectionError: As in `Place.fill`.
     """
     producer = place.kafka.producer(transactional_id="stops")
     producer.init_transactions(30)
@@ -416,13 +501,32 @@ def cancelled(place: Place) -> Iterator[Case]:
 
 
 def postgres_late(place: Place) -> Iterator[Case]:
-    """PostgreSQL is not there when the program starts, for longer than the longest wait."""
+    """
+    Start with no PostgreSQL, for longer than the longest wait.
+
+    Args:
+        place (Place): Where it works.
+
+    Yields:
+        Case: Each case.
+
+    Raises:
+        Failed: As in `Place.running`.
+        RuntimeError: As in `Place.fill`, `Place.down` and `Place.up`.
+        ConnectionError: As in `Place.fill`.
+        psycopg.OperationalError: As in `Place.up`.
+    """
     place.fill(3)
     place.down("PostgreSQL", "kill")
     with place.running() as program:
 
         def waits() -> list[int]:
-            """Gives the waits of the log."""
+            """
+            Read the waits of the log.
+
+            Returns:
+                list[int]: The seconds of each one.
+            """
             return [int(one[1]) for line in texts(program) if (one := AGAIN.match(line))]
 
         enough = until(lambda: len(waits()) == len(WAITS), sum(WAITS) + LATE_S)
@@ -449,6 +553,12 @@ def kafka_long(place: Place) -> Iterator[Case]:
 
     Yields:
         Case: Each case.
+
+    Raises:
+        Failed: As in `Place.running`.
+        RuntimeError: As in `Place.fill`, `Place.down` and `Place.up`.
+        ConnectionError: As in `Place.fill`.
+        KafkaException: As in `Place.up`.
     """
     place.fill(3)
     with place.running() as program:

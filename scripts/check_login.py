@@ -41,7 +41,16 @@ STEPS = ("offer", "first", "last")
 
 
 def asks(code: int, extra: bytes = b"") -> bytes:
-    """Writes an Authentication."""
+    """
+    Writes an Authentication, the message with which the server asks for a login or accepts it.
+
+    Args:
+        code (int): What it asks for: 0 is nothing more, and 10 to 12 are the steps of SCRAM.
+        extra (bytes): What comes after the code.
+
+    Returns:
+        bytes: The message.
+    """
     return message(b"R", struct.pack(">i", code) + extra)
 
 
@@ -69,7 +78,16 @@ class Case(check_connect.Case):
 
 
 def first_text(count: int | bytes = 4096, nonce: bytes = b"NONCE" + MORE) -> bytes:
-    """Writes the first text of the server, in its message."""
+    """
+    Writes the first text of the server, in its message.
+
+    Args:
+        count (int | bytes): The number of iterations, or the bytes to put in its place.
+        nonce (bytes): The random text.
+
+    Returns:
+        bytes: The message.
+    """
     number = count if isinstance(count, bytes) else str(count).encode()
     return asks(11, b"r=" + nonce + b",s=" + SALT + b",i=" + number)
 
@@ -82,7 +100,12 @@ RIGHT = {
 
 
 def cases() -> list[Case]:
-    """Lists every run."""
+    """
+    Lists every run.
+
+    Returns:
+        list[Case]: The cases, with one for each byte of the right answers.
+    """
     shape, nonce, salt = (f"not open: exchange: {one}" for one in ("shape", "nonce", "salt"))
     no_salt = asks(11, b"r=NONCE" + MORE + b",s=,i=4096")
     wrong = refusal("FATAL", "28P01")
@@ -150,7 +173,18 @@ def cases() -> list[Case]:
 
 
 def filled(text: bytes, nonce: bytes, signature: bytes) -> bytes:
-    """Puts the two texts in a message, and corrects its size."""
+    """
+    Puts the two texts in a message, and corrects its size.
+
+    Args:
+        text (bytes): What the server says in a step, with `NONCE` or `SIGNATURE` in its first
+            message, or with none.
+        nonce (bytes): The random text of the client.
+        signature (bytes): The right last text of the server.
+
+    Returns:
+        bytes: The same messages, with the texts in their places.
+    """
     if b"NONCE" not in text and b"SIGNATURE" not in text:
         return text
     size = struct.unpack(">I", text[1:5])[0]
@@ -160,7 +194,16 @@ def filled(text: bytes, nonce: bytes, signature: bytes) -> bytes:
 
 
 def read_message(client: socket.socket, is_first: bool = False) -> bytes:
-    """Reads one message, or less if the client left."""
+    """
+    Reads one message.
+
+    Args:
+        client (socket.socket): The connection.
+        is_first (bool): Whether it is the first message, which has no letter before its size.
+
+    Returns:
+        bytes: The bytes, or fewer if the client left.
+    """
     header = check_connect.read_exactly(client, 4 if is_first else 5)
     if len(header) < 4:
         return header
@@ -168,7 +211,16 @@ def read_message(client: socket.socket, is_first: bool = False) -> bytes:
 
 
 def check_start(case: Case, request: bytes) -> bytes:
-    """Checks the first text of the client, and gives its random text."""
+    """
+    Checks the first text of the client.
+
+    Args:
+        case (Case): The run. It gets the random text, and what is wrong.
+        request (bytes): The message of the client.
+
+    Returns:
+        bytes: The random text of the client.
+    """
     nonce = request[-24:]
     case.nonces.append(nonce)
     started = message(b"p", b"SCRAM-SHA-256\0" + struct.pack(">i", 32) + b"n,,n=,r=" + nonce)
@@ -178,7 +230,18 @@ def check_start(case: Case, request: bytes) -> bytes:
 
 
 def check_proof(case: Case, nonce: bytes, given: bytes, proof: bytes) -> bytes:
-    """Checks the last text of the client, and gives the right signature."""
+    """
+    Checks the last text of the client.
+
+    Args:
+        case (Case): The run. It gets what is wrong.
+        nonce (bytes): The random text of the client.
+        given (bytes): The first text of the server.
+        proof (bytes): The message of the client.
+
+    Returns:
+        bytes: The right signature of the server.
+    """
     wanted, signature = answer(case.password or "", b"n=,r=" + nonce, given)
     if proof != message(b"p", wanted):
         case.problems.append(f"it proved with {proof!r}")
@@ -186,7 +249,16 @@ def check_proof(case: Case, nonce: bytes, given: bytes, proof: bytes) -> bytes:
 
 
 def enter(client: socket.socket, case: Case) -> bool:
-    """Plays the three steps of the login, and says whether the client was let in."""
+    """
+    Plays the three steps of the login.
+
+    Args:
+        client (socket.socket): The connection.
+        case (Case): The run. It keeps each message, and gets what is wrong.
+
+    Returns:
+        bool: True if every step had its whole answer, so the client may go on.
+    """
     said = RIGHT | case.says
     left = case.cut if case.cut is not None else sys.maxsize
     nonce = signature = given = b""
@@ -213,7 +285,13 @@ def enter(client: socket.socket, case: Case) -> bool:
 
 
 def talk(client: socket.socket, case: Case) -> None:
-    """Lets the client in, answers its commands and its question, and hears its goodbye."""
+    """
+    Lets the client in, answers its commands and its question, and hears its goodbye.
+
+    Args:
+        client (socket.socket): The connection.
+        case (Case): The run. It keeps the messages of this connection only.
+    """
     case.got.clear()
     if not enter(client, case):
         return
@@ -229,7 +307,13 @@ def talk(client: socket.socket, case: Case) -> None:
 
 
 def serve(listener: socket.socket, case: Case) -> None:
-    """Takes one client after the other, and counts them, until the listener closes."""
+    """
+    Takes one client after the other, and counts them, until the listener closes.
+
+    Args:
+        listener (socket.socket): What takes the connections.
+        case (Case): The run.
+    """
     while True:
         try:
             client, _ = listener.accept()
@@ -242,7 +326,15 @@ def serve(listener: socket.socket, case: Case) -> None:
 
 @contextlib.contextmanager
 def place_to_connect(case: Case) -> Iterator[int]:
-    """Gives the port of the fake server."""
+    """
+    Opens the fake server, and closes it at the end.
+
+    Args:
+        case (Case): The run.
+
+    Yields:
+        int: The port to connect to.
+    """
     with socket.create_server(("127.0.0.1", 0), backlog=64) as listener:
         server = threading.Thread(target=serve, args=(listener, case))
         server.start()
@@ -254,7 +346,18 @@ def place_to_connect(case: Case) -> Iterator[int]:
 
 
 def command(program: str, port: int, case: Case, folder: Path) -> list[str]:
-    """Writes the command: the program, below `strace` if it runs only once."""
+    """
+    Writes the command: the program, below `strace` if it runs only once.
+
+    Args:
+        program (str): The path of the program.
+        port (int): Where it connects.
+        case (Case): The run.
+        folder (Path): Where `strace` writes the calls.
+
+    Returns:
+        list[str]: The words of the command.
+    """
     numbers = (port, case.limit_ms, 5000, 0, 0, case.times)
     plain = [program, *map(str, numbers)]
     if case.times > 1:
@@ -265,7 +368,14 @@ def command(program: str, port: int, case: Case, folder: Path) -> list[str]:
 
 
 def check_sent(case: Case, said: str) -> None:
-    """Checks the messages after the login, the random texts, and what the program said."""
+    """
+    Checks the messages of the client, the random texts, how many times it connected, and that the
+    program said no secret.
+
+    Args:
+        case (Case): The run. It gets what is wrong.
+        said (str): What the program said.
+    """
     startup, commands, question, *_, goodbye = requests(0, 0)
     if case.got and case.got[0] != startup:
         case.problems.append(f"it started with {case.got[0]!r}")
@@ -284,7 +394,16 @@ def check_sent(case: Case, said: str) -> None:
 
 
 def check(program: str, case: Case) -> str:
-    """Runs one case, and gives a line about it."""
+    """
+    Runs one case. What is wrong goes to the case.
+
+    Args:
+        program (str): The path of the program.
+        case (Case): The run.
+
+    Returns:
+        str: What the program said, and how long it took.
+    """
     with place_to_connect(case) as port, tempfile.TemporaryDirectory() as name:
         folder = Path(name)
         start = time.monotonic()
@@ -314,7 +433,12 @@ def check(program: str, case: Case) -> str:
 
 
 def main() -> int:
-    """Runs every case, and returns 1 if any went wrong."""
+    """
+    Runs every case, and shows each one, but of the cuts only the wrong ones.
+
+    Returns:
+        int: The exit code: 0, or 1 if any went wrong.
+    """
     program = os.path.abspath(sys.argv[1])
     every = cases()
     with ThreadPoolExecutor(max_workers=6) as pool:

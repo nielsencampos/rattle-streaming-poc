@@ -26,7 +26,19 @@ ABOUT = (
 
 
 def capture(source: str, out: Path) -> tuple[int, int]:
-    """Reads the feed and writes the file. Gives how many messages, and how many events were bad."""
+    """
+    Reads the feed and writes the file.
+
+    Args:
+        source (str): The address of the feed.
+        out (Path): The folder where `feed-week.json` goes.
+
+    Returns:
+        tuple[int, int]: How many messages there are, and how many events were bad.
+
+    Raises:
+        ValueError: As in `parse`.
+    """
     with urllib.request.urlopen(source, timeout=TIMEOUT_SECONDS) as response:
         records, malformed = parse(response.read())
     now = datetime.now(UTC)
@@ -42,7 +54,18 @@ def capture(source: str, out: Path) -> tuple[int, int]:
 
 
 def main(arguments: list[str] | None = None) -> int:
-    """Writes the file, and says what is in it."""
+    """
+    Writes the file, and says what is in it.
+
+    Args:
+        arguments (list[str] | None): The options; None reads the command line.
+
+    Returns:
+        int: Always 0. An error ends the script with a traceback.
+
+    Raises:
+        ValueError: As in `capture`.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", default=f"{USGS}/all_week.geojson")
     parser.add_argument("--out", type=Path, default=OUT)

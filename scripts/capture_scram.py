@@ -119,6 +119,11 @@ def main(arguments: list[str] | None = None) -> int:
 
     Returns:
         int: 0.
+
+    Raises:
+        ValueError: As in `keep`, `login` and `server`.
+        RuntimeError: As in `server`.
+        TimeoutError: As in `server`.
     """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[1])
     parser.add_argument("--out", type=Path, default=OUT, help="the folder of the JSON files")
