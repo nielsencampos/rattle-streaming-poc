@@ -8,7 +8,14 @@ use client::Handed;
 
 ghost { use Rattle.consumer.specs.Part as parts };
 
-/// A record of the client: the good one, or one with this first byte, which is its version.
+/// A record of the client: the good one, or one with another first byte.
+///
+/// Args:
+///     offset: Its offset.
+///     version: The first byte of its value, which is its version. The good one has 1.
+///
+/// Returns:
+///     The record, with the key and the time of the good one.
 #[partial]
 fn record(offset: i64, version: u8) -> Handed
     ensures { result.offset ≡ offset }
@@ -24,7 +31,20 @@ fn record(offset: i64, version: u8) -> Handed
     }
 }
 
-/// How many of three records go in the part, or the version that stops the consumer.
+/// Cuts a part from three good records, or of other versions.
+///
+/// Args:
+///     first: The offset of the first record.
+///     second: The offset of the second one, which is larger.
+///     third: The offset of the third one, which is larger still, and not the largest of 64 bits.
+///     versions: The version of each one.
+///     most: How many may go in the part, at least one.
+///
+/// Returns:
+///     How many go in the part.
+///
+/// Raises:
+///     The version that stops the consumer: If the first record is of it.
 #[partial]
 fn taken(first: i64, second: i64, third: i64, versions: [u8; 3], most: usize) -> Result<usize, u8>
     requires { (0 < most) × (first <ℤ second) × (second <ℤ third) }
@@ -41,6 +61,8 @@ fn taken(first: i64, second: i64, third: i64, versions: [u8; 3], most: usize) ->
     }
 }
 
+/// Three records make a part of three, unless `most` is smaller or one of them is of another
+/// version.
 #[test]
 #[partial]
 fn a_part_ends_at_its_size_at_the_last_record_or_before_another_version() {
@@ -110,6 +132,8 @@ fn the_client_is_told_its_own_next_offset() {
     assert!(saved_up_to(&records, 0, 15) == 10);
 }
 
+/// A record with all three the same is the last one. With any of them changed or missing, it is
+/// not.
 #[test]
 #[partial]
 fn the_last_record_has_the_same_offset_time_and_key() {

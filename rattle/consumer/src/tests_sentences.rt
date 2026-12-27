@@ -11,7 +11,13 @@ pub(crate) const SHUTDOWN: Cause = Cause::Line {
     why: Broken::Closed,
 };
 
-/// An error of PostgreSQL with this code, and a text that must never go out.
+/// An error of PostgreSQL, with a text that must never go out.
+///
+/// Args:
+///     code: Its code.
+///
+/// Returns:
+///     The error, as the client gives it.
 #[partial]
 pub(crate) fn error(code: &[u8]) -> Cause {
     Cause::Server {
@@ -24,6 +30,11 @@ pub(crate) fn error(code: &[u8]) -> Cause {
 }
 
 /// Checks the level and the text of a sentence.
+///
+/// Args:
+///     said: What happened.
+///     level: The level that its line has to have.
+///     text: The whole text that it has to have.
 #[partial]
 pub(crate) fn says(said: Sentence, level: Level, text: &[u8]) {
     let (its_level, its_text) = sentence(said);
@@ -32,6 +43,13 @@ pub(crate) fn says(said: Sentence, level: Level, text: &[u8]) {
 }
 
 /// Checks that these variables are good, and what the consumer uses then.
+///
+/// Args:
+///     found: The variables of the environment.
+///     password: The password that it has to use.
+///     topic: The topic that it has to read.
+///     kafka: The port of Kafka that it has to use.
+///     postgres: The port of PostgreSQL that it has to use.
 #[partial]
 pub(crate) fn uses(found: Found, password: &[u8], topic: &[u8], kafka: u16, postgres: u16) {
     let Ok(made) = settings(found) else {
@@ -44,6 +62,10 @@ pub(crate) fn uses(found: Found, password: &[u8], topic: &[u8], kafka: u16, post
 }
 
 /// Checks that these variables stop the consumer, and what it says.
+///
+/// Args:
+///     found: The variables of the environment.
+///     text: The whole text of its last line, with `stopped: `.
 #[partial]
 pub(crate) fn stops(found: Found, text: &[u8]) {
     let Err(wrong) = settings(found) else {
@@ -53,7 +75,11 @@ pub(crate) fn stops(found: Found, text: &[u8]) {
     says(Sentence::Stopped { why }, Level::Error, text);
 }
 
-/// Checks what the log has of an error of PostgreSQL with this code.
+/// Checks what the log has of an error of PostgreSQL that stops the consumer.
+///
+/// Args:
+///     code: The code of the error.
+///     text: The whole text of the line, with `stopped: `.
 #[partial]
 fn shows(code: &[u8], text: &[u8]) {
     let cause = error(code);
@@ -105,7 +131,11 @@ fn numbers_at_their_limits() {
     says(most, Level::Warning, b"18446744073709551615 log lines lost");
 }
 
-/// Checks why the consumer stops, after `stopped: `.
+/// Checks why the consumer stops.
+///
+/// Args:
+///     why: The reason.
+///     text: The text that comes after `stopped: `.
 #[partial]
 fn because(why: Stop, text: &[u8]) {
     let mut whole = b"stopped: ".to_vec();

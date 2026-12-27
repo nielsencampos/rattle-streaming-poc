@@ -17,6 +17,7 @@ const CLOSED: Fault = Fault::Request {
     why: Broken::Closed,
 };
 
+/// The same problem is quiet until 30 seconds after the last time that it went out, and not before.
 #[test]
 #[partial]
 fn a_problem_goes_out_once_and_again_after_30_seconds() {
@@ -28,6 +29,8 @@ fn a_problem_goes_out_once_and_again_after_30_seconds() {
     assert!(!outage.is_news(REFUSED, 5, 60_999));
 }
 
+/// Another kind goes out at once, and two waits of a quota are of the same kind, whatever their
+/// time.
 #[test]
 #[partial]
 fn each_kind_of_problem_goes_out() {
@@ -41,6 +44,7 @@ fn each_kind_of_problem_goes_out() {
     assert!(!outage.is_news(waits(20), 6, 0));
 }
 
+/// The number 1 is the first try since the last good answer, so the same problem goes out again.
 #[test]
 #[partial]
 fn after_a_good_answer_it_is_another_outage() {
@@ -49,7 +53,13 @@ fn after_a_good_answer_it_is_another_outage() {
     assert!(outage.is_news(REFUSED, 1, 10));
 }
 
-/// Records with these offsets and nothing in them, which are all refused.
+/// Records with nothing in them, which are all refused.
+///
+/// Args:
+///     offsets: The offset of each one.
+///
+/// Returns:
+///     The records, in the same order.
 #[partial]
 fn refused(offsets: &[i64]) -> Vec<Item<'static>> {
     let mut items = Vec::new();
@@ -62,6 +72,8 @@ fn refused(offsets: &[i64]) -> Vec<Item<'static>> {
     items
 }
 
+/// With two of three records saved there is room only for the third, and the counts go on from
+/// there.
 #[test]
 #[partial]
 fn the_lines_of_a_part_wait_for_its_rest() {
