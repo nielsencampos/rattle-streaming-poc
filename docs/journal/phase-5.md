@@ -1027,7 +1027,7 @@ Broken on purpose: 38 changes, each one in a copy, and a copy with no change, wh
 | Kafka goes away | `docker stop` and `docker kill`, with more to read | The same, with 3 lines |
 | Kafka freezes | `docker pause`, until the request runs out of time | The same, with 1 line |
 
-**SIGTERM in an outage** always ended with the code 0. The slowest was with PostgreSQL frozen in the middle of a transaction: 7.8 and 7.9 seconds, since the transaction has its 8 seconds to end. In the others, at most 0.3 seconds.
+**SIGTERM in an outage** always ended with the code 0. The slowest was with PostgreSQL frozen in the middle of a transaction: from 7.8 to 7.9 seconds in 5 exits, one in each run, since the transaction has its 8 seconds to end. The limit is the 10 seconds of `docker stop`. In the other 29 exits, at most 0.3 seconds.
 
 **The log of an outage,** with `docker kill` in Kafka:
 
@@ -1053,7 +1053,7 @@ The client waits at most about 5 seconds between two tries, so at least 11 of th
 
 **The late `COMMIT`** is the case that [decision 42](../adr/0042-after-not-known-read-the-offset.md) had only from reading the rules. The lines are the ones that the [page of the consumer](../consumer.md) promises: a line for each refused record of the whole part, and one `batch saved` with 1,000, also for the 600 that the first program had saved.
 
-**The `WHERE` of the offset, taken away on purpose:** in this case, neither the tables nor the log showed it, with refused records or with none. The new program waits for the rows of the old one, writes the same events, which changes nothing, and says the same. The only sign was the number of connections: with the `WHERE` there is a second one, to read the offset again. So the case counts them.
+**The `WHERE` of the offset, taken away on purpose:** in this case, neither the tables nor the log showed it, with refused records or with none. The new program waits for the rows of the old one, writes the same events, which changes nothing, and says the same. The only sign was the number of connections: with the `WHERE` there is a second one, to read the offset again. So the case counts them. The `WHERE` is for something else: somebody who moves the offset. With no `WHERE`, `check_try.py` saw 4 wrong cases of its 70: the program wrote its own offset over the other one, and said that the part was saved.
 
 ### Speed
 
@@ -1070,7 +1070,7 @@ The client waits at most about 5 seconds between two tries, so at least 11 of th
 | Events that change their ID, and fill `superseded_by` (invented) | 5,479 | 26,000 |
 | New versions of saved events (invented) | 2,740 | 13,000 |
 
-**Events per second,** from the start of the program to the last `COMMIT`. It counts the opening of the connections and the first read, which took 0.05 seconds or less:
+**Events per second,** from the start of the program to the last `COMMIT`. It counts the opening of the connections and the first read, which took 0.05 seconds or less. **The load is not a real one:** almost all the other IDs, and all the changes of ID and new versions, are invented, as the table above says:
 
 | Round | Records | Seconds | Per second |
 |---|---|---|---|
@@ -1092,7 +1092,7 @@ The client waits at most about 5 seconds between two tries, so at least 11 of th
 | 201 to 250 | 488 ms | 27,912 KiB | 27,912 KiB |
 | 251 to 300 | 489 ms | 27,920 KiB | 27,920 KiB |
 
-**The memory still goes up, a little.** After the first part, the peak rose 15 times: from 19.6 to 27.8 MiB until part 87, and 164 KiB more in the 200 parts after part 100. The cause of the small rises is not known, and a longer round was not run.
+**The memory still goes up, a little.** After the first part, the peak rose 15 times: from 19.6 to 27.8 MiB until part 87, and 164 KiB more in the 200 parts after part 100.
 
 **A part does not get slower with the table, but there is a step.** PostgreSQL read 3.43 rows for each record, with 64 parts and with 300. But in all the rounds, near part 57, a part went from about 280 to about 500 ms at once, and stayed there.
 
@@ -1106,7 +1106,11 @@ The client waits at most about 5 seconds between two tries, so at least 11 of th
 | Only general plans, `plan_cache_mode = force_generic_plan` | No step, also after the automatic analysis |
 | Only plans for each call | Slow from the first part |
 
-After the analysis, PostgreSQL thinks that a new plan for each call of the command of the IDs is worth it. It made 24,090 plans in 24,355 calls, which took 3.6 seconds, more than the 1.4 of running them. The other two commands kept their general plan. It reads no more rows, so [decision 48](../adr/0048-how-python-sees-time-and-errors.md) does not see it. **Nothing changed for now:** what to do is for the maintainer to decide. The consumers in Python and Go use the same command, and were not measured.
+After the analysis, PostgreSQL thinks that a new plan for each call of the command of the IDs is worth it. It made 24,090 plans in 24,355 calls, which took 3.6 seconds, more than the 1.4 of running them. The other two commands kept their general plan. It reads no more rows, so [decision 48](../adr/0048-how-python-sees-time-and-errors.md) does not see it.
+
+**`force_generic_plan` was only an experiment,** in one round of 64 parts, which started with empty tables, as all the others did. It was not measured with tables that are already full when the program starts, nor in a longer round. The program does not use it. A pull request of its own will measure the three consumers and decide.
+
+**It is not known if the consumers in Python and Go have the same step.** They use the same command, and were not measured.
 
 ### Broken on purpose
 
@@ -1118,6 +1122,12 @@ After the analysis, PostgreSQL thinks that a new plan for each call of the comma
 - **The proof refused** a try of 12 seconds, a session that may read whole tables, and a program that starts after the last record, and not in it.
 - **Two mistakes escaped at first,** and the check changed. A log with a line for each try of Kafka passed, since up to 8 lines were accepted: now a line may not repeat in 30 seconds. And a record with no time that is saved with the time 0 left the check waiting for a program that had already stopped.
 - **Two of the 11 are only seen by the number of connections:** the `WHERE` of the offset, and the first offset of all, written over the one that is there.
-- **A limit of these checks:** with Kafka frozen, there is only one try before it comes back, so a log that repeats lines is seen when Kafka dies, and not there.
+
+### Not checked
+
+- **The small rises of the memory:** cause not known.
+- **More than 300 parts,** for the memory and for the time of a part.
+- **A log that repeats lines while Kafka is frozen:** there is only one try before it comes back. The same mistake is seen when Kafka stops or dies.
+- **The step of the time in Python and in Go.**
 
 **In the CI,** which does not have the compiler, the consumer in Python goes through the deaths of the program and the outages of PostgreSQL. The late `COMMIT` and the two groups of Kafka look at what is only of the one in Rattle, and the frozen PostgreSQL takes too long. A wrong program goes through all six, and each one sees it. `measure_consumer.py` runs there with 3 parts, to check its counts and not the speed.
