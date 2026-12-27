@@ -2,7 +2,7 @@
 
 use crate::api_versions::ApiRange;
 use crate::classic::read_array_count;
-use crate::compact::{Error, Field, at, read_i16_field, read_i32_field};
+use crate::compact::{Error, Field, nothing_left, read_i16_field, read_i32_field};
 
 ghost { from Rattle.codec.specs use ◌leaving◌ };
 ghost { use Rattle.codec.specs.Refusal as refusal };
@@ -72,11 +72,6 @@ pub fn decode_api_versions_refusal(message: &[u8]) -> Result<Vec<ApiRange>, Erro
         keys.push(api);
         left -= 1;
     }
-    if input.len() != 0 {
-        return Err(Error::Trailing {
-            at: at(total, input),
-            left: input.len(),
-        });
-    }
+    nothing_left(total, input)?;
     Ok(keys)
 }

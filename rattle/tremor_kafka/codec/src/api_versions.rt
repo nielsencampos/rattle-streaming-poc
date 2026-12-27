@@ -1,7 +1,7 @@
 //! ApiVersions v3: which versions of each API the broker supports. The request has a header v2, and
 //! the response a header v0, although its body is flexible (ADR 2).
 
-use crate::compact::{Error, Field};
+use crate::compact::{Error, Field, nothing_left};
 
 /// The versions of one API that the broker supports, both included.
 #[derive(Clone, Copy, PartialEq)]
@@ -169,12 +169,7 @@ pub fn decode_api_versions_response(message: &[u8]) -> Result<ApiVersions, Error
     }
     let throttle_ms = read_i32_field(total, &mut input, Field::ThrottleTimeMs)?;
     skip_tagged_fields(total, &mut input)?;
-    if input.len() != 0 {
-        return Err(Error::Trailing {
-            at: at(total, input),
-            left: input.len(),
-        });
-    }
+    nothing_left(total, input)?;
     Ok(ApiVersions {
         correlation_id,
         error_code,
