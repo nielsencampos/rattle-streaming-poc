@@ -28,7 +28,7 @@ from typing import Any, LiteralString
 
 import psycopg
 
-from compare_consumers import Tables, of_the_examples, postgres, read_tables, saved
+from compare_consumers import MARK, Tables, of_the_examples, postgres, read_tables, saved
 from doc_files import ROOT
 from real_kafka import Raw
 from tremor_producer.message import Event, encode
@@ -146,7 +146,7 @@ def version(offset: int, event_id: str, updated: int, others: Iterable[str] = ()
     """Makes a good record, whose numbers and texts are all different, except the ones given."""
     event = Event(
         updated, 1_700_000_000_123, 1_500_001, -2_500_002, 10_003, 404, event_id, tuple(others),
-        "a place", "ml", "a type", "a status", "a network",
+        MARK, "ml", "a type", "a status", "a network",
     )  # fmt: skip
     return Record(offset, 1_800_000_000_456 + offset, event_id.encode(), encode(event))
 

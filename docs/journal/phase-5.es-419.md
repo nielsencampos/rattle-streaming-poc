@@ -1197,3 +1197,50 @@ Fueron 54 rondas en la mini PC, un programa a la vez y sin nada más en marcha: 
 - **Sin verificar:** el catálogo completo, y estas muestras en Go y en Rattle.
 
 **Los límites se quedan:** 2 CPU y como máximo 16 GiB de memoria para cada imagen, como dice el plan. Lo que pide el mantenedor es que ningún consumer compita con otro: hay un producer y una partición, y los tres nunca se ejecutan al mismo tiempo.
+
+## Por qué se detiene el consumer en Rattle
+
+27/12/2026, en el mini PC. Las frases con que el programa se detiene estaban en `docs/consumer.md`, pero ninguna prueba del programa de verdad había visto algunas de ellas. Un script nuevo, `check_stops.py`, ahora las ve: 65 casos, en cerca de 80 segundos. Son ocho grupos al mismo tiempo, cada uno con un Kafka y un PostgreSQL propios. No se encontró ningún defecto en el programa.
+
+**Lo que ahora se prueba, con servidores reales:**
+
+| Qué | Lo que se vio |
+|---|---|
+| Offset fuera del log | Se detiene con la frase correcta si se borró el comienzo del log, y si el log es más corto que lo que se guardó |
+| Más corto por exactamente un record | Para Kafka eso no es un error, así que espera. Se detiene cuando llega otro record |
+| Otro log con el mismo nombre, y ningún offset guardado | Se detiene en los `records` rechazados que ya están allí |
+| Tópico que no existe | Se detiene después de un minuto, y no crea el tópico |
+| Dos programas juntos | Uno queda detenido con un record en la mano, y el otro guarda ese record. Cuando el primero despierta, se detiene y no escribe nada, y el otro sigue |
+| Fila del offset borrada | Se detiene, y la frase dice `missing` |
+| Sin permiso, y tabla que falta | `42501` y `42P01`: se detiene y no guarda nada. Cuando todo vuelve a la normalidad, el siguiente guarda todo |
+| Contraseña incorrecta | Una entrada en el log de PostgreSQL, también 3 segundos después ([ADR 44](../adr/0044-when-docker-starts-it-again.es-419.md)) |
+| Transacción cancelada | Sus `records` se guardan ([ADR 27](../adr/0027-records-of-aborted-transactions-come-too.es-419.md)) |
+| Un log que nadie lee | 10.000 `records`, dos veces con el pipe lleno. Las líneas que salieron y las que dice que se perdieron dan 6.679, el total correcto, y no se pierde ningún record |
+| PostgreSQL ausente al comienzo | Espera 1, 2, 4, 8, 16, 30 y 30 segundos, en el log y en el reloj |
+| Kafka ausente por mucho tiempo | El mismo aviso sale de nuevo después de 30 segundos, y no antes |
+| SIGINT | Sale como con SIGTERM |
+
+**El log no tiene secretos.** Cada programa que estos scripts inician se revisa cuando termina, no solo los de este script. Si su log tiene una contraseña, o una palabra marcada que está en los mensajes, el script falla. En la prueba del log lleno, esa palabra está en mensajes rechazados: en la clave de algunos, y dentro de otros que terminan demasiado pronto.
+
+**Un error de la verificación, no del programa.** En la primera ejecución, el log de la contraseña incorrecta vino vacío. La verificación leía el log apenas terminaba el programa, antes de que llegara la última línea. Ahora espera el final del log.
+
+**Vistos fallando:** 19 consumers incorrectos, cada uno con un error, pasaron por el grupo que tiene que ver ese error, y todos fueron vistos. Uno más ni siquiera compiló: comenzaba en el offset siguiente, sin mirar el último record, y la demostración lo rechazó. No todos los casos se rompieron a propósito. Dos que no: que nadie crea el tópico, y que nada se guarda sin permiso.
+
+**En el CI,** el consumer en Python pasa por tres grupos: el tópico que no existe, el log lleno y la transacción cancelada. Los otros miran frases que son solo del consumer en Rattle, o miden esperas. Un programa incorrecto pasa por los ocho. Esas pruebas están en el job `outages`.
+
+**No probado con el programa:** una cuota y un lote comprimido. Solo el lector, que es una parte de él, se probó con los dos, con `check_kafka.py`.
+
+**Sigue sin prueba:**
+
+- Que Docker inicie el programa de nuevo: todavía no hay imagen.
+- El catálogo completo con 2 procesadores: eso es el ensayo.
+- Que Kafka envíe un record de antes del offset, o una lista sin ningún broker. Un Kafka real nunca hizo eso aquí. La lista vacía se probó con uno falso.
+- Una falla del reloj, o del registro de las señales: no se encontró una forma simple de provocarla.
+- Un corte de energía, o días de trabajo sin parar.
+- Un log cambiado mientras el programa se ejecuta solo aparece en el próximo comienzo, como acepta la [ADR 41](../adr/0041-the-consumer-recognizes-the-log.es-419.md).
+
+**Solo demostrado, y nunca visto con un servidor real:**
+
+- Ninguna suma de un offset o de un tiempo pasa del límite, también con los valores más grandes.
+- El código nunca entra en pánico, sin importar lo que llegue. Las pruebas solo muestran las entradas que intentaron.
+- Si el reloj falla en medio de un intento, este termina sin decir que guardó.

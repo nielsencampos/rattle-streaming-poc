@@ -1197,3 +1197,50 @@ These are one run of each, and the time changes from one run to another. The slo
 - **Not checked:** the whole catalog, and these samples in Go and in Rattle.
 
 **The limits stay:** 2 CPUs and at most 16 GiB of memory for each image, as the plan says. What the maintainer asks is that no consumer competes with another: there is one producer and one partition, and the three never run at the same time.
+
+## Why the consumer in Rattle stops
+
+2026-12-27, on the mini PC. The sentences with which the program stops were in `docs/consumer.md`, but no test of the real program had seen some of them. A new script, `check_stops.py`, now does: 65 cases, in about 80 seconds. It has eight groups at the same time, each one with a Kafka and a PostgreSQL of its own. No defect was found in the program.
+
+**What is tested now, with real servers:**
+
+| What | What was seen |
+|---|---|
+| Offset out of the log | It stops with the right sentence if the start of the log was deleted, and if the log is shorter than what was saved |
+| Shorter by exactly one record | For Kafka that is no error, so it waits. It stops when another record comes |
+| Another log with the same name, and no saved offset | It stops at the refused records that are already there |
+| Topic that does not exist | It stops after a minute, and does not make the topic |
+| Two programs at once | One stands still with a record in its hands, and the other saves it. When the first one wakes up, it stops and writes nothing, and the other goes on |
+| Row of the offset deleted | It stops, and the sentence says `missing` |
+| No permission, and a table that is missing | `42501` and `42P01`: it stops and saves nothing. When all is right again, the next one saves everything |
+| Wrong password | One entry in the log of PostgreSQL, also 3 seconds later ([ADR 44](../adr/0044-when-docker-starts-it-again.md)) |
+| Cancelled transaction | Its records are saved ([ADR 27](../adr/0027-records-of-aborted-transactions-come-too.md)) |
+| Log that nobody reads | 10,000 records, twice with a full pipe. The lines that went out and the ones that it says that were lost give 6,679, the right total, and no record is lost |
+| PostgreSQL away at the start | It waits 1, 2, 4, 8, 16, 30 and 30 seconds, in the log and by the clock |
+| Kafka away for a long time | The same warning goes out again after 30 seconds, and not before |
+| SIGINT | It leaves as with SIGTERM |
+
+**The log has no secret.** Every program that these scripts start is looked at when it ends, not only the ones of this script. If its log has a password, or a marked word that is in the messages, the script fails. In the test of the full log, that word is in refused messages: in the key of some, and inside others that end too early.
+
+**A mistake of the check, not of the program.** In the first run, the log of the wrong password came empty. The check read it as soon as the program ended, before the last line got to it. Now it waits for the end of the log.
+
+**Seen failing:** 19 wrong consumers, each with one mistake, went through the group that has to see it, and all were seen. One more did not even compile: it started at the next offset, without looking at the last record, and the proof refused it. Not every case was broken on purpose. Two that were not: that nobody makes the topic, and that nothing is saved without permission.
+
+**In the CI,** the consumer in Python goes through three groups: the missing topic, the full log and the cancelled transaction. The others look at sentences that are only of the one in Rattle, or measure waits. A wrong program goes through all eight. Those tests are in the job `outages`.
+
+**Not tested with the program:** a quota and a compressed batch. Only the reader, which is a part of it, was tested with them, by `check_kafka.py`.
+
+**Still without a test:**
+
+- Docker starting the program again: there is no image yet.
+- The whole catalog with 2 CPUs: that is the rehearsal.
+- Kafka sending a record from before the offset, or a list with no brokers. A real Kafka never did it here. The empty list was tested with a fake one.
+- A failure of the clock, or of the registration of the signals: no simple way to provoke it was found.
+- A power cut, or days of work without stopping.
+- A log exchanged while the program runs only shows at the next start, as [ADR 41](../adr/0041-the-consumer-recognizes-the-log.md) accepts.
+
+**Only proved, and never seen with a real server:**
+
+- No sum of offsets or times goes over its limit, also with the largest values.
+- The code never panics, whatever comes in. The tests only show the inputs that they tried.
+- If the clock fails in the middle of a try, it ends without saying that it saved.
