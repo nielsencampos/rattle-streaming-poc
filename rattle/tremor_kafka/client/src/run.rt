@@ -149,16 +149,28 @@ pub trait Handler {
 
     /// Saves records.
     ///
-    /// - Takes: `settings`, those of `run`; `records`, never empty, in order, each with an offset
-    ///   from `start` on and before `next`; `start`, where they start; and `next`, the offset to
-    ///   read after them. They are exactly what a well-formed response, to a request from `start`
-    ///   or before it, would give from `start` on. Between what is saved and `start`, such
-    ///   responses would give none.
-    /// - Not proved, only tested: that those responses are the ones that Kafka sent. They may have
-    ///   records of transactions that were aborted, or that are still open: see `run`.
-    /// - Gives: how far it saved. `saved_to` is the next offset to read, from `start` to `next`.
-    /// - It may take as long as it needs. A signal meanwhile waits for the answer, and then
-    ///   there is no other call.
+    /// Args:
+    ///     settings: Those of `run`.
+    ///     records: Never empty, in order, each with an offset from `start` on and before `next`.
+    ///         They are exactly what a well-formed response, to a request from `start` or before
+    ///         it, would give from `start` on. Between what is saved and `start`, such responses
+    ///         would give none.
+    ///     start: Where the records start.
+    ///     next: The offset to read after them.
+    ///
+    /// Returns:
+    ///     How far it saved. `saved_to` is the next offset to read, from `start` to `next`.
+    ///
+    /// Time:
+    ///     It may take as long as it needs.
+    ///
+    /// Signals:
+    ///     One that comes meanwhile waits for the answer, and then there is no other call.
+    ///
+    /// Not proved:
+    ///     That those responses are the ones that Kafka sent, and what a signal does: both are only
+    ///     tested. The records may be of transactions that were aborted, or that are still open:
+    ///     see `run`.
     fn save(
         &mut self,
         settings: &Settings,

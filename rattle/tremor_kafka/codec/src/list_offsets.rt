@@ -45,13 +45,22 @@ pub struct ListOffsets {
 /// The bytes of a ListOffsets request v1 for one partition of one topic, with its size in front,
 /// ready for the socket.
 ///
-/// - Takes: `correlation_id`, the number that the response will repeat; `client_id`, which goes in
-///   the header; `topic`, each at most 32,767 bytes; `partition`, its index; and `timestamp`: -2
-///   asks for the earliest offset, and -1 for the latest. That meaning comes from Kafka and is not
-///   proved.
-/// - Gives: the size of the message as an int32, then a request header v1 (API 2, version 1), the
-///   replica id -1, as a consumer, and an ARRAY of one topic with an ARRAY of one partition.
-/// - Errors: none.
+/// Args:
+///     correlation_id: The number that the response will repeat.
+///     client_id: What goes in the header, at most 32,767 bytes.
+///     topic: The name of the topic, at most 32,767 bytes.
+///     partition: The index of the partition.
+///     timestamp: -2 asks for the earliest offset, and -1 for the latest.
+///
+/// Returns:
+///     The size of the message as an int32, then a request header v1 (API 2, version 1), the
+///     replica id -1, as a consumer, and an ARRAY of one topic with an ARRAY of one partition.
+///
+/// Raises:
+///     Nothing.
+///
+/// Not proved:
+///     What `timestamp` means, which comes from Kafka.
 pub fn list_offsets_request(
     correlation_id: i32,
     client_id: &[u8],
@@ -122,19 +131,30 @@ fn read_topic(total: usize, input: &mut &[u8]) -> Result<TopicOffsets, Error>
 
 /// Reads a ListOffsets response v1, without its size in front.
 ///
-/// - Takes: `message`, the bytes of the response after its size.
-/// - Gives: the correlation id of its header v0, and each topic with the answer for each of its
-///   partitions: the error code, the timestamp and the offset, in the order that the broker sent
-///   them.
-/// - Errors: `Wire` if a field is cut short; `Null` if a string or an array has a negative length;
-///   `TooMany` if a count is above the bytes left; `Trailing` if bytes follow the end. Each error
-///   has the field and its position.
-/// - What the values mean comes from Kafka and is not proved: the timestamp and the offset hold
-///   only with error code 0, and come as -1 with an error; the latest offset is the one that the
-///   next message will have, not the one of the last message.
-/// - Never panics, loops forever or reads out of bounds: that is proved. That the stack stays the
-///   same, however many items, is a test and the reading of the code, which loops and does not
-///   recurse.
+/// Args:
+///     message: The bytes of the response after its size.
+///
+/// Returns:
+///     The correlation id of its header v0, and each topic with the answer for each of its
+///     partitions: the error code, the timestamp and the offset, in the order that the broker sent
+///     them.
+///
+/// Raises:
+///     Each has its position, and all but `Trailing` have the field too.
+///     Wire: If a field is cut short.
+///     Null: If a string or an array has a negative length.
+///     TooMany: If a count is above the bytes left.
+///     Trailing: If bytes follow the end.
+///
+/// Always:
+///     It never panics, loops forever or reads out of bounds.
+///
+/// Not proved:
+///     What the values mean, which comes from Kafka: the timestamp and the offset hold only with
+///     error code 0, and come as -1 with an error; the latest offset is the one that the next
+///     message will have, not the one of the last message.
+///     That the stack stays the same, however many items. That is a test and the reading of the
+///     code, which loops and does not recurse.
 pub fn decode_list_offsets_response(message: &[u8]) -> Result<ListOffsets, Error>
     ensures { offsets.seen result ≡ offsets.response message.now }
 {

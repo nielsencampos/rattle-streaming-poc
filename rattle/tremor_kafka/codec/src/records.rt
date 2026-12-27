@@ -475,32 +475,50 @@ pub(crate) fn read_record_set(total: usize, input: &mut &[u8]) -> Result<RecordS
 /// Reads the records of a partition, as a Fetch response v4 holds them: record batches v2, one
 /// after the other.
 ///
-/// - Takes: `bytes`, the bytes of the records, without their length in front.
-/// - Gives: each whole batch, in order, with its records, keys, values and headers; and `cut`, the
-///   bytes that follow the last whole batch, which are the start of a batch that the broker cut at
-///   its limit of bytes. A cut batch is not an error.
-/// - Errors, with the field and the position, counted from the start of `bytes`: `BatchTooShort`
-///   if a batch declares a length below 49, even a cut one; `UnsupportedMagic` if the magic is not
-///   2, in a cut batch too once it is there; `BadCrc` if the CRC32C does not match, checked before
-///   anything after it is read; `Compressed` if the batch is compressed; `Negative` and `TooMany`
-///   for a count of records or of headers below 0 or above the bytes left; `RecordSize` and
-///   `RecordLength` if a record does not take its declared size; `BatchLeftover` if bytes follow
-///   the records of a batch; `Null` for a header key with a negative length; and `Wire` if a field
-///   is cut short or a varint is too long.
-/// - One bad batch is an error for the whole set: no record comes out, not even those of the good
-///   batches before it.
-/// - Every whole batch comes out, control batches too, and every record, those below the offset
-///   asked for too: the client of Phase 3 hides them (ADR 16).
-/// - What Kafka says and is not proved here, for the client of Phase 3: a `cut` above 0 with no
-///   whole batch must not lead to the same request again, forever: it is an error, and a corrupt
-///   length looks the same, since its batch seems cut. The next offset to fetch is the base offset
-///   plus the last offset delta plus 1, of the last batch and not of its last record, even with no
-///   record or in a control batch. That sum, and the base offset plus the offset delta of a record,
-///   may not fit in 64 bits: whoever adds checks. With `log_append_time`, the time of every record
-///   is the highest timestamp of its batch; without it, the first timestamp plus its delta.
-/// - Never panics, loops forever or reads out of bounds: that is proved. That the stack stays the
-///   same, however many items, is a test and the reading of the code, which loops and does not
-///   recurse.
+/// Args:
+///     bytes: The bytes of the records, without their length in front.
+///
+/// Returns:
+///     batches: Each whole batch, in order, with its records, keys, values and headers. Control
+///         batches come out too, and so does every record, those below the offset asked for too:
+///         the client hides them (ADR 16).
+///     cut: How many bytes follow the last whole batch. They are the start of a batch that the
+///         broker cut at its limit of bytes. A cut batch is not an error.
+///
+/// Raises:
+///     Each has its position, counted from the start of `bytes`. `Negative`, `TooMany`, `Null` and
+///     `Wire` have the field too.
+///     BatchTooShort: If a batch declares a length below 49, even a cut one.
+///     UnsupportedMagic: If the magic is not 2, in a cut batch too once it is there.
+///     BadCrc: If the CRC32C does not match, checked before anything after it is read.
+///     Compressed: If the batch is compressed.
+///     Negative: If a count of records or of headers is below 0.
+///     TooMany: If a count of records or of headers is above the bytes left.
+///     RecordSize, RecordLength: If a record does not take its declared size.
+///     BatchLeftover: If bytes follow the records of a batch.
+///     Null: For a header key with a negative length.
+///     Wire: If a field is cut short or a varint is too long.
+///     One bad batch is an error for the whole set: no record comes out, not even those of the good
+///     batches before it.
+///
+/// Always:
+///     It never panics, loops forever or reads out of bounds.
+///
+/// Not proved:
+///     What the values mean, which comes from Kafka: that the bytes in `cut` are the start of a
+///     batch, and what the next offset and the time of a record are.
+///     That the stack stays the same, however many items. That is a test and the reading of the
+///     code, which loops and does not recurse.
+///
+/// Up to who calls:
+///     A `cut` above 0 with no whole batch must not lead to the same request again, forever: it is
+///     an error, and a corrupt length looks the same, since its batch seems cut.
+///     The next offset to fetch is the base offset plus the last offset delta plus 1, of the last
+///     batch and not of its last record, even with no record or in a control batch. That sum, and
+///     the base offset plus the offset delta of a record, may not fit in 64 bits: whoever adds
+///     checks.
+///     With `log_append_time`, the time of every record is the highest timestamp of its batch;
+///     without it, the first timestamp plus its delta.
 pub fn decode_records(bytes: &[u8]) -> Result<RecordSet, Error>
     ensures { records.seen result ≡ records.record_set (length bytes.now) bytes.now }
 {

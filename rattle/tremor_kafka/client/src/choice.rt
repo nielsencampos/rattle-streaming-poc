@@ -161,27 +161,39 @@ fn take_batch(from: i64, lowest: i64, batch: Batch, out: &mut Vec<Handed>) -> Re
 
 /// Chooses which records of a response reach the application, and where the next request starts.
 ///
-/// - Takes: `from`, the offset that was asked for, and `set`, the records that came.
-/// - Gives: every record from `from` on, in order, but for those of control batches, each with its
-///   offset, its time, its key, its value and its headers; and the next offset, which is the one
-///   after the last batch, control batch or not, with records or not. With no batch and no byte
-///   cut, there is no record, and the next offset is `from`.
-/// - The time is in milliseconds. With the time of the log it is the highest of the batch, and
-///   without it the first of the batch plus the delta of the record. It is none if that is -1,
-///   which Kafka writes for "no time". Any other number comes out as it is, a negative one too.
-/// - Errors, the first in the order of the response, each with its offset: `BatchOrder` if a batch
-///   starts before the end of the one before it, or below 0; `BatchEnd` if it ends before its
-///   start; `NextOffset` if the offset after it does not fit in 64 bits; `RecordOffset` if the
-///   offset of a record does not fit; `RecordOrder` if a record is repeated, out of order or
-///   outside its batch; `Time` if the time of a record does not fit; `OnlyCut` if only the start of
-///   a batch came; and, after all these, `Behind` if every batch ends before `from`.
-/// - A record before `from` is checked too, but for its time. What is inside a control batch is not
-///   looked at, and its start and its end are.
-/// - One error is an error for the whole response: no record comes out, not even the good ones
-///   before it. The offset does not move, so they are not lost.
-/// - What Kafka says and is not proved here: that these are the records of the partition, and that
-///   none is missing between two of them.
-/// - Never panics, loops forever or reads out of bounds: that is proved.
+/// Args:
+///     from: The offset that was asked for.
+///     set: The records that came. One before `from` is checked too, but for its time. What is
+///         inside a control batch is not looked at, and its start and its end are.
+///
+/// Returns:
+///     records: Every record from `from` on, in order, but for those of control batches, each with
+///         its offset, its time, its key, its value and its headers. The time is in milliseconds.
+///         With the time of the log it is the highest of the batch, and without it the first of the
+///         batch plus the delta of the record. It is none if that is -1, which Kafka writes for "no
+///         time". Any other number comes out as it is, a negative one too.
+///     next: The next offset, which is the one after the last batch, control batch or not, with
+///         records or not. With no batch and no byte cut, there is no record, and it is `from`.
+///
+/// Raises:
+///     The first in the order of the response, each with its offset.
+///     BatchOrder: If a batch starts before the end of the one before it, or below 0.
+///     BatchEnd: If a batch ends before its start.
+///     NextOffset: If the offset after a batch does not fit in 64 bits.
+///     RecordOffset: If the offset of a record does not fit.
+///     RecordOrder: If a record is repeated, out of order or outside its batch.
+///     Time: If the time of a record does not fit.
+///     OnlyCut: If only the start of a batch came.
+///     Behind: After all these, if every batch ends before `from`.
+///     One error is an error for the whole response: no record comes out, not even the good ones
+///     before it. No next offset comes out either, so they are not lost.
+///
+/// Always:
+///     It never panics, loops forever or reads out of bounds.
+///
+/// Not proved:
+///     That these are the records of the partition, and that none is missing between two of them.
+///     That is what Kafka says.
 pub fn choose(from: i64, set: RecordSet) -> Result<Chosen, Wrong>
     ensures { choice.seen result ≡ choice.chosen from (choice.set_seen set) }
 {

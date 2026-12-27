@@ -47,10 +47,21 @@ const TABLE: [u32; 256] = [
 
 /// The CRC32C of the bytes.
 ///
-/// - Takes: `bytes`, any number of them.
-/// - Gives: their CRC32C: what `specs/Crc32c.antt` gives, for any bytes. That definition matches
-///   the examples of RFC 3720 and the CRC of Kafka.
-/// - Errors: none. It always ends and never panics.
+/// Args:
+///     bytes: Any number of them.
+///
+/// Returns:
+///     Their CRC32C: what `specs/Crc32c.antt` gives, for any bytes. That definition gives the
+///     examples of RFC 3720.
+///
+/// Raises:
+///     Nothing.
+///
+/// Always:
+///     It ends and never panics.
+///
+/// Not proved:
+///     That this is also the CRC of Kafka. That is a test, with an example of Kafka's own.
 pub fn crc32c(bytes: &[u8]) -> u32
     ensures { result ≡ specs.crc32c bytes.now }
 {
