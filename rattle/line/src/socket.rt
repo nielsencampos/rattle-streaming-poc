@@ -263,6 +263,9 @@ pub fn connect(port: u16, signals: u32, limit_ms: u32) -> Result<Socket, Unopene
 /// Returns:
 ///     Nothing.
 ///
+/// Raises:
+///     Nothing.
+///
 /// System calls:
 ///     One `close`.
 ///

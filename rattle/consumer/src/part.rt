@@ -188,6 +188,9 @@ fn offset_row<'a>(partition: Partition<'a>, before: Option<i64>, last: &Item<'a>
 ///     as the last one, the command of the offset, which goes to the one after the last record.
 ///     With no records, nothing.
 ///
+/// Raises:
+///     Nothing.
+///
 /// Always:
 ///     The commands of a refusal and of the offset ask to change exactly 1 row (ADR 47).
 ///     What comes from a record is only in the values, and never in the SQL.
@@ -222,6 +225,9 @@ pub fn rows<'a>(
 ///
 /// Returns:
 ///     One command for each row, in order, with the same name, values and number of rows.
+///
+/// Raises:
+///     Nothing.
 pub fn commands<'a>(rows: &'a [Row<'a>]) -> Vec<Command<'a>>
     ensures { result ≡ map rules.command_of rows.now }
 {

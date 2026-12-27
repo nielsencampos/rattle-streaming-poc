@@ -81,6 +81,9 @@ pub fn take_part<'a>(records: &'a [Handed], most: usize) -> Result<Vec<Item<'a>>
 ///     True only if the offset, the time and the key are all the same. A missing time or key is
 ///     only the same as a missing one.
 ///
+/// Raises:
+///     Nothing.
+///
 /// Not checked:
 ///     The value, since the database does not have it.
 pub fn is_last(last: &Last, record: &Handed) -> bool

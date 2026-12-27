@@ -245,7 +245,8 @@ fn look_first(
 ///     How it ended, and the link for the next try.
 ///     Saved: Only after an answer of PostgreSQL that says so, to COMMIT or to the question of the
 ///         offset. The link is `Shut` if the connection was not good any more after COMMIT.
-///     Inside: The records from `count` on may be the next part, after the offset `next`.
+///     Inside: The records from `count` on may be the next part, after the offset `next`. The link
+///         is `Open`.
 ///     The others: The link is `Shut`, and the connection, if there was one, is closed, exactly
 ///         once.
 ///

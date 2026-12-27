@@ -23,6 +23,9 @@ pub(crate) struct Teller {
 /// Returns:
 ///     True if Linux knows the descriptor 2, and false if not.
 ///
+/// Raises:
+///     Nothing.
+///
 /// Not proved:
 ///     What it gives. That is only tested.
 #[partial]
@@ -49,6 +52,9 @@ impl Teller {
     ///     True if no line is counted as lost any more, which is after the line of `what` went out
     ///     whole. If other lines were lost before, one line says how many first. If that one does
     ///     not go out, `what` is not tried, and is one more in the count.
+    ///
+    /// Raises:
+    ///     Nothing.
     ///
     /// System calls:
     ///     Only those of `log::write`. The contract would also allow the clock.

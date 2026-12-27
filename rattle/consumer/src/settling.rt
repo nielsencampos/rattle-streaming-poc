@@ -63,6 +63,9 @@ fn count_before(items: &[Item], offset: i64) -> usize
 ///         part after `found`.
 ///     Moved: For anything else.
 ///
+/// Raises:
+///     Nothing.
+///
 /// Not proved:
 ///     That `found` is what the database has. That is up to who reads it.
 pub fn settle(
@@ -108,6 +111,9 @@ pub fn settle(
 ///
 /// Returns:
 ///     The offset of the first record that is not saved, or `next` if all of them are.
+///
+/// Raises:
+///     Nothing.
 ///
 /// Not proved:
 ///     How it compares with the offset that the database has, which is the one after the last
