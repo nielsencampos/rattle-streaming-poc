@@ -102,7 +102,18 @@ class Plan:
 
 
 def at_commit(client: socket.socket, server: socket.socket, data: bytes, how: str) -> bool:
-    """Does what the plan says with a COMMIT, and says whether the connection goes on."""
+    """
+    Does with a COMMIT what the plan says.
+
+    Args:
+        client (socket.socket): The connection of the program.
+        server (socket.socket): The connection to PostgreSQL.
+        data (bytes): The bytes with the COMMIT.
+        how (str): What happens to it: `lost`, `cut` or `silent`, as in `Plan`.
+
+    Returns:
+        bool: False in all of them: the connection does not go on.
+    """
     if how == "lost":
         return False
     server.sendall(data)
@@ -117,7 +128,16 @@ def at_commit(client: socket.socket, server: socket.socket, data: bytes, how: st
 
 
 def carry(client: socket.socket, server: socket.socket, plan: Plan, ended: threading.Event) -> None:
-    """Carries the bytes between both, until the plan or one of them ends it."""
+    """
+    Carries the bytes between both, until the plan or one of them ends it.
+
+    Args:
+        client (socket.socket): The connection of the program.
+        server (socket.socket): The connection to PostgreSQL.
+        plan (Plan): What happens to the connection. It counts the bytes of PostgreSQL, and says
+            when COMMIT came.
+        ended (threading.Event): What ends the wait before the first answer.
+    """
     ended.wait(plan.late)
     while True:
         for ready in select.select([client, server], [], [])[0]:
@@ -141,12 +161,28 @@ def carry(client: socket.socket, server: socket.socket, plan: Plan, ended: threa
 
 @contextlib.contextmanager
 def proxy(port: str, plans: deque[Plan]) -> Iterator[dict[str, str]]:
-    """Gives the variable with the port of a proxy, where each connection takes the next plan."""
+    """
+    Opens a proxy, where each connection takes the next plan. A connection that finds no plan goes
+    well.
+
+    Args:
+        port (str): Where PostgreSQL is.
+        plans (deque[Plan]): What happens to each connection, in order. More may come later.
+
+    Yields:
+        dict[str, str]: The variable with the port of the proxy.
+    """
     ended, threads = threading.Event(), []
     with socket.create_server(("127.0.0.1", 0), backlog=16) as listener:
 
         def talk(client: socket.socket, plan: Plan) -> None:
-            """Serves one connection."""
+            """
+            Serves one connection.
+
+            Args:
+                client (socket.socket): The connection.
+                plan (Plan): What happens to it.
+            """
             plan.met.set()
             with (
                 client,
@@ -181,44 +217,103 @@ def proxy(port: str, plans: deque[Plan]) -> Iterator[dict[str, str]]:
 
 
 def timed(program: Keeper, before: int | None, records: Iterable[Record]) -> tuple[str, float]:
-    """Tries a part once, and gives what it said and how long it took."""
+    """
+    Tries a part once.
+
+    Args:
+        program (Keeper): The program.
+        before (int | None): The offset that the database should have, or None if it should have
+            none.
+        records (Iterable[Record]): The records of the part.
+
+    Returns:
+        tuple[str, float]: What the program said, and how long it took, in seconds.
+    """
     start = time.monotonic()
     said = program.keep(before, records)
     return said, time.monotonic() - start
 
 
 def whole(seconds: float) -> object:
-    """Says that a try took all of its time and no more, or how long it took."""
+    """
+    Checks that a try took all of its time and no more.
+
+    Args:
+        seconds (float): How long it took.
+
+    Returns:
+        object: True, or how long it took if it is not so.
+    """
     return True if TRY_S - 0.01 <= seconds <= TRY_S + LATE_S else seconds
 
 
 def soon(seconds: float) -> object:
-    """Says that something took almost no time, or how long it took."""
+    """
+    Checks that something took almost no time.
+
+    Args:
+        seconds (float): How long it took.
+
+    Returns:
+        object: True, or how long it took if it is not so.
+    """
     return True if seconds < SOON_S else seconds
 
 
 @contextlib.contextmanager
 def held(admin: Admin, place: int) -> Iterator[Callable[[], object]]:
-    """Makes PostgreSQL wait at this place. Gives what lets it go on before the end."""
+    """
+    Makes PostgreSQL wait at a place, until the end or until it is let go.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+        place (int): The number of the lock that is asked for there.
+
+    Yields:
+        Callable[[], object]: What lets it go on before the end.
+    """
     with psycopg.connect(admin.info.dsn, password=admin.info.password, autocommit=True) as other:
         other.execute("SELECT pg_advisory_lock(%s)", [place])
         yield lambda: other.execute("SELECT pg_advisory_unlock_all()")
 
 
 def events(admin: Admin, records: Iterable[Record]) -> list[str]:
-    """Gives the events and versions that are not what these records leave, by the model."""
+    """
+    Compares the events and the versions with what some records leave, by the model.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+        records (Iterable[Record]): The records.
+
+    Returns:
+        list[str]: The table and the key of each row that is not the same.
+    """
     wanted = saved(raw(one for one in records if one.value is not None))
     found = read_tables(admin)
     return differences({name: found[name] for name in wanted}, wanted)
 
 
 def stop(program: Keeper) -> None:
-    """Sends SIGTERM."""
+    """
+    Sends SIGTERM.
+
+    Args:
+        program (Keeper): The program.
+    """
     program.process.send_signal(signal.SIGTERM)
 
 
 def matches(pattern: str, said: str) -> object:
-    """Says that the words are these, or gives them."""
+    """
+    Checks what a program said.
+
+    Args:
+        pattern (str): What it has to be, as a regular expression.
+        said (str): What the program said.
+
+    Returns:
+        object: True, or the words if they are others.
+    """
     return True if re.fullmatch(pattern, said) else said
 
 
@@ -229,7 +324,17 @@ REFUSED = Record(1, None, None, None)
 
 
 def places(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]:
-    """Starts from each row that the table may have."""
+    """
+    Starts from each row that the table may have.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
+    """
     last = version(4, "two", 2)
     with keeper(path, variables, admin) as program:
         # Neither of these is the place of the consumer.
@@ -257,7 +362,17 @@ def places(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]
 
 
 def offsets(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]:
-    """Goes to each line of the table of ADR 42, and to the one of ADR 47."""
+    """
+    Goes to each line of the table of ADR 42, and to the one of ADR 47.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
+    """
     first, second = [version(0, "one", 1), REFUSED], [version(2, "two", 2)]
     refused = [Record(2, None, None, None)]
     plans = deque([Plan(commit="cut"), Plan(commit="lost")])
@@ -325,7 +440,17 @@ def offsets(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case
 
 
 def errors(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]:
-    """Meets the errors that pass and those that do not, with and without a connection."""
+    """
+    Meets the errors that pass and those that do not, with and without a connection.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
+    """
     part = [version(0, "one", 1)]
     nobody = {PORT: str(free_ports(1)[0])}
     with keeper(path, variables | nobody, admin) as program:
@@ -366,8 +491,17 @@ def errors(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]
 
 
 def cuts(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]:
-    """Loses a COMMIT or its answer, and then cuts the next connection after some bytes of its
-    answers. Whatever the byte, a part is only called saved if it is, and is there once at the end.
+    """
+    Loses a COMMIT or its answer, and then cuts the next connection after some bytes of its answers.
+    Whatever the byte, a part is only called saved if it is, and is there once at the end.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
     """
     measured = Plan()
     with (
@@ -408,8 +542,17 @@ def cuts(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]:
 
 
 def waiting(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]:
-    """Makes the first COMMIT wait past its time. The next part has one record more, as after a
+    """
+    Makes the first COMMIT wait past its time. The next part has one record more, as after a
     restart, and that COMMIT ends in the meantime.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
     """
     admin.execute(WAITS)
     more = version(2, "two", 2)
@@ -435,7 +578,17 @@ def waiting(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case
 
 
 def limits(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]:
-    """Makes each step of a try slow: the login, the question and the commands have one limit."""
+    """
+    Makes each step of a try slow: the login, the question and the commands have one limit.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
+    """
     admin.execute(WAITS)
     first, part = [version(0, "one", 1)], [version(1, "two", 2)]
     late = TRY_S * 0.4
@@ -476,7 +629,17 @@ def limits(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]
 
 
 def signals(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]:
-    """Sends SIGTERM in the login and in a transaction."""
+    """
+    Sends SIGTERM in the login and in a transaction.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
+    """
     admin.execute(WAITS)
     part = [version(0, "one", 1)]
     plan = Plan(late=3600)
@@ -512,8 +675,17 @@ def signals(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case
 
 
 def no_answer(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]:
-    """Sends SIGTERM after a COMMIT with no answer: while the offset is read, and before that. In
-    the worst case it has to leave in less than the 10 seconds of `docker stop`.
+    """
+    Sends SIGTERM after a COMMIT with no answer: while the offset is read, and before that. In the
+    worst case it has to leave in less than the 10 seconds of `docker stop`.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
     """
     admin.execute(WAITS)
     first, part = [version(0, "one", 1)], [version(1, "two", 2)]
@@ -555,7 +727,12 @@ def no_answer(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Ca
 
 
 def main() -> int:
-    """Runs every case, and returns 1 if any went wrong."""
+    """
+    Runs the groups with the names that the command has, or all of them, and shows each case.
+
+    Returns:
+        int: The exit code: 0, or 1 if any went wrong.
+    """
     path = os.path.abspath(sys.argv[1])
     quick: list[Group] = [places, offsets, errors, cuts]
     slow: list[Group] = [waiting, limits, signals, no_answer]

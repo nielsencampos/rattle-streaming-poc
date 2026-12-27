@@ -57,7 +57,16 @@ UNION ALL SELECT 'refused', xmin::text, record_offset::text FROM rejected_events
 
 
 def until(is_there: Callable[[], object], limit_s: float | None = None) -> bool:
-    """Waits until something happens, and says if it did."""
+    """
+    Waits until something happens.
+
+    Args:
+        is_there (Callable[[], object]): What says if it happened.
+        limit_s (float | None): How long to wait, in seconds, or None for `LIMIT_S`.
+
+    Returns:
+        bool: True if it happened in time.
+    """
     late = time.monotonic() + (LIMIT_S if limit_s is None else limit_s)
     while not is_there():
         if time.monotonic() > late:
@@ -67,18 +76,42 @@ def until(is_there: Callable[[], object], limit_s: float | None = None) -> bool:
 
 
 def texts(program: Program) -> list[str]:
-    """Gives the lines so far, without the time, and without how long a part took."""
+    """
+    Lists the lines of the log so far.
+
+    Args:
+        program (Program): The program.
+
+    Returns:
+        list[str]: The lines, without the time, and without how long a part took.
+    """
     return [re.sub(r", \d+ ms$", "", line.partition("Z ")[2].strip()) for line in program.lines]
 
 
 def says(program: Program, text: str) -> bool:
-    """Waits until the log has a line that starts like this."""
+    """
+    Waits until the log has a line that starts like this.
+
+    Args:
+        program (Program): The program.
+        text (str): How the line starts.
+
+    Returns:
+        bool: True if it came in time.
+    """
     return until(lambda: any(line.startswith(text) for line in texts(program)))
 
 
 def ends(program: Program) -> int | None:
-    """Waits until the program leaves, and gives its code, or None if it is still there. Its log is
-    whole then: the last line may come here after the program ended.
+    """
+    Waits until the program leaves. Its log is whole then: the last line may come here after the
+    program ended.
+
+    Args:
+        program (Program): The program.
+
+    Returns:
+        int | None: Its exit code, or None if it is still there.
     """
     with contextlib.suppress(subprocess.TimeoutExpired):
         code = program.process.wait(LIMIT_S)
@@ -88,7 +121,16 @@ def ends(program: Program) -> int | None:
 
 
 def leave(program: Program) -> tuple[int | None, object]:
-    """Sends SIGTERM, and gives the code, and whether it left in time, or how long it took."""
+    """
+    Sends SIGTERM, and waits for the end.
+
+    Args:
+        program (Program): The program.
+
+    Returns:
+        tuple[int | None, object]: The exit code, or None if it is still there. Then True if it left
+            in time, or how long it took, in seconds.
+    """
     start = time.monotonic()
     program.process.send_signal(signal.SIGTERM)
     code = ends(program)
@@ -97,18 +139,46 @@ def leave(program: Program) -> tuple[int | None, object]:
 
 
 def rows(admin: Admin) -> list[tuple[object, ...]]:
-    """Gives every row that there is, and which transaction wrote it."""
+    """
+    Reads every row that there is, and which transaction wrote it.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+
+    Returns:
+        list[tuple[object, ...]]: The table, the transaction and what tells the row apart, of each
+            one.
+    """
     return admin.execute(ROWS).fetchall()
 
 
 def wrong_rows(admin: Admin, records: Iterable[Record]) -> list[str]:
-    """Gives the tables of events that are not as these records leave them, by the model."""
+    """
+    Compares the tables of the events with what some records leave, by the model.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+        records (Iterable[Record]): The records.
+
+    Returns:
+        list[str]: The tables that are not the same.
+    """
     wanted, found = saved(raw(records)), read_tables(admin)
     return [name for name in wanted if found[name] != wanted[name]]
 
 
 def make(kafka: Broker, topic: str, records: Iterable[Record]) -> dict[str, str]:
-    """Makes a topic with these records. Gives the variables for it."""
+    """
+    Makes a topic with some records.
+
+    Args:
+        kafka (Broker): The broker.
+        topic (str): The name of the topic.
+        records (Iterable[Record]): The records.
+
+    Returns:
+        dict[str, str]: The variables for the topic and for the port of the broker.
+    """
     kafka.topic(topic, **{"message.timestamp.after.max.ms": str(2**63 - 1)})
     kafka.fill(topic, raw(records))
     return {TOPIC: topic, KAFKA_PORT: str(kafka.port)}
@@ -118,9 +188,19 @@ def make(kafka: Broker, topic: str, records: Iterable[Record]) -> dict[str, str]
 
 
 def known(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -> Iterator[Case]:
-    """Starts again after all is saved: the only record that comes is the one that is known. Then
+    """
+    Starts again after all is saved: the only record that comes is the one that is known. Then
     another one comes. The next program gets the known one and a new one together. The last program
     finds another record in the place of the last one.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+        kafka (Broker): The broker.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
     """
     records = [
         version(offset, name, 1) for offset, name in enumerate(("a", "b", "c", "d", "e", "f"))
@@ -176,8 +256,19 @@ def known(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -> 
 
 
 def unknown(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -> Iterator[Case]:
-    """Meets a version that nobody knows in the first record of all, and then after a good one and a
-    refused one."""
+    """
+    Meets a version that nobody knows in the first record of all, and then after a good one and a
+    refused one.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+        kafka (Broker): The broker.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
+    """
     good, other = version(0, "a", 1), version(1, "b", 1)
     assert good.value is not None
     strange = Record(0, good.time, good.key, b"\x09" + good.value[1:])
@@ -202,7 +293,18 @@ def unknown(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -
 
 
 def no_answer(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -> Iterator[Case]:
-    """Sends SIGTERM after a COMMIT with no answer: while the offset is read, and before that."""
+    """
+    Sends SIGTERM after a COMMIT with no answer: while the offset is read, and before that.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+        kafka (Broker): The broker.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
+    """
     admin.execute(WAITS)
     for topic, reading in (("while-reading", True), ("before-reading", False)):
         where = make(kafka, topic, [version(0, "a", 1)])
@@ -222,8 +324,18 @@ def no_answer(path: str, variables: dict[str, str], admin: Admin, kafka: Broker)
 
 
 def between(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -> Iterator[Case]:
-    """Sends SIGTERM while the first part of a large delivery is saved. That part ends, and there is
-    no other one: it leaves with the rest for the next time.
+    """
+    Sends SIGTERM while the first part of a large delivery is saved. That part ends, and there is no
+    other one: it leaves with the rest for the next time.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+        kafka (Broker): The broker.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
     """
     admin.execute(WAITS)
     records = [version(offset, f"id{offset}", 1) for offset in range(1_500)]
@@ -250,8 +362,19 @@ def between(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -
 
 
 def waiting(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -> Iterator[Case]:
-    """Loses the connection when the program starts, and then each COMMIT of a part. Each wait that
-    the log says is the time until the next connection."""
+    """
+    Loses the connection when the program starts, and then each COMMIT of a part. Each wait that the
+    log says is the time until the next connection.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+        kafka (Broker): The broker.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
+    """
     where = make(kafka, "waiting", [version(0, "a", 1)])
     at_start = [Plan(cut=0), Plan(cut=0)]
     # A COMMIT that is lost is tried again at once, on a new connection, and only then waits.
@@ -288,7 +411,16 @@ def waiting(path: str, variables: dict[str, str], admin: Admin, kafka: Broker) -
 
 
 def without_kafka(path: str, variables: dict[str, str], _: Admin, __: Broker) -> Iterator[Case]:
-    """Meets a port where nobody is Kafka: it hangs up each time. The problem goes out only once."""
+    """
+    Meets a port where nobody is Kafka: it hangs up each time. The problem goes out only once.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
+    """
     tries = 0
     with socket.create_server(("127.0.0.1", 0)) as listener:
 
@@ -314,7 +446,16 @@ def without_kafka(path: str, variables: dict[str, str], _: Admin, __: Broker) ->
 
 
 def settings(path: str, variables: dict[str, str], _: Admin, __: Broker) -> Iterator[Case]:
-    """Starts it with what stops it at once."""
+    """
+    Starts it with what stops it at once.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): The settings of the consumer.
+
+    Yields:
+        Case: What each case is about, what it found and what it wanted.
+    """
     for about, changed, why in (
         ("no password", {"POSTGRES_CONSUMER_PASSWORD": ""}, "POSTGRES_CONSUMER_PASSWORD is "),
         ("a wrong topic", {TOPIC: "a/b"}, "TREMOR_TOPIC is not a name of a topic"),
@@ -332,13 +473,28 @@ GROUPS: list[Group] = [known, unknown, no_answer, between, waiting, without_kafk
 
 
 def group(cases: Group, path: str, kafka: Broker) -> list[Case]:
-    """Runs some cases, in a PostgreSQL of their own."""
+    """
+    Runs some cases, in a PostgreSQL of their own.
+
+    Args:
+        cases (Group): What runs them.
+        path (str): The path of the program.
+        kafka (Broker): The broker.
+
+    Returns:
+        list[Case]: What each case is about, what it found and what it wanted.
+    """
     with postgres(cases.__name__.replace("_", "-")) as (variables, admin):
         return list(cases(path, variables, admin, kafka))
 
 
 def main() -> int:
-    """Runs every case, and returns 1 if any went wrong."""
+    """
+    Runs the groups with the names that the command has, or all of them, and shows each case.
+
+    Returns:
+        int: The exit code: 0, or 1 if any went wrong.
+    """
     path, chosen = sys.argv[1], named(GROUPS, sys.argv[2:])
     with broker("consumer") as kafka, ThreadPoolExecutor(len(chosen)) as pool:
         done = list(pool.map(lambda one: group(one, path, kafka), chosen))

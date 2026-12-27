@@ -60,12 +60,22 @@ class Load:
     versions: int = 0
 
     def add(self, event: Event) -> None:
-        """Puts one message at the end."""
+        """
+        Puts one message at the end.
+
+        Args:
+            event (Event): The event of the message.
+        """
         moment = 1_800_000_000_000 + len(self.records)
         self.records.append((moment, event.event_id.encode(), encode(event)))
 
     def about(self) -> str:
-        """Says what there is."""
+        """
+        Describes the load.
+
+        Returns:
+            str: How many records there are, and of which kinds.
+        """
         return (
             f"{len(self.records)} records: {self.events} events of the week with a new ID"
             f" ({self.real_ids} with a real other ID and {self.invented_ids} with an invented one),"
@@ -74,14 +84,23 @@ class Load:
 
 
 def week() -> list[Event]:
-    """Reads the real messages."""
+    """
+    Reads the real messages of the test file.
+
+    Returns:
+        list[Event]: Their events.
+    """
     text = (ROOT / "testdata" / "feed-week.json").read_text(encoding="utf-8")
     return [decode(bytes.fromhex(one)) for one in json.loads(text)["messages"]]
 
 
 def events() -> Iterator[Event]:
-    """Repeats the week without end, each time with other IDs, so that every event is new. Every
-    second one has another ID: the real ones, or an invented one, which is of no other event.
+    """
+    Repeats the week without end, each time with other IDs, so that every event is new. Every second
+    one has another ID: the real ones, or an invented one, which is of no other event.
+
+    Yields:
+        Event: The next event.
     """
     real, turn = week(), 0
     while True:
@@ -94,7 +113,18 @@ def events() -> Iterator[Event]:
 
 
 def load(count: int) -> Load:
-    """Makes a topic of this many records."""
+    """
+    Makes the records of a topic.
+
+    Args:
+        count (int): How many records it needs at least. One turn may add up to two more.
+
+    Returns:
+        Load: The records, and how many there are of each kind.
+
+    Raises:
+        AssertionError: Never: the events have no end.
+    """
     made, before = Load(), list[Event]()
     for number, event in enumerate(events()):
         made.add(event)
@@ -131,7 +161,16 @@ class Sample:
 
 
 def memory(program: Program) -> tuple[int, int] | None:
-    """Reads the memory that the program has now, and the most that it had, if it is there."""
+    """
+    Reads the memory of the program.
+
+    Args:
+        program (Program): The program.
+
+    Returns:
+        tuple[int, int] | None: What it has now, and the most that it had, in KiB, or None if the
+            program is not there.
+    """
     try:
         status = Path(f"/proc/{program.process.pid}/status").read_text(encoding="utf-8")
         return int(re.findall(r"VmRSS:\s+(\d+)", status)[0]), int(
@@ -152,7 +191,15 @@ class Part:
 
 
 def parts(lines: list[str]) -> list[Part]:
-    """Reads the parts of a log."""
+    """
+    Reads the parts of a log.
+
+    Args:
+        lines (list[str]): The lines of the log.
+
+    Returns:
+        list[Part]: The parts, in order.
+    """
     sentence = r"(\S+)Z INFO batch saved: (\d+) records, next offset (\d+), (\d+) ms\n"
     found = [match for line in lines if (match := re.fullmatch(sentence, line))]
     return [
@@ -164,7 +211,19 @@ def parts(lines: list[str]) -> list[Part]:
 
 
 def watch(program: Program, end: int) -> list[Sample]:
-    """Waits until the log says that all is saved, and looks at the memory meanwhile."""
+    """
+    Waits until the log says that all is saved, and looks at the memory meanwhile.
+
+    Args:
+        program (Program): The program.
+        end (int): The offset after the last record.
+
+    Returns:
+        list[Sample]: The memory each time that it was looked at.
+
+    Raises:
+        Failed: If the program ends before that, or saves nothing in `STILL_S`.
+    """
     samples, late, seen = list[Sample](), time.monotonic() + STILL_S, 0
     while True:
         done = parts(list(program.lines))
@@ -180,8 +239,17 @@ def watch(program: Program, end: int) -> list[Sample]:
 
 
 def wrong_counts(admin: Admin, made: Load, lines: list[str]) -> list[str]:
-    """Compares the tables and the log with the load. This is not the check of each row, which
+    """
+    Compares the tables and the log with the load. This is not the check of each row, which
     `compare_consumers.py` and `check_outages.py` do.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL, as the owner of the tables.
+        made (Load): What the topic has.
+        lines (list[str]): The lines of the log.
+
+    Returns:
+        list[str]: Each number that is wrong, and what it had to be.
     """
     asks = """
     SELECT (SELECT count(*) FROM earthquakes), (SELECT count(*) FROM earthquake_revisions),
@@ -200,7 +268,15 @@ def wrong_counts(admin: Admin, made: Load, lines: list[str]) -> list[str]:
 
 
 def jumps(samples: list[Sample]) -> list[str]:
-    """Says each time that the peak of the memory went up after the first part was saved."""
+    """
+    Looks for each time that the peak of the memory went up after the first part was saved.
+
+    Args:
+        samples (list[Sample]): The memory each time that it was looked at.
+
+    Returns:
+        list[str]: A line for each time.
+    """
     return [
         f"{one.peak} to {other.peak} KiB, with {other.parts} parts saved"
         for one, other in pairwise(samples)
@@ -209,7 +285,16 @@ def jumps(samples: list[Sample]) -> list[str]:
 
 
 def by_part(whole: list[Part], samples: list[Sample]) -> Iterator[str]:
-    """Says how it goes after each 50 parts: the time of a part, and the memory."""
+    """
+    Describes how it goes after each 50 parts: the time of a part, and the memory.
+
+    Args:
+        whole (list[Part]): The parts.
+        samples (list[Sample]): The memory each time that it was looked at.
+
+    Yields:
+        str: The next line, two for each 50 parts.
+    """
     for first in range(0, len(whole), EACH):
         some = whole[first : first + EACH]
         times = [one.ms for one in some]
@@ -222,7 +307,19 @@ def by_part(whole: list[Part], samples: list[Sample]) -> Iterator[str]:
 
 
 def measure(path: str, kafka: Broker, topic: str, made: Load, number: int) -> list[str]:
-    """Runs one round, prints what it measured, and gives what is wrong."""
+    """
+    Runs one round, and prints what it measured.
+
+    Args:
+        path (str): The path of the program.
+        kafka (Broker): The broker.
+        topic (str): The name of the topic.
+        made (Load): What the topic has.
+        number (int): The number of the round, which names its PostgreSQL.
+
+    Returns:
+        list[str]: What is wrong in the tables or in the log.
+    """
     with postgres(f"measure-{number}") as (variables, admin):
         where = {TOPIC: topic, KAFKA_PORT: str(kafka.port)}
         before, start = rows_read(admin), time.time()
@@ -249,7 +346,12 @@ def measure(path: str, kafka: Broker, topic: str, made: Load, number: int) -> li
 
 
 def main() -> int:
-    """Runs the rounds one after the other, and returns 1 if any left something wrong."""
+    """
+    Runs the rounds one after the other, and shows what they measured.
+
+    Returns:
+        int: The exit code: 0, or 1 if any left something wrong.
+    """
     path, wrong = sys.argv[1], list[str]()
     print(f"{os.cpu_count()} processors, and a load of {os.getloadavg()[0]:.2f} before the start")
     with broker("measure") as kafka:

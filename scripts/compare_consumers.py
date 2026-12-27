@@ -73,9 +73,17 @@ class Failed(Exception):
 
 
 def current_ids(versions: list[tuple[str, int, list[str]]]) -> dict[str, tuple[int, str | None]]:
-    """Follows the rule of the IDs (ADR 43) as a simple model, with a set for each group. From the
-    ID, the time and the other IDs of each version, gives the time of each row, and which ID took
-    its place. No consumer uses it, and it is not in SQL.
+    """
+    Follows the rule of the IDs (ADR 43) as a simple model, with a set for each group. No consumer
+    uses it, and it is not in SQL.
+
+    Args:
+        versions (list[tuple[str, int, list[str]]]): The ID, the time and the other IDs of each
+            version, in order.
+
+    Returns:
+        dict[str, tuple[int, str | None]]: The time of each row, and which ID took its place, or
+            None if none did, by its ID.
     """
     times: dict[str, int] = {}
     groups: list[set[str]] = []
@@ -91,14 +99,26 @@ def current_ids(versions: list[tuple[str, int, list[str]]]) -> dict[str, tuple[i
 
 
 def decoded(value: bytes) -> tuple[dict[str, Any], list[str]]:
-    """Reads a good message into the columns of `earthquakes`, and gives its other IDs apart. It is
-    not the decoder of the consumer in Python, which would agree with itself.
+    """
+    Reads a good message into the columns of `earthquakes`. It is not the decoder of the consumer in
+    Python, which would agree with itself.
+
+    Args:
+        value (bytes): The message.
+
+    Returns:
+        tuple[dict[str, Any], list[str]]: The columns, and apart from them the other IDs.
     """
     _, _, updated, occurred, *numbers = struct.unpack_from(">BBqqiiih", value)
     rest = io.BytesIO(value[32:])
 
     def text() -> str | None:
-        """Reads a string, which may be null."""
+        """
+        Reads the next string.
+
+        Returns:
+            str | None: The string, or None if it is null.
+        """
         (size,) = struct.unpack(">h", rest.read(2))
         return None if size < 0 else rest.read(size).decode()
 
@@ -114,7 +134,15 @@ def decoded(value: bytes) -> tuple[dict[str, Any], list[str]]:
 
 
 def saved(records: list[Raw]) -> Tables:
-    """Gives the rows that good records leave in the two tables of the events."""
+    """
+    Works out the rows that good records leave in the two tables of the events.
+
+    Args:
+        records (list[Raw]): The records, each with a good message.
+
+    Returns:
+        Tables: The two tables.
+    """
     events: dict[str, dict[str, Any]] = {}
     revisions: Table = {}
     versions = []
@@ -134,8 +162,17 @@ def saved(records: list[Raw]) -> Tables:
 
 
 def said(refusals: list[str], records: int, last: str, code: int) -> Table:
-    """Gives what is compared of a program, as one more table: each refusal in its log, in order,
-    how many records it says that it saved, its last line, and its exit code.
+    """
+    Makes one more table, with what is compared of a program.
+
+    Args:
+        refusals (list[str]): The refusals in its log, in order.
+        records (int): How many records it says that it saved.
+        last (str): Its last line.
+        code (int): Its exit code.
+
+    Returns:
+        Table: The table, with a row for each of them.
     """
     rows: dict[tuple[object, ...], object] = {
         ("refusal", number): line for number, line in enumerate(refusals, 1)
@@ -157,7 +194,16 @@ class Case:
 
 
 def of_the_examples(topic: str, examples: dict[str, Any]) -> Tables:
-    """Gives the tables of `records-v1.json`, with the topic, which the file leaves out."""
+    """
+    Reads the tables of `records-v1.json`, and adds the topic, which the file leaves out.
+
+    Args:
+        topic (str): The name of the topic.
+        examples (dict[str, Any]): What the file has.
+
+    Returns:
+        Tables: The tables.
+    """
     place = {"topic": topic, "partition_id": 0}
     keys = {
         "earthquakes": ("event_id",),
@@ -173,10 +219,23 @@ def of_the_examples(topic: str, examples: dict[str, Any]) -> Tables:
 
 
 def cases() -> list[Case]:
-    """Makes the two topics from the test files."""
+    """
+    Makes the two topics from the test files.
+
+    Returns:
+        list[Case]: The two cases.
+    """
 
     def data(text: str | None) -> bytes | None:
-        """Reads bytes in hexadecimal, or null."""
+        """
+        Reads bytes in hexadecimal, or null.
+
+        Args:
+            text (str | None): The bytes in hexadecimal, or None.
+
+        Returns:
+            bytes | None: The bytes, or None.
+        """
         return None if text is None else bytes.fromhex(text)
 
     examples = json.loads((ROOT / "testdata" / "records-v1.json").read_text(encoding="utf-8"))
@@ -226,7 +285,16 @@ def cases() -> list[Case]:
 
 
 def shown(value: object) -> object:
-    """Writes a value as the test files do. A part of a millisecond stays, since it is a mistake."""
+    """
+    Writes a value as the test files do. A part of a millisecond stays, since it is a mistake.
+
+    Args:
+        value (object): The value, as psycopg gives it.
+
+    Returns:
+        object: The milliseconds of a time, the digits of a decimal, the hexadecimal of bytes, or
+            the value as it came.
+    """
     if isinstance(value, datetime):
         whole, part = divmod((value - EPOCH) // timedelta(microseconds=1), 1000)
         return f"{whole} ms and {part} us" if part else whole
@@ -236,8 +304,15 @@ def shown(value: object) -> object:
 
 
 def read_tables(database: psycopg.Connection) -> Tables:
-    """Reads all the tables, with all their columns but the times of the saving. A new one comes
-    too, and nobody has to remember it here.
+    """
+    Reads all the tables, with all their columns but the times of the saving. A new one comes too,
+    and nobody has to remember it here.
+
+    Args:
+        database (psycopg.Connection): The connection to PostgreSQL.
+
+    Returns:
+        Tables: The tables, each with its rows by their primary key.
     """
     columns: dict[str, dict[str, bool]] = {}
     for table, column, is_key in database.execute(COLUMNS):
@@ -259,8 +334,19 @@ def read_tables(database: psycopg.Connection) -> Tables:
 
 
 def read_log(lines: list[str], code: int) -> Table:
-    """Takes from a log what is compared. A line that is not in the format of ADR 45, such as one of
+    """
+    Takes from a log what is compared. A line that is not in the format of ADR 45, such as one of
     `uv`, is left out: the tests of each consumer check its format.
+
+    Args:
+        lines (list[str]): The lines of the log.
+        code (int): The exit code of the program.
+
+    Returns:
+        Table: The table with what is compared.
+
+    Raises:
+        Failed: If the log says that it lost lines.
     """
     texts = [
         found[1]
@@ -296,11 +382,24 @@ class Program:
         self.is_whole.set()
 
     def failed(self, why: str) -> Failed:
-        """Makes an error, with the end of the log."""
+        """
+        Makes an error, with the end of the log.
+
+        Args:
+            why (str): What went wrong.
+
+        Returns:
+            Failed: The error, for the caller to raise.
+        """
         return Failed("".join([why, *(f"\n    {line.rstrip()}" for line in self.lines[-5:])]))
 
     def alive(self) -> list[int]:
-        """Gives the processes that the command started and that still run, itself included."""
+        """
+        Looks for the processes that the command started and that still run, itself included.
+
+        Returns:
+            list[int]: Their numbers.
+        """
         found = []
         for file in Path("/proc").glob("[0-9]*/stat"):
             with contextlib.suppress(OSError):
@@ -311,7 +410,16 @@ class Program:
 
 
 def private(lines: Iterable[str], variables: dict[str, str]) -> list[str]:
-    """Says what a log has and may never have: a password, or a text of a message."""
+    """
+    Looks in a log for what it may never have: a password, or a text of a message.
+
+    Args:
+        lines (Iterable[str]): The lines of the log.
+        variables (dict[str, str]): The variables of the program, where the passwords are.
+
+    Returns:
+        list[str]: The names of what it has.
+    """
     secrets = {name: value for name, value in variables.items() if "PASSWORD" in name and value}
     secrets["a text of a message"] = MARK
     return [name for name, value in secrets.items() if any(value in line for line in lines)]
@@ -319,8 +427,19 @@ def private(lines: Iterable[str], variables: dict[str, str]) -> list[str]:
 
 @contextlib.contextmanager
 def started(command: str, variables: dict[str, str]) -> Iterator[Program]:
-    """Starts a command in a group of its own, and leaves nothing of the group behind. At the end,
-    its log may not have a password nor a text of a message.
+    """
+    Starts a command in a group of its own, and leaves nothing of the group behind. At the end, its
+    log may not have a password nor a text of a message.
+
+    Args:
+        command (str): The command, as in a shell.
+        variables (dict[str, str]): The variables to add to the ones of this program.
+
+    Yields:
+        Program: The program.
+
+    Raises:
+        Failed: If the command does not start, or if its log has what it may never have.
     """
     try:
         process = subprocess.Popen(
@@ -350,8 +469,18 @@ def started(command: str, variables: dict[str, str]) -> Iterator[Program]:
 
 
 def wait_for_end(program: Program, offset: Callable[[], int | None], case: Case) -> None:
-    """Waits until the consumer saved the whole topic, or until it left, if it has to stop. The only
+    """
+    Waits until the consumer saved the whole topic, or until it left, if it has to stop. The only
     limit is on how long the offset stands still.
+
+    Args:
+        program (Program): The program.
+        offset (Callable[[], int | None]): What reads the saved offset.
+        case (Case): The topic, and where the consumer has to get to in it.
+
+    Raises:
+        Failed: If the program left by itself with no reason to, or if the offset stands still for
+            `STILL_S`.
     """
     before, late = offset(), time.monotonic() + STILL_S
     while True:
@@ -370,8 +499,19 @@ def wait_for_end(program: Program, offset: Callable[[], int | None], case: Case)
 
 
 def finish(program: Program, case: Case) -> int:
-    """Sends one SIGTERM to the command, as Docker does, unless it stopped by itself, and gives its
-    exit code. If the command does not hand the signal over, its consumer is still there.
+    """
+    Sends one SIGTERM to the command, as Docker does, unless it stopped by itself. If the command
+    does not hand the signal over, its consumer is still there.
+
+    Args:
+        program (Program): The program.
+        case (Case): The topic, which says whether the consumer stops by itself.
+
+    Returns:
+        int: The exit code of the command.
+
+    Raises:
+        Failed: If it still runs after `LEAVES_IN_S`, or if it left a process running.
     """
     if not case.stops:
         program.process.send_signal(signal.SIGTERM)
@@ -387,10 +527,26 @@ def finish(program: Program, case: Case) -> int:
 def outcome(
     command: str, case: Case, variables: dict[str, str], database: psycopg.Connection
 ) -> Tables:
-    """Runs a consumer on a topic, and gives all that is compared."""
+    """
+    Runs a consumer on a topic.
+
+    Args:
+        command (str): The command of the consumer.
+        case (Case): The topic.
+        variables (dict[str, str]): The settings of the consumer.
+        database (psycopg.Connection): The connection to PostgreSQL.
+
+    Returns:
+        Tables: All that is compared: the tables, and one more for the program.
+    """
 
     def offset() -> int | None:
-        """Reads the saved offset."""
+        """
+        Reads the saved offset.
+
+        Returns:
+            int | None: The offset, or None if there is none.
+        """
         question = "SELECT next_offset FROM consumer_offsets WHERE topic = %s"
         row = database.execute(question, [case.topic]).fetchone()
         return None if row is None else int(row[0])
@@ -406,7 +562,16 @@ def outcome(
 
 
 def run(*command: str, **variables: str) -> None:
-    """Runs a command in `python/`, and gives what it said if it fails."""
+    """
+    Runs a command in `python/`.
+
+    Args:
+        *command (str): The words of the command.
+        **variables (str): The variables to add to the ones of this program.
+
+    Raises:
+        RuntimeError: If the command fails, with what it said.
+    """
     done = subprocess.run(
         command, env=os.environ | variables, cwd=ROOT / "python", capture_output=True, text=True
     )
@@ -415,8 +580,19 @@ def run(*command: str, **variables: str) -> None:
 
 
 def connect(port: str, password: str) -> psycopg.Connection:
-    """Connects as the owner of the tables, as soon as PostgreSQL is ready. While its image prepares
+    """
+    Connects as the owner of the tables, as soon as PostgreSQL is ready. While its image prepares
     the users, it does not answer here.
+
+    Args:
+        port (str): Where PostgreSQL is.
+        password (str): The password of the owner of the tables.
+
+    Returns:
+        psycopg.Connection: The connection, where each command is saved by itself.
+
+    Raises:
+        psycopg.OperationalError: If PostgreSQL does not answer in `START_LIMIT_S`.
     """
     late = time.monotonic() + START_LIMIT_S
     address = (
@@ -435,10 +611,17 @@ def connect(port: str, password: str) -> psycopg.Connection:
 def postgres(
     which: str = "one", initdb: str = ""
 ) -> Iterator[tuple[dict[str, str], psycopg.Connection]]:
-    """Starts the PostgreSQL of the project, empty and with its tables, and takes it away at the
-    end. Gives the variables that a consumer needs, and a connection of the owner of the tables.
-    Those that are there at the same time need different names. `initdb` is how to make the database
-    in another way than the one of the project.
+    """
+    Starts the PostgreSQL of the project, empty and with its tables, and takes it away at the end.
+
+    Args:
+        which (str): A part of its name. Those that are there at the same time need different ones.
+        initdb (str): How to make the database in another way than the one of the project, or
+            nothing.
+
+    Yields:
+        tuple[dict[str, str], psycopg.Connection]: The variables that a consumer needs, and a
+            connection of the owner of the tables.
     """
     names = [f"POSTGRES_{user}_PASSWORD" for user in ("ADMIN", "OWNER", "CONSUMER", "MCP")]
     passwords = {name: secrets.token_urlsafe() for name in names}
@@ -462,7 +645,13 @@ def postgres(
 
 
 def fill(kafka: Broker, case: Case) -> None:
-    """Makes the topic of a case, and writes all its records once."""
+    """
+    Makes the topic of a case, and writes all its records once.
+
+    Args:
+        kafka (Broker): The broker.
+        case (Case): The topic and its records.
+    """
     # By default, Kafka refuses a time far in the future.
     kafka.topic(case.topic, **{"message.timestamp.after.max.ms": str(2**63 - 1)})
     kafka.fill(case.topic, case.records)
@@ -472,7 +661,18 @@ def fill(kafka: Broker, case: Case) -> None:
 
 
 def differences(one: str, first: Tables, other: str, second: Tables) -> list[str]:
-    """Says each difference: the table, the row, the column and the two values."""
+    """
+    Compares two groups of tables.
+
+    Args:
+        one (str): The name of the first.
+        first (Tables): Its tables.
+        other (str): The name of the second.
+        second (Tables): Its tables.
+
+    Returns:
+        list[str]: Each difference: the table, the row, the column and the two values.
+    """
     found = []
     for table in [*first, *(second.keys() - first.keys())]:
         mine, theirs = first.get(table, {}), second.get(table, {})
@@ -492,7 +692,16 @@ def differences(one: str, first: Tables, other: str, second: Tables) -> list[str
 
 
 def tell(about: str, found: list[str]) -> bool:
-    """Prints the result of a comparison, and says if all was equal."""
+    """
+    Prints the result of a comparison.
+
+    Args:
+        about (str): What was compared.
+        found (list[str]): The differences.
+
+    Returns:
+        bool: True if there is none.
+    """
     print(f"{about}: {f'{len(found)} different' if found else 'equal'}", flush=True)
     for line in found[:SHOWN]:
         print(f"  {line}")
@@ -502,7 +711,17 @@ def tell(about: str, found: list[str]) -> bool:
 
 
 def compare(kafka: Broker, case: Case, consumers: dict[str, str]) -> bool:
-    """Runs all the consumers on a topic, one at a time, and says if all was equal."""
+    """
+    Runs all the consumers on a topic, one at a time, and prints how they compare.
+
+    Args:
+        kafka (Broker): The broker.
+        case (Case): The topic, and what it has to leave.
+        consumers (dict[str, str]): The command of each consumer, by its name.
+
+    Returns:
+        bool: True if all was equal.
+    """
     good = True
     found: dict[str, Tables] = {}
     for name, command in consumers.items():
@@ -524,7 +743,18 @@ def compare(kafka: Broker, case: Case, consumers: dict[str, str]) -> bool:
 
 
 def consumer(text: str) -> tuple[str, str]:
-    """Reads NAME=COMMAND."""
+    """
+    Reads NAME=COMMAND.
+
+    Args:
+        text (str): The text of the option.
+
+    Returns:
+        tuple[str, str]: The name and the command.
+
+    Raises:
+        ValueError: If one of the two is missing, or if the command has a quote that does not end.
+    """
     name, _, command = text.partition("=")
     if not name or not shlex.split(command):
         raise ValueError
@@ -532,7 +762,16 @@ def consumer(text: str) -> tuple[str, str]:
 
 
 def main(arguments: list[str] | None = None) -> int:
-    """Compares the consumers in the two topics."""
+    """
+    Compares the consumers in the two topics.
+
+    Args:
+        arguments (list[str] | None): The words of the command, or None for the ones of this
+            program.
+
+    Returns:
+        int: The exit code: 0 if all was equal, or 1.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--consumer", type=consumer, action="append", required=True, metavar="NAME=COMMAND"
