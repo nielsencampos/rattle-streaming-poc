@@ -16,6 +16,12 @@ pub(crate) struct Key {
 }
 
 /// The key as a whole block of 64 bytes.
+///
+/// Args:
+///     key: The key. One longer than a block goes as its SHA-256.
+///
+/// Returns:
+///     The block, with zeros after the key.
 fn key_block(key: &[u8]) -> Vec<u8>
     ensures { result ≡ rules.key_block key.now }
 {
@@ -31,6 +37,13 @@ fn key_block(key: &[u8]) -> Vec<u8>
 }
 
 /// Each byte, xor the same one.
+///
+/// Args:
+///     mask: That byte.
+///     bytes: The bytes.
+///
+/// Returns:
+///     The result, of the same size.
 fn mixed(mask: u8, bytes: &[u8]) -> Vec<u8>
     ensures { result ≡ rules.mixed mask bytes.now }
 {
@@ -41,7 +54,13 @@ fn mixed(mask: u8, bytes: &[u8]) -> Vec<u8>
     out
 }
 
-/// What the key does to the two SHA-256.
+/// What the key does to the two SHA-256 of an HMAC.
+///
+/// Args:
+///     key: The key.
+///
+/// Returns:
+///     The two states after its block, to use with any message.
 pub(crate) fn key_of(key: &[u8]) -> Key
     ensures inner { result.inner ≡ rules.key_state 0x36 key.now }
     ensures outer { result.outer ≡ rules.key_state 0x5c key.now }
@@ -52,8 +71,15 @@ pub(crate) fn key_of(key: &[u8]) -> Key
     Key { inner, outer }
 }
 
-/// The end of a SHA-256 that took one block, and now takes the 32 bytes of these words. With their
-/// padding they are one more block, so nothing is copied or reserved.
+/// The end of a SHA-256 that took one block, and now takes 32 bytes. With their padding they are
+/// one more block, so nothing is copied or reserved.
+///
+/// Args:
+///     state: The state after that block.
+///     words: The 32 bytes, as words.
+///
+/// Returns:
+///     The last state.
 fn after(state: [u32; 8], words: [u32; 8]) -> [u32; 8]
     ensures { result ≡ sha.finish state 64 (sha.bytes_of words) }
 {
@@ -64,7 +90,14 @@ fn after(state: [u32; 8], words: [u32; 8]) -> [u32; 8]
     )
 }
 
-/// The HMAC of a message, as words.
+/// The HMAC of a message.
+///
+/// Args:
+///     key: The key, from `key_of`.
+///     message: The message.
+///
+/// Returns:
+///     The HMAC, as words.
 pub(crate) fn hmac_of(key: Key, message: &[u8]) -> [u32; 8]
     ensures {
         result ≡ sha.finish key.outer 64 (sha.bytes_of (sha.finish key.inner 64 message.now))
@@ -73,7 +106,14 @@ pub(crate) fn hmac_of(key: Key, message: &[u8]) -> [u32; 8]
     after(key.outer, finish(key.inner, 64, message))
 }
 
-/// The HMAC of the 32 bytes of these words, as words.
+/// The HMAC of 32 bytes.
+///
+/// Args:
+///     key: The key, from `key_of`.
+///     words: The 32 bytes, as words.
+///
+/// Returns:
+///     The HMAC, as words.
 pub(crate) fn hmac_again(key: Key, words: [u32; 8]) -> [u32; 8]
     ensures {
         result

@@ -11,7 +11,13 @@ use crate::captured::{
 /// The largest message of these tests.
 const LIMIT: u32 = 1_000;
 
-/// The next message, which has to be there.
+/// Reads the next message, which has to be there. If it is not, the test fails.
+///
+/// Args:
+///     input: The bytes that are left. It moves past the message.
+///
+/// Returns:
+///     The message.
 #[partial]
 fn take<'a>(input: &mut &'a [u8]) -> Message<'a> {
     let Ok(Some(message)) = next(input, LIMIT) else {
@@ -20,8 +26,11 @@ fn take<'a>(input: &mut &'a [u8]) -> Message<'a> {
     message
 }
 
-/// Passes a message of this kind, which this client never asks for: libpq did. It has to be
-/// refused first.
+/// Passes a message that this client never asks for, as libpq did. It has to be refused first.
+///
+/// Args:
+///     input: The bytes that are left. It moves past the message, which is shorter than 256 bytes.
+///     expected: The letter of the message.
 #[partial]
 fn refused(input: &mut &[u8], expected: u8) {
     let all = *input;
@@ -38,7 +47,13 @@ fn refused(input: &mut &[u8], expected: u8) {
     *input = &all[1 + all[4] as usize..];
 }
 
-/// What a command did, and the state after it. Nothing may follow.
+/// Reads the end of a command and the state after it. Nothing may follow.
+///
+/// Args:
+///     input: The bytes of the two messages.
+///
+/// Returns:
+///     What the command did, and the state.
 #[partial]
 fn done(mut input: &[u8]) -> (Tag, Status) {
     let Message::Complete { tag } = take(&mut input) else {
@@ -51,7 +66,13 @@ fn done(mut input: &[u8]) -> (Tag, Status) {
     (tag, status)
 }
 
-/// What follows the Parse, the Bind and the Describe of libpq, for a command with no rows.
+/// Reads what follows the Parse, the Bind and the Describe of libpq, for a command with no rows.
+///
+/// Args:
+///     input: The answer of PostgreSQL.
+///
+/// Returns:
+///     The bytes that are left.
 #[partial]
 fn after_bind(mut input: &[u8]) -> &[u8] {
     assert!(matches!(take(&mut input), Message::ParseComplete));
@@ -60,7 +81,13 @@ fn after_bind(mut input: &[u8]) -> &[u8] {
     input
 }
 
-/// The error of a message that is wrong.
+/// Gives the error of a message.
+///
+/// Args:
+///     input: The bytes of the message.
+///
+/// Returns:
+///     The error, or `None` if there is none.
 #[partial]
 fn wrong(mut input: &[u8]) -> Option<Error> {
     match next(&mut input, LIMIT) {
@@ -208,7 +235,13 @@ fn wrong_sizes() {
     assert!(wrong(b"D\0\0\x03\xe8") == None);
 }
 
-/// The reason why the inside of a message is wrong.
+/// Gives the reason why the inside of a message is wrong.
+///
+/// Args:
+///     input: The bytes of the message.
+///
+/// Returns:
+///     The reason, or `None` if there is no error, or if it is another one.
 #[partial]
 fn reason(input: &[u8]) -> Option<Why> {
     match wrong(input) {

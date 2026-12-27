@@ -73,7 +73,14 @@ pub fn enter<'a>(login: Option<Login<'a>>) -> Entering<'a>
     Entering::Start { login }
 }
 
-/// The first text of SCRAM, in its message.
+/// Starts SCRAM.
+///
+/// Args:
+///     login: The password and the random text.
+///
+/// Returns:
+///     `Send`, with the first text of the client in its message. It is `Unexpected` if that does
+///     not fit in a message.
 fn begin_scram<'a, 'b>(login: Login<'a>) -> Entry<'a, 'b>
     ensures { result ≡ rules.began login }
 {
@@ -87,7 +94,16 @@ fn begin_scram<'a, 'b>(login: Login<'a>) -> Entry<'a, 'b>
     }
 }
 
-/// The proof of the password, in its message, if the first text of the server is right.
+/// Answers the first text of the server.
+///
+/// Args:
+///     login: The password and the random text.
+///     server: That text.
+///
+/// Returns:
+///     Send: The proof of the password, in its message.
+///     Exchange: What is wrong in the text of the server. No proof is sent.
+///     Unexpected: The proof does not fit in a message.
 fn prove<'a, 'b>(login: Login<'a>, server: &[u8]) -> Entry<'a, 'b>
     ensures { result ≡ rules.prove login server.now }
 {
@@ -107,7 +123,20 @@ fn prove<'a, 'b>(login: Login<'a>, server: &[u8]) -> Entry<'a, 'b>
     }
 }
 
-/// An Authentication, by where the entry is.
+/// What an Authentication means, by where the entry is.
+///
+/// Args:
+///     entering: Where it is.
+///     code: The number of the message.
+///     extra: The bytes that follow the number.
+///
+/// Returns:
+///     Send: The next text of SCRAM.
+///     Wait: The signature of the server is right, or PostgreSQL asks for nothing more.
+///     Password: It asks for a password in a way that this client does not give.
+///     Exchange: The first text of the server is refused.
+///     Unproven: The signature is wrong, or the server lets this client in without one.
+///     Unexpected: The message does not belong there.
 fn authentication<'a, 'b>(entering: Entering<'a>, code: u32, extra: &[u8]) -> Entry<'a, 'b>
     ensures { result ≡ rules.authentication entering code extra.now }
 {

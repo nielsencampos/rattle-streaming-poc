@@ -121,7 +121,16 @@ pub enum Heard<'a, 'm> {
     Ended { end: End<'m> },
 }
 
-/// How it ends when something goes wrong, or when a message does not belong: from where it is.
+/// How it ends when something goes wrong, or when a message does not belong.
+///
+/// Args:
+///     stage: Where it is.
+///     why: The reason.
+///
+/// Returns:
+///     NotSaved: Before COMMIT was given to send.
+///     NotKnown: After that.
+///     Saved: After PostgreSQL answered COMMIT. The connection is of no more use.
 fn broken<'m>(stage: Stage, why: Why<'m>) -> End<'m>
     ensures { result ≡ rules.broken stage why }
 {
@@ -132,8 +141,16 @@ fn broken<'m>(stage: Stage, why: Why<'m>) -> End<'m>
     }
 }
 
-/// How it ends after an error of PostgreSQL. After COMMIT was sent, only one of severity `ERROR`
-/// says that it is not saved: a worse one may come when it is on the disk already.
+/// How it ends after an error of PostgreSQL.
+///
+/// Args:
+///     stage: Where it is.
+///     report: The error.
+///
+/// Returns:
+///     What `broken` gives, but for one case. After COMMIT was given to send, an error of severity
+///     `ERROR` says that it is not saved. A worse one may come when it is on the disk already, so
+///     nobody knows.
 fn refused<'m>(stage: Stage, report: Report<'m>) -> End<'m>
     ensures { result ≡ rules.refused stage report }
 {
@@ -150,7 +167,18 @@ fn refused<'m>(stage: Stage, report: Report<'m>) -> End<'m>
     }
 }
 
-/// The bytes of a group, or the place of the first command that does not fit in a message.
+/// Writes the bytes of a group.
+///
+/// Args:
+///     first: The place of its first command in the transaction.
+///     group: The commands.
+///
+/// Returns:
+///     The bytes, with one Sync at the end.
+///
+/// Raises:
+///     Unwritten: At the first command that does not fit in a message, with its place in the
+///         transaction.
 fn write_group<'m>(first: usize, group: &[Command]) -> Result<Vec<u8>, Why<'m>>
     requires { first + length group.now < 2 ^ 64 }
     ensures { result ≡ rules.group first group.now }
@@ -168,7 +196,14 @@ fn write_group<'m>(first: usize, group: &[Command]) -> Result<Vec<u8>, Why<'m>>
     Ok(out)
 }
 
-/// All that was sent was answered, and the transaction is open: the next group, or COMMIT.
+/// What comes next when all that was sent was answered, and the transaction is open.
+///
+/// Args:
+///     saving: Where the transaction is.
+///
+/// Returns:
+///     Send: The next group, of at most 1,000 commands, or COMMIT if no command is left.
+///     Ended: A command does not fit in a message, so nothing is saved.
 fn proceed<'a, 'm>(saving: Saving<'a>) -> Heard<'a, 'm>
     ensures { result ≡ rules.proceed saving }
 {
@@ -211,6 +246,13 @@ fn proceed<'a, 'm>(saving: Saving<'a>) -> Heard<'a, 'm>
 }
 
 /// Goes on, with nothing to send.
+///
+/// Args:
+///     saving: Where the transaction is.
+///     stage: Where it is from now on.
+///
+/// Returns:
+///     `Wait`, with the new place.
 fn wait<'a, 'm>(saving: Saving<'a>, stage: Stage) -> Heard<'a, 'm>
     ensures { result ≡ types.saving-Heard.Wait (rules.at_stage saving stage) }
 {
@@ -220,6 +262,12 @@ fn wait<'a, 'm>(saving: Saving<'a>, stage: Stage) -> Heard<'a, 'm>
 }
 
 /// A message that does not belong where the transaction is.
+///
+/// Args:
+///     saving: Where the transaction is.
+///
+/// Returns:
+///     `Ended`, as `broken` says.
 fn stray<'a, 'm>(saving: Saving<'a>) -> Heard<'a, 'm>
     ensures { result ≡ rules.stray saving }
 {
@@ -228,7 +276,17 @@ fn stray<'a, 'm>(saving: Saving<'a>) -> Heard<'a, 'm>
     }
 }
 
-/// The answers to BEGIN. The last one has to say that the transaction is open.
+/// Hears one of the answers to BEGIN. The last one has to say that the transaction is open.
+///
+/// Args:
+///     saving: Where the transaction is.
+///     step: Which answer is the next one.
+///     message: The message that came.
+///
+/// Returns:
+///     Wait: Read one more message.
+///     Send: Send these bytes, and then read one more message.
+///     Ended: How it ended.
 fn hear_begin<'a, 'm>(saving: Saving<'a>, step: Step, message: &Message<'m>) -> Heard<'a, 'm>
     ensures { result ≡ rules.hear_begin saving step message.now }
 {
@@ -262,7 +320,15 @@ fn hear_begin<'a, 'm>(saving: Saving<'a>, step: Step, message: &Message<'m>) -> 
     }
 }
 
-/// One command said how many rows it changed. If it is what it had to, the next one follows.
+/// Hears how many rows a command changed.
+///
+/// Args:
+///     saving: Where the transaction is.
+///     count: How many.
+///
+/// Returns:
+///     Wait: It is what the command had to change. The next one follows.
+///     Ended: It is not, or no command was waiting for it. Nothing is saved.
 fn hear_count<'a, 'm>(saving: Saving<'a>, count: u64) -> Heard<'a, 'm>
     ensures { result ≡ rules.hear_count saving count }
 {
@@ -295,7 +361,18 @@ fn hear_count<'a, 'm>(saving: Saving<'a>, count: u64) -> Heard<'a, 'm>
     }
 }
 
-/// The answers to a group: two for each command, and then the state, which has to be open.
+/// Hears one of the answers to a group: two for each command, and then the state, which has to be
+/// open.
+///
+/// Args:
+///     saving: Where the transaction is.
+///     bound: Whether the first answer to the next command already came.
+///     message: The message that came.
+///
+/// Returns:
+///     Wait: Read one more message.
+///     Send: Send these bytes, and then read one more message.
+///     Ended: How it ended.
 fn hear_command<'a, 'm>(saving: Saving<'a>, bound: bool, message: &Message<'m>) -> Heard<'a, 'm>
     ensures { result ≡ rules.hear_command saving bound message.now }
 {
@@ -321,7 +398,17 @@ fn hear_command<'a, 'm>(saving: Saving<'a>, bound: bool, message: &Message<'m>) 
     }
 }
 
-/// The answers to COMMIT.
+/// Hears one of the answers to COMMIT.
+///
+/// Args:
+///     saving: Where the transaction is.
+///     step: Which answer is the next one.
+///     message: The message that came.
+///
+/// Returns:
+///     Wait: Read one more message.
+///     Ended: How it ended.
+///     A ROLLBACK as the answer is `NotSaved`.
 fn hear_commit<'a, 'm>(saving: Saving<'a>, step: Step, message: &Message<'m>) -> Heard<'a, 'm>
     ensures { result ≡ rules.hear_commit saving step message.now }
 {

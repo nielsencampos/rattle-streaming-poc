@@ -38,7 +38,13 @@ fn real_postgres() {
     assert!(reply.expected[..] == LAST_RESPONSE[9..55]);
 }
 
-/// Why an answer is refused, if it is. The random text of the client is `abc`.
+/// Gives why an answer is refused. The random text of the client is `abc`.
+///
+/// Args:
+///     server: The first message of the server.
+///
+/// Returns:
+///     The reason, or `None` if it is taken.
 fn refused(server: &[u8]) -> Option<Problem> {
     match answer(b"pencil", b"abc", server) {
         Ok(_) => None,
@@ -46,7 +52,13 @@ fn refused(server: &[u8]) -> Option<Problem> {
     }
 }
 
-/// The same, for an answer that is right up to the number of iterations.
+/// Gives why an answer that is right up to the number of iterations is refused.
+///
+/// Args:
+///     iterations: That number, as text.
+///
+/// Returns:
+///     The reason, or `None` if it is taken.
 fn asked(iterations: &[u8]) -> Option<Problem> {
     let mut server = b"r=abcd,s=W22Z,i=".to_vec();
     server.extend_from_slice(iterations);

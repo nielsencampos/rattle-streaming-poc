@@ -15,7 +15,13 @@ const LOGIN: Login = Login {
 /// PostgreSQL offers the only way that this client knows.
 const OFFER: &[u8] = b"SCRAM-SHA-256\0\0";
 
-/// The next message, which has to be there.
+/// Reads the next message, which has to be there. If it is not, the test fails.
+///
+/// Args:
+///     input: The bytes that are left. It moves past the message.
+///
+/// Returns:
+///     The message.
 #[partial]
 fn take<'a>(input: &mut &'a [u8]) -> Message<'a> {
     let Ok(Some(message)) = next(input, 1_000) else {
@@ -25,11 +31,25 @@ fn take<'a>(input: &mut &'a [u8]) -> Message<'a> {
 }
 
 /// What an Authentication means at a place of the entry.
+///
+/// Args:
+///     entering: The place.
+///     code: The number of the message.
+///     extra: The bytes that follow it.
+///
+/// Returns:
+///     What `hear_entry` gives.
 fn says<'a, 'b>(entering: Entering<'a>, code: u32, extra: &'b [u8]) -> Entry<'a, 'b> {
     hear_entry(entering, &Message::Authentication { code, extra })
 }
 
-/// The place after a message that asks for bytes, and these bytes.
+/// Checks that a message asks for bytes. If it does not, the test fails.
+///
+/// Args:
+///     entry: What the message meant.
+///
+/// Returns:
+///     The place after it, and the bytes.
 #[partial]
 fn sent<'a>(entry: Entry<'a, '_>) -> (Entering<'a>, Vec<u8>) {
     let Entry::Send { entering, bytes } = entry else {
@@ -38,7 +58,13 @@ fn sent<'a>(entry: Entry<'a, '_>) -> (Entering<'a>, Vec<u8>) {
     (entering, bytes)
 }
 
-/// The place after a message that asks for nothing.
+/// Checks that a message asks for nothing. If it does, the test fails.
+///
+/// Args:
+///     entry: What the message meant.
+///
+/// Returns:
+///     The place after it.
 #[partial]
 fn waited<'a>(entry: Entry<'a, '_>) -> Entering<'a> {
     let Entry::Wait { entering } = entry else {
@@ -47,13 +73,19 @@ fn waited<'a>(entry: Entry<'a, '_>) -> Entering<'a> {
     entering
 }
 
-/// After the first text of the client.
+/// Goes on until the first text of the client.
+///
+/// Returns:
+///     The place after it.
 #[partial]
 fn began<'a>() -> Entering<'a> {
     sent(says(enter(Some(LOGIN)), 10, OFFER)).0
 }
 
-/// After the proof of the password.
+/// Goes on until the proof of the password.
+///
+/// Returns:
+///     The place after it.
 #[partial]
 fn proved<'a>() -> Entering<'a> {
     sent(hear_entry(began(), &take(&mut &FIRST_RESPONSE[..]))).0

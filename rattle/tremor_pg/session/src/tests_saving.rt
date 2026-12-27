@@ -12,7 +12,13 @@ use pg_codec::{Message, Report, Status, Tag, Value, next};
 /// The largest message of these tests.
 const LIMIT: u32 = 1_000;
 
-/// An event: a text and a number.
+/// Makes the command of an event, which has to change one row.
+///
+/// Args:
+///     values: Its two values, from `quake`.
+///
+/// Returns:
+///     The command.
 fn event<'a>(values: &'a [Value<'a>]) -> Command<'a> {
     Command {
         statement: b"event",
@@ -21,7 +27,13 @@ fn event<'a>(values: &'a [Value<'a>]) -> Command<'a> {
     }
 }
 
-/// The offset, which has to change one row.
+/// Makes the command of the offset, which has to change one row.
+///
+/// Args:
+///     values: Its two values, from `progress`.
+///
+/// Returns:
+///     The command.
 fn offset<'a>(values: &'a [Value<'a>]) -> Command<'a> {
     Command {
         statement: b"offset",
@@ -30,17 +42,39 @@ fn offset<'a>(values: &'a [Value<'a>]) -> Command<'a> {
     }
 }
 
-/// The values of an event.
+/// Makes the values of an event.
+///
+/// Args:
+///     id: Its id.
+///     number: Its number.
+///
+/// Returns:
+///     The two values.
 fn quake(id: &'static [u8], number: i64) -> [Value<'static>; 2] {
     [Value::Bytes { bytes: id }, Value::Int8 { value: number }]
 }
 
-/// The values of the offset.
+/// Makes the values of the offset.
+///
+/// Args:
+///     next: The next offset.
+///     topic: The topic.
+///
+/// Returns:
+///     The two values.
 fn progress(next: i64, topic: &'static [u8]) -> [Value<'static>; 2] {
     [Value::Int8 { value: next }, Value::Bytes { bytes: topic }]
 }
 
-/// Hears every message of an answer, until it has something to send or it ends.
+/// Hears every message of an answer, until it has something to send or it ends. If a message cannot
+/// be read, the test fails.
+///
+/// Args:
+///     saving: Where the transaction is.
+///     input: The bytes of the answer.
+///
+/// Returns:
+///     What the last message that was heard led to.
 #[partial]
 fn hear_all<'a, 'm>(mut saving: Saving<'a>, mut input: &'m [u8]) -> Heard<'a, 'm> {
     while input.len() > 0 {
@@ -55,7 +89,15 @@ fn hear_all<'a, 'm>(mut saving: Saving<'a>, mut input: &'m [u8]) -> Heard<'a, 'm
     Heard::Wait { saving }
 }
 
-/// The same, when it has to send these bytes.
+/// Checks that an answer makes it send exactly these bytes.
+///
+/// Args:
+///     saving: Where the transaction is.
+///     answer: The bytes of the answer.
+///     expected: The bytes to send.
+///
+/// Returns:
+///     Where the transaction is after it.
 #[partial]
 fn sends<'a>(saving: Saving<'a>, answer: &[u8], expected: &[u8]) -> Saving<'a> {
     let Heard::Send {
@@ -69,7 +111,14 @@ fn sends<'a>(saving: Saving<'a>, answer: &[u8], expected: &[u8]) -> Saving<'a> {
     after
 }
 
-/// The same, when it has to end.
+/// Checks that an answer ends it.
+///
+/// Args:
+///     saving: Where the transaction is.
+///     answer: The bytes of the answer.
+///
+/// Returns:
+///     How it ended.
 #[partial]
 fn ends<'m>(saving: Saving, answer: &'m [u8]) -> End<'m> {
     let Heard::Ended { end } = hear_all(saving, answer) else {
@@ -78,7 +127,14 @@ fn ends<'m>(saving: Saving, answer: &'m [u8]) -> End<'m> {
     end
 }
 
-/// BEGIN goes, and the server answers.
+/// Checks that BEGIN goes, and hears its answer.
+///
+/// Args:
+///     commands: The commands of the transaction.
+///     first: The bytes that have to go after that answer.
+///
+/// Returns:
+///     Where the transaction is after it.
 #[partial]
 fn started<'a>(commands: &'a [Command<'a>], first: &[u8]) -> Saving<'a> {
     let (saving, bytes) = begin(commands);
@@ -135,7 +191,10 @@ fn real_no_offset() {
     assert!(matches!(end, End::NotSaved { why: Why::Rows { command: 0, count: 0 } }));
 }
 
-/// A transaction of no commands, up to its COMMIT.
+/// Goes on with a transaction of no commands until its COMMIT.
+///
+/// Returns:
+///     Where it is after COMMIT was given to send.
 #[partial]
 fn waiting() -> Saving<'static> {
     started(&[], &COMMIT_REQUEST)
@@ -222,7 +281,13 @@ fn a_closed_transaction_is_not_saved() {
     assert!(matches!(end, End::NotSaved { why: Why::Unexpected }));
 }
 
-/// Answers one command of a group.
+/// Answers one command of a group, which changed one row.
+///
+/// Args:
+///     saving: Where the transaction is.
+///
+/// Returns:
+///     Where it is after the two messages.
 #[partial]
 fn answer_one<'a>(saving: Saving<'a>) -> Saving<'a> {
     let Heard::Wait { saving } = hear(saving, &Message::BindComplete) else {
