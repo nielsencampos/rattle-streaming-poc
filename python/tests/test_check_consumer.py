@@ -9,12 +9,13 @@ not have the compiler of Rattle, so the right one is the consumer in Python, whi
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 import check_consumer
 import check_postgres
-from check_consumer import GROUPS, group
+from check_consumer import GROUPS, group, without_kafka
 from real_kafka import broker
 
 RIGHT = f"{Path(sys.executable).parent}/consume"
@@ -47,3 +48,34 @@ def test_a_wrong_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         found = list(pool.map(lambda one: group(one, f"{sys.executable} {file}", kafka), GROUPS))
     seen = [any(got != wanted for _, got, wanted in cases) for cases in found]
     assert seen == [True] * len(GROUPS)
+
+
+# It asks its port for something five times, and warns this many times.
+KNOCKS = """
+import os, signal, socket, sys
+signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGTERM])
+def say(text): print(f"2026-01-01T00:00:00.000Z {text}", file=sys.stderr, flush=True)
+say("INFO started: topic nothing, from the start")
+for number in range(5):
+    with socket.create_connection(("127.0.0.1", int(os.environ["TREMOR_KAFKA_PORT"]))) as one:
+        one.sendall(b"hello")
+        one.recv(1)
+    if number < WARNS:
+        say("WARNING Kafka: gone")
+signal.sigwait([signal.SIGTERM])
+say("INFO stopped: a signal asked for it")
+"""
+
+
+@pytest.mark.parametrize(("warns", "is_right"), [(0, False), (1, True), (2, False)])
+def test_how_many_warnings(tmp_path: Path, warns: int, is_right: bool) -> None:
+    """
+    With no Kafka, a consumer that says nothing is seen, and so is one that repeats itself. No
+    server is needed.
+    """
+    file = tmp_path / "knocks.py"
+    file.write_text(KNOCKS.replace("WARNS", str(warns)))
+    nobody: Any = None
+    found = list(without_kafka(f"{sys.executable} {file}", {}, nobody, nobody))
+    wrong = [about.strip() for about, got, wanted in found if got != wanted]
+    assert wrong == ([] if is_right else ["its lines"])

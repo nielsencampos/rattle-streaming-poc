@@ -16,7 +16,7 @@ El consumer puede morir en cualquier momento. Ningún terremoto se puede perder,
 
 ## Decisión
 
-El offset es una fila en `consumer_offsets` y avanza en la misma transacción que los eventos. El update exige el offset desde el que partió este consumer. Si no cambia ninguna fila, otro consumer llegó antes, y todo se deshace.
+El offset es una fila en `consumer_offsets` y avanza en la misma transacción que los eventos. El update exige el offset desde el que partió este consumer. Si no cambia ninguna fila, otro consumer llegó antes, y todo se deshace. La [decisión 42](0042-after-not-known-read-the-offset.es-419.md) completa esto: también puede ser un `COMMIT` de este mismo consumer cuya respuesta se perdió, así que el consumer lee el offset otra vez antes de decidir.
 
 ## Consecuencias
 

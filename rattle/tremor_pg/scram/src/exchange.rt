@@ -205,11 +205,24 @@ pub(crate) fn answer_as(
 
 /// The first message of the client.
 ///
-/// - Takes: `nonce`, its random text, which has to be new in each connection, with no comma.
-///   Nothing here checks that.
-/// - Gives: `n,,n=,r=` and the random text. It says that there is no channel binding, and leaves
-///   the name empty, since PostgreSQL takes the one of the first message of the connection.
-/// - Errors: none. It always ends and never panics.
+/// Args:
+///     nonce: The random text of the client.
+///
+/// Returns:
+///     `n,,n=,r=` and the random text. It says that there is no channel binding, and leaves the
+///     name empty, since PostgreSQL takes the one of the first message of the connection.
+///
+/// Raises:
+///     Nothing.
+///
+/// Always:
+///     It ends and never panics.
+///
+/// Not proved:
+///     Where PostgreSQL takes the name from. That comes from PostgreSQL.
+///
+/// Not checked:
+///     That `nonce` is new in each connection and has no comma, as it has to be.
 pub fn first_message(nonce: &[u8]) -> Vec<u8>
     ensures { result ≡ rules.first_message nonce.now }
 {
@@ -220,17 +233,34 @@ pub fn first_message(nonce: &[u8]) -> Vec<u8>
 
 /// The answer to the first message of the server.
 ///
-/// - Takes: `password`; `nonce`, the same random text as in `first_message`; and `server`, the
-///   whole text of the message.
-/// - Gives: the last message of the client, with the proof that it knows the password, and the
-///   exact text that a server that knows it answers, both as RFC 5802 defines them: what
-///   `specs/Exchange.antt` gives. Whoever calls it has to compare that text, all of it, with what
-///   comes.
-/// - Errors: a `Problem`, and no proof is made. `Shape` if the message is not exactly the random
-///   text, the salt and the iterations, or if these are not a number, start with a zero or do not
-///   fit in 64 bits; `Nonce` if the random text does not start with `nonce` or adds nothing to it;
-///   `Salt` if the salt is not Base64 or is empty; and `Iterations`, with the number, if it is not
-///   from 4,096 to 100,000. The first one in this order counts. It always ends and never panics.
+/// Args:
+///     password: The password.
+///     nonce: The same random text as in `first_message`.
+///     server: The whole text of the message.
+///
+/// Returns:
+///     message: The last message of the client, with the proof that it knows the password.
+///     expected: The exact text that a server that knows it answers.
+///     Both are as RFC 5802 defines them: what `specs/Exchange.antt` gives.
+///
+/// Raises:
+///     A `Problem`, and no proof is made. The first one in this order counts.
+///     Shape: If the message is not the random text, the salt and the iterations, in this order.
+///     Nonce: If the random text does not start with `nonce` or adds nothing to it.
+///     Salt: If the salt is not Base64 or is empty.
+///     Shape, again: If the iterations are not a number and nothing more, start with a zero or do
+///         not fit in 64 bits.
+///     Iterations: With the number, if it is not from 4,096 to 100,000.
+///
+/// Always:
+///     It ends and never panics.
+///
+/// Not proved:
+///     That `specs/Exchange.antt` says what the RFC says. From the salted password, it gives the
+///     example of RFC 7677.
+///
+/// Up to who calls:
+///     To compare `expected`, all of it, with what comes.
 pub fn answer(password: &[u8], nonce: &[u8], server: &[u8]) -> Result<Reply, Problem>
     ensures {
         elim result [

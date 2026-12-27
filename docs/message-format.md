@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](message-format.pt-BR.md) · [Español (Latinoamérica)](message-format.es-419.md)
 
-Each message of the topic `earthquakes` is one version of one earthquake, in bytes. The producer, in Python, writes it, and the consumers, in Rattle, Python and Go, will read it. This page is the contract between them.
+Each message of the topic `earthquakes` is one version of one earthquake, in bytes. The producer, in Python, writes it, and the consumers, in Rattle, Python and Go, read it. This page is the contract between them.
 
 The key of the message is the `event_id`, in UTF-8. The value is version 1 of this format: big-endian numbers, only integers, and the fields in this order, with nothing between them.
 

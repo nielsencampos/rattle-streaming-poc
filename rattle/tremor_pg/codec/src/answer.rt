@@ -208,16 +208,24 @@ fn decode(kind: u8, body: &[u8]) -> Result<Message, Why>
 
 /// Takes the next message from the front of the bytes that came so far.
 ///
-/// - Takes: `input`, those bytes; and `limit`, the largest size of a message, as PostgreSQL writes
-///   it: with its own 4 bytes, and without the byte of the kind.
-/// - Gives: the message, or none if it is not whole yet: read more bytes, and try again with these
-///   in front.
-/// - Errors: `Size` if the size is below 4; `TooLarge` if it is above `limit`, before the message
-///   comes; and `Body` if the inside is wrong: cut short, with bytes after its end, or of a kind
-///   that this client never asks for.
-/// - `input`: moves past the message. If there is none yet, it is as it was. After an error,
-///   nothing is promised about it: close the connection.
-/// - Never panics, loops forever or reads out of bounds: that is proved.
+/// Args:
+///     input: Those bytes. It moves past the message. If there is none yet, it is as it was. After
+///         an error, nothing is promised about it: close the connection.
+///     limit: The largest size of a message, as PostgreSQL writes it: with its own 4 bytes, and
+///         without the byte of the kind.
+///
+/// Returns:
+///     The message, or none if it is not whole yet: read more bytes, and try again with these in
+///     front.
+///
+/// Raises:
+///     Size: If the size is below 4.
+///     TooLarge: If the size is above `limit`, before the message comes.
+///     Body: If the inside is wrong, with the reason: cut short, with bytes after its end, with a
+///         field that is missing or can't be read, or of a kind that this client never asks for.
+///
+/// Always:
+///     It never panics, loops forever or reads out of bounds.
 pub fn next<'a>(input: &mut &'a [u8], limit: u32) -> Result<Option<Message<'a>>, Error>
     ensures { rules.NextRead (rules.next limit input.old.now) result input.new.now }
 {

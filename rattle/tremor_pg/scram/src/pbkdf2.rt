@@ -18,12 +18,30 @@ fn xored(x: [u32; 8], y: [u32; 8]) -> [u32; 8]
 
 /// The key that a password and a salt give, after many iterations.
 ///
-/// - Takes: `password` and `salt`, any number of bytes each; and `iterations`, at least 1, which
-///   the compiler checks where this is called.
-/// - Gives: 32 bytes, as RFC 8018 defines them for that size: what `specs/Pbkdf2.antt` gives, for
-///   any bytes.
-/// - Errors: none. It always ends and never panics. The time grows with `iterations`, and nothing
-///   stops it in the middle: whoever calls it sets the limit.
+/// Args:
+///     password: Any number of bytes.
+///     salt: Any number of bytes.
+///     iterations: At least 1, which the compiler checks where this is called.
+///
+/// Returns:
+///     32 bytes, as RFC 8018 defines them for that size: what `specs/Pbkdf2.antt` gives, for any
+///     bytes.
+///
+/// Raises:
+///     Nothing.
+///
+/// Always:
+///     It ends and never panics.
+///
+/// Time:
+///     It grows with `iterations`, and nothing stops it in the middle.
+///
+/// Not proved:
+///     That `specs/Pbkdf2.antt` says what the RFC says. With 1 iteration it gives the example of
+///     RFC 7914, and with 2 what Python gives.
+///
+/// Up to who calls:
+///     To set the limit of `iterations`.
 pub fn pbkdf2(password: &[u8], salt: &[u8], iterations: u32) -> Vec<u8>
     requires { 0 < iterations }
     ensures { result ≡ rules.pbkdf2 password.now salt.now iterations }

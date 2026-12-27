@@ -498,6 +498,7 @@ class Story:
         """Waits until a line that starts like this came so many times, or the run is over."""
 
         def came() -> bool:
+            """Says whether there is nothing more to wait for."""
             seen = sum(line.startswith(start) for _, line in self.lines)
             return seen >= count or self.over.is_set()
 

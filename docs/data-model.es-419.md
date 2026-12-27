@@ -4,7 +4,7 @@
 
 Para qué sirve cada tabla y cada columna de la base de datos, con los tipos y las reglas. Una prueba compara esta página con la base de datos real, así que no envejece en silencio.
 
-Las migrations en `python/migrations/` crean todo lo que está aquí, y nada más cambia una tabla. Cada descripción también vive en la base de datos, en inglés: `\d+ earthquakes` en psql la muestra. El consumer llega en la Fase 5 del [plan](plan.es-419.md): hasta entonces, las tablas están vacías.
+Las migrations en `python/migrations/` crean todo lo que está aquí, y nada más cambia una tabla. Cada descripción también vive en la base de datos, en inglés: `\d+ earthquakes` en psql la muestra. El [consumer](consumer.es-419.md) llena las tablas: hasta que corra, están vacías.
 
 - **Puede quedar vacía** dice si la columna acepta `NULL` y qué significa `NULL` ahí.
 - **Las fechas y horas** están en UTC. PostgreSQL las muestra en la zona horaria de tu sesión. El consumer rechaza una hora anterior al año 1 o posterior al año 9999 ([ADR 39](adr/0039-what-is-refused-and-what-stops.es-419.md)): la base de datos no lo verifica.

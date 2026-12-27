@@ -4,7 +4,7 @@
 
 Para que serve cada tabela e cada coluna do banco, com os tipos e as regras. Um teste compara esta página com o banco de verdade, então ela não envelhece em silêncio.
 
-As migrations em `python/migrations/` criam tudo o que está aqui, e nada mais altera uma tabela. Cada descrição também mora no banco, em inglês: `\d+ earthquakes` no psql mostra. O consumer é a Fase 5 do [plano](plan.pt-BR.md): até lá, as tabelas ficam vazias.
+As migrations em `python/migrations/` criam tudo o que está aqui, e nada mais altera uma tabela. Cada descrição também mora no banco, em inglês: `\d+ earthquakes` no psql mostra. O [consumer](consumer.pt-BR.md) preenche as tabelas: até ele rodar, elas ficam vazias.
 
 - **Pode ficar vazia** diz se a coluna aceita `NULL` e o que o `NULL` significa ali.
 - **Os horários** estão em UTC. O PostgreSQL mostra no fuso horário da sua sessão. O consumer recusa um horário antes do ano 1 ou depois do ano 9999 ([ADR 39](adr/0039-what-is-refused-and-what-stops.pt-BR.md)): o banco não confere isso.
