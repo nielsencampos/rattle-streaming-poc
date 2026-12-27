@@ -131,7 +131,8 @@ fn read_i8_field(total: usize, input: &mut &[u8], field: Field) -> Result<i8, Er
 ///     The number.
 ///
 /// Raises:
-///     Wire: If the bytes end before, or the varint is too long, with the field and its position.
+///     Wire: If the bytes end before, if the varint is too long, or if its value does not fit in 32
+///         bits, with the field and its position.
 fn read_varint_field(total: usize, input: &mut &[u8], field: Field) -> Result<i32, Error>
     ensures {
         result leaving input.new.now
@@ -162,7 +163,8 @@ fn read_varint_field(total: usize, input: &mut &[u8], field: Field) -> Result<i3
 ///     The count, which is not above the bytes left.
 ///
 /// Raises:
-///     Wire: If the bytes end before, or the varint is too long, with the field and its position.
+///     Wire: If the bytes end before, if the varint is too long, or if its value does not fit in 32
+///         bits, with the field and its position.
 ///     Negative: If it is below 0.
 ///     TooMany: If it is above the bytes left. No item was read then.
 fn read_varint_count(total: usize, input: &mut &[u8], field: Field) -> Result<u32, Error>
@@ -202,7 +204,8 @@ fn read_varint_count(total: usize, input: &mut &[u8], field: Field) -> Result<u3
 ///     The bytes, or `None` if the length is negative, which is null.
 ///
 /// Raises:
-///     Wire: If the bytes end before, or the varint is too long, with the field and its position.
+///     Wire: If the bytes end before, if the varint is too long, or if its value does not fit in 32
+///         bits, with the field and its position.
 fn read_var_bytes(total: usize, input: &mut &[u8], field: Field) -> Result<Option<Vec<u8>>, Error>
     ensures { result leaving input.new.now ≡ records.var_bytes total field input.old.now }
 {
@@ -233,7 +236,8 @@ fn read_var_bytes(total: usize, input: &mut &[u8], field: Field) -> Result<Optio
 ///     The header.
 ///
 /// Raises:
-///     Wire: If a field is cut short, or a varint is too long.
+///     Wire: If a field is cut short, if a varint is too long, or if its value does not fit in the
+///         number.
 ///     Null: If the length of the key is negative.
 fn read_header(total: usize, input: &mut &[u8]) -> Result<Header, Error>
     ensures {
@@ -273,7 +277,8 @@ fn read_header(total: usize, input: &mut &[u8]) -> Result<Header, Error>
 ///     The record.
 ///
 /// Raises:
-///     Wire: If a field is cut short, or a varint is too long.
+///     Wire: If a field is cut short, if a varint is too long, or if its value does not fit in the
+///         number.
 ///     Negative: If the count of the headers is below 0.
 ///     TooMany: If it is above the bytes left.
 ///     Null: If the key of a header is null.
@@ -327,7 +332,8 @@ fn read_record_fields(total: usize, input: &mut &[u8]) -> Result<Record, Error>
 ///     The record.
 ///
 /// Raises:
-///     Wire: If a field is cut short, or a varint is too long.
+///     Wire: If a field is cut short, if a varint is too long, or if its value does not fit in the
+///         number.
 ///     RecordSize: If the size is negative, or above the bytes left.
 ///     RecordLength: If the fields take more or fewer bytes than the size.
 ///     The other errors of `read_record_fields`.
@@ -654,7 +660,8 @@ pub(crate) fn read_record_set(total: usize, input: &mut &[u8]) -> Result<RecordS
 ///     RecordSize, RecordLength: If a record does not take its declared size.
 ///     BatchLeftover: If bytes follow the records of a batch.
 ///     Null: For a header key with a negative length.
-///     Wire: If a field is cut short or a varint is too long.
+///     Wire: If a field is cut short, if a varint is too long, or if its value does not fit in the
+///         number.
 ///     One bad batch is an error for the whole set: no record comes out, not even those of the good
 ///     batches before it.
 ///

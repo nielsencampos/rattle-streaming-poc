@@ -119,7 +119,8 @@ fn read_entry(total: usize, input: &mut &[u8]) -> Result<ApiRange, Error>
 ///     too.
 ///     UnsupportedVersion: With `api_key: 18` and `version: 3`, if the error code is 35, without
 ///         reading the rest.
-///     Wire: If a field is cut short or too large.
+///     Wire: If a field is cut short, if a varint is too long, or if its value does not fit in 32
+///         bits.
 ///     Null: If the array of APIs is null.
 ///     TooMany: If a count of APIs or of tagged fields is above the bytes left. For the APIs, it
 ///         comes before any of them is read.
