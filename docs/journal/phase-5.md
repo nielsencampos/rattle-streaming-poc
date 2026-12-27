@@ -1244,3 +1244,11 @@ These are one run of each, and the time changes from one run to another. The slo
 - No sum of offsets or times goes over its limit, also with the largest values.
 - The code never panics, whatever comes in. The tests only show the inputs that they tried.
 - If the clock fails in the middle of a try, it ends without saying that it saved.
+
+## One file of Rattle with the comments of the Python
+
+2026-12-27, on the mini PC. The maintainer wants the comments of Rattle in the layout of the Python ones: `Args:`, `Returns:` and `Raises:`, in blocks. Other lists, such as `System calls:`, get blocks of their own. For now only `rattle/tremor_kafka/client/src/connection.rt` changed, as an example. The [plan](../plan.md) leaves the other files for the general review.
+
+- **The formatter keeps the blocks.** `rattle_format` ended with no error and changed nothing in the file. It did correct a copy with one line out of place, so it does look at the file.
+- **One sentence said more than what is proved,** also before the change: that after any error of `connect` the socket is closed. If Linux gives no socket, there is nothing to close, and the specification says so. Now the comment does too.
+- **Only comments changed.** The code, the contracts and the proofs are the same.

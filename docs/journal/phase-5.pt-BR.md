@@ -1244,3 +1244,11 @@ Foram 54 rodadas no mini PC, um programa de cada vez e sem mais nada rodando: tr
 - Nenhuma soma de offsets ou de tempos passa do limite, também com os maiores valores.
 - O código nunca entra em pânico, não importa o que chegue. Os testes só mostram as entradas que tentaram.
 - Se o relógio falha no meio de uma tentativa, ela termina sem dizer que salvou.
+
+## Um arquivo do Rattle com os comentários do Python
+
+27/12/2026, no mini PC. O mantenedor quer os comentários do Rattle no formato dos do Python: `Args:`, `Returns:` e `Raises:`, em blocos. O que não tem nome assim no Python ganha um bloco próprio, como `System calls:`. Por enquanto só mudou o `rattle/tremor_kafka/client/src/connection.rt`, como exemplo. O [plano](../plan.pt-BR.md) deixa os outros arquivos para a revisão geral.
+
+- **O formatador mantém os blocos.** O `rattle_format` terminou sem erro e não mudou nada no arquivo. Ele corrigiu uma cópia com uma linha fora do lugar, então ele olha mesmo o arquivo.
+- **Uma frase dizia mais do que está provado,** também antes da mudança: que depois de qualquer erro de `connect` o socket é fechado. Se o Linux não dá um socket, não há o que fechar, e a especificação diz isso. Agora o comentário também diz.
+- **Só mudaram comentários.** O código, os contratos e as provas são os mesmos.
