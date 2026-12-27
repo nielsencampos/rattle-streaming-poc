@@ -947,3 +947,11 @@ The tests try 65 of the 66 cases of that file in the producer. In the other one 
 **Broken on purpose:** 24 times, in the rules, in their order, in the sentence, in the exit codes and in what comes first. The tests saw them all.
 
 **The review found one that they did not see.** With `earthquakes` fixed in what publishes, or in what `show-messages` reads, the tests passed: they saw only the name that was given. Now a test uses a real Kafka with a topic of another name. `produce --once` publishes there, `show-messages` reads from there, and `earthquakes` stays empty. With each of the two broken, it fails.
+
+## The server of the site check stays alive after an error
+
+On a machine where the browser did not open, `test_a_full_pipe_waits_for_nobody`, which has nothing to do with the site, failed together with the five browser tests. Alone it passed.
+
+**The cause:** `serve`, in `scripts/check_site.py`, only stopped its server if nothing broke. After an error, its thread went on watching the number of a socket that was closed. Linux gives that number to the next file that is opened. When it was the pipe of the other test, the thread kept it open, and writing with no reader worked.
+
+It depends on the number, so it happens only sometimes. With the number forced, writing worked 3 times in 3, and never with the server stopped. Now it stops in every case, with a `finally`, and a test sees that no thread stays. **Broken on purpose:** without the `finally`, that test fails.

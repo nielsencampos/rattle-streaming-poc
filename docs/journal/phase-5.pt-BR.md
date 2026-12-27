@@ -947,3 +947,11 @@ Os testes passam 65 dos 66 casos desse arquivo pelo producer. No outro tudo est�
 **Quebrado de propósito:** 24 vezes, nas regras, na ordem delas, na frase, nos códigos de saída e no que vem primeiro. Os testes viram todas.
 
 **A revisão achou uma que eles não viam.** Com `earthquakes` fixo em quem publica, ou no que o `show-messages` lê, os testes passavam: eles só viam o nome entregue. Agora um teste usa um Kafka real com um tópico de outro nome. As mensagens do `produce --once` vão para ele, o `show-messages` lê dele, e o `earthquakes` continua vazio. Com cada um dos dois quebrado, ele falha.
+
+## O servidor da verificação do site continua vivo depois de um erro
+
+Em uma máquina em que o navegador não abria, o `test_a_full_pipe_waits_for_nobody`, que não tem nada a ver com o site, falhou na mesma execução que os cinco testes do navegador. Sozinho, ele passava.
+
+**A causa:** o `serve`, no `scripts/check_site.py`, só parava o seu servidor se nada quebrasse. Depois de um erro, a thread dele continuava a vigiar o número de um socket já fechado. O Linux dá esse número ao próximo arquivo aberto. Quando era o pipe do outro teste, a thread o mantinha aberto, e uma escrita sem leitor dava certo.
+
+Depende do número, e por isso só acontece às vezes. Com o número forçado, a escrita deu certo 3 vezes em 3, e nenhuma com o servidor parado. Agora ele para em todos os casos, com um `finally`, e um teste vê que nenhuma thread fica. **Quebrado de propósito:** sem o `finally`, esse teste falha.
