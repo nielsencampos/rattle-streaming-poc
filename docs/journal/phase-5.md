@@ -1443,7 +1443,7 @@ One comment said less than it should: `ask` also gives `Broken` after a signal, 
 - **Only comments changed in the first three.** The files with no comments are the same before and after.
 - **`scripts/check_go.sh` now fails** if a comment or a block is missing, or if a block is there for nothing. It also compares the names in `Args:` with the parameters, in their order: one that is missing, that is too many or that changed fails.
 - **Some arguments do not count:** the `t`, the `b` and the `m` of `testing`, and the ones with no name, which the function does not use.
-- **`Raises:` is for an error that comes back.** A function that only makes an error for somebody else to give has it in `Returns:`. A helper that stops the test says so in its sentence.
+- **`Raises:` is for what the function itself fails with.** A function that only makes an error for somebody else to give has it in `Returns:`. A helper that stops the test says so in its sentence.
 
 **Broken on purpose.** `TestWrongComments` has 14 functions with a wrong comment and 3 with a right one. Each rule of the check was then taken out, one at a time, and the test failed each time. In the real files, an argument that changed its name, one that was missing, one too many and a missing `Returns:` were all seen.
 

@@ -1443,7 +1443,7 @@ Um comentário dizia menos do que devia: `ask` também dá `Broken` depois de um
 - **Só comentários mudaram nos três primeiros.** Os arquivos sem os comentários são iguais antes e depois.
 - **O `scripts/check_go.sh` agora falha** se falta um comentário ou um bloco, ou se um bloco está lá à toa. Ele também compara os nomes em `Args:` com os parâmetros, na ordem deles: um que falta, que sobra ou que mudou falha.
 - **O que não conta como argumento:** o `t`, o `b` e o `m` de `testing`, e os que não têm nome, que a função não usa.
-- **`Raises:` é para um erro que volta.** Uma função que só faz um erro para outra dar tem esse erro em `Returns:`. Uma função auxiliar que para o teste diz isso na sua frase.
+- **`Raises:` é para aquilo com que a própria função falha.** Uma função que só faz um erro para outra dar tem esse erro em `Returns:`. Uma função auxiliar que para o teste diz isso na sua frase.
 
 **Quebrado de propósito.** O `TestWrongComments` tem 14 funções com um comentário errado e 3 com um certo. Cada regra da verificação foi depois tirada, uma de cada vez, e o teste sempre falhou. Nos arquivos reais, um argumento que mudou de nome, um que faltava, um a mais e um `Returns:` que faltava foram todos vistos.
 
