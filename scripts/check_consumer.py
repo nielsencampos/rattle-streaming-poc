@@ -56,9 +56,9 @@ UNION ALL SELECT 'refused', xmin::text, record_offset::text FROM rejected_events
 # ---- Helpers of the cases
 
 
-def until(is_there: Callable[[], object]) -> bool:
+def until(is_there: Callable[[], object], limit_s: float | None = None) -> bool:
     """Waits until something happens, and says if it did."""
-    late = time.monotonic() + LIMIT_S
+    late = time.monotonic() + (LIMIT_S if limit_s is None else limit_s)
     while not is_there():
         if time.monotonic() > late:
             return False
@@ -77,9 +77,13 @@ def says(program: Program, text: str) -> bool:
 
 
 def ends(program: Program) -> int | None:
-    """Waits until the program leaves, and gives its code, or None if it is still there."""
+    """Waits until the program leaves, and gives its code, or None if it is still there. Its log is
+    whole then: the last line may come here after the program ended.
+    """
     with contextlib.suppress(subprocess.TimeoutExpired):
-        return program.process.wait(LIMIT_S)
+        code = program.process.wait(LIMIT_S)
+        program.is_whole.wait(LIMIT_S)
+        return code
     return None
 
 

@@ -10,6 +10,7 @@ Rules for AI assistants, and people, who work on this project. Read [docs/plan.m
 - In `rattle/`, no recursion whose depth comes from the input: write a loop with an invariant. A recursion with a small fixed bound, such as the one of a varint, may stay. The proofs say that the code never panics, but a program may still run out of stack (Rattle's THREAT_MODEL.md): that is only tests and the reading of the code.
 - In `rattle/`, at most 100 characters a line, as in the Python. `.rt` files as `rattle_format` lays them out, and `.antt` files as `antt fmt` does, where it can read them; break the rest by hand. Layout never changes what the code says.
 - In Rattle, the `///` of each public function says, in plain English and without the contract's symbols, what it takes, what it gives, when it fails and with which error, and what happens to `input` or `out`, also after an error, so that someone who does not read AnTT can check it. It says nothing that the contract does not prove, unless it says so. An internal, obvious function has one sentence.
+- A `///` with a list has the layout of the Python docstrings: `Args:`, `Returns:` and `Raises:`, in blocks, with the content indented by 4 spaces. What has no such name in Python gets a block of its own, such as `System calls:` and `Not proved:`. The example is `rattle/tremor_kafka/client/src/connection.rt`: the other files change in the general review, before the images.
 - Never `latest`: images by tag and digest, packages by exact version, actions by commit SHA, runners by version.
 - No secret and no private email in files, commits or pull requests, and no name of an AI model in files. The `Co-Authored-By` line of a commit may have it. Passwords live only in `.env`.
 - Never build SQL from strings.
@@ -99,6 +100,7 @@ bazel build //consumer/program:consume                   # the consumer, for the
 (set -a; . ../.env; bazel-bin/consumer/program/consume)    # the consumer in Rattle, until Ctrl+C
 cd ../python && uv run python ../scripts/check_consumer.py ../rattle/bazel-bin/consumer/program/consume    # its log, its waits and SIGTERM, with servers of its own; needs Docker
 cd ../python && uv run python ../scripts/check_outages.py ../rattle/bazel-bin/consumer/program/consume    # the program and its servers, killed, stopped and frozen; needs Docker
+cd ../python && uv run python ../scripts/check_stops.py ../rattle/bazel-bin/consumer/program/consume    # why it stops, two at once, a full log and long waits; needs Docker
 cd ../python && uv run python ../scripts/measure_consumer.py ../rattle/bazel-bin/consumer/program/consume    # its speed and its memory, alone, in 4 minutes; needs Docker
 bazel build //log/teller                                # a program that writes log lines, for the next line
 python3 ../scripts/check_log.py bazel-bin/log/teller/teller    # with a full pipe, a closed one and a full disk; needs strace

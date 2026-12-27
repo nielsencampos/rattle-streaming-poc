@@ -1197,3 +1197,58 @@ Foram 54 rodadas no mini PC, um programa de cada vez e sem mais nada rodando: tr
 - **Não conferido:** o catálogo inteiro, e estas amostras em Go e em Rattle.
 
 **Os limites ficam:** 2 CPUs e no máximo 16 GiB de memória para cada imagem, como diz o plano. O que o mantenedor pede é que nenhum consumer concorra com outro: há um producer e uma partição, e os três nunca rodam ao mesmo tempo.
+
+## Por que o consumer em Rattle para
+
+27/12/2026, no mini PC. As frases com que o programa para estavam em `docs/consumer.md`, mas nenhum teste do programa de verdade tinha visto algumas delas. Um script novo, `check_stops.py`, agora vê: 65 casos, em cerca de 80 segundos. São oito grupos ao mesmo tempo, cada um com um Kafka e um PostgreSQL só dele. Nenhum defeito foi achado no programa.
+
+**O que passou a ser testado, com servidores reais:**
+
+| O quê | O que foi visto |
+|---|---|
+| Offset fora do log | Ele para com a frase certa se o começo do log foi apagado, e se o log é mais curto do que o que foi salvo |
+| Mais curto por exatamente um record | Para o Kafka isso não é erro, então ele espera. Ele para quando chega outro record |
+| Outro log com o mesmo nome, e nenhum offset salvo | Ele para nos records recusados que já estão lá |
+| Tópico que não existe | Ele para depois de um minuto, e não cria o tópico |
+| Dois programas juntos | Um fica parado com um record na mão, e o outro salva esse record. Quando o primeiro acorda, ele para e não escreve nada, e o outro segue trabalhando |
+| Linha do offset apagada | Ele para, e a frase diz `missing` |
+| Sem permissão, e tabela que falta | `42501` e `42P01`: ele para e não salva nada. Quando tudo volta ao normal, o próximo salva tudo |
+| Senha errada | Uma entrada no log do PostgreSQL, também 3 segundos depois ([ADR 44](../adr/0044-when-docker-starts-it-again.pt-BR.md)) |
+| Transação cancelada | Os records dela são salvos ([ADR 27](../adr/0027-records-of-aborted-transactions-come-too.pt-BR.md)) |
+| Log que ninguém lê | 10.000 records, duas vezes com o pipe cheio. As linhas que saíram e as que ele diz que se perderam dão 6.679, o total certo, e nenhum record se perde |
+| PostgreSQL ausente no começo | Ele espera 1, 2, 4, 8, 16, 30 e 30 segundos: é o que diz o log e o que mostra o relógio |
+| Kafka ausente por muito tempo | O mesmo aviso sai de novo depois de 30 segundos, e não antes |
+| SIGINT | Ele sai como com o SIGTERM |
+
+**O log não tem segredo.** Cada programa que estes scripts iniciam é olhado quando termina, não só os deste script. Se o log dele tem uma senha, ou uma palavra marcada que está nas mensagens, o script falha. No teste do log cheio, essa palavra está em mensagens recusadas: na chave de algumas, e dentro de outras que acabam cedo demais.
+
+**Um erro da verificação, não do programa.** Na primeira rodada, o log da senha errada veio vazio. A verificação lia o log assim que o programa terminava, antes de a última linha chegar. Agora ela espera o fim do log.
+
+**Vistos falhando:** 19 consumers errados, cada um com um erro, passaram pelo grupo que tem que ver esse erro, e todos foram vistos. Mais um nem compilou: ele começava no offset seguinte, sem olhar o último record, e a prova o recusou. Nem todo caso foi quebrado de propósito. Dois que não foram: que ninguém cria o tópico, e que nada é salvo sem permissão.
+
+**No CI,** o consumer em Python passa por três grupos: o tópico que não existe, o log cheio e a transação cancelada. Os outros olham frases que são só do consumer em Rattle, ou medem esperas. Um programa errado passa pelos oito. Esses testes ficam no job `outages`.
+
+**Não testado com o programa:** uma cota e um lote comprimido. Só o leitor, que é uma parte dele, foi testado com os dois, pelo `check_kafka.py`.
+
+**Ainda sem teste:**
+
+- O Docker iniciar o programa de novo: ainda não há imagem.
+- O catálogo inteiro com 2 CPUs: isso é o ensaio.
+- O Kafka mandar um record de antes do offset, ou uma lista sem brokers. Um Kafka real nunca fez isso aqui. A lista vazia foi testada com um falso.
+- Uma falha do relógio, ou do registro dos sinais: não foi achado um jeito simples de provocar.
+- Uma queda de energia, ou dias de trabalho sem parar.
+- Um log trocado enquanto o programa roda só aparece no próximo começo, como a [ADR 41](../adr/0041-the-consumer-recognizes-the-log.pt-BR.md) aceita.
+
+**Só provado, e nunca visto com um servidor real:**
+
+- Nenhuma soma de offsets ou de tempos passa do limite, também com os maiores valores.
+- O código nunca entra em pânico, não importa o que chegue. Os testes só mostram as entradas que tentaram.
+- Se o relógio falha no meio de uma tentativa, ela termina sem dizer que salvou.
+
+## Um arquivo do Rattle com os comentários do Python
+
+27/12/2026, no mini PC. O mantenedor quer os comentários do Rattle no formato dos do Python: `Args:`, `Returns:` e `Raises:`, em blocos. O que não tem nome assim no Python ganha um bloco próprio, como `System calls:`. Por enquanto só mudou o `rattle/tremor_kafka/client/src/connection.rt`, como exemplo. O [plano](../plan.pt-BR.md) deixa os outros arquivos para a revisão geral.
+
+- **O formatador mantém os blocos.** O `rattle_format` terminou sem erro e não mudou nada no arquivo. Ele corrigiu uma cópia com uma linha fora do lugar, então ele olha mesmo o arquivo.
+- **Uma frase dizia mais do que está provado,** também antes da mudança: que depois de qualquer erro de `connect` o socket é fechado. Se o Linux não dá um socket, não há o que fechar, e a especificação diz isso. Agora o comentário também diz.
+- **Só mudaram comentários.** O código, os contratos e as provas são os mesmos.
