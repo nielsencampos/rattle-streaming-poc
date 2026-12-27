@@ -1011,3 +1011,113 @@ Quebras de propósito: 38 mudanças, cada uma em uma cópia, e uma cópia sem mu
 **O `test_check_kafka.py` falhou uma vez,** quando o `check_consumer.py` rodava ao lado. No fim, ele pedia ao Docker qualquer contêiner com `tremor-check-kafka` no nome, para ver que nada ficou para trás, e achou o Kafka da outra verificação. As duas usam a mesma função para dar o nome. Agora ele só procura o número do próprio processo, que está no nome. No CI, o teste novo faria com que ele falhasse do mesmo jeito.
 
 **No CI,** que não tem o compilador, o consumer em Python fica no lugar do de Rattle em três dos sete grupos. Um programa errado passa por todos, e cada um o vê.
+
+## Falhas e velocidade, com o programa em Rattle
+
+2026-12-27, no mini PC. Esta é a última parte do programa. Nenhum código em `rattle/` mudou, e nenhuma especificação.
+
+**Um script novo, `check_outages.py`,** mata o programa de verdade, um Kafka real e um PostgreSQL real. São seis grupos, cada um com os seus servidores, e todos rodam em paralelo: 107 casos, em cerca de um minuto. Em cada grupo, todas as colunas de todas as tabelas são comparadas com um modelo, também os registros recusados e o offset.
+
+| Grupo | O que acontece | O que se viu |
+|---|---|---|
+| O programa morre | `SIGKILL`, 20 vezes, em uma carga de 40.000 registros com um terço recusado | 10 mortes com linhas escritas e sem `COMMIT`, pelo que o PostgreSQL diz de cada transação, e 10 depois que o offset andou. 11 vieram depois de um registro sem hora, e o programa seguinte o reconheceu. Sobraram 25.000 registros depois da última morte |
+| Um `COMMIT` que termina tarde | O programa morre enquanto o `COMMIT` dele espera, e chegam mais registros | O programa seguinte acha 600 dos seus 1.000 registros já salvos, e continua dali |
+| O PostgreSQL cai | `docker stop` e `docker kill`, em uma transação com linhas escritas | O mesmo processo salva o resto, e o que chegou depois. 2 linhas de log em cada queda |
+| O PostgreSQL congela | `docker pause`, por mais tempo que duas tentativas de 8 segundos | O mesmo, com 2 linhas |
+| O Kafka cai | `docker stop` e `docker kill`, com mais para ler | O mesmo, com 3 linhas |
+| O Kafka congela | `docker pause`, até o tempo do pedido acabar | O mesmo, com 1 linha |
+
+**O SIGTERM durante uma queda** sempre terminou com o código 0. O mais lento foi com o PostgreSQL congelado no meio de uma transação: 7,8 e 7,9 segundos, já que a transação tem os seus 8 segundos para terminar. Nos outros, no máximo 0,3 segundo.
+
+**O log de uma queda,** com `docker kill` no Kafka:
+
+```text
+2026-12-27T13:41:12.882Z INFO batch saved: 1000 records, next offset 25600, 256 ms
+2026-12-27T13:41:13.135Z INFO batch saved: 1000 records, next offset 26600, 251 ms
+2026-12-27T13:41:13.135Z WARNING Kafka: request 1 broke: the other side closed the connection
+2026-12-27T13:41:13.235Z WARNING Kafka: it did not connect: error 111 of Linux
+2026-12-27T13:41:13.436Z WARNING Kafka: request 18 broke: error 104 of Linux
+2026-12-27T13:41:29.838Z INFO batch saved: 1000 records, next offset 27600, 369 ms
+```
+
+E com `docker stop` no PostgreSQL:
+
+```text
+2026-12-27T13:40:55.941Z INFO batch saved: 1000 records, next offset 1000, 331 ms
+2026-12-27T13:40:56.193Z WARNING trying again in 1 s: PostgreSQL 57P01: it was told to stop
+2026-12-27T13:40:57.194Z WARNING trying again in 2 s: PostgreSQL connection: error 111 of Linux
+2026-12-27T13:40:59.615Z INFO batch saved: 1000 records, next offset 2000, 416 ms
+```
+
+O cliente espera no máximo uns 5 segundos entre duas tentativas, então pelo menos 11 dos 16 segundos da primeira são o Kafka iniciando de novo depois de uma morte súbita.
+
+**O `COMMIT` atrasado** é o caso que a [decisão 42](../adr/0042-after-not-known-read-the-offset.pt-BR.md) só tinha pela leitura das regras. As linhas são as que a [página do consumer](../consumer.pt-BR.md) promete: uma para cada registro recusado da parte inteira, e um `batch saved` com 1.000, contando também os 600 que o primeiro programa tinha salvado.
+
+**O `WHERE` do offset, tirado de propósito:** neste caso, as tabelas e o log não mostraram o erro, com registros recusados ou sem nenhum. O programa novo espera pelas linhas do antigo, grava os mesmos eventos, o que não muda nada, e diz o mesmo. O único sinal foi o número de conexões: com o `WHERE` há uma segunda, para ler o offset de novo. Por isso, o caso conta as conexões.
+
+### Velocidade
+
+O `measure_consumer.py` roda o programa sozinho, sem mais nada trabalhando. O tópico já está cheio, e cada rodada tem um PostgreSQL vazio só dela, com a configuração do projeto. O mini PC tem um Ryzen 5 7430U com 12 threads e 61 GiB de memória, e tudo fica na mesma máquina.
+
+**A carga** repete as 1.854 mensagens de uma semana, cada vez com IDs novos. Uma semana tem 137 mensagens com outro ID, e nenhum deles é de outro evento da mesma semana. Então uma parte da carga é inventada:
+
+| | Em 64 partes | Em 300 partes |
+|---|---|---|
+| Registros | 64.001 | 300.000 |
+| Eventos da semana, com um ID novo | 55.782 | 261.000 |
+| Deles, com outro ID real | 4.117 | 19.282 |
+| Deles, com outro ID inventado | 25.938 | 121.351 |
+| Eventos que trocam de ID, e enchem `superseded_by` (inventados) | 5.479 | 26.000 |
+| Versões novas de eventos já salvos (inventadas) | 2.740 | 13.000 |
+
+**Eventos por segundo,** do início do programa até o último `COMMIT`. A conta inclui a abertura das conexões e a primeira leitura, que levaram 0,05 segundo ou menos:
+
+| Rodada | Registros | Segundos | Por segundo |
+|---|---|---|---|
+| 1 | 64.001 | 24,76 | 2.585 |
+| 2 | 64.001 | 24,80 | 2.581 |
+| 3 | 64.001 | 24,94 | 2.566 |
+| 4 | 300.000 | 132,53 | 2.264 |
+
+**O que ficou de fora:** o producer, uma rede entre máquinas, um limite de processador ou de memória para o programa, e os registros recusados. Python e Go não foram medidos.
+
+**A rodada longa,** a cada 50 partes:
+
+| Partes | Mediana de uma parte | Memória | Pico até ali |
+|---|---|---|---|
+| 1 a 50 | 279 ms | 24.748 KiB | 24.748 KiB |
+| 51 a 100 | 481 ms | 27.756 KiB | 27.756 KiB |
+| 101 a 150 | 487 ms | 27.856 KiB | 27.856 KiB |
+| 151 a 200 | 484 ms | 27.860 KiB | 27.860 KiB |
+| 201 a 250 | 488 ms | 27.912 KiB | 27.912 KiB |
+| 251 a 300 | 489 ms | 27.920 KiB | 27.920 KiB |
+
+**A memória ainda sobe, um pouco.** Depois da primeira parte, o pico subiu 15 vezes: de 19,6 a 27,8 MiB até a parte 87, e mais 164 KiB nas 200 partes depois da parte 100. A causa das subidas pequenas não é conhecida, e uma rodada mais longa não foi feita.
+
+**Uma parte não fica mais lenta com a tabela, mas há um degrau.** O PostgreSQL leu 3,43 linhas por registro, com 64 partes e com 300. Mas em todas as rodadas, perto da parte 57, uma parte passou de uns 280 para uns 500 ms de uma vez, e ficou ali.
+
+**A causa** está no PostgreSQL, e cinco rodadas de 64 partes, uma de cada vez, mostraram isso:
+
+| O que mudou | O que aconteceu |
+|---|---|
+| Nada | O degrau veio menos de 2 segundos depois que o PostgreSQL analisou as tabelas sozinho |
+| Sem análise automática | Nenhum degrau |
+| O mesmo, e um `ANALYZE` na parte 15 | O degrau veio logo depois dele |
+| Só planos gerais, `plan_cache_mode = force_generic_plan` | Nenhum degrau, também depois da análise automática |
+| Só planos para cada chamada | Lento desde a primeira parte |
+
+Depois da análise, o PostgreSQL acha que vale a pena um plano novo para cada chamada do comando dos IDs. Ele fez 24.090 planos em 24.355 chamadas, o que levou 3,6 segundos, mais que o 1,4 segundo da execução deles. Os outros dois comandos ficaram com o plano geral. Nenhuma linha a mais é lida, por isso a [decisão 48](../adr/0048-how-python-sees-time-and-errors.pt-BR.md) não vê isso. **Nada mudou por enquanto:** o que fazer é decisão do mantenedor. Os consumers em Python e Go usam o mesmo comando, e não foram medidos.
+
+### Quebras de propósito
+
+| Onde estava o erro | Quantas | A prova recusou | As verificações novas viram | Ninguém viu |
+|---|---|---|---|---|
+| Em cópias do programa em Rattle | 14 | 3 | 11 | 0 |
+| No consumer em Python, por fora, para o que a prova em Rattle não deixa construir | 2 | | 2 | 0 |
+
+- **A prova recusou** uma tentativa de 12 segundos, uma sessão que pode ler tabelas inteiras, e um programa que começa depois do último registro, e não nele.
+- **Dois erros escaparam no começo,** e a verificação mudou. Um log com uma linha para cada tentativa do Kafka passava, porque até 8 linhas eram aceitas: agora, uma linha não pode se repetir em 30 segundos. E um registro sem hora, salvo com a hora 0, deixava a verificação esperando por um programa que já tinha parado.
+- **Duas das 11 só são vistas pelo número de conexões:** o `WHERE` do offset, e o primeiro offset de todos, gravado por cima do que já está lá.
+- **Um limite destas verificações:** com o Kafka congelado, há só uma tentativa antes da volta, então um log que repete linhas é visto quando o Kafka morre, e não ali.
+
+**No CI,** que não tem o compilador, o consumer em Python passa pelas mortes do programa e pelas quedas do PostgreSQL. O `COMMIT` atrasado e os dois grupos do Kafka olham o que é só do consumer em Rattle, e o PostgreSQL congelado demora demais. Um programa errado passa pelos seis, e cada um o vê. O `measure_consumer.py` roda ali com 3 partes, para conferir as contas e não a velocidade.

@@ -34,10 +34,10 @@ Os outros fins seguem a [decisão 30](0030-which-errors-of-postgresql-pass.pt-BR
 ## Consequências
 
 - Se outro consumer salvou a mesma parte, a função diz que ela está salva. É verdade: os records estão lá, uma vez.
-- O offset pode estar dentro da parte depois de um reinício. O programa é morto enquanto o `COMMIT` dele espera, o novo lê o offset antigo, e recebe do Kafka mais records do que o primeiro tinha. Então o primeiro `COMMIT` termina. Parar ali pararia o serviço de vez, sem mais ninguém envolvido. Isto vem da leitura das regras, e ainda não foi executado: um teste tem de fazer isso.
+- O offset pode estar dentro da parte depois de um reinício. O programa é morto enquanto o `COMMIT` dele espera, o novo lê o offset antigo, e recebe do Kafka mais records do que o primeiro tinha. Então o primeiro `COMMIT` termina. Parar ali pararia o serviço de vez, sem mais ninguém envolvido. Isto veio da leitura das regras. Em 2026-12-27 foi executado, com o programa e servidores reais, e ele continuou dali: o `scripts/check_outages.py` faz isso toda vez, na primeira parte de todas, em uma sem registros recusados e em uma com eles.
 - O [plano](../plan.pt-BR.md) diz que o consumer para se o offset não é o que ele confirmou. Esta decisão diz quando isso acontece.
 - Se dois consumers rodam juntos, cada um pode fazer o outro parar. É melhor do que dois que seguem sem saber.
 - A provar: a função só diz que uma parte está salva depois de uma resposta do PostgreSQL que diz isso, ao `COMMIT` ou à leitura do offset.
-- Um teste tira o `WHERE` de propósito, e tem de ver o mesmo evento duas vezes.
+- Um teste tira o `WHERE` de propósito, e tem de ver o mesmo evento duas vezes. No caso do reinício acima não há esse sinal: gravar o mesmo evento de novo não muda nada, e as tabelas e o log ficam iguais sem o `WHERE`. Ali, o teste conta as conexões, já que só o programa certo abre outra para ler o offset.
 - A [decisão 47](0047-a-row-that-is-already-there.pt-BR.md) corrige esta: antes do comando do offset, uma recusa que já existe daria um erro que para o consumer. A linha do primeiro offset também.
 - A [decisão 59](0059-the-eight-seconds-are-of-the-whole-try.pt-BR.md) diz como o programa faz essa leitura, e quanto ela pode demorar. O `COMMIT` que termina no meio de uma parte foi testado ali.

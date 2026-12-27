@@ -34,10 +34,10 @@ The other ends follow [decision 30](0030-which-errors-of-postgresql-pass.md): a 
 ## Consequences
 
 - If another consumer saved exactly the same part, the function says that it is saved. That is true: the records are there, once.
-- The offset may be inside the part after a restart. The program is killed while its `COMMIT` waits, the new one reads the old offset, and gets more records from Kafka than the first one had. Then the first `COMMIT` ends. Stopping there would stop the service for good, with nobody else there. This comes from reading the rules, and was not run yet: a test has to do it.
+- The offset may be inside the part after a restart. The program is killed while its `COMMIT` waits, the new one reads the old offset, and gets more records from Kafka than the first one had. Then the first `COMMIT` ends. Stopping there would stop the service for good, with nobody else there. This came from reading the rules. On 2026-12-27 it was run, with the program and real servers, and it went on from there: `scripts/check_outages.py` does it each time, in the first part of all, in one with no refused record and in one with them.
 - The [plan](../plan.md) says that the consumer stops if the offset is not the one that it confirmed. This decision says when that is.
 - Two consumers at the same time may make each other stop. That is better than two that go on without knowing.
 - To be proved: the function only says that a part is saved after an answer of PostgreSQL that says so, to `COMMIT` or to the reading of the offset.
-- A test takes the `WHERE` away on purpose, and has to see the same event twice.
+- A test takes the `WHERE` away on purpose, and has to see the same event twice. In the case of the restart above there is no such sign: writing the same event again changes nothing, and the tables and the log are the same with no `WHERE`. There, the test counts the connections, since only the right program opens another one to read the offset.
 - [Decision 47](0047-a-row-that-is-already-there.md) corrects this one: before the command of the offset, a refusal that is already there would give an error that stops the consumer. So would the row of the first offset.
 - [Decision 59](0059-the-eight-seconds-are-of-the-whole-try.md) says how the program does this reading, and how long it may take. The `COMMIT` that ends in the middle of a part was tested there.

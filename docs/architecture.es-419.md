@@ -201,7 +201,7 @@ El [modelo de datos](data-model.es-419.md) describe cada tabla, columna y permis
 | Lo que el consumer en Rattle hace después de cada parte, y lo que le dice al cliente de Kafka | Rattle | 5 | Demostrado, sin IO |
 | La configuración y las frases del log del consumer en Rattle | Rattle | 5 | La configuración está demostrada, y las frases, puestas a prueba con la página |
 | Cómo el consumer en Rattle lee su offset, e intenta guardar una parte en 8 segundos | Rattle | 5 | Demostrado, y puesto a prueba con un PostgreSQL real detrás de una red mala |
-| El programa del consumer en Rattle | Rattle | 5 | El camino del offset está demostrado, y el programa, puesto a prueba con Kafka y PostgreSQL reales. Faltan las caídas y las muertes |
+| El programa del consumer en Rattle | Rattle | 5 | El camino del offset está demostrado, y el programa, puesto a prueba con Kafka y PostgreSQL reales. También mataron el programa, y sus servidores se detuvieron, murieron y se congelaron |
 | Las verificaciones de cada record, para el consumer en Python | Python | 5 | Puestas a prueba con los ejemplos compartidos |
 | Lo que el consumer en Python guarda en PostgreSQL, en partes | Python | 5 | Puesto a prueba con un PostgreSQL real |
 | El programa del consumer en Python | Python | 5 | Puesto a prueba con Kafka y PostgreSQL reales, también detenidos y muertos |

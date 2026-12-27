@@ -34,10 +34,10 @@ Los otros finales siguen la [decisión 30](0030-which-errors-of-postgresql-pass.
 ## Consecuencias
 
 - Si otro consumer guardó exactamente la misma parte, la función dice que está guardada. Es verdad: los `records` están ahí, una vez.
-- El offset puede estar dentro de la parte después de un reinicio. Matan al programa mientras su `COMMIT` espera, el nuevo lee el offset viejo, y recibe de Kafka más `records` que los que tenía el primero. Entonces el primer `COMMIT` termina. Detenerse ahí detendría el servicio del todo, sin nadie más involucrado. Esto sale de leer las reglas, y todavía no se ejecutó: un test tiene que hacerlo.
+- El offset puede estar dentro de la parte después de un reinicio. Matan al programa mientras su `COMMIT` espera, el nuevo lee el offset viejo, y recibe de Kafka más `records` que los que tenía el primero. Entonces el primer `COMMIT` termina. Detenerse ahí detendría el servicio del todo, sin nadie más involucrado. Esto salió de leer las reglas. El 2026-12-27 se ejecutó, con el programa y servidores reales, y siguió desde ahí: `scripts/check_outages.py` lo hace cada vez, en la primera parte de todas, en una sin registros rechazados y en una con ellos.
 - El [plan](../plan.es-419.md) dice que el consumer se detiene si el offset no es el que confirmó. Esta decisión dice cuándo pasa eso.
 - Dos consumers al mismo tiempo pueden hacer que el otro se detenga. Es mejor que dos que siguen sin saberlo.
 - Por demostrar: la función solo dice que una parte está guardada después de una respuesta de PostgreSQL que lo dice, al `COMMIT` o a la lectura del offset.
-- Un test quita el `WHERE` a propósito, y tiene que ver el mismo evento dos veces.
+- Un test quita el `WHERE` a propósito, y tiene que ver el mismo evento dos veces. En el caso del reinicio de arriba no existe esa señal: escribir el mismo evento otra vez no cambia nada, y las tablas y el log quedan iguales sin el `WHERE`. Ahí, el test cuenta las conexiones, ya que solo el programa correcto abre otra para leer el offset.
 - La [decisión 47](0047-a-row-that-is-already-there.es-419.md) corrige esta: antes del comando del offset, un rechazo que ya existe daría un error que detiene al consumer. La fila del primer offset también.
 - La [decisión 59](0059-the-eight-seconds-are-of-the-whole-try.es-419.md) dice cómo hace el programa esta lectura, y cuánto puede tardar. El `COMMIT` que termina en el medio de una parte se puso a prueba ahí.
