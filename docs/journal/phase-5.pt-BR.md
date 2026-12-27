@@ -1524,6 +1524,18 @@ Estes 7 comentários antigos estavam errados:
 | `with_headers`, nos testes do codec do Kafka | Faz um registro, com um argumento que não existe | Faz um lote inteiro |
 | `refused`, nos testes de Base64 | O texto não tem bytes | Diz se o `decode` recusa o texto |
 
+Outros três não estavam errados, mas incompletos: `decode_records`, `skip_tagged_fields` e a leitura de ApiVersions diziam só um dos dois erros de um varint. Ele pode ser longo demais, e o valor dele também pode não caber no número.
+
 **Os comentários novos também tiveram erros.** Dois diziam mais do que está provado: onde fica o `input` depois de um erro, em `wire`, e que o offset só anda se algo foi salvo, em `after` do consumer. Outros dois diziam que uma função não tem contrato, e ela tem um pequeno. O primeiro foi visto em uma segunda leitura dos contratos, e os demais pelo mantenedor. Nenhuma verificação vê isso.
 
 **Quebrado de propósito.** O teste do `scan_rattle.py` tem 15 funções com um comentário errado e 11 textos que têm de passar. Cada uma de 20 partes da verificação foi depois tirada, uma de cada vez. Na primeira vez, o teste não viu uma delas, a do bloco com título e nada embaixo, e agora vê. Em uma cópia de um arquivo real, um argumento que mudou de nome, um que faltava, um a mais, um `Returns:` que faltava e um arquivo sem comentários foram todos vistos.
+
+**Os programas em Rattle foram testados de novo,** com servidores reais, na `main` do commit `eed756c`. As verificações rodaram uma de cada vez, sem mais nada junto:
+
+| Verificação | Programa | Casos que passaram |
+|---|---|---|
+| `check_kafka.py` | `reader` | 15 de 15 |
+| `check_stops.py` | `consume` | 67 de 67 |
+| `check_outages.py` | `consume` | 107 de 107 |
+
+Isso fecha o primeiro "Não conferido" da seção anterior a esta: o programa em Rattle passa com o `check_stops.py` como ele está agora.

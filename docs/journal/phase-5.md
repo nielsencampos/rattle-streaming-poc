@@ -1524,6 +1524,18 @@ These 7 old comments were wrong:
 | `with_headers`, in the tests of the Kafka codec | It makes a record, with an argument that does not exist | It makes a whole batch |
 | `refused`, in the tests of Base64 | The text has no bytes | It says whether `decode` refuses the text |
 
+Three others were not wrong, but not complete: `decode_records`, `skip_tagged_fields` and the reader of ApiVersions named only one of the two errors of a varint. It may be too long, and its value may also not fit in the number.
+
 **The new comments had mistakes too.** Two said more than what is proved: where `input` is after an error, in `wire`, and that the offset only moves if something was saved, in `after` of the consumer. Two others said that a function has no contract, and it has a small one. The first was seen in a second reading of the contracts, and the others by the maintainer. No check sees that.
 
 **Broken on purpose.** The test of `scan_rattle.py` has 15 functions with a wrong comment and 11 texts that have to pass. Each of 20 parts of the check was then taken out, one at a time. The first time, the test did not see one of them, the block with a title and nothing under it, and now it does. In a copy of a real file, an argument that changed its name, one that was missing, one too many, a missing `Returns:` and a file with no comments were all seen.
+
+**The programs in Rattle were tested again,** with real servers, on the `main` of commit `eed756c`. The checks ran one at a time, with nothing else beside them:
+
+| Check | Program | Cases that passed |
+|---|---|---|
+| `check_kafka.py` | `reader` | 15 of 15 |
+| `check_stops.py` | `consume` | 67 of 67 |
+| `check_outages.py` | `consume` | 107 of 107 |
+
+This closes the first "Not checked" of the section before this one: the program in Rattle passes with `check_stops.py` as it is now.
