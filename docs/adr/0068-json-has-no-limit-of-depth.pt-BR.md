@@ -37,5 +37,5 @@ Um leitor recursivo, que se chama de novo para cada lista dentro de outra, usa m
 - Provado: uma linha só é aceita se ela toda é um valor JSON em UTF-8, com essa única diferença da RFC, e uma linha assim nunca é recusada. O valor é o que está escrito. A leitura nunca entra em pânico, e sempre termina.
 - Só testado: um milhão de listas, uma dentro da outra, são lidas e liberadas sem acabar com a pilha.
 - Só medido: o tempo dobra quando a linha dobra. No pior caso encontrado, uma linha só de `[`, a memória é de 48 bytes para cada byte da linha: cerca de 3 MB para 64 KiB.
-- Não provado: que os bytes de um texto do valor são UTF-8. Quem escrever JSON vai precisar disso.
+- Os textos e os nomes de um valor estão em UTF-8, e os seus números são números de JSON. Os tipos garantem isso, e está provado que essa garantia nunca recusa uma linha boa. A primeira versão deixou o UTF-8 sem prova. Quem escreve JSON precisa das duas coisas.
 - Quem chama e não limita a linha não limita a memória.

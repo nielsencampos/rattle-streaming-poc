@@ -78,6 +78,7 @@ cut_in (c ∷ later) scalars (first ∷ before) byte rest small same =
         let same_byte : byte ≡ at = grind only (back) in
         absurd (grind only (not_ascii c first before at more is, same_byte, small)) ]
 
+-- The same, for any bytes in UTF-8.
 pub cut : (front : List ℕ) (byte : ℕ) (rest : List ℕ) → byte < 0x80
     → IsUtf8 (front ++ (byte ∷ rest)) → IsUtf8 front × IsUtf8 (byte ∷ rest)
 cut front byte rest small (characters, scalars, same) =

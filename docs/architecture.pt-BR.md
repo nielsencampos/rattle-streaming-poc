@@ -322,7 +322,7 @@ README.md                por onde começar
 | O servidor MCP em Python | Python | 6 | Testado com um PostgreSQL de verdade, também com a conexão cortada e muda |
 | A comparação dos servidores MCP | Python | 6 | Os de Python e Go respondem como o contrato diz. Também testada com errados |
 | O servidor MCP em Go | Go | 6 | Testado com um PostgreSQL de verdade, também com a conexão cortada e muda |
-| A leitura de JSON, para o servidor MCP em Rattle | Rattle | 6 | Provada, e testada com exemplos compartilhados, com o JSON do Python e com um milhão de listas, uma dentro da outra |
+| A leitura de JSON, para o servidor MCP em Rattle | Rattle | 6 | Provada, com os textos sempre em UTF-8, e testada com exemplos compartilhados, com o JSON do Python e com um milhão de listas, uma dentro da outra |
 | O servidor MCP em Rattle | Rattle | 6 | Planejado |
 
 Os motivos de cada escolha estão nas [decisões](adr/README.pt-BR.md), e a ordem do trabalho está no [plano](plan.pt-BR.md).

@@ -37,5 +37,5 @@ Un lector que se llama a sí mismo para cada lista dentro de otra usa más pila 
 - Probado: una línea solo se acepta si toda ella es un valor JSON en UTF-8, con esa única diferencia de la RFC, y una línea así nunca se rechaza. El valor es el que está escrito. La lectura nunca entra en pánico, y siempre termina.
 - Solo comprobado con tests: un millón de listas, una dentro de otra, se leen y se liberan sin agotar la pila.
 - Solo medido: el tiempo se duplica cuando la línea se duplica. En el peor caso encontrado, una línea de solo `[`, la memoria es de 48 bytes por cada byte de la línea: unos 3 MB para 64 KiB.
-- No probado: que los bytes de un texto del valor son UTF-8. Quien escriba JSON lo va a necesitar.
+- Los textos y los nombres de un valor están en UTF-8, y sus números son números de JSON. Los tipos lo garantizan, y está probado que esa garantía nunca rechaza una línea buena. La primera versión dejó el UTF-8 sin probar. Quien escribe JSON necesita las dos cosas.
 - Quien llama y no limita la línea no limita la memoria.

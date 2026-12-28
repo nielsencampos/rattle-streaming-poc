@@ -147,3 +147,29 @@ With the whole catalog, in the same machine as before, the old and the new ones 
 **The image of the consumer stays the same.** The CI no longer compares `rattle/json` with it. A test follows what the consumer is built from, and fails if it gets there. It was seen failing, with a false dependency.
 
 **Not checked:** a real assistant, and other machines.
+
+## The types of what is read from JSON
+
+2026-12-28, on the mini PC. Writing JSON needs texts in UTF-8 and numbers that are numbers, also when they come from `read`. Now the types of `rattle/json` guarantee both: a text is a `String`, and a number has a type of its own, with the bytes private ([decision 68](../adr/0068-json-has-no-limit-of-depth.md)).
+
+**The risk was to refuse a good line.** `read` checks each text when it keeps it, so it had to be proved that this check never fails in a line in UTF-8. A line is only cut at bytes of ASCII, such as a quote and a backslash, and these are never in the middle of a character. The idea came from the maintainer. The proof took three tries, and is in `lemmas/Utf8.antt`. How JSON may be written did not change, and `read` still never refuses a good line.
+
+**What got stuck:** a type of our own inside a node gives the node one more argument in the specification. A short name for it solved that, but it changed many lines of the lemmas that say nothing new.
+
+**The script that broke the code was wrong.** The 65 programs of the section above were judged by a script that looked for a line that Bazel never prints, so it could never say "accepted". A copy that was not broken showed it. All 65 were done again, over the same code. Now the answer comes from the record that Bazel writes for each target. The copies that were not broken go through the same script and the same command, and were accepted. All 65 were refused, so the number stays the same. The reasons:
+
+| | The 65 | 14 new ones, about the types |
+|---|---|---|
+| A goal was not proved | 50 | 9 |
+| The proof only stopped fitting the new text | 15 | 5 |
+| The code did not compile | 0 | 0 |
+
+The second line is weaker evidence. The section above said about 20, by hand. Here one rule decides: a goal counts only if the compiler says that it was not proved.
+
+**The other libraries did not use this script.** Each one had its own. In the old outputs, the ones of the Kafka client and of the consumer were seen approving code. For these it is **not confirmed**, and nothing was done again: `wire`, `crc32c`, `codec`, `line`, `pg_codec`, `session`, `pg_client`, `scram`, `log` and `event`.
+
+**Two more mistakes, seen in time:** the first round of the 14 ran over code that did not build, and the first random lines ran on the old program. Both were done again.
+
+**With the JSON of Python:** 300,000 lines made at random gave the same answer and the same value. The examples are now 116, with two about characters of 2 to 4 bytes.
+
+**The time, before and after,** taking turns, with 1 MiB: a text of only `é` went from 3.0 to 3.6 ms, and a line of only `[` stayed at 32 ms. With 8 MiB, the text went from 22 to 30 ms. It still doubles with the size. The most memory is still 48 bytes for each byte of the line.
