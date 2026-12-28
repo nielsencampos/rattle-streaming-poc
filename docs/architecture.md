@@ -263,6 +263,7 @@ scripts/                 the checks and the captures
   check_go.sh            all the checks of Go
   check_rattle.sh        all the proofs, with the compiler
   compare_consumers.py   whether the consumers leave the same
+  rehearse.py            runs and measures the three images, with the whole catalog
 site/                    the site, made from these texts
   src/                   its colors, and what the pages share
   home.md                the home page
