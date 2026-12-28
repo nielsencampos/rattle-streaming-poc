@@ -207,3 +207,11 @@ The journal of Phase 2 tells that the proof of `codec` accepted a `Vec::with_cap
 - A goal that was not proved shows that the build refuses that program, and not that the goal is false. In `line`, two breaks of the deadline and the second `close` add a call, and the goals left are the ones of that call.
 - The other breaks of the journals of Phases 2 and 4 in these libraries were not done again. The numbers in the metrics are the ones of then.
 - The scripts of `client` and `consumer` were seen approving code before, and were not looked at round by round.
+
+## Another order for the consumers
+
+2026-12-28. The PostgreSQL that the rehearsal of Phase 5 left on the mini PC is gone, and the rehearsal of the MCP servers needs its tables. So the whole catalog has to be loaded again, at the end of this phase. The maintainer changed the order of the runs: before, it was Go, Python and Rattle, and now it is **Rattle, Python and Go**.
+
+**It may answer a question of Phase 5.** PostgreSQL wrote twice as much to disk in the run of Go, which was also the first one. If the first one writes more again, and it is Rattle, the cause is the place. If it is still Go, the cause is in how it asks. It is one run of each, so it shows the way, and does not prove it. The image in Rattle is also newer than the one of Phase 5.
+
+The load was not done yet.
