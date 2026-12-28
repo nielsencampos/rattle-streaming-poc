@@ -1,0 +1,6 @@
+# Only what the image needs, so no .env and no .git can ever go in.
+*
+!pyproject.toml
+!uv.lock
+!src/tremor_consumer/**/*.py
+!src/tremor_producer/**/*.py
