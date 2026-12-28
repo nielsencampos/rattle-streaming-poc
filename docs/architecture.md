@@ -267,6 +267,7 @@ scripts/                 the checks and the captures
   compare_consumers.py   whether the consumers leave the same
   compare_mcp.py         whether the MCP servers answer the same
   rehearse.py            runs and measures the three images, with the whole catalog
+  rehearse_mcp.py        asks the MCP servers about the whole catalog
 site/                    the site, made from these texts
   src/                   its colors, and what the pages share
   home.md                the home page
