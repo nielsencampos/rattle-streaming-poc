@@ -28,6 +28,9 @@ htmlcov/
 /rattle/bazel-*
 /rattle/local.bazelrc
 
+# The program of the image in Rattle, which scripts/build_rattle_image.sh copies
+/docker/build/
+
 # Editors and operating systems
 .idea/
 .vscode/

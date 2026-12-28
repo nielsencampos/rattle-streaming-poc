@@ -225,6 +225,7 @@ assets/                  the logo
 docker/                  Kafka, PostgreSQL and the images of the consumers, on this machine only
   consumer-go.Dockerfile the image of the consumer in Go
   consumer-python.Dockerfile the image of the consumer in Python
+  consumer-rattle.Dockerfile the image of the consumer in Rattle
   docker-compose.yml     the images, the ports and the topic
   postgres/              creates the three users of the database
 docs/                    the texts, each one in three languages
@@ -254,6 +255,7 @@ rattle/                  what is proved
   tremor_pg/             the PostgreSQL client: messages, password and session
   wire/                  integers and bytes, never past the end
 scripts/                 the checks and the captures
+  build_rattle_image.sh  the image of the consumer in Rattle
   check_docs.py          links, languages, and this tree
   check_go.sh            all the checks of Go
   check_rattle.sh        all the proofs, with the compiler
@@ -303,7 +305,7 @@ README.md                where to start
 | The checks of each record and the log lines, for the consumer in Go | Go | 5 | Tested with the shared examples |
 | What the consumer in Go saves in PostgreSQL, in parts | Go | 5 | Tested with a real PostgreSQL |
 | The program of the consumer in Go | Go | 5 | Tested with a real Kafka and a real PostgreSQL, also stopped and killed |
-| The images of the consumers in Go and in Python | Docker | 5 | Tested in real containers, also stopped and killed |
+| The images of the three consumers | Docker | 5 | Tested in real containers, also stopped and killed. The one in Rattle only on the machine that has the compiler |
 | The comparison of what the consumers leave | Python | 5 | The three leave the same. Also tested with wrong ones |
 | The other two consumers, which check it | Python and Go | 5 | Ready |
 | MCP servers | Rattle, Go and Python | 6 | Planned |

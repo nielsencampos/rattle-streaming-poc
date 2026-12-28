@@ -1707,3 +1707,29 @@ Antes disso, o `compare_consumers.py` rodou a imagem e o `uv run consume` nos se
 **Visto falhar:** 13 mudanças, uma de cada vez. Na lista: o `.env`, o `.git`, tudo de `python/`, e nenhuma primeira linha que recusa tudo. Na imagem: outra versão do Python, nenhum digest, um `shell` em volta do programa, o usuário `root`, uma senha, e nenhum código do producer. E `restart: always`, `restart: no`, e o programa saindo com código 1.
 
 **Não conferido:** o mesmo que na de Go. Além disso, a construção aqui usou a rede da máquina, por um proxy. A normal está no CI.
+
+## A imagem do consumer em Rattle
+
+28/12/2026, no mini PC, com o Docker 29.10.2. Ela segue a forma das outras duas. Nada em `rattle/` mudou, então as provas do [pull request 129](https://github.com/nielsencampos/rattle-streaming-poc/pull/129) são deste mesmo programa.
+
+- **O que há nela:** o programa e mais nada. Ele tem 356.512 bytes, e a imagem, 128 kB comprimida. O programa não precisa de nenhuma biblioteca e não abre nenhum arquivo, então nada mais precisa estar lá. Ele roda como o usuário 65532.
+- **Nada é compilado no Docker.** O `scripts/build_rattle_image.sh` copia o programa que o Bazel fez para uma pasta fora do Git, e constrói a imagem. O link do Bazel sai do projeto, e o Docker não o segue.
+- **O comando recusa** uma mudança sem commit, um compilador ou um Rattle diferente dos que estão no `check_rattle.sh`, e um programa que não existe. Ele também recusa um programa mais antigo do que o código, porque o commit da etiqueta estaria errado. Quem diz isso é o Bazel, sem compilar nada.
+- **O Compose sozinho não a constrói:** sem as etiquetas, o `Dockerfile` para, com o nome do comando.
+
+**O teste é o das outras duas,** com um nome a mais na lista, e as três passaram:
+
+| O que aconteceu | O que o consumer fez | O que o Docker fez |
+|---|---|---|
+| 3.000 records | Salvou todos, e recusou os que tinha de recusar | |
+| `docker stop` | Saiu com código 0, em menos de 5 segundos | Nada |
+| Uma senha errada | Saiu com código 0, depois de uma conexão recusada no log do PostgreSQL | Nada |
+| `kill -9` no meio de uma parte | Seguiu do offset 1.000, sem perder nem repetir nada | Iniciou de novo, uma vez |
+
+- **É a primeira vez que ele roda como processo 1,** que não recebe um sinal que não pediu. Ele recebe o SIGTERM, porque o lê de um `signalfd`.
+- **O programa de dentro** tem o mesmo SHA-256 do que o Bazel fez e da etiqueta. Um teste próprio o tira da imagem e os compara.
+- **O CI não constrói nem testa esta imagem,** porque não tem o compilador. Lá os testes são pulados, e o log diz por quê. A imagem só será publicada na Fase 7.
+
+**Visto falhar:** doze mudanças na imagem, uma de cada vez: `restart: always`, `restart: no`, um `shell` em volta do programa, o usuário `root`, uma senha na imagem, uma rede própria, o tópico que não é entregue, outro programa, o SHA-256 de outro arquivo, a etiqueta de outro commit, o `.env` na lista do que o Docker recebe, e o Compose sem o comando. O comando também recusou os cinco casos que tem de recusar.
+
+**Não conferido:** um computador que reinicia de verdade, outra arquitetura além de `amd64`, e a imagem com limites de CPU e de memória, que são do ensaio. As recusas do comando foram vistas à mão, e nenhum teste as tem.

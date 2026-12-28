@@ -6,9 +6,11 @@ with the settings of `docker/docker-compose.yml`. The servers are real too, and 
 own.
 """
 
+import hashlib
 import json
 import os
 import re
+import subprocess
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -27,7 +29,9 @@ from doc_files import ROOT
 from real_kafka import COMPOSE, broker, docker
 
 # The services of Compose, one for each image. A new one goes through every test.
-SERVICES = ["consume-go", "consume-python"]
+SERVICES = ["consume-go", "consume-python", "consume-rattle"]
+# What only the machine that has the compiler of Rattle has, as rattle/MODULE.bazel says.
+COMPILER = ROOT / "rattle" / "local.bazelrc"
 EXAMPLE = ROOT / ".env.example"
 # How long a consumer with nothing to do may take to leave. Docker kills it after 10 seconds.
 QUICK_S = 5
@@ -104,6 +108,7 @@ def built(
 ) -> Iterator[tuple[str, Path]]:
     """
     Build the image of a service, with a name of its own: the one of the project stays as it is.
+    The one in Rattle has a command for that, and it is skipped where there is no compiler.
 
     Args:
         request (pytest.FixtureRequest): Has the name of the service.
@@ -114,14 +119,21 @@ def built(
 
     Raises:
         RuntimeError: As in `docker`, also if the image does not build.
+        CalledProcessError: If the command of the one in Rattle fails.
     """
     service = str(request.param)
     image = f"tremor-test-{service}:{os.getpid()}"
     file = tmp_path_factory.mktemp(service) / "image.json"
     file.write_text(json.dumps({"services": {service: {"image": image}}}))
-    docker(
-        "compose", "--env-file", str(EXAMPLE), "-f", str(COMPOSE), "-f", str(file), "build", service
-    )
+    files = ["-f", str(COMPOSE), "-f", str(file)]
+
+    if service != "consume-rattle":
+        docker("compose", "--env-file", str(EXAMPLE), *files, "build", service)
+    elif COMPILER.exists():
+        subprocess.run([ROOT / "scripts" / "build_rattle_image.sh", *files[2:]], check=True)
+    else:
+        pytest.skip("the compiler of Rattle is not on this machine, so there is no program")
+
     yield service, file
     docker("image", "rm", image)
 
@@ -255,6 +267,40 @@ def test_no_password_inside(built: tuple[str, Path]) -> None:
 
     assert len(passwords) == 4
     assert [word for word in [*passwords, "PASSWORD"] if word in said] == []
+
+
+@pytest.mark.parametrize("built", ["consume-rattle"], indirect=True)
+def test_where_the_program_in_rattle_comes_from(built: tuple[str, Path], tmp_path: Path) -> None:
+    """
+    The program inside the image is the one that Bazel made, and the labels say so. They also have
+    the commit of this project, and the commit and the compiler that `check_rattle.sh` pins.
+
+    Args:
+        built (tuple[str, Path]): The service, and the file with its image.
+        tmp_path (Path): Where the program goes, out of the image.
+    """
+    service, file = built
+    image = json.loads(file.read_text())["services"][service]["image"]
+    id = docker("create", image).strip()
+    docker("cp", f"{id}:/consume", str(tmp_path / "consume"))
+    docker("rm", id)
+    inside = hashlib.sha256((tmp_path / "consume").read_bytes()).hexdigest()
+    made = ROOT / "rattle" / "bazel-bin" / "consumer" / "program" / "consume"
+    script = (ROOT / "scripts" / "check_rattle.sh").read_text()
+    pins = dict(re.findall(r"^(COMMIT|COMPILER_SHA256)=(\w+)$", script, re.MULTILINE))
+    git = ["git", "-C", str(ROOT), "rev-parse", "HEAD"]
+    head = subprocess.run(git, capture_output=True, text=True, check=True).stdout.strip()
+
+    assert inside == hashlib.sha256(made.read_bytes()).hexdigest()
+    labels = json.loads(docker("image", "inspect", image))[0]["Config"]["Labels"]
+    # Compose adds some of its own.
+    assert {name: said for name, said in labels.items() if not name.startswith("com.docker.")} == {
+        "org.opencontainers.image.revision": head,
+        "tremor.rattle.revision": pins["COMMIT"],
+        "tremor.compiler.sha256": pins["COMPILER_SHA256"],
+        "tremor.program.sha256": inside,
+        "tremor.proofs": "https://github.com/nielsencampos/rattle-streaming-poc/pull/129",
+    }
 
 
 def test_what_it_is_made_of() -> None:

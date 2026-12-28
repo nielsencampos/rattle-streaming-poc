@@ -21,7 +21,7 @@ The address is always `127.0.0.1`, the database is `tremor` and the partition is
 
 ### In a container
 
-The ones in Go and in Python also have an image: `consume-go` and `consume-python`. From the root of the project, with Kafka and PostgreSQL running and `.env` ready, these commands build and start the one in Go, show its log, and stop it. For the one in Python, only the name changes:
+The three also have an image: `consume-go`, `consume-python` and `consume-rattle`. From the root of the project, with Kafka and PostgreSQL running and `.env` ready, these commands build and start the one in Go, show its log, and stop it. For the one in Python, only the name changes:
 
 ```bash
 docker compose --env-file .env -f docker/docker-compose.yml up --detach --build consume-go
@@ -29,7 +29,16 @@ docker compose --env-file .env -f docker/docker-compose.yml logs --follow consum
 docker compose --env-file .env -f docker/docker-compose.yml stop consume-go
 ```
 
-It never starts with the others: it only does by its name. Docker starts it again if it dies or breaks, and leaves it alone after `stop`, or if it stops by itself, as in [decision 44](adr/0044-when-docker-starts-it-again.md). `docker run --env-file` does not do the same: it keeps the quotes of `.env` as a part of the password, and Compose takes them out.
+The image of the one in Rattle has a command of its own, since the program comes from the compiler and not from Docker. It only works on the computer that has the compiler, with everything committed and the program already made. The log and the end are as above, with `consume-rattle`:
+
+```bash
+scripts/build_rattle_image.sh
+docker compose --env-file .env -f docker/docker-compose.yml up --detach consume-rattle
+```
+
+Its labels say where the program comes from: the commits of this project and of Rattle, the SHA-256 of the compiler and of the program, and the pull request with the output of the proofs. The CI neither builds nor tests this image, and nobody can download it: it is only published in Phase 7.
+
+None of them starts with the others: each one only does by its name. Docker starts it again if it dies or breaks, and leaves it alone after `stop`, or if it stops by itself, as in [decision 44](adr/0044-when-docker-starts-it-again.md). `docker run --env-file` does not do the same: it keeps the quotes of `.env` as a part of the password, and Compose takes them out.
 
 ## Sentences of the log
 
