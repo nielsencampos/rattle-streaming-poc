@@ -9,7 +9,7 @@ Os exemplos estão em `testdata/mcp-v1/`:
 | Arquivo | O que tem |
 |---|---|
 | `tools.json` | O que cada servidor anuncia: as instruções, e cada tool com a sua descrição e o seu schema |
-| `queries/` | O SQL de cada tool. Nenhuma outra pergunta vai para o PostgreSQL |
+| `queries/` | O SQL de cada tool. Nenhuma outra pergunta vai para o PostgreSQL. Cada um começa com `SELECT`, com o seu `WITH` dentro ([decisão 64](adr/0064-postgresql-writes-the-answer.pt-BR.md)) |
 | `rows.sql` | Linhas inventadas, para os exemplos |
 | `cases.json` | Perguntas sobre essas linhas, cada uma com os seus valores e a sua resposta, ou o seu erro |
 

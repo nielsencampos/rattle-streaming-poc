@@ -45,6 +45,18 @@ O limite é de 5 segundos. Um índice deixaria algumas delas mais rápidas, e de
 
 **Cada consulta começa com `SELECT`,** porque o cliente em Rattle não aceita outra como pergunta ([decisão 35](0035-a-signal-does-not-stop-a-save.pt-BR.md)). Um `WITH` fica dentro dele, onde o PostgreSQL recusa um que escreve.
 
+Um `WITH` fora, antes do `SELECT`, seria mais fácil de ler, e dá as mesmas respostas no mesmo tempo. Mas o cliente teria de aceitar uma pergunta que começa com `WITH`, e uma dessas pode mudar linhas:
+
+```sql
+WITH changed AS (UPDATE earthquakes SET place = '' RETURNING *) SELECT * FROM changed
+```
+
+- **Para o `tremor_mcp`,** o PostgreSQL ainda a recusaria: esse usuário só pode ler.
+- **Para o consumer em Rattle,** não. Ele usa o mesmo cliente, e o usuário dele pode inserir e atualizar. O que o cliente recusa é a única barreira ali.
+- **Com ele dentro do `SELECT`,** o PostgreSQL recusa o `WITH` que escreve, para qualquer usuário.
+
+O preço é um nível a mais de recuo. Isso não fecha tudo: um `SELECT` ainda pode chamar uma função que escreve (decisão 35).
+
 ## Consequências
 
 - Os servidores não servem para conferir o SQL: um erro nele está nos três. O `cases.json` tem as respostas sobre linhas feitas para isso, e o ensaio compara com SQL escrito à parte.
