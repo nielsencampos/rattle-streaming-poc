@@ -20,9 +20,9 @@ Three things can go wrong: a text that is not in UTF-8, bytes that are not a num
 
 **A value is always good, and `write` cannot fail.** A text is made from a `&str`, which is in UTF-8. A number is made from an `i64`, or is one that was read. A list is made from values, and an object from names and values. No function takes the bytes of a number, and none asks the caller for anything.
 
-**`copy` takes a part of a value that was read.** The server needs it to answer with the same `id` as the request, and a number keeps the bytes that it had.
+**`copy` takes a part of a value that was read.** The server needs it to answer with the same `id` as the request, and the bytes of a number stay the same.
 
-**There is one way to write each value:** no spaces, and an escape only for the quote, the backslash and the 32 control characters. The characters outside ASCII go out as they are, `U+2028` too.
+**There is one way to write each value:** no spaces, and an escape only for the quote, the backslash and the 32 control characters. The other characters go out as they are, `U+2028` too.
 
 **The line break at the end is not written.** Who sends the line adds it.
 

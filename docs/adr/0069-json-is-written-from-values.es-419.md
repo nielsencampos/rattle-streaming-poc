@@ -22,7 +22,7 @@ Tres cosas pueden salir mal: un texto que no está en UTF-8, bytes que no son un
 
 **`copy` toma una parte de un valor que se leyó.** El servidor la necesita para responder con el mismo `id` del pedido, y un número mantiene los bytes que tenía.
 
-**Hay una sola manera de escribir cada valor:** sin espacios, y con escape solo para las comillas, la barra invertida y los 32 caracteres de control. Los caracteres fuera de ASCII salen como son, `U+2028` también.
+**Hay una sola manera de escribir cada valor:** sin espacios, y con escape solo para las comillas, la barra invertida y los 32 caracteres de control. Los demás caracteres salen como son, `U+2028` también.
 
 **El salto de línea del final no se escribe.** Quien envía la línea lo agrega.
 

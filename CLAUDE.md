@@ -51,7 +51,7 @@ uv run python ../scripts/capture_kafka.py --port 9092 --out /tmp/capture   # byt
 uv run python ../scripts/capture_postgres.py --out /tmp/capture   # the same for PostgreSQL, in a container of its own; needs Docker
 uv run python ../scripts/capture_session.py --out /tmp/capture   # what it answers to each step of our session; needs Docker
 uv run python ../scripts/capture_scram.py --out /tmp/capture   # a login with an example password; it changes each time; needs Docker
-uv run python ../scripts/rattle_testdata.py                      # copy them to the tests of rattle/, after a capture; the sentences of docs/consumer.md too, after a change there
+uv run python ../scripts/rattle_testdata.py                      # copy them to the tests of rattle/, after a capture; the sentences of docs/consumer.md and the tools of the MCP servers too, after a change there
 uv run --env-file ../.env alembic upgrade head                   # the tables, on the local PostgreSQL
 uv run --env-file ../.env produce --once                         # read the feeds and publish, once
 uv run --env-file ../.env show-messages --last 5                 # what is in the topic

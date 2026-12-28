@@ -9,8 +9,8 @@ The examples of log lines and of messages become tests of `log` and of `event`, 
 Python goes to `event` too, in `src/utf8.rt`. The settings of the consumers become tests of
 `consumer`, in `src/environments.rt`, and so do the sentences of docs/consumer.md, in `src/page.rt`:
 a sentence of the page with no example here is an error. The lines of JSON become tests of `json`,
-in `src/examples.rt`. A test in Python fails if a copy is not
-what this script writes. In `python/`:
+in `src/examples.rt`, and the tools of the MCP servers go next to it, as they are and as Python
+writes them. A test in Python fails if a copy is not what this script writes. In `python/`:
 
     uv run python ../scripts/rattle_testdata.py
 """

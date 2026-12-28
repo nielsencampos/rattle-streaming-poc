@@ -36,7 +36,7 @@ from Rattle.json.crate.needs use
     writer-write_nodes-returns-else-split_first-2-goal, writer-write_nodes-returns-goal
 use Rattle.json.specs.Reading as reading
 from Rattle.json.specs.Reading use State
-from Rattle.json.specs.Flat use OneNode, flat, flat_members, flat_values, tree
+from Rattle.json.specs.Flat use OneNode, flat, flat_members, tree
 from Rattle.json.specs.Lemmas.Parts use found_next, next_member, tree_of, whole_of
 from Rattle.json.specs.Lemmas.Put use integer_is, put_line
 from Rattle.json.specs.Lemmas.Shorter use UpTo, number_most, step_shorter
