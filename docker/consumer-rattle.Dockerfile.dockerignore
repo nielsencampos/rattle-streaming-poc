@@ -1,0 +1,3 @@
+# Docker gets nothing of the project but the program, so .env and .git never go in.
+*
+!docker/build/consume

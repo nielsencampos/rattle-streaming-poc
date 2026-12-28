@@ -21,7 +21,7 @@ O endereço é sempre `127.0.0.1`, o banco é `tremor` e a partição é a 0. Ne
 
 ### Em um contêiner
 
-O de Go e o de Python também têm uma imagem: `consume-go` e `consume-python`. Na raiz do projeto, com o Kafka e o PostgreSQL rodando e o `.env` pronto, estes comandos constroem e iniciam o de Go, mostram o log e o param. Para o de Python, só o nome muda:
+Os três também têm uma imagem: `consume-go`, `consume-python` e `consume-rattle`. Na raiz do projeto, com o Kafka e o PostgreSQL rodando e o `.env` pronto, estes comandos constroem e iniciam o de Go, mostram o log e o param. Para o de Python, só o nome muda:
 
 ```bash
 docker compose --env-file .env -f docker/docker-compose.yml up --detach --build consume-go
@@ -29,7 +29,16 @@ docker compose --env-file .env -f docker/docker-compose.yml logs --follow consum
 docker compose --env-file .env -f docker/docker-compose.yml stop consume-go
 ```
 
-Ele nunca sobe com os outros: só pelo nome. O Docker o inicia de novo se ele morrer ou quebrar, e o deixa em paz depois do `stop`, ou se ele parar por conta própria, como na [decisão 44](adr/0044-when-docker-starts-it-again.pt-BR.md). O `docker run --env-file` não faz o mesmo: ele mantém as aspas do `.env` como parte da senha, e o Compose as tira.
+A imagem do de Rattle tem um comando próprio, porque o programa vem do compilador, e não do Docker. Ele só funciona no computador que tem o compilador, sem mudança fora do Git e com o programa já feito. O log e a parada são como acima, com `consume-rattle`:
+
+```bash
+scripts/build_rattle_image.sh
+docker compose --env-file .env -f docker/docker-compose.yml up --detach consume-rattle
+```
+
+As etiquetas dela dizem de onde o programa vem: o commit deste projeto e o do Rattle, o SHA-256 do compilador e o do programa, e o pull request com a saída das provas. O CI não constrói nem testa esta imagem, e ninguém pode baixá-la: ela só será publicada na Fase 7.
+
+Nenhum deles sobe com os outros: cada um só pelo nome. O Docker o inicia de novo se ele morrer ou quebrar, e o deixa em paz depois do `stop`, ou se ele parar por conta própria, como na [decisão 44](adr/0044-when-docker-starts-it-again.pt-BR.md). O `docker run --env-file` não faz o mesmo: ele mantém as aspas do `.env` como parte da senha, e o Compose as tira.
 
 ## Frases do log
 

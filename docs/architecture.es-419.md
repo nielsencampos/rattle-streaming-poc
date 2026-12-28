@@ -225,6 +225,7 @@ assets/                  el logo
 docker/                  Kafka, PostgreSQL y las imágenes de los consumers, solo en esta máquina
   consumer-go.Dockerfile la imagen del consumer en Go
   consumer-python.Dockerfile la imagen del consumer en Python
+  consumer-rattle.Dockerfile la imagen del consumer en Rattle
   docker-compose.yml     las imágenes, los puertos y el tópico
   postgres/              crea los tres usuarios de la base de datos
 docs/                    los textos, cada uno en tres idiomas
@@ -254,6 +255,7 @@ rattle/                  lo que tiene prueba formal
   tremor_pg/             el cliente de PostgreSQL: mensajes, contraseña y sesión
   wire/                  enteros y bytes, nunca más allá del final
 scripts/                 las verificaciones y las capturas
+  build_rattle_image.sh  la imagen del consumer en Rattle
   check_docs.py          los enlaces, los idiomas y este árbol
   check_go.sh            todas las verificaciones de Go
   check_rattle.sh        todas las pruebas formales, con el compilador
@@ -303,7 +305,7 @@ README.md                por dónde empezar
 | Las verificaciones de cada record y las líneas de log, para el consumer en Go | Go | 5 | Probadas con los ejemplos compartidos |
 | Lo que el consumer en Go guarda en PostgreSQL, en partes | Go | 5 | Probado con un PostgreSQL real |
 | El programa del consumer en Go | Go | 5 | Probado con un Kafka y un PostgreSQL reales, también detenidos y muertos |
-| Las imágenes de los consumers en Go y en Python | Docker | 5 | Probadas en contenedores reales, también detenidos y muertos |
+| Las imágenes de los tres consumers | Docker | 5 | Probadas en contenedores reales, también detenidos y muertos. La del consumer en Rattle, solo en la máquina que tiene el compilador |
 | La comparación de lo que dejan los consumers | Python | 5 | Los tres dejan lo mismo. También puesta a prueba con otros equivocados |
 | Los otros dos consumers, que lo verifican | Python y Go | 5 | Listos |
 | Servidores MCP | Rattle, Go y Python | 6 | Planeada |

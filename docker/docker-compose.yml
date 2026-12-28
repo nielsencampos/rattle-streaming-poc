@@ -125,6 +125,25 @@ services:
       TREMOR_KAFKA_PORT: ${TREMOR_KAFKA_PORT:-9092}
       TREMOR_POSTGRES_PORT: ${TREMOR_POSTGRES_PORT:-5432}
 
+  # The consumer in Rattle, the same way. Its image is only built where the compiler is, by a command of
+  # its own:
+  #
+  #   scripts/build_rattle_image.sh
+  #   docker compose --env-file .env -f docker/docker-compose.yml up -d consume-rattle
+  consume-rattle:
+    build:
+      context: ..
+      dockerfile: docker/consumer-rattle.Dockerfile
+    image: tremor-consumer-rattle:phase-5
+    profiles: [consume-rattle]
+    network_mode: host
+    restart: on-failure
+    environment:
+      POSTGRES_CONSUMER_PASSWORD: ${POSTGRES_CONSUMER_PASSWORD:?set it in .env}
+      TREMOR_TOPIC: ${TREMOR_TOPIC:-earthquakes}
+      TREMOR_KAFKA_PORT: ${TREMOR_KAFKA_PORT:-9092}
+      TREMOR_POSTGRES_PORT: ${TREMOR_POSTGRES_PORT:-5432}
+
 volumes:
   kafka-data:
   postgres-data:
