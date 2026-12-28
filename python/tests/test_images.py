@@ -305,7 +305,8 @@ def test_licenses(built: tuple[str, Path], tmp_path: Path) -> None:
     docker("cp", f"{id}:/licenses", str(tmp_path))
     docker("cp", f"{id}:/consume", str(tmp_path / "consume"))
     docker("rm", id)
-    found = {str(path.relative_to(tmp_path / "licenses")) for path in tmp_path.rglob("*")}
+    licenses = tmp_path / "licenses"
+    found = {str(path.relative_to(licenses)) for path in licenses.rglob("*")}
 
     if service == "consume-go":
         # Go writes them in each program. `go.mod` also has the ones of the MCP server.
