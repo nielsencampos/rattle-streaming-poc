@@ -1885,8 +1885,10 @@ O mesmo resultado, com um esforço muito diferente. As linhas são contadas como
 |  | Programa | Especificação | Prova | Código de fora |
 |---|---|---|---|---|
 | Python | 1.580 linhas | nenhuma | nenhuma | os clientes do Kafka e do PostgreSQL |
-| Go | 3.401 linhas | nenhuma | nenhuma | os clientes do Kafka e do PostgreSQL |
+| Go | 2.663 linhas | nenhuma | nenhuma | os clientes do Kafka e do PostgreSQL |
 | Rattle | 16.179 linhas | 7.289 linhas | 16.999 linhas | nenhum |
+
+**Corrigido no mesmo dia:** a linha de Go dizia 3.401. Ela contava as 738 linhas de `go/internal/servers`, que só os testes usam.
 
 **Não é uma comparação de linguagens.** Python e Go usam clientes prontos, e o de Rattle tem os seus, escritos do zero. Uma boa parte da diferença é isso. O que o esforço compra está nas partes provadas, e os diários dizem quais são.
 
@@ -1906,6 +1908,6 @@ O mesmo resultado, com um esforço muito diferente. As linhas são contadas como
 
 **A auditoria do fim da fase não achou nenhum defeito nos programas,** e achou duas frases antigas no README: uma dizia que faltavam as imagens e o ensaio, e a outra que o consumer em Rattle só roda onde está o compilador. As duas estão corrigidas. Ela leu o que mudou desde a leitura de antes das imagens, e o centro do consumer em Python. Ela não leu o projeto inteiro de novo.
 
-**Um teste falhou uma vez no CI, e a causa não está provada.** No `TestKafkaGoesAway`, de Go, o Kafka não voltou depois de ser morto. A segunda execução passou. O Docker ainda pode listar um contêiner como ativo por até uns 160 ms depois do fim dele, e o Compose poderia então deixá-lo como está. Mas 101 mortes seguidas de um início, aqui, nunca falharam, então nada foi mudado. Se a falha voltar, é por aí que se começa.
+**Um teste falhou duas vezes no CI, e a causa não está provada.** No `TestKafkaGoesAway`, de Go, o Kafka não voltou, [uma vez](https://github.com/nielsencampos/rattle-streaming-poc/actions/runs/52310331833/attempts/1) depois de ser morto e [uma vez](https://github.com/nielsencampos/rattle-streaming-poc/actions/runs/52327688031/attempts/1) depois de ser parado. Nas duas vezes, a segunda execução passou. O Docker ainda pode listar um contêiner como ativo por até uns 160 ms depois do fim dele, e o Compose poderia então deixá-lo como está. Depois da primeira falha nada foi mudado, porque 101 mortes seguidas de um início, aqui, nunca falharam. Depois da segunda, o teste espera até que o Docker não liste mais o contêiner como ativo, e só então o inicia de novo. O `test_outages`, de Python, faz o mesmo e ganhou a mesma espera. A falha nunca apareceu fora do CI, então só as próximas execuções lá podem mostrar que a causa era essa.
 
 **Fica para a Fase 7:** as [três perguntas](#perguntas-para-a-fase-7) do ensaio, e as medidas finais.

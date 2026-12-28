@@ -1885,8 +1885,10 @@ The same result, with a very different effort. The lines are counted as in the [
 |  | Program | Specification | Proof | Code from outside |
 |---|---|---|---|---|
 | Python | 1,580 lines | none | none | the clients of Kafka and PostgreSQL |
-| Go | 3,401 lines | none | none | the clients of Kafka and PostgreSQL |
+| Go | 2,663 lines | none | none | the clients of Kafka and PostgreSQL |
 | Rattle | 16,179 lines | 7,289 lines | 16,999 lines | none |
+
+**Corrected on the same day:** the line of Go said 3,401. It counted the 738 lines of `go/internal/servers`, which only the tests use.
 
 **It is not a comparison of languages.** Python and Go use ready clients, and the one in Rattle has its own, written from zero. A good part of the difference is that. What the effort buys is in the parts that are proved, and the journals say which ones.
 
@@ -1906,6 +1908,6 @@ The same result, with a very different effort. The lines are counted as in the [
 
 **The audit of the end of the phase found no defect in the programs,** and two old sentences in the README: one said that the images and the rehearsal were missing, and the other that the consumer in Rattle only runs where the compiler is. Both are corrected. It read what changed since the reading before the images, and the core of the consumer in Python. It did not read the whole project again.
 
-**A test failed once in the CI, and its cause is not proved.** In `TestKafkaGoesAway`, of Go, Kafka did not start again after it was killed. The second run passed. Docker may still list a container as running for up to about 160 ms after it ends, and Compose could then leave it as it is. But 101 kills followed by a start, here, never failed, so nothing was changed. If it comes back, this is where to look first.
+**A test failed twice in the CI, and its cause is not proved.** In `TestKafkaGoesAway`, of Go, Kafka did not start again, [once](https://github.com/nielsencampos/rattle-streaming-poc/actions/runs/52310331833/attempts/1) after it was killed and [once](https://github.com/nielsencampos/rattle-streaming-poc/actions/runs/52327688031/attempts/1) after it was stopped. Both times, the second run passed. Docker may still list a container as running for up to about 160 ms after it ends, and Compose could then leave it as it is. After the first failure nothing was changed, since 101 kills followed by a start, here, never failed. After the second one, the test waits until Docker no longer lists the container as running, and only then starts it again. `test_outages`, of Python, does the same thing and got the same wait. The failure never came outside the CI, so only the next runs there can show that this was the cause.
 
 **Left for Phase 7:** the [three questions](#questions-for-phase-7) of the rehearsal, and the final measurements.

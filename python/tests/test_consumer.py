@@ -21,6 +21,7 @@ from confluent_kafka import Consumer, KafkaError, KafkaException
 from confluent_kafka.admin import AdminClient
 
 import tremor_consumer.reader as reader_module
+from check_consumer import until
 from conftest import Stack
 from doc_files import ENGLISH, ROOT, TRANSLATIONS, translate
 from real_kafka import Broker, address_of
@@ -465,6 +466,8 @@ def test_outages(
     if service == "postgres":
         consumer.wait_for("trying again")
 
+    # Docker may list it as running for a moment after its end, and Compose would not start it.
+    assert until(lambda: not migrated.compose("ps", "--quiet", "--status", "running", service))
     migrated.compose("up", "--detach", "--wait", service)
     kafka.wait_ready()
     fill(kafka, topic, [good(number) for number in range(6_000, 6_010)])

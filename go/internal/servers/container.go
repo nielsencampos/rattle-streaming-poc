@@ -126,13 +126,18 @@ func (c *container) Kill(t *testing.T) {
 	c.compose(t, "kill", c.service)
 }
 
-// Again starts the server with the same data, and waits until it answers.
+// Again starts the server with the same data, and waits until it answers. Docker may list it as
+// running for a moment after its end, and Compose would then not start it: so it waits for that
+// first.
 //
 // Returns:
 //
 //	Its new port.
 func (c *container) Again(t *testing.T) uint16 {
 	t.Helper()
+	Eventually(t, "the end of the container", func() bool {
+		return c.compose(t, "ps", "--quiet", "--status", "running", c.service) == ""
+	})
 	c.compose(t, "up", "--detach", "--wait", c.service)
 	return c.published(t)
 }
