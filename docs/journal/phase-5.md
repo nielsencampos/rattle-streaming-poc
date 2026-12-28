@@ -1733,3 +1733,32 @@ Before that, `compare_consumers.py` ran the image and `uv run consume` in its tw
 **Seen failing:** twelve changes in the image, one at a time: `restart: always`, `restart: no`, a shell around the program, the user `root`, a password in the image, a network of its own, the topic not handed over, another program, the SHA-256 of another file, the label of another commit, `.env` in the list of what Docker gets, and Compose without the command. The command also refused the five cases that it has to.
 
 **Not checked:** a computer that really starts again, another architecture than `amd64`, and the image with limits of CPU and memory, which are of the rehearsal. The refusals of the command were seen by hand, and no test has them.
+
+## The image with the compiler
+
+2026-12-28, on the mini PC. Rattle has no ready binary, and its compiler took hours to build. So almost nobody could repeat our proofs. The image of [decision 63](../adr/0063-an-image-with-the-compiler.md) has the finished compiler and everything else that `scripts/check_rattle.sh` needs. That script did not change.
+
+**Everything was proved from zero inside it,** with no folder and no cache of the mini PC, and with the command of the README:
+
+| | 12 jobs, the default here | 4 jobs |
+|---|---|---|
+| Result | Passed | Passed |
+| Time, with the downloads | 8 min 26 s | 8 min 31 s |
+| Peak of memory, all processes | 18.9 GiB | 16.7 GiB |
+| Disk, besides the image | 12 GB | 11.7 GB |
+
+- **The program is the same.** The `consume` made there has the SHA-256 of the one of the mini PC, byte for byte.
+- **Size:** 455 MB compressed and 1.72 GB on the disk. The biggest layer has 514 MB on the disk.
+- **The isolation of Bazel** is `processwrapper-sandbox`, with no `--privileged`. It is the same as on the mini PC. It gives each action a folder of its own, but does not cut the network or hide the rest of the disk.
+
+**What was found:**
+
+- **The ready `antt` had the personal folder of who built it.** Cargo writes the path of each library in the program. So `antt` is made again inside Docker, in a folder that is nobody's. In our 200 `.antt` files, the two gave the same output or the same refusal.
+- **There are two `antt`.** The ready one only checks the layout: none of the 1,932 actions of the proofs names it, and the package `here` was proved in a copy without it. Bazel builds the other one from the code of Rattle, and 53 of those actions use it. That one takes part in the proofs.
+- **A library was withdrawn.** `serde_core` 1.0.229 left crates.io after the commit of Rattle. The lock file still brings it, but the script of Rattle that gathers the licenses does not use the lock file, and stopped. The `Dockerfile` changes a copy of that script, which now looks first at what the lock file brought.
+- **The lock file changes only in the allocator,** which Rattle replaces: `mimalloc` stays at the same version, and four packages that only it used leave. No other version changes.
+- **Our test of the images was too strict:** it asked for a digest also in a stage that starts from another one of the same file. Now it does not, and it still fails for a base with no digest.
+
+**Seen failing:** a wrong proof, another compiler when it runs, a change with no commit when the image is built, and the image started without the project.
+
+**Not checked:** another computer, a computer with only 16 GB of memory, another architecture, and the download from the registry, since the image is not published. The CI does not build it.

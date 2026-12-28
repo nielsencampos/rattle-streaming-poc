@@ -222,12 +222,14 @@ Todas las carpetas de los dos primeros niveles, y los archivos que más importan
   workflows/             el CI
     ci.yml               las verificaciones de cada pull request
 assets/                  el logo
-docker/                  Kafka, PostgreSQL y las imágenes de los consumers, solo en esta máquina
+docker/                  Kafka, PostgreSQL y las imágenes, solo en esta máquina
   consumer-go.Dockerfile la imagen del consumer en Go
   consumer-python.Dockerfile la imagen del consumer en Python
   consumer-rattle.Dockerfile la imagen del consumer en Rattle
   docker-compose.yml     las imágenes, los puertos y el tópico
   postgres/              crea los tres usuarios de la base de datos
+  rattle-compiler.Dockerfile el compilador de Rattle, para repetir las pruebas formales
+  rattle-compiler.sh     corre las pruebas formales, dentro de esa imagen
 docs/                    los textos, cada uno en tres idiomas
   adr/                   las decisiones, con sus motivos
   journal/               lo que pasó en cada fase
@@ -255,6 +257,7 @@ rattle/                  lo que tiene prueba formal
   tremor_pg/             el cliente de PostgreSQL: mensajes, contraseña y sesión
   wire/                  enteros y bytes, nunca más allá del final
 scripts/                 las verificaciones y las capturas
+  build_compiler_image.sh la imagen con el compilador
   build_rattle_image.sh  la imagen del consumer en Rattle
   check_docs.py          los enlaces, los idiomas y este árbol
   check_go.sh            todas las verificaciones de Go
@@ -306,6 +309,7 @@ README.md                por dónde empezar
 | Lo que el consumer en Go guarda en PostgreSQL, en partes | Go | 5 | Probado con un PostgreSQL real |
 | El programa del consumer en Go | Go | 5 | Probado con un Kafka y un PostgreSQL reales, también detenidos y muertos |
 | Las imágenes de los tres consumers | Docker | 5 | Probadas en contenedores reales, también detenidos y muertos. La del consumer en Rattle, solo en la máquina que tiene el compilador |
+| Una imagen con el compilador, para repetir las pruebas formales | Docker | 5 | Todas las pruebas formales corrieron en ella, desde cero. El CI no la construye |
 | La comparación de lo que dejan los consumers | Python | 5 | Los tres dejan lo mismo. También puesta a prueba con otros equivocados |
 | Los otros dos consumers, que lo verifican | Python y Go | 5 | Listos |
 | Servidores MCP | Rattle, Go y Python | 6 | Planeada |

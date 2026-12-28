@@ -125,6 +125,16 @@ This consumer is the one in Python, which has no proof. The [page of the consume
 
 To start again from nothing, `docker compose --env-file .env -f docker/docker-compose.yml down --volumes` **deletes everything** in Kafka and PostgreSQL. It is also the way out if the first start failed, or to use new passwords.
 
+### Repeat the proofs
+
+An image has the finished compiler of Rattle and everything else that the proofs need ([decision 63](docs/adr/0063-an-image-with-the-compiler.md)). **It is not published yet:** until then, only the computer that built the compiler can make it, with `scripts/build_compiler_image.sh`. From the root of the project:
+
+```bash
+docker run --rm --volume "$PWD":/code:ro ghcr.io/nielsencampos/tremor-rattle-compiler:3237c14
+```
+
+It copies `rattle/` and `scripts/`, runs `scripts/check_rattle.sh` on the copy, and prints the summary. Nothing changes in your folder. It asks for about 19 GiB of memory with 12 jobs, or 17 GiB with `--jobs=4` at the end, 15 GB of disk and an x86-64 processor with AVX2. Each time, it downloads Rust, about 800 MB, and proves everything from zero. It trusts the compiler that we built, which comes with no proof about itself.
+
 ## Read more
 
 | To know | Read |

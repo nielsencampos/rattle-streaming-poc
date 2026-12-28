@@ -222,12 +222,14 @@ Todas as pastas dos dois primeiros níveis, e os arquivos que mais importam. O `
   workflows/             o CI
     ci.yml               as verificações de cada pull request
 assets/                  o logo
-docker/                  Kafka, PostgreSQL e as imagens dos consumers, só nesta máquina
+docker/                  Kafka, PostgreSQL e as imagens, só nesta máquina
   consumer-go.Dockerfile a imagem do consumer em Go
   consumer-python.Dockerfile a imagem do consumer em Python
   consumer-rattle.Dockerfile a imagem do consumer em Rattle
   docker-compose.yml     as imagens, as portas e o tópico
   postgres/              cria os três usuários do banco
+  rattle-compiler.Dockerfile o compilador do Rattle, para repetir as provas
+  rattle-compiler.sh     roda as provas, dentro dessa imagem
 docs/                    os textos, cada um em três idiomas
   adr/                   as decisões, com os motivos
   journal/               o que aconteceu em cada fase
@@ -255,6 +257,7 @@ rattle/                  o que é provado
   tremor_pg/             o cliente PostgreSQL: mensagens, senha e sessão
   wire/                  inteiros e bytes, nunca além do fim
 scripts/                 as verificações e as capturas
+  build_compiler_image.sh a imagem com o compilador
   build_rattle_image.sh  a imagem do consumer em Rattle
   check_docs.py          os links, os idiomas e esta árvore
   check_go.sh            todas as verificações do Go
@@ -306,6 +309,7 @@ README.md                por onde começar
 | O que o consumer em Go salva no PostgreSQL, em partes | Go | 5 | Testado com um PostgreSQL real |
 | O programa do consumer em Go | Go | 5 | Testado com um Kafka e um PostgreSQL reais, também parados e mortos |
 | As imagens dos três consumers | Docker | 5 | Testadas em contêineres reais, também parados e mortos. A do consumer em Rattle, só na máquina que tem o compilador |
+| Uma imagem com o compilador, para repetir as provas | Docker | 5 | Todas as provas rodaram nela, do zero. O CI não a constrói |
 | A comparação do que os consumers deixam | Python | 5 | O resultado dos três é igual. Também testada com outros errados |
 | Os outros dois consumers, que o conferem | Python e Go | 5 | Prontos |
 | Servidores MCP | Rattle, Go e Python | 6 | Planejada |

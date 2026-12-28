@@ -308,9 +308,13 @@ def test_what_it_is_made_of() -> None:
     Every image that a Dockerfile starts from has a tag and a digest, the one of Go has the version
     of `go.mod`, and the one of Python has the version of `.python-version`. Docker gets only the
     files of a list, and none that is hidden, as `.env`. A line with no `!` only takes files away.
+    A stage that starts from another one of the same file has no image of its own.
     """
     files = {file.name: file.read_text() for file in COMPOSE.parent.glob("*.Dockerfile")}
     bases = [base for text in files.values() for base in re.findall(r"^FROM (\S+)", text, re.M)]
+    stages = [
+        name for text in files.values() for name in re.findall(r"^FROM .+ AS (\S+)", text, re.M)
+    ]
     version = re.search(r"^go (\S+)$", (ROOT / "go" / "go.mod").read_text(), re.MULTILINE)
     python = (ROOT / "python" / ".python-version").read_text().strip()
 
@@ -318,7 +322,7 @@ def test_what_it_is_made_of() -> None:
     assert f"FROM golang:{version[1]}-" in files["consumer-go.Dockerfile"]
     assert f"FROM python:{python}-" in files["consumer-python.Dockerfile"]
 
-    for base in set(bases) - {"scratch"}:
+    for base in set(bases) - {"scratch", *stages}:
         assert re.fullmatch(r"[\w/]+:[\w.-]+@sha256:[0-9a-f]{64}", base)
 
     for name in files:
