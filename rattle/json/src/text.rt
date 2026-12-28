@@ -1,0 +1,192 @@
+//! Texts, whose escapes become the characters that they mean.
+
+use crate::scan::{expect, skip};
+
+ghost { use Rattle.json.specs.Reading as reading };
+ghost { use Rattle.json.specs.Written as rules };
+
+/// The number of a hexadecimal digit.
+///
+/// Args:
+///     byte: The digit, `0` to `9`, `a` to `f` or `A` to `F`.
+///
+/// Returns:
+///     Its number, or `None` if it is no digit.
+fn hex(byte: u8) -> Option<u32>
+    ensures { result ≡ rules.hex byte }
+    ensures small { (digit : ℕ) → result ≡ Some digit → digit < 16 }
+{
+    match byte {
+        b'0'..=b'9' => Some((byte - b'0') as u32),
+        b'a'..=b'f' => Some((byte - b'a' + 10) as u32),
+        b'A'..=b'F' => Some((byte - b'A' + 10) as u32),
+        _ => None,
+    }
+}
+
+/// Reads the four digits of a `\u`.
+///
+/// Args:
+///     input: The bytes from the first digit on.
+///
+/// Returns:
+///     Their number and the bytes after them, or `None` if they are not four digits.
+fn read_quad(input: &[u8]) -> Option<(u32, &[u8])>
+    ensures { reading.found result ≡ reading.quad_in input.now }
+    ensures small { (it : _) → result ≡ Some it → it.0 < 0x1_0000 }
+{
+    let (&[a, b, c, d], rest) = input.split_first_chunk::<4>()?;
+    let unit = ((hex(a)? * 16 + hex(b)?) * 16 + hex(c)?) * 16 + hex(d)?;
+    Some((unit, rest))
+}
+
+/// Reads the second half of a pair.
+///
+/// Args:
+///     input: The bytes after the first half.
+///
+/// Returns:
+///     The number of the half and the bytes after it, or `None` if there is no second half here.
+fn read_low(input: &[u8]) -> Option<(u32, &[u8])>
+    ensures { reading.found result ≡ reading.low_in input.now }
+    ensures small { (it : _) → result ≡ Some it → (0xdc00 ≤ it.0) × (it.0 < 0xe000) }
+{
+    let (low, rest) = read_quad(expect(b'u', expect(b'\\', input)?)?)?;
+    if low < 0xdc00 || low > 0xdfff {
+        return None;
+    }
+    Some((low, rest))
+}
+
+/// Finds the character of a `\u`, which may need a second one.
+///
+/// Args:
+///     unit: The number of the first four digits.
+///     input: The bytes after them.
+///
+/// Returns:
+///     The character and the bytes after it, or `None` if it is half of a pair without the other
+///     half in its place, which is no character (ADR 68).
+fn read_character(unit: u32, input: &[u8]) -> Option<(char, &[u8])>
+    requires { unit < 0x1_0000 }
+    ensures { reading.found result ≡ reading.character_in unit input.now }
+{
+    let mut code = unit;
+    let mut left = input;
+    if 0xd800 <= unit && unit <= 0xdbff {
+        let (low, rest) = read_low(input)?;
+        code = 0x1_0000 + (unit - 0xd800) * 0x400 + (low - 0xdc00);
+        left = rest;
+    }
+    Some((char::from_u32(code)?, left))
+}
+
+/// What a letter after a backslash means.
+///
+/// Args:
+///     letter: The letter.
+///
+/// Returns:
+///     The byte that it means, or `None` if it means nothing. `u` is not one of these.
+fn short(letter: u8) -> Option<u8>
+    ensures { result ≡ rules.short letter }
+{
+    match letter {
+        b'"' | b'\\' | b'/' => Some(letter),
+        b'b' => Some(8),
+        b'f' => Some(12),
+        b'n' => Some(b'\n'),
+        b'r' => Some(b'\r'),
+        b't' => Some(b'\t'),
+        _ => None,
+    }
+}
+
+/// Reads an escape, and adds what it means.
+///
+/// Args:
+///     input: The bytes after the backslash.
+///     out: Where the character goes, in UTF-8. It gets it at its end. With `None`, nothing is
+///         promised about it.
+///
+/// Returns:
+///     The bytes after the escape, or `None` if it is none of JSON, or half of a pair.
+fn read_escape<'a>(input: &'a [u8], out: &mut Vec<u8>) -> Option<&'a [u8]>
+    ensures {
+        reading.wrote out.new result ≡ reading.after_all out.old (reading.escape_in input.now)
+    }
+{
+    let (&letter, rest) = input.split_first()?;
+    if letter != b'u' {
+        out.push(short(letter)?);
+        return Some(rest);
+    }
+    let (unit, rest) = read_quad(rest)?;
+    let (character, rest) = read_character(unit, rest)?;
+    out.extend_from_slice(character.encode_utf8(&mut [0; 4]).as_bytes());
+    Some(rest)
+}
+
+/// Reads a piece of a text: a byte as it is, or an escape.
+///
+/// Args:
+///     byte: The first byte of the piece, which is not a quote.
+///     input: The bytes after it.
+///     out: Where what it means goes. It gets it at its end. With `None`, nothing is promised about
+///         it.
+///
+/// Returns:
+///     The bytes after the piece, or `None` if it is a control character or a wrong escape.
+fn read_piece<'a>(byte: u8, input: &'a [u8], out: &mut Vec<u8>) -> Option<&'a [u8]>
+    requires { byte ≢ 34 }
+    ensures {
+        reading.wrote out.new result ≡ reading.after_all out.old (reading.piece_in byte input.now)
+    }
+{
+    if byte == b'\\' {
+        return read_escape(input, out);
+    }
+    if byte < b' ' {
+        return None;
+    }
+    out.push(byte);
+    Some(input)
+}
+
+/// Reads a text.
+///
+/// Args:
+///     input: The bytes after its first quote.
+///
+/// Returns:
+///     What it means, in a `Vec` of its own, and the bytes after its last quote, or `None` if it
+///     does not end, or if a piece of it is wrong.
+pub(crate) fn read_text(input: &[u8]) -> Option<(Vec<u8>, &[u8])>
+    ensures { reading.found result ≡ reading.text_of input.now }
+{
+    let mut left = input;
+    let mut out = Vec::new();
+    'pieces: loop {
+        let (&byte, rest) = left.split_first()?;
+        if byte == b'"' {
+            return Some((out, rest));
+        }
+        left = read_piece(byte, rest, &mut out)?;
+    }
+}
+
+/// Reads a name of an object, and the colon after it.
+///
+/// Args:
+///     input: The bytes from its first quote on.
+///
+/// Returns:
+///     The name, with no escape, and the bytes after the colon, or `None` if there is no name or no
+///     colon.
+pub(crate) fn read_name(input: &[u8]) -> Option<(Vec<u8>, &[u8])>
+    ensures { reading.found result ≡ reading.name_in input.now }
+{
+    let (name, rest) = read_text(expect(b'"', input)?)?;
+    let rest = expect(b':', skip(rest))?;
+    Some((name, rest))
+}

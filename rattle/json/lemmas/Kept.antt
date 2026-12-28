@@ -1,0 +1,88 @@
+-- The nodes of a value keep all of it: `tree` finds it again.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
+from Rattle.json.specs.Flat use
+    first, flat, flat_members, flat_values, paired, tree, trees
+from Rattle.json.specs.Value use
+    Members, Value, Values, bool, list, member_and, no_members, no_values, null, number, object,
+    text, value_and
+from Rattle.json.types use node-Node as Node
+from native.List use drop_left, length, length-append, take_left
+from native.Nat use le_refl
+from std.List use List, [], ◌++◌, append-nil
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- A value has a node or more.
+pub some_nodes : (value : Value) → 1 ≤ length (flat value)
+some_nodes null = omega
+some_nodes (bool _) = omega
+some_nodes (number _) = omega
+some_nodes (text _) = omega
+some_nodes (list _) = omega
+some_nodes (object _) = omega
+
+-- The nodes of a value and then others: there is room for the others in the fuel that is left.
+room : (value : Value) (others : List Node) (fuel : ℕ)
+    → length (flat value ++ others) ≤ suc fuel → length others ≤ fuel
+room value others fuel fits = omega (fits, length-append (flat value) others, some_nodes value)
+
+mutual
+  -- The first value of some nodes, if they start with the ones of a value.
+  pub one_tree : (value : Value) (others : List Node) (fuel : ℕ)
+      → length (flat value ++ others) ≤ suc fuel
+      → trees (suc fuel) (flat value ++ others) ≡ value_and value (trees fuel others)
+  one_tree null _ _ _ = refl
+  one_tree (bool _) _ _ _ = refl
+  one_tree (number _) _ _ _ = refl
+  one_tree (text _) _ _ _ = refl
+  one_tree (list values) others fuel fits =
+      let inside = flat_values values in
+      ap₂ (λ within rest. value_and (list (trees fuel within)) (trees fuel rest))
+        (take_left inside others) (drop_left inside others)
+      ∙ ap (λ values. value_and (list values) (trees fuel others))
+        (all_trees values fuel (omega (fits, length-append inside others)))
+  one_tree (object members) others fuel fits =
+      let inside = flat_members members in
+      ap₂ (λ within rest. value_and (object (paired (trees fuel within))) (trees fuel rest))
+        (take_left inside others) (drop_left inside others)
+      ∙ ap (λ members. value_and (object members) (trees fuel others))
+        (all_members members fuel (omega (fits, length-append inside others)))
+
+  -- The values of a list.
+  pub all_trees : (values : Values) (fuel : ℕ) → length (flat_values values) ≤ fuel
+      → trees fuel (flat_values values) ≡ values
+  all_trees no_values zero _ = refl
+  all_trees no_values (suc _) _ = refl
+  all_trees (value_and value values) zero fits =
+      absurd (omega (fits, length-append (flat value) (flat_values values), some_nodes value))
+  all_trees (value_and value values) (suc fuel) fits =
+      one_tree value (flat_values values) fuel fits
+      ∙ ap (value_and value) (all_trees values fuel (room value (flat_values values) fuel fits))
+
+  -- The names and the values of an object.
+  pub all_members : (members : Members) (fuel : ℕ) → length (flat_members members) ≤ fuel
+      → paired (trees fuel (flat_members members)) ≡ members
+  all_members no_members zero _ = refl
+  all_members no_members (suc _) _ = refl
+  all_members (member_and _ _ _) zero fits = absurd (omega fits)
+  all_members (member_and name value members) (suc zero) fits =
+      absurd (omega (fits, length-append (flat value) (flat_members members), some_nodes value))
+  all_members (member_and name value members) (suc (suc fuel)) fits =
+      let few : length (flat value ++ flat_members members) ≤ suc fuel = omega fits in
+      ap (λ rest. paired (value_and (text name) rest))
+        (one_tree value (flat_members members) fuel few)
+      ∙ ap (member_and name value)
+        (all_members members fuel (room value (flat_members members) fuel few))
+
+-- The value of its own nodes.
+pub tree_back : (value : Value) → tree (flat value) ≡ value
+tree_back value = by (length (flat value)) (some_nodes value) (le_refl (length (flat value)))
+  where
+    by : (fuel : ℕ) → 1 ≤ fuel → length (flat value) ≤ fuel
+        → first (trees fuel (flat value)) ≡ value
+    by zero some _ = absurd (omega some)
+    by (suc fuel) _ fits =
+        let same = append-nil (flat value) in
+        ap (λ nodes. first (trees (suc fuel) nodes)) (sym same)
+        ∙ ap first (one_tree value [] fuel
+            (subst (λ nodes. length nodes ≤ suc fuel) (sym same) fits))

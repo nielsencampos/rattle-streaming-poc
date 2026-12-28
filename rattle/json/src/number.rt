@@ -1,0 +1,137 @@
+//! Numbers, which stay as they were written.
+
+ghost { use Rattle.json.specs.Reading as reading };
+
+/// Goes over one digit or more.
+///
+/// Args:
+///     input: The bytes that are left.
+///
+/// Returns:
+///     The bytes from the first one that is not a digit, or `None` if they do not start with one.
+fn after_digits(input: &[u8]) -> Option<&[u8]>
+    ensures { reading.left result ≡ reading.after_digits input.now }
+{
+    let (first, rest) = input.split_first()?;
+    if !first.is_ascii_digit() {
+        return None;
+    }
+    let mut left = rest;
+    while let Some((byte, rest)) = left.split_first() {
+        if !byte.is_ascii_digit() {
+            return Some(left);
+        }
+        left = rest;
+    }
+    Some(left)
+}
+
+/// Goes over a minus sign, if there is one.
+///
+/// Args:
+///     input: The bytes that are left.
+///
+/// Returns:
+///     The bytes after it, or all of them.
+fn after_minus(input: &[u8]) -> &[u8]
+    ensures { result.now ≡ reading.after_minus input.now }
+{
+    match input.split_first() {
+        Some((&b'-', rest)) => rest,
+        _ => input,
+    }
+}
+
+/// Goes over the whole part: `0`, or digits that do not start with `0`.
+///
+/// Args:
+///     input: The bytes that are left.
+///
+/// Returns:
+///     The bytes after it, or `None` if they do not start with one.
+fn after_whole(input: &[u8]) -> Option<&[u8]>
+    ensures { reading.left result ≡ reading.after_whole input.now }
+{
+    match input.split_first() {
+        Some((&b'0', rest)) => Some(rest),
+        _ => after_digits(input),
+    }
+}
+
+/// Goes over a point and its digits, if there is a point.
+///
+/// Args:
+///     input: The bytes that are left.
+///
+/// Returns:
+///     The bytes after them, or all of them, or `None` if a point has no digit after it.
+fn after_fraction(input: &[u8]) -> Option<&[u8]>
+    ensures { reading.left result ≡ reading.after_fraction input.now }
+{
+    match input.split_first() {
+        Some((&b'.', rest)) => after_digits(rest),
+        _ => Some(input),
+    }
+}
+
+/// Goes over the sign of an exponent, if there is one.
+///
+/// Args:
+///     input: The bytes that are left.
+///
+/// Returns:
+///     The bytes after a `+` or a `-`, or all of them.
+fn after_sign(input: &[u8]) -> &[u8]
+    ensures { result.now ≡ reading.after_sign input.now }
+{
+    match input.split_first() {
+        Some((&byte, rest)) if byte == b'+' || byte == b'-' => rest,
+        _ => input,
+    }
+}
+
+/// Goes over an exponent, if there is one.
+///
+/// Args:
+///     input: The bytes that are left.
+///
+/// Returns:
+///     The bytes after it, or all of them, or `None` if an `e` has no digit after it.
+fn after_exponent(input: &[u8]) -> Option<&[u8]>
+    ensures { reading.left result ≡ reading.after_exponent input.now }
+{
+    match input.split_first() {
+        Some((&byte, rest)) if byte == b'e' || byte == b'E' => after_digits(after_sign(rest)),
+        _ => Some(input),
+    }
+}
+
+/// Goes over a number.
+///
+/// Args:
+///     input: The bytes that are left.
+///
+/// Returns:
+///     The bytes after it, or `None` if they do not start with one.
+fn after_number(input: &[u8]) -> Option<&[u8]>
+    ensures { reading.left result ≡ reading.after_number input.now }
+{
+    after_exponent(after_fraction(after_whole(after_minus(input))?)?)
+}
+
+/// Reads a number.
+///
+/// Args:
+///     input: The bytes that are left.
+///
+/// Returns:
+///     Its bytes, in a `Vec` of their own, and the bytes after it, or `None` if they do not start
+///     with one.
+pub(crate) fn read_number(input: &[u8]) -> Option<(Vec<u8>, &[u8])>
+    ensures { reading.found result ≡ reading.number_in input.now }
+{
+    let rest = after_number(input)?;
+    let mut digits = Vec::new();
+    digits.extend_from_slice(input.split_at(input.len() - rest.len()).0);
+    Some((digits, rest))
+}

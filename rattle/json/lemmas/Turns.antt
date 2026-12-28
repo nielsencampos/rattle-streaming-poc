@@ -1,0 +1,84 @@
+-- One turn of each loop of `json`, and what it puts back.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_end, with_last
+use Rattle.json.specs.Reading as reading
+from Rattle.json.specs.Reading use after_all, and_then, piece_in, popped, text_in
+from Rattle.json.specs.Lemmas.Shorter use UpTo, after, piece_most
+from Rattle.json.types use reader-Open as Open
+from RattleGenerated.Prelude use None, Option, Some
+from native.List use get_elem?, length, length-append, take, take_left
+from std.List use List, [], ◌++◌, ◌∷◌, append_assoc
+from std.Logic use ◌≢◌
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- What was written before two parts.
+pub after_twice : (one two : List ℕ) (read : Option (List ℕ × List ℕ))
+    → after_all (one ++ two) read ≡ after_all one (after_all two read)
+after_twice _ _ None = refl
+after_twice one two (Some (more, rest)) = ap (λ all. Some (all, rest)) (append_assoc one two more)
+
+-- One piece of a text, and then the others.
+pub piece_turn : (fuel byte : ℕ) (rest out new left : List ℕ) → byte ≢ 34
+    → Some (new, left) ≡ after_all out (piece_in byte rest)
+    → after_all new (text_in fuel left) ≡ after_all out (text_in (suc fuel) (byte ∷ rest))
+piece_turn fuel byte rest out new left other is =
+    let not_a_quote : and_then (piece_in byte rest) (λ means rest.
+          after_all means (text_in fuel rest)) ≡ text_in (suc fuel) (byte ∷ rest) =
+        grind_qf only (other) in
+    by (piece_in byte rest) is ∙ ap (after_all out) not_a_quote
+  where
+    by : (piece : Option (List ℕ × List ℕ)) → Some (new, left) ≡ after_all out piece
+        → after_all new (text_in fuel left)
+          ≡ after_all out (and_then piece λ means rest. after_all means (text_in fuel rest))
+    by None never = absurd (grind only (never))
+    by (Some (means, others)) found =
+        let written : new ≡ out ++ means = grind only (found) in
+        let same : left ≡ others = grind only (found) in
+        ap₂ (λ new left. after_all new (text_in fuel left)) written same
+        ∙ after_twice out means (text_in fuel others)
+
+-- A piece leaves no more bytes than there were after its first one.
+pub piece_shorter : (byte : ℕ) (rest out new left : List ℕ)
+    → Some (new, left) ≡ after_all out (piece_in byte rest) → length left ≤ length rest
+piece_shorter byte rest out new left is = by (piece_in byte rest) (piece_most byte rest) is
+  where
+    by : (piece : Option (List ℕ × List ℕ)) → UpTo after (length rest) piece
+        → Some (new, left) ≡ after_all out piece → length left ≤ length rest
+    by None _ never = absurd (grind only (never))
+    by (Some (means, others)) fits found =
+        let same : left ≡ others = grind only (found) in
+        subst (λ bytes. length bytes ≤ length rest) (sym same) fits
+
+-- What was taken from the end goes back to it.
+pub put_back : {A : Type 0} (all : List A) (last : A)
+    → get_elem? all (length all - 1) ≡ Some last → take (length all - 1) all ++ [ last ] ≡ all
+put_back all last is = sym (with_last all (length all - 1) omega is)
+
+-- The last one is the one that came last.
+pub popped_last : (others : List Open) (last : Open)
+    → popped (others ++ [ last ]) ≡ Some (last, others)
+popped_last others last =
+    let size : length (others ++ [ last ]) - 1 ≡ length others =
+        omega (length-append others [ last ]) in
+    ap (λ before. reading.then (get_elem? (others ++ [ last ]) before) λ it.
+          Some (it, take before (others ++ [ last ]))) size
+    ∙ ap (λ it. reading.then it λ it. Some (it, take (length others) (others ++ [ last ])))
+      (at_end others last)
+    ∙ ap (λ rest. Some (last, rest)) (take_left others [ last ])
+
+-- A whole turn of the loop of a text: the piece that starts here goes to `out`.
+pub one_piece : (fuel byte : ℕ) (rest out new left before input : List ℕ) → byte ≢ 34
+    → before ≡ byte ∷ rest → Some (new, left) ≡ after_all out (piece_in byte rest)
+    → length before ≤ fuel → after_all out (text_in fuel before) ≡ reading.text_of input
+    → length left ≤ length rest
+    → (fuel : ℕ) × (length left ≤ fuel)
+      × (after_all new (text_in fuel left) ≡ reading.text_of input)
+one_piece zero byte rest _ _ _ before _ _ starts _ fits _ _ =
+    absurd (grind only (starts, fits))
+one_piece (suc fuel) byte rest out new left before input other starts read fits same fewer =
+    let some : suc (length rest) ≤ suc fuel =
+        subst (λ bytes. length bytes ≤ suc fuel) starts fits in
+    (fuel, omega (some, fewer),
+      piece_turn fuel byte rest out new left other read
+      ∙ ap (λ bytes. after_all out (text_in (suc fuel) bytes)) (sym starts) ∙ same)

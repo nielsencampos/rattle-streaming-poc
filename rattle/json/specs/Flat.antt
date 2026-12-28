@@ -1,0 +1,62 @@
+-- How the program keeps a value: one list of nodes, in the order of the line. A list or an object
+-- comes before what it has inside, and says how many nodes that is. A name is a text before its
+-- value. No node has another one inside, so nothing that walks over a value needs recursion.
+
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.json.specs.Value use
+    Members, Value, Values, bool, list, member_and, no_members, no_values, null, number, object,
+    text, value_and
+from Rattle.json.types use node-Node as Node
+from native.List use drop, length, take
+from std.Bool use Bool
+from std.List use List, [], ◌++◌, ◌∷◌
+
+abbrev mutual
+  -- The nodes of a value.
+  pub flat : Value → List Node
+  flat null = [ Node.Null ]
+  flat (bool is) = [ Node.Bool is ]
+  flat (number digits) = [ Node.Number digits ]
+  flat (text means) = [ Node.Text means ]
+  flat (list values) = Node.List (length (flat_values values)) ∷ flat_values values
+  flat (object members) = Node.Object (length (flat_members members)) ∷ flat_members members
+
+  -- The nodes of the items of a list.
+  pub flat_values : Values → List Node
+  flat_values no_values = []
+  flat_values (value_and value values) = flat value ++ flat_values values
+
+  -- The nodes of the names and values of an object.
+  pub flat_members : Members → List Node
+  flat_members no_members = []
+  flat_members (member_and name value members) =
+      Node.Text name ∷ (flat value ++ flat_members members)
+
+-- Values as names and values: each second one is a value, and the one before it has its name.
+abbrev pub paired : Values → Members
+paired no_values = no_members
+paired (value_and _ no_values) = no_members
+paired (value_and (text name) (value_and value values)) = member_and name value (paired values)
+paired (value_and _ (value_and _ values)) = paired values
+
+-- The values of some nodes, one after the other. The nodes that `flat` gives have no other value.
+abbrev pub trees : (fuel : ℕ) → List Node → Values
+trees zero _ = no_values
+trees (suc _) [] = no_values
+trees (suc fuel) (Node.Null ∷ rest) = value_and null (trees fuel rest)
+trees (suc fuel) (Node.Bool is ∷ rest) = value_and (bool is) (trees fuel rest)
+trees (suc fuel) (Node.Number digits ∷ rest) = value_and (number digits) (trees fuel rest)
+trees (suc fuel) (Node.Text means ∷ rest) = value_and (text means) (trees fuel rest)
+trees (suc fuel) (Node.List inside ∷ rest) =
+    value_and (list (trees fuel (take inside rest))) (trees fuel (drop inside rest))
+trees (suc fuel) (Node.Object inside ∷ rest) =
+    value_and (object (paired (trees fuel (take inside rest)))) (trees fuel (drop inside rest))
+
+-- The first value, or `null` if there is none.
+abbrev pub first : Values → Value
+first no_values = null
+first (value_and value _) = value
+
+-- The value that some nodes keep.
+abbrev pub tree : List Node → Value
+tree nodes = first (trees (length nodes) nodes)

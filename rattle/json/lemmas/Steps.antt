@@ -1,0 +1,69 @@
+-- The steps of `Reading` lead to only one place, and only what is over leads nowhere else.
+
+from Prim.Native.Nat use suc, zero
+use Rattle.json.specs.Reading as reading
+from Rattle.json.specs.Reading use IsOver, Leads, LeadsIn, State
+from Rattle.json.types use node-Node as Node
+from RattleGenerated.Prelude use None, Option, Some
+from std.Bool use cond, false, true
+from std.List use List, []
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+-- What is over has no step.
+over_stops : (now : State) (nodes : List Node) → IsOver now nodes → reading.step now ≡ None
+over_stops now nodes (ended, empty, alone, _) =
+    ap (λ wants. cond wants (reading.begin (reading.skip now.input) now.within now.nodes)
+          (reading.go_on (reading.skip now.input) now.within now.nodes)) ended
+    ∙ ap (λ input. reading.go_on input now.within now.nodes) empty
+    ∙ ap (λ within. reading.go_on [] within now.nodes) alone
+
+-- After a step, the same nodes as before it, and no others.
+pub leads_next : (now next : State) (nodes : List Node) → reading.step now ≡ Some next
+    → Leads now nodes → Leads next nodes
+leads_next now next nodes is (zero, over) =
+    absurd (grind only (is, over_stops now nodes over))
+leads_next now next nodes is (suc steps, (other, goes, rest)) =
+    let same : other ≡ next = grind only (is, goes) in
+    (steps, subst (λ it. LeadsIn steps it nodes) same rest)
+
+pub leads_back : (now next : State) (nodes : List Node) → reading.step now ≡ Some next
+    → Leads next nodes → Leads now nodes
+leads_back now next nodes is (steps, rest) = (suc steps, (next, is, rest))
+
+-- With no step, only what is over leads somewhere.
+pub leads_stuck : (now : State) (nodes : List Node) → reading.step now ≡ None → Leads now nodes
+    → IsOver now nodes
+leads_stuck now nodes is (zero, over) = over
+leads_stuck now nodes is (suc _, (_, goes, _)) = absurd (grind only (is, goes))
+
+-- What is over leads to its own nodes, and to no others.
+pub leads_over : (now : State) (one other : List Node) → IsOver now one → Leads now other
+    → one ≡ other
+leads_over now one other over leads =
+    sym over.3 ∙ (leads_stuck now other (over_stops now one over) leads).3
+
+-- Two states that lead to the same nodes.
+abbrev pub Same : (one other : State) → Type 0
+Same one other =
+    ((nodes : List Node) → Leads other nodes → Leads one nodes)
+    × ((nodes : List Node) → Leads one nodes → Leads other nodes)
+
+-- They stay so after a step.
+pub same_next : (from now next : State) → reading.step now ≡ Some next → Same from now
+    → Same from next
+same_next from now next is (back, forth) =
+    (λ nodes leads. back nodes (leads_back now next nodes is leads),
+      λ nodes leads. leads_next now next nodes is (forth nodes leads))
+
+-- A state that wants a value has the step of `begin`, and the others the one of `go_on`.
+pub step_begin : (now : State) (next : Option State) → now.wants ≡ true
+    → next ≡ reading.begin (reading.skip now.input) now.within now.nodes → next ≡ reading.step now
+step_begin now next wants is =
+    is ∙ ap (λ wants. cond wants (reading.begin (reading.skip now.input) now.within now.nodes)
+                (reading.go_on (reading.skip now.input) now.within now.nodes)) (sym wants)
+
+pub step_go_on : (now : State) (next : Option State) → now.wants ≡ false
+    → next ≡ reading.go_on (reading.skip now.input) now.within now.nodes → next ≡ reading.step now
+step_go_on now next wants is =
+    is ∙ ap (λ wants. cond wants (reading.begin (reading.skip now.input) now.within now.nodes)
+                (reading.go_on (reading.skip now.input) now.within now.nodes)) (sym wants)

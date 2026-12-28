@@ -1,0 +1,57 @@
+//! The smallest steps over the bytes: spaces, one byte and a word.
+
+ghost { use Rattle.json.specs.Reading as reading };
+
+/// Goes over the spaces of JSON: the space, the tab, the line feed and the carriage return.
+///
+/// Args:
+///     input: The bytes that are left.
+///
+/// Returns:
+///     The bytes from the first one that is not a space.
+pub(crate) fn skip(input: &[u8]) -> &[u8]
+    ensures { result.now ≡ reading.skip input.now }
+    ensures no_longer { length result.now ≤ length input.now }
+{
+    let mut left = input;
+    while let Some((&byte, rest)) = left.split_first() {
+        if byte != b' ' && byte != b'\t' && byte != b'\n' && byte != b'\r' {
+            return left;
+        }
+        left = rest;
+    }
+    left
+}
+
+/// Goes over a byte that has to be there.
+///
+/// Args:
+///     wanted: The byte.
+///     input: The bytes that are left.
+///
+/// Returns:
+///     The bytes after it, or `None` if the first one is another, or if there is none.
+pub(crate) fn expect(wanted: u8, input: &[u8]) -> Option<&[u8]>
+    ensures { reading.left result ≡ reading.expect wanted input.now }
+{
+    let (&byte, rest) = input.split_first()?;
+    if byte == wanted { Some(rest) } else { None }
+}
+
+/// Goes over a word that has to be there.
+///
+/// Args:
+///     word: Its bytes.
+///     input: The bytes that are left.
+///
+/// Returns:
+///     The bytes after it, or `None` if they do not start with it.
+pub(crate) fn after_word<'a>(word: &[u8], input: &'a [u8]) -> Option<&'a [u8]>
+    ensures { reading.left result ≡ reading.after_word word.now input.now }
+{
+    let mut left = input;
+    for &letter in word {
+        left = expect(letter, left)?;
+    }
+    Some(left)
+}

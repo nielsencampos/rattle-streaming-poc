@@ -123,3 +123,27 @@ Com o catálogo inteiro, na mesma máquina de antes, as antigas e as novas deram
 **Com um PostgreSQL 19 real:** duas perguntas em qualquer ordem e repetidas, também antes de um lote, um nome que não existe, o nome de um comando, e o erro `42P05` para um nome que vem duas vezes.
 
 **Não verificado:** oito perguntas de uma vez, que vêm com o servidor.
+
+## A leitura de JSON em Rattle
+
+28/12/2026, no mini PC. O `rattle/json` transforma uma linha em um valor, ou diz que ela não é JSON ([decisão 68](../adr/0068-json-has-no-limit-of-depth.pt-BR.md)). Ele não sabe nada de MCP, e não faz IO. Escrever JSON vem em outro pull request.
+
+**A especificação tem duas partes.** Uma diz como o JSON pode ser escrito, com cada escolha que a RFC deixa, e sem nenhum leitor. A outra diz o que cada passo do programa faz. O código é provado contra a segunda, e a segunda contra a primeira, nos dois sentidos: o que foi lido estava escrito assim, e o que está escrito assim é lido. A primeira parte não mudou para uma prova passar.
+
+**O que travou:**
+
+- **Um valor com outros valores dentro.** O AnTT não aceita um tipo com uma lista dele mesmo dentro. Os valores, os itens de uma lista e os nomes de um objeto viraram três tipos, e cada um usa os outros.
+- **Um laço não tem listas dentro de listas,** e a gramática tem. O que ajudou foi provar por quantos passos faltam, e não por quão fundo é o valor.
+- **O fim de um `Vec`.** A especificação de um passo o dizia de um jeito diferente do da biblioteca, e a prova ficava longa à toa. Com as palavras da biblioteca, ficou curta.
+
+**O código foi quebrado de propósito, 65 vezes,** como um zero no começo de um número, uma lista que termina com `}`, metade de um par, um limite de 128 listas, ou o `find` dando o primeiro de dois nomes. Em 7 delas, a especificação dos passos foi quebrada do mesmo jeito que o código, para que só a gramática pudesse notar. As 65 foram recusadas. Umas 20 valem menos como evidência: a prova deixou de caber no texto novo, o que diz menos do que uma meta falsa.
+
+**Com o JSON do Python:** 300.000 linhas sorteadas, um terço delas boas, deram a mesma resposta e o mesmo valor nos dois. O programa para isso foi descartável. Os 114 exemplos de `testdata/json-v1.json` foram escritos à mão, e ficam. Em 11 deles, o Python aceita o que o Rattle recusa, como `NaN` e metade de um par.
+
+**O tempo dobra quando a linha dobra,** de 64 KiB a 8 MiB, em dez tipos de linha. Uma linha de 64 KiB levou no máximo 2 ms. A memória foi de no máximo 48 bytes para cada byte da linha, com uma linha só de `[`.
+
+**Os erros estavam no que mede e no que quebra:** os primeiros números da memória contavam parte da memória do programa em Python que o iniciava, e três dos programas quebrados não estavam quebrados como deviam. Tudo isso foi refeito.
+
+**A imagem do consumer continua a mesma.** O CI não compara mais o `rattle/json` com ela. Um teste segue tudo de que o consumer é feito, e falha se chegar lá. Ele foi visto falhando, com uma dependência falsa.
+
+**Não verificado:** um assistente real, e outras máquinas.

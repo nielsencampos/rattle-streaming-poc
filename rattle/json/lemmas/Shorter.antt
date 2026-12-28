@@ -1,0 +1,331 @@
+-- Each step of `Reading` takes a byte or more, so the reading ends.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Text.Utf16 use is_high, is_low
+use Rattle.json.specs.Reading as reading
+from Rattle.json.specs.Reading use State, and_then, then
+from Rattle.json.specs.Written use hex, is_digit, is_plain, is_space, short
+from Rattle.json.types use node-Node as Node, reader-Open as Open
+from RattleGenerated.Prelude use None, Option, Some, ⊤
+from native.Bool use eqb
+from native.List use length
+from native.Nat use le_refl, le_trans
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Path use subst, ◌≡◌
+
+-- What is found, if there is something, has at most this size.
+abbrev pub UpTo : {A : Type 0} → (size : A → ℕ) → ℕ → Option A → Type 0
+UpTo _ _ None = ⊤
+UpTo size most (Some it) = size it ≤ most
+
+-- The bytes after a value.
+abbrev pub after : {A : Type 0} → A × List ℕ → ℕ
+after it = length it.1
+
+-- One step after another.
+then_most : {A B : Type 0} (size : A → ℕ) (other : B → ℕ) (most room : ℕ) (first : Option A)
+    (next : A → Option B)
+    → UpTo size most first → ((it : A) → size it ≤ most → UpTo other room (next it))
+    → UpTo other room (then first next)
+then_most _ _ _ _ None _ _ _ = tt
+then_most _ _ _ _ (Some it) _ small each = each it small
+
+and_most : {A B : Type 0} (other : B → ℕ) (most room : ℕ) (first : Option (A × List ℕ))
+    (next : A → List ℕ → Option B)
+    → UpTo after most first
+    → ((it : A) (rest : List ℕ) → length rest ≤ most → UpTo other room (next it rest))
+    → UpTo other room (and_then first next)
+and_most _ _ _ None _ _ _ = tt
+and_most _ _ _ (Some (it, rest)) _ small each = each it rest small
+
+-- Either way.
+cond_most : {A : Type 0} (size : A → ℕ) (most : ℕ) (test : Bool) (yes no : Option A)
+    → UpTo size most yes → UpTo size most no → UpTo size most (cond test yes no)
+cond_most _ _ true _ _ so _ = so
+cond_most _ _ false _ _ _ so = so
+
+-- The same, for bytes.
+either_most : (test : Bool) (yes no : List ℕ) (most : ℕ) → length yes ≤ most → length no ≤ most
+    → length (cond test yes no) ≤ most
+either_most true _ _ _ so _ = so
+either_most false _ _ _ _ so = so
+
+-- With more room.
+more : {A : Type 0} (size : A → ℕ) (few most : ℕ) (found : Option A) → few ≤ most
+    → UpTo size few found → UpTo size most found
+more _ _ _ None _ _ = tt
+more _ _ _ (Some _) fits small = le_trans small fits
+
+-- ---- Pieces
+
+pub past_most : (test : ℕ → Bool) (input : List ℕ) → length (reading.past test input) ≤ length input
+past_most _ [] = omega
+past_most test (byte ∷ rest) =
+    either_most (test byte) (reading.past test rest) (byte ∷ rest) (suc (length rest))
+      (omega (past_most test rest)) omega
+
+expect_most : (wanted most : ℕ) (input : List ℕ) → length input ≤ suc most
+    → UpTo length most (reading.expect wanted input)
+expect_most _ _ [] _ = tt
+expect_most wanted most (byte ∷ rest) fits =
+    cond_most length most (eqb byte wanted) (Some rest) None (omega fits) tt
+
+word_most : (word input : List ℕ) → UpTo length (length input) (reading.after_word word input)
+word_most [] input = le_refl (length input)
+word_most (letter ∷ letters) input =
+    then_most length length (length input) (length input) (reading.expect letter input)
+      (reading.after_word letters) (expect_most letter (length input) input omega)
+      (λ rest small. more length (length rest) (length input) _ small (word_most letters rest))
+
+-- ---- Numbers
+
+digits_most : (most : ℕ) (input : List ℕ) → length input ≤ suc most
+    → UpTo length most (reading.after_digits input)
+digits_most _ [] _ = tt
+digits_most most (byte ∷ rest) fits =
+    cond_most length most (is_digit byte) (Some (reading.past is_digit rest)) None
+      (omega (past_most is_digit rest, fits)) tt
+
+minus_most : (input : List ℕ) → length (reading.after_minus input) ≤ length input
+minus_most [] = omega
+minus_most (byte ∷ rest) =
+    either_most (eqb byte 45) rest (byte ∷ rest) (suc (length rest)) omega omega
+
+sign_most : (input : List ℕ) → length (reading.after_sign input) ≤ length input
+sign_most [] = omega
+sign_most (byte ∷ rest) =
+    either_most (eqb byte 43 || eqb byte 45) rest (byte ∷ rest) (suc (length rest)) omega omega
+
+whole_most : (most : ℕ) (input : List ℕ) → length input ≤ suc most
+    → UpTo length most (reading.after_whole input)
+whole_most _ [] _ = tt
+whole_most most (byte ∷ rest) fits =
+    cond_most length most (eqb byte 48) (Some rest) (reading.after_digits (byte ∷ rest))
+      (omega fits) (digits_most most (byte ∷ rest) fits)
+
+fraction_most : (most : ℕ) (input : List ℕ) → length input ≤ most
+    → UpTo length most (reading.after_fraction input)
+fraction_most _ [] fits = fits
+fraction_most most (byte ∷ rest) fits =
+    cond_most length most (eqb byte 46) (reading.after_digits rest) (Some (byte ∷ rest))
+      (digits_most most rest (omega fits)) fits
+
+exponent_most : (most : ℕ) (input : List ℕ) → length input ≤ most
+    → UpTo length most (reading.after_exponent input)
+exponent_most _ [] fits = fits
+exponent_most most (byte ∷ rest) fits =
+    cond_most length most (eqb byte 101 || eqb byte 69)
+      (reading.after_digits (reading.after_sign rest)) (Some (byte ∷ rest))
+      (digits_most most (reading.after_sign rest) (omega (fits, sign_most rest))) fits
+
+pub number_most : (most : ℕ) (input : List ℕ) → length input ≤ suc most
+    → UpTo length most (reading.after_number input)
+number_most most input fits =
+    then_most length length most most (reading.after_whole (reading.after_minus input)) _
+      (whole_most most (reading.after_minus input) (omega (fits, minus_most input)))
+      (λ rest small. then_most length length most most (reading.after_fraction rest)
+        reading.after_exponent (fraction_most most rest small)
+        (λ left few. exponent_most most left few))
+
+-- ---- Texts
+
+digit_most : (so_far most : ℕ) (input : List ℕ) → length input ≤ most
+    → UpTo after most (reading.digit_in so_far input)
+digit_most _ _ [] _ = tt
+digit_most so_far most (byte ∷ rest) fits = by (hex byte)
+  where
+    by : (digit : Option ℕ)
+        → UpTo after most (then digit λ digit. Some (so_far * 16 + digit, rest))
+    by None = tt
+    by (Some _) = omega fits
+
+quad_most : (most : ℕ) (input : List ℕ) → length input ≤ most
+    → UpTo after most (reading.quad_in input)
+quad_most most input fits =
+    and_most after most most (reading.digit_in 0 input) _ (digit_most 0 most input fits)
+      λ a rest fits. and_most after most most (reading.digit_in a rest) _
+        (digit_most a most rest fits)
+        λ b rest fits. and_most after most most (reading.digit_in b rest) _
+          (digit_most b most rest fits)
+          λ c rest fits. digit_most c most rest fits
+
+low_most : (most : ℕ) (input : List ℕ) → length input ≤ most
+    → UpTo after most (reading.low_in input)
+low_most most input fits =
+    then_most length after most most (reading.expect 92 input) _
+      (expect_most 92 most input (omega fits))
+      λ rest fits. then_most length after most most (reading.expect 117 rest) _
+        (expect_most 117 most rest (omega fits))
+        λ rest fits. and_most after most most (reading.quad_in rest) _ (quad_most most rest fits)
+          λ low rest fits. cond_most after most (is_low low) (Some (low, rest)) None fits tt
+
+character_most : (unit most : ℕ) (input : List ℕ) → length input ≤ most
+    → UpTo after most (reading.character_in unit input)
+character_most unit most input fits =
+    cond_most after most (is_high unit) _ _
+      (and_most after most most (reading.low_in input) _ (low_most most input fits)
+        λ _ _ fits. fits)
+      (cond_most after most (is_low unit) None (Some (unit, input)) tt fits)
+
+escape_most : (most : ℕ) (input : List ℕ) → length input ≤ most
+    → UpTo after most (reading.escape_in input)
+escape_most _ [] _ = tt
+escape_most most (letter ∷ rest) fits =
+    cond_most after most (eqb letter 117) _ _
+      (and_most after most most (reading.quad_in rest) _ (quad_most most rest (omega fits))
+        λ unit rest fits. and_most after most most (reading.character_in unit rest) _
+          (character_most unit most rest fits) λ _ _ fits. fits)
+      (by (short letter))
+  where
+    by : (means : Option ℕ) → UpTo after most (then means λ byte. Some ([ byte ], rest))
+    by None = tt
+    by (Some _) = omega fits
+
+pub piece_most : (byte : ℕ) (rest : List ℕ)
+    → UpTo after (length rest) (reading.piece_in byte rest)
+piece_most byte rest =
+    cond_most after (length rest) (eqb byte 92) _ _ (escape_most (length rest) rest (le_refl _))
+      (cond_most after (length rest) (is_plain byte) (Some ([ byte ], rest)) None (le_refl _) tt)
+
+after_all_most : (done : List ℕ) (most : ℕ) (read : Option (List ℕ × List ℕ))
+    → UpTo after most read → UpTo after most (reading.after_all done read)
+after_all_most _ _ None _ = tt
+after_all_most _ _ (Some _) fits = fits
+
+text_in_most : (fuel most : ℕ) (input : List ℕ) → length input ≤ most
+    → UpTo after most (reading.text_in fuel input)
+text_in_most zero _ _ _ = tt
+text_in_most (suc _) _ [] _ = tt
+text_in_most (suc fuel) most (byte ∷ rest) fits =
+    cond_most after most (eqb byte 34) (Some ([], rest)) _ (omega fits)
+      (and_most after most most (reading.piece_in byte rest) _
+        (more after (length rest) most _ (omega fits) (piece_most byte rest))
+        λ means rest fits. after_all_most means most _ (text_in_most fuel most rest fits))
+
+text_most : (most : ℕ) (input : List ℕ) → length input ≤ most
+    → UpTo after most (reading.text_of input)
+text_most most input fits = text_in_most (length input) most input fits
+
+name_most : (most : ℕ) (input : List ℕ) → length input ≤ most
+    → UpTo after most (reading.name_in input)
+name_most most input fits =
+    then_most length after most most (reading.expect 34 input) _
+      (expect_most 34 most input (omega fits))
+      λ rest fits. and_most after most most (reading.text_of rest) _ (text_most most rest fits)
+        λ _ rest fits. then_most length after most most (reading.expect 58 (reading.skip rest)) _
+          (expect_most 58 most (reading.skip rest) (omega (fits, past_most is_space rest)))
+          λ _ fits. fits
+
+-- ---- Steps
+
+-- The bytes that a state has left.
+abbrev pub size : State → ℕ
+size now = length now.input
+
+word_state : (node : Node) (word rest : List ℕ) (within : List Open) (nodes : List Node)
+    → UpTo size (length rest) (reading.a_word node (reading.after_word word rest) within nodes)
+word_state node word rest within nodes =
+    then_most length size (length rest) (length rest) (reading.after_word word rest) _
+      (word_most word rest) λ _ fits. fits
+
+tail_most : (input : List ℕ) → length (reading.tail input) ≤ length input
+tail_most [] = omega
+tail_most (_ ∷ _) = omega
+
+list_most : (most : ℕ) (input : List ℕ) (within : List Open) (nodes : List Node)
+    → length input ≤ most → UpTo size most (reading.list_in input within nodes)
+list_most most input within nodes fits =
+    cond_most size most (reading.starts 93 input) _ _ (le_trans (tail_most input) fits) fits
+
+object_most : (most : ℕ) (input : List ℕ) (within : List Open) (nodes : List Node)
+    → length input ≤ most → UpTo size most (reading.object_in input within nodes)
+object_most most input within nodes fits =
+    cond_most size most (reading.starts 125 input) _ _ (le_trans (tail_most input) fits)
+      (and_most size most most (reading.name_in input) _ (name_most most input fits)
+        λ _ _ fits. fits)
+
+begin_most : (most : ℕ) (input : List ℕ) (within : List Open) (nodes : List Node)
+    → length input ≤ suc most → UpTo size most (reading.begin input within nodes)
+begin_most _ [] _ _ _ = tt
+begin_most most (byte ∷ rest) within nodes fits =
+    let few : length rest ≤ most = omega fits in
+    let spaces : length (reading.skip rest) ≤ most = le_trans (past_most is_space rest) few in
+    let word : (node : Node) (word : List ℕ)
+          → UpTo size most (reading.a_word node (reading.after_word word rest) within nodes) =
+        λ node word. more size (length rest) most
+          (reading.a_word node (reading.after_word word rest) within nodes) few
+          (word_state node word rest within nodes) in
+    cond_most size most (eqb byte 34) _ _
+      (and_most size most most (reading.text_of rest) _ (text_most most rest few) λ _ _ fits. fits)
+      (cond_most size most (eqb byte 91) _ _
+        (list_most most (reading.skip rest) within nodes spaces)
+        (cond_most size most (eqb byte 123) _ _
+          (object_most most (reading.skip rest) within nodes spaces)
+          (cond_most size most (eqb byte 110) _ _ (word Node.Null [ 117, 108, 108 ])
+            (cond_most size most (eqb byte 116) _ _ (word (Node.Bool true) [ 114, 117, 101 ])
+              (cond_most size most (eqb byte 102) _ _ (word (Node.Bool false) [ 97, 108, 115, 101 ])
+                (and_most size most most (reading.number_in (byte ∷ rest)) _
+                  (then_most length after most most (reading.after_number (byte ∷ rest)) _
+                    (number_most most (byte ∷ rest) fits) λ _ fits. fits)
+                  λ _ _ fits. fits))))))
+
+go_on_in_most : (most : ℕ) (top : Open) (others : List Open) (input : List ℕ) (within : List Open)
+    (nodes : List Node) → length input ≤ suc most
+    → UpTo size most (reading.go_on_in top others input within nodes)
+go_on_in_most _ _ _ [] _ _ _ = tt
+go_on_in_most most top others (byte ∷ rest) within nodes fits =
+    let few : length rest ≤ most = omega fits in
+    cond_most size most (eqb byte 44) _ _
+      (cond_most size most top.is_object _ _
+        (and_most size most most (reading.name_in (reading.skip rest)) _
+          (name_most most (reading.skip rest) (le_trans (past_most is_space rest) few))
+          λ _ _ fits. fits)
+        few)
+      (cond_most size most (eqb byte (cond top.is_object 125 93)) _ None few tt)
+
+go_on_most : (most : ℕ) (input : List ℕ) (within : List Open) (nodes : List Node)
+    → length input ≤ suc most → UpTo size most (reading.go_on input within nodes)
+go_on_most most input within nodes fits = by (reading.popped within)
+  where
+    by : (last : Option (Open × List Open))
+        → UpTo size most (then last λ top. reading.go_on_in top.0 top.1 input within nodes)
+    by None = tt
+    by (Some (top, others)) = go_on_in_most most top others input within nodes fits
+
+-- Nothing can start or go on where there are no bytes.
+begin_some : (input : List ℕ) (within : List Open) (nodes : List Node) (next : State)
+    → reading.begin input within nodes ≡ Some next → length next.input < length input
+begin_some [] _ _ _ never = absurd (grind only (never))
+begin_some (byte ∷ rest) within nodes next is =
+    let fits = begin_most (length rest) (byte ∷ rest) within nodes (le_refl _) in
+    omega (subst (UpTo size (length rest)) is fits)
+
+go_on_some : (input : List ℕ) (within : List Open) (nodes : List Node) (next : State)
+    → reading.go_on input within nodes ≡ Some next → length next.input < length input
+go_on_some [] within nodes next is = by (reading.popped within) is
+  where
+    by : (last : Option (Open × List Open))
+        → then last (λ top. reading.go_on_in top.0 top.1 [] within nodes) ≡ Some next
+        → length next.input < 0
+    by None never = absurd (grind only (never))
+    by (Some _) never = absurd (grind only (never))
+go_on_some (byte ∷ rest) within nodes next is =
+    let fits = go_on_most (length rest) (byte ∷ rest) within nodes (le_refl _) in
+    omega (subst (UpTo size (length rest)) is fits)
+
+-- A step leaves fewer bytes.
+pub step_shorter : (now next : State) → reading.step now ≡ Some next
+    → length next.input < length now.input
+step_shorter now next = by now.wants
+  where
+    by : (wants : Bool)
+        → cond wants (reading.begin (reading.skip now.input) now.within now.nodes)
+          (reading.go_on (reading.skip now.input) now.within now.nodes) ≡ Some next
+        → length next.input < length now.input
+    by true is =
+        omega (begin_some (reading.skip now.input) now.within now.nodes next is,
+          past_most is_space now.input)
+    by false is =
+        omega (go_on_some (reading.skip now.input) now.within now.nodes next is,
+          past_most is_space now.input)

@@ -1,0 +1,157 @@
+-- Every way to write a text is read back, whatever comes after it.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌≤◌
+from Rattle.core.specs.Text.Utf16 use is_high, is_low, joined
+from Rattle.core.specs.Text.Utf8 use encode
+use Rattle.json.specs.Reading as reading
+from Rattle.json.specs.Reading use and_then, piece_in, skip, then
+from Rattle.json.specs.Written use
+    IsHex, IsPiece, IsText, Pieces, Spaced, is_space, no_pieces, piece_and
+from Rattle.json.specs.Lemmas.NumberBack use past_all
+from RattleGenerated.Prelude use None, Some
+from native.Bool use eqb
+from native.List use length, length-append
+from native.Nat use le_refl
+from std.Bool use cond, false
+from std.List use List, [], ◌++◌, ◌∷◌, append_assoc
+from std.Logic use inl, inr, ◌≢◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- Four digits.
+quad_back : (digits rest : List ℕ) (value : ℕ) → IsHex digits value
+    → reading.quad_in (digits ++ rest) ≡ Some (value, rest)
+quad_back digits rest value is =
+    ap (λ digits. reading.quad_in (digits ++ rest)) is.same
+    ∙ ap (λ one. and_then (then one λ digit. Some (0 * 16 + digit, [ is.b, is.c, is.d ] ++ rest))
+          λ a rest. and_then (reading.digit_in a rest) λ b rest.
+            and_then (reading.digit_in b rest) λ c rest. reading.digit_in c rest) is.is_a
+    ∙ grind (is.is_b, is.is_c, is.is_d, is.makes)
+
+-- The first byte of a piece, which is not a quote, and the others.
+pub record Begins (written means rest : List ℕ) : Type 0 where
+  pub byte : ℕ
+  pub others : List ℕ
+  pub same : written ≡ byte ∷ others
+  pub other : byte ≢ 34
+  pub read : piece_in byte (others ++ rest) ≡ Some (means, rest)
+
+pub piece_back : (written means rest : List ℕ) → IsPiece written means
+    → Begins written means rest
+piece_back written means rest (inl (byte, is, so, plain)) = record {
+  byte = byte;
+  others = [];
+  same = is;
+  other = grind only (plain);
+  read = grind only (plain, so);
+}
+piece_back written means rest (inr (inl (letter, byte, is, so, known))) =
+    let other : eqb letter 117 ≡ false = grind only (known) in
+    record {
+      byte = 92;
+      others = [ letter ];
+      same = is;
+      other = grind;
+      read = grind only (known, so, other);
+    }
+piece_back written means rest (inr (inr (inl (digits, character, is, four, scalar, so)))) =
+    let high : is_high character ≡ false = grind only (scalar) in
+    let low : is_low character ≡ false = grind only (scalar) in
+    record {
+      byte = 92;
+      others = 117 ∷ digits;
+      same = is;
+      other = grind;
+      read =
+        ap (λ quad. and_then quad λ unit rest.
+              and_then (reading.character_in unit rest) λ character rest.
+                Some (encode character, rest)) (quad_back digits rest character four)
+        ∙ ap (λ found. and_then found λ character rest. Some (encode character, rest))
+          (ap (λ is. cond is (and_then (reading.low_in rest) λ low rest.
+                      Some (joined character low, rest))
+                (cond (is_low character) None (Some (character, rest)))) high
+            ∙ ap (λ is. cond is None (Some (character, rest))) low)
+        ∙ ap (λ means. Some (means, rest)) (sym so);
+    }
+piece_back written means rest
+    (inr (inr (inr (first, second, high, low, is, one, up, two, down, so)))) =
+    let apart : (first ++ (92 ∷ 117 ∷ second)) ++ rest ≡ first ++ (92 ∷ 117 ∷ (second ++ rest)) =
+        append_assoc first (92 ∷ 117 ∷ second) rest in
+    let half : reading.low_in (92 ∷ 117 ∷ (second ++ rest)) ≡ Some (low, rest) =
+        ap (λ quad. and_then quad λ low rest. cond (is_low low) (Some (low, rest)) None)
+          (quad_back second rest low two)
+        ∙ ap (λ is. cond is (Some (low, rest)) None) down in
+    record {
+      byte = 92;
+      others = 117 ∷ (first ++ (92 ∷ 117 ∷ second));
+      same = is;
+      other = grind;
+      read =
+        ap (λ input. and_then (reading.quad_in input) λ unit rest.
+              and_then (reading.character_in unit rest) λ character rest.
+                Some (encode character, rest)) apart
+        ∙ ap (λ quad. and_then quad λ unit rest.
+              and_then (reading.character_in unit rest) λ character rest.
+                Some (encode character, rest))
+          (quad_back first (92 ∷ 117 ∷ (second ++ rest)) high one)
+        ∙ ap (λ found. and_then found λ character rest. Some (encode character, rest))
+          (ap (λ is. cond is (and_then (reading.low_in (92 ∷ 117 ∷ (second ++ rest))) λ low rest.
+                      Some (joined high low, rest))
+                (cond (is_low high) None (Some (high, 92 ∷ 117 ∷ (second ++ rest))))) up
+            ∙ ap (λ half. and_then half λ low rest. Some (joined high low, rest)) half)
+        ∙ ap (λ means. Some (means, rest)) (sym so);
+    }
+
+-- All the pieces, up to the last quote.
+pub pieces_back : (written means : List ℕ) → Pieces written means → (rest : List ℕ) (fuel : ℕ)
+    → length (written ++ (34 ∷ rest)) ≤ fuel
+    → reading.text_in fuel (written ++ (34 ∷ rest)) ≡ Some (means, rest)
+pieces_back _ _ no_pieces rest zero fits = absurd (omega fits)
+pieces_back _ _ no_pieces rest (suc fuel) _ = refl
+pieces_back _ _ (piece_and {one} {means} {rest = others} {others = more} piece pieces) rest fuel
+    fits =
+    let begins = piece_back one means (others ++ (34 ∷ rest)) piece in
+    let apart : (one ++ others) ++ (34 ∷ rest) ≡ one ++ (others ++ (34 ∷ rest)) =
+        append_assoc one others (34 ∷ rest) in
+    let all : (one ++ others) ++ (34 ∷ rest)
+          ≡ begins.byte ∷ (begins.others ++ (others ++ (34 ∷ rest))) =
+        apart ∙ ap (λ one. one ++ (others ++ (34 ∷ rest))) begins.same in
+    ap (reading.text_in fuel) all
+    ∙ by fuel begins.byte (begins.others ++ (others ++ (34 ∷ rest))) means more
+      (others ++ (34 ∷ rest)) (subst (λ bytes. length bytes ≤ fuel) all fits) begins.other
+      begins.read
+      (omega (length-append begins.others (others ++ (34 ∷ rest))))
+      (λ fuel fits. pieces_back others more pieces rest fuel fits)
+  where
+    by : (fuel byte : ℕ) (tail means more left : List ℕ) → length (byte ∷ tail) ≤ fuel
+        → byte ≢ 34 → piece_in byte tail ≡ Some (means, left) → length left ≤ length tail
+        → ((fuel : ℕ) → length left ≤ fuel → reading.text_in fuel left ≡ Some (more, rest))
+        → reading.text_in fuel (byte ∷ tail) ≡ Some (means ++ more, rest)
+    by zero _ _ _ _ _ fits _ _ _ _ = absurd (omega fits)
+    by (suc fuel) byte tail means more left fits other read few next =
+        grind_qf only (other, read, next fuel (omega (fits, few)))
+
+-- A text, from after its first quote.
+pub text_back : (inner means rest : List ℕ) → Pieces inner means
+    → reading.text_of ((inner ++ [ 34 ]) ++ rest) ≡ Some (means, rest)
+text_back inner means rest pieces =
+    ap reading.text_of (append_assoc inner [ 34 ] rest)
+    ∙ pieces_back inner means pieces rest (length (inner ++ (34 ∷ rest))) (le_refl _)
+
+-- A name, with spaces around it, and its colon.
+pub name_back : (name quoted after : List ℕ) → Spaced (IsText name) quoted
+    → reading.name_in (skip (quoted ++ (58 ∷ after))) ≡ Some (name, after)
+name_back name quoted after (before, text, spaces, is, clear, (inner, so, pieces), blank) =
+    let apart : quoted ++ (58 ∷ after)
+          ≡ before ++ (34 ∷ ((inner ++ [ 34 ]) ++ (spaces ++ (58 ∷ after)))) =
+        ap (λ quoted. quoted ++ (58 ∷ after)) (is ∙ ap (λ text. before ++ (text ++ spaces)) so)
+        ∙ simp (append_assoc) in
+    let clean : skip (quoted ++ (58 ∷ after))
+          ≡ 34 ∷ ((inner ++ [ 34 ]) ++ (spaces ++ (58 ∷ after))) =
+        ap skip apart
+        ∙ past_all is_space before (34 ∷ ((inner ++ [ 34 ]) ++ (spaces ++ (58 ∷ after)))) clear in
+    ap reading.name_in clean
+    ∙ ap (λ read. and_then read λ name rest.
+          then (reading.expect 58 (skip rest)) λ rest. Some (name, rest))
+      (text_back inner name (spaces ++ (58 ∷ after)) pieces)
+    ∙ ap (λ left. then (reading.expect 58 left) λ rest. Some (name, rest))
+      (past_all is_space spaces (58 ∷ after) blank)

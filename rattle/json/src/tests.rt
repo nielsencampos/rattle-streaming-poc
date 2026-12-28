@@ -1,0 +1,166 @@
+//! What the tests of `examples.rt` share, and the cases of what no line of `testdata/` can show:
+//! what is found in a value, and lists inside lists, as many as fit in a line.
+
+use super::*;
+
+/// Writes the nodes of a value, one in each line, as `scripts/rattle_testdata.py` does.
+///
+/// Args:
+///     nodes: The nodes.
+///
+/// Returns:
+///     The lines, with a line break between each two.
+#[partial]
+fn shown(nodes: &[Node]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for node in nodes {
+        if !out.is_empty() {
+            out.push(b'\n');
+        }
+        match node {
+            Node::Null => out.extend_from_slice(b"null"),
+            Node::Bool(true) => out.extend_from_slice(b"true"),
+            Node::Bool(false) => out.extend_from_slice(b"false"),
+            Node::Number(digits) => {
+                out.extend_from_slice(b"number ");
+                out.extend_from_slice(digits);
+            }
+            Node::Text(means) => {
+                out.extend_from_slice(b"text ");
+                out.extend_from_slice(means);
+            }
+            Node::List(inside) => {
+                out.extend_from_slice(b"list ");
+                out.extend_from_slice(inside.to_string().as_bytes());
+            }
+            Node::Object(inside) => {
+                out.extend_from_slice(b"object ");
+                out.extend_from_slice(inside.to_string().as_bytes());
+            }
+        }
+    }
+    out
+}
+
+/// Checks that a line is JSON, and which nodes its value has.
+///
+/// Args:
+///     line: The line.
+///     nodes: The nodes, as `shown` writes them.
+#[partial]
+pub(crate) fn gives(line: &[u8], nodes: &[u8]) {
+    let Some(json) = read(line) else {
+        panic!();
+    };
+    assert!(shown(&json.nodes).as_slice() == nodes);
+}
+
+/// Checks that a line is not JSON.
+///
+/// Args:
+///     line: The line.
+#[partial]
+pub(crate) fn refuses(line: &[u8]) {
+    assert!(read(line).is_none());
+}
+
+/// Makes a long text.
+///
+/// Args:
+///     first: What it starts with.
+///     part: What comes after that, many times.
+///     times: How many.
+///
+/// Returns:
+///     The text.
+#[partial]
+pub(crate) fn repeated(first: &[u8], part: &[u8], times: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(first);
+    for _ in 0..times {
+        out.extend_from_slice(part);
+    }
+    out
+}
+
+/// Checks the number that a name of an object has.
+///
+/// Args:
+///     json: The object.
+///     name: The name.
+///     digits: The number, or `None` if the name is not there.
+#[partial]
+fn finds(json: &Json, name: &[u8], digits: Option<&[u8]>) {
+    match (json.whole().find(name), digits) {
+        (Some(part), Some(digits)) => {
+            assert!(matches!(part.kind(), Kind::Number(found) if found == digits));
+        }
+        (None, None) => {}
+        _ => panic!(),
+    }
+}
+
+/// A name is found after its escapes are changed, the last one of two is the one that counts, and a
+/// name inside a value is not one of the object.
+#[test]
+#[partial]
+fn find_looks_at_each_name() {
+    let line = br#"{"a":1,"\u0062":[{"c":2},3],"d":{"e":4},"a":5,"f":6}"#;
+    let json = read(line).unwrap();
+    finds(&json, b"a", Some(b"5"));
+    finds(&json, b"f", Some(b"6"));
+    finds(&json, b"c", None);
+    finds(&json, b"e", None);
+    finds(&json, b"", None);
+    let inside = json.whole().find(b"d").unwrap();
+    assert!(matches!(inside.find(b"e").unwrap().kind(), Kind::Number(b"4")));
+    assert!(matches!(json.whole().find(b"b").unwrap().kind(), Kind::List));
+}
+
+/// Only an object has names, and they come in the order of the line, with the ones that come twice.
+#[test]
+#[partial]
+fn names_are_in_the_order_of_the_line() {
+    let json = read(br#"{"b":[1,2],"a":{"c":0},"b":null}"#).unwrap();
+    let names = json.whole().names();
+    assert!(names.len() == 3);
+    assert!(names[0] == b"b" && names[1] == b"a" && names[2] == b"b");
+    for line in [&b"[{\"a\":1}]"[..], b"\"a\"", b"1", b"null", b"true", b"{}"] {
+        let json = read(line).unwrap();
+        assert!(json.whole().names().is_empty());
+        assert!(json.whole().find(b"a").is_none());
+    }
+}
+
+/// Each kind of value says what it is, with its bytes.
+#[test]
+#[partial]
+fn kind_says_what_a_value_is() {
+    assert!(matches!(read(b"null").unwrap().whole().kind(), Kind::Null));
+    assert!(matches!(read(b"true").unwrap().whole().kind(), Kind::Bool(true)));
+    assert!(matches!(read(b"1.0").unwrap().whole().kind(), Kind::Number(b"1.0")));
+    assert!(matches!(read(br#""\u0041""#).unwrap().whole().kind(), Kind::Text(b"A")));
+    assert!(matches!(read(b"[1]").unwrap().whole().kind(), Kind::List));
+    assert!(matches!(read(b"{}").unwrap().whole().kind(), Kind::Object));
+}
+
+/// A million lists, one inside the other, are read, looked at and freed with the stack of any
+/// program. So are a million objects, and a million lists that do not end are refused.
+#[test]
+#[partial]
+fn a_million_inside_one_another() {
+    const MANY: usize = 1_000_000;
+    let mut lists = repeated(b"", b"[", MANY);
+    refuses(&lists);
+    lists.extend_from_slice(&repeated(b"", b"]", MANY));
+    let json = read(&lists).unwrap();
+    assert!(json.nodes.len() == MANY);
+    assert!(matches!(json.whole().kind(), Kind::List));
+    let mut objects = repeated(b"", b"{\"a\":", MANY);
+    objects.push(b'1');
+    refuses(&objects);
+    objects.extend_from_slice(&repeated(b"", b"}", MANY));
+    let json = read(&objects).unwrap();
+    assert!(json.nodes.len() == 2 * MANY + 1);
+    assert!(matches!(json.whole().find(b"a").unwrap().kind(), Kind::Object));
+}

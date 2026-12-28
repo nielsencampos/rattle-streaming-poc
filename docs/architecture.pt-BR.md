@@ -253,6 +253,7 @@ rattle/                  o que é provado
   consumer/              o consumer: partes, offset, configuração e programa
   event/                 lê cada mensagem, e salva, recusa ou para
   here/                  a primeira prova, uma saudação por TCP
+  json/                  lê JSON, para o servidor MCP
   line/                  o socket dos dois clientes, com limite de tempo
   log/                   as linhas de log
   tremor_kafka/          o cliente Kafka: mensagens, CRC32C e o laço
@@ -321,6 +322,7 @@ README.md                por onde começar
 | O servidor MCP em Python | Python | 6 | Testado com um PostgreSQL de verdade, também com a conexão cortada e muda |
 | A comparação dos servidores MCP | Python | 6 | Os de Python e Go respondem como o contrato diz. Também testada com errados |
 | O servidor MCP em Go | Go | 6 | Testado com um PostgreSQL de verdade, também com a conexão cortada e muda |
+| A leitura de JSON, para o servidor MCP em Rattle | Rattle | 6 | Provada, e testada com exemplos compartilhados, com o JSON do Python e com um milhão de listas, uma dentro da outra |
 | O servidor MCP em Rattle | Rattle | 6 | Planejado |
 
 Os motivos de cada escolha estão nas [decisões](adr/README.pt-BR.md), e a ordem do trabalho está no [plano](plan.pt-BR.md).

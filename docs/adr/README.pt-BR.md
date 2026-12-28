@@ -73,3 +73,4 @@ Um ADR (registro de decisão de arquitetura) é uma nota curta sobre uma decisã
 | 65 | [Cada servidor confere os valores, e os decimais são textos](0065-each-server-checks-the-values.pt-BR.md) |
 | 66 | [Uma pergunta é repetida uma vez](0066-a-question-is-repeated-once.pt-BR.md) |
 | 67 | [Uma conexão tem várias perguntas, escolhidas pelo nome](0067-many-questions-by-their-names.pt-BR.md) |
+| 68 | [O Rattle lê JSON sem limite de profundidade](0068-json-has-no-limit-of-depth.pt-BR.md) |

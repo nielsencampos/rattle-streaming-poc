@@ -1,0 +1,538 @@
+-- Every way to write a value is read back: from its first byte, the steps of `Reading` lead to
+-- where the value ended, with its nodes at the end. So a good line is never refused.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌
+use Rattle.json.specs.Reading as reading
+from Rattle.json.specs.Reading use Leads, and_then, closed, ended, skip, start, step, then, waits
+from Rattle.json.specs.Written use
+    All, AreMembers, AreValues, IsNumber, IsWritten, MoreMembers, MoreValues, Spaced, is_digit,
+    is_space
+from Rattle.json.specs.Flat use flat, flat_members, flat_values
+from Rattle.json.specs.Value use
+    Members, Value, Values, bool, list, member_and, no_members, no_values, null, number,
+    object, text, value_and
+from Rattle.json.specs.Lemmas.NumberBack use
+    Stops, no_more, number_back, number_starts, past_all, past_stop
+from Rattle.json.specs.Lemmas.Steps use leads_back
+from Rattle.json.specs.Lemmas.TextBack use name_back, text_back
+from Rattle.json.specs.Lemmas.Turns use popped_last
+from Rattle.json.types use node-Node as Node, reader-Open as Open
+from RattleGenerated.Prelude use None, Some
+from native.Bool use eqb
+from native.List use length, length-append, set
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌, append-nil, append_assoc
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- What may come right after a value: nothing, a space, a comma, `]` or `}`.
+abbrev pub ends : List ℕ → Bool
+ends [] = true
+ends (byte ∷ _) = is_space byte || (eqb byte 44 || (eqb byte 93 || eqb byte 125))
+
+-- None of these could be more of a number.
+ends_stops : (rest : List ℕ) → ends rest ≡ true → Stops no_more rest
+ends_stops [] _ = tt
+ends_stops (_ ∷ _) is = grind
+
+-- ---- The same place, with spaces before it or not
+
+-- The first byte of a value, which is no space and does not end a list.
+pub record Starts (bytes : List ℕ) : Type 0 where
+  pub byte : ℕ
+  pub others : List ℕ
+  pub same : bytes ≡ byte ∷ others
+  pub dark : is_space byte ≡ false
+  pub other : eqb byte 93 ≡ false
+
+written_starts : (value : Value) (bytes : List ℕ) → IsWritten value bytes → Starts bytes
+written_starts null bytes is = record {
+  byte = 110; others = [ 117, 108, 108 ]; same = is; dark = refl; other = refl }
+written_starts (bool true) bytes is = record {
+  byte = 116; others = [ 114, 117, 101 ]; same = is; dark = refl; other = refl }
+written_starts (bool false) bytes is = record {
+  byte = 102; others = [ 97, 108, 115, 101 ]; same = is; dark = refl; other = refl }
+written_starts (number digits) bytes (is, good) =
+    let (byte, others, starts, kind) = number_starts digits good in
+    record {
+      byte = byte;
+      others = others;
+      same = is ∙ starts;
+      dark = elim kind [ inl digit ↦ grind only (digit) | inr minus ↦ grind only (minus) ];
+      other = elim kind [ inl digit ↦ grind only (digit) | inr minus ↦ grind only (minus) ];
+    }
+written_starts (text _) bytes (inner, is, _) = record {
+  byte = 34; others = inner ++ [ 34 ]; same = is; dark = refl; other = refl }
+written_starts (list _) bytes (inner, is, _) = record {
+  byte = 91; others = inner ++ [ 93 ]; same = is; dark = refl; other = refl }
+written_starts (object _) bytes (inner, is, _) = record {
+  byte = 123; others = inner ++ [ 125 ]; same = is; dark = refl; other = refl }
+
+-- The spaces before a place do not change where it leads.
+pub waits_skip : (one other : List ℕ) (within : List Open) (nodes out : List Node)
+    → skip one ≡ skip other → Leads (waits one within nodes) out
+    → Leads (waits other within nodes) out
+waits_skip _ _ _ _ _ _ (zero, over) = absurd (grind only (over.0))
+waits_skip one other within nodes out same (suc steps, (next, goes, rest)) =
+    (suc steps, (next, ap (λ input. reading.begin input within nodes) (sym same) ∙ goes, rest))
+
+pub ended_skip : (one other : List ℕ) (within : List Open) (nodes out : List Node)
+    → skip one ≡ skip other → Leads (ended one within nodes) out
+    → Leads (ended other within nodes) out
+ended_skip one other within nodes out same (zero, (wants, empty, alone, is)) =
+    (zero, (wants, sym same ∙ empty, alone, is))
+ended_skip one other within nodes out same (suc steps, (next, goes, rest)) =
+    (suc steps, (next, ap (λ input. reading.go_on input within nodes) (sym same) ∙ goes, rest))
+
+-- To go over the spaces twice changes nothing.
+skip_twice : (input : List ℕ) → skip (skip input) ≡ skip input
+skip_twice [] = refl
+skip_twice (byte ∷ rest) = by (is_space byte) refl (skip_twice rest)
+  where
+    by : (space : Bool) → is_space byte ≡ space → skip (skip rest) ≡ skip rest
+        → skip (cond space (skip rest) (byte ∷ rest)) ≡ cond space (skip rest) (byte ∷ rest)
+    by true _ others = others
+    by false dark _ = past_stop is_space (byte ∷ rest) dark
+
+-- Where a value starts, a list does not end.
+no_end : (value : Value) (bytes rest : List ℕ) → Spaced (IsWritten value) bytes
+    → reading.starts 93 (skip (bytes ++ rest)) ≡ false
+no_end value bytes rest (before, inner, after, is, clear, written, _) =
+    let starts = written_starts value inner written in
+    let left = starts.others ++ (after ++ rest) in
+    let apart : bytes ++ rest ≡ before ++ (starts.byte ∷ left) =
+        ap (λ bytes. bytes ++ rest)
+          (is ∙ ap (λ inner. before ++ (inner ++ after)) starts.same)
+        ∙ simp (append_assoc) in
+    ap (λ input. reading.starts 93 (skip input)) apart
+    ∙ ap (reading.starts 93)
+      (past_all is_space before (starts.byte ∷ left) clear
+        ∙ past_stop is_space (starts.byte ∷ left) starts.dark)
+    ∙ starts.other
+
+-- Where a name starts, an object does not end.
+name_not_end : (input name rest : List ℕ) → reading.name_in input ≡ Some (name, rest)
+    → reading.starts 125 input ≡ false
+name_not_end [] _ _ _ = refl
+name_not_end (byte ∷ others) name rest read = by (eqb byte 34) refl read
+  where
+    by : (quote : Bool) → eqb byte 34 ≡ quote
+        → then {B = List ℕ × List ℕ} (cond quote (Some others) None) (λ rest.
+          and_then {B = List ℕ × List ℕ} (reading.text_of rest) λ name rest.
+          then {B = List ℕ × List ℕ} (reading.expect 58 (skip rest)) λ rest. Some (name, rest))
+          ≡ Some (name, rest)
+        → eqb byte 125 ≡ false
+    by true is _ = grind only (is)
+    by false _ never = absurd (grind only (never))
+
+-- A byte that starts nothing else has to start a number.
+others : (byte : ℕ) (rest : List ℕ) (within : List Open) (nodes : List Node)
+    → eqb byte 34 ≡ false → eqb byte 91 ≡ false → eqb byte 123 ≡ false → eqb byte 110 ≡ false
+    → eqb byte 116 ≡ false → eqb byte 102 ≡ false
+    → reading.begin (byte ∷ rest) within nodes
+      ≡ reading.one_node Node.Number (reading.number_in (byte ∷ rest)) within nodes
+others byte rest within nodes a b c d e f = rw (a, b, c, d, e, f) refl
+
+-- A digit and a minus sign start only a number.
+number_begins : (byte : ℕ) (rest : List ℕ) (within : List Open) (nodes : List Node)
+    → ((is_digit byte ≡ true) ⊎ (byte ≡ 45))
+    → reading.begin (byte ∷ rest) within nodes
+      ≡ reading.one_node Node.Number (reading.number_in (byte ∷ rest)) within nodes
+number_begins byte rest within nodes (inl digit) =
+    others byte rest within nodes (grind only (digit)) (grind only (digit)) (grind only (digit))
+      (grind only (digit)) (grind only (digit)) (grind only (digit))
+number_begins byte rest within nodes (inr minus) =
+    others byte rest within nodes (grind only (minus)) (grind only (minus)) (grind only (minus))
+      (grind only (minus)) (grind only (minus)) (grind only (minus))
+
+-- ---- What is proved of each part
+
+-- From where a value starts, to where it ended.
+abbrev pub Reads : Value → Type 0
+Reads value =
+    (bytes rest : List ℕ) (within : List Open) (nodes out : List Node) → IsWritten value bytes
+    → ends rest ≡ true → Leads (ended rest within (nodes ++ flat value)) out
+    → Leads (waits (bytes ++ rest) within nodes) out
+
+-- The same, with spaces around it.
+spaced_back : (value : Value) → Reads value
+    → (bytes rest : List ℕ) (within : List Open) (nodes out : List Node)
+    → Spaced (IsWritten value) bytes → ends rest ≡ true
+    → Leads (ended rest within (nodes ++ flat value)) out
+    → Leads (waits (bytes ++ rest) within nodes) out
+spaced_back value reads bytes rest within nodes out
+    (before, inner, after, is, clear, written, blank) good leads =
+    let apart : bytes ++ rest ≡ before ++ (inner ++ (after ++ rest)) =
+        ap (λ bytes. bytes ++ rest) is ∙ simp (append_assoc) in
+    let clean : skip (inner ++ (after ++ rest)) ≡ skip (bytes ++ rest) =
+        sym (ap skip apart ∙ past_all is_space before (inner ++ (after ++ rest)) clear) in
+    waits_skip (inner ++ (after ++ rest)) (bytes ++ rest) within nodes out clean
+      (reads inner (after ++ rest) within nodes out written (still after blank)
+        (ended_skip rest (after ++ rest) within (nodes ++ flat value) out
+          (sym (past_all is_space after rest blank)) leads))
+  where
+    still : (after : List ℕ) → All is_space after → ends (after ++ rest) ≡ true
+    still [] _ = good
+    still (byte ∷ _) (space, _) = grind only (space)
+
+-- From after the first value of a list to its end.
+abbrev pub ReadsMore : Values → Type 0
+ReadsMore values =
+    (bytes rest : List ℕ) (within : List Open) (top : Open) (nodes out : List Node)
+    → MoreValues values bytes → top.is_object ≡ false
+    → Leads (ended (93 ∷ rest) (within ++ [ top ]) (nodes ++ flat_values values)) out
+    → Leads (ended (bytes ++ (93 ∷ rest)) (within ++ [ top ]) nodes) out
+
+-- The same, for an object.
+abbrev pub ReadsMembers : Members → Type 0
+ReadsMembers members =
+    (bytes rest : List ℕ) (within : List Open) (top : Open) (nodes out : List Node)
+    → MoreMembers members bytes → top.is_object ≡ true
+    → Leads (ended (125 ∷ rest) (within ++ [ top ]) (nodes ++ flat_members members)) out
+    → Leads (ended (bytes ++ (125 ∷ rest)) (within ++ [ top ]) nodes) out
+
+-- ---- Inside a list or an object
+
+-- What the last one that did not end does with these bytes.
+inside_step : (byte : ℕ) (rest : List ℕ) (within : List Open) (top : Open) (nodes : List Node)
+    → is_space byte ≡ false
+    → step (ended (byte ∷ rest) (within ++ [ top ]) nodes)
+      ≡ reading.go_on_in top within (byte ∷ rest) (within ++ [ top ]) nodes
+inside_step byte rest within top nodes dark =
+    ap (λ input. reading.go_on input (within ++ [ top ]) nodes)
+      (past_stop is_space (byte ∷ rest) dark)
+    ∙ ap (λ last. then last λ it.
+          reading.go_on_in it.0 it.1 (byte ∷ rest) (within ++ [ top ]) nodes)
+      (popped_last within top)
+
+-- A comma in a list.
+comma : (rest : List ℕ) (within : List Open) (top : Open) (nodes : List Node)
+    → top.is_object ≡ false
+    → step (ended (44 ∷ rest) (within ++ [ top ]) nodes)
+      ≡ Some (waits rest (within ++ [ top ]) nodes)
+comma rest within top nodes is =
+    inside_step 44 rest within top nodes refl
+    ∙ ap (λ is. cond is
+          (and_then (reading.name_in (skip rest)) λ name rest.
+            Some (waits rest (within ++ [ top ]) (nodes ++ [ Node.Text name ])))
+          (Some (waits rest (within ++ [ top ]) nodes))) is
+
+-- A comma in an object, and the next name.
+comma_name : (rest left name : List ℕ) (within : List Open) (top : Open) (nodes : List Node)
+    → top.is_object ≡ true → reading.name_in (skip rest) ≡ Some (name, left)
+    → step (ended (44 ∷ rest) (within ++ [ top ]) nodes)
+      ≡ Some (waits left (within ++ [ top ]) (nodes ++ [ Node.Text name ]))
+comma_name rest left name within top nodes is read =
+    inside_step 44 rest within top nodes refl
+    ∙ ap (λ is. cond is
+          (and_then (reading.name_in (skip rest)) λ name rest.
+            Some (waits rest (within ++ [ top ]) (nodes ++ [ Node.Text name ])))
+          (Some (waits rest (within ++ [ top ]) nodes))) is
+    ∙ ap (λ read. and_then read λ name rest.
+          Some (waits rest (within ++ [ top ]) (nodes ++ [ Node.Text name ]))) read
+
+-- The end.
+end_list : (rest : List ℕ) (within : List Open) (top : Open) (nodes : List Node)
+    → top.is_object ≡ false
+    → step (ended (93 ∷ rest) (within ++ [ top ]) nodes)
+      ≡ Some (ended rest within (closed top nodes))
+end_list rest within top nodes is =
+    inside_step 93 rest within top nodes refl
+    ∙ ap (λ is. cond (eqb 93 (cond is 125 93)) (Some (ended rest within (closed top nodes))) None)
+      is
+
+end_object : (rest : List ℕ) (within : List Open) (top : Open) (nodes : List Node)
+    → top.is_object ≡ true
+    → step (ended (125 ∷ rest) (within ++ [ top ]) nodes)
+      ≡ Some (ended rest within (closed top nodes))
+end_object rest within top nodes is =
+    inside_step 125 rest within top nodes refl
+    ∙ ap (λ is. cond (eqb 125 (cond is 125 93)) (Some (ended rest within (closed top nodes)))
+          None) is
+
+-- A change right after some nodes.
+set_after : (before : List Node) (old : Node) (inside : List Node) (new : Node)
+    → set (before ++ (old ∷ inside)) (length before) new ≡ before ++ (new ∷ inside)
+set_after [] _ _ _ = refl
+set_after (node ∷ before) old inside new = ap (node ∷◌) (set_after before old inside new)
+
+-- The node of what ended is the one before what it has inside, and it gets how many these are.
+pub closed_is : (is_object : Bool) (before inside : List Node) (old : Node)
+    → closed (record { at = length before; is_object = is_object }) (before ++ (old ∷ inside))
+      ≡ before
+        ++ (cond is_object (Node.Object (length inside)) (Node.List (length inside)) ∷ inside)
+closed_is is_object before inside old =
+    let size : length (before ++ (old ∷ inside)) - length before - 1 ≡ length inside =
+        omega (length-append before (old ∷ inside)) in
+    ap (λ size. set (before ++ (old ∷ inside)) (length before)
+          (cond is_object (Node.Object size) (Node.List size))) size
+    ∙ set_after before old inside _
+
+-- A number, once it is known what comes after it.
+number_step : (digits rest : List ℕ) (within : List Open) (nodes : List Node) → IsNumber digits
+    → ends rest ≡ true
+    → step (waits (digits ++ rest) within nodes)
+      ≡ Some (ended rest within (nodes ++ [ Node.Number digits ]))
+number_step digits rest within nodes good after =
+    let (byte, others, starts, kind) = number_starts digits good in
+    let dark : is_space byte ≡ false =
+        elim kind [ inl digit ↦ grind only (digit) | inr minus ↦ grind only (minus) ] in
+    let all : digits ++ rest ≡ byte ∷ (others ++ rest) = ap (λ digits. digits ++ rest) starts in
+    let clean : skip (digits ++ rest) ≡ byte ∷ (others ++ rest) =
+        ap skip all ∙ past_stop is_space (byte ∷ (others ++ rest)) dark in
+    let begins : reading.begin (byte ∷ (others ++ rest)) within nodes
+          ≡ reading.one_node Node.Number (reading.number_in (byte ∷ (others ++ rest))) within
+            nodes =
+        elim kind [
+          inl digit ↦ number_begins byte (others ++ rest) within nodes (inl digit)
+        | inr minus ↦ number_begins byte (others ++ rest) within nodes (inr minus) ] in
+    ap (λ input. reading.begin input within nodes) clean ∙ begins
+    ∙ ap (λ read. reading.one_node Node.Number read within nodes)
+      (ap reading.number_in (sym all) ∙ number_back digits rest good (ends_stops rest after))
+
+-- An empty list, and an empty object.
+empty_list : (inner rest : List ℕ) (within : List Open) (nodes out : List Node)
+    → All is_space inner → Leads (ended rest within (nodes ++ [ Node.List 0 ])) out
+    → Leads (waits (91 ∷ ((inner ++ [ 93 ]) ++ rest)) within nodes) out
+empty_list inner rest within nodes out blank leads =
+    let clean : skip ((inner ++ [ 93 ]) ++ rest) ≡ 93 ∷ rest =
+        ap skip (append_assoc inner [ 93 ] rest) ∙ past_all is_space inner (93 ∷ rest) blank in
+    leads_back _ (ended rest within (nodes ++ [ Node.List 0 ])) out
+      (ap (λ input. reading.list_in input within nodes) clean) leads
+
+empty_object : (inner rest : List ℕ) (within : List Open) (nodes out : List Node)
+    → All is_space inner → Leads (ended rest within (nodes ++ [ Node.Object 0 ])) out
+    → Leads (waits (123 ∷ ((inner ++ [ 125 ]) ++ rest)) within nodes) out
+empty_object inner rest within nodes out blank leads =
+    let clean : skip ((inner ++ [ 125 ]) ++ rest) ≡ 125 ∷ rest =
+        ap skip (append_assoc inner [ 125 ] rest)
+        ∙ past_all is_space inner (125 ∷ rest) blank in
+    leads_back _ (ended rest within (nodes ++ [ Node.Object 0 ])) out
+      (ap (λ input. reading.object_in input within nodes) clean) leads
+
+-- What comes after a value inside a list or an object.
+more_ends : (values : Values) (bytes rest : List ℕ) → MoreValues values bytes
+    → ends (bytes ++ (93 ∷ rest)) ≡ true
+more_ends no_values bytes rest is = ap (λ bytes. ends (bytes ++ (93 ∷ rest))) is
+more_ends (value_and _ _) bytes rest (first, others, is, _, _) =
+    ap (λ bytes. ends (bytes ++ (93 ∷ rest))) is
+
+members_ends : (members : Members) (bytes rest : List ℕ) → MoreMembers members bytes
+    → ends (bytes ++ (125 ∷ rest)) ≡ true
+members_ends no_members bytes rest is = ap (λ bytes. ends (bytes ++ (125 ∷ rest))) is
+members_ends (member_and _ _ _) bytes rest (first, others, is, _, _) =
+    ap (λ bytes. ends (bytes ++ (125 ∷ rest))) is
+
+-- A list and an object that ended have the nodes that `flat` gives.
+pub whole_list : (value : Value) (values : Values) (nodes : List Node)
+    → closed (record { at = length nodes; is_object = false })
+        (((nodes ++ [ Node.List 0 ]) ++ flat value) ++ flat_values values)
+      ≡ nodes ++ flat (list (value_and value values))
+whole_list value values nodes =
+    ap (closed (record { at = length nodes; is_object = false })) (simp (append_assoc))
+    ∙ closed_is false nodes (flat_values (value_and value values)) (Node.List 0)
+
+pub whole_object : (name : List ℕ) (value : Value) (members : Members) (nodes : List Node)
+    → closed (record { at = length nodes; is_object = true })
+        ((((nodes ++ [ Node.Object 0 ]) ++ [ Node.Text name ]) ++ flat value)
+          ++ flat_members members)
+      ≡ nodes ++ flat (object (member_and name value members))
+whole_object name value members nodes =
+    ap (closed (record { at = length nodes; is_object = true })) (simp (append_assoc))
+    ∙ closed_is true nodes (flat_members (member_and name value members)) (Node.Object 0)
+
+-- A list whose first value is known to be read.
+full_list : (value : Value) (values : Values) → Reads value → ReadsMore values
+    → (inner rest : List ℕ) (within : List Open) (nodes out : List Node)
+    → AreValues (value_and value values) inner
+    → Leads (ended rest within (nodes ++ flat (list (value_and value values)))) out
+    → Leads (waits (91 ∷ ((inner ++ [ 93 ]) ++ rest)) within nodes) out
+full_list value values one more inner rest within nodes out
+    (first, others, is, spaced, are) leads =
+    let top : Open = record { at = length nodes; is_object = false } in
+    let new = nodes ++ [ Node.List 0 ] in
+    let after = others ++ (93 ∷ rest) in
+    let input = (inner ++ [ 93 ]) ++ rest in
+    let apart : input ≡ first ++ after =
+        ap (λ inner. (inner ++ [ 93 ]) ++ rest) is ∙ simp (append_assoc) in
+    let full : reading.starts 93 (skip input) ≡ false =
+        ap (λ input. reading.starts 93 (skip input)) apart ∙ no_end value first after spaced in
+    let over : Leads (ended (93 ∷ rest) (within ++ [ top ])
+              ((new ++ flat value) ++ flat_values values)) out =
+        leads_back _ (ended rest within (closed top ((new ++ flat value) ++ flat_values values)))
+          out (end_list rest within top _ refl)
+          (subst (λ nodes. Leads (ended rest within nodes) out)
+            (sym (whole_list value values nodes)) leads) in
+    let from_first : Leads (waits (first ++ after) (within ++ [ top ]) new) out =
+        spaced_back value one first after (within ++ [ top ]) new out spaced
+          (more_ends values others rest are)
+          (more others rest within top (new ++ flat value) out are refl over) in
+    leads_back _ (waits (skip input) (within ++ [ top ]) new) out
+      (ap (λ is. cond is
+            (Some (ended (reading.tail (skip input)) within new))
+            (Some (waits (skip input) (within ++ [ top ]) new))) full)
+      (waits_skip (first ++ after) (skip input) (within ++ [ top ]) new out
+        (sym (skip_twice input ∙ ap skip apart)) from_first)
+
+-- One more value of a list.
+one_more : (value : Value) (values : Values) → Reads value → ReadsMore values
+    → ReadsMore (value_and value values)
+one_more value values one more bytes rest within top nodes out
+    (first, others, is, spaced, are) kind leads =
+    let after = others ++ (93 ∷ rest) in
+    let apart : bytes ++ (93 ∷ rest) ≡ 44 ∷ (first ++ after) =
+        ap (λ bytes. bytes ++ (93 ∷ rest)) is ∙ simp (append_assoc) in
+    let all : nodes ++ flat_values (value_and value values)
+          ≡ (nodes ++ flat value) ++ flat_values values =
+        sym (append_assoc nodes (flat value) (flat_values values)) in
+    subst (λ input. Leads (ended input (within ++ [ top ]) nodes) out) (sym apart)
+      (leads_back _ (waits (first ++ after) (within ++ [ top ]) nodes) out
+        (comma (first ++ after) within top nodes kind)
+        (spaced_back value one first after (within ++ [ top ]) nodes out spaced
+          (more_ends values others rest are)
+          (more others rest within top (nodes ++ flat value) out are kind
+            (subst (λ nodes. Leads (ended (93 ∷ rest) (within ++ [ top ]) nodes) out) all
+              leads))))
+
+-- An object whose first value is known to be read.
+full_object : (name : List ℕ) (value : Value) (members : Members) → Reads value
+    → ReadsMembers members
+    → (inner rest : List ℕ) (within : List Open) (nodes out : List Node)
+    → AreMembers (member_and name value members) inner
+    → Leads (ended rest within (nodes ++ flat (object (member_and name value members)))) out
+    → Leads (waits (123 ∷ ((inner ++ [ 125 ]) ++ rest)) within nodes) out
+full_object name value members one more inner rest within nodes out
+    (first, others, is, (quoted, spaced, so, named, valued), are) leads =
+    let top : Open = record { at = length nodes; is_object = true } in
+    let new = (nodes ++ [ Node.Object 0 ]) ++ [ Node.Text name ] in
+    let after = others ++ (125 ∷ rest) in
+    let input = (inner ++ [ 125 ]) ++ rest in
+    let apart : input ≡ quoted ++ (58 ∷ (spaced ++ after)) =
+        ap (λ inner. (inner ++ [ 125 ]) ++ rest) (is ∙ ap (λ first. first ++ others) so)
+        ∙ simp (append_assoc) in
+    let read : reading.name_in (skip input) ≡ Some (name, spaced ++ after) =
+        ap (λ input. reading.name_in (skip input)) apart
+        ∙ name_back name quoted (spaced ++ after) named in
+    let full : reading.starts 125 (skip input) ≡ false =
+        name_not_end (skip input) name (spaced ++ after) read in
+    let over : Leads (ended (125 ∷ rest) (within ++ [ top ])
+              ((new ++ flat value) ++ flat_members members)) out =
+        leads_back _ (ended rest within (closed top ((new ++ flat value) ++ flat_members members)))
+          out (end_object rest within top _ refl)
+          (subst (λ nodes. Leads (ended rest within nodes) out)
+            (sym (whole_object name value members nodes)) leads) in
+    leads_back _ (waits (spaced ++ after) (within ++ [ top ]) new) out
+      (ap (λ is. cond is
+            (Some (ended (reading.tail (skip input)) within (nodes ++ [ Node.Object 0 ])))
+            (and_then (reading.name_in (skip input)) λ name rest.
+              Some (waits rest (within ++ [ top ])
+                ((nodes ++ [ Node.Object 0 ]) ++ [ Node.Text name ])))) full
+        ∙ ap (λ read. and_then read λ name rest.
+              Some (waits rest (within ++ [ top ])
+                ((nodes ++ [ Node.Object 0 ]) ++ [ Node.Text name ]))) read)
+      (spaced_back value one spaced after (within ++ [ top ]) new out valued
+        (members_ends members others rest are)
+        (more others rest within top (new ++ flat value) out are refl over))
+
+-- One more name of an object, with its value.
+one_member : (name : List ℕ) (value : Value) (members : Members) → Reads value
+    → ReadsMembers members → ReadsMembers (member_and name value members)
+one_member name value members one more bytes rest within top nodes out
+    (first, others, is, (quoted, spaced, so, named, valued), are) kind leads =
+    let after = others ++ (125 ∷ rest) in
+    let new = nodes ++ [ Node.Text name ] in
+    let left = quoted ++ (58 ∷ (spaced ++ after)) in
+    let apart : bytes ++ (125 ∷ rest) ≡ 44 ∷ left =
+        ap (λ bytes. bytes ++ (125 ∷ rest)) (is ∙ ap (λ first. 44 ∷ (first ++ others)) so)
+        ∙ simp (append_assoc) in
+    let all : nodes ++ flat_members (member_and name value members)
+          ≡ (new ++ flat value) ++ flat_members members =
+        simp (append_assoc) in
+    subst (λ input. Leads (ended input (within ++ [ top ]) nodes) out) (sym apart)
+      (leads_back _ (waits (spaced ++ after) (within ++ [ top ]) new) out
+        (comma_name left (spaced ++ after) name within top nodes kind
+          (name_back name quoted (spaced ++ after) named))
+        (spaced_back value one spaced after (within ++ [ top ]) new out valued
+          (members_ends members others rest are)
+          (more others rest within top (new ++ flat value) out are kind
+            (subst (λ nodes. Leads (ended (125 ∷ rest) (within ++ [ top ]) nodes) out) all
+              leads))))
+
+-- After the last value of a list, its end.
+last_value : ReadsMore no_values
+last_value bytes rest within top nodes out is kind leads =
+    subst (λ bytes. Leads (ended (bytes ++ (93 ∷ rest)) (within ++ [ top ]) nodes) out) (sym is)
+      (subst (λ nodes. Leads (ended (93 ∷ rest) (within ++ [ top ]) nodes) out)
+        (append-nil nodes) leads)
+
+-- The same, for an object.
+last_member : ReadsMembers no_members
+last_member bytes rest within top nodes out is kind leads =
+    subst (λ bytes. Leads (ended (bytes ++ (125 ∷ rest)) (within ++ [ top ]) nodes) out) (sym is)
+      (subst (λ nodes. Leads (ended (125 ∷ rest) (within ++ [ top ]) nodes) out)
+        (append-nil nodes) leads)
+
+mutual
+  -- A value.
+  pub value_back : (value : Value) → Reads value
+  value_back null bytes rest within nodes out is good leads =
+      subst (λ bytes. Leads (waits (bytes ++ rest) within nodes) out) (sym is)
+        (leads_back _ (ended rest within (nodes ++ [ Node.Null ])) out refl leads)
+  value_back (bool true) bytes rest within nodes out is good leads =
+      subst (λ bytes. Leads (waits (bytes ++ rest) within nodes) out) (sym is)
+        (leads_back _ (ended rest within (nodes ++ [ Node.Bool true ])) out refl leads)
+  value_back (bool false) bytes rest within nodes out is good leads =
+      subst (λ bytes. Leads (waits (bytes ++ rest) within nodes) out) (sym is)
+        (leads_back _ (ended rest within (nodes ++ [ Node.Bool false ])) out refl leads)
+  value_back (number digits) bytes rest within nodes out (is, good) ends leads =
+      subst (λ bytes. Leads (waits (bytes ++ rest) within nodes) out) (sym is)
+        (leads_back _ (ended rest within (nodes ++ [ Node.Number digits ])) out
+          (number_step digits rest within nodes good ends) leads)
+  value_back (text means) bytes rest within nodes out (inner, is, pieces) good leads =
+      subst (λ bytes. Leads (waits (bytes ++ rest) within nodes) out) (sym is)
+        (leads_back _ (ended rest within (nodes ++ [ Node.Text means ])) out
+          (ap (λ read. reading.one_node Node.Text read within nodes)
+            (text_back inner means rest pieces)) leads)
+  value_back (list values) bytes rest within nodes out (inner, is, are) good leads =
+      subst (λ bytes. Leads (waits (bytes ++ rest) within nodes) out) (sym is)
+        (list_back values inner rest within nodes out are leads)
+  value_back (object members) bytes rest within nodes out (inner, is, are) good leads =
+      subst (λ bytes. Leads (waits (bytes ++ rest) within nodes) out) (sym is)
+        (object_back members inner rest within nodes out are leads)
+
+  -- A list, from after its `[`.
+  list_back : (values : Values) (inner rest : List ℕ) (within : List Open) (nodes out : List Node)
+      → AreValues values inner → Leads (ended rest within (nodes ++ flat (list values))) out
+      → Leads (waits (91 ∷ ((inner ++ [ 93 ]) ++ rest)) within nodes) out
+  list_back no_values = empty_list
+  list_back (value_and value values) =
+      full_list value values (value_back value) (more_back values)
+
+  -- The values after the first one.
+  more_back : (values : Values) → ReadsMore values
+  more_back no_values = last_value
+  more_back (value_and value values) =
+      one_more value values (value_back value) (more_back values)
+
+  -- An object, from after its `{`.
+  object_back : (members : Members) (inner rest : List ℕ) (within : List Open)
+      (nodes out : List Node)
+      → AreMembers members inner → Leads (ended rest within (nodes ++ flat (object members))) out
+      → Leads (waits (123 ∷ ((inner ++ [ 125 ]) ++ rest)) within nodes) out
+  object_back no_members = empty_object
+  object_back (member_and name value members) =
+      full_object name value members (value_back value) (members_back members)
+
+  -- The names after the first one, each one with its value.
+  members_back : (members : Members) → ReadsMembers members
+  members_back no_members = last_member
+  members_back (member_and name value members) =
+      one_member name value members (value_back value) (members_back members)
+
+-- A line that is written as a value leads to the nodes of that value.
+pub line_back : (value : Value) (line : List ℕ) → Spaced (IsWritten value) line
+    → Leads (start line) (flat value)
+line_back value line spaced =
+    subst (λ line. Leads (start line) (flat value)) (append-nil line)
+      (spaced_back value (value_back value) line [] [] [] (flat value) spaced refl
+        (zero, (refl, refl, refl, refl)))

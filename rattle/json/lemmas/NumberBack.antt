@@ -1,0 +1,190 @@
+-- Every way to write a number is read back, whatever comes after it, unless that could be more of
+-- the number.
+
+from Prim.Native.Nat use ℕ, ◌-◌
+use Rattle.json.specs.Reading as reading
+from Rattle.json.specs.Reading use past, then
+from Rattle.json.specs.Written use
+    All, IsDigits, IsExponent, IsFraction, IsNumber, IsWhole, is_digit
+from RattleGenerated.Prelude use None, Some, ⊤
+from native.Bool use eqb
+from native.List use length, length-append, take, take_left
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌, append_assoc
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- The first byte, if there is one, does not pass the test.
+abbrev pub Stops : (test : ℕ → Bool) → List ℕ → Type 0
+Stops _ [] = ⊤
+Stops test (byte ∷ _) = test byte ≡ false
+
+-- Everything that passes a test is gone over, and nothing else.
+pub past_all : (test : ℕ → Bool) (all rest : List ℕ) → All test all
+    → past test (all ++ rest) ≡ past test rest
+past_all _ [] _ _ = refl
+past_all test (byte ∷ all) rest (passes, others) =
+    ap (λ is. cond is (past test (all ++ rest)) (byte ∷ (all ++ rest))) passes
+    ∙ past_all test all rest others
+
+pub past_stop : (test : ℕ → Bool) (rest : List ℕ) → Stops test rest → past test rest ≡ rest
+past_stop _ [] _ = refl
+past_stop test (byte ∷ rest) fails = ap (λ is. cond is (past test rest) (byte ∷ rest)) fails
+
+-- What no part of a number starts with: a digit, a point, `e` or `E`. The second one leaves out the
+-- point, and the third one leaves only the digits.
+abbrev pub no_more : ℕ → Bool
+no_more byte = is_digit byte || (eqb byte 46 || (eqb byte 101 || eqb byte 69))
+
+abbrev no_point : ℕ → Bool
+no_point byte = is_digit byte || eqb byte 46
+
+-- What stops all of these stops fewer of them.
+fewer : (rest : List ℕ) → Stops no_more rest → Stops no_point rest
+fewer [] _ = tt
+fewer (_ ∷ _) fails = grind
+
+fewest : (rest : List ℕ) → Stops no_point rest → Stops is_digit rest
+fewest [] _ = tt
+fewest (_ ∷ _) fails = grind
+
+-- The digits, the whole part, the fraction and the exponent, each one with what may come after it.
+digits_back : (digits rest : List ℕ) → IsDigits digits → Stops is_digit rest
+    → reading.after_digits (digits ++ rest) ≡ Some rest
+digits_back [] _ (some, _) _ = absurd (some refl)
+digits_back (byte ∷ digits) rest (_, (passes, others)) stops =
+    ap (λ is. cond is (Some (past is_digit (digits ++ rest))) None) passes
+    ∙ ap Some (past_all is_digit digits rest others ∙ past_stop is_digit rest stops)
+
+whole_back : (whole rest : List ℕ) → IsWhole whole → Stops is_digit rest
+    → reading.after_whole (whole ++ rest) ≡ Some rest
+whole_back whole rest (inl nought) _ = ap (λ whole. reading.after_whole (whole ++ rest)) nought
+whole_back whole rest (inr (byte, digits, is, not, passes, others)) stops =
+    let some : byte ∷ digits ≢ [] = λ never. grind only (never) in
+    let other : eqb byte 48 ≡ false = grind only (not) in
+    ap (λ whole. reading.after_whole (whole ++ rest)) is
+    ∙ ap (λ is. cond is (Some (digits ++ rest)) (reading.after_digits (byte ∷ (digits ++ rest))))
+      other
+    ∙ digits_back (byte ∷ digits) rest (some, (passes, others)) stops
+
+fraction_back : (fraction rest : List ℕ) → IsFraction fraction → Stops no_point rest
+    → reading.after_fraction (fraction ++ rest) ≡ Some rest
+fraction_back fraction rest (inl none) stops =
+    ap (λ fraction. reading.after_fraction (fraction ++ rest)) none ∙ by rest stops
+  where
+    by : (rest : List ℕ) → Stops no_point rest → reading.after_fraction rest ≡ Some rest
+    by [] _ = refl
+    by (byte ∷ rest) fails = grind
+fraction_back fraction rest (inr (digits, is, good)) stops =
+    ap (λ fraction. reading.after_fraction (fraction ++ rest)) is
+    ∙ digits_back digits rest good (fewest rest stops)
+
+exponent_back : (exponent rest : List ℕ) → IsExponent exponent → Stops no_more rest
+    → reading.after_exponent (exponent ++ rest) ≡ Some rest
+exponent_back exponent rest (inl none) stops =
+    ap (λ exponent. reading.after_exponent (exponent ++ rest)) none ∙ by rest stops
+  where
+    by : (rest : List ℕ) → Stops no_more rest → reading.after_exponent rest ≡ Some rest
+    by [] _ = refl
+    by (byte ∷ rest) fails = grind
+exponent_back exponent rest (inr (mark, sign, digits, is, letter, signed, good)) stops =
+    let e : (eqb mark 101 || eqb mark 69) ≡ true =
+        elim letter [ inl so ↦ grind only (so) | inr so ↦ grind only (so) ] in
+    let digits_only : reading.after_digits (digits ++ rest) ≡ Some rest =
+        digits_back digits rest good (fewest rest (fewer rest stops)) in
+    ap (λ exponent. reading.after_exponent (exponent ++ rest)) is
+    ∙ ap (λ is. cond is (reading.after_digits (reading.after_sign ((sign ++ digits) ++ rest)))
+          (Some (mark ∷ ((sign ++ digits) ++ rest)))) e
+    ∙ ap reading.after_digits (by digits sign good signed)
+    ∙ digits_only
+  where
+    unsigned : (digits : List ℕ) → IsDigits digits
+        → reading.after_sign (digits ++ rest) ≡ digits ++ rest
+    unsigned [] (some, _) = absurd (some refl)
+    unsigned (byte ∷ digits) (_, (passes, _)) = grind only (passes)
+    by : (digits sign : List ℕ) → IsDigits digits
+        → ((sign ≡ []) ⊎ ((sign ≡ [ 43 ]) ⊎ (sign ≡ [ 45 ])))
+        → reading.after_sign ((sign ++ digits) ++ rest) ≡ digits ++ rest
+    by digits sign good (inl none) =
+        ap (λ sign. reading.after_sign ((sign ++ digits) ++ rest)) none ∙ unsigned digits good
+    by digits sign _ (inr (inl plus)) =
+        ap (λ sign. reading.after_sign ((sign ++ digits) ++ rest)) plus
+    by digits sign _ (inr (inr minus)) =
+        ap (λ sign. reading.after_sign ((sign ++ digits) ++ rest)) minus
+
+-- What each part has after it.
+exponent_stops : (exponent rest : List ℕ) → IsExponent exponent → Stops no_more rest
+    → Stops no_point (exponent ++ rest)
+exponent_stops exponent rest (inl none) stops =
+    subst (λ exponent. Stops no_point (exponent ++ rest)) (sym none) (fewer rest stops)
+exponent_stops exponent rest (inr (mark, sign, digits, is, letter, _, _)) _ =
+    let fails : no_point mark ≡ false =
+        elim letter [ inl so ↦ grind only (so) | inr so ↦ grind only (so) ] in
+    subst (λ exponent. Stops no_point (exponent ++ rest)) (sym is) fails
+
+fraction_stops : (fraction rest : List ℕ) → IsFraction fraction → Stops no_point rest
+    → Stops is_digit (fraction ++ rest)
+fraction_stops fraction rest (inl none) stops =
+    subst (λ fraction. Stops is_digit (fraction ++ rest)) (sym none) (fewest rest stops)
+fraction_stops fraction rest (inr (digits, is, _)) _ =
+    subst (λ fraction. Stops is_digit (fraction ++ rest)) (sym is) refl
+
+-- A whole part starts with a digit.
+pub whole_starts : (whole : List ℕ) → IsWhole whole
+    → (byte : ℕ) × (rest : List ℕ) × (whole ≡ byte ∷ rest) × (is_digit byte ≡ true)
+whole_starts whole (inl nought) = (48, [], nought, refl)
+whole_starts whole (inr (byte, rest, is, _, passes, _)) = (byte, rest, is, passes)
+
+minus_back : (minus whole rest : List ℕ) → ((minus ≡ []) ⊎ (minus ≡ [ 45 ])) → IsWhole whole
+    → reading.after_minus (minus ++ (whole ++ rest)) ≡ whole ++ rest
+minus_back minus whole rest (inl none) good =
+    let (byte, digits, is, passes) = whole_starts whole good in
+    let fails : eqb byte 45 ≡ false = grind only (passes) in
+    ap (λ minus. reading.after_minus (minus ++ (whole ++ rest))) none
+    ∙ ap (λ whole. reading.after_minus (whole ++ rest)) is
+    ∙ ap (λ is. cond is (digits ++ rest) (byte ∷ (digits ++ rest))) fails
+    ∙ ap (λ whole. whole ++ rest) (sym is)
+minus_back minus whole rest (inr one) _ =
+    ap (λ minus. reading.after_minus (minus ++ (whole ++ rest))) one
+
+-- The whole number, and then its bytes.
+after_back : (digits rest : List ℕ) → IsNumber digits → Stops no_more rest
+    → reading.after_number (digits ++ rest) ≡ Some rest
+after_back digits rest (minus, whole, fraction, exponent, is, sign, w, f, e) stops =
+    let last = exponent_stops exponent rest e stops in
+    let apart : digits ++ rest ≡ minus ++ (whole ++ (fraction ++ (exponent ++ rest))) =
+        ap (λ digits. digits ++ rest) is ∙ simp (append_assoc) in
+    ap reading.after_number apart
+    ∙ ap (λ input. then (reading.after_whole input) λ rest.
+          then (reading.after_fraction rest) reading.after_exponent)
+      (minus_back minus whole (fraction ++ (exponent ++ rest)) sign w)
+    ∙ ap (λ read. then read λ rest. then (reading.after_fraction rest) reading.after_exponent)
+      (whole_back whole (fraction ++ (exponent ++ rest)) w
+        (fraction_stops fraction (exponent ++ rest) f last))
+    ∙ ap (λ read. then read reading.after_exponent)
+      (fraction_back fraction (exponent ++ rest) f last)
+    ∙ exponent_back exponent rest e stops
+
+pub number_back : (digits rest : List ℕ) → IsNumber digits → Stops no_more rest
+    → reading.number_in (digits ++ rest) ≡ Some (digits, rest)
+number_back digits rest good stops =
+    let size : length (digits ++ rest) - length rest ≡ length digits =
+        omega (length-append digits rest) in
+    ap (λ read. then read λ rest'.
+          Some (take (length (digits ++ rest) - length rest') (digits ++ rest), rest'))
+      (after_back digits rest good stops)
+    ∙ ap (λ size. Some (take size (digits ++ rest), rest)) size
+    ∙ ap (λ digits. Some (digits, rest)) (take_left digits rest)
+
+-- A number starts with a digit or with a minus sign.
+pub number_starts : (digits : List ℕ) → IsNumber digits
+    → (byte : ℕ) × (rest : List ℕ) × (digits ≡ byte ∷ rest)
+      × ((is_digit byte ≡ true) ⊎ (byte ≡ 45))
+number_starts digits (minus, whole, fraction, exponent, is, inl none, w, _, _) =
+    let (byte, rest, starts, passes) = whole_starts whole w in
+    (byte, rest ++ (fraction ++ exponent),
+      is ∙ ap (λ minus. minus ++ (whole ++ (fraction ++ exponent))) none
+      ∙ ap (λ whole. whole ++ (fraction ++ exponent)) starts, inl passes)
+number_starts digits (minus, whole, fraction, exponent, is, inr one, _, _, _) =
+    (45, whole ++ (fraction ++ exponent),
+      is ∙ ap (λ minus. minus ++ (whole ++ (fraction ++ exponent))) one, inr refl)

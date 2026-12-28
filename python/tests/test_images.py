@@ -35,6 +35,8 @@ SERVICES = ["consume-go", "consume-python", "consume-rattle"]
 COMPILER = ROOT / "rattle" / "local.bazelrc"
 # The public image in Rattle, for the machines with no compiler. It changes when rattle/ does.
 PUBLISHED = IMAGES["rattle"]
+# The folders of rattle/ that the consumer does not use: they change with no new image.
+NOT_IN_THE_IMAGE = ["json"]
 EXAMPLE = ROOT / ".env.example"
 # How long a consumer with nothing to do may take to leave. Docker kills it after 10 seconds.
 QUICK_S = 5
@@ -324,8 +326,9 @@ def test_licenses(built: tuple[str, Path], tmp_path: Path) -> None:
 def test_where_the_program_in_rattle_comes_from(built: tuple[str, Path], tmp_path: Path) -> None:
     """
     The labels have the program that is inside, the commit and the compiler that `check_rattle.sh`
-    pins, and a commit of this project with the same `rattle/` as here. If the image was built here,
-    that commit is the last one, and the program is the one that Bazel made.
+    pins, and a commit of this project with the same `rattle/` as here, but for the folders that the
+    consumer does not use. If the image was built here, that commit is the last one, and the program
+    is the one that Bazel made.
 
     Args:
         built (tuple[str, Path]): The service, and the file with its image.
@@ -351,7 +354,8 @@ def test_where_the_program_in_rattle_comes_from(built: tuple[str, Path], tmp_pat
         "tremor.program.sha256": inside,
         "tremor.proofs": "https://github.com/nielsencampos/rattle-streaming-poc/pull/151",
     }
-    changed = [*git, "diff", "--stat", "--exit-code", revision, "--", "rattle"]
+    paths = ["rattle", *(f":(exclude)rattle/{folder}" for folder in NOT_IN_THE_IMAGE)]
+    changed = [*git, "diff", "--stat", "--exit-code", revision, "--", *paths]
     seen = subprocess.run(changed, capture_output=True, text=True, check=False)
     assert seen.returncode == 0, f"rattle/ is not the one of the image: {seen.stdout}{seen.stderr}"
     if COMPILER.exists():
@@ -361,6 +365,26 @@ def test_where_the_program_in_rattle_comes_from(built: tuple[str, Path], tmp_pat
             [*git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True
         )
         assert revision == head.stdout.strip()
+
+
+def test_the_consumer_does_not_use_what_is_left_out() -> None:
+    """
+    No folder of `NOT_IN_THE_IMAGE` is in the ones that the consumer is built from. Bazel knows, but
+    it needs the compiler, so this follows each `//folder` of the files of Bazel, starting at the
+    program. It takes every one of a file, also the ones of other targets: too many, never too few.
+    """
+    found, left = set(), ["consumer/program"]
+    while left:
+        folder = left.pop()
+        if folder in found or folder == "visibility":
+            continue
+        found.add(folder)
+        text = (ROOT / "rattle" / folder / "BUILD.bazel").read_text()
+        left += re.findall(r'"//([^":]+)', text)
+
+    # Both clients and what they share, so the search did follow them.
+    assert {"line", "tremor_kafka/client", "tremor_pg/client", "wire"} <= found
+    assert not {folder.split("/")[0] for folder in found} & set(NOT_IN_THE_IMAGE)
 
 
 def test_what_it_is_made_of() -> None:

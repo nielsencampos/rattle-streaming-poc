@@ -1,0 +1,252 @@
+//! JSON: from the bytes of a line to a value, whatever the line has.
+//!
+//! `read` accepts a line only if the whole of it is one JSON value in UTF-8, with spaces around it
+//! or not, as RFC 8259 says, and refuses half of a pair of `\u` escapes, which is no character.
+//! `specs/Written.antt` says what a line may have, and the proofs say that it accepts exactly that,
+//! and that the value it gives is the one that is written. It never panics and always ends,
+//! whatever the bytes are.
+//!
+//! A value is kept as a list of nodes, so to read it, look in it and free it takes the same stack
+//! however many lists are inside one another. There is no limit to how many: the size of the line
+//! is up to the caller.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod examples;
+mod node;
+mod number;
+mod reader;
+mod scan;
+#[cfg(test)]
+mod tests;
+mod text;
+
+use crate::node::Node;
+use crate::reader::read_nodes;
+use std::marker::Model;
+
+ghost { use Rattle.json.specs.Flat as laid };
+ghost { use Rattle.json.specs.Value as value };
+ghost { use Rattle.json.specs.Written as written };
+ghost { from std.List use map };
+
+/// A JSON value that was read. It keeps what it needs from the line, and frees it when it is gone.
+#[derive(Drop)]
+pub struct Json {
+    /// The nodes of the value.
+    nodes: Vec<Node>,
+    /// They are the ones of one value.
+    ghost whole: { nodes ≡ laid.flat (laid.tree nodes) },
+}
+
+impl Model for Json {
+    ghost Value = { value.Value };
+    ghost Json = { λ nodes. laid.tree nodes };
+}
+
+/// A value inside a `Json`, or all of it. It copies nothing.
+#[derive(Clone, Copy)]
+pub struct Part<'a> {
+    /// The nodes of the value.
+    nodes: &'a [Node],
+    /// They are the ones of one value.
+    ghost whole: { nodes.now ≡ laid.flat (laid.tree nodes.now) },
+}
+
+impl<'a> Model for Part<'a> {
+    ghost Value = { value.Value };
+    ghost Part = { λ nodes. laid.tree nodes.now };
+}
+
+/// What a value is.
+#[derive(Clone, Copy)]
+pub enum Kind<'a> {
+    /// `null`.
+    Null,
+    /// `true` or `false`.
+    Bool(bool),
+    /// A number, with the bytes that were written: `20`, `20.0` and `2e1` are not the same here.
+    Number(&'a [u8]),
+    /// A text, with each escape already changed into its character.
+    Text(&'a [u8]),
+    /// A list.
+    List,
+    /// An object.
+    Object,
+}
+
+/// Reads a line.
+///
+/// Args:
+///     line: The line, without the byte that ends it, or with it: it counts as a space.
+///
+/// Returns:
+///     The value of the line, or `None` if the line is not in UTF-8 or is not one JSON value with
+///     only spaces around it. A line that is one is never refused, but for one difference from the
+///     RFC: a text or a name with half of a pair, such as `\ud800` alone, is not JSON here.
+///
+/// Raises:
+///     Nothing.
+pub fn read(line: &[u8]) -> Option<Json>
+    ensures found { (json : _) → result ≡ Some json → written.IsLine json line.now }
+    ensures only { (json : _) → written.IsLine json line.now → result ≡ Some json }
+{
+    if std::str::from_utf8(line).is_err() {
+        return None;
+    }
+    let nodes = read_nodes(line)?;
+    Some(Json { nodes })
+}
+
+impl Json {
+    /// All of the value, to look in it.
+    ///
+    /// Returns:
+    ///     The value, as a part.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn whole(&self) -> Part<'_>
+        ensures { result ≡ self.now }
+    {
+        Part { nodes: &self.nodes }
+    }
+}
+
+/// How many nodes the first value has.
+///
+/// Args:
+///     nodes: The nodes of a value, and any others after them.
+///
+/// Returns:
+///     How many are of the first value: itself and what it has inside. With no node, 1.
+fn size(nodes: &[Node]) -> usize
+    ensures {
+        (one : _) (others : _) → nodes.now ≡ laid.flat one ++ others
+          → result ≡ length (laid.flat one)
+    }
+{
+    match nodes.first() {
+        Some(Node::List(inside) | Node::Object(inside)) => inside.saturating_add(1),
+        _ => 1,
+    }
+}
+
+/// The first name of some, with its value.
+///
+/// Args:
+///     left: The nodes of some names of an object with their values, the last ones.
+///
+/// Returns:
+///     The name, the nodes of its value, and the nodes that are left after them, or `None` if there
+///     is no name.
+fn next_member(left: &[Node]) -> Option<(&[u8], &[Node], &[Node])>
+    ensures less {
+        elim result [ None ↦ ⊤ | Some it ↦ length it.2.now < length left.now ]
+    }
+    ensures first {
+        (members : _) → left.now ≡ laid.flat_members members
+          → elim result [
+              None ↦ members ≡ value.no_members
+            | Some it ↦
+                (one : _) × (others : _) × (members ≡ value.member_and it.0.now one others)
+                  × (it.1.now ≡ laid.flat one) × (it.2.now ≡ laid.flat_members others)
+            ]
+    }
+{
+    let Some((Node::Text(name), rest)) = left.split_first() else {
+        return None;
+    };
+    let (value, rest) = rest.split_at_checked(size(rest))?;
+    Some((name, value, rest))
+}
+
+impl<'a> Part<'a> {
+    /// What this value is, with its bytes if it is a number or a text.
+    ///
+    /// Returns:
+    ///     The kind of the value. The bytes are the ones of the value, and nothing is copied.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn kind(self) -> Kind<'a>
+        ensures {
+            elim result [
+              | types.Kind.Null ↦ self ≡ value.null
+              | types.Kind.Bool is ↦ self ≡ value.bool is
+              | types.Kind.Number digits ↦ self ≡ value.number digits.now
+              | types.Kind.Text means ↦ self ≡ value.text means.now
+              | types.Kind.List ↦ (values : value.Values) × (self ≡ value.list values)
+              | types.Kind.Object ↦ (members : value.Members) × (self ≡ value.object members)
+            ]
+        }
+    {
+        match &self.nodes[0] {
+            Node::Null => Kind::Null,
+            Node::Bool(is) => Kind::Bool(*is),
+            Node::Number(digits) => Kind::Number(digits),
+            Node::Text(means) => Kind::Text(means),
+            Node::List(_) => Kind::List,
+            Node::Object(_) => Kind::Object,
+        }
+    }
+
+    /// The nodes of the names of this object and of their values.
+    ///
+    /// Returns:
+    ///     The nodes, or none if this is not an object.
+    fn members(self) -> &'a [Node]
+        ensures { result.now ≡ laid.flat_members (value.members self) }
+    {
+        match self.nodes.split_first() {
+            Some((Node::Object(_), inside)) => inside,
+            _ => &[],
+        }
+    }
+
+    /// Looks for a name of this object. It does not look inside its values.
+    ///
+    /// Args:
+    ///     name: The name, with no escape.
+    ///
+    /// Returns:
+    ///     The value of the name, or the last one if the name comes twice. `None` if the name is
+    ///     not there, or if this is not an object.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn find(self, name: &[u8]) -> Option<Part<'a>>
+        ensures { result ≡ value.find name.now self }
+    {
+        let mut left = self.members();
+        let mut found = None;
+        while let Some((other, nodes, rest)) = next_member(left) {
+            if other == name {
+                found = Some(Part { nodes });
+            }
+            left = rest;
+        }
+        found
+    }
+
+    /// The names of this object, in their order. One that comes twice is there twice.
+    ///
+    /// Returns:
+    ///     The names, with no escape, or none if this is not an object.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn names(self) -> Vec<&'a [u8]>
+        ensures { map (λ name. name.now) result ≡ value.names self }
+    {
+        let mut names = Vec::new();
+        let mut left = self.members();
+        while let Some((name, _, rest)) = next_member(left) {
+            names.push(name);
+            left = rest;
+        }
+        names
+    }
+}
