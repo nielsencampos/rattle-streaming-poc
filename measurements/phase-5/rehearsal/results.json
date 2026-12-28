@@ -1,0 +1,148 @@
+{
+ "catalog": {
+  "file": "catalog-2026-12-28.jsonl.gz",
+  "sha256": "89e31d876fdbc54e023603d944cd8c81110933dd0a5f1bbf24187e4ff550118a",
+  "records": 4937093,
+  "malformed": 0
+ },
+ "machine": {
+  "processor": "AMD Ryzen 5 7430U with Radeon Graphics",
+  "threads": 12,
+  "memory_kib": 64196732,
+  "kernel": "7.0.0-56-generic",
+  "docker": "29.10.2",
+  "load_before": 0.54736328125,
+  "consumer_processors": "8,10",
+  "server_processors": "0,1,2,3,4,5,6,7",
+  "counts_disk": true
+ },
+ "runs": {
+  "go_1": {
+   "image": "ghcr.io/nielsencampos/tremor-consumer-go:v0.3.0-rc.1@sha256:2965b4da2a3030d8bac2d957618c0eeab349568fff93eb5ac0d73633022f136e",
+   "wal_bytes": 3361995272,
+   "tables": {
+    "consumer_offsets": {
+     "rows": 1,
+     "bytes": 65536
+    },
+    "earthquake_revisions": {
+     "rows": 4762990,
+     "bytes": 728440832
+    },
+    "earthquakes": {
+     "rows": 4762990,
+     "bytes": 1005035520
+    },
+    "rejected_events": {
+     "rows": 174103,
+     "bytes": 39608320
+    }
+   },
+   "seconds": 1093.924,
+   "seconds_to_the_first_commit": 0.254,
+   "seconds_before_the_last_part": 0.001,
+   "records_per_second": 4513.2,
+   "cpu_seconds_per_million": 8.826,
+   "cpu_ns": 43575839000,
+   "written_bytes": 0,
+   "peak_memory_kib": 67200,
+   "postgres_cpu_ns": 1070673485000,
+   "postgres_written_bytes": 24011440128,
+   "offset": 4937093,
+   "exit_code": 0,
+   "batches": 5011,
+   "refused": {
+    "no depth": 1948,
+    "no magnitude": 171360,
+    "magnitude out of range": 795
+   },
+   "wrong": []
+  },
+  "python_1": {
+   "image": "ghcr.io/nielsencampos/tremor-consumer-python:v0.3.0-rc.1@sha256:00af69c94e3e512dca27551cb5e947806b1822f2d22b2b1aa0dfe8a71fa379df",
+   "wal_bytes": 3292595872,
+   "tables": {
+    "consumer_offsets": {
+     "rows": 1,
+     "bytes": 65536
+    },
+    "earthquake_revisions": {
+     "rows": 4762990,
+     "bytes": 728440832
+    },
+    "earthquakes": {
+     "rows": 4762990,
+     "bytes": 1005035520
+    },
+    "rejected_events": {
+     "rows": 174103,
+     "bytes": 39608320
+    }
+   },
+   "seconds": 1136.822,
+   "seconds_to_the_first_commit": 1.485,
+   "seconds_before_the_last_part": 1.003,
+   "records_per_second": 4342.9,
+   "cpu_seconds_per_million": 148.054,
+   "cpu_ns": 730958182000,
+   "written_bytes": 0,
+   "peak_memory_kib": 130492,
+   "postgres_cpu_ns": 1068199096000,
+   "postgres_written_bytes": 11206520832,
+   "offset": 4937093,
+   "exit_code": 0,
+   "batches": 4938,
+   "refused": {
+    "no depth": 1948,
+    "no magnitude": 171360,
+    "magnitude out of range": 795
+   },
+   "wrong": []
+  },
+  "rattle_1": {
+   "image": "ghcr.io/nielsencampos/tremor-consumer-rattle:v0.3.0-rc.1@sha256:24dd21c04da6f4fa67689d9a59535e8c1e613b50d9fb44e411c9a684d48ed1d7",
+   "wal_bytes": 3251887360,
+   "tables": {
+    "consumer_offsets": {
+     "rows": 1,
+     "bytes": 65536
+    },
+    "earthquake_revisions": {
+     "rows": 4762990,
+     "bytes": 728440832
+    },
+    "earthquakes": {
+     "rows": 4762990,
+     "bytes": 1005043712
+    },
+    "rejected_events": {
+     "rows": 174103,
+     "bytes": 39608320
+    }
+   },
+   "seconds": 1191.54,
+   "seconds_to_the_first_commit": 0.202,
+   "seconds_before_the_last_part": 0.001,
+   "records_per_second": 4143.5,
+   "cpu_seconds_per_million": 26.627,
+   "cpu_ns": 131460170000,
+   "written_bytes": 0,
+   "peak_memory_kib": 28284,
+   "postgres_cpu_ns": 1152495913000,
+   "postgres_written_bytes": 11333898240,
+   "offset": 4937093,
+   "exit_code": 0,
+   "batches": 5011,
+   "refused": {
+    "no depth": 1948,
+    "no magnitude": 171360,
+    "magnitude out of range": 795
+   },
+   "wrong": []
+  }
+ },
+ "differences": {
+  "go_1 and python_1": [],
+  "go_1 and rattle_1": []
+ }
+}

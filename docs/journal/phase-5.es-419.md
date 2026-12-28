@@ -1818,3 +1818,76 @@ Antes de eso, `compare_consumers.py` ejecutó la imagen y `uv run consume` en su
 **Verificado:** 15.182 eventos reales, todo lo anterior a 1944, en 25 segundos en total. Los tres guardaron 11.983 y rechazaron 3.199, con tablas iguales, y la cuenta de cada log es la de sus tablas. Una prueba envía un consumer a un puerto donde no hay nadie, y el programa dice lo que falta.
 
 **No verificado:** el catálogo entero, la mini PC, y los bytes escritos en disco, que este contenedor no puede contar. Una carga tan pequeña no dice cuál es el más rápido.
+
+## Un notebook mira el ensayo de nuevo
+
+28/12/2026, en un contenedor en la nube. El mantenedor pidió otra mirada a las tablas del ensayo, de la forma que conoce del trabajo con datos: primero la forma de cada tabla, y después las filas lado a lado por su clave de negocio. [notebooks/rehearsal.ipynb](../../notebooks/rehearsal.ipynb) lo hace con pandas, y también da las pérdidas y los tiempos. Solo lee. Sus paquetes están en un grupo propio, así que los programas y las imágenes no los tienen.
+
+**Con 97.246 eventos reales,** encontró lo mismo que el programa: ninguna diferencia en las cuatro tablas, y ningún registro perdido. Con tablas que una prueba cambió a propósito, cuenta lo que falta.
+
+**Lo que mostró:** los resultados del programa dan la espera antes de la última parte, y esa no siempre es la espera por registros que nunca llegan. La última respuesta de Kafka puede tener más de una parte, y en el de Rattle los 5 segundos quedaron una parte antes. El notebook da la mayor espera de todas. Está en el tiempo total de los tres, hasta 5 segundos, lo que importa en una ejecución de 20 segundos y no en una de 20 minutos.
+
+**No verificado:** la memoria y el tiempo que necesita para los 4.937.093 eventos.
+
+## El ensayo de la Fase 7, con el catálogo completo
+
+28/12/2026, en el mini PC. El mantenedor lo ejecutó y después miró las tablas en el notebook. **Es un ensayo: una ejecución de cada uno, siempre en el mismo orden. No dice cuál es el más rápido. Los resultados definitivos llegan solo en la Fase 7.**
+
+### Lo que muestra
+
+**Los tres dejaron las mismas tablas y no perdieron nada.** Leyeron los mismos 4.937.093 eventos reales, todo lo que el USGS tenía desde 1728 hasta el 27/12/2026. Dos programas lo dicen, cada uno a su manera: `rehearse.py`, dentro de PostgreSQL, y el [notebook](../../notebooks/rehearsal.ipynb), con pandas.
+
+|  | Go | Python | Rattle |
+|---|---|---|---|
+| Guardados | 4.762.990 | 4.762.990 | 4.762.990 |
+| Rechazados: sin magnitud | 171.360 | 171.360 | 171.360 |
+| Rechazados: sin profundidad | 1.948 | 1.948 | 1.948 |
+| Rechazados: magnitud fuera del límite | 795 | 795 | 795 |
+| Perdidos o repetidos | 0 | 0 | 0 |
+| Filas diferentes de las de Go |  | 0 | 0 |
+
+Solo las horas en que se guardaron quedaron fuera de la comparación. Ninguna imagen y ningún programa tuvo que cambiar durante el ensayo.
+
+### Lo que midió
+
+|  | Go | Python | Rattle |
+|---|---|---|---|
+| Tiempo total | 18 min 14 s | 18 min 57 s | 19 min 52 s |
+| Registros por segundo | 4.513 | 4.343 | 4.144 |
+| Tiempo de procesador del consumer | 44 s | 731 s | 131 s |
+| Pico de memoria del consumer | 66 MiB | 127 MiB | 28 MiB |
+| Tiempo de procesador de PostgreSQL | 1.071 s | 1.068 s | 1.152 s |
+| Escrito en el disco por PostgreSQL | 24,0 GB | 11,2 GB | 11,3 GB |
+| Tiempo de un lote: la mitad tarda hasta, y 99 de 100 hasta | 222 y 242 ms | 219 y 242 ms | 241 y 267 ms |
+| Entre dos lotes, mediana | 1 ms | 12 ms | 1 ms |
+
+- **El límite es PostgreSQL.** Usó casi un núcleo entero en las tres ejecuciones, así que los tiempos totales son cercanos: 9% entre el primero y el último. El lenguaje se nota en el procesador y en la memoria del consumer.
+- **El tiempo de un lote, en el log, es solo el de guardar.** No tiene el tiempo de decodificar y de verificar, que es donde Python tarda más. Para comparar, use los registros por segundo.
+- **La velocidad sube y baja en los mismos lugares en los tres,** así que la mayor parte de eso viene de los datos. En el ensayo más pequeño, un lote con muchos eventos rechazados fue más rápido: un evento rechazado va a una tabla pequeña, y uno bueno va a dos grandes.
+- **La memoria deja de crecer** en los tres. La de Rattle se detiene en el primer minuto.
+
+Los números de cada segundo, los logs completos y la máquina están en `measurements/phase-5/rehearsal/`, como salieron. Algunos programas del escritorio estaban abiertos durante las ejecuciones.
+
+### Preguntas para la Fase 7
+
+| Lo que se vio | Lo que se sabe | Lo que falta |
+|---|---|---|
+| PostgreSQL escribió el doble en el disco en la ejecución de Go | Las tablas tienen el mismo tamaño, y el registro de cambios de PostgreSQL también, casi. El exceso sigue durante toda la ejecución, y no solo al principio | La causa. Go también fue el primero en ejecutarse, y solo otro orden separa las dos cosas |
+| Un lote de Rattle tarda 9% más, durante toda la ejecución | PostgreSQL usó 80 s más de procesador. Rattle envía números enteros, y el SQL los convierte en decimales ([decisión 56](../adr/0056-the-proof-says-the-commands-the-tables-test-the-sql.es-419.md)) | Medir si esa es la causa |
+| Un lote de Rattle tardó 2,6 s | PostgreSQL no usó procesador durante 2 segundos, justo después de escribir 289 MB en un segundo. Esperó al disco | Nada |
+
+**Lo que decide: la Fase 7 usa el catálogo completo, sin corte.** Cada ejecución tarda unos 20 minutos, así que las nueve tardan unas 3 horas.
+
+### Cuánto costó cada uno
+
+El mismo resultado, con un esfuerzo muy diferente. Las líneas se cuentan como en las [métricas](../metrics.es-419.md), con los comentarios y sin las pruebas.
+
+|  | Programa | Especificación | Demostración | Código de fuera |
+|---|---|---|---|---|
+| Python | 1.580 líneas | ninguna | ninguna | los clientes de Kafka y PostgreSQL |
+| Go | 3.401 líneas | ninguna | ninguna | los clientes de Kafka y PostgreSQL |
+| Rattle | 16.179 líneas | 7.289 líneas | 16.999 líneas | ninguno |
+
+**No es una comparación de lenguajes.** Python y Go usan clientes listos, y el de Rattle tiene los suyos, escritos desde cero. Buena parte de la diferencia es eso. Lo que el esfuerzo compra está en las partes demostradas, y los diarios dicen cuáles son.
+
+**No verificado:** la demora entre Kafka y la tabla, porque aquí la hora en Kafka es inventada. Eso necesita el producer en vivo.

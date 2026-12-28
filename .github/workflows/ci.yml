@@ -36,10 +36,10 @@ jobs:
         run: uv sync --locked
 
       - name: Run linter
-        run: uv run ruff check --config pyproject.toml . ../scripts
+        run: uv run ruff check --config pyproject.toml . ../scripts ../notebooks
 
       - name: Check formatting
-        run: uv run ruff format --check --config pyproject.toml . ../scripts
+        run: uv run ruff format --check --config pyproject.toml . ../scripts ../notebooks
 
       - name: Check types
         run: uv run mypy

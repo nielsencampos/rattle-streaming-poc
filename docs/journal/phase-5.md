@@ -1818,3 +1818,76 @@ Before that, `compare_consumers.py` ran the image and `uv run consume` in its tw
 **Checked:** 15,182 real events, everything before 1944, in 25 seconds for all of it. The three saved 11,983 and refused 3,199, with equal tables, and the count of each log is the one of its tables. A test sends one consumer to a port where nobody is, and the program says what is missing.
 
 **Not checked:** the whole catalog, the mini PC, and the bytes written to disk, which this container cannot count. A load this small does not say which one is faster.
+
+## A notebook looks at the rehearsal again
+
+2026-12-28, in a container in the cloud. The maintainer asked for another look at the tables of the rehearsal, in the way that they know from data work: first the shape of each table, and then the rows of the same business key side by side. [notebooks/rehearsal.ipynb](../../notebooks/rehearsal.ipynb) does it with pandas, and also gives the losses and the times. It only reads. Its packages are in a group of their own, so the programs and the images do not have them.
+
+**With 97,246 real events** it found the same as the program: no difference in the four tables, and no lost record. With tables that a test changed on purpose, it counts what is missing.
+
+**What it showed:** the results of the program give the wait before the last part, and that is not always the wait for records that never come. The last answer of Kafka may have more than one part, and in the one in Rattle the 5 seconds were one part earlier. The notebook gives the longest wait of all. It is in the total time of the three, up to 5 seconds, which matters in a run of 20 seconds and not in one of 20 minutes.
+
+**Not checked:** the memory and the time that it needs for the 4,937,093 events.
+
+## The rehearsal of Phase 7, with the whole catalog
+
+2026-12-28, on the mini PC. The maintainer ran it, and then looked at the tables in the notebook. **It is a rehearsal: one run of each, always in the same order. It does not say which one is faster. The final results come only in Phase 7.**
+
+### What it shows
+
+**The three left the same tables, and lost nothing.** They read the same 4,937,093 real events, everything that the USGS had from 1728 to 2026-12-27. Two programs say it, each in its own way: `rehearse.py`, inside PostgreSQL, and the [notebook](../../notebooks/rehearsal.ipynb), with pandas.
+
+|  | Go | Python | Rattle |
+|---|---|---|---|
+| Saved | 4,762,990 | 4,762,990 | 4,762,990 |
+| Refused: no magnitude | 171,360 | 171,360 | 171,360 |
+| Refused: no depth | 1,948 | 1,948 | 1,948 |
+| Refused: magnitude out of range | 795 | 795 | 795 |
+| Lost, or there twice | 0 | 0 | 0 |
+| Rows different from the ones of Go |  | 0 | 0 |
+
+Only the times of the saving were left out of the comparison. No image and no program had to change during the rehearsal.
+
+### What it measured
+
+|  | Go | Python | Rattle |
+|---|---|---|---|
+| Total time | 18 min 14 s | 18 min 57 s | 19 min 52 s |
+| Records per second | 4,513 | 4,343 | 4,144 |
+| Processor time of the consumer | 44 s | 731 s | 131 s |
+| Peak memory of the consumer | 66 MiB | 127 MiB | 28 MiB |
+| Processor time of PostgreSQL | 1,071 s | 1,068 s | 1,152 s |
+| Written to disk by PostgreSQL | 24.0 GB | 11.2 GB | 11.3 GB |
+| Time of a batch: half take up to, and 99 in 100 up to | 222 and 242 ms | 219 and 242 ms | 241 and 267 ms |
+| Between two batches, median | 1 ms | 12 ms | 1 ms |
+
+- **PostgreSQL is the limit.** It used almost one whole core in the three runs, so the total times are close: 9% between the first and the last. The language shows in the processor and in the memory of the consumer.
+- **The time of a batch, in the log, is only the saving.** It does not have the time to decode and to check, which is where Python takes longer. To compare, use the records per second.
+- **The speed goes up and down at the same places in the three,** so most of that comes from the data. In the smaller rehearsal, a batch with many refused events was faster: a refused event goes to one small table, and a good one to two large ones.
+- **The memory stops growing** in the three. The one of Rattle stops in the first minute.
+
+The numbers of each second, the whole logs and the machine are in `measurements/phase-5/rehearsal/`, as they came out. Some programs of the desktop were open during the runs.
+
+### Questions for Phase 7
+
+| What was seen | What is known | What is missing |
+|---|---|---|
+| PostgreSQL wrote twice as much to disk in the run of Go | The tables have the same size, and the log of changes of PostgreSQL almost the same. The extra goes on during the whole run, and not only at its start | The cause. Go was also the first to run, and only another order separates the two |
+| A batch of Rattle takes 9% longer, during the whole run | PostgreSQL used 80 s more of processor. Rattle sends integers, and the SQL makes them decimals ([decision 56](../adr/0056-the-proof-says-the-commands-the-tables-test-the-sql.md)) | To measure whether that is the cause |
+| One batch of Rattle took 2.6 s | PostgreSQL used no processor for 2 seconds, right after it wrote 289 MB in one second. It waited for the disk | Nothing |
+
+**What it decides: Phase 7 uses the whole catalog, with no cut.** Each run takes about 20 minutes, so the nine take about 3 hours.
+
+### What each one cost
+
+The same result, with a very different effort. The lines are counted as in the [metrics](../metrics.md), with the comments and without the tests.
+
+|  | Program | Specification | Proof | Code from outside |
+|---|---|---|---|---|
+| Python | 1,580 lines | none | none | the clients of Kafka and PostgreSQL |
+| Go | 3,401 lines | none | none | the clients of Kafka and PostgreSQL |
+| Rattle | 16,179 lines | 7,289 lines | 16,999 lines | none |
+
+**It is not a comparison of languages.** Python and Go use ready clients, and the one in Rattle has its own, written from zero. A good part of the difference is that. What the effort buys is in the parts that are proved, and the journals say which ones.
+
+**Not checked:** the delay between Kafka and the table, since the time in Kafka is invented here. It needs the producer running live.

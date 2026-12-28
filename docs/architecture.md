@@ -243,6 +243,7 @@ go/                      the consumer in Go, which checks the one in Rattle
   internal/              its parts: reading, checking, saving and the log
 measurements/            raw numbers and logs of what was measured
   phase-5/               the speed of the consumers
+notebooks/               looks at the results again, with pandas
 python/                  the producer, and the consumer that checks the one in Rattle
   migrations/            the tables, one step at a time
   src/                   the two programs

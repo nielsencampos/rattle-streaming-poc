@@ -9,6 +9,7 @@ import gzip
 import hashlib
 import json
 import os
+import subprocess
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ import pytest
 
 import rehearse
 from compare_consumers import Failed, connect
+from doc_files import ROOT
 from real_kafka import docker
 
 GOOD, SHALLOW = 1_100, 50
@@ -73,6 +75,35 @@ def arguments(tmp_path: Path) -> list[str]:
     return [str(catalog), "--sums", str(sums), "--out", str(tmp_path / "out"), "--without-disk"]
 
 
+def notebook(folder: Path) -> list[list[str]]:
+    """
+    Run the notebook on the tables that are there now, with the packages of its own group.
+
+    Args:
+        folder (Path): Where the results are, in `out`, and where the copy with its answers goes.
+
+    Returns:
+        list[list[str]]: The words of each line of its answers.
+    """
+    done = subprocess.run(
+        [
+            *("uv", "run", "--locked", "--group", "notebook", "jupyter", "nbconvert", "--execute"),
+            *("--to", "notebook", "--output-dir", str(folder), "--output", "done.ipynb"),
+            str(ROOT / "notebooks" / "rehearsal.ipynb"),
+        ],
+        cwd=ROOT / "python",
+        env=os.environ | {"REHEARSAL": str(folder / "out")},
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    cells = json.loads((folder / "done.ipynb").read_text())["cells"]
+    answers = [one for cell in cells for one in cell.get("outputs", [])]
+    texts = ["".join(one["data"]["text/plain"]) for one in answers if "data" in one]
+
+    return [line.split() for text in texts for line in text.splitlines()]
+
+
 def test_the_three(
     arguments: list[str],
     tmp_path: Path,
@@ -81,7 +112,8 @@ def test_the_three(
 ) -> None:
     """
     The three save everything, and the results have the numbers, the measures and the whole logs. A
-    second time does not write over them. The tables stay, and there a lost record is seen.
+    second time does not write over them. The tables stay, and there a lost record is seen, also by
+    the notebook.
 
     Args:
         arguments (list[str]): The options.
@@ -104,9 +136,17 @@ def test_the_three(
                 "2 records in no table, the first one with offset 3",
                 "1 records more than once, or not of the topic, the first one with offset 9999",
             ]
+        seen = notebook(tmp_path)
     finally:
         docker("rm", "-fv", name)
     assert code == 0, said
+    # In the topic, saved, refused, lost, twice and not of the topic.
+    assert ["go_1", "1150", "1099", "50", "2", "0", "1"] in seen
+    assert ["rattle_1", "1150", "1100", "50", "0", "0", "0"] in seen
+    # A wide table comes in two parts: in both and only in the first, then only in the second.
+    assert ["5", "rejected_events", "go_1", "and", "rattle_1", "49", "1"] in seen
+    assert ["2", "earthquake_revisions", "go_1", "and", "python_1", "1099", "0"] in seen
+    assert ["2", "1", "0"] in seen
 
     out = tmp_path / "out"
     found = json.loads((out / "results.json").read_text())
