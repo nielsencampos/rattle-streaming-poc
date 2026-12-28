@@ -81,7 +81,7 @@ impl-Part-a-names = record {
   loop-left-measure = λ now. length now.left;
 }
 
--- What was written, and then the bytes that are left, are the whole text but for its last quote.
+-- What was written, and then the bytes that are left and the last quote, are the whole text.
 abbrev pub writer-write_text {𝓁} : writer-write_text-given {𝓁, _}
 writer-write_text = record {
   loop-byte = λ now.
