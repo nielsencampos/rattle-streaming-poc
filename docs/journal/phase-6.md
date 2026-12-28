@@ -253,3 +253,33 @@ The time doubles when the text doubles, from 512 KiB to 4 MiB.
 **The texts are moved, and not copied:** to put a value inside 1,000 lists and objects, one after the other, took about 1.2 ms with a text of 2 bytes, of 1 MiB and of 4 MiB. The nodes do move at each level, so 3,000 levels took 8 ms, and not 4. The answers of the server have a few levels.
 
 **Not checked:** a real assistant, and other machines.
+
+## What a line asks for, in Rattle
+
+2026-12-28, on the mini PC. `rattle/tremor_mcp` takes a line of the assistant and says what it asks for: a call of a tool, a request that the library answers by itself, an error, or nothing ([decision 70](../adr/0070-which-error-comes-first.md)). It knows nothing about earthquakes or tools, and does no IO. The answers are written in the next pull request.
+
+**The specification is a table,** with a row for each decision and the six steps of the errors. It speaks of the value of the line, and does not say how the program looks for it.
+
+**Proved:** each line gets the decision of its row, and no line has two rows that fit. So the program cannot choose, and the order of the errors is part of the proof. The `id`, the name and the arguments that it hands over are the ones of the line. A line that is not JSON, and a notification, get nothing. The conversation starts only with a good `initialize`. `decide` never panics, and always ends.
+
+**What got stuck:** little. The longest part is the lemma that no message has two decisions, with one case for each step. That one is about the table alone, and not about the program.
+
+**The proof passed soon, so it was doubted.** The code and the table were broken on purpose:
+
+| | 48 programs, with the code or the table wrong |
+|---|---|
+| A goal was not proved | 42 |
+| The proof only stopped fitting the new text | 6 |
+| The code did not compile | 0 |
+
+All were refused, and the copy with no change, on the same path, was accepted. The 6 are weaker evidence: in all of them, only the table was broken, and the lemma about it stopped fitting.
+
+**A proof cannot see a table that is wrong in the same way as the program.** So 6 more had the same mistake in both, such as a call before `initialize`, a wrong name for the capabilities, or `1.5` as an `id`. The proof accepted the 6, as expected, and the tests refused the 6.
+
+**The tests have lines that this project did not write.** `scripts/capture_mcp.py` keeps what the official clients in Python and Go write in each version, with a small program in Go only for this. The lines were the same with our server in Python and with the one in Go. Another 98 lines, by hand, have what no client writes. The name of the client in the lines is `example`, and a test checks that nothing else is there.
+
+**In our server in Go, an `id` of `1.5` becomes `1`, and one of 2^63 becomes negative.** This comes from the official library, and was not changed.
+
+**A mistake in the work:** the first round of the broken programs took 8 minutes, in one command. The one for the 6 took about one minute.
+
+**Not checked:** a real assistant, and a line of many megabytes, whose limit is of the server.

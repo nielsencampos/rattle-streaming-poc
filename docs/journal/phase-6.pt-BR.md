@@ -253,3 +253,33 @@ O tempo dobra quando o texto dobra, de 512 KiB a 4 MiB.
 **Os textos são movidos, e não copiados:** colocar um valor dentro de 1.000 listas e objetos, um depois do outro, levou cerca de 1,2 ms com um texto de 2 bytes, de 1 MiB e de 4 MiB. Os nós, sim, são movidos em cada nível, então 3.000 níveis levaram 8 ms, e não 4. As respostas do servidor têm poucos níveis.
 
 **Não verificado:** um assistente de verdade, e outras máquinas.
+
+## O que uma linha pede, em Rattle
+
+28/12/2026, no mini PC. O `rattle/tremor_mcp` recebe uma linha do assistente e diz o que ela pede: uma chamada de ferramenta, um pedido que a própria biblioteca responde, um erro, ou nada ([decisão 70](../adr/0070-which-error-comes-first.pt-BR.md)). Ele não sabe nada de terremotos nem de ferramentas, e não faz entrada nem saída. A escrita das respostas vem no próximo pull request.
+
+**A especificação é uma tabela,** com uma fileira para cada decisão e os seis passos dos erros. Ela fala do valor da linha, e não diz como o programa o procura.
+
+**Provado:** cada linha recebe a decisão da sua fileira, e nenhuma linha cabe em duas. Então o programa não pode escolher, e a ordem dos erros faz parte da prova. O `id`, o nome e os argumentos que ele entrega são os da linha. Uma linha que não é JSON e uma notificação não recebem nada. A conversa só começa com um `initialize` bom. O `decide` nunca entra em pânico, e sempre termina.
+
+**O que travou:** pouco. A parte mais longa é o lema de que nenhuma mensagem tem duas decisões, com um caso para cada passo. Ele é só sobre a tabela, e não sobre o programa.
+
+**A prova passou cedo, então houve desconfiança.** O código e a tabela foram quebrados de propósito:
+
+| | 48 programas, com o código ou a tabela errados |
+|---|---|
+| Um objetivo não foi provado | 42 |
+| A prova só deixou de caber no texto novo | 6 |
+| O código não compilou | 0 |
+
+Todos foram recusados, e a cópia sem defeito, no mesmo caminho, foi aceita. Os 6 são uma evidência mais fraca: neles, só a tabela foi quebrada, e o lema sobre ela deixou de caber.
+
+**Uma prova não vê uma tabela errada do mesmo jeito que o programa.** Então mais 6 tiveram o mesmo erro nos dois, como uma chamada antes do `initialize`, um nome errado para as capacidades, ou `1.5` como `id`. A prova aceitou os 6, como esperado, e os testes recusaram os 6.
+
+**Os testes têm linhas que este projeto não escreveu.** O `scripts/capture_mcp.py` guarda o que os clientes oficiais em Python e Go escrevem em cada versão, com um pequeno programa em Go só para isso. As linhas foram as mesmas com o nosso servidor em Python e com o em Go. Outras 98 linhas, feitas à mão, têm o que nenhum cliente escreve. O nome do cliente nas linhas é `example`, e um teste confere que não há mais nada ali.
+
+**No nosso servidor em Go, um `id` de `1.5` vira `1`, e um de 2^63 vira negativo.** Isso vem da biblioteca oficial, e não foi mudado.
+
+**Um erro no trabalho:** a primeira rodada das quebras levou 8 minutos, em um comando só. A das 6 levou cerca de um minuto.
+
+**Não verificado:** um assistente de verdade, e uma linha de muitos megabytes, cujo limite é do servidor.
