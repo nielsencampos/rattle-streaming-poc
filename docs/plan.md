@@ -111,7 +111,7 @@ Phase 7 measures the speed of the three consumers. Before Phase 5 ends, each one
 - **It passes if** nothing strange fails, the three leave the same tables, except the times of the saving, the count of each log is the one of its tables, and every record of the topic is in the tables of each one, saved or refused, once. Equal tables alone would not show a record that the three lost. A time that is very different from the others has its cause looked for, and it does not have to become equal: it may be the result. Everything that had to change goes in a list, in the journal.
 - **The tables stay for a review,** in a PostgreSQL that is only of the rehearsal. A Jupyter notebook, in `notebooks/`, looks at them again with pandas: the shape of each table, the rows of the same business key side by side, the losses, the total time and the time of each batch. Phase 7 uses it too.
 - **If an image has to change,** the work goes back: correct, review, make the image again and test. If the change may affect the measurements, the three run again, and not only the one that changed.
-- **What it decides for Phase 7:** how long each run takes with everything, and so whether the load needs a cut, and where.
+- **What it decides for Phase 7:** how long each run takes with everything, and so whether the load needs a cut, and where. **Decided on 2026-12-28: the whole catalog, with no cut.** Each run takes about 20 minutes ([journal](journal/phase-5.md)).
 - **What stays for Phase 7:** the three runs of each with the order changed, the final images, the MCP servers and the report.
 - **What this does not say:** which one is faster. It is one run of each, and the journal gives the numbers with that warning.
 

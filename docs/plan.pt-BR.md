@@ -111,7 +111,7 @@ A Fase 7 mede a velocidade dos três consumers. Antes de a Fase 5 terminar, cada
 - **Ele passa se** nada estranho falha, os três deixam as mesmas tabelas, menos as horas da gravação, a contagem de cada log é a das suas tabelas, e cada registro do tópico está nas tabelas de cada um, salvo ou recusado, uma vez. Só tabelas iguais não mostrariam um registro que os três perderam. Quando um tempo é muito diferente dos outros, a causa é procurada, e ele não precisa ficar igual: pode ser o resultado. O que precisou mudar vira uma lista, no diário.
 - **As tabelas ficam para uma revisão,** em um PostgreSQL que é só do ensaio. Um notebook Jupyter, em `notebooks/`, olha para elas de novo com pandas: o formato de cada tabela, as linhas lado a lado pela chave de negócio, as perdas, o tempo total e o tempo de cada lote. A Fase 7 também o usa.
 - **Se uma imagem precisa mudar,** o trabalho volta: corrigir, revisar, fazer a imagem de novo e testar. Se a mudança pode afetar as medidas, os três rodam de novo, e não só o que mudou.
-- **O que ele decide para a Fase 7:** quanto tempo cada execução leva com tudo e, com isso, se a carga precisa de um corte, e onde.
+- **O que ele decide para a Fase 7:** quanto tempo cada execução leva com tudo e, com isso, se a carga precisa de um corte, e onde. **Decidido em 28/12/2026: o catálogo inteiro, sem corte.** Cada execução leva uns 20 minutos ([diário](journal/phase-5.pt-BR.md)).
 - **O que fica para a Fase 7:** as três execuções de cada um com a ordem trocada, as imagens finais, os servidores MCP e o relatório.
 - **O que isto não diz:** qual é o mais rápido. É uma execução de cada um, e o diário dá os números com esse aviso.
 

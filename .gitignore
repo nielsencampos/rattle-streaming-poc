@@ -7,6 +7,7 @@ __pycache__/
 *.py[cod]
 .venv/
 *.egg-info/
+.ipynb_checkpoints/
 
 # Caches, LanguageTool and coverage
 .cache/

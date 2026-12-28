@@ -1828,3 +1828,66 @@ Antes disso, o `compare_consumers.py` rodou a imagem e o `uv run consume` nos se
 **O que ele mostrou:** os resultados do programa dão a espera antes da última parte, e essa nem sempre é a espera por registros que nunca vêm. A última resposta do Kafka pode ter mais de uma parte, e no de Rattle os 5 segundos ficaram uma parte antes. O notebook dá a maior espera de todas. Ela está no tempo total dos três, até 5 segundos, o que importa em uma rodada de 20 segundos e não em uma de 20 minutos.
 
 **Não verificado:** a memória e o tempo de que ele precisa para os 4.937.093 eventos.
+
+## O ensaio da Fase 7, com o catálogo inteiro
+
+28/12/2026, no mini PC. O mantenedor o executou e depois olhou as tabelas no notebook. **É um ensaio: uma execução de cada um, sempre na mesma ordem. Ele não diz qual é o mais rápido. Os resultados definitivos vêm só na Fase 7.**
+
+### O que ele mostra
+
+**Os três deixaram as mesmas tabelas e não perderam nada.** Eles leram os mesmos 4.937.093 eventos reais, tudo o que a USGS tinha de 1728 até 27/12/2026. Dois programas dizem isso, cada um do seu jeito: o `rehearse.py`, dentro do PostgreSQL, e o [notebook](../../notebooks/rehearsal.ipynb), com pandas.
+
+|  | Go | Python | Rattle |
+|---|---|---|---|
+| Salvos | 4.762.990 | 4.762.990 | 4.762.990 |
+| Recusados: sem magnitude | 171.360 | 171.360 | 171.360 |
+| Recusados: sem profundidade | 1.948 | 1.948 | 1.948 |
+| Recusados: magnitude fora do limite | 795 | 795 | 795 |
+| Perdidos ou repetidos | 0 | 0 | 0 |
+| Linhas diferentes das do Go |  | 0 | 0 |
+
+Só as horas da gravação ficaram fora da comparação. Nenhuma imagem e nenhum programa precisou mudar durante o ensaio.
+
+### O que ele mediu
+
+|  | Go | Python | Rattle |
+|---|---|---|---|
+| Tempo total | 18 min 14 s | 18 min 57 s | 19 min 52 s |
+| Registros por segundo | 4.513 | 4.343 | 4.144 |
+| Tempo de processador do consumer | 44 s | 731 s | 131 s |
+| Pico de memória do consumer | 66 MiB | 127 MiB | 28 MiB |
+| Tempo de processador do PostgreSQL | 1.071 s | 1.068 s | 1.152 s |
+| Escrito no disco pelo PostgreSQL | 24,0 GB | 11,2 GB | 11,3 GB |
+| Tempo de um lote: metade leva até, e 99 em 100 até | 222 e 242 ms | 219 e 242 ms | 241 e 267 ms |
+| Entre dois lotes, mediana | 1 ms | 12 ms | 1 ms |
+
+- **O limite é o PostgreSQL.** Ele usou quase um núcleo inteiro nas três execuções, então os tempos totais são próximos: 9% entre o primeiro e o último. A linguagem aparece no processador e na memória do consumer.
+- **O tempo de um lote, no log, é só o da gravação.** Ele não tem o tempo de decodificar e de conferir, que é onde o Python demora mais. Para comparar, use os registros por segundo.
+- **A velocidade sobe e desce nos mesmos lugares nos três,** então isso vem principalmente dos dados. No ensaio menor, um lote com muitos eventos recusados foi mais rápido: um evento recusado vai para uma tabela pequena, e um bom vai para duas grandes.
+- **A memória para de crescer** nos três. A do Rattle para no primeiro minuto.
+
+Os números de cada segundo, os logs inteiros e a máquina estão em `measurements/phase-5/rehearsal/`, como saíram. Alguns programas da área de trabalho estavam abertos durante as execuções.
+
+### Perguntas para a Fase 7
+
+| O que se viu | O que se sabe | O que falta |
+|---|---|---|
+| O PostgreSQL escreveu o dobro no disco na execução do Go | As tabelas têm o mesmo tamanho, e o registro de mudanças do PostgreSQL também, quase. O excesso segue durante a execução inteira, e não só no começo | A causa. O Go também foi o primeiro a rodar, e só outra ordem separa as duas coisas |
+| Um lote do Rattle demora 9% mais, durante a execução inteira | O PostgreSQL usou 80 s a mais de processador. O Rattle envia números inteiros, e o SQL os transforma em decimais ([decisão 56](../adr/0056-the-proof-says-the-commands-the-tables-test-the-sql.pt-BR.md)) | Medir se essa é a causa |
+| Um lote do Rattle levou 2,6 s | O PostgreSQL não usou processador por 2 segundos, logo depois de escrever 289 MB em um segundo. Ele esperou o disco | Nada |
+
+**O que ele decide: a Fase 7 usa o catálogo inteiro, sem corte.** Cada execução leva uns 20 minutos, então as nove levam umas 3 horas.
+
+### Quanto custou cada um
+
+O mesmo resultado, com um esforço muito diferente. As linhas são contadas como nas [métricas](../metrics.pt-BR.md), com os comentários e sem os testes.
+
+|  | Programa | Especificação | Prova | Código de fora |
+|---|---|---|---|---|
+| Python | 1.580 linhas | nenhuma | nenhuma | os clientes do Kafka e do PostgreSQL |
+| Go | 3.401 linhas | nenhuma | nenhuma | os clientes do Kafka e do PostgreSQL |
+| Rattle | 16.179 linhas | 7.289 linhas | 16.999 linhas | nenhum |
+
+**Não é uma comparação de linguagens.** Python e Go usam clientes prontos, e o de Rattle tem os seus, escritos do zero. Uma boa parte da diferença é isso. O que o esforço compra está nas partes provadas, e os diários dizem quais são.
+
+**Não verificado:** o atraso entre o Kafka e a tabela, porque aqui a hora no Kafka é inventada. Isso precisa do producer rodando ao vivo.
