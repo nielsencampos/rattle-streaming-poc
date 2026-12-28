@@ -207,3 +207,11 @@ El diario de la fase 2 dice que la prueba de `codec` aceptó un `Vec::with_capac
 - Una meta sin prueba muestra que el build rechaza ese programa, y no que la meta es falsa. En `line`, dos roturas del plazo y el segundo `close` agregan una llamada, y las metas que quedan son las de esa llamada.
 - Las otras roturas de los diarios de las fases 2 y 4 en esas bibliotecas no se hicieron de nuevo. Los números de las métricas son los de entonces.
 - Los scripts de `client` y `consumer` ya se habían visto aprobando código, y no se revisaron ronda por ronda.
+
+## Otro orden para los consumidores
+
+28/12/2026. El PostgreSQL que el ensayo de la fase 5 dejó en el mini PC ya no existe, y el ensayo de los servidores MCP necesita sus tablas. Así que hay que cargar otra vez el catálogo entero, al final de esta fase. Quien mantiene el proyecto cambió el orden de las ejecuciones: antes era Go, Python y Rattle, y ahora es **Rattle, Python y Go**.
+
+**Esto puede responder una pregunta de la fase 5.** PostgreSQL escribió el doble en el disco en la ejecución de Go, que también fue la primera. Si la primera escribe más otra vez, y es Rattle, la causa es el lugar en la fila. Si todavía es Go, la causa está en la forma en que pide. Es una ejecución de cada uno, así que muestra el camino, y no lo prueba. La imagen en Rattle también es más nueva que la de la fase 5.
+
+La carga todavía no se hizo.

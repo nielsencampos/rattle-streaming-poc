@@ -207,3 +207,11 @@ O diário da fase 2 conta que a prova da `codec` aceitou um `Vec::with_capacity(
 - Um objetivo sem prova mostra que o build recusa aquele programa, e não que o objetivo é falso. Na `line`, duas quebras do prazo e o segundo `close` acrescentam uma chamada, e os objetivos que sobram são os dessa chamada.
 - As outras quebras dos diários das fases 2 e 4 nessas bibliotecas não foram refeitas. Os números das métricas são os daquela época.
 - Os scripts do `client` e do `consumer` já tinham sido vistos aprovando código, e não foram conferidos rodada por rodada.
+
+## Outra ordem para os consumers
+
+28/12/2026. O PostgreSQL que o ensaio da fase 5 deixou no mini PC não existe mais, e o ensaio dos servidores MCP precisa das tabelas dele. Então o catálogo inteiro tem que ser carregado de novo, no fim desta fase. Quem mantém o projeto mudou a ordem das execuções: antes era Go, Python e Rattle, e agora é **Rattle, Python e Go**.
+
+**Isso pode responder uma pergunta da fase 5.** O PostgreSQL escreveu o dobro no disco na execução do Go, que também foi a primeira. Se a primeira escrever mais de novo, e for o Rattle, a causa é o lugar na fila. Se ainda for o Go, a causa está no jeito como ele pede. É uma execução de cada, então mostra o caminho, e não prova. A imagem em Rattle também é mais nova que a da fase 5.
+
+A carga ainda não foi feita.

@@ -151,8 +151,8 @@ def test_the_three(
     out = tmp_path / "out"
     found = json.loads((out / "results.json").read_text())
     assert (found["catalog"]["records"], found["catalog"]["malformed"]) == (GOOD + SHALLOW, 1)
-    assert found["differences"] == {"go_1 and python_1": [], "go_1 and rattle_1": []}
-    assert list(found["runs"]) == ["go_1", "python_1", "rattle_1"]
+    assert found["differences"] == {"rattle_1 and python_1": [], "rattle_1 and go_1": []}
+    assert list(found["runs"]) == ["rattle_1", "python_1", "go_1"]
     for name, run in found["runs"].items():
         assert run["tables"]["earthquakes"]["rows"] == GOOD
         assert run["refused"] == {"no depth": SHALLOW}
