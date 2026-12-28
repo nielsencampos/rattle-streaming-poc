@@ -8,7 +8,8 @@ of each group, every column of every table is what a model says, also the refuse
 offset, and the logs of the outages count each record once.
 
 Each group has a Kafka and a PostgreSQL of its own, with the real migrations, and all run at the
-same time: they wait for events, and not for fixed times. Needs Docker, and takes about a minute.
+same time: they wait for events, and not for fixed times. Needs Docker, and takes about a
+minute and a half.
 In `python/`:
 
     uv run python ../scripts/check_outages.py ../rattle/bazel-bin/consumer/program/consume

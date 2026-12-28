@@ -1651,12 +1651,12 @@ Alguns comentários antigos estavam errados:
 | A decisão 56 não dizia que a decisão 58 a mudou, e algumas frases do README, do plano e da arquitetura já não valiam para os três consumers | Corrigido |
 | Três diferenças raras entre os consumers não estavam escritas em lugar nenhum | A [página do consumer](../consumer.pt-BR.md) as tem |
 
-**Por isso, as linhas `no axiom` das execuções anteriores não contam,** se o Bazel reaproveitou o resultado. O `scan_rattle.py` lê os nossos próprios arquivos toda vez, e não achou nenhum.
+**Por isso, as linhas `no axiom` das execuções anteriores não contam,** se o Bazel reaproveitou o resultado. O `scan_rattle.py` lê os nossos próprios arquivos toda vez, e não achou nenhum. Depois, tudo foi provado do zero, com um `bazel clean` antes, em 7 min 42 s, e a compilação não escreveu nenhum axioma.
 
 **A primeira correção estava errada.** Era uma opção que o Bazel 9.3.1 não tem, e ela parava toda compilação de `rattle/`. Um ajudante disse que a tinha testado, e eu escrevi isso sem testar. A máquina que tem o compilador a recusou, antes do merge.
 
 **Um caso do `check_outages.py` falhou uma vez,** na `main` em `566fef0`, em um dos 107. Depois de um `docker stop` do Kafka, não faltava salvar nada quando o log avisou da queda. O programa estava certo, e as tabelas também. O teste tinha uma conta errada: dizia que 15.000 records são mais do que duas entregas de 4 MiB, e uma delas tinha 9.500. Se todos chegam antes de o Kafka fechar, não falta nada.
 
-Isso não se repetiu em 30 medidas, 10 delas com os outros grupos ao mesmo tempo. Em todas, o programa tinha recebido 12.000 records, e os salvou antes de avisar da queda, até 2,5 segundos depois de o Kafka fechar a conexão. Então não se sabe como aquela execução recebeu todos os 15.000. Agora são 40.000, mais do que quatro entregas cheias: em 10 daquelas medidas, ainda faltavam 28.000 a cada vez.
+Isso não se repetiu em 30 medidas, 10 delas com os outros grupos ao mesmo tempo. Em todas, o programa tinha recebido 12.000 records, e os salvou antes de avisar da queda, até 2,5 segundos depois de o Kafka fechar a conexão. Então não se sabe como aquela execução recebeu todos os 15.000. Agora são 40.000, mais do que quatro entregas cheias: em 10 daquelas medidas, ainda faltavam 28.000 a cada vez. Com eles, o `check_outages.py` passou nos seus 107 casos, em 86 segundos.
 
 **Não conferido:** nenhum contêiner rodou nesta leitura. Os corpos das provas não foram lidos de novo, nem as traduções das decisões 1 a 38.
