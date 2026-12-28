@@ -24,7 +24,7 @@ from test_mcp_contract import CASES, FOLDER
 from tremor_consumer.log import Log
 from tremor_mcp.check import CONTRACT, Question, Refused, ask
 from tremor_mcp.database import NO_ANSWER, TOO_LONG, Database, Failed
-from tremor_mcp.main import NO_EVENT, TOO_LARGE, Tools, main
+from tremor_mcp.main import LONGEST_LINE, NO_EVENT, TOO_LARGE, GoodLines, Tools, main
 
 GOOD = next(one for one in CASES if one["tool"] == "get_earthquake" and "answer" in one)
 FRESH = Question("data_freshness", [])
@@ -434,6 +434,22 @@ def test_what_nobody_expected(run: Callable[..., Any], monkeypatch: pytest.Monke
     assert found == [(-32602, "there is no such tool"), (-32603, "the server broke")]
     assert level == "ERROR"
     assert text.startswith("broke: ZeroDivisionError at test_mcp.py:")
+
+
+@pytest.mark.parametrize("end", [b"\n", b""])
+def test_the_lines(end: bytes) -> None:
+    """
+    Only the lines in UTF-8 that are not too long come out, whole and in order.
+
+    Args:
+        end (bytes): The end of the last line, which may have no line break.
+    """
+    longest = b"x" * (LONGEST_LINE - 1)
+    given = [b"one", b"\xff", longest, longest + b"x", longest * 3, b"", "é".encode(), b"last"]
+    lines = GoodLines(io.BytesIO(b"\n".join(given) + end))
+    found = list(iter(lines.readline, ""))
+
+    assert found == ["one\n", f"{longest.decode()}\n", "\n", "é\n", f"last{end.decode()}"]
 
 
 @pytest.mark.parametrize("password", ["", "x"])

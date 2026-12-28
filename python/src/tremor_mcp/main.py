@@ -8,9 +8,10 @@ starts it, and talks to it through its standard input and output. In `python/`:
 import logging
 import os
 import signal
+import sys
 import time
 from types import FrameType
-from typing import Final
+from typing import IO, BinaryIO, Final, cast
 
 import anyio
 from mcp import types
@@ -24,6 +25,7 @@ from tremor_mcp.database import Database, Failed
 from tremor_producer.settings import BadSettings, forget_postgres, password_of, port_of
 
 LARGEST_ANSWER: Final[int] = 1 << 20  # bytes
+LONGEST_LINE: Final[int] = 64 << 10  # bytes, with the line break
 TOO_LARGE: Final[str] = "the answer is too large: ask for fewer with limit"
 NO_EVENT: Final[str] = "there is no event with this event_id"
 
@@ -160,6 +162,42 @@ def server_of(tools: Tools) -> Server:
     )
 
 
+class GoodLines:
+    """
+    The standard input without the lines that no question may come from: the ones that are not
+    UTF-8, where the library would put another character, and the ones that are too long. The
+    library itself refuses what is not one request.
+    """
+
+    def __init__(self, source: BinaryIO) -> None:
+        """
+        Prepare it.
+
+        Args:
+            source (BinaryIO): Where the bytes come from.
+        """
+        self.source: Final[BinaryIO] = source
+
+    def readline(self) -> str:
+        """
+        Wait for the next line that is good, and skip the others in silence.
+
+        Returns:
+            str: The line, or an empty text at the end of the input.
+        """
+        while line := self.source.readline(LONGEST_LINE + 1):
+            if len(line) <= LONGEST_LINE:
+                try:
+                    return line.decode()
+                except UnicodeDecodeError:
+                    continue
+
+            while line and not line.endswith(b"\n"):
+                line = self.source.readline(LONGEST_LINE)
+
+        return ""
+
+
 async def serve(database: Database, log: Log) -> None:
     """
     Answer until the standard input ends.
@@ -169,9 +207,11 @@ async def serve(database: Database, log: Log) -> None:
         log (Log): Where the lines go.
     """
     server: Server = server_of(Tools(database, log))
+    # `readline` is all that the library asks of it.
+    lines: IO[str] = cast(IO[str], GoodLines(sys.stdin.buffer))
 
     try:
-        async with stdio_server() as (reader, writer):
+        async with stdio_server(stdin=anyio.wrap_file(lines)) as (reader, writer):
             await server.run(reader, writer, server.create_initialization_options())
     finally:
         await database.close()
