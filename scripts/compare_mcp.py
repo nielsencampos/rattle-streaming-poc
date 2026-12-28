@@ -540,19 +540,23 @@ def outages(
     return found, wanted
 
 
+# A good question. In a line that is not a good request, it may not get to PostgreSQL.
+QUESTION = (
+    b'{"jsonrpc":"2.0","id":"x","method":"tools/call","params":'
+    b'{"name":"get_earthquake","arguments":{"event_id":"x"}}}'
+)
 # Lines that each library treats in its own way.
 STRANGE_LINES: dict[str, bytes] = {
     "a line that is not JSON": b"this is not JSON",
-    "a line that is not UTF-8": b'{"jsonrpc":"2.0","id":"x","method":"\xff\xfe"}',
-    "two requests in a line": b'[{"jsonrpc":"2.0","id":"x","method":"ping"},'
-    b'{"jsonrpc":"2.0","id":"y","method":"ping"}]',
-    "a line of 200 KB": b'{"jsonrpc":"2.0","id":"x","method":"tools/call","params":{"name":'
-    b'"data_freshness","arguments":{"' + b"x" * 200_000 + b'":1}}}',
+    "a line that is not UTF-8": QUESTION.replace(b'"event_id":"x"', b'"event_id":"\xff"'),
+    "two requests in a line": b"[" + QUESTION + b"," + QUESTION.replace(b'"x"', b'"y"', 1) + b"]",
+    "two requests in a line, with no list": QUESTION + QUESTION,
+    "a line of more than 64 KiB": QUESTION + b" " * (65_536 - len(QUESTION)),  # and a line break
     "an empty line": b"",
 }
 
 
-def strange_line(command: str, variables: dict[str, str], line: bytes) -> str:
+def strange_line(command: str, variables: dict[str, str], line: bytes, is_first: bool) -> str:
     """
     Sends a line that is not a good request, and then a good one.
 
@@ -560,19 +564,32 @@ def strange_line(command: str, variables: dict[str, str], line: bytes) -> str:
         command (str): The command of the server.
         variables (dict[str, str]): Its settings.
         line (bytes): The line.
+        is_first (bool): Whether it goes before `initialize`.
 
     Returns:
-        str: `good` if the server goes on, or leaves with code 0, or else what it did.
+        str: `good` if the server goes on, or leaves with code 0, and if PostgreSQL got only the
+            good one. If not, what it did.
     """
     with started(command, variables) as server:
-        server.greet()
-        server.write(line)
+        if is_first:
+            server.write(line)
         try:
+            server.greet()
+            if not is_first:
+                server.write(line)
             back = str(server.call(OLD, "get_earthquake", '{"event_id":"nothing"}'))
         except Failed as error:
             code = server.leave("input")
-            return "good" if code == 0 and "it left" in str(error) else f"{error}, code {code}"
-        return "good" if back == f"error: {NO_EVENT}" else back
+            if code != 0 or "it left" not in str(error):
+                return f"{error}, code {code}"
+            wanted = [STARTED, ENDED]
+        else:
+            if back != f"error: {NO_EVENT}":
+                return back
+            server.leave("input")
+            wanted = [STARTED, ANSWERED, ENDED]
+    log = log_of(server, variables[PASSWORD])
+    return "good" if log == wanted else f"its log is {log}"
 
 
 def ends(command: str, variables: dict[str, str]) -> tuple[Outcomes, Outcomes]:
@@ -590,9 +607,11 @@ def ends(command: str, variables: dict[str, str]) -> tuple[Outcomes, Outcomes]:
         Failed: If the server does not answer.
     """
     found: Outcomes = {
-        name: strange_line(command, variables, line) for name, line in STRANGE_LINES.items()
+        name: strange_line(command, variables, line, False) for name, line in STRANGE_LINES.items()
     }
-    wanted: Outcomes = dict.fromkeys(STRANGE_LINES, "good")
+    first = "a question before the start"
+    found[first] = strange_line(command, variables, QUESTION, True)
+    wanted: Outcomes = dict.fromkeys(found, "good")
     wrong = {
         "no password": ({PASSWORD: "", PORT: "x"}, f"{PASSWORD} is missing or empty"),
         "a password that is not ASCII": (

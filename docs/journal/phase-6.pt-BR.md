@@ -74,3 +74,9 @@ O mantenedor aprovou cinco escolhas: um [ensaio](../plan.pt-BR.md#um-ensaio-dos-
 **Com o catálogo inteiro** neste contêiner, e uma de três perguntas cancelada no meio, as outras duas respostas vieram, e o servidor usou 13,5 MB de memória no pico.
 
 **Não verificado:** um assistente de verdade, e o PostgreSQL em uma máquina diferente da do servidor.
+
+## Uma correção no de Python
+
+28/12/2026. O servidor em Python agora pula uma linha que não é UTF-8, ou que tem mais de 64 KiB, como o contrato diz. A comparação veio primeiro: as linhas estranhas dela agora têm uma pergunta boa dentro, e o log precisa mostrar que o PostgreSQL nunca a recebeu. Ela notou os dois defeitos no de Python, e nada no de Go.
+
+**Ninguém viu antes porque** as linhas estranhas da primeira comparação não pediam nada que pudesse chegar ao PostgreSQL. Então elas só mostravam que o servidor continuava.

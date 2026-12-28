@@ -74,3 +74,9 @@ The maintainer approved five choices: a [rehearsal](../plan.md#a-rehearsal-of-th
 **With the whole catalog** in this container, and one of three questions cancelled in the middle, the other two answers came, and the server took 13.5 MB of memory at its peak.
 
 **Not checked:** a real assistant, and PostgreSQL on another machine than the one of the server.
+
+## A correction in the one in Python
+
+2026-12-28. The server in Python now skips a line that is not UTF-8, or that has more than 64 KiB, as the contract says. The comparison came first: its strange lines now have a good question inside, and the log has to show that PostgreSQL never got it. It noticed the two defects in Python, and nothing in Go.
+
+**Why nobody saw it before:** the strange lines of the first comparison asked for nothing that could get to PostgreSQL. So they only showed that the server went on.
