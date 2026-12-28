@@ -30,7 +30,7 @@ flowchart LR
     consumer["Consumer<br/>Rattle"]
     others["Consumers que lo verifican<br/>Python y Go"]
     postgres[("PostgreSQL 19.0<br/>base de datos tremor")]
-    mcp["Servidores MCP<br/>Rattle, Go y Python, planeado"]
+    mcp["Servidores MCP<br/>Python, con Go y Rattle planeados"]
     migrations["Migrations<br/>Alembic"]
 
     usgs --> producer --> kafka --> consumer --> postgres
@@ -245,9 +245,9 @@ go/                      el consumer en Go, que verifica el de Rattle
 measurements/            números en bruto y registros de lo que se midió
   phase-5/               la velocidad de los consumers
 notebooks/               mira los resultados de nuevo, con pandas
-python/                  el producer, y el consumer que verifica el de Rattle
+python/                  el producer, y lo que verifica los programas en Rattle
   migrations/            las tablas, un paso a la vez
-  src/                   los dos programas
+  src/                   el producer, el consumer y el servidor MCP
   tests/                 sus tests, y los de los scripts
 rattle/                  lo que tiene prueba formal
   consumer/              el consumer: partes, offset, configuración y programa
@@ -265,6 +265,7 @@ scripts/                 las verificaciones y las capturas
   check_go.sh            todas las verificaciones de Go
   check_rattle.sh        todas las pruebas formales, con el compilador
   compare_consumers.py   si los consumers dejan lo mismo
+  compare_mcp.py         si los servidores MCP responden lo mismo
   rehearse.py            ejecuta y mide las tres imágenes, con el catálogo entero
 site/                    el sitio, hecho a partir de estos textos
   src/                   los colores, y lo que comparten las páginas
@@ -316,6 +317,8 @@ README.md                por dónde empezar
 | Una imagen con el compilador, para repetir las pruebas formales | Docker | 5 | Todas las pruebas formales corrieron en ella, desde cero. El CI no la construye |
 | La comparación de lo que dejan los consumers | Python | 5 | Los tres dejan lo mismo, también con el catálogo completo del USGS. También puesta a prueba con otros equivocados |
 | Los otros dos consumers, que lo verifican | Python y Go | 5 | Listos |
-| Servidores MCP | Rattle, Go y Python | 6 | Planeada |
+| El servidor MCP en Python | Python | 6 | Probado con un PostgreSQL real, también con la conexión cortada y muda |
+| La comparación de los servidores MCP | Python | 6 | El de Python responde como dice el contrato. También probada con uno equivocado |
+| Los otros dos servidores MCP | Rattle y Go | 6 | Planeada |
 
 Los motivos de cada elección están en las [decisiones](adr/README.es-419.md), y el orden del trabajo está en el [plan](plan.es-419.md).

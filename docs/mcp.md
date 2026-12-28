@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](mcp.pt-BR.md) · [Español (Latinoamérica)](mcp.es-419.md)
 
-An AI assistant asks questions about the earthquakes, and a server answers them from PostgreSQL, and never changes anything. There will be three servers, in Rattle, Python and Go, and this page is the contract between them. None of them is ready yet: the [plan](plan.md#the-order-of-phase-6) says what comes when.
+An AI assistant asks questions about the earthquakes, and a server answers them from PostgreSQL, and never changes anything. There will be three servers, in Rattle, Python and Go, and this page is the contract between them. The one in Python is [ready](#start-the-one-in-python). For the others, the [plan](plan.md#the-order-of-phase-6) says what comes when.
 
 The examples are in `testdata/mcp-v1/`:
 
@@ -167,12 +167,30 @@ The standard output belongs to the protocol, so the log goes to the standard err
 | Level | Sentence | When |
 |---|---|---|
 | `INFO` | `started: waiting for questions` | The settings are good |
-| `INFO` | `answered: TOOL, MS ms` | The answer of PostgreSQL went out |
-| `WARNING` | `refused: TOOL, SENTENCE` | A wrong value. The sentence is the one that the assistant got |
+| `INFO` | `answered: TOOL, MS ms` | PostgreSQL answered, also that an event does not exist. The time includes the wait for other questions |
+| `WARNING` | `refused: TOOL, SENTENCE` | A wrong value, or an answer that is too large. The sentence is the one that the assistant got |
 | `WARNING` | `connection lost: asking again` | Before the only repetition |
 | `ERROR` | `failed: TOOL, PostgreSQL CODE: WHY` | A question that failed. `CODE` and `WHY` are as in the [consumers](consumer.md#why-it-stopped) |
 | `INFO` | `stopped: the input ended` | The assistant closed it. The code of the program is 0 |
 | `INFO` | `stopped: a signal asked for it` | SIGTERM or SIGINT. The code is 0 |
 | `ERROR` | `stopped: WHY` | A wrong setting, with the [sentence of the consumers](consumer.md#why-it-stopped) and the name of the variable. The code is 1 |
+| `ERROR` | `broke: KIND at PLACE` | An error that nobody expected, as in the [consumers](consumer.md#why-it-stopped). In a question, the assistant gets the code `-32603`, and the server goes on |
 
 No line has the password, a value that the assistant sent, or an answer.
+
+## Start the one in Python
+
+The assistant starts it, so what it needs is the command. Many assistants read it from a file such as this one, with the folder of the project in the place of `PROJECT`:
+
+```json
+{
+  "mcpServers": {
+    "earthquakes": {
+      "command": "uv",
+      "args": ["run", "--directory", "PROJECT/python", "--env-file", "../.env", "mcp-server"]
+    }
+  }
+}
+```
+
+PostgreSQL has to be running, with the [tables](../README.md#run-it). The password comes from `.env`, and never goes in this file. It takes less than a second to start.

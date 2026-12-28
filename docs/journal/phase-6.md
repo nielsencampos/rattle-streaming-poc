@@ -43,3 +43,17 @@ The maintainer approved five choices: a [rehearsal](../plan.md#a-rehearsal-of-th
 **The first draft would have failed.** A first look said that everything fitted in the 5 seconds, and it was right for one question at a time. The search in everything took 1 second, and with the SQL that writes the JSON it took 2. Five at the same time passed the limit. The plan of PostgreSQL showed why: it ran the whole search twice. The final SQL takes 0.7 seconds, and the slowest of five at the same time took 4.5.
 
 **What the examples do not say by themselves:** their answers came from the queries, and were then read one by one. The rehearsal compares with SQL written apart.
+
+## The server in Python
+
+2026-12-28. [`python/src/tremor_mcp/`](../../python/src/tremor_mcp/main.py) has the first server, and [`compare_mcp.py`](../../scripts/compare_mcp.py) is what will compare the three. It asks each of the 107 questions in the two versions of the protocol, reads the log line by line, and cuts and silences the connection to PostgreSQL. The server came out equal to the contract, in about 30 seconds.
+
+**Equal at the first try is a reason to doubt.** So the server got 8 defects, one at a time: a password in the log, no repetition, a wrong limit of days, and others. The comparison noticed each one.
+
+**The library has more than this server uses.** It brings a web server and other packages, so it is in a group of its own in `pyproject.toml`: the image of the consumer does not get it. Its log is turned off, since it has another format, and could have what the assistant sent.
+
+**With the whole catalog** in this container, three questions at once each got their own answer, also with one of them cancelled in the middle. The server took 93 MB of memory at its peak.
+
+**The contract got three details** that it did not have: what the log says when an answer is too large, when an event does not exist, and after an error that nobody expected.
+
+**Not checked:** a real assistant, and PostgreSQL on another machine than the one of the server.

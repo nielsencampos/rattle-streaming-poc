@@ -2,7 +2,7 @@
 
 [English](mcp.md) · **Português (Brasil)** · [Español (Latinoamérica)](mcp.es-419.md)
 
-Um assistente de IA faz perguntas sobre os terremotos, e um servidor responde com o que está no PostgreSQL, sem nunca mudar nada. Serão três servidores, em Rattle, Python e Go, e esta página é o contrato entre eles. Nenhum deles está pronto ainda: o [plano](plan.pt-BR.md#a-ordem-da-fase-6) diz o que vem e quando.
+Um assistente de IA faz perguntas sobre os terremotos, e um servidor responde com o que está no PostgreSQL, sem nunca mudar nada. Serão três servidores, em Rattle, Python e Go, e esta página é o contrato entre eles. O de Python está [pronto](#iniciar-o-de-python). Para os outros, o [plano](plan.pt-BR.md#a-ordem-da-fase-6) diz o que vem e quando.
 
 Os exemplos estão em `testdata/mcp-v1/`:
 
@@ -167,12 +167,30 @@ A saída padrão pertence ao protocolo, então o log vai para a saída de erro, 
 | Nível | Frase | Quando |
 |---|---|---|
 | `INFO` | `started: waiting for questions` | A configuração está certa |
-| `INFO` | `answered: TOOL, MS ms` | A resposta do PostgreSQL saiu |
-| `WARNING` | `refused: TOOL, SENTENCE` | Um valor errado. A frase é a que o assistente recebeu |
+| `INFO` | `answered: TOOL, MS ms` | O PostgreSQL respondeu, também que um evento não existe. O tempo inclui a espera por outras perguntas |
+| `WARNING` | `refused: TOOL, SENTENCE` | Um valor errado, ou uma resposta grande demais. A frase é a que o assistente recebeu |
 | `WARNING` | `connection lost: asking again` | Antes da única repetição |
 | `ERROR` | `failed: TOOL, PostgreSQL CODE: WHY` | Uma pergunta que falhou. `CODE` e `WHY` são como nos [consumers](consumer.pt-BR.md#por-que-parou) |
 | `INFO` | `stopped: the input ended` | O assistente o fechou. O código do programa é 0 |
 | `INFO` | `stopped: a signal asked for it` | SIGTERM ou SIGINT. O código é 0 |
 | `ERROR` | `stopped: WHY` | Uma configuração errada, com a [frase dos consumers](consumer.pt-BR.md#por-que-parou) e o nome da variável. O código é 1 |
+| `ERROR` | `broke: KIND at PLACE` | Um erro que ninguém esperava, como nos [consumers](consumer.pt-BR.md#por-que-parou). Em uma pergunta, o assistente recebe o código `-32603`, e o servidor continua |
 
 Nenhuma linha tem a senha, um valor que o assistente mandou ou uma resposta.
+
+## Iniciar o de Python
+
+Quem o inicia é o assistente, então ele precisa do comando. Muitos assistentes o leem de um arquivo como este, com a pasta do projeto no lugar de `PROJECT`:
+
+```json
+{
+  "mcpServers": {
+    "earthquakes": {
+      "command": "uv",
+      "args": ["run", "--directory", "PROJECT/python", "--env-file", "../.env", "mcp-server"]
+    }
+  }
+}
+```
+
+O PostgreSQL precisa estar rodando, com as [tabelas](../README.pt-BR.md#como-rodar). A senha vem do `.env`, e nunca vai neste arquivo. Ele leva menos de um segundo para iniciar.

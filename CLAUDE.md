@@ -22,7 +22,7 @@ Rules for AI assistants, and people, who work on this project. Read [docs/plan.m
 - The message changes in five places at once: `message.py`, `testdata/message-v1.json`, `docs/message-format.md`, the Rattle code and the Go code.
 - The reasons to refuse a record, and their order, change together in `docs/message-format.md`, `testdata/records-v1.json` and the three consumers.
 - The settings and the log sentences of the consumers change together in `docs/consumer.md`, `.env.example`, `testdata/settings-v1.json` (the settings) and the three consumers.
-- The tools of the MCP servers, their SQL, their answers and their sentences change together in `docs/mcp.md`, `testdata/mcp-v1/` and the servers that exist.
+- The tools of the MCP servers, their SQL, their answers and their sentences change together in `docs/mcp.md`, `testdata/mcp-v1/`, its copy in `python/src/tremor_mcp/contract/` and the servers that exist.
 - A migration that is on `main` never changes: write a new one.
 - `docs/plan.md` changes only in the maintainer's planning session. Its translations follow it.
 - Before a pull request: the ADRs, the journal of the phase and `docs/architecture.md`, then `/ponytail-review`. At the end of a phase, `/ponytail-audit`. They only report.
@@ -57,6 +57,8 @@ uv run --env-file ../.env produce --once                         # read the feed
 uv run --env-file ../.env show-messages --last 5                 # what is in the topic
 uv run --env-file ../.env consume                                # the consumer in Python, until Ctrl+C
 uv run python ../scripts/compare_consumers.py --consumer python='uv run consume'    # what each consumer leaves, compared; one --consumer for each; needs Docker
+uv run --env-file ../.env mcp-server                             # the MCP server in Python; an assistant starts it (docs/mcp.md)
+uv run python ../scripts/compare_mcp.py --server python='uv run mcp-server'    # what each MCP server answers, compared; one --server for each; needs Docker
 uv run python ../scripts/capture_feed.py                         # another week of the USGS for it, only on purpose: it changes testdata/feed-week.json
 uv run python ../scripts/capture_catalog.py --until 2026-12-28    # the whole catalog of the USGS, for the rehearsal, once: it goes to .cache/catalog/
 uv run --env-file ../.env python ../scripts/rehearse.py ../.cache/catalog/catalog-2026-12-28.jsonl.gz --keep    # the rehearsal of Phase 7, with the public images and nothing else running; it leaves its own PostgreSQL there; needs Docker

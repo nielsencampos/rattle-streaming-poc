@@ -43,3 +43,17 @@ O mantenedor aprovou cinco escolhas: um [ensaio](../plan.pt-BR.md#um-ensaio-dos-
 **O primeiro rascunho teria falhado.** Uma primeira olhada disse que tudo cabia nos 5 segundos, e estava certa para uma pergunta de cada vez. A busca em tudo levava 1 segundo, e com o SQL que escreve o JSON passou a 2. Com cinco de uma vez, o limite era ultrapassado. O plano do PostgreSQL mostrou por quê: ele rodava a busca inteira duas vezes. O SQL final leva 0,7 segundo, e a mais lenta de cinco, feitas de uma vez, levou 4,5.
 
 **O que os exemplos não dizem sozinhos:** as respostas deles vieram das consultas, e depois foram lidas uma a uma. O ensaio compara com SQL escrito à parte.
+
+## O servidor em Python
+
+28/12/2026. O primeiro servidor está em [`python/src/tremor_mcp/`](../../python/src/tremor_mcp/main.py), e o [`compare_mcp.py`](../../scripts/compare_mcp.py) é o que vai comparar os três. Ele faz cada uma das 107 perguntas nas duas versões do protocolo, lê o log linha por linha, e corta e silencia a conexão com o PostgreSQL. O servidor saiu igual ao contrato, em cerca de 30 segundos.
+
+**Igual na primeira tentativa é motivo para duvidar.** Então o servidor ganhou 8 defeitos, um de cada vez: uma senha no log, nenhuma repetição, um limite errado de dias, e outros. A comparação notou todos.
+
+**A biblioteca tem mais do que este servidor usa.** Ela traz um servidor web e outros pacotes, então fica em um grupo próprio no `pyproject.toml`: a imagem do consumer não a recebe. O log dela fica desligado, já que tem outro formato, e poderia ter o que o assistente mandou.
+
+**Com o catálogo inteiro** neste contêiner, três perguntas de uma vez receberam cada uma a sua resposta, também com uma delas cancelada no meio. O servidor usou 93 MB de memória no pico.
+
+**O contrato ganhou três detalhes** que não tinha: o que o log diz quando uma resposta é grande demais, quando um evento não existe, e depois de um erro que ninguém esperava.
+
+**Não verificado:** um assistente de verdade, e o PostgreSQL em uma máquina diferente da do servidor.
