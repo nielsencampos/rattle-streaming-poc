@@ -80,3 +80,9 @@ The maintainer approved five choices: a [rehearsal](../plan.md#a-rehearsal-of-th
 2026-12-28. The server in Python now skips a line that is not UTF-8, or that has more than 64 KiB, as the contract says. The comparison came first: its strange lines now have a good question inside, and the log has to show that PostgreSQL never got it. It noticed the two defects in Python, and nothing in Go.
 
 **Why nobody saw it before:** the strange lines of the first comparison asked for nothing that could get to PostgreSQL. So they only showed that the server went on.
+
+## The queries start with SELECT
+
+2026-12-28. The client in Rattle takes only a question that starts with `SELECT`, and all eight queries of the contract started with a comment, six of them with a `WITH` after it. It was noticed while the session of the client in Rattle was being prepared, after the servers in Python and in Go. The `WITH` and the comment went inside the `SELECT`, and the specification in Rattle stays as it was.
+
+With the whole catalog, in the same machine as before, the old and the new ones gave the same answers to 11 questions, with the two ways that PostgreSQL has to plan. The times are the same, but for the noise: at most 26 ms more, in a question of 209.

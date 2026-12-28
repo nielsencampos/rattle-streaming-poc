@@ -80,3 +80,9 @@ El responsable del proyecto aprobó cinco decisiones: un [ensayo](../plan.es-419
 28/12/2026. El servidor en Python ahora salta una línea que no es UTF-8, o que tiene más de 64 KiB, como dice el contrato. La comparación vino primero: sus líneas extrañas ahora tienen una pregunta buena adentro, y el log tiene que mostrar que PostgreSQL nunca la recibió. Notó los dos defectos en el de Python, y nada en el de Go.
 
 **Por qué nadie lo vio antes:** las líneas extrañas de la primera comparación no pedían nada que pudiera llegar a PostgreSQL. Entonces solo mostraban que el servidor seguía.
+
+## Las consultas empiezan con SELECT
+
+28/12/2026. El cliente en Rattle solo acepta una pregunta que empieza con `SELECT`, y las ocho consultas del contrato empezaban con un comentario, seis de ellas con un `WITH` después. Se notó al preparar la sesión del cliente en Rattle, después de los servidores en Python y en Go. El `WITH` y el comentario pasaron adentro del `SELECT`, y la especificación en Rattle queda como estaba.
+
+Con el catálogo entero, en la misma máquina de antes, las viejas y las nuevas dieron las mismas respuestas a 11 preguntas, con los dos modos que tiene PostgreSQL de planear. Los tiempos son los mismos, salvo el ruido: como máximo 26 ms más, en una pregunta de 209.

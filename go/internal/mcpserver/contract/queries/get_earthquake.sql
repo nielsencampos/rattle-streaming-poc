@@ -1,6 +1,6 @@
--- $1 event_id. No row if there is none.
 SELECT row_to_json(answer)::text
 FROM (
+    -- $1 event_id. No row if there is none.
     SELECT
         event_id,
         event_type,
