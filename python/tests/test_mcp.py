@@ -1,0 +1,494 @@
+"""
+Tests of the MCP server in Python, by parts. test_compare_mcp.py runs the whole program.
+"""
+
+import io
+import json
+import logging
+import signal
+import sys
+from collections.abc import Awaitable, Callable, Iterator
+from socket import create_server
+from typing import Any
+
+import anyio
+import psycopg
+import pytest
+from mcp import types
+from mcp.shared.exceptions import MCPError
+
+import tremor_mcp.main as module
+from conftest import Stack
+from doc_files import ENGLISH, ROOT, TRANSLATIONS, translate
+from test_mcp_contract import CASES, FOLDER
+from tremor_consumer.log import Log
+from tremor_mcp.check import CONTRACT, Question, Refused, ask
+from tremor_mcp.database import NO_ANSWER, TOO_LONG, Database, Failed
+from tremor_mcp.main import NO_EVENT, TOO_LARGE, Tools, main
+
+GOOD = next(one for one in CASES if one["tool"] == "get_earthquake" and "answer" in one)
+FRESH = Question("data_freshness", [])
+
+type Lines = list[tuple[str, str]]
+
+
+class Kept(Log):
+    """
+    A log that keeps its lines, and writes none.
+    """
+
+    def __init__(self) -> None:
+        """Start with no line."""
+        self.lines: Lines = []
+
+    def write(self, level: str, text: str) -> None:
+        """
+        Keep a line.
+
+        Args:
+            level (str): How serious it is.
+            text (str): What happened.
+        """
+        self.lines.append((level, text))
+
+
+@pytest.fixture
+def tables(migrated: Stack) -> Iterator[psycopg.Connection]:
+    """
+    Put the rows of the examples in the tables, and empty them at the end.
+
+    Args:
+        migrated (Stack): The containers, with the tables.
+
+    Yields:
+        psycopg.Connection: The administrator, where each command is saved at once.
+    """
+    with psycopg.connect(
+        host="127.0.0.1",
+        port=migrated.environment["TREMOR_POSTGRES_PORT"],
+        dbname="tremor",
+        user="postgres",
+        password=migrated.environment["POSTGRES_ADMIN_PASSWORD"],
+        autocommit=True,
+    ) as admin:
+        empty = "TRUNCATE earthquakes, earthquake_revisions, rejected_events"
+        admin.execute(empty)
+        admin.execute((FOLDER / "rows.sql").read_bytes())
+
+        yield admin
+
+        admin.execute(empty)
+
+
+@pytest.fixture
+def run(migrated: Stack) -> Callable[..., Any]:
+    """
+    Give what runs a test with a server that is ready.
+
+    Args:
+        migrated (Stack): The containers, with the tables.
+
+    Returns:
+        Callable[..., Any]: Takes an `async` function, which gets the tools, and other settings of
+            the database. Gives what the function gives, and the lines of the log.
+    """
+
+    def start(test: Callable[[Tools], Awaitable[Any]], **settings: Any) -> tuple[Any, Lines]:
+        """
+        Run a test.
+
+        Args:
+            test (Callable[[Tools], Awaitable[Any]]): The test.
+            **settings (Any): What changes in the database.
+
+        Returns:
+            tuple[Any, Lines]: What the test gives, and the log.
+        """
+        log = Kept()
+        usual: dict[str, Any] = {
+            "port": int(migrated.environment["TREMOR_POSTGRES_PORT"]),
+            "password": migrated.environment["POSTGRES_MCP_PASSWORD"],
+        }
+        tools = Tools(Database(**(usual | settings), tell=log.write), log)
+
+        async def whole() -> Any:
+            """
+            Run it, and close the connection.
+
+            Returns:
+                Any: What the test gives.
+            """
+            try:
+                return await test(tools)
+            finally:
+                await tools.database.close()
+
+        return anyio.run(whole), log.lines
+
+    return start
+
+
+async def call(tools: Tools, name: str, arguments: dict[str, Any] | None) -> tuple[str, bool]:
+    """
+    Call a tool, as the library does.
+
+    Args:
+        tools (Tools): The tools.
+        name (str): The name of the tool.
+        arguments (dict[str, Any] | None): Its arguments, or None if the request had none.
+
+    Returns:
+        tuple[str, bool]: The text, and whether it is an error.
+    """
+    params = types.CallToolRequestParams(name=name, arguments=arguments)
+    result = await tools.call(None, params)
+    (content,) = result.content
+    assert isinstance(content, types.TextContent)
+
+    return content.text, bool(result.is_error)
+
+
+def test_the_contract_is_the_same() -> None:
+    """The files of the program are the ones of `testdata/mcp-v1/`: copy them after a change."""
+    names = ["tools.json", *(f"queries/{one.name}" for one in (FOLDER / "queries").iterdir())]
+
+    assert {str(one.relative_to(CONTRACT)) for one in CONTRACT.rglob("*.*")} == set(names)
+
+    for name in names:
+        assert (CONTRACT / name).read_bytes() == (FOLDER / name).read_bytes(), name
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda one: one["name"])
+def test_each_value(case: dict[str, Any]) -> None:
+    """
+    A good case asks its query with its values, and a wrong one asks nothing.
+
+    Args:
+        case (dict[str, Any]): A case of the contract.
+    """
+    arguments = json.loads(case.get("arguments_text") or json.dumps(case.get("arguments")))
+
+    if "query" in case:
+        assert ask(case["tool"], arguments) == Question(case["query"], case["values"])
+    else:
+        with pytest.raises(Refused) as caught:
+            ask(case["tool"], arguments)
+
+        assert str(caught.value) == case["error"]
+
+
+@pytest.mark.parametrize("value", [True, "20", 0, 101, 10**400, [], {}])
+def test_a_limit_that_is_not_a_number(value: object) -> None:
+    """
+    Python would take some of these as a number.
+
+    Args:
+        value (object): The limit.
+    """
+    with pytest.raises(Refused, match="^limit must be a whole number from 1 to 100$"):
+        ask("list_rejected_events", {"limit": value})
+
+
+@pytest.mark.parametrize(
+    "value", ["2026-1-2", "2026-1-2  ", "٢٠٢٦-12-28", "2026-12-28T24:00:00Z", "2026-12-28\n"]
+)
+def test_a_time_that_python_would_take(value: str) -> None:
+    """
+    The rules are the ones of the page, and not the ones of `datetime`.
+
+    Args:
+        value (str): The time.
+    """
+    with pytest.raises(Refused, match="^start must be a time in UTC"):
+        ask("search_earthquakes", {"start": value})
+
+
+def test_the_answers(tables: psycopg.Connection, run: Callable[..., Any]) -> None:
+    """
+    An answer, an event that does not exist, no arguments and a wrong value, with their lines.
+
+    Args:
+        tables (psycopg.Connection): The administrator, with the rows of the examples.
+        run (Callable[..., Any]): What runs it.
+    """
+
+    async def test(tools: Tools) -> list[tuple[str, bool]]:
+        """
+        Call the tools.
+
+        Args:
+            tools (Tools): The tools.
+
+        Returns:
+            list[tuple[str, bool]]: What came.
+        """
+        return [
+            await call(tools, "get_earthquake", GOOD["arguments"]),
+            await call(tools, "get_earthquake", {"event_id": "nothing"}),
+            await call(tools, "data_freshness", None),
+            await call(tools, "get_earthquake", {}),
+        ]
+
+    (good, nothing, fresh, wrong), lines = run(test)
+
+    assert good == (GOOD["answer"], False)
+    assert nothing == (NO_EVENT, True)
+    assert fresh[0].startswith('{"now":') and not fresh[1]
+    assert wrong == ("event_id is missing", True)
+    assert [level for level, _ in lines] == ["INFO", "INFO", "INFO", "WARNING"]
+    assert lines[-1][1] == "refused: get_earthquake, event_id is missing"
+
+
+def test_too_large(
+    tables: psycopg.Connection, run: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    An answer over the limit does not go out, and one at the limit does.
+
+    Args:
+        tables (psycopg.Connection): The administrator, with the rows of the examples.
+        run (Callable[..., Any]): What runs it.
+        monkeypatch (pytest.MonkeyPatch): Makes the limit smaller.
+    """
+    size = len(GOOD["answer"].encode())
+
+    for limit, end in ((size, (GOOD["answer"], False)), (size - 1, (TOO_LARGE, True))):
+        monkeypatch.setattr(module, "LARGEST_ANSWER", limit)
+        found, _ = run(lambda tools: call(tools, "get_earthquake", GOOD["arguments"]))
+
+        assert found == end
+
+
+def test_one_question_at_a_time_and_one_that_is_cancelled(
+    tables: psycopg.Connection, run: Callable[..., Any]
+) -> None:
+    """
+    Of two questions at once, the first is cancelled while it waits for a lock. The second still
+    gets its own answer, in a new connection.
+
+    Args:
+        tables (psycopg.Connection): The administrator, with the rows of the examples.
+        run (Callable[..., Any]): What runs it.
+    """
+    waits = "SELECT count(*) FROM pg_locks WHERE NOT granted"
+
+    async def test(tools: Tools) -> tuple[str, bool]:
+        """
+        Ask both.
+
+        Args:
+            tools (Tools): The tools.
+
+        Returns:
+            tuple[str, bool]: The answer to the second.
+        """
+        async with anyio.create_task_group() as group:
+            with tables.transaction():
+                tables.execute("LOCK TABLE earthquakes")
+                group.start_soon(call, tools, "search_earthquakes", {})
+
+                with anyio.fail_after(4):
+                    while tables.execute(waits).fetchone() == (0,):
+                        await anyio.sleep(0.01)
+
+                group.cancel_scope.cancel()
+
+        assert tools.database.connection is None
+
+        return await call(tools, "get_earthquake", GOOD["arguments"])
+
+    found, lines = run(test)
+
+    assert found == (GOOD["answer"], False)
+    assert len(lines) == 1
+
+
+def test_postgres_that_is_stopped(tables: psycopg.Connection, run: Callable[..., Any]) -> None:
+    """
+    PostgreSQL ends the connection by itself, as when it stops, and another one answers. A question
+    that it stops by its limit is not repeated, and the connection stays.
+
+    Args:
+        tables (psycopg.Connection): The administrator, with the rows of the examples.
+        run (Callable[..., Any]): What runs it.
+    """
+    end = (
+        "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE usename = 'tremor_mcp'"
+    )
+
+    async def test(tools: Tools) -> bool:
+        """
+        Ask before and after each end.
+
+        Args:
+            tools (Tools): The tools.
+
+        Returns:
+            bool: Whether the last connection is still the same one.
+        """
+        await tools.database.answer(FRESH)
+        tables.execute(end)
+        await tools.database.answer(FRESH)
+        before = tools.database.connection
+        assert before is not None
+        await before.execute("SET statement_timeout = '50ms'")
+
+        with tables.transaction():
+            tables.execute("LOCK TABLE earthquakes")
+
+            with pytest.raises(Failed) as caught:
+                await tools.database.answer(FRESH)
+
+        assert caught.value.sentence == TOO_LONG
+        await tools.database.answer(FRESH)
+
+        return tools.database.connection is before
+
+    assert run(test) == (True, [("WARNING", "connection lost: asking again")])
+
+
+def test_a_server_that_says_nothing(run: Callable[..., Any]) -> None:
+    """
+    The time to open a connection ends, and nobody tries again.
+
+    Args:
+        run (Callable[..., Any]): What runs it.
+    """
+    with create_server(("127.0.0.1", 0)) as silent:
+        found, lines = run(
+            lambda tools: call(tools, "data_freshness", {}),
+            port=silent.getsockname()[1],
+            open_seconds=0.2,
+        )
+
+    assert found == (NO_ANSWER, True)
+    assert lines == [
+        ("ERROR", "failed: data_freshness, PostgreSQL connection: it did not open in 0.2 s")
+    ]
+
+
+def test_an_answer_that_never_comes(tables: psycopg.Connection, run: Callable[..., Any]) -> None:
+    """
+    The time of the answer ends twice, and the assistant gets an error.
+
+    Args:
+        tables (psycopg.Connection): The administrator, with the rows of the examples.
+        run (Callable[..., Any]): What runs it.
+    """
+    with tables.transaction():
+        tables.execute("LOCK TABLE earthquakes")
+        found, lines = run(lambda tools: call(tools, "data_freshness", {}), answer_seconds=0.2)
+
+    assert found == (NO_ANSWER, True)
+    assert lines == [
+        ("WARNING", "connection lost: asking again"),
+        ("ERROR", "failed: data_freshness, PostgreSQL connection: no answer in 0.2 s"),
+    ]
+
+
+def test_what_nobody_expected(run: Callable[..., Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    An unknown tool is an error of the protocol. So is a mistake of the program, and what it says
+    goes nowhere.
+
+    Args:
+        run (Callable[..., Any]): What runs it.
+        monkeypatch (pytest.MonkeyPatch): Makes the mistake.
+    """
+
+    def broken(*_: object) -> Question:
+        """
+        Fail.
+
+        Returns:
+            Question: Never.
+
+        Raises:
+            ZeroDivisionError: Always.
+        """
+        raise ZeroDivisionError("a secret")
+
+    async def test(tools: Tools) -> list[tuple[int, str]]:
+        """
+        Call both.
+
+        Args:
+            tools (Tools): The tools.
+
+        Returns:
+            list[tuple[int, str]]: The code and the words of each error.
+        """
+        found = []
+
+        for name in ("no_such_tool", "data_freshness"):
+            with pytest.raises(MCPError) as caught:
+                await call(tools, name, {})
+
+            found.append((caught.value.error.code, caught.value.error.message))
+
+        return found
+
+    monkeypatch.setattr(module, "ask", broken)
+    found, ((level, text),) = run(test)
+
+    assert found == [(-32602, "there is no such tool"), (-32603, "the server broke")]
+    assert level == "ERROR"
+    assert text.startswith("broke: ZeroDivisionError at test_mcp.py:")
+
+
+@pytest.mark.parametrize("password", ["", "x"])
+def test_the_program(
+    password: str, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """
+    With no password it leaves with 1. With one it lists the tools with no PostgreSQL, and leaves
+    with 0 when its input ends.
+
+    Args:
+        password (str): The password.
+        monkeypatch (pytest.MonkeyPatch): Gives the settings and the input.
+        capfd (pytest.CaptureFixture[str]): What it writes.
+    """
+    prefix = "io.modelcontextprotocol/"
+    meta = {
+        f"{prefix}protocolVersion": "2026-07-28",
+        f"{prefix}clientInfo": {"name": "test", "version": "1"},
+        f"{prefix}clientCapabilities": {},
+    }
+    request = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"_meta": meta}}
+    given = io.TextIOWrapper(io.BytesIO(json.dumps(request).encode() + b"\n"))
+    written = io.TextIOWrapper(io.BytesIO())
+    monkeypatch.setenv("POSTGRES_MCP_PASSWORD", password)
+    monkeypatch.setenv("TREMOR_POSTGRES_PORT", "1")
+    monkeypatch.setattr(sys, "stdin", given)
+    monkeypatch.setattr(sys, "stdout", written)
+    monkeypatch.setattr(logging, "disable", lambda _: None)
+    monkeypatch.setattr(Log, "catch_the_rest", lambda _: None)
+    monkeypatch.setattr(signal, "signal", lambda *_: None)
+
+    assert main() == (0 if password else 1)
+
+    lines = [line.split(" ", 1)[1] for line in capfd.readouterr().err.splitlines()]
+
+    if not password:
+        assert lines == ["ERROR stopped: POSTGRES_MCP_PASSWORD is missing or empty"]
+        return
+
+    answer = json.loads(written.buffer.getvalue())
+    announced = json.loads((FOLDER / "tools.json").read_bytes())
+    assert answer["result"]["tools"] == announced["tools"]
+    assert lines == ["INFO started: waiting for questions", "INFO stopped: the input ended"]
+
+
+@pytest.mark.parametrize("language", (ENGLISH, *TRANSLATIONS))
+def test_the_sentences_of_the_page(language: str) -> None:
+    """
+    docs/mcp.md has the sentences that the examples do not have.
+
+    Args:
+        language (str): The language of the page.
+    """
+    page = translate(ROOT / "docs" / "mcp.md", language).read_text(encoding="utf-8")
+
+    for sentence in (NO_ANSWER, TOO_LONG, TOO_LARGE, NO_EVENT, "broke: KIND at PLACE"):
+        assert f"`{sentence}`" in page, sentence

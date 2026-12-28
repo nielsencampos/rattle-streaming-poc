@@ -43,3 +43,17 @@ El responsable del proyecto aprobó cinco decisiones: un [ensayo](../plan.es-419
 **El primer borrador habría fallado.** Un primer vistazo dijo que todo cabía en los 5 segundos, y tenía razón para una pregunta a la vez. La búsqueda en todo tardaba 1 segundo, y con el SQL que escribe el JSON pasó a 2. Cinco al mismo tiempo pasaban el límite. El plan de PostgreSQL mostró por qué: ejecutaba la búsqueda entera dos veces. El SQL final tarda 0,7 segundos, y la más lenta de cinco al mismo tiempo tardó 4,5.
 
 **Lo que los ejemplos no dicen por sí solos:** sus respuestas vinieron de las consultas, y después se leyeron una por una. El ensayo compara con SQL escrito aparte.
+
+## El servidor en Python
+
+28/12/2026. El primer servidor está en [`python/src/tremor_mcp/`](../../python/src/tremor_mcp/main.py), y [`compare_mcp.py`](../../scripts/compare_mcp.py) es lo que va a comparar los tres. Hace cada una de las 107 preguntas en las dos versiones del protocolo, lee el log línea por línea, y corta y silencia la conexión con PostgreSQL. El servidor salió igual al contrato, en unos 30 segundos.
+
+**Igual en el primer intento es un motivo para dudar.** Entonces el servidor recibió 8 defectos, uno a la vez: una contraseña en el log, ninguna repetición, un límite equivocado de días, y otros. La comparación notó todos.
+
+**La biblioteca tiene más de lo que usa este servidor.** Trae un servidor web y otros paquetes, así que está en un grupo propio en `pyproject.toml`: la imagen del consumer no la recibe. Lo que ella escribiría en el log no sale, ya que tiene otro formato, y podría tener lo que envió el asistente.
+
+**Con el catálogo entero** en este contenedor, tres preguntas a la vez recibieron cada una su respuesta, también con una de ellas cancelada en el medio. El servidor usó 93 MB de memoria en su pico.
+
+**El contrato ganó tres detalles** que no tenía: qué dice el log cuando una respuesta es demasiado grande, cuando un evento no existe, y después de un error que nadie esperaba.
+
+**No verificado:** un asistente real, y PostgreSQL en otra máquina que no sea la del servidor.

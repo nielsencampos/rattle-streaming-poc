@@ -9,9 +9,8 @@ It leaves with code 0 whenever it chooses to, and the last line of its log says 
 
 import logging
 import os
-import re
 import time
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
@@ -20,7 +19,14 @@ from tremor_consumer.reader import CannotRead, Reader
 from tremor_consumer.signals import Leave, Signals
 from tremor_consumer.store import CannotSave, Checked, Place, Store, TryAgain
 from tremor_consumer.validate import Reason, Record, UnknownVersion, check
-from tremor_producer.settings import BadSettings, Kafka, port_of, read_kafka
+from tremor_producer.settings import (
+    BadSettings,
+    Kafka,
+    forget_postgres,
+    password_of,
+    port_of,
+    read_kafka,
+)
 
 FIRST_WAIT_SECONDS: Final[float] = 1
 LONGEST_WAIT_SECONDS: Final[float] = 30
@@ -51,14 +57,7 @@ def read_settings(environment: Mapping[str, str]) -> Settings:
     Raises:
         BadSettings: If one of them is missing or wrong.
     """
-    password: str = environment.get("POSTGRES_CONSUMER_PASSWORD", "")
-
-    if not password:
-        raise BadSettings("POSTGRES_CONSUMER_PASSWORD is missing or empty")
-
-    if not re.fullmatch("[ -~]+", password):
-        raise BadSettings("POSTGRES_CONSUMER_PASSWORD has a character that is not printable ASCII")
-
+    password: str = password_of(environment, "POSTGRES_CONSUMER_PASSWORD")
     kafka: Kafka = read_kafka(environment)
 
     return Settings(
@@ -221,19 +220,6 @@ class Program:
         self.signals.sleep(seconds)
 
         return min(2 * seconds, LONGEST_WAIT_SECONDS)
-
-
-def forget_postgres(environment: MutableMapping[str, str]) -> None:
-    """
-    Take out the variables of PostgreSQL itself, such as PGHOSTADDR and PGSERVICE: `libpq` would
-    read them, and only the settings of docs/consumer.md may change the connection.
-
-    Args:
-        environment (MutableMapping[str, str]): The variables, which lose every name that starts
-            with `PG`.
-    """
-    for name in [name for name in environment if name.startswith("PG")]:
-        del environment[name]
 
 
 def main() -> int:

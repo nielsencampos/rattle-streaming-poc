@@ -611,7 +611,7 @@ def connect(port: str, password: str, user: str = "tremor_owner") -> psycopg.Con
 
 @contextlib.contextmanager
 def postgres(
-    which: str = "one", initdb: str = ""
+    which: str = "one", initdb: str = "", user: str = "CONSUMER"
 ) -> Iterator[tuple[dict[str, str], psycopg.Connection]]:
     """
     Starts the PostgreSQL of the project, empty and with its tables, and takes it away at the end.
@@ -620,9 +620,10 @@ def postgres(
         which (str): A part of its name. Those that are there at the same time need different ones.
         initdb (str): How to make the database in another way than the one of the project, or
             nothing.
+        user (str): Whose password the program needs, as in `.env`.
 
     Yields:
-        tuple[dict[str, str], psycopg.Connection]: The variables that a consumer needs, and a
+        tuple[dict[str, str], psycopg.Connection]: The variables that the program needs, and a
             connection of the owner of the tables.
 
     Raises:
@@ -644,7 +645,7 @@ def postgres(
             run(*compose, *files, "up", "--detach", "postgres", **variables)
         with connect(port, passwords["POSTGRES_OWNER_PASSWORD"]) as database:
             run(sys.executable, "-m", "alembic", "upgrade", "head", **variables)
-            needed = ("POSTGRES_CONSUMER_PASSWORD", "TREMOR_POSTGRES_PORT")
+            needed = (f"POSTGRES_{user}_PASSWORD", "TREMOR_POSTGRES_PORT")
             yield {name: variables[name] for name in needed}, database
     finally:
         run(*compose, "down", "--volumes", "--timeout", "2", **variables)
