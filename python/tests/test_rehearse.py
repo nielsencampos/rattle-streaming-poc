@@ -73,18 +73,41 @@ def arguments(tmp_path: Path) -> list[str]:
 
 
 def test_the_three(
-    arguments: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    arguments: list[str],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
     The three save everything, and the results have the numbers, the measures and the whole logs. A
-    second time does not write over them.
+    second time does not write over them. The tables stay, and there a lost record is seen.
 
     Args:
         arguments (list[str]): The options.
         tmp_path (Path): The folder.
         capsys (pytest.CaptureFixture[str]): Has what it prints.
+        monkeypatch (pytest.MonkeyPatch): Chooses the password of the administrator.
     """
-    assert rehearse.main(arguments) == 0, capsys.readouterr().out
+    monkeypatch.setenv("POSTGRES_ADMIN_PASSWORD", "chosen")
+    code = rehearse.main([*arguments, "--keep"])
+    said = capsys.readouterr().out
+    name = said.split("docker rm -fv ")[1].split()[0]
+    try:
+        with rehearse.connect(
+            said.split("on the port ")[1].split(".")[0], "chosen", "postgres"
+        ) as admin:
+            assert rehearse.lost(admin, "go_1", GOOD + SHALLOW) == []
+            admin.execute("DELETE FROM go_1.earthquake_revisions WHERE event_id = 'us77'")
+            admin.execute(
+                "UPDATE go_1.rejected_events SET record_offset = 9999 WHERE record_offset = 3"
+            )
+            assert rehearse.lost(admin, "go_1", GOOD + SHALLOW) == [
+                "2 records in no table, the first one with offset 3",
+                "1 records more than once, or not of the topic, the first one with offset 9999",
+            ]
+    finally:
+        rehearse.docker("rm", "-fv", name)
+    assert code == 0, said
 
     out = tmp_path / "out"
     found = json.loads((out / "results.json").read_text())
@@ -138,6 +161,7 @@ def test_one_that_does_not_save(
     said = capsys.readouterr().out
     assert f"WRONG: rattle_1: it stood still at 0 of {GOOD + SHALLOW}" in said
     assert f"WRONG: rattle_1: records in the log: 0, and not {GOOD + SHALLOW}" in said
+    assert f"WRONG: rattle_1: {GOOD + SHALLOW} records in no table, the first one with" in said
     assert "WRONG: rattle_1: strange in the log: " in said
     assert "WRONG: go_1 and rattle_1: earthquakes: only in go_1: ('us" in said
 

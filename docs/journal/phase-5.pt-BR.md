@@ -1803,6 +1803,8 @@ Antes disso, o `compare_consumers.py` rodou a imagem e o `uv run consume` nos se
 - **Os programas não mudam.** O administrador diz qual schema o `tremor_consumer` usa, com `search_path`, e as migrações vão para o mesmo schema. Cada rodada tem o seu: `go_1`, `python_1` e `rattle_1`.
 - **Cada consumer tem dois processadores só para ele:** uma thread de cada um de dois núcleos, e a outra thread desses núcleos fica parada. O Kafka e o PostgreSQL ficam com os outros. Com menos de três núcleos isso não é possível, e os resultados dizem quais foram usados.
 - **O PostgreSQL compara as tabelas,** com `EXCEPT ALL`, porque milhões de linhas não cabem na memória do programa.
+- **Cada registro do tópico é procurado nas tabelas.** O mantenedor perguntou como uma perda apareceria, e tabelas iguais não bastavam: os três poderiam perder o mesmo registro. Cada registro tem uma hora que diz o seu offset, e as tabelas guardam essa hora. Assim, o PostgreSQL procura cada offset, entre os salvos e os recusados, e cada um tem que estar lá uma vez.
+- **As tabelas ficam, com `--keep`,** em um PostgreSQL que é só do ensaio. O mantenedor quer revisar os dados.
 - **O que é estranho reprova:** uma linha do log que uma rodada boa não tem, uma contagem diferente da contagem das tabelas, um consumer parado por 2 minutos, ou um código de saída que não é 0.
 
 **O que apareceu enquanto ele era feito:**

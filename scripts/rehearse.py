@@ -14,7 +14,9 @@ Linux. In `python/`:
     uv run python ../scripts/rehearse.py ../.cache/catalog/catalog-2026-12-28.jsonl.gz
 
 It leaves with 1 if a consumer stops, if its log has something strange or does not have the count of
-its tables, or if the tables are not equal. No speed makes it fail.
+its tables, if a record of the topic is in no table, or if the tables are not equal. No speed makes
+it fail. With `--keep`, PostgreSQL stays there with all the tables, and the script says how to look
+at them. The passwords are the ones of `.env`, if it gets them, and random ones if not.
 """
 
 import argparse
@@ -61,7 +63,8 @@ IMAGES = {
 }
 TOPIC = "earthquakes"
 MEMORY = "16g"
-# The time of the first record, in ms since 1970. Each one after it is 1 ms later.
+# The time of the first record, in ms since 1970. Each one after it is 1 ms later, so the time that
+# the tables keep says which record it was.
 FIRST_TIME = 1_700_000_000_000
 BATCH = 500
 # How often it is measured, and how long the offset may stand still.
@@ -238,6 +241,7 @@ class Database:
     name: str
     port: str
     passwords: dict[str, str]
+    stays: bool = False  # after the end
 
     def admin(self) -> psycopg.Connection:
         """
@@ -301,7 +305,7 @@ class Database:
 def database(processors: str) -> Iterator[Database]:
     """
     Starts an empty PostgreSQL, with the image and the users of the project, and takes it away at
-    the end.
+    the end, unless somebody said that it stays.
 
     Args:
         processors (str): The ones that it may use.
@@ -313,7 +317,7 @@ def database(processors: str) -> Iterator[Database]:
         RuntimeError: As in `docker`.
     """
     names = [f"POSTGRES_{user}_PASSWORD" for user in ("ADMIN", "OWNER", "CONSUMER", "MCP")]
-    passwords = {name: secrets.token_urlsafe() for name in names}
+    passwords = {name: os.environ.get(name) or secrets.token_urlsafe() for name in names}
     found = re.search(r"image: (postgres:\S+)", COMPOSE.read_text(encoding="utf-8"))
     assert found
     users = COMPOSE.parent / "postgres" / "create-users.sql"
@@ -334,7 +338,15 @@ def database(processors: str) -> Iterator[Database]:
         )
         yield made
     finally:
-        docker("rm", "--force", "--volumes", made.name)
+        if made.stays:
+            ask = (
+                f"PGPASSWORD=$POSTGRES_PASSWORD psql -h 127.0.0.1 -p {made.port} -U postgres tremor"
+            )
+            print(f"PostgreSQL stays on the port {made.port}. To look at the tables:")
+            print(f"    docker exec -it {made.name} sh -c '{ask}'")
+            print(f"To delete it, with the tables:\n    docker rm -fv {made.name}")
+        else:
+            docker("rm", "--force", "--volumes", made.name)
 
 
 def tables(admin: psycopg.Connection, schema: str) -> dict[str, list[str]]:
@@ -357,6 +369,44 @@ def tables(admin: psycopg.Connection, schema: str) -> dict[str, list[str]]:
     GROUP BY relname ORDER BY relname
     """
     return dict(admin.execute(ask, (schema, list(TIMES_OF_SAVING))).fetchall())
+
+
+def lost(admin: psycopg.Connection, schema: str, records: int) -> list[str]:
+    """
+    Looks for each record of the topic in the tables: it was saved or refused, and only once. Three
+    equal tables do not say this, since the three consumers could lose the same record.
+
+    Args:
+        admin (psycopg.Connection): The connection of the administrator.
+        schema (str): The schema.
+        records (int): How many records the topic has.
+
+    Returns:
+        list[str]: How many are missing and how many are there with no reason, and the first one.
+    """
+    ask = SQL("""
+    WITH topic AS (SELECT generate_series(0, {records} - 1)::bigint AS record),
+    saved AS (
+        SELECT (extract(epoch FROM published_at) * 1000)::bigint - {first} AS record
+        FROM {revisions}
+        UNION ALL SELECT record_offset FROM {rejected}
+    )
+    SELECT 'in no table', count(*), min(record)
+    FROM (SELECT record FROM topic EXCEPT ALL SELECT record FROM saved)
+    UNION ALL
+    SELECT 'more than once, or not of the topic', count(*), min(record)
+    FROM (SELECT record FROM saved EXCEPT ALL SELECT record FROM topic)
+    """).format(
+        records=records,
+        first=FIRST_TIME,
+        revisions=Identifier(schema, "earthquake_revisions"),
+        rejected=Identifier(schema, "rejected_events"),
+    )
+    return [
+        f"{count} records {what}, the first one with offset {first}"
+        for what, count, first in admin.execute(ask)
+        if count
+    ]
 
 
 def differences(admin: psycopg.Connection, one: str, other: str) -> list[str]:
@@ -644,6 +694,7 @@ class Run:
                 docker("stop", "--time", "30", self.container)
                 said = keep_log(self.container, self.out / f"{self.schema}.log.gz")
                 result["tables"] = self.tables(admin)
+                wrong += lost(admin, self.schema, self.records)
             if last:
                 result |= self.result(said, last, state)
             result["exit_code"] = self.state()["ExitCode"]
@@ -683,16 +734,13 @@ class Run:
 # ---- All of it
 
 
-def rehearse(catalog: Path, sums: Path, out: Path, without_disk: bool) -> dict[str, Any]:
+def rehearse(options: argparse.Namespace) -> dict[str, Any]:
     """
     Fills the topic, runs the three consumers and compares them. The results are written after each
     run, so that a problem in the next one does not lose them.
 
     Args:
-        catalog (Path): The catalog.
-        sums (Path): The file with its SHA-256.
-        out (Path): The folder of the results.
-        without_disk (bool): Whether to go on where Docker does not count the bytes written.
+        options (argparse.Namespace): The options of the command line.
 
     Returns:
         dict[str, Any]: The results.
@@ -706,9 +754,10 @@ def rehearse(catalog: Path, sums: Path, out: Path, without_disk: bool) -> dict[s
         OSError: As in `Run.go`.
         psycopg.OperationalError: As in `Run.go`.
     """
+    catalog, out = options.catalog, options.out
     consumer, servers = split_processors()
     found: dict[str, Any] = {
-        "catalog": {"file": catalog.name, "sha256": check_sum(catalog, sums)},
+        "catalog": {"file": catalog.name, "sha256": check_sum(catalog, options.sums)},
         "machine": machine() | {"consumer_processors": consumer, "server_processors": servers},
         "runs": {},
     }
@@ -725,10 +774,11 @@ def rehearse(catalog: Path, sums: Path, out: Path, without_disk: bool) -> dict[s
         with place.admin():
             # It has just written its files, so zero means that nobody counts.
             found["machine"]["counts_disk"] = used(place.name)[1] > 0
-        if not (found["machine"]["counts_disk"] or without_disk):
+        if not (found["machine"]["counts_disk"] or options.without_disk):
             raise Failed("Docker does not count the bytes written here: see --without-disk")
         records, malformed = fill(kafka, catalog)
         found["catalog"] |= {"records": records, "malformed": malformed}
+        place.stays = options.keep
         for name in IMAGES:
             one = Run(name, kafka, place, records, consumer, out)
             found["runs"][one.schema] = one.go()
@@ -770,11 +820,12 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument(
         "--without-disk", action="store_true", help="where Docker does not count what is written"
     )
+    parser.add_argument("--keep", action="store_true", help="leave PostgreSQL there at the end")
     options = parser.parse_args(arguments)
     options.out.mkdir(parents=True, exist_ok=True)
     if any(options.out.iterdir()):
         raise Failed(f"{options.out} has results already, and nobody writes over them")
-    found = rehearse(options.catalog, options.sums, options.out, options.without_disk)
+    found = rehearse(options)
     wrong = [f"{name}: {one}" for name, run in found["runs"].items() for one in run["wrong"]]
     wrong += [f"{pair}: {one}" for pair, rows in found["differences"].items() for one in rows]
     print("\n".join(f"WRONG: {one}" for one in wrong) or "ok: the three left the same tables")

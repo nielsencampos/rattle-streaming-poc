@@ -58,7 +58,7 @@ uv run --env-file ../.env consume                                # the consumer 
 uv run python ../scripts/compare_consumers.py --consumer python='uv run consume'    # what each consumer leaves, compared; one --consumer for each; needs Docker
 uv run python ../scripts/capture_feed.py                         # another week of the USGS for it, only on purpose: it changes testdata/feed-week.json
 uv run python ../scripts/capture_catalog.py --until 2026-12-28    # the whole catalog of the USGS, for the rehearsal, once: it goes to .cache/catalog/
-uv run python ../scripts/rehearse.py ../.cache/catalog/catalog-2026-12-28.jsonl.gz    # the rehearsal of Phase 7, with the public images and nothing else running; needs Docker
+uv run --env-file ../.env python ../scripts/rehearse.py ../.cache/catalog/catalog-2026-12-28.jsonl.gz --keep    # the rehearsal of Phase 7, with the public images and nothing else running; it leaves its own PostgreSQL there; needs Docker
 ../scripts/languagetool.sh --background                          # needs Java 17+, downloads once
 uv run python ../scripts/check_text.py                           # grammar in the three languages
 ```
