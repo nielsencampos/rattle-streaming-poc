@@ -2,7 +2,7 @@
 
 [English](plan.md) · [Português (Brasil)](plan.pt-BR.md) · **Español (Latinoamérica)**
 
-Estado: **aprobado** por el responsable del proyecto el 23/12/2026. Las Fases 0 y 1 están listas, en la release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), y las Fases 2 a 5 también están listas. La próxima es la Fase 6.
+Estado: **aprobado** por el responsable del proyecto el 23/12/2026. Las Fases 0 y 1 están listas, en la release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), y las Fases 2 a 5 también están listas. La Fase 6 está en curso.
 La versión final todavía no tiene número, y debe quedar por debajo de la v1.0.
 Toda sesión de ejecución lee este archivo antes de empezar.
 
@@ -27,7 +27,7 @@ Toda sesión de ejecución lee este archivo antes de empezar.
 - [x] **4a. Códec, sesión y cliente de PostgreSQL** (Rattle). Mensajes, protocolo extendido, estados de la transacción, errores, y el cliente en un socket real, todavía sin contraseña. Lista el 25/12/2026 ([diario](journal/phase-4.es-419.md)).
 - [x] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, el intercambio de mensajes, prueba de integración. Una contraseña equivocada detiene al cliente: no lo intenta de nuevo. Lista el 25/12/2026 ([diario](journal/phase-4.es-419.md)).
 - [x] **5. Consumer de terremotos** (Rattle). Primero, una biblioteca pequeña para las [líneas de log](#decisiones). Después, el validador, que también rechaza un texto con el carácter cero (U+0000), porque PostgreSQL no lo acepta, una transacción por lote, prueba de caída, consultas SQL y una migration con las [horas de llegada](#horas-de-llegada). Corre como servicio: arranca con un comando, queda activo y, al recibir SIGTERM, termina el lote y sale. Siempre exige la contraseña de PostgreSQL: si falta o está vacía en la configuración, se detiene con un error claro antes de abrir una conexión. Dos pruebas más: un `record` sin hora, enviado a propósito, porque nuestro producer siempre envía una, y cuántos eventos por segundo guarda en las tablas de verdad, con terremotos reales, para preparar la comparación de la Fase 7. Los consumers en Python y en Go también entran en esta fase, para [verificar el de Rattle](#tres-consumers-que-se-verifican). El último paso es un [ensayo de la Fase 7](#un-ensayo-de-la-fase-7). Lista el 28/12/2026 ([diario](journal/phase-5.es-419.md)).
-- [ ] **6. Servidores MCP** (Rattle, Go y Python, solo lectura). Tres servidores con las mismas tools. El de Rattle habla por la entrada y la salida estándar, y necesita un lector y un escritor de JSON nuestros, con pruebas formales y sin recursión, y un cliente de PostgreSQL que acepte más de una pregunta por conexión. Por probar: sea lo que sea que mande el asistente, solo envía a PostgreSQL las consultas que están escritas en él. Los de Go y de Python usan la biblioteca oficial de cada lenguaje.
+- [ ] **6. Servidores MCP** (Rattle, Go y Python, solo lectura). Tres servidores con las mismas tools. El de Rattle habla por la entrada y la salida estándar, y necesita un lector y un escritor de JSON nuestros, con pruebas formales y sin recursión, y un cliente de PostgreSQL que acepte más de una pregunta por conexión. Por probar: sea lo que sea que mande el asistente, solo envía a PostgreSQL las consultas que están escritas en él. Los de Go y de Python usan la biblioteca oficial de cada lenguaje. El [orden](#el-orden-de-la-fase-6) dice qué viene y cuándo. El último paso es un [ensayo](#un-ensayo-de-los-servidores-mcp).
 - [ ] **7. Entrega.** [Informe](#el-informe-final), velocidad de los tres consumers lado a lado, notebook, los README, notas de la versión, revisión final del catálogo de datos. El sitio se adelantó, justo después de la Fase 0 ([diario](journal/phase-7.es-419.md)).
 
 ## Lo que encontró el reconocimiento
@@ -78,12 +78,12 @@ Toda sesión de ejecución lee este archivo antes de empezar.
 3. **Versiones de Kafka:** ApiVersions v3, Metadata v4, ListOffsets v1, Fetch v4.
 4. **Autenticación:** SCRAM-SHA-256, en una fase propia (4b). Contraseñas en ASCII imprimible, donde SASLprep no cambia nada.
 5. **Alcance de PostgreSQL:** como en el brief, sin COPY, que no tiene `ON CONFLICT`. Los enteros y las fechas viajan en formato binario.
-6. **MCP:** tools elegidas, ninguna tool de SQL libre, las mismas en los tres servidores. El de Python usa `mcp` 2.4.1, y el de Go usa `modelcontextprotocol/go-sdk` 1.9.1. La Fase 6 escribe las decisiones del de Rattle.
+6. **MCP:** tools elegidas, ninguna tool de SQL libre, las mismas en los tres servidores. El de Python usa `mcp` 2.4.1, y el de Go usa `modelcontextprotocol/go-sdk` 1.9.1. Los tres responden en la versión 2026-07-28 del protocolo, que no tiene intercambio de apertura, y en la 2025-11-25, que sí lo tiene. La Fase 6 escribe las decisiones del de Rattle.
 7. **Biblioteca del producer:** `confluent-kafka` 2.16.2, `compression.type=none`, y `compression.type=uncompressed` en el tópico.
 8. **Feed:** `all_day` cada minuto y `all_week` cada hora. El producer omite un par (`id`, `updated`) que ya envió.
 9. **Cambios de ID:** la fila con el ID anterior se marca con `superseded_by`, en la misma transacción.
 10. **Límites:** latitud ±90, longitud ±180, profundidad de -10 a 1000 km, magnitud de -3 a 10. Un evento sin magnitud se rechaza, con el motivo.
-11. **CI:** Python, docs y sitio en GitHub. Las pruebas formales en Rattle corren donde se compiló el compilador, y su salida va en el pull request. La Fase 2 trae un solo comando, `scripts/check_rattle.sh`, que compila y prueba formalmente todo lo que está en Rattle en el mini PC y escribe el resumen para pegar ahí: el resultado, el tiempo, el commit de Rattle y el SHA-256 del compilador. Una medición al final de la Fase 2 mantuvo esto ([ADR 8](adr/0008-proofs-run-outside-github.es-419.md)). Cuando la imagen con los programas en Rattle compilados esté publicada, el CI también los corre contra un Kafka y un PostgreSQL reales, y falla si la imagen no se hizo de ese código. Las pruebas formales siguen en el mini PC. Una imagen con el compilador listo permite que cualquier persona repita las pruebas formales en su propia máquina, sin construirlo ([ADR 63](adr/0063-an-image-with-the-compiler.es-419.md)). El mantenedor la publicó en la Fase 5, con las imágenes de los consumers. La Fase 7 publica las versiones finales, si algo cambia.
+11. **CI:** Python, docs y sitio en GitHub. Las pruebas formales en Rattle corren donde se compiló el compilador, y su salida va en el pull request. La Fase 2 trae un solo comando, `scripts/check_rattle.sh`, que compila y prueba formalmente todo lo que está en Rattle en el mini PC y escribe el resumen para pegar ahí: el resultado, el tiempo, el commit de Rattle y el SHA-256 del compilador. Una medición al final de la Fase 2 mantuvo esto ([ADR 8](adr/0008-proofs-run-outside-github.es-419.md)). Cuando la imagen con los programas en Rattle compilados esté publicada, el CI también los corre contra un Kafka y un PostgreSQL reales, y falla si la imagen no se hizo de ese código. Desde la Fase 6, esa comparación deja fuera `rattle/json` y `rattle/mcp`, que el consumer no usa, y un test falla si empieza a usarlos. Las pruebas formales siguen en el mini PC. Una imagen con el compilador listo permite que cualquier persona repita las pruebas formales en su propia máquina, sin construirlo ([ADR 63](adr/0063-an-image-with-the-compiler.es-419.md)). El mantenedor la publicó en la Fase 5, con las imágenes de los consumers. La Fase 7 publica las versiones finales, si algo cambia.
 12. **Líneas de log:** las bibliotecas no escriben ninguna. Cada falla es un error con su propio caso y sus valores, y el cliente avisa lo que ocurre, como una conexión perdida. Solo los programas escriben líneas de log: el consumer de la Fase 5 y el servidor MCP en Rattle, con una biblioteca pequeña, `rattle/log`. Cada línea tiene la hora, un nivel, como información, aviso o error, y lo que ocurrió: un lote guardado, una conexión perdida, un evento rechazado. Un texto que viene de afuera nunca puede empezar otra línea. Las líneas van a la salida de error, porque la salida estándar de un servidor MCP es de su protocolo, y Docker las guarda en archivos. Los programas en Python y en Go escriben las mismas líneas con lo que ya viene en cada lenguaje. El de Go usa `log/slog`. El productor en Python usa `logging`, pero su consumer escribe cada línea por sí mismo, porque una línea no puede hacerlo esperar ([ADR 45](adr/0045-one-line-that-may-be-lost.es-419.md)). Ningún log lleva una contraseña ni un mensaje de SCRAM, y un log que falla no detiene el consumer ni pierde un evento.
 
 ### Tres consumers que se verifican
@@ -131,6 +131,38 @@ La Fase 7 mide la velocidad de los tres consumers. Antes de que termine la Fase 
 ### Tools del MCP
 
 `search_earthquakes` (período, región, magnitud, límite), `largest_earthquakes` (días, límite), `get_earthquake`, `earthquake_revisions`, `earthquake_counts` (por día o rango de magnitud), `list_rejected_events`, `data_freshness`.
+
+- **La región** es una caja: la menor y la mayor latitud y longitud. No hay búsqueda por el texto del lugar.
+- **Solo `earthquake`** cuenta en `largest_earthquakes` y en `earthquake_counts`, ya que la tabla también tiene explosiones y voladuras de cantera. `search_earthquakes` trae todos los tipos, y dice cuál es el de cada evento.
+- **Las mismas reglas en los tres servidores.** Las bibliotecas de Go y de Python verifican los valores y escriben los errores de maneras diferentes, así que cada servidor verifica los valores por su cuenta. El contrato tiene los límites, las respuestas y los errores.
+
+### El orden de la Fase 6
+
+Un pull request para cada línea. Después del contrato, el trabajo en Python, en Go y en Rattle puede avanzar al mismo tiempo, en sesiones separadas. Lo que es en Rattle se hace en la máquina que tiene el compilador.
+
+1. **El contrato:** `docs/mcp.md`, con los ejemplos en `testdata/`, y las decisiones, a partir del ADR 64.
+2. **El servidor en Python,** y el programa que les pregunta lo mismo a los tres y compara las respuestas.
+3. **El servidor en Go.**
+4. **El cliente de PostgreSQL en Rattle, con más de una pregunta.** Cambia el consumer, así que necesita una nueva imagen pública de él. La imagen se hace del commit del pull request, después de las demostraciones, y el responsable del proyecto la publica. Su digest entra en el mismo pull request, y solo entonces viene el merge.
+5. **El JSON en Rattle,** en `rattle/json`.
+6. **El servidor en Rattle,** en `rattle/mcp`: primero lo que decide, sin entrada ni salida, y después el programa.
+7. **Las imágenes de los tres servidores,** después el ensayo, y `ponytail-audit`.
+
+### Un ensayo de los servidores MCP
+
+Antes de que termine la Fase 6, los tres servidores responden las mismas preguntas, casi como en la Fase 7, para que lo que hay que cambiar aparezca mientras el código todavía se está haciendo.
+
+- **Los datos:** las tablas que los consumers dejan con el catálogo completo del USGS, 4.762.990 eventos. La base de datos es solo del ensayo, y los servidores entran como `tremor_mcp`.
+- **Antes, el tiempo de las consultas.** Cada consulta de `tremor_mcp` se detiene después de 5 segundos, y no hay índice por fecha ni por magnitud. El SQL se mide con el catálogo completo antes de quedar definitivo. Un índice nuevo también pesaría en los consumers, así que es una decisión del responsable del proyecto.
+- **Primero, sin IA.** Un script les hace las mismas preguntas a los tres, en las dos versiones del protocolo. Las respuestas tienen que ser iguales, e iguales a las de una consulta SQL escrita aparte.
+- **Preguntas equivocadas a propósito:** un terremoto que no existe, un valor fuera de los límites, SQL en el lugar de un valor, una tool que no existe, un JSON roto y una línea muy grande. Cada una recibe un error claro o una lista vacía, y el servidor sigue o sale, como dice el contrato.
+- **Caídas:** PostgreSQL se detiene y vuelve entre dos preguntas, y en medio de una.
+- **Después, con un asistente de IA,** las preguntas que tiene el [informe](#el-informe-final). El responsable del proyecto las hace, y las conversaciones quedan guardadas.
+- **Las medidas:** el tiempo de cada respuesta, y el pico de memoria de cada servidor.
+- **Los archivos que quedan:** las preguntas, las respuestas y los números en bruto, en `measurements/phase-6/`. Nadie los edita después de la ejecución.
+- **Pasa si** las respuestas sin IA son todas iguales y correctas, no aparece ningún error extraño, y las tablas son las mismas antes y después. Cuando el asistente responde mal, se busca la causa: el servidor, la descripción de la tool o el modelo.
+- **Si algo tiene que cambiar,** el trabajo vuelve atrás, y los tres responden de nuevo.
+- **Lo que esto no dice:** cuál es el más rápido, ni que un asistente siempre entiende las respuestas.
 
 ## Schema
 
@@ -295,7 +327,7 @@ Si la misma versión llega otra vez, la fila no cambia: vale la primera llegada.
 
 ## Carpetas
 
-El [árbol del proyecto](architecture.es-419.md#el-árbol-del-proyecto) tiene las carpetas de hoy. Todavía están por llegar: `rattle/mcp/`, con el servidor MCP y su JSON, los servidores MCP en `python/` y `go/`, `measurements/phase-7/` y `docs/poc-report.md`.
+El [árbol del proyecto](architecture.es-419.md#el-árbol-del-proyecto) tiene las carpetas de hoy. Todavía están por llegar: `rattle/json/`, `rattle/mcp/`, los servidores MCP en `python/` y `go/`, `measurements/phase-6/`, `measurements/phase-7/` y `docs/poc-report.md`.
 
 ## El informe final
 

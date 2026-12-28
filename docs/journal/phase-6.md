@@ -1,0 +1,35 @@
+# Journal of Phase 6: the MCP servers
+
+**English** · [Português (Brasil)](phase-6.pt-BR.md) · [Español (Latinoamérica)](phase-6.es-419.md)
+
+What was tried, what got stuck, how it was solved and how long it took. An AI assistant does the work. The experiments of this page were throwaway programs outside the project: what matters of them is here.
+
+## Before the first pull request: the recon
+
+2026-12-28, in a container in the cloud with 4 cores, Docker and no Rattle compiler. Nothing here was proved.
+
+**The versions of the plan still hold.** `mcp` 2.4.1 and `modelcontextprotocol/go-sdk` 1.9.1 are the latest stable ones. A server with one tool was written with each, and got the same lines through its standard input. The one in Python ran on Python 3.15.3.
+
+**The protocol has two forms.** The version 2026-07-28 has no opening exchange: each request says its version. The versions up to 2025-11-25 start with `initialize`. The two libraries answered both. The three servers will answer 2026-07-28 and 2025-11-25.
+
+**The two libraries do not answer in the same way:**
+
+| What was sent | Go | Python |
+|---|---|---|
+| A tool that does not exist | An error of the protocol, `-32602` | An answer of the tool, marked as an error |
+| A line that is not JSON | Leaves, with code 0 | Says nothing, and goes on |
+| Several requests in one line | Answers them | Says nothing |
+| An error inside the tool | Its text goes to the assistant | Only the name of the tool goes |
+
+Python also took the text `"3"` as a number. So each server checks the values by itself, and the contract says which differences may stay.
+
+**What else was seen, only by reading:**
+
+- The PostgreSQL client in Rattle prepares one question for each connection.
+- The CI compares the whole `rattle/` with the public image of the consumer, so also a folder that the consumer does not use would ask for a new image.
+- `tremor_mcp` may have 5 connections, and each assistant that is open starts a server of its own.
+- No index helps a search by time or by magnitude.
+
+The maintainer approved five choices: a [rehearsal](../plan.md#a-rehearsal-of-the-mcp-servers) at the end of the phase, the two versions of the protocol, a comparison of the image that leaves out the new folders, the region as a box, and only `earthquake` in the largest ones and in the counts. The [plan](../plan.md#mcp-tools) has them.
+
+**Not checked:** which version of the protocol each assistant speaks, and how long the queries take with the whole catalog.
