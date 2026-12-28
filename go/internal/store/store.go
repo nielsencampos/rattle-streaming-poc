@@ -366,7 +366,7 @@ func (s *Store) failed(ctx context.Context, err error) error {
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return ctx.Err()
 	}
-	return explain(err)
+	return Explain(err)
 }
 
 // read asks for the offset, with a new connection if there is none.

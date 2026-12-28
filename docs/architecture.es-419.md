@@ -30,7 +30,7 @@ flowchart LR
     consumer["Consumer<br/>Rattle"]
     others["Consumers que lo verifican<br/>Python y Go"]
     postgres[("PostgreSQL 19.0<br/>base de datos tremor")]
-    mcp["Servidores MCP<br/>Python, con Go y Rattle planeados"]
+    mcp["Servidores MCP<br/>Python y Go, con Rattle planeado"]
     migrations["Migrations<br/>Alembic"]
 
     usgs --> producer --> kafka --> consumer --> postgres
@@ -239,9 +239,9 @@ docs/                    los textos, cada uno en tres idiomas
   message-format.md      el mensaje, byte por byte, y lo que se rechaza
   metrics.md             el tamaño y el costo de las pruebas formales
   plan.md                las fases, y lo que viene después
-go/                      el consumer en Go, que verifica el de Rattle
-  cmd/                   el programa
-  internal/              sus partes: leer, verificar, guardar y el log
+go/                      lo que verifica los programas en Rattle, en Go
+  cmd/                   el consumer y el servidor MCP
+  internal/              sus partes: leer, verificar, guardar, responder y el log
 measurements/            números en bruto y registros de lo que se midió
   phase-5/               la velocidad de los consumers
 notebooks/               mira los resultados de nuevo, con pandas
@@ -318,7 +318,8 @@ README.md                por dónde empezar
 | La comparación de lo que dejan los consumers | Python | 5 | Los tres dejan lo mismo, también con el catálogo completo del USGS. También puesta a prueba con otros equivocados |
 | Los otros dos consumers, que lo verifican | Python y Go | 5 | Listos |
 | El servidor MCP en Python | Python | 6 | Probado con un PostgreSQL real, también con la conexión cortada y muda |
-| La comparación de los servidores MCP | Python | 6 | El de Python responde como dice el contrato. También probada con uno equivocado |
-| Los otros dos servidores MCP | Rattle y Go | 6 | Planeada |
+| La comparación de los servidores MCP | Python | 6 | Los de Python y Go responden como dice el contrato. También probada con equivocados |
+| El servidor MCP en Go | Go | 6 | Probado con un PostgreSQL real, también con la conexión cortada y muda |
+| El servidor MCP en Rattle | Rattle | 6 | Planeado |
 
 Los motivos de cada elección están en las [decisiones](adr/README.es-419.md), y el orden del trabajo está en el [plan](plan.es-419.md).

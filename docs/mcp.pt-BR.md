@@ -2,7 +2,7 @@
 
 [English](mcp.md) · **Português (Brasil)** · [Español (Latinoamérica)](mcp.es-419.md)
 
-Um assistente de IA faz perguntas sobre os terremotos, e um servidor responde com o que está no PostgreSQL, sem nunca mudar nada. Serão três servidores, em Rattle, Python e Go, e esta página é o contrato entre eles. O de Python está [pronto](#iniciar-o-de-python). Para os outros, o [plano](plan.pt-BR.md#a-ordem-da-fase-6) diz o que vem e quando.
+Um assistente de IA faz perguntas sobre os terremotos, e um servidor responde com o que está no PostgreSQL, sem nunca mudar nada. Serão três servidores, em Rattle, Python e Go, e esta página é o contrato entre eles. Os de [Python](#iniciar-o-de-python) e [Go](#iniciar-o-de-go) estão prontos. Para o de Rattle, o [plano](plan.pt-BR.md#a-ordem-da-fase-6) diz quando ele vem.
 
 Os exemplos estão em `testdata/mcp-v1/`:
 
@@ -149,7 +149,7 @@ O que está errado no próprio pedido, e não em um valor, é um erro do protoco
 
 - O nome do servidor e a sua versão, a ordem das chaves, e os campos sobre cache e sobre o que o servidor anuncia além das tools.
 - As palavras de um erro do protocolo. Só o código é igual.
-- O que acontece com uma linha que não é JSON ou não é UTF-8, vários pedidos em uma linha, um pedido antes do `initialize`, e uma linha de mais de 64 KiB. Nenhum servidor pode mandar nada ao PostgreSQL por causa deles, nem deixar de responder a pedidos bons por mais do que isso. O de Go sai depois de uma linha que não é JSON, e o assistente o inicia de novo.
+- O que acontece com uma linha que não é JSON ou não é UTF-8, vários pedidos em uma linha, um pedido antes do `initialize`, e uma linha de mais de 64 KiB. Nenhum servidor pode mandar nada ao PostgreSQL por causa deles, nem deixar de responder a pedidos bons por mais do que isso. O de Go pula essas linhas em silêncio, mas dá um erro a um pedido antes do `initialize`.
 
 ## Configuração e log
 
@@ -194,3 +194,26 @@ Quem o inicia é o assistente, então ele precisa do comando. Muitos assistentes
 ```
 
 O PostgreSQL precisa estar rodando, com as [tabelas](../README.pt-BR.md#como-rodar). A senha vem do `.env`, e nunca vai neste arquivo. Ele leva menos de um segundo para iniciar.
+
+## Iniciar o de Go
+
+Ele é construído uma vez, em `go/`:
+
+```bash
+go build -o ../.cache/mcp-server-go ./cmd/mcp-server
+```
+
+O programa só lê variáveis de ambiente, então o `sh` dá a ele as do `.env`:
+
+```json
+{
+  "mcpServers": {
+    "earthquakes": {
+      "command": "sh",
+      "args": ["-c", "set -a; . 'PROJECT/.env'; exec 'PROJECT/.cache/mcp-server-go'"]
+    }
+  }
+}
+```
+
+O PostgreSQL precisa estar rodando aqui também.

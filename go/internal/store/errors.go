@@ -51,7 +51,7 @@ var lostConnection = []syscall.Errno{
 	syscall.EHOSTUNREACH,
 }
 
-// explain turns an error of pgx into ours.
+// Explain turns an error of pgx into ours.
 //
 // Args:
 //
@@ -61,7 +61,7 @@ var lostConnection = []syscall.Errno{
 //
 //	An Error with the code and the main message of PostgreSQL. If PostgreSQL gave none, it
 //	    has "connection" and the words of pgx.
-func explain(err error) *Error {
+func Explain(err error) *Error {
 	if refused, ok := errors.AsType[*pgconn.PgError](err); ok {
 		passes := slices.Contains(passingCodes, refused.Code) ||
 			slices.ContainsFunc(passingClasses, func(class string) bool {

@@ -57,3 +57,20 @@ O mantenedor aprovou cinco escolhas: um [ensaio](../plan.pt-BR.md#um-ensaio-dos-
 **O contrato ganhou três detalhes** que não tinha: o que o log diz quando uma resposta é grande demais, quando um evento não existe, e depois de um erro que ninguém esperava.
 
 **Não verificado:** um assistente de verdade, e o PostgreSQL em uma máquina diferente da do servidor.
+
+## O servidor em Go
+
+28/12/2026. O segundo servidor está em [`go/internal/mcpserver/`](../../go/internal/mcpserver/server.go). Ele saiu igual ao contrato na mesma comparação, e igual ao de Python. A primeira rodada achou duas diferenças:
+
+- **Depois de um sinal,** a biblioteca esperava a pergunta terminar. Agora o servidor sai na hora, também quando ninguém lê a resposta.
+- **`idempotentHint`,** que diz que chamar uma ferramenta de novo não muda mais nada. A biblioteca em Go sempre o escreve, e o contrato não o tinha. Agora o contrato diz que ele é verdadeiro, nas sete ferramentas.
+
+**Algumas linhas nunca chegam à biblioteca.** A biblioteca em Go responde a vários pedidos em uma linha, põe outro caractere no lugar do que não é UTF-8, e sai depois de uma linha que não é JSON. O contrato diz que nada disso pode perguntar algo ao PostgreSQL. Então um pequeno leitor nosso só deixa passar as linhas com um pedido bom, de até 64 KiB cada uma.
+
+**O de Python não segue esta regra em tudo.** A procura por essas linhas mostrou que uma linha que não é UTF-8, ou que tem mais de 64 KiB, ainda vira uma pergunta ao PostgreSQL. Os valores são conferidos como sempre, então nada perigoso passa, mas não é o que o contrato diz. A comparação também ainda não vê isso.
+
+**O servidor ganhou 12 defeitos,** um de cada vez. Os testes em Go ou a comparação notaram 11. No último, duas perguntas usavam a conexão ao mesmo tempo, e nada notou. Agora um teste nota.
+
+**Com o catálogo inteiro** neste contêiner, e uma de três perguntas cancelada no meio, as outras duas respostas vieram, e o servidor usou 13,5 MB de memória no pico.
+
+**Não verificado:** um assistente de verdade, e o PostgreSQL em uma máquina diferente da do servidor.

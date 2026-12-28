@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](mcp.pt-BR.md) · [Español (Latinoamérica)](mcp.es-419.md)
 
-An AI assistant asks questions about the earthquakes, and a server answers them from PostgreSQL, and never changes anything. There will be three servers, in Rattle, Python and Go, and this page is the contract between them. The one in Python is [ready](#start-the-one-in-python). For the others, the [plan](plan.md#the-order-of-phase-6) says what comes when.
+An AI assistant asks questions about the earthquakes, and a server answers them from PostgreSQL, and never changes anything. There will be three servers, in Rattle, Python and Go, and this page is the contract between them. The ones in [Python](#start-the-one-in-python) and [Go](#start-the-one-in-go) are ready. For the one in Rattle, the [plan](plan.md#the-order-of-phase-6) says when it comes.
 
 The examples are in `testdata/mcp-v1/`:
 
@@ -149,7 +149,7 @@ What is wrong with the request itself, and not with a value, is an error of the 
 
 - The name of the server and its version, the order of the keys, and the fields about cache and about what the server announces beyond the tools.
 - The words of an error of the protocol. Only its code is the same.
-- What happens with a line that is not JSON or not UTF-8, several requests in one line, a request before `initialize`, and a line of more than 64 KiB. No server may send anything to PostgreSQL because of them, nor stop answering good requests for more than that. The one in Go leaves after a line that is not JSON, and the assistant starts it again.
+- What happens with a line that is not JSON or not UTF-8, several requests in one line, a request before `initialize`, and a line of more than 64 KiB. No server may send anything to PostgreSQL because of them, nor stop answering good requests for more than that. The one in Go skips these lines in silence, but gives an error to a request before `initialize`.
 
 ## Settings and log
 
@@ -194,3 +194,26 @@ The assistant starts it, so what it needs is the command. Many assistants read i
 ```
 
 PostgreSQL has to be running, with the [tables](../README.md#run-it). The password comes from `.env`, and never goes in this file. It takes less than a second to start.
+
+## Start the one in Go
+
+It is built once, in `go/`:
+
+```bash
+go build -o ../.cache/mcp-server-go ./cmd/mcp-server
+```
+
+The program reads only environment variables, so `sh` gives it the ones of `.env`:
+
+```json
+{
+  "mcpServers": {
+    "earthquakes": {
+      "command": "sh",
+      "args": ["-c", "set -a; . 'PROJECT/.env'; exec 'PROJECT/.cache/mcp-server-go'"]
+    }
+  }
+}
+```
+
+PostgreSQL has to be running here too.

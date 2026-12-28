@@ -30,7 +30,7 @@ flowchart LR
     consumer["Consumer<br/>Rattle"]
     others["Consumers que o conferem<br/>Python e Go"]
     postgres[("PostgreSQL 19.0<br/>banco tremor")]
-    mcp["Servidores MCP<br/>Python, com Go e Rattle planejados"]
+    mcp["Servidores MCP<br/>Python e Go, com Rattle planejado"]
     migrations["Migrations<br/>Alembic"]
 
     usgs --> producer --> kafka --> consumer --> postgres
@@ -239,9 +239,9 @@ docs/                    os textos, cada um em três idiomas
   message-format.md      a mensagem, byte a byte, e o que é recusado
   metrics.md             o tamanho e o custo das provas
   plan.md                as fases, e o que vem depois
-go/                      o consumer em Go, que confere o de Rattle
-  cmd/                   o programa
-  internal/              as partes: ler, conferir, salvar e o log
+go/                      o que confere os programas em Rattle, em Go
+  cmd/                   o consumer e o servidor MCP
+  internal/              as partes: ler, conferir, salvar, responder e o log
 measurements/            números brutos e logs do que foi medido
   phase-5/               a velocidade dos consumers
 notebooks/               olha para os resultados de novo, com pandas
@@ -318,7 +318,8 @@ README.md                por onde começar
 | A comparação do que os consumers deixam | Python | 5 | O resultado dos três é igual, também com o catálogo inteiro da USGS. Também testada com outros errados |
 | Os outros dois consumers, que o conferem | Python e Go | 5 | Prontos |
 | O servidor MCP em Python | Python | 6 | Testado com um PostgreSQL de verdade, também com a conexão cortada e muda |
-| A comparação dos servidores MCP | Python | 6 | O de Python responde como o contrato diz. Também testada com um errado |
-| Os outros dois servidores MCP | Rattle e Go | 6 | Planejada |
+| A comparação dos servidores MCP | Python | 6 | Os de Python e Go respondem como o contrato diz. Também testada com errados |
+| O servidor MCP em Go | Go | 6 | Testado com um PostgreSQL de verdade, também com a conexão cortada e muda |
+| O servidor MCP em Rattle | Rattle | 6 | Planejado |
 
 Os motivos de cada escolha estão nas [decisões](adr/README.pt-BR.md), e a ordem do trabalho está no [plano](plan.pt-BR.md).

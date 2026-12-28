@@ -112,8 +112,8 @@ jobs:
         run: uv sync --locked
 
       # They mostly wait, so they run at the same time. The job `test` leaves these scripts out of
-      # its coverage, and here each one has to get to the same limit alone. The consumer in Go goes
-      # through check_stops.py in the job `go`.
+      # its coverage, and here each one has to get to the same limit alone. The programs in Go go
+      # through check_stops.py and compare_mcp.py in the job `go`.
       - name: Run the tests of the four scripts, and check the coverage of each
         run: |
           part() { COVERAGE_FILE=".coverage.$1" uv run pytest --cov --cov-report= --cov-fail-under=0 "tests/test_$1.py" "${@:2}"; }
@@ -121,7 +121,7 @@ jobs:
           measure=$!
           part check_stops --deselect tests/test_check_stops.py::test_the_consumer_in_go > stops.log 2>&1 &
           stops=$!
-          part compare_mcp > mcp.log 2>&1 &
+          part compare_mcp --deselect tests/test_compare_mcp.py::test_the_server_in_go > mcp.log 2>&1 &
           mcp=$!
           part check_outages || failed=1
           wait "$measure" || failed=1
@@ -163,6 +163,9 @@ jobs:
       # After the others, and not beside them: some of its cases measure how long the program waits.
       - name: See why the program stops, with real servers
         run: uv run pytest tests/test_check_stops.py::test_the_consumer_in_go
+
+      - name: Compare the MCP server with the contract
+        run: uv run pytest tests/test_compare_mcp.py::test_the_server_in_go
 
   # The images of the consumers, each one run in a real container. The one in Rattle is downloaded.
   images:
