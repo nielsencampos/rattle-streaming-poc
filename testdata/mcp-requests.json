@@ -1,0 +1,57 @@
+{
+ "about": "What the official MCP clients of Python and Go wrote, a line for each message, as scripts/capture_mcp.py kept them. Do not edit: run the script.",
+ "conversations": [
+  {
+   "client": "python",
+   "version": "2026-07-28",
+   "lines": [
+    "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientInfo\":{\"name\":\"example\",\"version\":\"1\"},\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientInfo\":{\"name\":\"example\",\"version\":\"1\"},\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"data_freshness\",\"arguments\":{},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientInfo\":{\"name\":\"example\",\"version\":\"1\"},\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"get_earthquake\",\"arguments\":{\"event_id\":\"é \\\"quoted\\\" \\\\ \\n 地震 🌋\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientInfo\":{\"name\":\"example\",\"version\":\"1\"},\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"search_earthquakes\",\"arguments\":{\"limit\":5,\"start\":null,\"end\":\"2026-12-28\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientInfo\":{\"name\":\"example\",\"version\":\"1\"},\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"no_such_tool\",\"arguments\":{\"list\":[1,-2,{\"deep\":true}]},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientInfo\":{\"name\":\"example\",\"version\":\"1\"},\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+   ]
+  },
+  {
+   "client": "python",
+   "version": "2025-11-25",
+   "lines": [
+    "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{},\"clientInfo\":{\"name\":\"example\",\"version\":\"1\"}}}",
+    "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+    "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}",
+    "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"data_freshness\",\"arguments\":{}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"get_earthquake\",\"arguments\":{\"event_id\":\"é \\\"quoted\\\" \\\\ \\n 地震 🌋\"}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"search_earthquakes\",\"arguments\":{\"limit\":5,\"start\":null,\"end\":\"2026-12-28\"}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"no_such_tool\",\"arguments\":{\"list\":[1,-2,{\"deep\":true}]}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}"
+   ]
+  },
+  {
+   "client": "go",
+   "version": "2026-07-28",
+   "lines": [
+    "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/clientCapabilities\":{\"roots\":{\"listChanged\":true}},\"io.modelcontextprotocol/clientInfo\":{\"name\":\"example\",\"version\":\"1\"},\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/clientCapabilities\":{\"roots\":{\"listChanged\":true}},\"io.modelcontextprotocol/clientInfo\":{\"name\":\"example\",\"version\":\"1\"},\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/clientCapabilities\":{\"roots\":{\"listChanged\":true}},\"io.modelcontextprotocol/clientInfo\":{\"name\":\"example\",\"version\":\"1\"},\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"},\"name\":\"data_freshness\",\"arguments\":{}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/clientCapabilities\":{\"roots\":{\"listChanged\":true}},\"io.modelcontextprotocol/clientInfo\":{\"name\":\"example\",\"version\":\"1\"},\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"},\"name\":\"get_earthquake\",\"arguments\":{\"event_id\":\"\\u00e9 \\\"quoted\\\" \\\\ \\n \\u5730\\u9707 \\ud83c\\udf0b\"}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/clientCapabilities\":{\"roots\":{\"listChanged\":true}},\"io.modelcontextprotocol/clientInfo\":{\"name\":\"example\",\"version\":\"1\"},\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"},\"name\":\"search_earthquakes\",\"arguments\":{\"limit\":5,\"start\":null,\"end\":\"2026-12-28\"}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/clientCapabilities\":{\"roots\":{\"listChanged\":true}},\"io.modelcontextprotocol/clientInfo\":{\"name\":\"example\",\"version\":\"1\"},\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"},\"name\":\"no_such_tool\",\"arguments\":{\"list\":[1,-2,{\"deep\":true}]}}}"
+   ]
+  },
+  {
+   "client": "go",
+   "version": "2025-11-25",
+   "lines": [
+    "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"example\",\"version\":\"1\"},\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"roots\":{\"listChanged\":true}}}}",
+    "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\",\"params\":{}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}",
+    "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"data_freshness\",\"arguments\":{}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"get_earthquake\",\"arguments\":{\"event_id\":\"\\u00e9 \\\"quoted\\\" \\\\ \\n \\u5730\\u9707 \\ud83c\\udf0b\"}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"search_earthquakes\",\"arguments\":{\"limit\":5,\"start\":null,\"end\":\"2026-12-28\"}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"no_such_tool\",\"arguments\":{\"list\":[1,-2,{\"deep\":true}]}}}",
+    "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}"
+   ]
+  }
+ ]
+}

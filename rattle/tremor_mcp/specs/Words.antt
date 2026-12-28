@@ -1,0 +1,81 @@
+-- The words of the protocol, as the bytes of their texts. The program has them as texts, so a word
+-- that is wrong in one of the two leaves a proof open.
+
+from Prim.Native.Nat use ℕ
+from std.List use List, [], ◌∷◌
+
+-- `id`.
+abbrev pub ID : List ℕ
+ID = [ 105, 100 ]
+
+-- `jsonrpc`.
+abbrev pub JSONRPC : List ℕ
+JSONRPC = [ 106, 115, 111, 110, 114, 112, 99 ]
+
+-- `2.0`.
+abbrev pub TWO : List ℕ
+TWO = [ 50, 46, 48 ]
+
+-- `method`.
+abbrev pub METHOD : List ℕ
+METHOD = [ 109, 101, 116, 104, 111, 100 ]
+
+-- `params`.
+abbrev pub PARAMS : List ℕ
+PARAMS = [ 112, 97, 114, 97, 109, 115 ]
+
+-- `_meta`.
+abbrev pub META : List ℕ
+META = [ 95, 109, 101, 116, 97 ]
+
+-- `io.modelcontextprotocol/protocolVersion`.
+abbrev pub VERSION : List ℕ
+VERSION = [ 105, 111, 46, 109, 111, 100, 101, 108, 99, 111, 110, 116, 101, 120, 116, 112, 114, 111,
+    116, 111, 99, 111, 108, 47, 112, 114, 111, 116, 111, 99, 111, 108, 86, 101, 114, 115, 105, 111,
+    110 ]
+
+-- `io.modelcontextprotocol/clientCapabilities`.
+abbrev pub CAPABILITIES : List ℕ
+CAPABILITIES = [ 105, 111, 46, 109, 111, 100, 101, 108, 99, 111, 110, 116, 101, 120, 116, 112, 114,
+    111, 116, 111, 99, 111, 108, 47, 99, 108, 105, 101, 110, 116, 67, 97, 112, 97, 98, 105, 108,
+    105, 116, 105, 101, 115 ]
+
+-- `2026-07-28`.
+abbrev pub NEW : List ℕ
+NEW = [ 50, 48, 50, 54, 45, 48, 55, 45, 50, 56 ]
+
+-- `2025-11-25`.
+abbrev pub OLD : List ℕ
+OLD = [ 50, 48, 50, 53, 45, 49, 49, 45, 50, 53 ]
+
+-- `server/discover`.
+abbrev pub DISCOVER : List ℕ
+DISCOVER = [ 115, 101, 114, 118, 101, 114, 47, 100, 105, 115, 99, 111, 118, 101, 114 ]
+
+-- `initialize`.
+abbrev pub INITIALIZE : List ℕ
+INITIALIZE = [ 105, 110, 105, 116, 105, 97, 108, 105, 122, 101 ]
+
+-- `ping`.
+abbrev pub PING : List ℕ
+PING = [ 112, 105, 110, 103 ]
+
+-- `tools/list`.
+abbrev pub LIST : List ℕ
+LIST = [ 116, 111, 111, 108, 115, 47, 108, 105, 115, 116 ]
+
+-- `tools/call`.
+abbrev pub CALL : List ℕ
+CALL = [ 116, 111, 111, 108, 115, 47, 99, 97, 108, 108 ]
+
+-- `protocolVersion`.
+abbrev pub PROTOCOL_VERSION : List ℕ
+PROTOCOL_VERSION = [ 112, 114, 111, 116, 111, 99, 111, 108, 86, 101, 114, 115, 105, 111, 110 ]
+
+-- `name`.
+abbrev pub NAME : List ℕ
+NAME = [ 110, 97, 109, 101 ]
+
+-- `arguments`.
+abbrev pub ARGUMENTS : List ℕ
+ARGUMENTS = [ 97, 114, 103, 117, 109, 101, 110, 116, 115 ]

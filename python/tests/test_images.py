@@ -36,7 +36,7 @@ COMPILER = ROOT / "rattle" / "local.bazelrc"
 # The public image in Rattle, for the machines with no compiler. It changes when rattle/ does.
 PUBLISHED = IMAGES["rattle"]
 # The folders of rattle/ that the consumer does not use: they change with no new image.
-NOT_IN_THE_IMAGE = ["json"]
+NOT_IN_THE_IMAGE = ["json", "tremor_mcp"]
 EXAMPLE = ROOT / ".env.example"
 # How long a consumer with nothing to do may take to leave. Docker kills it after 10 seconds.
 QUICK_S = 5

@@ -438,6 +438,11 @@ def questions(command: str, variables: dict[str, str], version: str) -> tuple[Ou
             wanted["ping"] = {}
         else:
             strange["no such version"] = ("tools/list", "2020-01-01", -32022)
+            only_version = f'{{"_meta":{{"io.modelcontextprotocol/protocolVersion":"{version}"}}}}'
+            # `ask` adds nothing to a request of the old version, so this one goes as it is.
+            came = server.ask(OLD, "tools/list", only_version)
+            found["no capabilities of the client"] = came.get("error", {}).get("code")
+            wanted["no capabilities of the client"] = -32602
         for name, (method, spoken, code) in strange.items():
             found[name] = server.ask(spoken, method).get("error", {}).get("code")
             wanted[name] = code

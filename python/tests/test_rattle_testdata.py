@@ -21,6 +21,9 @@ from rattle_testdata import (
     LEMMAS,
     LOG_TARGET,
     LOGIN_TARGET,
+    MCP_LINES,
+    MCP_REQUESTS,
+    MCP_TARGET,
     MESSAGE_TARGET,
     PAGE,
     PAGE_TARGET,
@@ -50,6 +53,7 @@ from rattle_testdata import (
     generate_json,
     generate_lemmas,
     generate_log_lines,
+    generate_mcp,
     generate_messages,
     generate_page,
     generate_records,
@@ -174,6 +178,18 @@ def test_the_lines_of_json_are_up_to_date() -> None:
     assert WRITTEN_TARGET.read_text(encoding="utf-8") == generate_written()
 
 
+def test_the_tests_of_the_protocol_are_the_examples() -> None:
+    """The tests of `tremor_mcp` have what the clients wrote and the lines written by hand."""
+    text = generate_mcp()
+    assert MCP_TARGET.read_text(encoding="utf-8") == text
+    files = {MCP_REQUESTS: "conversations", MCP_LINES: "examples"}
+    groups = [one for file, key in files.items() for one in json.loads(file.read_text())[key]]
+    assert text.count("#[test]") == len(groups)
+    assert text.count("    decides(") + text.count("    stays(") == sum(
+        len(one["lines"]) * len(one.get("started", [None])) for one in groups
+    )
+
+
 def test_the_last_bytes_of_utf8() -> None:
     """The rows for `event` say what Unicode does: no surrogate, and nothing above U+10FFFF."""
     assert last_bytes(b"") == b"\x00\x80"
@@ -245,6 +261,7 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     lines = tmp_path / "rattle" / "examples_json.rt"
     tools = tmp_path / "rattle" / "tools.json"
     written = tmp_path / "rattle" / "tools-written.json"
+    protocol = tmp_path / "rattle" / "examples_mcp.rt"
     target.parent.mkdir()
     monkeypatch.setattr("rattle_testdata.MESSAGE_TARGET", messages)
     monkeypatch.setattr("rattle_testdata.UTF8_TARGET", utf8)
@@ -254,6 +271,7 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr("rattle_testdata.JSON_TARGET", lines)
     monkeypatch.setattr("rattle_testdata.TOOLS_TARGET", tools)
     monkeypatch.setattr("rattle_testdata.WRITTEN_TARGET", written)
+    monkeypatch.setattr("rattle_testdata.MCP_TARGET", protocol)
     monkeypatch.setattr("rattle_testdata.LOG_TARGET", log)
     monkeypatch.setattr("rattle_testdata.POSTGRES_TARGET", postgres)
     monkeypatch.setattr("rattle_testdata.SESSION_TARGET", session)
@@ -278,3 +296,4 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert lines.read_text(encoding="utf-8") == generate_json()
     assert tools.read_text(encoding="utf-8") == TOOLS.read_text(encoding="utf-8")
     assert written.read_text(encoding="utf-8") == generate_written()
+    assert protocol.read_text(encoding="utf-8") == generate_mcp()

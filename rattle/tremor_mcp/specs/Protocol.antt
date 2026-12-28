@@ -1,0 +1,210 @@
+-- What a line of an assistant asks for, in the two versions of MCP that the servers speak
+-- (docs/mcp.md and ADR 70). It is about the value of the line, and not about how it is written, and
+-- nothing here is the program.
+--
+-- `Row` is the table: for each decision, what a line has to be. The errors have an order, so each
+-- row also says that the steps before it were good:
+--
+--   1. a request:    `-32600`, or silence if there is nobody to answer
+--   2. the version:  `-32022`
+--   3. `_meta`:      `-32602`
+--   4. the method:   `-32601`
+--   5. `initialize`: `-32600`, only in the old version
+--   6. `params`:     `-32602`
+
+from Prim.Native.Nat use ℕ
+from Rattle.json.specs.Value use Value, find, no_members, null, number, object, text
+from Rattle.json.specs.Written use All, is_digit
+from Rattle.tremor_mcp.specs.Words use
+    ARGUMENTS, CALL, CAPABILITIES, DISCOVER, ID, INITIALIZE, JSONRPC, LIST, META, METHOD, NAME, NEW,
+    OLD, PARAMS, PING, PROTOCOL_VERSION, TWO, VERSION
+from Rattle.tremor_mcp.types use Answer, Decision, Reason, Version
+from RattleGenerated.Prelude use None, Option, Some
+from std.Bool use Bool, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌, ◌⊎◌
+from std.Path use ◌≡◌
+
+-- ---- What a message has
+
+-- `null` is the same as nothing.
+abbrev pub real : Option Value → Option Value
+real None = None
+real (Some null) = None
+real (Some value) = Some value
+
+-- The value of a name, where `null` counts as missing. What is not an object has no names, and the
+-- last one counts if a name comes twice.
+abbrev pub given : (name : List ℕ) → Value → Option Value
+given name value = real (find name value)
+
+-- The same, inside something that may be missing.
+abbrev pub inside : (name : List ℕ) → Option Value → Option Value
+inside _ None = None
+inside name (Some value) = given name value
+
+-- An object.
+abbrev pub IsObject : Option Value → Type 0
+IsObject found = (members : _) × (found ≡ Some (object members))
+
+-- A text.
+abbrev pub IsText : Option Value → Type 0
+IsText found = (means : _) × (found ≡ Some (text means))
+
+-- An object, or nothing.
+abbrev pub MayBeObject : Option Value → Type 0
+MayBeObject found = (found ≡ None) ⊎ IsObject found
+
+-- `params`, `params._meta`, and the version and the capabilities that it has.
+abbrev pub params : Value → Option Value
+params message = given PARAMS message
+
+abbrev pub meta : Value → Option Value
+meta message = inside META (params message)
+
+abbrev pub asked : Value → Option Value
+asked message = inside VERSION (meta message)
+
+abbrev pub capabilities : Value → Option Value
+capabilities message = inside CAPABILITIES (meta message)
+
+-- ---- Step 1: a request
+
+-- A text, or a number written only with digits, after a minus sign or not. So `null`, `1.5`, `1.0`
+-- and `1e2` are not.
+abbrev pub IsId : Value → Type 0
+IsId id =
+    ((means : _) × (id ≡ text means))
+    ⊎ ((minus digits : List ℕ)
+      × (id ≡ number (minus ++ digits)) × ((minus ≡ []) ⊎ (minus ≡ [ 45 ])) × All is_digit digits)
+
+-- The message has this `id`, and it is a good one.
+abbrev pub HasId : (message id : Value) → Type 0
+HasId message id = (given ID message ≡ Some id) × IsId id
+
+-- A good request, with its `id` and its method.
+pub record Request (message id : Value) (method : List ℕ) : Type 0 where
+  pub has_id : HasId message id
+  pub jsonrpc : given JSONRPC message ≡ Some (text TWO)
+  pub has_method : given METHOD message ≡ Some (text method)
+
+-- ---- Steps 2 and 3: the version
+
+-- The request belongs to this version. The new one says itself in each request, together with the
+-- capabilities of the client. All the others are of the old one, which may also say itself.
+abbrev pub Speaks : (message : Value) → Version → Type 0
+Speaks message Version.New = (asked message ≡ Some (text NEW)) × IsObject (capabilities message)
+Speaks message Version.Old =
+    MayBeObject (meta message) × ((asked message ≡ None) ⊎ (asked message ≡ Some (text OLD)))
+
+-- The request asks for a version that the server does not speak, whatever else `_meta` has.
+abbrev pub AsksOther : (message : Value) (requested : List ℕ) → Type 0
+AsksOther message requested =
+    (asked message ≡ Some (text requested)) × (requested ≢ NEW) × (requested ≢ OLD)
+
+-- `_meta` is not an object, its version is not a text, or it is of the new version and has no
+-- capabilities, or some that are not an object.
+abbrev pub BadMeta : (message : Value) → Type 0
+BadMeta message =
+    ¬ (MayBeObject (meta message))
+    ⊎ (((asked message ≢ None) × ¬ (IsText (asked message)))
+      ⊎ ((asked message ≡ Some (text NEW)) × ¬ (IsObject (capabilities message))))
+
+-- ---- Step 4: the method
+
+-- The methods of each version.
+abbrev pub Has : Version → (method : List ℕ) → Type 0
+Has Version.New method = (method ≡ DISCOVER) ⊎ ((method ≡ LIST) ⊎ (method ≡ CALL))
+Has Version.Old method =
+    (method ≡ INITIALIZE) ⊎ ((method ≡ PING) ⊎ ((method ≡ LIST) ⊎ (method ≡ CALL)))
+
+-- ---- Step 5: whether the conversation started
+
+-- The new version needs no start, before or after an `initialize`. In the old one, only
+-- `initialize` and `ping` may come before it.
+abbrev pub MayAsk : (started : Bool) → Version → (method : List ℕ) → Type 0
+MayAsk started version method =
+    (version ≡ Version.New)
+    ⊎ ((started ≡ true) ⊎ ((method ≡ INITIALIZE) ⊎ (method ≡ PING)))
+
+-- ---- Step 6: what the method takes
+
+-- A good `initialize` says a version, which is a text, and any one is good: the answer offers the
+-- old one. The capabilities and the name of the client are not used, so nothing is asked of them.
+abbrev pub GoodInitialize : (message : Value) → Type 0
+GoodInitialize message = IsText (inside PROTOCOL_VERSION (params message))
+
+-- A good `tools/call` says the name of a tool, which is a text. Whether there is such a tool is for
+-- who uses the library to say. Its arguments are an object, or nothing.
+abbrev pub GoodCall : (message : Value) → Type 0
+GoodCall message =
+    IsText (inside NAME (params message)) × MayBeObject (inside ARGUMENTS (params message))
+
+-- `params` is an object or nothing, in every method, and has what the method needs.
+abbrev pub Takes : (message : Value) (method : List ℕ) → Type 0
+Takes message method =
+    MayBeObject (params message) × (method ≡ INITIALIZE → GoodInitialize message)
+    × (method ≡ CALL → GoodCall message)
+
+-- The arguments that a call hands over: no arguments are an object with nothing.
+abbrev pub arguments : Option Value → Value
+arguments None = object no_members
+arguments (Some value) = value
+
+-- ---- The table
+
+-- The steps up to the method are good.
+pub record Known (message id : Value) (version : Version) (method : List ℕ) : Type 0 where
+  pub request : Request message id method
+  pub speaks : Speaks message version
+  pub has : Has version method
+
+-- All of the steps are good.
+pub record Good
+    (started : Bool) (message id : Value) (version : Version) (method : List ℕ) : Type 0 where
+  pub known : Known message id version method
+  pub may_ask : MayAsk started version method
+  pub takes : Takes message method
+
+-- Why a request is refused.
+abbrev pub Refused : (started : Bool) (message id : Value) → Reason → Type 0
+Refused _ message id Reason.NotRequest =
+    HasId message id × (given METHOD message ≢ None)
+    × ((method : List ℕ) → ¬ (Request message id method))
+Refused _ message id (Reason.OtherVersion requested) =
+    (method : List ℕ) × Request message id method × AsksOther message requested
+Refused _ message id Reason.BadMeta =
+    (method : List ℕ) × Request message id method × BadMeta message
+Refused _ message id Reason.NoMethod =
+    (method : List ℕ) × (version : Version)
+    × Request message id method × Speaks message version × ¬ (Has version method)
+Refused started message id Reason.NotStarted =
+    (method : List ℕ) × (version : Version)
+    × Known message id version method × ¬ (MayAsk started version method)
+Refused started message id Reason.BadParams =
+    (method : List ℕ) × (version : Version)
+    × Known message id version method × MayAsk started version method × ¬ (Takes message method)
+
+-- What the library answers by itself.
+abbrev pub Answered : (started : Bool) (message id : Value) → Answer → Type 0
+Answered started message id Answer.Discover = Good started message id Version.New DISCOVER
+Answered started message id Answer.Initialize = Good started message id Version.Old INITIALIZE
+Answered started message id Answer.Ping = Good started message id Version.Old PING
+Answered started message id (Answer.Tools version) = Good started message id version LIST
+
+-- What a message is, for each decision. A message with no good `id`, as every notification, or with
+-- no method, as every answer, gets nothing.
+abbrev pub Row : (started : Bool) (message : Value) → Decision → Type 0
+Row _ message Decision.Silence =
+    ((id : Value) → ¬ (HasId message id)) ⊎ (given METHOD message ≡ None)
+Row started message (Decision.Refuse id reason) = Refused started message id reason
+Row started message (Decision.Reply id answer) = Answered started message id answer
+Row started message (Decision.Ask call) =
+    Good started message call.id call.version CALL
+    × (inside NAME (params message) ≡ Some (text call.name))
+    × (call.arguments ≡ arguments (inside ARGUMENTS (params message)))
+
+-- Whether the conversation has started after a decision: it had, or this is a good `initialize`.
+abbrev pub starts : (started : Bool) → Decision → Bool
+starts _ (Decision.Reply _ Answer.Initialize) = true
+starts started _ = started

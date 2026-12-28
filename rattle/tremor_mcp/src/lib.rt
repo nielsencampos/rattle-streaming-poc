@@ -1,0 +1,308 @@
+//! MCP, the protocol between an assistant and a server: what each line of the assistant asks for.
+//!
+//! `decide` takes a line and says which case it is: a call of a tool, a request that the library
+//! answers by itself, an error of the protocol, or nothing to answer. `specs/Protocol.antt` has
+//! the table of the cases, for the versions 2026-07-28 and 2025-11-25, and the proofs say that each
+//! line gets the decision of its row, and that no line has two.
+//!
+//! It knows nothing about the tools, not even their names, and does no IO: who uses it cuts the
+//! input in lines, limits their size, and asks what the tools need.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod examples;
+mod message;
+#[cfg(test)]
+mod tests;
+
+use crate::message::{given, has_method, inside, is_id, is_same, is_text, may_be_object, text_of};
+use crate::message::{may_ask, version_of};
+use json::{Json, Part, read};
+use std::marker::Model;
+
+ghost { use Rattle.tremor_mcp.specs.Protocol as protocol };
+ghost { use Rattle.tremor_mcp.specs.Words as words };
+ghost { use Rattle.json.specs.Written as written };
+ghost { from std.Bool use Bool };
+
+/// The versions of the protocol that the library speaks.
+#[derive(Clone, Copy)]
+pub enum Version {
+    /// 2025-11-25, which starts with `initialize`.
+    Old,
+    /// 2026-07-28, in which each request says its version.
+    New,
+}
+
+/// Why a request gets an error of the protocol.
+#[derive(Drop)]
+pub enum Reason {
+    /// `-32600`: it has an `id` and a method, but it is not a request of JSON-RPC 2.0.
+    NotRequest,
+    /// `-32022`: a version that the server does not speak, which is the text here.
+    OtherVersion(String),
+    /// `-32602`: `_meta` is not an object, its version is not a text, or it is of the new version
+    /// and has no capabilities of the client.
+    BadMeta,
+    /// `-32601`: the version has no such method.
+    NoMethod,
+    /// `-32600`: a request of the old version before `initialize`.
+    NotStarted,
+    /// `-32602`: `params` is not what the method takes.
+    BadParams,
+}
+
+/// The requests that need nothing from who uses the library, but for what the server is.
+#[derive(Clone, Copy)]
+pub enum Answer {
+    /// `server/discover`, of the new version.
+    Discover,
+    /// `initialize`, of the old version. The conversation starts here.
+    Initialize,
+    /// `ping`, of the old version.
+    Ping,
+    /// `tools/list`, of this version.
+    Tools(Version),
+}
+
+/// A call of a tool. It keeps what its answer needs.
+#[derive(Drop)]
+pub struct Call {
+    /// The `id` of the request, as it came.
+    id: Json,
+    /// The version of the request.
+    version: Version,
+    /// The name of the tool, which may not exist.
+    name: String,
+    /// The arguments, an object.
+    arguments: Json,
+}
+
+/// What a line asks for.
+#[derive(Drop)]
+pub enum Decision {
+    /// Nothing: there is no request to answer.
+    Silence,
+    /// An error of the protocol, for the request with this `id`.
+    Refuse(Json, Reason),
+    /// An answer of the library itself, for the request with this `id`.
+    Reply(Json, Answer),
+    /// A question for a tool.
+    Ask(Call),
+}
+
+/// A conversation with an assistant. It keeps only whether it started, which is a matter of the old
+/// version: a request of the new one is the same before and after.
+#[derive(Drop)]
+pub struct Conversation {
+    /// Whether a good `initialize` came.
+    started: bool,
+}
+
+impl Model for Conversation {
+    ghost Value = { Bool };
+    ghost Conversation = { λ started. started };
+}
+
+impl Call {
+    /// The name of the tool that the assistant wants. The library does not know if it exists.
+    ///
+    /// Returns:
+    ///     The name, with no escape.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn name(&self) -> &str
+        ensures { result.now ≡ self.now.name }
+    {
+        self.name.as_str()
+    }
+
+    /// What came for the tool.
+    ///
+    /// Returns:
+    ///     The arguments, always an object. It has nothing inside if none came, or if `null` did.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn arguments(&self) -> Part<'_>
+        ensures { result ≡ self.now.arguments }
+    {
+        self.arguments.whole()
+    }
+}
+
+impl Conversation {
+    /// Makes a conversation that did not start yet.
+    ///
+    /// Returns:
+    ///     The conversation.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn new() -> Conversation
+        ensures { result ≡ false }
+    {
+        Conversation { started: false }
+    }
+
+    /// Says what a line asks for.
+    ///
+    /// Args:
+    ///     line: The line, without the byte that ends it, or with it. Its size is up to the caller.
+    ///
+    /// Returns:
+    ///     `Silence` if the line is not JSON, or is a message with no `id` that is a text or a
+    ///     whole number, or with no method: this is so for every notification. For any other line,
+    ///     the first of these errors that fits, or what the request asks for if none does:
+    ///
+    ///     1. It is not a request of JSON-RPC 2.0.
+    ///     2. It asks for a version that the server does not speak.
+    ///     3. Its `_meta` is wrong.
+    ///     4. Its version has no such method.
+    ///     5. It is of the old version, needs a conversation, and none has started.
+    ///     6. Its `params` is wrong.
+    ///
+    ///     All but `Silence` have the `id` of the request, as it came. The conversation starts with
+    ///     an `initialize` that has none of these errors, and nothing ends it.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn decide(&mut self, line: &[u8]) -> Decision
+        ensures row {
+            (message : _) → written.IsLine message line.now → protocol.Row self.old message result
+        }
+        ensures only {
+            (message : _) (other : _)
+              → written.IsLine message line.now → protocol.Row self.old message other
+              → result ≡ other
+        }
+        ensures no_message {
+            ((message : _) → ¬ (written.IsLine message line.now)) → result ≡ types.Decision.Silence
+        }
+        ensures next { self.new ≡ protocol.starts self.old result }
+    {
+        let Some(json) = read(line) else {
+            return Decision::Silence;
+        };
+        let decision = judge(self.started, json.whole());
+        if let Decision::Reply(_, Answer::Initialize) = &decision {
+            self.started = true;
+        }
+        decision
+    }
+}
+
+/// Says what a message asks for.
+///
+/// Args:
+///     started: Whether the conversation started.
+///     message: The value of the line.
+///
+/// Returns:
+///     The decision, as in `decide`.
+fn judge(started: bool, message: Part<'_>) -> Decision
+    ensures { protocol.Row started message result }
+{
+    let Some(id) = given(message, "id") else {
+        return Decision::Silence;
+    };
+    let Some(method) = given(message, "method") else {
+        return Decision::Silence;
+    };
+    if !is_id(id) {
+        return Decision::Silence;
+    }
+    let Some(method) = text_of(Some(method)) else {
+        return Decision::Refuse(id.copy(), Reason::NotRequest);
+    };
+    if !is_text(given(message, "jsonrpc"), "2.0") {
+        return Decision::Refuse(id.copy(), Reason::NotRequest);
+    }
+    let version = match version_of(message) {
+        Ok(version) => version,
+        Err(reason) => return Decision::Refuse(id.copy(), reason),
+    };
+    if !has_method(version, method) {
+        return Decision::Refuse(id.copy(), Reason::NoMethod);
+    }
+    route(started, message, id, version, method)
+}
+
+/// Says what a request asks for, when its version has the method.
+///
+/// Args:
+///     started: Whether the conversation started.
+///     message: The request.
+///     id: Its `id`.
+///     version: Its version.
+///     method: Its method.
+///
+/// Returns:
+///     The decision, as in `decide`.
+fn route(started: bool, message: Part<'_>, id: Part<'_>, version: Version, method: &str) -> Decision
+    requires { protocol.Known message id version method.now }
+    ensures { protocol.Row started message result }
+{
+    if !may_ask(started, version, method) {
+        return Decision::Refuse(id.copy(), Reason::NotStarted);
+    }
+    let params = given(message, "params");
+    if !may_be_object(params) {
+        return Decision::Refuse(id.copy(), Reason::BadParams);
+    }
+    if is_same(method, "tools/call") {
+        return call(started, message, id, version);
+    }
+    if is_same(method, "initialize") && text_of(inside(params, "protocolVersion")).is_none() {
+        return Decision::Refuse(id.copy(), Reason::BadParams);
+    }
+    let answer = if is_same(method, "initialize") {
+        Answer::Initialize
+    } else if is_same(method, "ping") {
+        Answer::Ping
+    } else if is_same(method, "server/discover") {
+        Answer::Discover
+    } else {
+        Answer::Tools(version)
+    };
+    Decision::Reply(id.copy(), answer)
+}
+
+/// Says what a `tools/call` asks for.
+///
+/// Args:
+///     started: Whether the conversation started.
+///     message: The request, whose `params` is an object or nothing.
+///     id: Its `id`.
+///     version: Its version.
+///
+/// Returns:
+///     The call, or the refusal of `params` that have no name, or arguments that are not an object.
+fn call(started: bool, message: Part<'_>, id: Part<'_>, version: Version) -> Decision
+    requires known { protocol.Known message id version words.CALL }
+    requires may_ask { protocol.MayAsk started version words.CALL }
+    requires object { protocol.MayBeObject (protocol.params message) }
+    ensures { protocol.Row started message result }
+{
+    let params = given(message, "params");
+    let arguments = inside(params, "arguments");
+    let Some(name) = text_of(inside(params, "name")) else {
+        return Decision::Refuse(id.copy(), Reason::BadParams);
+    };
+    if !may_be_object(arguments) {
+        return Decision::Refuse(id.copy(), Reason::BadParams);
+    }
+    let arguments = match arguments {
+        Some(part) => part.copy(),
+        None => Json::object(Vec::new()),
+    };
+    Decision::Ask(Call {
+        id: id.copy(),
+        version,
+        name: String::from(name),
+        arguments,
+    })
+}
