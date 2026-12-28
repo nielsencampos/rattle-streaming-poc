@@ -43,6 +43,8 @@ The limit is 5 seconds. An index would make some of these faster, and each event
 - The list is `MATERIALIZED`. It is used twice, and PostgreSQL ran the whole search twice.
 - Only the IDs are put in order. The other columns come after.
 
+**Each query starts with `SELECT`,** since the client in Rattle takes no other as a question ([decision 35](0035-a-signal-does-not-stop-a-save.md)). A `WITH` goes inside it, where PostgreSQL refuses one that writes.
+
 ## Consequences
 
 - The servers do not check each other in the SQL: a mistake in it is in the three. `cases.json` has the answers over rows made on purpose, and the rehearsal compares with SQL written apart.

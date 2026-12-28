@@ -67,6 +67,15 @@ def test_the_answers_come_from_the_queries(migrated: Stack) -> None:
         admin.rollback()
 
 
+def test_the_queries_start_with_select() -> None:
+    """
+    The client in Rattle takes only these as a question (ADR 35). A WITH goes inside, where
+    PostgreSQL refuses one that writes.
+    """
+    assert QUERIES
+    assert [name for name, sql in QUERIES.items() if not sql.startswith("SELECT ")] == []
+
+
 def test_each_case_has_one_end() -> None:
     """A case has an answer or an error, and only what asks PostgreSQL has an answer."""
     assert len({one["name"] for one in CASES}) == len(CASES)

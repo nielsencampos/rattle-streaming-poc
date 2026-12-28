@@ -43,6 +43,8 @@ O limite é de 5 segundos. Um índice deixaria algumas delas mais rápidas, e de
 - A lista é `MATERIALIZED`. Ela é usada duas vezes, e o PostgreSQL rodava a busca inteira duas vezes.
 - Só os IDs são postos em ordem. As outras colunas vêm depois.
 
+**Cada consulta começa com `SELECT`,** porque o cliente em Rattle não aceita outra como pergunta ([decisão 35](0035-a-signal-does-not-stop-a-save.pt-BR.md)). Um `WITH` fica dentro dele, onde o PostgreSQL recusa um que escreve.
+
 ## Consequências
 
 - Os servidores não servem para conferir o SQL: um erro nele está nos três. O `cases.json` tem as respostas sobre linhas feitas para isso, e o ensaio compara com SQL escrito à parte.

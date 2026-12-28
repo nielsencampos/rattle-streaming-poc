@@ -1,6 +1,6 @@
--- Nothing goes in. The times are null while the tables are empty.
 SELECT row_to_json(answer)::text
 FROM (
+    -- Nothing goes in. The times are null while the tables are empty.
     SELECT
         to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS now,
         to_char(max(occurred_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
