@@ -36,7 +36,15 @@ scripts/build_rattle_image.sh
 docker compose --env-file .env -f docker/docker-compose.yml up --detach consume-rattle
 ```
 
-Its labels say where the program comes from: the commits of this project and of Rattle, the SHA-256 of the compiler and of the program, and the pull request with the output of the proofs. The CI neither builds nor tests this image, and nobody can download it: it is only published in Phase 7.
+Its labels say where the program comes from: the commits of this project and of Rattle, the SHA-256 of the compiler and of the program, and the pull request with the output of the proofs. The CI neither builds nor tests this image.
+
+The three are also public in the [packages of the project](https://github.com/nielsencampos?tab=packages&repo_name=rattle-streaming-poc), for x86-64, and the [release](https://github.com/nielsencampos/rattle-streaming-poc/releases) of each tag has their digests. So the one in Rattle also runs on a computer with no compiler. The second command gives it the name that Compose looks for:
+
+```bash
+docker pull ghcr.io/nielsencampos/tremor-consumer-rattle:v0.3.0-rc.1
+docker tag ghcr.io/nielsencampos/tremor-consumer-rattle:v0.3.0-rc.1 tremor-consumer-rattle:phase-5
+docker compose --env-file .env -f docker/docker-compose.yml up --detach consume-rattle
+```
 
 None of them starts with the others: each one only does by its name. Docker starts it again if it dies or breaks, and leaves it alone after `stop`, or if it stops by itself, as in [decision 44](adr/0044-when-docker-starts-it-again.md). `docker run --env-file` does not do the same: it keeps the quotes of `.env` as a part of the password, and Compose takes them out.
 

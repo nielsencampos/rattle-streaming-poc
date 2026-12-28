@@ -1762,3 +1762,21 @@ Before that, `compare_consumers.py` ran the image and `uv run consume` in its tw
 **Seen failing:** a wrong proof, another compiler when it runs, a change with no commit when the image is built, and the image started without the project.
 
 **Not checked:** another computer, a computer with only 16 GB of memory, another architecture, and the download from the registry, since the image is not published. The CI does not build it.
+
+## The images are public
+
+2026-12-28. The maintainer published the image with the compiler, and decided to publish the ones of the three consumers on the same day, and not only in Phase 7. A container in the cloud downloaded the four with no login, and the digests are the ones that the mini PC sent:
+
+| Image | To download | SHA-256 |
+|---|---|---|
+| `tremor-consumer-rattle:phase-5` | 128 kB | `sha256:91ed75808798aee5a346b20768ae7411449196c22434397fbb2c957f7e09980e` |
+| `tremor-consumer-go:phase-5` | 10.1 MB | `sha256:c5474d52ed121875dc011f23c876482f90c659a9b3902601670a32ed22ea6ced` |
+| `tremor-consumer-python:phase-5` | 68.1 MB | `sha256:bdcc18c40ed1dd1e57b3ef19cf24c6bd43633b7de210b4b1257d6f727352d3a2` |
+| `tremor-rattle-compiler:3237c14` | 455 MB | `sha256:d6d72292a6a29a271c6321447b57538633eeccb6dd742ddb68de988ce6195041` |
+
+- **Personal data:** every layer, label and history of the four was searched for the personal folder, the name of the computer and the email of the maintainer, for tokens of GitHub and for the passwords of the servers, by the name of their variables. Nothing was found. The values of the passwords were not searched, since only the mini PC has them.
+- **The one in Rattle ran on another computer,** downloaded, with no compiler: a container in the cloud, with a real Kafka and a real PostgreSQL. It saved a whole topic, stopped at a wrong password, and went on after being killed in the middle of a part.
+- **What was missing: the licenses.** The images in Go and in Rattle had only the program, which has code of other projects inside. Those licenses ask to go with it. Now `/licenses` has them: the ones of Go and of each module, or the ones of the library of Rattle. A new test looks for them, and it failed with the two images of the table. The one in Python and the one with the compiler already had theirs.
+- **The size of the one in Rattle grows:** the licenses have about 61 kB compressed, half as much as the program.
+
+**Not checked:** the new image in Rattle, which only the mini PC can build. The step that copies the licenses ran inside the image with the compiler, which has the same Rattle.

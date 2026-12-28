@@ -269,6 +269,35 @@ def test_no_password_inside(built: tuple[str, Path]) -> None:
     assert [word for word in [*passwords, "PASSWORD"] if word in said] == []
 
 
+@pytest.mark.parametrize("built", ["consume-go", "consume-rattle"], indirect=True)
+def test_licenses(built: tuple[str, Path], tmp_path: Path) -> None:
+    """
+    The images with only a program also have the licenses of the code of others that is in it: Go
+    and each module of `go.mod`, or the library of Rattle and what it took from other projects.
+
+    Args:
+        built (tuple[str, Path]): The service, and the file with its image.
+        tmp_path (Path): Where the licenses go, out of the image.
+    """
+    service, file = built
+    image = json.loads(file.read_text())["services"][service]["image"]
+    id = docker("create", image).strip()
+    docker("cp", f"{id}:/licenses", str(tmp_path))
+    docker("rm", id)
+    found = {str(path.relative_to(tmp_path / "licenses")) for path in tmp_path.rglob("*")}
+
+    if service == "consume-go":
+        text = (ROOT / "go" / "go.mod").read_text()
+        modules = re.findall(r"^\t(\S+) (v\S+)", text, re.MULTILINE)
+        assert modules
+        expected = {f"go/pkg/mod/{name}@{version}/LICENSE" for name, version in modules}
+        expected |= {"usr/local/go/LICENSE"}
+    else:
+        expected = {"LICENSE", "NOTICE", "library/third_party/mimalloc/LICENSE"}
+        expected |= {"library/core/src/third_party/memchr/UNLICENSE"}
+    assert expected - found == set()
+
+
 @pytest.mark.parametrize("built", ["consume-rattle"], indirect=True)
 def test_where_the_program_in_rattle_comes_from(built: tuple[str, Path], tmp_path: Path) -> None:
     """

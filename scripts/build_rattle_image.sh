@@ -45,6 +45,12 @@ rattle="$(git -C "$folder" rev-parse HEAD)"
 
 # Docker does not follow the link bazel-bin, which goes out of the project.
 install -D -m 755 rattle/bazel-bin/consumer/program/consume docker/build/consume
+# The licenses of the library of Rattle, and of the code of others in it, have to go with the program.
+rm -rf docker/build/licenses
+mkdir docker/build/licenses
+git -C "$folder" ls-files LICENSE NOTICE library |
+  grep -E '(^|/)((UN)?LICENSE|NOTICE|COPYING|COPYRIGHT|AUTHORS)[^/]*$' |
+  tar -C "$folder" -c -T - | tar -C docker/build/licenses -x
 # To build needs no password, and .env.example has what Compose asks for.
 docker compose --env-file .env.example -f docker/docker-compose.yml "$@" build \
   --build-arg REVISION="$(git rev-parse HEAD)" \

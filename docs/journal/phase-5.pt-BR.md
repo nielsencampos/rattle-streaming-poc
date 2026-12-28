@@ -1762,3 +1762,21 @@ Antes disso, o `compare_consumers.py` rodou a imagem e o `uv run consume` nos se
 **Visto falhar:** uma prova errada, outro compilador na hora de rodar, uma mudança sem commit na hora de construir a imagem, e a imagem iniciada sem o projeto.
 
 **Não verificado:** outro computador, um computador com só 16 GB de memória, outra arquitetura e o download do registro, já que a imagem não foi publicada. O CI não a constrói.
+
+## As imagens são públicas
+
+28/12/2026. O mantenedor publicou a imagem com o compilador, e decidiu publicar as dos três consumers no mesmo dia, e não só na Fase 7. Um contêiner na nuvem baixou as quatro sem login, e os digests são os que o mini PC enviou:
+
+| Imagem | Para baixar | SHA-256 |
+|---|---|---|
+| `tremor-consumer-rattle:phase-5` | 128 kB | `sha256:91ed75808798aee5a346b20768ae7411449196c22434397fbb2c957f7e09980e` |
+| `tremor-consumer-go:phase-5` | 10,1 MB | `sha256:c5474d52ed121875dc011f23c876482f90c659a9b3902601670a32ed22ea6ced` |
+| `tremor-consumer-python:phase-5` | 68,1 MB | `sha256:bdcc18c40ed1dd1e57b3ef19cf24c6bd43633b7de210b4b1257d6f727352d3a2` |
+| `tremor-rattle-compiler:3237c14` | 455 MB | `sha256:d6d72292a6a29a271c6321447b57538633eeccb6dd742ddb68de988ce6195041` |
+
+- **Dados pessoais:** em todas as camadas, etiquetas e históricos das quatro, foram procurados a pasta pessoal, o nome do computador e o email do mantenedor, tokens do GitHub e as senhas dos servidores, pelo nome das variáveis. Nada foi encontrado. Os valores das senhas não foram procurados, já que só o mini PC os tem.
+- **A do Rattle rodou em outro computador,** baixada, sem o compilador: um contêiner na nuvem, com um Kafka e um PostgreSQL de verdade. Ela salvou um tópico inteiro, parou com uma senha errada e continuou depois de ser morta no meio de uma parte.
+- **O que faltava: as licenças.** As imagens do Go e do Rattle tinham só o programa, que leva código de outros projetos. Essas licenças pedem para ir junto. Agora elas estão em `/licenses`: as do Go e de cada módulo, ou as da biblioteca do Rattle. Um teste novo as procura, e ele falhou com as duas imagens da tabela. A do Python e a do compilador já tinham as delas.
+- **A imagem do Rattle cresce:** as licenças têm cerca de 61 kB comprimidas, metade do tamanho do programa.
+
+**Não verificado:** a imagem nova do Rattle, que só o mini PC consegue construir. O passo que junta as licenças rodou dentro da imagem com o compilador, que tem o mesmo Rattle.
