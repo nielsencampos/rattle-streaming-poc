@@ -1,9 +1,13 @@
 -- What `json` claims: `Value` says what a value is, and `Written` says every way to write one.
--- `Flat` is how the program keeps it, and `Reading` is only the way to the proof: how to find the
--- value of some bytes. `Lemmas` proves that they agree.
+-- `Writing` is the one way that the program uses, and what the values that a caller makes are.
+-- `Flat` is how the program keeps a value. `Reading` and `Going` are only the way to the proof: how
+-- to find the value of some bytes, and the steps of the loop that writes. `Lemmas` proves that they
+-- agree.
 
 pub mod Flat
+pub mod Going
 pub mod Lemmas
 pub mod Reading
 pub mod Value
 pub mod Written
+pub mod Writing

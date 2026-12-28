@@ -1,0 +1,394 @@
+-- What the program writes is JSON of the same value, with no byte below 32.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Text.Utf8 use encode_ascii, utf8_append, utf8_empty, utf8_encode
+from Rattle.core.specs.Numbers.Decimal use digits_within, of_integer, of_natural
+from Rattle.core.specs.Text.Utf8 use AreScalars, IsScalar, IsUtf8, encode, encode_all
+from Rattle.json.specs.Going use Good, GoodMembers, GoodValues
+from Rattle.json.specs.Lemmas.Utf8 use Ascii
+from Rattle.json.specs.Value use
+    Members, Value, Values, bool, list, member_and, no_members, no_values, null, number, object,
+    text, value_and
+from Rattle.json.specs.Writing use
+    comma, escaped, hex_digit, letters, put, put_members, put_values, quoted
+from Rattle.json.specs.Written use
+    All, AreMembers, AreValues, IsExponent, IsFraction, IsHex, IsLine, IsNumber, IsPiece,
+    IsText, IsWhole, IsWritten, MoreMembers, MoreValues, Named, Pieces, Spaced, is_digit, is_plain,
+    no_pieces, piece_and, short
+from RattleGenerated.Prelude use Option, Some
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from native.Bool use leb, ltb
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌, append-nil, append_assoc
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Texts
+
+-- What a byte is, for the ways to write it.
+abbrev Way : ℕ → Type 0
+Way byte =
+    ((is_plain byte ≡ true) × (escaped byte ≡ [ byte ]))
+    ⊎ (((letter : ℕ) × (escaped byte ≡ [ 92, letter ]) × (short letter ≡ Some byte))
+      ⊎ ((byte < 32)
+        × (escaped byte ≡ [ 92, 117, 48, 48, 48 + byte / 16, hex_digit (byte % 16) ])))
+
+-- The bytes that have a letter of their own, and the others.
+abbrev Case : ℕ → Type 0
+Case byte =
+    (byte ≡ 34) ⊎ ((byte ≡ 92) ⊎ ((byte ≡ 8) ⊎ ((byte ≡ 9) ⊎ ((byte ≡ 10) ⊎ ((byte ≡ 12)
+    ⊎ ((byte ≡ 13)
+      ⊎ ((byte ≢ 34) × (byte ≢ 92) × (byte ≢ 8) × (byte ≢ 9) × (byte ≢ 10) × (byte ≢ 12)
+        × (byte ≢ 13))))))))
+
+which : (byte : ℕ) → Case byte
+which byte = grind
+
+way : (byte : ℕ) → Way byte
+way byte = by (is_plain byte) refl (which byte)
+  where
+    letter_is : (letter : ℕ) → escaped byte ≡ [ 92, letter ] → short letter ≡ Some byte → Way byte
+    letter_is letter is means = inr (inl (letter, is, means))
+    by : (plain : Bool) → is_plain byte ≡ plain → Case byte → Way byte
+    by true is _ = inl (is, grind only (is))
+    by false _ (inl at) =
+        letter_is 34 (grind only (at)) (grind only (at))
+    by false _ (inr (inl at)) =
+        letter_is 92 (grind only (at)) (grind only (at))
+    by false _ (inr (inr (inl at))) =
+        letter_is 98 (grind only (at)) (grind only (at))
+    by false _ (inr (inr (inr (inl at)))) =
+        letter_is 116 (grind only (at)) (grind only (at))
+    by false _ (inr (inr (inr (inr (inl at))))) =
+        letter_is 110 (grind only (at)) (grind only (at))
+    by false _ (inr (inr (inr (inr (inr (inl at)))))) =
+        letter_is 102 (grind only (at)) (grind only (at))
+    by false _ (inr (inr (inr (inr (inr (inr (inl at))))))) =
+        letter_is 114 (grind only (at)) (grind only (at))
+    by false is (inr (inr (inr (inr (inr (inr (inr others))))))) =
+        inr (inr (grind only (is, others), grind only (is, others)))
+
+-- The two digits of a control character.
+two_digits : (byte : ℕ) → byte < 32
+    → IsHex [ 48, 48, 48 + byte / 16, hex_digit (byte % 16) ] byte
+two_digits byte small =
+    record {
+      a = 48; b = 48; c = 48 + byte / 16; d = hex_digit (byte % 16);
+      w = 0; x = 0; y = byte / 16; z = byte % 16;
+      same = refl; is_a = refl; is_b = refl; is_c = grind only (small);
+      is_d = grind; makes = omega }
+
+-- Each byte is a piece that means it.
+one_piece : (byte : ℕ) → IsPiece (escaped byte) [ byte ]
+one_piece byte = by (way byte)
+  where
+    by : Way byte → IsPiece (escaped byte) [ byte ]
+    by (inl (plain, is)) = inl (byte, is, refl, plain)
+    by (inr (inl (letter, is, means))) = inr (inl (letter, byte, is, refl, means))
+    by (inr (inr (small, is))) =
+        inr (inr (inl ([ 48, 48, 48 + byte / 16, hex_digit (byte % 16) ], byte, is,
+          two_digits byte small, inl omega, sym (encode_ascii omega))))
+
+all_pieces : (means : List ℕ) → Pieces (letters means) means
+all_pieces [] = no_pieces
+all_pieces (byte ∷ rest) = piece_and (one_piece byte) (all_pieces rest)
+
+text_written : (means : List ℕ) → IsText means (quoted means)
+text_written means = (letters means, refl, all_pieces means)
+
+-- ---- No byte is below 32
+
+abbrev pub Clear : List ℕ → Type 0
+Clear bytes = All (leb 32) bytes
+
+clear_append : (one two : List ℕ) → Clear one → Clear two → Clear (one ++ two)
+clear_append [] _ _ two = two
+clear_append (_ ∷ one) two (is, all) more = (is, clear_append one two all more)
+
+clear_letters : (means : List ℕ) → Clear (letters means)
+clear_letters [] = tt
+clear_letters (byte ∷ rest) =
+    clear_append (escaped byte) (letters rest) (by (way byte)) (clear_letters rest)
+  where
+    by : Way byte → Clear (escaped byte)
+    by (inl (plain, is)) = subst Clear (sym is) (grind only (plain), tt)
+    by (inr (inl (letter, is, means))) =
+        subst Clear (sym is) (refl, (grind only (means), tt))
+    by (inr (inr (small, is))) =
+        subst Clear (sym is) (refl, (refl, (refl, (refl, (grind, (grind, tt))))))
+
+clear_quoted : (means : List ℕ) → Clear (quoted means)
+clear_quoted means = (refl, clear_append (letters means) [ 34 ] (clear_letters means) (refl, tt))
+
+-- ---- UTF-8
+
+ascii_utf8 : (bytes : List ℕ) → Ascii bytes → IsUtf8 bytes
+ascii_utf8 [] _ = utf8_empty
+ascii_utf8 (byte ∷ rest) (small, all) =
+    utf8_append (subst IsUtf8 (encode_ascii small) (utf8_encode byte (inl omega)))
+      (ascii_utf8 rest all)
+
+letters_append : (one two : List ℕ) → letters (one ++ two) ≡ letters one ++ letters two
+letters_append [] _ = refl
+letters_append (byte ∷ one) two =
+    ap (λ rest. escaped byte ++ rest) (letters_append one two)
+    ∙ sym (append_assoc (escaped byte) (letters one) (letters two))
+
+-- An escape is in ASCII.
+escaped_ascii : (byte : ℕ) → byte < 0x80 → Ascii (escaped byte)
+escaped_ascii byte small = by (way byte)
+  where
+    by : Way byte → Ascii (escaped byte)
+    by (inl (_, is)) = subst Ascii (sym is) (small, tt)
+    by (inr (inl (letter, is, means))) =
+        subst Ascii (sym is) (omega, (grind only (means), tt))
+    by (inr (inr (low, is))) =
+        subst Ascii (sym is) (omega, (omega, (omega, (omega, (omega, (grind, tt))))))
+
+-- A byte out of ASCII stays as it is.
+high_same : (byte : ℕ) → 0x80 ≤ byte → escaped byte ≡ [ byte ]
+high_same byte high = grind
+
+-- A character is an escape, or stays as it is.
+one_character : (c : ℕ) → IsScalar c → IsUtf8 (letters (encode c))
+one_character c scalar = by omega
+  where
+    same : letters (encode c) ≡ encode c → IsUtf8 (letters (encode c))
+    same is = subst IsUtf8 (sym is) (utf8_encode c scalar)
+    by : (c < 0x80) ⊎ (0x80 ≤ c) → IsUtf8 (letters (encode c))
+    by (inl small) =
+        subst (λ bytes. IsUtf8 (letters bytes)) (sym (encode_ascii small))
+          (subst IsUtf8 (sym (append-nil (escaped c)))
+            (ascii_utf8 (escaped c) (escaped_ascii c small)))
+    by (inr high) = same grind
+
+letters_utf8 : (means : List ℕ) → IsUtf8 means → IsUtf8 (letters means)
+letters_utf8 means (characters, scalars, is) =
+    subst (λ bytes. IsUtf8 (letters bytes)) (sym is) (by characters scalars)
+  where
+    by : (characters : List ℕ) → AreScalars characters → IsUtf8 (letters (encode_all characters))
+    by [] _ = utf8_empty
+    by (c ∷ rest) (scalar, scalars) =
+        subst IsUtf8 (sym (letters_append (encode c) (encode_all rest)))
+          (utf8_append (one_character c scalar) (by rest scalars))
+
+quoted_utf8 : (means : List ℕ) → IsUtf8 means → IsUtf8 (quoted means)
+quoted_utf8 means good =
+    utf8_append (ascii_utf8 [ 34 ] (omega, tt))
+      (utf8_append (letters_utf8 means good) (ascii_utf8 [ 34 ] (omega, tt)))
+
+-- ---- Numbers
+
+-- The bytes of a number of 1 or more: they do not start with 0.
+abbrev Positive : List ℕ → Type 0
+Positive bytes =
+    (first : ℕ) × (rest : List ℕ)
+    × (bytes ≡ first ∷ rest) × (first ≢ 48) × (is_digit first ≡ true) × All is_digit rest
+
+digits_and : (front : List ℕ) (last : ℕ) → All is_digit front → is_digit last ≡ true
+    → All is_digit (front ++ [ last ])
+digits_and [] _ _ is = (is, tt)
+digits_and (_ ∷ front) last (first, all) is = (first, digits_and front last all is)
+
+positive : (fuel n : ℕ) → n ≤ fuel → 1 ≤ n → Positive (digits_within fuel n)
+positive zero _ fits some = absurd omega
+positive (suc fuel) n fits some =
+    by (ltb n 10) refl (λ more. positive fuel (n / 10) (grind only (fits, some)) more)
+  where
+    longer : Positive (digits_within fuel (n / 10))
+        → Positive (digits_within fuel (n / 10) ++ [ 48 + n % 10 ])
+    longer (first, rest, is, other, digit, all) =
+        (first, rest ++ [ 48 + n % 10 ], ap (λ front. front ++ [ 48 + n % 10 ]) is, other, digit,
+          digits_and rest (48 + n % 10) all grind)
+    by : (small : Bool) → ltb n 10 ≡ small → (1 ≤ n / 10 → Positive (digits_within fuel (n / 10)))
+        → Positive (digits_within (suc fuel) n)
+    by true is _ =
+        (48 + n % 10, [], ap (λ small. cond small [] (digits_within fuel (n / 10))
+            ++ [ 48 + n % 10 ]) is, grind only (is, some), grind, tt)
+    by false is front =
+        subst (λ small. Positive (cond small [] (digits_within fuel (n / 10))
+            ++ [ 48 + n % 10 ])) (sym is)
+          (longer (front (grind only (is))))
+
+whole_is : (n : ℕ) → IsWhole (of_natural n)
+whole_is zero = inl refl
+whole_is (suc n) = inr (positive (suc n) (suc n) omega omega)
+
+-- An integer in decimal is a number of JSON.
+pub integer_is : (number : ℤ) → IsNumber (of_integer number)
+integer_is (pos n) =
+    ([], of_natural n, [], [], sym (append-nil (of_natural n)), inl refl, whole_is n, inl refl,
+      inl refl)
+integer_is (negsuc n) =
+    ([ 45 ], of_natural (suc n), [], [], ap (45 ∷◌) (sym (append-nil (of_natural (suc n)))),
+      inr refl, whole_is (suc n), inl refl, inl refl)
+
+-- ---- Values
+
+-- In UTF-8, and with no byte below 32.
+abbrev Fine : List ℕ → Type 0
+Fine bytes = IsUtf8 bytes × Clear bytes
+
+fine_append : (one two : List ℕ) → Fine one → Fine two → Fine (one ++ two)
+fine_append one two (utf8, clear) (more, others) =
+    (utf8_append utf8 more, clear_append one two clear others)
+
+-- Bytes that are in ASCII and are no control characters.
+abbrev is_seen : ℕ → Bool
+is_seen byte = leb 32 byte && leb byte 127
+
+seen_fine : (bytes : List ℕ) → All is_seen bytes → Fine bytes
+seen_fine [] _ = (utf8_empty, tt)
+seen_fine (byte ∷ rest) (is, all) =
+    fine_append [ byte ] rest (ascii_utf8 [ byte ] (grind only (is), tt), (grind only (is), tt))
+      (seen_fine rest all)
+
+digits_seen : (bytes : List ℕ) → All is_digit bytes → All is_seen bytes
+digits_seen [] _ = tt
+digits_seen (byte ∷ rest) (is, all) = (grind only (is), digits_seen rest all)
+
+digits_fine : (bytes : List ℕ) → All is_digit bytes → Fine bytes
+digits_fine bytes all = seen_fine bytes (digits_seen bytes all)
+
+number_fine : (bytes : List ℕ) → IsNumber bytes → Fine bytes
+number_fine bytes (minus, whole, fraction, exponent, is, sign, is_whole, is_fraction, is_exponent) =
+    subst Fine (sym is)
+      (fine_append minus (whole ++ (fraction ++ exponent)) (of_minus sign)
+        (fine_append whole (fraction ++ exponent) (of_whole is_whole)
+          (fine_append fraction exponent (of_fraction is_fraction) (of_exponent is_exponent))))
+  where
+    of_minus : (minus ≡ []) ⊎ (minus ≡ [ 45 ]) → Fine minus
+    of_minus (inl is) = subst Fine (sym is) (seen_fine [] tt)
+    of_minus (inr is) = subst Fine (sym is) (seen_fine [ 45 ] (refl, tt))
+    of_whole : IsWhole whole → Fine whole
+    of_whole (inl is) = subst Fine (sym is) (seen_fine [ 48 ] (refl, tt))
+    of_whole (inr (first, rest, is, _, digit, all)) =
+        subst Fine (sym is) (digits_fine (first ∷ rest) (digit, all))
+    of_fraction : IsFraction fraction → Fine fraction
+    of_fraction (inl is) = subst Fine (sym is) (seen_fine [] tt)
+    of_fraction (inr (digits, is, (_, all))) =
+        subst Fine (sym is) (seen_fine (46 ∷ digits) (refl, digits_seen digits all))
+    of_exponent : IsExponent exponent → Fine exponent
+    of_exponent (inl is) = subst Fine (sym is) (seen_fine [] tt)
+    of_exponent (inr (mark, plus, digits, is, letter, sign, (_, all))) =
+        subst Fine (sym is)
+          (fine_append [ mark ] (plus ++ digits) (of_mark letter)
+            (fine_append plus digits (of_sign sign) (digits_fine digits all)))
+      where
+        of_mark : (mark ≡ 101) ⊎ (mark ≡ 69) → Fine [ mark ]
+        of_mark (inl is) = seen_fine [ mark ] (grind only (is), tt)
+        of_mark (inr is) = seen_fine [ mark ] (grind only (is), tt)
+        of_sign : (plus ≡ []) ⊎ ((plus ≡ [ 43 ]) ⊎ (plus ≡ [ 45 ])) → Fine plus
+        of_sign (inl is) = subst Fine (sym is) (seen_fine [] tt)
+        of_sign (inr (inl is)) = subst Fine (sym is) (seen_fine [ 43 ] (refl, tt))
+        of_sign (inr (inr is)) = subst Fine (sym is) (seen_fine [ 45 ] (refl, tt))
+
+quoted_fine : (means : List ℕ) → IsUtf8 means → Fine (quoted means)
+quoted_fine means good = (quoted_utf8 means good, clear_quoted means)
+
+comma_fine : (first : Bool) → Fine (comma first)
+comma_fine true = seen_fine [] tt
+comma_fine false = seen_fine [ 44 ] (refl, tt)
+
+mutual
+  put_fine : (value : Value) → Good value → Fine (put value)
+  put_fine null _ = seen_fine (put null) (refl, (refl, (refl, (refl, tt))))
+  put_fine (bool true) _ = seen_fine (put (bool true)) (refl, (refl, (refl, (refl, tt))))
+  put_fine (bool false) _ =
+      seen_fine (put (bool false)) (refl, (refl, (refl, (refl, (refl, tt)))))
+  put_fine (number digits) good = number_fine digits good
+  put_fine (text means) good = quoted_fine means good
+  put_fine (list values) good =
+      fine_append [ 91 ] (put_values true values ++ [ 93 ]) (seen_fine [ 91 ] (refl, tt))
+        (fine_append (put_values true values) [ 93 ] (values_fine true values good)
+          (seen_fine [ 93 ] (refl, tt)))
+  put_fine (object members) good =
+      fine_append [ 123 ] (put_members true members ++ [ 125 ]) (seen_fine [ 123 ] (refl, tt))
+        (fine_append (put_members true members) [ 125 ] (members_fine true members good)
+          (seen_fine [ 125 ] (refl, tt)))
+
+  values_fine : (first : Bool) (values : Values) → GoodValues values
+      → Fine (put_values first values)
+  values_fine _ no_values _ = seen_fine [] tt
+  values_fine first (value_and value values) (good, all) =
+      fine_append (comma first) (put value ++ put_values false values) (comma_fine first)
+        (fine_append (put value) (put_values false values) (put_fine value good)
+          (values_fine false values all))
+
+  members_fine : (first : Bool) (members : Members) → GoodMembers members
+      → Fine (put_members first members)
+  members_fine _ no_members _ = seen_fine [] tt
+  members_fine first (member_and name value members) (is_name, good, all) =
+      fine_append (comma first) (quoted name ++ (58 ∷ (put value ++ put_members false members)))
+        (comma_fine first)
+        (fine_append (quoted name) (58 ∷ (put value ++ put_members false members))
+          (quoted_fine name is_name)
+          (fine_append [ 58 ] (put value ++ put_members false members)
+            (seen_fine [ 58 ] (refl, tt))
+            (fine_append (put value) (put_members false members) (put_fine value good)
+              (members_fine false members all))))
+
+-- With no spaces around it.
+alone : (Is : List ℕ → Type 0) (bytes : List ℕ) → Is bytes → Spaced Is bytes
+alone _ bytes is = ([], bytes, [], sym (append-nil bytes), tt, is, tt)
+
+-- One name with its value.
+named : (name : List ℕ) (value : Value) → IsWritten value (put value)
+    → Named name (IsWritten value) (quoted name ++ (58 ∷ put value))
+named name value is =
+    (quoted name, put value, refl, alone (IsText name) (quoted name) (text_written name),
+      alone (IsWritten value) (put value) is)
+
+mutual
+  put_written : (value : Value) → Good value → IsWritten value (put value)
+  put_written null _ = refl
+  put_written (bool true) _ = refl
+  put_written (bool false) _ = refl
+  put_written (number digits) good = (refl, good)
+  put_written (text means) _ = text_written means
+  put_written (list values) good =
+      (put_values true values, refl, first_values values good)
+  put_written (object members) good =
+      (put_members true members, refl, first_members members good)
+
+  first_values : (values : Values) → GoodValues values → AreValues values (put_values true values)
+  first_values no_values _ = tt
+  first_values (value_and value values) (good, all) =
+      (put value, put_values false values, refl,
+        alone (IsWritten value) (put value) (put_written value good), more_values values all)
+
+  more_values : (values : Values) → GoodValues values → MoreValues values (put_values false values)
+  more_values no_values _ = refl
+  more_values (value_and value values) (good, all) =
+      (put value, put_values false values, refl,
+        alone (IsWritten value) (put value) (put_written value good), more_values values all)
+
+  first_members : (members : Members) → GoodMembers members
+      → AreMembers members (put_members true members)
+  first_members no_members _ = tt
+  first_members (member_and name value members) (_, good, all) =
+      (quoted name ++ (58 ∷ put value), put_members false members,
+        sym (append_assoc (quoted name) (58 ∷ put value) (put_members false members)),
+        named name value (put_written value good), more_members members all)
+
+  more_members : (members : Members) → GoodMembers members
+      → MoreMembers members (put_members false members)
+  more_members no_members _ = refl
+  more_members (member_and name value members) (_, good, all) =
+      (quoted name ++ (58 ∷ put value), put_members false members,
+        ap (44 ∷◌) (sym (append_assoc (quoted name) (58 ∷ put value) (put_members false members))),
+        named name value (put_written value good), more_members members all)
+
+-- What is written is a line of the value, with no byte below 32.
+pub put_line : (value : Value) → Good value → IsLine value (put value) × All (leb 32) (put value)
+put_line value good =
+    let (utf8, clear) = put_fine value good in
+    ((utf8, alone (IsWritten value) (put value) (put_written value good)), clear)
+
+-- What `write` ensures is what `read` asks: so `read` gives back the value that was written. `line`
+-- is what `write` gave, and `found` is what `read` gives for it.
+pub gets_back : (value : Value) (line : List ℕ) (found : Option Value)
+    → IsLine value line × All (leb 32) line
+    → ((json : Value) → IsLine json line → found ≡ Some json)
+    → found ≡ Some value
+gets_back value _ _ (is, _) only = only value is

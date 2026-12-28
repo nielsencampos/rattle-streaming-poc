@@ -1,4 +1,4 @@
-"""JSON: from the bytes of a line to a value, whatever the line has."""
+"""JSON: from the bytes of a line to a value, whatever the line has, and back."""
 
 load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 

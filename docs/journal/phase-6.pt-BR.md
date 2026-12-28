@@ -215,3 +215,41 @@ O diário da fase 2 conta que a prova da `codec` aceitou um `Vec::with_capacity(
 **Isso pode responder uma pergunta da fase 5.** O PostgreSQL escreveu o dobro no disco na execução do Go, que também foi a primeira. Se a primeira escrever mais de novo, e for o Rattle, a causa é o lugar na fila. Se ainda for o Go, a causa está no jeito como ele pede. É uma execução de cada, então mostra o caminho, e não prova. A imagem em Rattle também é mais nova que a da fase 5.
 
 A carga ainda não foi feita.
+
+## A escrita de JSON em Rattle
+
+28/12/2026, no mini PC. Agora o `rattle/json` também escreve: ele cria valores, copia uma parte de um que foi lido, e escreve uma linha ([decisão 69](../adr/0069-json-is-written-from-values.pt-BR.md)).
+
+**Provado:** o que o `write` dá é JSON do mesmo valor, em UTF-8, pela mesma gramática que o `read` segue. Essa gramática não mudou. Então o `read` devolve o valor. A linha não tem byte abaixo de 32. Os dígitos de um inteiro são os daquele inteiro. Nenhuma função pede nada a quem chama, e o `write` não pode falhar.
+
+**O que ajudou:** dizer primeiro quais bytes o programa escreve, em uma definição curta, e depois provar duas coisas separadas: que o laço os escreve, e que eles são JSON. O laço tem uma pilha das listas que não terminaram, e o que vale em cada volta é que os bytes até ali, seguidos dos que faltam, são a linha inteira. A biblioteca do Rattle já escreve um inteiro em decimal, com prova, então nada disso foi escrito aqui.
+
+**O que travou:** pouco. Um teste não pôde levar a própria prova de que o `read` devolve o valor, porque as provas da biblioteca não podem citar uma função que só existe nos testes. Essa prova é um lema, o `gets_back`, a partir do que as duas funções prometem.
+
+**A revisão dos comentários achou uma promessa sem prova:** o do `write` dizia que não há espaços fora dos textos, e o contrato dele não dizia. Agora diz.
+
+**O código foi quebrado de propósito 24 vezes,** como uma aspa sem escape, uma quebra de linha na linha, nenhuma vírgula depois de uma lista, uma lista que conta um nó a mais, ou um inteiro sem o sinal. Todas foram recusadas, e a cópia sem defeito, no mesmo caminho, foi aceita:
+
+| | 24 programas |
+|---|---|
+| Um objetivo não foi provado | 23 |
+| A prova só deixou de caber no texto novo | 1 |
+| O código não compilou | 0 |
+
+Uma primeira rodada teve 22, e em 3 delas a prova só deixou de caber. Uma era a da quebra de linha no fim. Mais duas foram acrescentadas, e todas foram refeitas com o código final.
+
+**Com o JSON do Python:** 300.000 linhas sorteadas, umas 100.000 delas boas, foram lidas, copiadas e escritas. O Python achou o mesmo valor em todas, e os bytes foram os que ele escreve. O programa para isso foi descartável. Nos testes que ficam, cada exemplo bom de `testdata/json-v1.json` e as ferramentas dos servidores MCP passam pelo mesmo caminho. Os inteiros têm testes para o zero e para as duas pontas de um `i64`.
+
+**O tempo e a memória para escrever um texto de 1 MiB,** sem mais nada pesado rodando:
+
+| O texto | A linha | Tempo | Maior memória do programa |
+|---|---|---|---|
+| Só `a` | 1 MiB | 2,5 ms | 3,5 MiB |
+| Só aspas | 2 MiB | 7,2 ms | 4,5 MiB |
+| Só caracteres de controle | 6 MiB | 10,7 ms | 8,5 MiB |
+
+O tempo dobra quando o texto dobra, de 512 KiB a 4 MiB.
+
+**Os textos são movidos, e não copiados:** colocar um valor dentro de 1.000 listas e objetos, um depois do outro, levou cerca de 1,2 ms com um texto de 2 bytes, de 1 MiB e de 4 MiB. Os nós, sim, são movidos em cada nível, então 3.000 níveis levaram 8 ms, e não 4. As respostas do servidor têm poucos níveis.
+
+**Não verificado:** um assistente de verdade, e outras máquinas.

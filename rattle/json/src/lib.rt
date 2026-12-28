@@ -1,4 +1,5 @@
-//! JSON: from the bytes of a line to a value, whatever the line has.
+//! JSON: from the bytes of a line to a value, whatever the line has, and from a value to the bytes
+//! of a line.
 //!
 //! `read` accepts a line only if the whole of it is one JSON value in UTF-8, with spaces around it
 //! or not, as RFC 8259 says, and refuses half of a pair of `\u` escapes, which is no character.
@@ -6,12 +7,14 @@
 //! and that the value it gives is the one that is written. It never panics and always ends,
 //! whatever the bytes are.
 //!
-//! What it gives is always good JSON too: a text is a `str`, which is in UTF-8, and a number has a
-//! type of its own, which only has numbers of JSON.
+//! A value is always good JSON: a text is a `str`, which is in UTF-8, a number has a type of its
+//! own, which only has numbers of JSON, and lists and objects are made only from values. So `write`
+//! cannot fail. What it gives is one of the ways of `Written` to write the value, so `read` gives
+//! the same value back, and it has no byte below 32, so no line break inside.
 //!
-//! A value is kept as a list of nodes, so to read it, look in it and free it takes the same stack
-//! however many lists are inside one another. There is no limit to how many: the size of the line
-//! is up to the caller.
+//! A value is kept as a list of nodes, so to read it, look in it, write it and free it takes the
+//! same stack however many lists are inside one another. There is no limit to how many: the size of
+//! the line is up to the caller.
 
 #![targets("x86_64-linux")]
 #![total]
@@ -25,17 +28,24 @@ mod scan;
 #[cfg(test)]
 mod tests;
 mod text;
+mod writer;
 
 use crate::node::Node;
+use crate::number::Number;
 use crate::reader::read_nodes;
+use crate::writer::write_nodes;
 use std::marker::Model;
 
 ghost { use Rattle.json.specs.Flat as laid };
 ghost { use Rattle.json.specs.Value as value };
+ghost { use Rattle.json.specs.Writing as writing };
 ghost { use Rattle.json.specs.Written as written };
+ghost { use Rattle.core.specs.Numbers.Decimal as decimal };
+ghost { from native.Bool use leb };
 ghost { from std.List use map };
 
-/// A JSON value that was read. It keeps what it needs from the line, and frees it when it is gone.
+/// A JSON value, which was read or made. It has its own copy of all that it needs, and frees it
+/// when it is gone.
 #[derive(Drop)]
 pub struct Json {
     /// The nodes of the value.
@@ -116,6 +126,154 @@ impl Json {
     {
         Part { nodes: &self.nodes }
     }
+
+    /// Makes the value `null`.
+    ///
+    /// Returns:
+    ///     The value.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn null() -> Json
+        ensures { result ≡ value.null }
+    {
+        Json::single(Node::Null)
+    }
+
+    /// Makes the value `true` or `false`.
+    ///
+    /// Args:
+    ///     is: Which one.
+    ///
+    /// Returns:
+    ///     The value.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn bool(is: bool) -> Json
+        ensures { result ≡ value.bool is }
+    {
+        Json::single(Node::Bool(is))
+    }
+
+    /// Makes a number.
+    ///
+    /// Args:
+    ///     integer: The number.
+    ///
+    /// Returns:
+    ///     The number in decimal, with no zeros before it, and with a minus sign if it is below 0.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn integer(integer: i64) -> Json
+        ensures { result ≡ value.number (decimal.of_integer integer) }
+    {
+        Json::single(Node::Number(Number::from_integer(integer)))
+    }
+
+    /// Makes a text.
+    ///
+    /// Args:
+    ///     means: The text, with no escape. It is copied, and may have any character.
+    ///
+    /// Returns:
+    ///     The text.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn text(means: &str) -> Json
+        ensures { result ≡ value.text means.now }
+    {
+        Json::single(Node::Text(String::from(means)))
+    }
+
+    /// Makes a list.
+    ///
+    /// Args:
+    ///     values: The items, in their order. Their texts are moved and not copied, which is only
+    ///         measured, and not proved.
+    ///
+    /// Returns:
+    ///     The list.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn list(values: Vec<Json>) -> Json
+        ensures { result ≡ value.list (writing.values_of values) }
+    {
+        let mut inside = Vec::new();
+        for one in values {
+            let mut nodes = one.nodes;
+            inside.append(&mut nodes);
+        }
+        let mut nodes = Vec::new();
+        nodes.push(Node::List(inside.len()));
+        nodes.append(&mut inside);
+        Json { nodes }
+    }
+
+    /// Makes an object.
+    ///
+    /// Args:
+    ///     members: The names, with no escape, and their values, in their order. The names are
+    ///         copied. The texts of the values are moved and not copied, which is only measured,
+    ///         and not proved. A name that comes twice stays twice: this library does not prevent
+    ///         it.
+    ///
+    /// Returns:
+    ///     The object.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn object(members: Vec<(&str, Json)>) -> Json
+        ensures { result ≡ value.object (writing.members_of members) }
+    {
+        let mut inside = Vec::new();
+        for (name, one) in members {
+            inside.push(Node::Text(String::from(name)));
+            let mut nodes = one.nodes;
+            inside.append(&mut nodes);
+        }
+        let mut nodes = Vec::new();
+        nodes.push(Node::Object(inside.len()));
+        nodes.append(&mut inside);
+        Json { nodes }
+    }
+
+    /// Writes the value.
+    ///
+    /// Returns:
+    ///     The bytes of one JSON text, which `read` reads as this same value. They have no byte
+    ///     below 32, so no line break: who sends the line adds the one at its end. They have no
+    ///     spaces outside the texts, and an escape only for a quote, a backslash or a control
+    ///     character.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn write(&self) -> Vec<u8>
+        ensures line { written.IsLine self.now result }
+        ensures clear { written.All (leb 32) result }
+        ensures exact { result ≡ writing.put self.now }
+    {
+        write_nodes(&self.nodes)
+    }
+
+    /// Makes a value of one node.
+    ///
+    /// Args:
+    ///     node: The node, which is not a list or an object.
+    ///
+    /// Returns:
+    ///     Its value.
+    fn single(node: Node) -> Json
+        requires { [ node ] ≡ laid.flat (laid.tree [ node ]) }
+        ensures { result ≡ laid.tree [ node ] }
+    {
+        let mut nodes = Vec::new();
+        nodes.push(node);
+        Json { nodes }
+    }
 }
 
 /// How many nodes the first value has.
@@ -168,6 +326,23 @@ fn next_member(left: &[Node]) -> Option<(&str, &[Node], &[Node])>
 }
 
 impl<'a> Part<'a> {
+    /// Copies this value, so that it can go in another one.
+    ///
+    /// Returns:
+    ///     The same value, with texts and numbers of its own.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn copy(self) -> Json
+        ensures { result ≡ self }
+    {
+        let mut nodes = Vec::new();
+        for node in self.nodes {
+            nodes.push(node.copy());
+        }
+        Json { nodes }
+    }
+
     /// What this value is, with its bytes if it is a number or a text.
     ///
     /// Returns:

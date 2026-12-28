@@ -1,0 +1,344 @@
+-- The loop that writes a value: what was written, and then what is left to write, is always the
+-- whole value.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.json.specs.Flat use OneNode, flat, flat_members, flat_values
+from Rattle.json.specs.Going use Good, GoodMembers, GoodName, GoodNode, GoodValues, begun, led
+from Rattle.json.specs.Value use
+    Members, Value, Values, bool, list, member_and, no_members, no_values, null, number, object,
+    text, value_and
+from Rattle.json.specs.Writing use put, put_members, put_values
+from Rattle.json.types use node-Node as Node, writer-Inside as Inside
+from RattleGenerated.Prelude use Some, ⊤
+from native.List use get_elem?, length, lengths, take
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌, append-nil, append_assoc
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- What is left of a list or of an object.
+pub data Left : Type 0 where
+  items : Values → Left
+  names : Members → Left
+
+-- Its nodes.
+abbrev pub nodes_of : Left → List OneNode
+nodes_of (items values) = flat_values values
+nodes_of (names members) = flat_members members
+
+-- Its bytes, with the bracket that ends it.
+abbrev pub bytes_of : (first : Bool) → Left → List ℕ
+bytes_of first (items values) = put_values first values ++ [ 93 ]
+bytes_of first (names members) = put_members first members ++ [ 125 ]
+
+-- Whether it is an object.
+abbrev pub is_names : Left → Bool
+is_names (items _) = false
+is_names (names _) = true
+
+-- What the types guarantee about it.
+abbrev pub GoodLeft : Left → Type 0
+GoodLeft (items values) = GoodValues values
+GoodLeft (names members) = GoodMembers members
+
+-- The nodes of all that is left, from the innermost list or object to the outermost.
+abbrev pub all_nodes : List Left → List OneNode
+all_nodes [] = []
+all_nodes (one ∷ more) = nodes_of one ++ all_nodes more
+
+-- The bytes of all that is left. Outside the innermost one, the first item was already written.
+abbrev pub pending : (first : Bool) → List Left → List ℕ
+pending _ [] = []
+pending first (one ∷ more) = bytes_of first one ++ pending false more
+
+abbrev pub AllGood : List Left → Type 0
+AllGood [] = ⊤
+AllGood (one ∷ more) = GoodLeft one × AllGood more
+
+-- How the program keeps the innermost one, with `more` around it.
+abbrev pub kept : Left → (more : List Left) → Inside
+kept one more = record { after = length (all_nodes more); is_object = is_names one }
+
+-- How it keeps all of them, the innermost last.
+abbrev pub Kept : List Left → List Inside → Type 0
+Kept [] within = within ≡ []
+Kept (one ∷ more) within =
+    (outer : List Inside) × (within ≡ outer ++ [ kept one more ]) × Kept more outer
+
+-- What is true at each turn of the loop.
+pub record Goes (whole : Value) (within : List Inside) (left : List OneNode) (first : Bool)
+    (out : List ℕ) : Type 0 where
+  pub lefts : List Left
+  pub is_kept : Kept lefts within
+  pub nodes : left ≡ all_nodes lefts
+  pub bytes : out ++ pending first lefts ≡ put whole
+  pub good : AllGood lefts → Good whole
+
+-- The same, when the next thing to write is a value.
+pub record Meets (whole : Value) (within : List Inside) (left : List OneNode) (out : List ℕ) :
+    Type 0 where
+  pub one : Value
+  pub lefts : List Left
+  pub is_kept : Kept lefts within
+  pub nodes : left ≡ flat one ++ all_nodes lefts
+  pub bytes : out ++ (put one ++ pending false lefts) ≡ put whole
+  pub good : Good one → AllGood lefts → Good whole
+
+-- ---- One node
+
+-- A value of one node: it was all written.
+one_node : (whole one : Value) (lefts : List Left) (within : List Inside) (out : List ℕ)
+    (rest : List OneNode)
+    → Kept lefts within → rest ≡ all_nodes lefts
+    → out ++ (put one ++ pending false lefts) ≡ put whole
+    → Good one → (Good one → AllGood lefts → Good whole)
+    → Goes whole within rest false (out ++ put one)
+one_node whole one lefts within out rest is_kept nodes bytes is_good good =
+    record {
+      lefts = lefts; is_kept = is_kept; nodes = nodes;
+      bytes = append_assoc out (put one) (pending false lefts) ∙ bytes;
+      good = good is_good }
+
+-- A value of any kind, from its first node.
+from_node : (whole one : Value) (lefts : List Left) (within : List Inside) (out : List ℕ)
+    (node : OneNode) (rest : List OneNode)
+    → Kept lefts within → node ∷ rest ≡ flat one ++ all_nodes lefts
+    → out ++ (put one ++ pending false lefts) ≡ put whole
+    → GoodNode node → (Good one → AllGood lefts → Good whole)
+    → let after = begun node (length rest) within out in
+      Goes whole after.1 rest after.0 after.2
+from_node whole one lefts within out node rest is_kept nodes bytes =
+    by one nodes bytes
+  where
+    Then : OneNode → Type 0
+    Then node =
+        let after = begun node (length rest) within out in Goes whole after.1 rest after.0 after.2
+    opens : (left : Left) (bracket : ℕ) (n : ℕ)
+        → n ≡ length (nodes_of left) → rest ≡ nodes_of left ++ all_nodes lefts
+        → out ++ ((bracket ∷ bytes_of true left) ++ pending false lefts) ≡ put whole
+        → (GoodLeft left → AllGood lefts → Good whole)
+        → Goes whole (within ++ [ record { after = length rest - n; is_object = is_names left } ])
+            rest true (out ++ [ bracket ])
+    opens left bracket n size nodes bytes good =
+        let after : length rest - n ≡ length (all_nodes lefts) =
+            grind only (lengths, size, ap length nodes) in
+        record {
+          lefts = left ∷ lefts;
+          is_kept = (within,
+            ap (λ after. within ++ [ record { after = after; is_object = is_names left } ]) after,
+            is_kept);
+          nodes = nodes;
+          bytes = append_assoc out [ bracket ] (bytes_of true left ++ pending false lefts) ∙ bytes;
+          good = λ all. good all.0 all.1 }
+    by : (one : Value) → node ∷ rest ≡ flat one ++ all_nodes lefts
+        → out ++ (put one ++ pending false lefts) ≡ put whole
+        → GoodNode node → (Good one → AllGood lefts → Good whole) → Then node
+    by null nodes bytes _ good =
+        let same : node ≡ Node.Null = cc only (nodes) in
+        subst Then (sym same)
+          (one_node whole null lefts within out rest is_kept (cc only (nodes)) bytes tt good)
+    by (bool is) nodes bytes _ good =
+        let same : node ≡ Node.Bool is = cc only (nodes) in
+        subst Then (sym same)
+          (one_node whole (bool is) lefts within out rest is_kept (cc only (nodes)) bytes tt good)
+    by (number digits) nodes bytes is_good good =
+        let same : node ≡ Node.Number digits = cc only (nodes) in
+        subst Then (sym same)
+          (one_node whole (number digits) lefts within out rest is_kept (cc only (nodes)) bytes
+            (subst GoodNode same is_good) good)
+    by (text means) nodes bytes is_good good =
+        let same : node ≡ Node.Text means = cc only (nodes) in
+        subst Then (sym same)
+          (one_node whole (text means) lefts within out rest is_kept (cc only (nodes)) bytes
+            (subst GoodNode same is_good) good)
+    by (list values) nodes bytes _ good =
+        let same : node ≡ Node.List (length (flat_values values)) = cc only (nodes) in
+        subst Then (sym same)
+          (opens (items values) 91 (length (flat_values values)) refl (cc only (nodes)) bytes good)
+    by (object members) nodes bytes _ good =
+        let same : node ≡ Node.Object (length (flat_members members)) = cc only (nodes) in
+        subst Then (sym same)
+          (opens (names members) 123 (length (flat_members members)) refl (cc only (nodes)) bytes
+            good)
+
+-- The first node of a value.
+pub begins : (whole : Value) (within : List Inside) (out : List ℕ) (node : OneNode)
+    (rest : List OneNode)
+    → Meets whole within (node ∷ rest) out → GoodNode node
+    → let after = begun node (length rest) within out in
+      Goes whole after.1 rest after.0 after.2
+begins whole within out node rest meets is_good =
+    from_node whole meets.one meets.lefts within out node rest meets.is_kept meets.nodes
+      meets.bytes is_good meets.good
+
+-- At the start, the next thing to write is the whole value.
+pub starts : (whole : Value) (nodes : List OneNode) → nodes ≡ flat whole → Meets whole [] nodes []
+starts whole nodes is =
+    record {
+      one = whole; lefts = []; is_kept = refl; nodes = is ∙ sym (append-nil (flat whole));
+      bytes = append-nil (put whole); good = λ good _. good }
+
+-- ---- One turn
+
+-- A value has a node.
+some_node : (one : Value) → 1 ≤ length (flat one)
+some_node null = omega
+some_node (bool _) = omega
+some_node (number _) = omega
+some_node (text _) = omega
+some_node (list _) = grind
+some_node (object _) = grind
+
+-- So the next thing to write is never missing.
+pub never_missing : (whole : Value) (within : List Inside) (out : List ℕ)
+    → Meets whole within [] out → ⊥
+never_missing _ _ _ meets =
+    grind only (lengths, some_node meets.one, ap length meets.nodes)
+
+-- What `pop` takes is the last one.
+last_at : (within : List Inside) (n : ℕ) (top : Inside)
+    → length within ≡ suc n → get_elem? within n ≡ Some top → within ≡ take n within ++ [ top ]
+last_at [] _ _ _ is = absurd (cc only (is))
+last_at (one ∷ []) zero top _ is = ap (λ it. [ it ]) (cc only (is))
+last_at (_ ∷ _ ∷ _) zero _ size _ = absurd (grind only (size))
+last_at (one ∷ more) (suc n) top size is =
+    ap (λ rest. one ∷ rest) (last_at more n top (grind only (size)) (cc only (is)))
+
+pub popped : (within : List Inside) (top : Inside)
+    → get_elem? within (length within - 1) ≡ Some top
+    → within ≡ take (length within - 1) within ++ [ top ]
+popped [] _ is = absurd (cc only (is))
+popped (one ∷ more) top is =
+    last_at (one ∷ more) (length (one ∷ more) - 1) top (grind only (lengths)) is
+
+-- The last one that is kept is the innermost one.
+pub top_is : (outer others : List Inside) (one other : Inside)
+    → outer ++ [ one ] ≡ others ++ [ other ] → (outer ≡ others) × (one ≡ other)
+top_is [] [] one other same = (refl, cc only (same))
+top_is [] (_ ∷ []) _ _ same = absurd (cc only (same))
+top_is [] (_ ∷ _ ∷ _) _ _ same = absurd (cc only (same))
+top_is (_ ∷ []) [] _ _ same = absurd (cc only (same))
+top_is (_ ∷ _ ∷ _) [] _ _ same = absurd (cc only (same))
+top_is (first ∷ outer) (second ∷ others) one other same =
+    let (front, last) = top_is outer others one other (cc only (same)) in
+    let head : first ≡ second = cc only (same) in
+    (ap (λ it. it ∷ outer) head ∙ ap (second ∷◌) front, last)
+
+-- With no node left in it, it has no item.
+no_item : (one : Left) → length (nodes_of one) ≡ 0
+    → (one ≡ items no_values) ⊎ (one ≡ names no_members)
+no_item (items no_values) _ = inl refl
+no_item (items (value_and value _)) none =
+    absurd (grind only (lengths, none, some_node value))
+no_item (names no_members) _ = inr refl
+no_item (names (member_and _ _ _)) none = absurd (grind only (none))
+
+-- Nothing is left in the innermost one: only its bracket.
+pub closes : (whole : Value) (outer : List Inside) (top : Inside) (left : List OneNode)
+    (first : Bool) (out : List ℕ)
+    → Goes whole (outer ++ [ top ]) left first out → length left ≤ top.after
+    → (bracket : ℕ) → bracket ≡ cond top.is_object 125 93
+    → Goes whole outer left false (out ++ [ bracket ])
+closes whole outer top left first out goes few bracket which =
+    by goes.lefts goes.is_kept goes.nodes goes.bytes goes.good
+  where
+    by : (lefts : List Left) → Kept lefts (outer ++ [ top ]) → left ≡ all_nodes lefts
+        → out ++ pending first lefts ≡ put whole → (AllGood lefts → Good whole)
+        → Goes whole outer left false (out ++ [ bracket ])
+    by [] none _ _ _ = absurd (not_empty outer none)
+      where
+        not_empty : (outer : List Inside) → outer ++ [ top ] ≡ [] → ⊥
+        not_empty [] none = cc only (none)
+        not_empty (_ ∷ _) none = cc only (none)
+    by (one ∷ more) (before, is, is_kept) nodes bytes good =
+        let (same, top_same) = top_is outer before top (kept one more) is in
+        let after : top.after ≡ length (all_nodes more) = ap (λ it. it.after) top_same in
+        let kind : top.is_object ≡ is_names one = ap (λ it. it.is_object) top_same in
+        let none : length (nodes_of one) ≡ 0 =
+            grind only (lengths, few, after, ap length nodes) in
+        let ends : (last : ℕ) → bracket ≡ last → bytes_of first one ≡ [ last ]
+              → GoodLeft one → nodes_of one ≡ []
+              → Goes whole outer left false (out ++ [ bracket ]) =
+            λ last is alone is_good empty. record {
+              lefts = more;
+              is_kept = subst (Kept more) (sym same) is_kept;
+              nodes = nodes ∙ ap (λ front. front ++ all_nodes more) empty;
+              bytes = append_assoc out [ bracket ] (pending false more)
+                  ∙ ap (λ one. out ++ (one ∷ pending false more)) is
+                  ∙ ap (λ front. out ++ (front ++ pending false more)) (sym alone) ∙ bytes;
+              good = λ all. good (is_good, all) } in
+        elim (no_item one none) [
+          inl is ↦
+            ends 93 (which ∙ ap (λ is. cond is 125 93) (kind ∙ ap is_names is))
+              (ap (bytes_of first) is) (subst GoodLeft (sym is) tt) (ap nodes_of is)
+        | inr is ↦
+            ends 125 (which ∙ ap (λ is. cond is 125 93) (kind ∙ ap is_names is))
+              (ap (bytes_of first) is) (subst GoodLeft (sym is) tt) (ap nodes_of is) ]
+
+-- The same as `meets`, with what the innermost one is.
+meets_in : (whole : Value) (outer : List Inside) (one : Left) (more : List Left) (first : Bool)
+    (out : List ℕ)
+    → Kept more outer → 1 ≤ length (nodes_of one)
+    → out ++ (bytes_of first one ++ pending false more) ≡ put whole
+    → (GoodLeft one → AllGood more → Good whole)
+    → GoodName (is_names one) (nodes_of one ++ all_nodes more)
+    → let after = led (is_names one) first (nodes_of one ++ all_nodes more) out in
+      Meets whole (outer ++ [ kept one more ]) after.0 after.1
+meets_in _ _ (items no_values) _ _ _ _ some _ _ _ = absurd (grind only (some))
+meets_in _ _ (names no_members) _ _ _ _ some _ _ _ = absurd (grind only (some))
+meets_in whole outer (items (value_and value values)) more first out is_kept _ bytes good _ =
+    record {
+      one = value; lefts = items values ∷ more;
+      is_kept = (outer, refl, is_kept);
+      nodes = append_assoc (flat value) (flat_values values) (all_nodes more);
+      bytes = grind only (append_assoc, bytes);
+      good = λ is_good all. good (is_good, all.0) all.1 }
+meets_in whole outer (names (member_and name value members)) more first out is_kept _ bytes good
+      is_name =
+    record {
+      one = value; lefts = names members ∷ more;
+      is_kept = (outer, refl, is_kept);
+      nodes = append_assoc (flat value) (flat_members members) (all_nodes more);
+      bytes = grind only (append_assoc, bytes);
+      good = λ is_good all. good (is_name, is_good, all.0) all.1 }
+
+-- Something is left in it: the next thing to write is a value.
+pub meets : (whole : Value) (outer : List Inside) (top : Inside) (left : List OneNode)
+    (first : Bool) (out : List ℕ)
+    → Goes whole (outer ++ [ top ]) left first out → top.after < length left
+    → GoodName top.is_object left
+    → let after = led top.is_object first left out in
+      Meets whole (outer ++ [ top ]) after.0 after.1
+meets whole outer top left first out goes more_left is_name =
+    by goes.lefts goes.is_kept goes.nodes goes.bytes goes.good
+  where
+    Then : Inside → List OneNode → Type 0
+    Then top left =
+        let after = led top.is_object first left out in
+        Meets whole (outer ++ [ top ]) after.0 after.1
+    by : (lefts : List Left) → Kept lefts (outer ++ [ top ]) → left ≡ all_nodes lefts
+        → out ++ pending first lefts ≡ put whole → (AllGood lefts → Good whole) → Then top left
+    by [] _ none _ _ = absurd (grind only (more_left, ap length none))
+    by (one ∷ more) (before, is, is_kept) nodes bytes good =
+        let (same, top_same) = top_is outer before top (kept one more) is in
+        let after : top.after ≡ length (all_nodes more) = ap (λ it. it.after) top_same in
+        let some : 1 ≤ length (nodes_of one) =
+            grind only (lengths, more_left, after, ap length nodes) in
+        let named : GoodName (is_names one) (nodes_of one ++ all_nodes more) =
+            subst (λ left. GoodName (is_names one) left) nodes
+              (subst (λ (top : Inside). GoodName top.is_object left) top_same is_name) in
+        subst (λ left. Then top left) (sym nodes)
+          (subst (λ top. Then top (nodes_of one ++ all_nodes more)) (sym top_same)
+            (meets_in whole outer one more first out (subst (Kept more) (sym same) is_kept) some
+              bytes (λ one all. good (one, all)) named))
+
+-- At the end nothing is left, and what was written is the whole value.
+pub over : (whole : Value) (left : List OneNode) (first : Bool) (out : List ℕ)
+    → Goes whole [] left first out → (out ≡ put whole) × Good whole
+over whole left first out goes = by goes.lefts goes.is_kept goes.bytes goes.good
+  where
+    by : (lefts : List Left) → Kept lefts [] → out ++ pending first lefts ≡ put whole
+        → (AllGood lefts → Good whole) → (out ≡ put whole) × Good whole
+    by [] _ bytes good = (sym (append-nil out) ∙ bytes, good tt)
+    by (_ ∷ _) ([], none, _) _ _ = absurd (cc only (none))
+    by (_ ∷ _) (_ ∷ _, none, _) _ _ = absurd (cc only (none))

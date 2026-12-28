@@ -1,0 +1,188 @@
+//! From the nodes of a value to the bytes of its line, in one loop: the lists and objects that did
+//! not end are in a `Vec`, and not in the stack of the program.
+
+use crate::node::Node;
+
+ghost { use Rattle.json.specs.Going as going };
+ghost { use Rattle.json.specs.Flat as laid };
+ghost { use Rattle.json.specs.Writing as writing };
+
+/// A list or an object that is not all written.
+#[derive(Clone, Copy)]
+pub(crate) struct Inside {
+    /// How many nodes are after its last one.
+    after: usize,
+    /// Whether it is an object.
+    is_object: bool,
+}
+
+/// A digit of a hexadecimal number.
+///
+/// Args:
+///     digit: The digit, below 16.
+///
+/// Returns:
+///     Its byte, with a small letter from 10 on.
+fn hex_digit(digit: u8) -> u8
+    requires { digit < 16 }
+    ensures { result ≡ writing.hex_digit digit }
+{
+    if digit < 10 { 48 + digit } else { 87 + digit }
+}
+
+/// Writes one byte of a text.
+///
+/// Args:
+///     byte: The byte.
+///     out: Where it goes, at the end: as it is, or as an escape if it is a quote, a backslash or
+///         a control character.
+fn write_byte(byte: u8, out: &mut Vec<u8>)
+    ensures { out.new ≡ out.old ++ writing.escaped byte }
+{
+    if byte >= b' ' && byte != b'"' && byte != b'\\' {
+        out.push(byte);
+        return;
+    }
+    let letter = match byte {
+        b'"' | b'\\' => byte,
+        8 => b'b',
+        9 => b't',
+        10 => b'n',
+        12 => b'f',
+        13 => b'r',
+        _ => {
+            let digits = [
+                b'\\',
+                b'u',
+                b'0',
+                b'0',
+                48 + byte / 16,
+                hex_digit(byte % 16),
+            ];
+            out.extend_from_slice(&digits);
+            return;
+        }
+    };
+    out.extend_from_slice(&[b'\\', letter]);
+}
+
+/// Writes a text, with its quotes.
+///
+/// Args:
+///     means: The text, with no escape.
+///     out: Where it goes, at the end.
+fn write_text(means: &str, out: &mut Vec<u8>)
+    ensures { out.new ≡ out.old ++ writing.quoted means.now }
+{
+    out.push(b'"');
+    for &byte in means.as_bytes() {
+        write_byte(byte, out);
+    }
+    out.push(b'"');
+}
+
+/// Writes one node: all of it, or only the bracket that starts a list or an object.
+///
+/// Args:
+///     node: The node.
+///     rest: How many nodes come after it.
+///     within: The lists and objects that did not end. It gets this one, if it is one.
+///     out: Where the bytes go, at the end.
+///
+/// Returns:
+///     Whether the next item is the first one of a list or of an object.
+fn begin(node: &Node, rest: usize, within: &mut Vec<Inside>, out: &mut Vec<u8>) -> bool
+    ensures begun {
+        (result, within.new, out.new) ≡ going.begun node.now rest within.old out.old
+    }
+    ensures good { going.GoodNode node.now }
+{
+    match node {
+        Node::Null => out.extend_from_slice(b"null"),
+        Node::Bool(true) => out.extend_from_slice(b"true"),
+        Node::Bool(false) => out.extend_from_slice(b"false"),
+        Node::Number(number) => out.extend_from_slice(number.digits()),
+        Node::Text(means) => write_text(means.as_str(), out),
+        Node::List(inside) => {
+            out.push(b'[');
+            within.push(Inside {
+                after: rest.saturating_sub(*inside),
+                is_object: false,
+            });
+            return true;
+        }
+        Node::Object(inside) => {
+            out.push(b'{');
+            within.push(Inside {
+                after: rest.saturating_sub(*inside),
+                is_object: true,
+            });
+            return true;
+        }
+    }
+    false
+}
+
+/// Writes what comes before the value of the next item: the comma, and the name if it has one.
+///
+/// Args:
+///     is_object: Whether it is an item of an object.
+///     first: Whether it is the first one.
+///     left: The nodes that are left, from this item on.
+///     out: Where the bytes go, at the end.
+///
+/// Returns:
+///     The nodes from the value on. Without a name where there has to be one, all of `left`.
+fn lead<'a>(is_object: bool, first: bool, left: &'a [Node], out: &mut Vec<u8>) -> &'a [Node]
+    ensures led { (result.now, out.new) ≡ going.led is_object first left.now out.old }
+    ensures good { going.GoodName is_object left.now }
+{
+    if !first {
+        out.push(b',');
+    }
+    if is_object {
+        if let Some((Node::Text(name), rest)) = left.split_first() {
+            write_text(name.as_str(), out);
+            out.push(b':');
+            return rest;
+        }
+    }
+    left
+}
+
+/// Writes a value.
+///
+/// Args:
+///     nodes: The nodes of the value.
+///
+/// Returns:
+///     Its bytes, with no spaces.
+pub(crate) fn write_nodes(nodes: &[Node]) -> Vec<u8>
+    requires { nodes.now ≡ laid.flat (laid.tree nodes.now) }
+    ensures {
+        (result ≡ writing.put (laid.tree nodes.now)) × going.Good (laid.tree nodes.now)
+    }
+{
+    let mut out = Vec::new();
+    let mut within = Vec::new();
+    let Some((node, rest)) = nodes.split_first() else {
+        return out;
+    };
+    let mut first = begin(node, rest.len(), &mut within, &mut out);
+    let mut left = rest;
+    'items: while let Some(top) = within.pop() {
+        if left.len() <= top.after {
+            out.push(if top.is_object { b'}' } else { b']' });
+            first = false;
+            continue;
+        }
+        within.push(top);
+        let value = lead(top.is_object, first, left, &mut out);
+        let Some((node, rest)) = value.split_first() else {
+            return out;
+        };
+        first = begin(node, rest.len(), &mut within, &mut out);
+        left = rest;
+    }
+    out
+}
