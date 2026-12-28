@@ -8,7 +8,8 @@ of each group, every column of every table is what a model says, also the refuse
 offset, and the logs of the outages count each record once.
 
 Each group has a Kafka and a PostgreSQL of its own, with the real migrations, and all run at the
-same time: they wait for events, and not for fixed times. Needs Docker, and takes about a minute.
+same time: they wait for events, and not for fixed times. Needs Docker, and takes about a
+minute and a half.
 In `python/`:
 
     uv run python ../scripts/check_outages.py ../rattle/bazel-bin/consumer/program/consume
@@ -49,8 +50,9 @@ from tremor_producer.message import Event, decode, encode
 # How many times the program dies in each of the two moments, and the records that there are for it:
 # more than all those lives can save.
 DEATHS, LOAD = 10, 40_000
-# The records of an outage: of Kafka, more than two deliveries of 4 MiB, and of PostgreSQL.
-LONG, SHORT = 15_000, 3_000
+# The records of an outage: of Kafka, more than four deliveries of 4 MiB, since each has about 9,500
+# and the program saves all that it has before it sees the outage, and of PostgreSQL.
+LONG, SHORT = 40_000, 3_000
 # After how long the same warning may go to the log again (docs/consumer.md).
 QUIET_S = 30
 # One more place where PostgreSQL waits: in the middle of a part, with rows already written.

@@ -1634,3 +1634,29 @@ Alguns comentários antigos estavam errados:
 - **O pico de memória também não é ganho nem perda.** O mesmo programa antigo teve 26.580 KiB em uma medida do começo e 29.276 na outra. O novo fica entre os dois.
 
 **O `docs/metrics.md`** agora conta os programas auxiliares sempre do mesmo jeito, como testes, e o `consumer/program` como programa. Ele também diz que os totais são os do fim de cada fase.
+
+## A segunda revisão do projeto inteiro
+
+27/12/2026, na `main` em `566fef0`, depois das correções da primeira e antes das imagens. O projeto inteiro foi lido de novo contra os seus textos, em quatro partes: os três consumers lado a lado, as especificações de Rattle desde a Fase 2, os textos nos três idiomas, e o resto.
+
+**Não se achou nenhum defeito que perca, repita ou grave dados errados.** Nenhuma especificação ficou mais fraca sem um motivo escrito. O que se achou está corrigido em um só pull request, como o mantenedor pediu:
+
+| O que se achou | O que foi feito |
+|---|---|
+| O consumer em Python obedecia às variáveis do próprio PostgreSQL. Com `PGHOSTADDR=127.0.0.2`, ele foi a esse endereço | Ele as tira, como o de Go já fazia |
+| O `check_rattle.sh` procura a palavra `axiom` no que a compilação escreve, e o Bazel não escreve nada quando reaproveita um resultado. Uma segunda execução dizia `no axiom` sem ter olhado | O resumo agora diz que essa saída é só do que foi provado agora. Para olhar tudo, `bazel clean` vem antes |
+| O `scan_rattle.py` passava se não achava nenhum arquivo | Ele falha |
+| Cinco textos diziam mais do que está provado, como o README sobre o fim de uma conexão. Isso vem do tipo, que o compilador não deixa um programa esquecer, e não de um contrato | Cada texto diz o que é |
+| A regra de mudar a mensagem deixava de fora o consumer em Go | Ela o inclui |
+| A decisão 56 não dizia que a decisão 58 a mudou, e algumas frases do README, do plano e da arquitetura já não valiam para os três consumers | Corrigido |
+| Três diferenças raras entre os consumers não estavam escritas em lugar nenhum | A [página do consumer](../consumer.pt-BR.md) as tem |
+
+**Por isso, as linhas `no axiom` das execuções anteriores não contam,** se o Bazel reaproveitou o resultado. O `scan_rattle.py` lê os nossos próprios arquivos toda vez, e não achou nenhum. Depois, tudo foi provado do zero, com um `bazel clean` antes, em 7 min 42 s, e a compilação não escreveu nenhum axioma.
+
+**A primeira correção estava errada.** Era uma opção que o Bazel 9.3.1 não tem, e ela parava toda compilação de `rattle/`. Um ajudante disse que a tinha testado, e eu escrevi isso sem testar. A máquina que tem o compilador a recusou, antes do merge.
+
+**Um caso do `check_outages.py` falhou uma vez,** na `main` em `566fef0`, em um dos 107. Depois de um `docker stop` do Kafka, não faltava salvar nada quando o log avisou da queda. O programa estava certo, e as tabelas também. O teste tinha uma conta errada: dizia que 15.000 records são mais do que duas entregas de 4 MiB, e uma delas tinha 9.500. Se todos chegam antes de o Kafka fechar, não falta nada.
+
+Isso não se repetiu em 30 medidas, 10 delas com os outros grupos ao mesmo tempo. Em todas, o programa tinha recebido 12.000 records, e os salvou antes de avisar da queda, até 2,5 segundos depois de o Kafka fechar a conexão. Então não se sabe como aquela execução recebeu todos os 15.000. Agora são 40.000, mais do que quatro entregas cheias: em 10 daquelas medidas, ainda faltavam 28.000 a cada vez. Com eles, o `check_outages.py` passou nos seus 107 casos, em 86 segundos.
+
+**Não conferido:** nenhum contêiner rodou nesta leitura. Os corpos das provas não foram lidos de novo, nem as traduções das decisões 1 a 38.

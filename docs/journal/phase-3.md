@@ -240,7 +240,7 @@ As before, that the client ends is only tested: a proof needs a clock that moves
 | How long the waits are | the rule, for each fault | 100 ms to 5 s in a row; back to 100 ms only after a good Fetch; a quota of 1.5 s, and one of 90 s that waits 30 | that `poll` wakes on time |
 | The 60 seconds of "does not exist" | the rule, for a time that the clock could give | that the time is the one that the clock gave; it stopped at about 61 s, and not when a lost connection or a good Fetch came between | that the clock goes on |
 | SIGTERM is seen | a wait ends with the signal, if `poll` shows it | nine moments, from the `connect` to the wait of a `TryAgain` | that `poll` shows it |
-| The program gets to know | what each event says of the wait | one `close` and one event for each connection | nothing |
+| The program gets to know | that the wait of each event follows the rule, for some pace | that it is the wait that follows; one `close` and one event for each connection | nothing |
 | Why it ended | only for refused settings | the reason, in each case | nothing |
 
 **The greatest risk: an offset ahead of the data.** The test program writes the records and the offset to a new file, and then renames it over the old one, so the file has both or neither. A broker drops two connections of each three, with control batches in the log and a `TryAgain` in the middle of the records. The program is killed with `kill -9` and starts again from the offset in the file:

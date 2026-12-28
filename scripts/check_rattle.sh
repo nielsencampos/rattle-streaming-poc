@@ -6,6 +6,9 @@
 # out as Rattle's formatters lay it out, if any proof or test fails, or if the build prints an axiom.
 # Bazel's own log goes to .cache/check_rattle.log. Arguments go to Bazel, such as --jobs=4.
 #
+# Bazel does not print again what a result that it reuses printed, so the build shows only the axioms of
+# what is proved now. To look at all of it, run `bazel clean` in rattle/ first.
+#
 #   scripts/check_rattle.sh
 #   scripts/check_rattle.sh --jobs=4
 #
@@ -151,7 +154,8 @@ cat << EOF
 
 | | |
 |---|---|
-| Result | **passed**: every proof checks, no hole, no axiom, nothing skipped |
+| Result | **passed**: every proof checks, and the files of \`rattle/\` have no hole, no axiom and nothing skipped |
+| Axioms in the output of the build | none. It is only the output of what was proved now, and not of what Bazel reused |
 | Command | \`scripts/check_rattle.sh${*:+ $*}\` |
 | Targets | ${crates% } |
 | Format | every \`.rt\` as \`rattle_format\` lays it out, and $antt_read of $antt_all \`.antt\` as \`antt fmt\` does: it cannot read the others, which import modules that the compiler makes |

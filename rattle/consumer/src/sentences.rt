@@ -256,8 +256,8 @@ fn add_started(out: &mut Vec<u8>, topic: &[u8]) {
 /// Not proved:
 ///     The level and the words. They are tested.
 ///     That nothing that a server wrote goes out, but for the code of an error of PostgreSQL, if it
-///     is 5 capital letters or digits. That the code is checked is proved, and the rest is only
-///     read and tested.
+///     is 5 capital letters or digits. What `code_of` accepts is proved. That it is used here, and
+///     the rest, is only read and tested.
 ///     That no sentence has the value of a wrong variable. That is seen in `Wrong`, which has none.
 pub fn sentence(sentence: Sentence) -> (Level, Vec<u8>) {
     let mut out = Vec::new();

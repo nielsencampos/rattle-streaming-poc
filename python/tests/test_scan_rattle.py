@@ -160,6 +160,27 @@ def test_the_real_folder_passes() -> None:
     assert main() == 0
 
 
+def test_no_file_at_all_fails(tmp_path: Path) -> None:
+    """
+    With nothing to scan, nothing was checked. Only the folders of Bazel inside `rattle/` are left
+    out, and not a project that is in a folder with such a name.
+
+    Args:
+        tmp_path (Path): The projects made for the test.
+    """
+    assert main(tmp_path) == 1
+
+    root = tmp_path / "bazel-work"
+    write(root, "bazel-out/x/proofs/Lib.antt", CLEAN_ANTT)
+    assert main(root) == 1
+
+    write(root, "a/proofs/Lib.antt", "x = ?y\n")
+    assert main(root) == 1
+
+    write(root, "a/proofs/Lib.antt", CLEAN_ANTT)
+    assert main(root) == 0
+
+
 def test_comments_texts_and_names_pass(tmp_path: Path) -> None:
     """
     Words in comments and texts, and a name such as `get_elem?`, are not problems.

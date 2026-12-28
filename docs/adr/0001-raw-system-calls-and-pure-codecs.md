@@ -23,4 +23,5 @@ We use `std::os::linux`, in a thin layer that only opens, reads, writes and clos
 - The hard proofs never touch the network, and the codecs can be tested without a server.
 - Partial reads, partial writes and interrupted calls are ours to handle.
 - Code that does IO cannot be total. Nothing proves that the network answers.
+- [Decision 26](0026-the-loop-tries-again-tells-and-ends.md) changed a part of this: the loops above the thin layer are `#[unconfined]` too, and their proofs say nothing of the calls.
 - The minimal example, [`rattle/here`](../../rattle/here/src/main.rt), was proved on 2026-12-23.

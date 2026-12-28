@@ -42,7 +42,7 @@ There was also a problem of the language. In Rattle, a contract about system cal
 
 **A `TryAgain` with everything saved** waits 1 second like the others, and the client goes on to the next Fetch.
 
-**Two contracts.** Each function that calls Linux has one contract with the list of the system calls, for whoever wants to know exactly what was done, and one without it, for the loop. Both are proved, each with its own proof.
+**Two contracts.** Each function that calls Linux has one contract with the list of the system calls, for whoever wants to know exactly what was done, and one without it, for the loop. Both are proved, each with its own proof. The loop and what calls it have no list of calls, so they are marked `#[unconfined]`. This changes [decision 1](0001-raw-system-calls-and-pure-codecs.md), which wanted that only in the thin layer.
 
 What the second one proves is less. The records that the function receives are exactly what a well-formed response, to a request from that offset, would give. It does not prove that Kafka sent that response, nor that a time is the one that the clock gave: with no list of calls, a proof may use a response that never existed. That part is for the tests and for the reading of the code. The contracts with the list still say it, each for its own function.
 

@@ -240,7 +240,11 @@ def files_to_scan(folder: Path) -> list[Path]:
         list[Path]: The files, in order.
     """
     paths = {path for name in NAMES for path in folder.rglob(name)}
-    return sorted(path for path in paths if not any(p.startswith("bazel-") for p in path.parts))
+    return sorted(
+        path
+        for path in paths
+        if not any(part.startswith("bazel-") for part in path.relative_to(folder).parts)
+    )
 
 
 def main(root: Path = ROOT) -> int:
@@ -251,9 +255,14 @@ def main(root: Path = ROOT) -> int:
         root (Path): The folder of the project.
 
     Returns:
-        int: 1 if there is any problem, or 0.
+        int: 1 if there is any problem, or no file at all, or 0.
     """
-    problems = [line for path in files_to_scan(root / "rattle") for line in problems_in(path, root)]
+    paths = files_to_scan(root / "rattle")
+    if not paths:
+        print("no file of Rattle to scan", file=sys.stderr)
+        return 1
+
+    problems = [line for path in paths for line in problems_in(path, root)]
     for line in problems:
         print(line)
 

@@ -240,7 +240,7 @@ Como antes, que o cliente termina é só testado: uma prova precisa de um relóg
 | Quanto duram as esperas | a regra, para cada falha | de 100 ms a 5 s em sequência; de volta a 100 ms só depois de um Fetch bom; uma cota de 1,5 s, e uma de 90 s que espera 30 | que o `poll` acorda na hora |
 | Os 60 segundos de "não existe" | a regra, para uma hora que o relógio poderia dar | que a hora é a que o relógio deu; parou em uns 61 s, e não parou quando uma conexão perdida ou um Fetch bom veio no meio | que o relógio anda |
 | O SIGTERM é visto | uma espera termina com o sinal, se o `poll` o mostra | nove momentos, do `connect` à espera de um `TryAgain` | que o `poll` o mostra |
-| O programa fica sabendo | o que cada evento diz da espera | um `close` e um evento para cada conexão | nada |
+| O programa fica sabendo | que a espera de cada evento segue a regra, para algum ritmo | que é essa a espera que vem depois; um `close` e um evento para cada conexão | nada |
 | Por que terminou | só para a configuração recusada | o motivo, em cada caso | nada |
 
 **O maior risco: um offset à frente dos dados.** O programa de teste grava os records e o offset em um arquivo novo, e depois o renomeia por cima do antigo, então o arquivo tem os dois ou nenhum. Um broker derruba duas de cada três conexões, com batches de controle no log e um `TryAgain` no meio dos records. O programa é morto com `kill -9` e recomeça do offset que está no arquivo:

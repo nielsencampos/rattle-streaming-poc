@@ -309,7 +309,8 @@ function_wait progress last = cond progress 1000 (longer 30000 last)
 -- ---- The events
 
 -- What is true of an event when it is reported. The wait and the number of a new try are those of
--- the rule for that fault, and the wait that follows is the one that the event says.
+-- the rule for that fault, from some pace. That it is the pace of the client, and that this wait
+-- follows, is only read and tested.
 abbrev pub Fits : (position : Option ℤ) → Event → Type 0
 Fits _ (Event.Retry fault number wait_ms) =
     (now : ℕ) × (before after : Pace) × (after_fault now before fault ≡ Step.Retry wait_ms after)

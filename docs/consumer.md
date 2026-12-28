@@ -17,7 +17,7 @@ The producer and `show-messages` use the topic and the port of Kafka too, and ch
 | `TREMOR_KAFKA_PORT` | `9092` | The port of Kafka on this computer: from 1 to 5 digits, and from 1 to 65535. |
 | `TREMOR_POSTGRES_PORT` | `5432` | The port of PostgreSQL on this computer, with the same rule. |
 
-The address is always `127.0.0.1`, the database is `tremor` and the partition is 0. To start the one in Python, in `python/`: `uv run --env-file ../.env consume`. The one in Go, in `go/`: `(set -a; . ../.env; go run ./cmd/consume)`. The one in Rattle, in `rattle/`, on the computer that has the compiler: `bazel build //consumer/program:consume`, and then `(set -a; . ../.env; bazel-bin/consumer/program/consume)`. Only one consumer runs at a time.
+The address is always `127.0.0.1`, the database is `tremor` and the partition is 0. No variable of PostgreSQL itself, such as `PGHOSTADDR`, changes the connection. To start the one in Python, in `python/`: `uv run --env-file ../.env consume`. The one in Go, in `go/`: `(set -a; . ../.env; go run ./cmd/consume)`. The one in Rattle, in `rattle/`, on the computer that has the compiler: `bazel build //consumer/program:consume`, and then `(set -a; . ../.env; bazel-bin/consumer/program/consume)`. Only one consumer runs at a time.
 
 ## Sentences of the log
 
@@ -30,8 +30,8 @@ The address is always `127.0.0.1`, the database is `tremor` and the partition is
 | `INFO` | `batch saved: RECORDS records, next offset OFFSET, MS ms` | One line for each part, when all of it is saved. A part has up to 1,000 records, and is normally one transaction ([decision 40](adr/0040-a-large-response-is-saved-in-parts.md)). `RECORDS` counts the saved and the refused ones. |
 | `INFO` | `stopped: a signal asked for it` | SIGTERM or SIGINT. |
 | `WARNING` | `refused: offset OFFSET, REASON` | One line for each refused record, before the line of its part. `REASON` is one of the [list](message-format.md#what-a-consumer-refuses-and-in-which-order). |
-| `WARNING` | `trying again in SECONDS s: WHY` | PostgreSQL did not take a part, or is not there when the consumer starts, and that may pass. After a signal there is no line, since there is no other try. If the answer to a `COMMIT` is lost, the one in Rattle tries again at once with no line, and only writes this and waits the second time in a row. The ones in Python and Go do it the first time ([decision 61](adr/0061-what-the-program-carries-to-the-next-part.md)). |
-| `WARNING` | `Kafka: WHY` | A problem with Kafka that passes. The client connects again by itself. Each kind of error goes out once in an outage, and again every 30 seconds while it lasts. |
+| `WARNING` | `trying again in SECONDS s: WHY` | PostgreSQL did not take a part, or is not there when the consumer starts, and that may pass. After a signal there is no line, since there is no other try. If the answer to a `COMMIT` is lost, the one in Rattle tries again at once with no line, and only writes this and waits the second time in a row. The ones in Python and Go do it the first time. If only a refusal, or the row of the offset, turns out to be there already, it is the other way round: the one in Python writes this and waits, and the others try again at once ([decision 61](adr/0061-what-the-program-carries-to-the-next-part.md)). |
+| `WARNING` | `Kafka: WHY` | A problem with Kafka that passes. The client connects again by itself. Each kind of error goes out once in an outage, and again every 30 seconds while it lasts. For the one in Rattle, an outage ends with any good reading, also an empty one. For the ones in Python and Go, it ends when something new comes from the topic: a second outage before that is the same one. |
 | `WARNING` | `LINES log lines lost` | Lines that found no room, as said below. |
 | `ERROR` | `stopped: WHY` | It stopped for good, and somebody has to look. |
 
@@ -52,10 +52,10 @@ What comes after `stopped: `, as an error. The code of the program is 0 in all o
 | `TREMOR_POSTGRES_PORT is not a port` | The same. |
 | `offset OFFSET: version VERSION is unknown` | A message of another version. Everything before it is saved. |
 | `the record at offset OFFSET is not the one that was saved: the topic was made again, or lost its end` | Another log ([decision 41](adr/0041-the-consumer-recognizes-the-log.md)). |
-| `offset OFFSET is not in the log, WHY` | The log is shorter than what was saved, or its start is gone. |
+| `offset OFFSET is not in the log, WHY` | The log is shorter than what was saved, or its start is gone. If no record came yet, the one in Python writes `of the start` in the place of the number. |
 | `there is no partition 0 of a topic TOPIC` | For 60 seconds. |
-| `a refused record from OFFSET to OFFSET is already there, and the offset is not: is it another log with the same name?` | Another log too ([decision 47](adr/0047-a-row-that-is-already-there.md)). The two are the first and the last record of the part. |
-| `the offset is OFFSET, and not from OFFSET to OFFSET: somebody else moves it` | Two consumers at the same time. The first `OFFSET` is the one in the database, or `missing` if the row is gone. The second is the one that was saved before the part, or the one of its first record if nothing was. The third is the one after its last record. |
+| `a refused record from OFFSET to OFFSET is already there, and the offset is not: is it another log with the same name?` | Another log too ([decision 47](adr/0047-a-row-that-is-already-there.md)). The two are the first and the last record of the part. If the part was already saved up to the middle, the one in Rattle starts at the first record that is left. |
+| `the offset is OFFSET, and not from OFFSET to OFFSET: somebody else moves it` | Two consumers at the same time. The first `OFFSET` is the one in the database, or `missing` if the row is gone. The second is the one that was saved before the part, or the one of its first record if nothing was. The third is the one after its last record. If the part was already saved up to the middle, the second is where it stopped, but in the one in Go it is still the one from before the part. |
 | `Kafka: WHY` | Kafka or its client gave an error that does not pass. |
 | `PostgreSQL CODE: WHY` | PostgreSQL gave an error that does not pass. `CODE` has 5 characters, or is `connection` if there is none. |
 
