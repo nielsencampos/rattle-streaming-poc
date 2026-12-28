@@ -1781,3 +1781,15 @@ Before that, `compare_consumers.py` ran the image and `uv run consume` in its tw
 - **The CI now tests the image in Rattle too,** as the plan asked for when it became public. It downloads it by its digest, runs the same tests of the other two, and fails if `rattle/` changed after the commit of its label. So each change to `rattle/` needs a new public image. The proofs stay on the mini PC.
 
 **Not checked:** the image with the compiler, downloaded, on another computer. Its proofs ran on the mini PC.
+
+## The catalog of the USGS, in one file
+
+2026-12-28, in a container in the cloud. The [rehearsal of Phase 7](../plan.md#a-rehearsal-of-phase-7) needs the same load for the three consumers. `scripts/capture_catalog.py` downloads the whole catalog, up to a day, to one file outside of Git.
+
+- **It keeps what the USGS answered,** and not our messages. The only change is in the line breaks: each answer goes on one line. So anyone can compare the file with its origin.
+- **Nothing is left out in silence.** The USGS refuses a period with more than 20,000 events, and the script asks for its two halves. Each answer says how many events it has, and the script stops if another number came.
+- **It goes on from where it stopped.** Each answer is a file until the end. After an error it waits and tries again, up to five times in all.
+
+**A real piece,** everything before 1975, took 45 seconds: 97,246 events, 7 MB compressed. It is the number that the USGS counts for the same period. The reader of the producer took all of them: none was malformed, no ID came twice, and they were in the order of time. A message has 110 bytes on average.
+
+**Not checked:** the whole catalog. The download that counts is made on the mini PC, and its SHA-256 comes here.
