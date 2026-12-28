@@ -92,8 +92,8 @@ services:
   #   docker compose --env-file .env -f docker/docker-compose.yml up -d --build consume-go
   consume-go:
     build:
-      context: ../go
-      dockerfile: ../docker/consumer-go.Dockerfile
+      context: ..
+      dockerfile: docker/consumer-go.Dockerfile
     image: tremor-consumer-go:phase-5
     profiles: [consume-go]
     # The consumers only go to 127.0.0.1.

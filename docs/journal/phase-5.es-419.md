@@ -1666,7 +1666,8 @@ Eso no se repitió en 30 mediciones, 10 de ellas con los otros grupos al mismo t
 28/12/2026, en un contenedor en la nube con 4 núcleos, con Docker 29.10.2. Es la primera de las tres imágenes, como pide la [decisión 44](../adr/0044-when-docker-starts-it-again.es-419.md), y las otras dos siguen su forma. Nada en `go/` cambió.
 
 - **Lo que hay en ella:** el programa y nada más, sin `shell`. Se ejecuta como un usuario sin nombre, el número 65532. El programa tiene 19,9 MB. Comprimida, la imagen tiene 10,1 MB.
-- **Cómo se construye:** en dos etapas, con el Go de `go.mod`. Docker solo recibe la carpeta `go/`, así que `.env` y `.git` nunca entran, y no hace falta ningún `.dockerignore`.
+- **Cómo se construye:** en dos etapas, con el Go de `go.mod`. Una lista al lado del `Dockerfile` dice lo que Docker recibe: cuatro elementos de `go/` y nada más, así que `.env` y `.git` nunca entran.
+- **La primera forma falló en el CI.** Docker recibía solo la carpeta `go/`, y el `Dockerfile` quedaba fuera de ella. El Compose del CI no lee un archivo de afuera sin permiso, salvo que el comando se ejecute desde una carpeta que esté por encima. Aquí eso no apareció, con un Compose más nuevo. Ahora Docker parte de la raíz del proyecto, con esa lista.
 - **Cómo se inicia:** `consume-go`, un servicio de Compose con un `profile` propio. Un `up` normal no lo inicia.
 
 **La prueba** construye la imagen y la inicia con ese mismo servicio, un `.env` con comillas, y un Kafka y un PostgreSQL propios. Esta también es la prueba que la decisión 44 dejó para el propio consumer:

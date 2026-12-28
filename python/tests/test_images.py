@@ -260,7 +260,7 @@ def test_no_password_inside(built: tuple[str, Path]) -> None:
 def test_what_it_is_made_of() -> None:
     """
     Every image that a Dockerfile starts from has a tag and a digest, and the one of Go has the
-    version of `go.mod`.
+    version of `go.mod`. Docker gets only the files of a list, and none that is hidden, as `.env`.
     """
     files = {file.name: file.read_text() for file in COMPOSE.parent.glob("*.Dockerfile")}
     bases = [base for text in files.values() for base in re.findall(r"^FROM (\S+)", text, re.M)]
@@ -271,3 +271,9 @@ def test_what_it_is_made_of() -> None:
 
     for base in set(bases) - {"scratch"}:
         assert re.fullmatch(r"[\w/]+:[\w.-]+@sha256:[0-9a-f]{64}", base)
+
+    for name in files:
+        lines = (COMPOSE.parent / f"{name}.dockerignore").read_text().splitlines()
+        first, *others = [line for line in lines if not line.startswith("#")]
+        assert first == "*"
+        assert all(re.fullmatch(r"!\w[^*]*", line) and "/." not in line for line in others)
