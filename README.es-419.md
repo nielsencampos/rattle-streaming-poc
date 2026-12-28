@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.png" alt="Logo del proyecto: una serpiente roja, amarilla y negra en forma de S, que agita su cascabel" width="220">
+  <img src="assets/logo-outline.png" alt="Logo del proyecto: una serpiente roja, amarilla y negra en forma de S, que agita su cascabel" width="220">
 </p>
 
 # rattle-streaming-poc

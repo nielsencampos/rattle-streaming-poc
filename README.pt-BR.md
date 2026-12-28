@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.png" alt="Logo do projeto: uma cobra vermelha, amarela e preta em forma de S, balançando o chocalho" width="220">
+  <img src="assets/logo-outline.png" alt="Logo do projeto: uma cobra vermelha, amarela e preta em forma de S, balançando o chocalho" width="220">
 </p>
 
 # rattle-streaming-poc

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.png" alt="Logo of the project: a red, yellow and black snake in the shape of an S, shaking its rattle" width="220">
+  <img src="assets/logo-outline.png" alt="Logo of the project: a red, yellow and black snake in the shape of an S, shaking its rattle" width="220">
 </p>
 
 # rattle-streaming-poc
