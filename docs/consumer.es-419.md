@@ -19,6 +19,18 @@ El producer y `show-messages` también usan el tópico y el puerto de Kafka, y v
 
 La dirección es siempre `127.0.0.1`, la base de datos es `tremor` y la partición es la 0. Ninguna variable del propio PostgreSQL, como `PGHOSTADDR`, cambia la conexión. Para iniciar el de Python, en `python/`: `uv run --env-file ../.env consume`. El de Go, en `go/`: `(set -a; . ../.env; go run ./cmd/consume)`. El de Rattle, en `rattle/`, en la computadora que tiene el compilador: `bazel build //consumer/program:consume`, y luego `(set -a; . ../.env; bazel-bin/consumer/program/consume)`. Solo un consumer se ejecuta a la vez.
 
+### En un contenedor
+
+El de Go también tiene una imagen. En la raíz del proyecto, con Kafka y PostgreSQL en ejecución y el `.env` listo, estos comandos construyen e inician el consumer, muestran su log y lo detienen:
+
+```bash
+docker compose --env-file .env -f docker/docker-compose.yml up --detach --build consume-go
+docker compose --env-file .env -f docker/docker-compose.yml logs --follow consume-go
+docker compose --env-file .env -f docker/docker-compose.yml stop consume-go
+```
+
+Nunca se inicia junto con los demás: solo por su nombre. Docker lo inicia de nuevo si muere o se rompe, y lo deja en paz después de `stop`, o si se detiene por su cuenta, como en la [decisión 44](adr/0044-when-docker-starts-it-again.es-419.md). `docker run --env-file` no hace lo mismo: mantiene las comillas del `.env` como parte de la contraseña, y Compose las quita.
+
 ## Frases del log
 
 La [decisión 45](adr/0045-one-line-that-may-be-lost.es-419.md) dice cómo se escribe una línea. Estos son los textos, después del nivel. Las palabras en mayúsculas cambian.
