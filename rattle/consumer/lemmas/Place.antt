@@ -1,0 +1,53 @@
+-- A connection of the consumer asks only one question: the one of the offset. It goes with the name
+-- `question`, the same that the client gave it when it chose the name by itself (ADR 67).
+
+from Prim.Native.Nat use ℕ
+from Rattle.consumer.specs.Place use Entered, question
+from Rattle.consumer.types use place-Server as Server
+from Rattle.pg_client.specs.Connection use Opened, WentIn, find, opened, ready
+from Rattle.pg_client.specs.Lemmas.Questions use found_is
+from Rattle.pg_client.types use
+    cause-Cause as Cause, connection-Connection as Connection, connection-Who as Who
+from Rattle.session.types use
+    entering-Login as Login, preparing-Preparing as Preparing, preparing-Statement as Statement
+from Rattle.std.specs.System.Io use Exchange
+from RattleGenerated.Prelude use Err, Ok, Option, Result, Some
+from RattleOwnership.References use RefValue
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- `question`, in ASCII.
+abbrev pub its_name : List ℕ
+its_name = [ 113, 117, 101, 115, 116, 105, 111, 110 ]
+
+-- A connection that is ready has the list that was given.
+kept_in : {port signals wait limit : ℕ} {login : Option Login}
+    {sent : List ℕ × Preparing × List ℕ} {given : RefValue (List Statement)}
+    {before after : List Exchange} {result : Result Connection Cause} {it : Connection}
+    → WentIn port signals wait limit login sent given before after result
+    → result ≡ Ok it → it.questions ≡ given
+kept_in {given} (ready _ _ _ _ _ _ _ _ _) is =
+    sym (ap (λ (one : Result Connection Cause).
+        elim one [ Ok connection ↦ connection.questions | Err _ ↦ given ]) is)
+kept_in _ is = absurd (cc is)
+
+kept : {port signals wait limit : ℕ} {who : Who}
+    {what : Result (List ℕ × Preparing × List ℕ) Cause} {given : RefValue (List Statement)}
+    {before after : List Exchange} {result : Result Connection Cause} {it : Connection}
+    → Opened port signals wait limit who what given before after result
+    → result ≡ Ok it → it.questions ≡ given
+kept (opened _ _ _ _ _ _ _ went) is = kept_in went is
+kept _ is = absurd (cc is)
+
+-- So whatever name is asked on it, what is found is the question of the offset, with its name.
+pub only_the_place : (server : Server) (before after : List Exchange) (it : Connection)
+    (name : List ℕ) (found : Statement) → Entered server before after (Ok it)
+    → find name it.questions.now ≡ Some found
+    → (found ≡ question) × (found.name.now ≡ its_name)
+only_the_place _ _ _ it name found (_, did) is =
+    let list : it.questions.now ≡ [ question ] = ap (λ l. l.now) (kept did refl) in
+    elim (found_is name [ question ] found (ap (find name) (sym list) ∙ is)).0 [
+      inl same ↦ (same, ap (λ one. one.name.now) same)
+    | inr never ↦ absurd never
+    ]

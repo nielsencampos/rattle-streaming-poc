@@ -161,6 +161,7 @@ fn add_cause(out: &mut Vec<u8>, cause: &Cause) {
         Cause::BadPassword => add(out, "the password cannot be used"),
         Cause::NoRandom => add(out, "Linux gave no random bytes"),
         Cause::NotAQuestion => add(out, "the question is not a SELECT"),
+        Cause::NoQuestion => add(out, "no question has this name"),
         Cause::NotPrepared { why: _ } => add(out, "a command may not be prepared"),
         Cause::Values { why: _ } => add(out, "the question does not fit in a message"),
         Cause::RolledBack => add(out, "it undid the transaction"),

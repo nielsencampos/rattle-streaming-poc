@@ -30,7 +30,7 @@ Para la pregunta:
 
 **`save` no escucha señales.** Termina con la transacción, o con su tiempo límite. Tanto `open` como `read` todavía se detienen en el momento. El programa ve la señal en su próximo paso, ya que nada la consumió. La despedida tampoco la escucha, y espera como máximo 1 segundo.
 
-**La pregunta se le da a `open`, y tiene que empezar con `SELECT`.** Esa es la única que `read` puede hacer.
+**La pregunta se le da a `open`, y tiene que empezar con `SELECT`.** Esa es la única que `read` puede hacer. Desde la [decisión 67](0067-many-questions-by-their-names.es-419.md), puede haber varias, elegidas por su nombre, y cada una todavía tiene que empezar con `SELECT`.
 
 ## Consecuencias
 

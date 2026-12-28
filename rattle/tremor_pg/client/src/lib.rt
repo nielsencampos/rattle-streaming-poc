@@ -1,5 +1,6 @@
-//! The PostgreSQL client: it opens a connection to a port of this computer, reads the offset, and
-//! saves a batch in one transaction, each under one time limit.
+//! The PostgreSQL client: it opens a connection to a port of this computer, asks the questions that
+//! it prepared there, such as where the offset is, and saves a batch in one transaction, each under
+//! one time limit.
 //!
 //! What to say and when is decided by `session`, and how the bytes move by `line`. Here the two
 //! meet: `converse` sends what the session says, hears one message, and asks it again.

@@ -72,3 +72,4 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 64 | [PostgreSQL writes the answer](0064-postgresql-writes-the-answer.md) |
 | 65 | [Each server checks the values, and decimals are texts](0065-each-server-checks-the-values.md) |
 | 66 | [A question is repeated once](0066-a-question-is-repeated-once.md) |
+| 67 | [A connection has many questions, chosen by their names](0067-many-questions-by-their-names.md) |

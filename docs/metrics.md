@@ -29,13 +29,13 @@ How much each module of `rattle/` took to write and to prove. Each pull request 
 | `line` | 4 | 848, and 30 of tests | 533 | 2,163 | 4 s | 3, and 6 broken on purpose |
 | `pg_codec` | 4 | 1,102, and 721 of tests | 653 | 513 | 7 s | about 27, and 24 broken on purpose |
 | `session` | 4 | 1,154, and 1,094 of tests | 500 | 1,500 | 9 s | about 34, and 40 broken on purpose |
-| `pg_client` | 4 | 1,133, and 449 of tests | 629 | 1,442 | 5 s | about 41, and 50 broken on purpose |
+| `pg_client` | 4 | 1,194, and 529 of tests | 650 | 1,606 | 5 s | about 52, and 61 broken on purpose |
 | Phase 4a, in all | 4 | 2,813, and 1,695 of tests | 2,110 | 4,972 | 7 min 24 s from empty caches, with 4 jobs, and with Phases 2 and 3 | about 70, and 72 broken on purpose |
 | `scram` | 4 | 1,035, and 479 of tests | 430 | 1,115 | 12 s | about 37, and 66 broken on purpose |
 | Phase 4, in all | 4 | 3,827, and 2,431 of tests | 2,732 | 6,739 | 7 min 33 s from empty caches, with 4 jobs, and with Phases 2 and 3 | about 140, and 173 broken on purpose |
 | `log` | 5 | 394, and 799 of tests | 245 | 745 | 4 s | about 18, and 31 broken on purpose |
 | `event` | 5 | 780, and 3,708 of tests | 507 | 1,277 | 4 s | about 34, and 105 broken on purpose |
-| `consumer` | 5 | 3,764, and 2,503 of tests | 992 | 2,423 | 11 s | about 105, and 175 broken on purpose |
+| `consumer` | 5 | 3,771, and 2,503 of tests | 997 | 2,482 | 11 s | about 117, and 177 broken on purpose |
 | Phase 5, in all | 5 | 4,938, and 7,010 of tests | 1,744 | 4,445 | 7 min 42 s from empty caches, with 12 jobs, and with Phases 2 to 4 | about 157, and 311 broken on purpose |
 
 Until Phase 4, `line` was a part of `client`, so the line of Phase 3 counts both, as they were at the end of it. The tries that `line` took back then are in the ones of `client`. The line of Phase 4a counts `line` too, and 4 programs broken on purpose that are in the ones of `client`. The line of Phase 4 counts everything of both parts, and each program broken on purpose once, also when it is in the lines of two modules. The line of Phase 5 is the sum of its three modules: what the phase changed in the older ones is in their own lines.

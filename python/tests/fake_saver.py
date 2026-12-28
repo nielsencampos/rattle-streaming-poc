@@ -15,7 +15,7 @@ import sys
 import time
 
 from capture_scram import answer
-from capture_session import BEGIN, COMMIT, message
+from capture_session import BEGIN, COMMIT, SYNC, message, run
 from check_save import EVENT, MOVES, QUESTION, prepared, requests
 
 LIMIT = 65_536
@@ -251,6 +251,16 @@ def startup() -> bytes:
     return message(b"", body)
 
 
+def questions() -> list[str]:
+    """
+    List the names of the questions that the connection has.
+
+    Returns:
+        list[str]: The usual one, and the one of the arguments, if there is one.
+    """
+    return ["question", *sys.argv[11:]]
+
+
 def enter(line: Line, sent: list[bytes], nonce: bytes) -> None:
     """
     Enter and prepare the commands.
@@ -273,7 +283,7 @@ def enter(line: Line, sent: list[bytes], nonce: bytes) -> None:
         if heard[0] == b"R" and code:
             raise Ended(f"password {code}")
     line.say(sent[1])
-    line.hears(b"1", b"1", b"1", b"ZI")
+    line.hears(b"1", b"1", *[b"1"] * len(questions()), b"ZI")
 
 
 def ask(line: Line, request: bytes) -> str:
@@ -414,6 +424,8 @@ def start(asleep: int) -> tuple[Line | None, str]:
     )
     if not question.lower().startswith(b"select"):
         return None, "not open: not a question"
+    if "" in questions():
+        return None, "not open: not prepared"
     if not event.lower().startswith(b"insert"):
         return None, "not open: not prepared"
     if PASSWORD is not None and not re.fullmatch(r"[ -~]+", PASSWORD):
@@ -422,7 +434,7 @@ def start(asleep: int) -> tuple[Line | None, str]:
     line = Line(int(sys.argv[1]), asleep)
     line.limit(int(sys.argv[2]))
     try:
-        enter(line, [startup(), prepared(event, question, moves)], nonce)
+        enter(line, [startup(), prepared(event, question, moves, *sys.argv[11:])], nonce)
     except (Ended, OSError) as error:
         line.socket.close()
         return None, f"not open: {reason(error)}"
@@ -443,21 +455,24 @@ def leave(line: Line) -> None:
     line.say(GOODBYE)
 
 
-def offset_now(line: Line) -> str:
+def offset_now(line: Line, name: str = "question") -> str:
     """
-    Ask for the offset, with a new time limit.
+    Ask one of the questions, with a new time limit.
 
     Args:
         line (Line): The connection.
+        name (str): The name of the question.
 
     Returns:
         str: What came.
 
     Raises:
-        Ended: As in `ask`.
+        Ended: If no question has the name, or as in `ask`.
     """
+    if name not in questions():
+        raise Ended("no question")
     line.limit(int(sys.argv[2]))
-    return ask(line, requests(0, 0)[2])
+    return ask(line, run(name.encode(), b"quakes") + SYNC)
 
 
 def once(asleep: int) -> str:
@@ -475,7 +490,9 @@ def once(asleep: int) -> str:
     if line is None:
         return said
     try:
-        said = offset_now(line)
+        for name in ("".join(sys.argv[10:11]) or "question").split(" "):
+            said += "; " if said else ""
+            said += offset_now(line, name)
         if count:
             said += f"; {save(line, first, count, save_ms)}"
             if not said.endswith("; saved"):

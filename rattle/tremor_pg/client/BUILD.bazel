@@ -1,4 +1,4 @@
-"""The PostgreSQL client: opens a connection, reads the offset and saves a batch."""
+"""The PostgreSQL client: opens a connection, asks its questions and saves a batch."""
 
 load("@rattle//bazel:rules.bzl", "rattle_library")
 

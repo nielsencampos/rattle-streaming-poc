@@ -6,7 +6,7 @@ from Rattle.consumer.specs.Part use given
 from Rattle.consumer.types use
     part-Partition as Partition, place-DATABASE as DATABASE, place-LIMIT as LIMIT,
     place-Place as Place, place-Server as Server, place-USER as USER,
-    statements-PLACE_SQL as PLACE_SQL, taking-Last as Last
+    statements-PLACE as PLACE, statements-PLACE_SQL as PLACE_SQL, taking-Last as Last
 from Rattle.line.specs.Line use TimeRead, clock, deadline_after
 from Rattle.line.types use line-Broken as Broken
 from Rattle.pg_client.specs.Connection use Asked, Asking, Closed, Closing, Opened, Opening, plan
@@ -99,10 +99,14 @@ asks_for partition = [ Value.Bytes partition.topic, Value.Int4 partition.number 
 -- The question of `statements.rt`: a text and an integer, by their numbers in PostgreSQL.
 abbrev pub question : Statement
 question = record {
-  name = record { now = []; };
+  name = record { now = PLACE; };
   sql = record { now = PLACE_SQL; };
   types = record { now = [ 25, 23 ]; };
 }
+
+-- The list of the questions has only that one.
+abbrev pub questions : RefValue (List Statement)
+questions = record { now = [ question ]; }
 
 -- A connection that opens with that question, and at the end. The commands are some list: which
 -- ones is not said here.
@@ -110,13 +114,13 @@ abbrev pub Entering : Server → (before now : List Exchange) → Type 0
 Entering server before now =
     (statements : List Statement)
     × Opening server.port server.signals try_ms LIMIT (who server)
-        (plan (who server) statements question) before now
+        (plan (who server) statements questions.now) before now
 
 abbrev pub Entered : Server → (before after : List Exchange) → Result Connection Cause → Type 0
 Entered server before after result =
     (statements : List Statement)
     × Opened server.port server.signals try_ms LIMIT (who server)
-        (plan (who server) statements question) before after result
+        (plan (who server) statements questions.now) questions before after result
 
 -- What `look` did and gave. The deadline is made by the first call of all, and the question only
 -- has what is left of it. The place is what PostgreSQL answered to this question, on this
@@ -133,13 +137,13 @@ pub data Looked (server : Server) (partition : Partition) (before : List Exchang
       (connection : Connection) (wait : ℕ) (why : Cause)
       → Entered server one two (Ok connection)
       → Left (deadline_after try_ms it.call) two three wait
-      → Asked connection (asks_for partition) wait three after (Err why)
+      → Asked connection PLACE (asks_for partition) wait three after (Err why)
       → Looked server partition before after (Err why)
   strange : (one two three four after : List Exchange) (it : Appends clock before one)
       (connection same : Connection) (wait : ℕ) (rows : List (List (Option (List ℕ))))
       → Entered server one two (Ok connection)
       → Left (deadline_after try_ms it.call) two three wait
-      → Asked connection (asks_for partition) wait three four (Ok (rows, same))
+      → Asked connection PLACE (asks_for partition) wait three four (Ok (rows, same))
       → place_in rows ≡ None
       → Closed same four after
       → Looked server partition before after (Err Cause.Unexpected)
@@ -148,7 +152,7 @@ pub data Looked (server : Server) (partition : Partition) (before : List Exchang
       (place : Option Place)
       → Entered server one two (Ok connection)
       → Left (deadline_after try_ms it.call) two three wait
-      → Asked connection (asks_for partition) wait three after (Ok (rows, same))
+      → Asked connection PLACE (asks_for partition) wait three after (Ok (rows, same))
       → place_in rows ≡ Some place
       → Looked server partition before after
           (Ok (same, place, deadline_after try_ms it.call))
@@ -167,13 +171,13 @@ pub data Looking (server : Server) (partition : Partition) (before now : List Ex
       (connection : Connection) (wait : ℕ)
       → Entered server one two (Ok connection)
       → Left (deadline_after try_ms it.call) two three wait
-      → Asking connection (asks_for partition) wait three now
+      → Asking connection PLACE (asks_for partition) wait three now
       → Looking server partition before now
   shuts : (one two three four : List Exchange) (it : Appends clock before one)
       (connection same : Connection) (wait : ℕ) (rows : List (List (Option (List ℕ))))
       → Entered server one two (Ok connection)
       → Left (deadline_after try_ms it.call) two three wait
-      → Asked connection (asks_for partition) wait three four (Ok (rows, same))
+      → Asked connection PLACE (asks_for partition) wait three four (Ok (rows, same))
       → place_in rows ≡ None
       → Closing same four now
       → Looking server partition before now

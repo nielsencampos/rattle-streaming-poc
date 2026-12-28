@@ -4,6 +4,8 @@ load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 
 rattle_library(
     name = "consumer",
+    # The list of its questions lives as long as the program, and has a type of another crate.
+    const_eval = True,
     visibility = ["//visibility:public"],
     deps = [
         "//event",

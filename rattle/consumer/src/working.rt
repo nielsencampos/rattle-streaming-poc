@@ -494,7 +494,7 @@ impl<'a> Worker<'a> {
     pub(crate) fn new(
         server: Server<'a>,
         partition: Partition<'a>,
-        connection: Connection,
+        connection: Connection<'static>,
         place: Option<Place>,
         teller: Teller,
     ) -> Worker<'a>

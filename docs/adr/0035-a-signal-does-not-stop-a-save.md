@@ -30,7 +30,7 @@ For the question:
 
 **`save` does not hear signals.** It ends with the transaction, or with its time limit. `open` and `read` still stop at once. The program sees the signal in its next step, since nothing consumed it. The goodbye does not hear it either, and waits for at most 1 second.
 
-**The question is given to `open`, and has to start with `SELECT`.** `read` can only ask that one.
+**The question is given to `open`, and has to start with `SELECT`.** `read` can only ask that one. Since [decision 67](0067-many-questions-by-their-names.md), there may be many, chosen by their names, and each one still has to start with `SELECT`.
 
 ## Consequences
 

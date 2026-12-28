@@ -3,8 +3,11 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.pg_client.crate.given use chat-converse-io-given, secret-typed-given, talk-copied-given
+from Rattle.pg_client.crate.given use
+    chat-converse-io-given, connection-find-given, connection-plan-given, secret-typed-given,
+    talk-copied-given
 from Rattle.pg_client.specs.Chat use Went
+from Rattle.pg_client.specs.Connection use all_ask, find
 from Rattle.pg_client.specs.Secret use printable
 from Rattle.pg_client.specs.Talk use copied
 from Rattle.pg_codec.types use answer-Message as Message
@@ -22,6 +25,21 @@ talk-copied = record {
 abbrev pub secret-typed {𝓁} : secret-typed-given {𝓁, _}
 secret-typed = record {
   loop-byte = λ now. printable now.byte-iterator ≡ printable now.password.now;
+}
+
+-- The questions so far start with SELECT, and are after the commands.
+abbrev pub connection-plan {𝓁} : connection-plan-given {𝓁, _}
+connection-plan = record {
+  loop-question = λ now.
+    (now.all ++ now.question-iterator ≡ now.statements.now ++ now.questions.now)
+    × (all_ask now.question-iterator ≡ all_ask now.questions.now);
+}
+
+-- No question so far has the name.
+abbrev pub connection-find {𝓁} : connection-find-given {𝓁, _}
+connection-find = record {
+  loop-question = λ now.
+    find now.name.now now.question-iterator ≡ find now.name.now now.questions.now;
 }
 
 -- All the turns so far ended as they should, and what goes on now and its bytes come from them.

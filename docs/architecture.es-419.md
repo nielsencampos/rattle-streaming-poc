@@ -102,7 +102,7 @@ Una biblioteca en Rattle, con una conexión al PostgreSQL en 127.0.0.1 y un lote
 
 ```mermaid
 flowchart TD
-    open["Se conecta, entra y prepara<br/>los comandos y la pregunta"]
+    open["Se conecta, entra y prepara<br/>los comandos y las preguntas"]
     read["Pregunta el offset"]
     send["BEGIN, y después los comandos<br/>en grupos de hasta 1.000"]
     commit["COMMIT, solo"]
@@ -119,7 +119,7 @@ flowchart TD
     saved --> send
 ```
 
-El cliente puede entrar con una contraseña, por `tremor_pg/scram`. Está probado que así ningún comando va al servidor antes de la firma correcta de este ([decisión 36](adr/0036-only-a-server-that-signs.es-419.md)). Con un PostgreSQL 19 real, una contraseña equivocada detiene al cliente después de un intento, y este no envía ninguna prueba a un servidor que no pide SCRAM. Si el programa quiere, el cliente también pide no leer tablas enteras, al entrar ([decisión 55](adr/0055-the-client-asks-not-to-read-whole-tables.es-419.md)). SIGTERM interrumpe la apertura y la pregunta en el momento, pero no una transacción, que termina por sí sola o por su tiempo límite. Las decisiones [28](adr/0028-commit-goes-alone.es-419.md) a [35](adr/0035-a-signal-does-not-stop-a-save.es-419.md) tienen los motivos.
+El cliente puede entrar con una contraseña, por `tremor_pg/scram`. Está probado que así ningún comando va al servidor antes de la firma correcta de este ([decisión 36](adr/0036-only-a-server-that-signs.es-419.md)). Con un PostgreSQL 19 real, una contraseña equivocada detiene al cliente después de un intento, y este no envía ninguna prueba a un servidor que no pide SCRAM. Si el programa quiere, el cliente también pide no leer tablas enteras, al entrar ([decisión 55](adr/0055-the-client-asks-not-to-read-whole-tables.es-419.md)). El programa también da las preguntas al abrir, y elige una por su nombre. Está probado que solo sale una pregunta de esa lista ([decisión 67](adr/0067-many-questions-by-their-names.es-419.md)). SIGTERM interrumpe la apertura y la pregunta en el momento, pero no una transacción, que termina por sí sola o por su tiempo límite. Las decisiones [28](adr/0028-commit-goes-alone.es-419.md) a [35](adr/0035-a-signal-does-not-stop-a-save.es-419.md) tienen los motivos.
 
 ### Cuando nadie sabe
 

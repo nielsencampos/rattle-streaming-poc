@@ -1,7 +1,7 @@
 //! Where the last part ended, as the database says it, read over a new connection.
 
 use crate::part::Partition;
-use crate::statements::{QUESTION, STATEMENTS};
+use crate::statements::{PLACE, QUESTIONS, STATEMENTS};
 use crate::taking::Last;
 use line::{deadline_in, read_clock};
 use pg_client::{Cause, Connection, Row, Who, close, open, read};
@@ -191,7 +191,7 @@ pub(crate) fn left(deadline: u64) -> u32
 #[partial]
 #[never_panics]
 #[unconfined]
-fn enter(server: &Server) -> Result<Connection, Cause>
+fn enter(server: &Server) -> Result<Connection<'static>, Cause>
     requires { 0 < server.now.port }
     always io { Own (rules.Entering server.now io.old) io.log }
     ensures io { rules.Entered server.now io.old io.new result }
@@ -210,7 +210,7 @@ fn enter(server: &Server) -> Result<Connection, Cause>
         LIMIT,
         &who,
         &STATEMENTS,
-        QUESTION,
+        &QUESTIONS,
     )
 }
 
@@ -238,7 +238,7 @@ fn enter(server: &Server) -> Result<Connection, Cause>
 pub(crate) fn look(
     server: &Server,
     partition: Partition,
-) -> Result<(Connection, Option<Place>, u64), Cause>
+) -> Result<(Connection<'static>, Option<Place>, u64), Cause>
     requires { 0 < server.now.port }
     always io { Own (rules.Looking server.now partition io.old) io.log }
     ensures io { rules.Looked server.now partition io.old io.new result }
@@ -257,7 +257,7 @@ pub(crate) fn look(
         },
     ];
     let limit_ms = left(deadline);
-    let (rows, connection) = read(connection, &values, limit_ms)?;
+    let (rows, connection) = read(connection, &PLACE, &values, limit_ms)?;
     match place_in(&rows) {
         Some(place) => Ok((connection, place, deadline)),
         None => {
@@ -302,7 +302,10 @@ pub(crate) fn look(
 #[partial]
 #[never_panics]
 #[unconfined]
-pub fn start(server: &Server, partition: Partition) -> Result<(Connection, Option<Place>), Cause>
+pub fn start(
+    server: &Server,
+    partition: Partition,
+) -> Result<(Connection<'static>, Option<Place>), Cause>
     requires { 0 < server.now.port }
     always io { Own (rules.Looking server.now partition io.old) io.log }
     ensures io { rules.Started server.now partition io.old io.new result }

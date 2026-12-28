@@ -101,3 +101,23 @@ Com o catálogo inteiro, na mesma máquina de antes, as antigas e as novas deram
 - Ele tomava uma linha certa do log por errada. Se o servidor se conecta de novo enquanto o PostgreSQL termina de parar, é o próprio PostgreSQL que recusa, com o código `57P03`. A frase para o assistente é a mesma.
 
 **Não verificado:** servidores em contêineres, cuja memória o script não vê. Isso vem com as imagens deles.
+
+## O cliente em Rattle, com várias perguntas
+
+28/12/2026, no mini PC. O `open` recebe uma lista de perguntas, e o `read` escolhe uma pelo nome ([decisão 67](../adr/0067-many-questions-by-their-names.pt-BR.md)). O consumer usa o mesmo cliente, então as provas dele também mudaram, e a sua imagem pública também muda.
+
+**Foi rápido.** Entre a primeira linha da especificação e o primeiro build com todas as provas, passaram menos de 20 minutos. As provas do socket, do login e da transação só tiveram de levar um campo a mais. Nenhum contrato ficou mais fraco.
+
+**O que travou:**
+
+- **Uma lista que vive tanto quanto o programa.** A conexão do consumer guarda a sua lista, então a lista não pode ser da função que a abre. O compilador pediu `const_eval` na regra do crate. Com isso, os fatos da prova mudaram de lugar, e uma prova teve de dizer o nome da lista de comandos.
+- **Um lema que o `grind` não achou:** dois textos que o programa vê como os mesmos são iguais. Por indução, levou poucas linhas.
+- **Um erro no servidor falso,** e não no cliente. Ele respondia por uma pergunta a menos do que o cliente tinha preparado, e o cliente recusou, como devia.
+
+**O código foi quebrado de propósito, 13 vezes,** como fazer sempre a primeira pergunta, comparar só o tamanho do nome, ou conferir só a primeira pergunta da lista. A prova recusou todas.
+
+**Os bytes do consumer são os mesmos.** Que a pergunta dele tem o nome `question`, e que nenhuma outra sai, está provado. Que os comandos não mudaram está só testado: o programa de antes e o de agora leram os mesmos dois tópicos, e os 748.414 bytes que cada um enviou ao PostgreSQL foram iguais. As mensagens do login ficaram de fora, porque mudam a cada vez.
+
+**Com um PostgreSQL 19 real:** duas perguntas em qualquer ordem e repetidas, também antes de um lote, um nome que não existe, o nome de um comando, e o erro `42P05` para um nome que vem duas vezes.
+
+**Não verificado:** oito perguntas de uma vez, que vêm com o servidor.
