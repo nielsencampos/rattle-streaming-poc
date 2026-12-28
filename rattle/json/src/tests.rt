@@ -219,9 +219,11 @@ fn a_text_has_few_escapes() {
     for byte in 0..32u8 {
         all.push(byte as char);
     }
-    let line =
-        br#""\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\t\n\u000b\f\r\u000e\u000f\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f""#;
-    writes(&Json::text(all.as_str()), line);
+    let mut line = Vec::new();
+    line.extend_from_slice(br#""\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\t\n\u000b\f\r"#);
+    line.extend_from_slice(br"\u000e\u000f\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017");
+    line.extend_from_slice(br#"\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f""#);
+    writes(&Json::text(all.as_str()), &line);
     writes(&Json::text("\"\\/"), br#""\"\\/""#);
     writes(&Json::text(""), b"\"\"");
     let others = " ~\u{7f}é\u{2028}\u{2029}\u{ffff}😀";

@@ -37,6 +37,6 @@ How much each module of `rattle/` took to write and to prove. Each pull request 
 | `event` | 5 | 780, and 3,708 of tests | 507 | 1,277 | 4 s | about 34, and 105 broken on purpose |
 | `consumer` | 5 | 3,771, and 2,503 of tests | 997 | 2,482 | 11 s | about 116, and 177 broken on purpose |
 | Phase 5, in all | 5 | 4,938, and 7,010 of tests | 1,744 | 4,445 | 7 min 42 s from empty caches, with 12 jobs, and with Phases 2 to 4 | about 157, and 311 broken on purpose |
-| `json` | 6 | 906, and 1,604 of tests | 643 | 3,296 | 8 s | about 60, and 79 broken on purpose |
+| `json` | 6 | 1,316, and 1,707 of tests | 792 | 4,295 | 9 s | about 100, and 103 broken on purpose |
 
 Until Phase 4, `line` was a part of `client`, so the line of Phase 3 counts both, as they were at the end of it. The tries that `line` took back then are in the ones of `client`. The line of Phase 4a counts `line` too, and 4 programs broken on purpose that are in the ones of `client`. The line of Phase 4 counts everything of both parts, and each program broken on purpose once, also when it is in the lines of two modules. The line of Phase 5 is the sum of its three modules: what the phase changed in the older ones is in their own lines.

@@ -7,8 +7,8 @@
 //! and that the value it gives is the one that is written. It never panics and always ends,
 //! whatever the bytes are.
 //!
-//! A value is always good JSON: a text is a `str`, which is in UTF-8, a number has a type of its own,
-//! which only has numbers of JSON, and lists and objects are made only from values. So `write`
+//! A value is always good JSON: a text is a `str`, which is in UTF-8, a number has a type of its
+//! own, which only has numbers of JSON, and lists and objects are made only from values. So `write`
 //! cannot fail. What it gives is one of the ways of `Written` to write the value, so `read` gives
 //! the same value back, and it has no byte below 32, so no line break inside.
 //!
@@ -44,8 +44,8 @@ ghost { use Rattle.core.specs.Numbers.Decimal as decimal };
 ghost { from native.Bool use leb };
 ghost { from std.List use map };
 
-/// A JSON value, which was read or made. It has its own copy of all that it needs, and frees it when
-/// it is gone.
+/// A JSON value, which was read or made. It has its own copy of all that it needs, and frees it
+/// when it is gone.
 #[derive(Drop)]
 pub struct Json {
     /// The nodes of the value.
@@ -217,8 +217,9 @@ impl Json {
     ///
     /// Args:
     ///     members: The names, with no escape, and their values, in their order. The names are
-    ///         copied. The texts of the values are moved and not copied, which is only measured, and
-    ///         not proved. A name that comes twice stays twice: this library does not prevent it.
+    ///         copied. The texts of the values are moved and not copied, which is only measured,
+    ///         and not proved. A name that comes twice stays twice: this library does not prevent
+    ///         it.
     ///
     /// Returns:
     ///     The object.
