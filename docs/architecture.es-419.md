@@ -312,7 +312,7 @@ README.md                por dónde empezar
 | El programa del consumer en Go | Go | 5 | Probado con un Kafka y un PostgreSQL reales, también detenidos y muertos |
 | Las imágenes de los tres consumers | Docker | 5 | Probadas en contenedores reales, también detenidos y muertos. El CI prueba la pública del consumer en Rattle, y solo la máquina que tiene el compilador la construye |
 | Una imagen con el compilador, para repetir las pruebas formales | Docker | 5 | Todas las pruebas formales corrieron en ella, desde cero. El CI no la construye |
-| La comparación de lo que dejan los consumers | Python | 5 | Los tres dejan lo mismo. También puesta a prueba con otros equivocados |
+| La comparación de lo que dejan los consumers | Python | 5 | Los tres dejan lo mismo, también con el catálogo completo del USGS. También puesta a prueba con otros equivocados |
 | Los otros dos consumers, que lo verifican | Python y Go | 5 | Listos |
 | Servidores MCP | Rattle, Go y Python | 6 | Planeada |
 

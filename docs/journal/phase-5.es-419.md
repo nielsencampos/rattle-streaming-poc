@@ -1891,3 +1891,21 @@ El mismo resultado, con un esfuerzo muy diferente. Las líneas se cuentan como e
 **No es una comparación de lenguajes.** Python y Go usan clientes listos, y el de Rattle tiene los suyos, escritos desde cero. Buena parte de la diferencia es eso. Lo que el esfuerzo compra está en las partes demostradas, y los diarios dicen cuáles son.
 
 **No verificado:** la demora entre Kafka y la tabla, porque aquí la hora en Kafka es inventada. Eso necesita el producer en vivo.
+
+## El final de la fase
+
+28/12/2026. La fase fue del 25/12/2026 a este día. Lo que pidió el plan, y dónde está:
+
+| Pedido | Entregado |
+|---|---|
+| El consumer en Rattle, como un servicio que siempre exige la contraseña | `rattle/consumer`, con el camino del offset probado |
+| Los consumers en Python y en Go, para verificarlo | Los tres dejan las mismas tablas, también con el catálogo completo |
+| Una prueba de caída | El programa y sus servidores muertos, detenidos y congelados: nada perdido ni repetido |
+| Un `record` sin hora, y cuántos eventos por segundo | Los dos arriba, en esta página |
+| El ensayo de la Fase 7 | [Pasó](#el-ensayo-de-la-fase-7-con-el-catálogo-completo). La Fase 7 usa el catálogo completo |
+
+**La auditoría del final de la fase no encontró ningún defecto en los programas,** y encontró dos frases viejas en el README: una decía que faltaban las imágenes y el ensayo, y la otra que el consumer en Rattle solo corre donde está el compilador. Las dos están corregidas. Leyó lo que cambió desde la lectura de antes de las imágenes, y el centro del consumer en Python. No leyó todo el proyecto de nuevo.
+
+**Un test falló una vez en el CI, y la causa no está demostrada.** En `TestKafkaGoesAway`, de Go, Kafka no volvió después de que se lo mató. La segunda ejecución pasó. Docker todavía puede mostrar un contenedor como activo hasta unos 160 ms después de su final, y Compose podría entonces dejarlo como está. Pero 101 muertes seguidas de un inicio, aquí, nunca fallaron, así que no se cambió nada. Si la falla vuelve, hay que empezar por ahí.
+
+**Queda para la Fase 7:** las [tres preguntas](#preguntas-para-la-fase-7) del ensayo, y las medidas finales.

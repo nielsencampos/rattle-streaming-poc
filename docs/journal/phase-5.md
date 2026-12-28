@@ -1891,3 +1891,21 @@ The same result, with a very different effort. The lines are counted as in the [
 **It is not a comparison of languages.** Python and Go use ready clients, and the one in Rattle has its own, written from zero. A good part of the difference is that. What the effort buys is in the parts that are proved, and the journals say which ones.
 
 **Not checked:** the delay between Kafka and the table, since the time in Kafka is invented here. It needs the producer running live.
+
+## The end of the phase
+
+2026-12-28. The phase took from 2026-12-25 to this day. What the plan asked for, and where it is:
+
+| Asked | Delivered |
+|---|---|
+| The consumer in Rattle, as a service that always asks for the password | `rattle/consumer`, with the path of the offset proved |
+| The consumers in Python and Go, to check it | The three leave the same tables, also with the whole catalog |
+| A crash test | The program and its servers killed, stopped and frozen: nothing lost or repeated |
+| A record with no time, and how many events a second | Both above, in this page |
+| The rehearsal of Phase 7 | [Passed](#the-rehearsal-of-phase-7-with-the-whole-catalog). Phase 7 uses the whole catalog |
+
+**The audit of the end of the phase found no defect in the programs,** and two old sentences in the README: one said that the images and the rehearsal were missing, and the other that the consumer in Rattle only runs where the compiler is. Both are corrected. It read what changed since the reading before the images, and the core of the consumer in Python. It did not read the whole project again.
+
+**A test failed once in the CI, and its cause is not proved.** In `TestKafkaGoesAway`, of Go, Kafka did not start again after it was killed. The second run passed. Docker may still list a container as running for up to about 160 ms after it ends, and Compose could then leave it as it is. But 101 kills followed by a start, here, never failed, so nothing was changed. If it comes back, this is where to look first.
+
+**Left for Phase 7:** the [three questions](#questions-for-phase-7) of the rehearsal, and the final measurements.

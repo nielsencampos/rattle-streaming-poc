@@ -20,7 +20,7 @@ What was tried, what got stuck, how it was solved and how long it took.
 - [Phase 2](../docs/journal/phase-2.md): the messages of Kafka, proved in Rattle and tested with a real broker, and the two blind spots of the proofs that review found.
 - [Phase 3](../docs/journal/phase-3.md): the Kafka client, proved in Rattle and tested with a real Kafka that stops, dies and comes back, what the review could make the proof accept, and the defect that the tests found in our producer.
 - [Phase 4](../docs/journal/phase-4.md): the PostgreSQL client, proved in Rattle, the entry with a password, only in a server that signs, the kills in the middle of batches with a real PostgreSQL, and what to do when nobody knows if a batch was saved.
-- [Phase 5](../docs/journal/phase-5.md): the earthquake consumer, in progress. The one in Rattle is written, with the path of the offset proved, and the ones in Python and Go leave the same tables. The [images](../docs/consumer.md#in-a-container) are public. A rehearsal with the whole catalog is missing.
+- [Phase 5](../docs/journal/phase-5.md): the earthquake consumer, in Rattle, with the path of the offset proved, and two others, in Python and Go, to check it. The three read the 4,937,093 events of the whole catalog of the USGS and left the same tables, with none lost or repeated. Their [images](../docs/consumer.md#in-a-container) are public.
 
 ## What it is
 
@@ -28,7 +28,7 @@ The USGS publishes the earthquakes of the whole world. A producer, in Python, re
 
 ## Where it is now
 
-Phases 0 to 4 are done, and the [plan](../docs/plan.md) describes them all. Phase 5, the earthquake consumer, is in progress.
+Phases 0 to 5 are done, and the [plan](../docs/plan.md) describes them all. Next is Phase 6, the MCP servers.
 
 | Phase | What it brings | State |
 |---|---|---|
@@ -37,7 +37,7 @@ Phases 0 to 4 are done, and the [plan](../docs/plan.md) describes them all. Phas
 | 2 | The messages of Kafka, in Rattle | Done |
 | 3 | Kafka client, in Rattle | Done |
 | 4 | PostgreSQL client, in Rattle | Done |
-| 5 | Earthquake consumer, in Rattle, checked by others in Python and Go | In progress |
+| 5 | Earthquake consumer, in Rattle, checked by others in Python and Go | Done |
 | 6 | MCP servers, to ask about the earthquakes | Not started |
 | 7 | Report and final review | Only this site |
 
@@ -74,7 +74,7 @@ Phases 0 to 4 are done, and the [plan](../docs/plan.md) describes them all. Phas
 
 - That those responses are the ones that Kafka sent. A real Kafka was stopped, killed and limited, and the client was killed 689 times in one run: nothing was lost, repeated or out of order.
 - That PostgreSQL keeps what it confirmed, and undoes a transaction whose connection closed before `COMMIT`. In one run with a real one, the client was killed or told to leave more than 600 times, and the server went away 12 times: nothing was lost or repeated.
-- The rest of the consumer: its SQL, its log, its waits, and what happens when it is killed, or its servers are killed, stopped or frozen. Two other consumers, in Python and in Go, leave the same tables.
+- The rest of the consumer: its SQL, its log, its waits, and what happens when it is killed, or its servers are killed, stopped or frozen. Two other consumers, in Python and in Go, leave the same tables, also with the whole catalog of the USGS.
 - The producer, which is in Python. Its first real run published 1,812 earthquakes in Kafka.
 - That a decoder keeps the same stack and reserves no memory before its checks, however many items. Tests with a million items show it, and the code uses loops, with no recursion.
 - What the values of Kafka mean, such as an offset of -1 with an error. The specs say which bytes come, not what Kafka means by them.
