@@ -86,3 +86,18 @@ El responsable del proyecto aprobó cinco decisiones: un [ensayo](../plan.es-419
 28/12/2026. El cliente en Rattle solo acepta una pregunta que empieza con `SELECT`, y las ocho consultas del contrato empezaban con un comentario, seis de ellas con un `WITH` después. Se notó al preparar la sesión del cliente en Rattle, después de los servidores en Python y en Go. El `WITH` y el comentario pasaron adentro del `SELECT`, y la especificación en Rattle queda como estaba.
 
 Con el catálogo entero, en la misma máquina de antes, las viejas y las nuevas dieron las mismas respuestas a 11 preguntas, con los dos modos que tiene PostgreSQL de planear. Los tiempos son los mismos, salvo el ruido: como máximo 26 ms más, en una pregunta de 209.
+
+## El script del ensayo
+
+28/12/2026, en el contenedor en la nube. `scripts/rehearse_mcp.py` hace la parte sin IA del [ensayo](../plan.es-419.md#un-ensayo-de-los-servidores-mcp), antes de que exista un servidor en Rattle. Esto no es el ensayo: ese tendrá los tres servidores, y solo sus números van a `measurements/`.
+
+**Pregunta lo que un asistente preguntaría,** del mayor terremoto de la semana a los conteos de todos los tiempos, tres veces en cada versión del protocolo. La respuesta correcta viene de otro SQL, más simple, y el resto se calcula en Python. Después vienen todos los valores erróneos del contrato y las líneas extrañas. Por último, PostgreSQL se reinicia, se detiene, y se detiene en medio de una pregunta, con todos los servidores ahí.
+
+**Con el catálogo entero, el de Python y el de Go pasaron:** 19 preguntas, todas correctas y con los mismos bytes en los dos, y las tablas como estaban. La respuesta más lenta tardó 1,1 segundos, con tests corriendo al lado. El de Go usó como máximo 17 MB de memoria, y el de Python, 93. Esos tiempos son de una máquina compartida, y no dicen cuál es el más rápido.
+
+**Los errores estaban en el script:**
+
+- Una respuesta errónea apagaba la comparación de los bytes. Un servidor que miente a propósito, en los tests, lo mostró.
+- Tomaba una línea correcta del log por errónea. Si el servidor se conecta de nuevo mientras PostgreSQL todavía se está deteniendo, es el propio PostgreSQL el que lo rechaza, con el código `57P03`. La frase para el asistente es la misma.
+
+**No verificado:** servidores en contenedores, cuya memoria el script no ve. Eso viene con sus imágenes.

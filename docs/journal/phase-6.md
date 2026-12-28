@@ -86,3 +86,18 @@ The maintainer approved five choices: a [rehearsal](../plan.md#a-rehearsal-of-th
 2026-12-28. The client in Rattle takes only a question that starts with `SELECT`, and all eight queries of the contract started with a comment, six of them with a `WITH` after it. It was noticed while the session of the client in Rattle was being prepared, after the servers in Python and in Go. The `WITH` and the comment went inside the `SELECT`, and the specification in Rattle stays as it was.
 
 With the whole catalog, in the same machine as before, the old and the new ones gave the same answers to 11 questions, with the two ways that PostgreSQL has to plan. The times are the same, but for the noise: at most 26 ms more, in a question of 209.
+
+## The script of the rehearsal
+
+2026-12-28, in the container in the cloud. `scripts/rehearse_mcp.py` does the part with no AI of the [rehearsal](../plan.md#a-rehearsal-of-the-mcp-servers), before there is a server in Rattle. This is not the rehearsal: that one has the three servers, and only its numbers go to `measurements/`.
+
+**It asks what an assistant would,** from the largest of the week to the counts of all time, three times in each version of the protocol. The right answer comes from other SQL, simpler, and the rest is worked out in Python. Then come all the wrong values of the contract and the strange lines. Last, PostgreSQL starts again, stops, and stops in the middle of a question, with all the servers there.
+
+**With the whole catalog, nothing was wrong in Python nor in Go:** 19 questions, all of them right and with the same bytes in both, and the tables as they were. The slowest answer took 1.1 seconds, with tests running beside it. Go used 17 MB of memory at most, and Python 93. These times are of a shared machine, and say nothing about which is faster.
+
+**The mistakes were in the script:**
+
+- A wrong answer turned off the comparison of the bytes. A server that lies on purpose, in the tests, showed it.
+- It took a good line of the log for a wrong one. If the server connects again while PostgreSQL still stops, PostgreSQL itself says no, with the code `57P03`. The sentence for the assistant is the same.
+
+**Not checked:** servers in containers, whose memory the script does not see. That comes with their images.
