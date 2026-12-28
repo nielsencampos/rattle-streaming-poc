@@ -36,7 +36,7 @@ scripts/build_rattle_image.sh
 docker compose --env-file .env -f docker/docker-compose.yml up --detach consume-rattle
 ```
 
-Its labels say where the program comes from: the commits of this project and of Rattle, the SHA-256 of the compiler and of the program, and the pull request with the output of the proofs. The CI neither builds nor tests this image.
+Its labels say where the program comes from: the commits of this project and of Rattle, the SHA-256 of the compiler and of the program, and the pull request with the output of the proofs. The CI does not build this image. It tests the public one, and fails if `rattle/` is not the same as in the commit of its label.
 
 The three are also public in the [packages of the project](https://github.com/nielsencampos?tab=packages&repo_name=rattle-streaming-poc), for x86-64, and the [release](https://github.com/nielsencampos/rattle-streaming-poc/releases) of each tag has their digests. So the one in Rattle also runs on a computer with no compiler. The second command gives it the name that Compose looks for:
 

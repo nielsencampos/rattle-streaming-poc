@@ -308,7 +308,7 @@ README.md                por onde começar
 | As verificações de cada record e as linhas de log, para o consumer em Go | Go | 5 | Testadas com os exemplos compartilhados |
 | O que o consumer em Go salva no PostgreSQL, em partes | Go | 5 | Testado com um PostgreSQL real |
 | O programa do consumer em Go | Go | 5 | Testado com um Kafka e um PostgreSQL reais, também parados e mortos |
-| As imagens dos três consumers | Docker | 5 | Testadas em contêineres reais, também parados e mortos. A do consumer em Rattle, só na máquina que tem o compilador |
+| As imagens dos três consumers | Docker | 5 | Testadas em contêineres reais, também parados e mortos. O CI testa a pública do consumer em Rattle, e só a máquina que tem o compilador a constrói |
 | Uma imagem com o compilador, para repetir as provas | Docker | 5 | Todas as provas rodaram nela, do zero. O CI não a constrói |
 | A comparação do que os consumers deixam | Python | 5 | O resultado dos três é igual. Também testada com outros errados |
 | Os outros dois consumers, que o conferem | Python e Go | 5 | Prontos |

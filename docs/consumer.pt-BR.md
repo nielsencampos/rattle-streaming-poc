@@ -36,7 +36,7 @@ scripts/build_rattle_image.sh
 docker compose --env-file .env -f docker/docker-compose.yml up --detach consume-rattle
 ```
 
-As etiquetas dela dizem de onde o programa vem: o commit deste projeto e o do Rattle, o SHA-256 do compilador e o do programa, e o pull request com a saída das provas. O CI não constrói nem testa esta imagem.
+As etiquetas dela dizem de onde o programa vem: o commit deste projeto e o do Rattle, o SHA-256 do compilador e o do programa, e o pull request com a saída das provas. O CI não constrói esta imagem. Ele testa a pública, e falha se `rattle/` não for igual ao do commit da etiqueta dela.
 
 As três também são públicas, nos [pacotes do projeto](https://github.com/nielsencampos?tab=packages&repo_name=rattle-streaming-poc), para x86-64, e a [release](https://github.com/nielsencampos/rattle-streaming-poc/releases) de cada tag tem os digests delas. Assim, a do Rattle também roda em um computador sem o compilador. O segundo comando dá a ela o nome que o Compose procura:
 

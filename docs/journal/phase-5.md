@@ -1778,5 +1778,6 @@ Before that, `compare_consumers.py` ran the image and `uv run consume` in its tw
 - **The one in Rattle ran on another computer,** downloaded, with no compiler: a container in the cloud, with a real Kafka and a real PostgreSQL. It saved a whole topic, stopped at a wrong password, and went on after being killed in the middle of a part.
 - **What was missing: the licenses.** The images in Go and in Rattle had only the program, which has code of other projects inside. Those licenses ask to go with it. Now `/licenses` has them: the ones of Go and of each module, or the ones of the library of Rattle. A new test looks for them, and it failed with the two images of the table. The one in Python and the one with the compiler already had theirs.
 - **The size of the one in Rattle grows:** the licenses have about 61 kB compressed, half as much as the program.
+- **The CI now tests the image in Rattle too,** as the plan asked for when it became public. It downloads it by its digest, runs the same tests of the other two, and fails if `rattle/` changed after the commit of its label. So each change to `rattle/` needs a new public image. The proofs stay on the mini PC.
 
 **Not checked:** the new image in Rattle, which only the mini PC can build. The step that copies the licenses ran inside the image with the compiler, which has the same Rattle.
