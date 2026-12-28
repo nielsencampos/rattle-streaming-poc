@@ -45,6 +45,18 @@ The limit is 5 seconds. An index would make some of these faster, and each event
 
 **Each query starts with `SELECT`,** since the client in Rattle takes no other as a question ([decision 35](0035-a-signal-does-not-stop-a-save.md)). A `WITH` goes inside it, where PostgreSQL refuses one that writes.
 
+A `WITH` outside, before the `SELECT`, would be easier to read, and gives the same answers in the same time. But the client would then have to take a question that starts with `WITH`, and one of these may change rows:
+
+```sql
+WITH changed AS (UPDATE earthquakes SET place = '' RETURNING *) SELECT * FROM changed
+```
+
+- **For `tremor_mcp`,** PostgreSQL would still refuse it: this user can only read.
+- **For the consumer in Rattle,** it would not. It uses the same client, and its user can insert and update. What the client refuses is the only barrier there.
+- **Inside a `SELECT`,** PostgreSQL refuses a `WITH` that writes, for any user.
+
+The price is one more level of indentation. It does not close everything: a `SELECT` may still call a function that writes (decision 35).
+
 ## Consequences
 
 - The servers do not check each other in the SQL: a mistake in it is in the three. `cases.json` has the answers over rows made on purpose, and the rehearsal compares with SQL written apart.
