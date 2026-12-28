@@ -24,6 +24,7 @@ The proofs run where the compiler was built. The pull request brings the command
 - Whoever reviews has to trust the output that was pasted, or run it again.
 - Anybody can repeat it from the pinned commit, with enough memory and time.
 - If an official binary appears, this decision should be made again.
+- An image with the finished compiler, for whoever wants to repeat the proofs, came in Phase 5: [decision 63](0063-an-image-with-the-compiler.md).
 
 ## Measured again, on 2026-12-24
 

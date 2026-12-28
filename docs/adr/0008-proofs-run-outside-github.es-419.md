@@ -24,6 +24,7 @@ Las pruebas corren donde se compiló el compilador. El pull request trae el coma
 - Quien revisa debe confiar en la salida pegada o correrla de nuevo.
 - Cualquier persona puede repetirlo desde el commit fijado, con memoria y tiempo suficientes.
 - Si aparece un binario oficial, esta decisión se debe volver a tomar.
+- Una imagen con el compilador listo, para quien quiere repetir las pruebas formales, llegó en la Fase 5: [decisión 63](0063-an-image-with-the-compiler.es-419.md).
 
 ## Medido de nuevo, el 24/12/2026
 

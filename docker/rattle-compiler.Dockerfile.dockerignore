@@ -1,0 +1,4 @@
+# Docker gets nothing of the project but these, so .env and .git never go in.
+*
+!docker/build/rattle
+!docker/rattle-compiler.sh

@@ -24,6 +24,7 @@ As provas rodam onde o compilador foi compilado. O pull request traz o comando, 
 - Quem revisa precisa confiar na saída colada ou rodar de novo.
 - Qualquer pessoa pode repetir a partir do commit fixado, com memória e tempo suficientes.
 - Se aparecer um binário oficial, esta decisão deve ser refeita.
+- Uma imagem com o compilador pronto, para quem quer repetir as provas, veio na Fase 5: [decisão 63](0063-an-image-with-the-compiler.pt-BR.md).
 
 ## Medido de novo, em 24/12/2026
 

@@ -125,6 +125,16 @@ Este es el consumer en Python, que no tiene prueba formal. La [página del consu
 
 Para empezar de cero, `docker compose --env-file .env -f docker/docker-compose.yml down --volumes` **borra todo** en Kafka y en PostgreSQL. También es la salida si el primer arranque falló o para usar contraseñas nuevas.
 
+### Repetir las pruebas formales
+
+Una imagen tiene el compilador de Rattle listo y todo lo demás que necesitan las pruebas formales ([decisión 63](docs/adr/0063-an-image-with-the-compiler.es-419.md)). **Todavía no está publicada:** hasta entonces, solo la computadora que construyó el compilador puede hacerla, con `scripts/build_compiler_image.sh`. En la raíz del proyecto:
+
+```bash
+docker run --rm --volume "$PWD":/code:ro ghcr.io/nielsencampos/tremor-rattle-compiler:3237c14
+```
+
+Copia `rattle/` y `scripts/`, corre `scripts/check_rattle.sh` en la copia y muestra el resumen. Nada cambia en tu carpeta. Pide unos 19 GiB de memoria con 12 procesos, o 17 GiB con `--jobs=4` al final, 15 GB de disco y un procesador x86-64 con AVX2. Cada vez descarga Rust, unos 800 MB, y prueba todo desde cero. Confía en el compilador que construimos nosotros, que no trae una prueba formal sobre sí mismo.
+
 ## Lee más
 
 | Para saber | Lee |
