@@ -1890,6 +1890,8 @@ The same result, with a very different effort. The lines are counted as in the [
 
 **Corrected on the same day:** the line of Go said 3,401. It counted the 738 lines of `go/internal/servers`, which only the tests use.
 
+**The line of Python is only of its own folder,** `tremor_consumer`. It also uses two files of the producer, with 383 lines: `message.py`, which reads the message, and `settings.py`. The line of Go has its own code for both. A part of `message.py` only writes the message, and the consumer does not use it.
+
 **It is not a comparison of languages.** Python and Go use ready clients, and the one in Rattle has its own, written from zero. A good part of the difference is that. What the effort buys is in the parts that are proved, and the journals say which ones.
 
 **Not checked:** the delay between Kafka and the table, since the time in Kafka is invented here. It needs the producer running live.
