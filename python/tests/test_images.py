@@ -27,7 +27,7 @@ from doc_files import ROOT
 from real_kafka import COMPOSE, broker, docker
 
 # The services of Compose, one for each image. A new one goes through every test.
-SERVICES = ["consume-go"]
+SERVICES = ["consume-go", "consume-python"]
 EXAMPLE = ROOT / ".env.example"
 # How long a consumer with nothing to do may take to leave. Docker kills it after 10 seconds.
 QUICK_S = 5
@@ -259,15 +259,18 @@ def test_no_password_inside(built: tuple[str, Path]) -> None:
 
 def test_what_it_is_made_of() -> None:
     """
-    Every image that a Dockerfile starts from has a tag and a digest, and the one of Go has the
-    version of `go.mod`. Docker gets only the files of a list, and none that is hidden, as `.env`.
+    Every image that a Dockerfile starts from has a tag and a digest, the one of Go has the version
+    of `go.mod`, and the one of Python has the version of `.python-version`. Docker gets only the
+    files of a list, and none that is hidden, as `.env`. A line with no `!` only takes files away.
     """
     files = {file.name: file.read_text() for file in COMPOSE.parent.glob("*.Dockerfile")}
     bases = [base for text in files.values() for base in re.findall(r"^FROM (\S+)", text, re.M)]
     version = re.search(r"^go (\S+)$", (ROOT / "go" / "go.mod").read_text(), re.MULTILINE)
+    python = (ROOT / "python" / ".python-version").read_text().strip()
 
     assert version is not None
     assert f"FROM golang:{version[1]}-" in files["consumer-go.Dockerfile"]
+    assert f"FROM python:{python}-" in files["consumer-python.Dockerfile"]
 
     for base in set(bases) - {"scratch"}:
         assert re.fullmatch(r"[\w/]+:[\w.-]+@sha256:[0-9a-f]{64}", base)
@@ -276,4 +279,5 @@ def test_what_it_is_made_of() -> None:
         lines = (COMPOSE.parent / f"{name}.dockerignore").read_text().splitlines()
         first, *others = [line for line in lines if not line.startswith("#")]
         assert first == "*"
-        assert all(re.fullmatch(r"!\w[^*]*", line) and "/." not in line for line in others)
+        lets_in = [line for line in others if line.startswith("!")]
+        assert all(re.fullmatch(r"!\w[^*]*", line) and "/." not in line for line in lets_in)

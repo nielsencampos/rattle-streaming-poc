@@ -222,8 +222,9 @@ Every folder of the first two levels, and the files that matter most. `scripts/c
   workflows/             the CI
     ci.yml               the checks of each pull request
 assets/                  the logo
-docker/                  Kafka, PostgreSQL and the image of a consumer, on this machine only
+docker/                  Kafka, PostgreSQL and the images of the consumers, on this machine only
   consumer-go.Dockerfile the image of the consumer in Go
+  consumer-python.Dockerfile the image of the consumer in Python
   docker-compose.yml     the images, the ports and the topic
   postgres/              creates the three users of the database
 docs/                    the texts, each one in three languages
@@ -302,7 +303,7 @@ README.md                where to start
 | The checks of each record and the log lines, for the consumer in Go | Go | 5 | Tested with the shared examples |
 | What the consumer in Go saves in PostgreSQL, in parts | Go | 5 | Tested with a real PostgreSQL |
 | The program of the consumer in Go | Go | 5 | Tested with a real Kafka and a real PostgreSQL, also stopped and killed |
-| The image of the consumer in Go | Docker | 5 | Tested in a real container, also stopped and killed |
+| The images of the consumers in Go and in Python | Docker | 5 | Tested in real containers, also stopped and killed |
 | The comparison of what the consumers leave | Python | 5 | The three leave the same. Also tested with wrong ones |
 | The other two consumers, which check it | Python and Go | 5 | Ready |
 | MCP servers | Rattle, Go and Python | 6 | Planned |

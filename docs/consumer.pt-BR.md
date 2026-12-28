@@ -21,7 +21,7 @@ O endereço é sempre `127.0.0.1`, o banco é `tremor` e a partição é a 0. Ne
 
 ### Em um contêiner
 
-O de Go também tem uma imagem. Na raiz do projeto, com o Kafka e o PostgreSQL rodando e o `.env` pronto, estes comandos constroem e iniciam o consumer, mostram o log e o param:
+O de Go e o de Python também têm uma imagem: `consume-go` e `consume-python`. Na raiz do projeto, com o Kafka e o PostgreSQL rodando e o `.env` pronto, estes comandos constroem e iniciam o de Go, mostram o log e o param. Para o de Python, só o nome muda:
 
 ```bash
 docker compose --env-file .env -f docker/docker-compose.yml up --detach --build consume-go
