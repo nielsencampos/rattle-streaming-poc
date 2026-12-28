@@ -1792,4 +1792,29 @@ Before that, `compare_consumers.py` ran the image and `uv run consume` in its tw
 
 **A real piece,** everything before 1975, took 45 seconds: 97,246 events, 7 MB compressed. It is the number that the USGS counts for the same period. The reader of the producer took all of them: none was malformed, no ID came twice, and they were in the order of time. A message has 110 bytes on average.
 
-**Not checked:** the whole catalog. The download that counts is made on the mini PC, and its SHA-256 comes here.
+**The whole catalog,** up to the end of 2026-12-27, was downloaded on the mini PC on the next day: 4,937,093 events in 416 answers, 402,418,555 bytes. The USGS cut the connection once, and the script asked again by itself. The SHA-256 is in [catalog.sha256](../../measurements/catalog.sha256).
+
+**Not checked:** whether another download gives the same bytes. It should not, since the USGS changes its events.
+
+## The program of the rehearsal
+
+2026-12-28, in a container in the cloud with 4 cores. `scripts/rehearse.py` does the whole [rehearsal of Phase 7](../plan.md#a-rehearsal-of-phase-7) with one command: it fills the topic with the catalog, runs the three public images one at a time, measures them and compares the tables.
+
+- **The programs do not change.** The administrator says which schema `tremor_consumer` uses, with `search_path`, and the migrations go to the same schema. Each run has its own: `go_1`, `python_1` and `rattle_1`.
+- **Each consumer has two processors for itself:** one thread of each of two cores, and the other thread of those cores stays idle. Kafka and PostgreSQL have the others. With fewer than three cores that is not possible, and the results say which ones were used.
+- **PostgreSQL compares the tables,** with `EXCEPT ALL`, since millions of rows do not fit in the memory of the program.
+- **Each record of the topic is looked for in the tables.** The maintainer asked how a loss would be seen, and equal tables were not enough: the three could lose the same record. Each record has a time that says its offset, and the tables keep it. So PostgreSQL looks for every offset, among the saved and the refused, and each one has to be there once.
+- **The tables stay, with `--keep`,** in a PostgreSQL that is only of the rehearsal. The maintainer wants to review the data.
+- **What is strange fails:** a line of the log that a good run does not have, a count that is not the one of the tables, a consumer that stands still for 2 minutes, or an exit code that is not 0.
+
+**What came up while it was made:**
+
+| What | What was done |
+|---|---|
+| Docker counted zero bytes written by PostgreSQL, which had just written its files. The Docker of this container uses the old version of the control groups of Linux | The program does not start where nobody counts, unless `--without-disk` says so |
+| Docker refused `-1` as the limit of a log, which was meant to be no limit | The limit is 1,000 GB |
+| A consumer gathers records for up to 5 seconds, or 1 MiB ([decision 19](../adr/0019-checkpoints-that-kafka-waits-for.md)), so the last part may wait for records that never come | That wait is counted in the total time, and the results also give it apart |
+
+**Checked:** 15,182 real events, everything before 1944, in 25 seconds for all of it. The three saved 11,983 and refused 3,199, with equal tables, and the count of each log is the one of its tables. A test sends one consumer to a port where nobody is, and the program says what is missing.
+
+**Not checked:** the whole catalog, the mini PC, and the bytes written to disk, which this container cannot count. A load this small does not say which one is faster.

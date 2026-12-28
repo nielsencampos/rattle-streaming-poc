@@ -1792,4 +1792,29 @@ Antes disso, o `compare_consumers.py` rodou a imagem e o `uv run consume` nos se
 
 **Um pedaço de verdade,** tudo antes de 1975, levou 45 segundos: 97.246 eventos, 7 MB comprimidos. É o número que a USGS conta para o mesmo período. O leitor do producer aceitou todos: nenhum estava malformado, nenhum ID veio duas vezes, e eles estavam na ordem do tempo. Uma mensagem tem 110 bytes, em média.
 
-**Não verificado:** o catálogo inteiro. O download que vale é feito no mini PC, e o SHA-256 dele vem para cá.
+**O catálogo inteiro,** até o fim de 27/12/2026, foi baixado no mini PC no dia seguinte: 4.937.093 eventos em 416 respostas, 402.418.555 bytes. A USGS cortou a conexão uma vez, e o script pediu de novo sozinho. O SHA-256 está em [catalog.sha256](../../measurements/catalog.sha256).
+
+**Não verificado:** se outro download dá os mesmos bytes. Não deve dar, porque a USGS muda os seus eventos.
+
+## O programa do ensaio
+
+28/12/2026, em um contêiner na nuvem com 4 núcleos. O `scripts/rehearse.py` faz o [ensaio da Fase 7](../plan.pt-BR.md#um-ensaio-da-fase-7) inteiro com um comando: enche o tópico com o catálogo, roda as três imagens públicas, uma de cada vez, mede e compara as tabelas.
+
+- **Os programas não mudam.** O administrador diz qual schema o `tremor_consumer` usa, com `search_path`, e as migrações vão para o mesmo schema. Cada rodada tem o seu: `go_1`, `python_1` e `rattle_1`.
+- **Cada consumer tem dois processadores só para ele:** uma thread de cada um de dois núcleos, e a outra thread desses núcleos fica parada. O Kafka e o PostgreSQL ficam com os outros. Com menos de três núcleos isso não é possível, e os resultados dizem quais foram usados.
+- **O PostgreSQL compara as tabelas,** com `EXCEPT ALL`, porque milhões de linhas não cabem na memória do programa.
+- **Cada registro do tópico é procurado nas tabelas.** O mantenedor perguntou como uma perda apareceria, e tabelas iguais não bastavam: os três poderiam perder o mesmo registro. Cada registro tem uma hora que diz o seu offset, e as tabelas guardam essa hora. Assim, o PostgreSQL procura cada offset, entre os salvos e os recusados, e cada um tem que estar lá uma vez.
+- **As tabelas ficam, com `--keep`,** em um PostgreSQL que é só do ensaio. O mantenedor quer revisar os dados.
+- **O que é estranho reprova:** uma linha do log que uma rodada boa não tem, uma contagem diferente da contagem das tabelas, um consumer parado por 2 minutos, ou um código de saída que não é 0.
+
+**O que apareceu enquanto ele era feito:**
+
+| O quê | O que foi feito |
+|---|---|
+| O Docker contou zero bytes gravados pelo PostgreSQL, que tinha acabado de gravar os seus arquivos. O Docker deste contêiner usa a versão antiga dos grupos de controle do Linux | O programa não começa onde ninguém conta, exceto com `--without-disk` |
+| O Docker recusou `-1` como limite de um log, que era para ser sem limite | O limite é 1.000 GB |
+| Um consumer junta registros por até 5 segundos, ou 1 MiB ([decisão 19](../adr/0019-checkpoints-that-kafka-waits-for.pt-BR.md)), então a última parte pode esperar registros que nunca vêm | Essa espera conta no tempo total, e os resultados também mostram o valor dela à parte |
+
+**Verificado:** 15.182 eventos reais, tudo antes de 1944, em 25 segundos ao todo. Os três salvaram 11.983 e recusaram 3.199, com tabelas iguais, e a contagem de cada log é a das suas tabelas. Um teste manda um consumer para uma porta onde não há ninguém, e o programa diz o que falta.
+
+**Não verificado:** o catálogo inteiro, o mini PC, e os bytes gravados em disco, que este contêiner não consegue contar. Uma carga tão pequena não diz qual é o mais rápido.

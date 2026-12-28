@@ -27,16 +27,14 @@ from check_try import EVENT, LOCKED, WAITS, held
 from compare_consumers import Program, postgres
 from doc_files import ROOT
 from real_kafka import COMPOSE, broker, docker
+from rehearse import IMAGES
 
 # The services of Compose, one for each image. A new one goes through every test.
 SERVICES = ["consume-go", "consume-python", "consume-rattle"]
 # What only the machine that has the compiler of Rattle has, as rattle/MODULE.bazel says.
 COMPILER = ROOT / "rattle" / "local.bazelrc"
 # The public image in Rattle, for the machines with no compiler. It changes when rattle/ does.
-PUBLISHED = (
-    "ghcr.io/nielsencampos/tremor-consumer-rattle:v0.3.0-rc.1"
-    "@sha256:24dd21c04da6f4fa67689d9a59535e8c1e613b50d9fb44e411c9a684d48ed1d7"
-)
+PUBLISHED = IMAGES["rattle"]
 EXAMPLE = ROOT / ".env.example"
 # How long a consumer with nothing to do may take to leave. Docker kills it after 10 seconds.
 QUICK_S = 5

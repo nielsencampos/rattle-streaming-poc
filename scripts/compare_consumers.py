@@ -582,14 +582,15 @@ def run(*command: str, **variables: str) -> None:
         raise RuntimeError(f"{' '.join(command)}: {done.stderr or done.stdout}")
 
 
-def connect(port: str, password: str) -> psycopg.Connection:
+def connect(port: str, password: str, user: str = "tremor_owner") -> psycopg.Connection:
     """
-    Connects as the owner of the tables, as soon as PostgreSQL is ready. While its image prepares
-    the users, it does not answer here.
+    Connects as soon as PostgreSQL is ready. While its image prepares the users, it does not answer
+    here.
 
     Args:
         port (str): Where PostgreSQL is.
-        password (str): The password of the owner of the tables.
+        password (str): The password of the user.
+        user (str): The user, which is the owner of the tables if nobody says another one.
 
     Returns:
         psycopg.Connection: The connection, where each command is saved by itself.
@@ -598,9 +599,7 @@ def connect(port: str, password: str) -> psycopg.Connection:
         psycopg.OperationalError: If PostgreSQL does not answer in `START_LIMIT_S`.
     """
     late = time.monotonic() + START_LIMIT_S
-    address = (
-        f"host=127.0.0.1 port={port} dbname=tremor user=tremor_owner options='-c timezone=UTC'"
-    )
+    address = f"host=127.0.0.1 port={port} dbname=tremor user={user} options='-c timezone=UTC'"
     while True:
         try:
             return psycopg.connect(address, password=password, autocommit=True)

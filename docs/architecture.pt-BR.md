@@ -263,6 +263,7 @@ scripts/                 as verificações e as capturas
   check_go.sh            todas as verificações do Go
   check_rattle.sh        todas as provas, com o compilador
   compare_consumers.py   se os consumers deixam o mesmo
+  rehearse.py            roda e mede as três imagens, com o catálogo inteiro
 site/                    o site, feito a partir destes textos
   src/                   as cores, e o que as páginas têm em comum
   home.md                a página inicial
