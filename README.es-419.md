@@ -45,7 +45,7 @@ Las líneas continuas ya funcionan. Las punteadas están por llegar. El consumer
 | 3 | El cliente de Kafka, en Rattle | ✅ Lista, [diario](docs/journal/phase-3.es-419.md) |
 | 4 | El cliente de PostgreSQL, en Rattle | ✅ Lista, [diario](docs/journal/phase-4.es-419.md) |
 | 5 | El consumer de terremotos, en Rattle, verificado por otros en Python y en Go | ✅ Lista, [diario](docs/journal/phase-5.es-419.md) |
-| 6 | Los servidores MCP, para asistentes de IA | ⏳ Por hacer |
+| 6 | Los servidores MCP, para asistentes de IA | 🚧 En curso, [diario](docs/journal/phase-6.es-419.md) |
 | 7 | Informe final y entrega | ⏳ Por hacer |
 
 ## La primera prueba formal

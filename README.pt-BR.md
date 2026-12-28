@@ -45,7 +45,7 @@ As linhas cheias já funcionam. As pontilhadas ainda vão chegar. O consumer é 
 | 3 | O cliente Kafka, em Rattle | ✅ Pronta, [diário](docs/journal/phase-3.pt-BR.md) |
 | 4 | O cliente PostgreSQL, em Rattle | ✅ Pronta, [diário](docs/journal/phase-4.pt-BR.md) |
 | 5 | O consumer de terremotos, em Rattle, conferido por outros em Python e em Go | ✅ Pronta, [diário](docs/journal/phase-5.pt-BR.md) |
-| 6 | Os servidores MCP, para assistentes de IA | ⏳ A fazer |
+| 6 | Os servidores MCP, para assistentes de IA | 🚧 Em andamento, [diário](docs/journal/phase-6.pt-BR.md) |
 | 7 | Relatório final e entrega | ⏳ A fazer |
 
 ## A primeira prova

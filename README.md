@@ -45,7 +45,7 @@ Solid lines work today. Dotted ones are still to come. The consumer is all in Ra
 | 3 | The Kafka client, in Rattle | ✅ Done, [journal](docs/journal/phase-3.md) |
 | 4 | The PostgreSQL client, in Rattle | ✅ Done, [journal](docs/journal/phase-4.md) |
 | 5 | The earthquake consumer, in Rattle, checked by others in Python and Go | ✅ Done, [journal](docs/journal/phase-5.md) |
-| 6 | The MCP servers, for AI assistants | ⏳ To do |
+| 6 | The MCP servers, for AI assistants | 🚧 In progress, [journal](docs/journal/phase-6.md) |
 | 7 | Final report and delivery | ⏳ To do |
 
 ## The first proof
