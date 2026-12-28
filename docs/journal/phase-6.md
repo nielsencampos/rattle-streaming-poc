@@ -173,3 +173,37 @@ The second line is weaker evidence. The section above said about 20, by hand. He
 **With the JSON of Python:** 300,000 lines made at random gave the same answer and the same value. The examples are now 116, with two about characters of 2 to 4 bytes.
 
 **The time, before and after,** taking turns, with 1 MiB: a text of only `é` went from 3.0 to 3.6 ms, and a line of only `[` stayed at 32 ms. With 8 MiB, the text went from 22 to 30 ms. It still doubles with the size. The most memory is still 48 bytes for each byte of the line.
+
+## The older programs broken on purpose, looked at again
+
+2026-12-28, on the mini PC. The section above left ten libraries as **not confirmed**: nobody knew if the script that broke them could say "accepted". The maintainer asked to look at them before the writing of JSON.
+
+**Confirmed by the old outputs,** where the same script that refused the breaks also accepted some code:
+
+- `log` and `event`: a copy with no change was accepted, in every round.
+- `scram`, but for the base64: SHA-256 with a build of the right code, HMAC and PBKDF2 with one break, and the messages of the login with three. In these four breaks, the code and the definition had the same mistake. The proof accepted them, and a test refused them.
+- `session` and `pg_client`, only in the breaks about the login. The ones about `COMMIT` used another script, which was never seen accepting anything.
+
+The journal of Phase 2 tells that the proof of `codec` accepted a `Vec::with_capacity(count)` of 24 GiB. That was a command apart, and not the script of its other breaks, so it does not confirm them.
+
+**Done again:** 56 programs, in a copy outside the repository, each library with a copy with no change on the same path. The 8 copies with no change were accepted, and the 56 programs were refused:
+
+| Library | What was broken | A goal was not proved | The proof only stopped fitting |
+|---|---|---|---|
+| `wire` | A varint above 32 bits accepted, the largest one refused, one byte more or less, two bytes swapped, a negative number wrong by one, and 128 in one byte | 7 | 0 |
+| `crc32c` | A wrong start, no complement at the end, a shift by 7, an index modulo 255, a wrong entry in the table, and the zero bytes skipped | 4 | 2 |
+| `codec` | A wrong CRC accepted, a byte left after the records, two limits of a count, the compression read from 2 bits, the smallest batch refused, and a magic of 1 accepted | 7 | 0 |
+| `line` | The socket forgotten, or closed twice, a deadline that starts again, in two places, or that is seen too late, a socket connected to itself, and a message that was cut given as whole | 6 | 1 |
+| `pg_codec` | Bytes left after the text, a size of 3, two limits wrong by one, a colon read as a digit, `ROLLBACK` read as `COMMIT`, and a failed transaction read as open | 7 | 0 |
+| `session` | A lost `COMMIT` as "not saved", `ROLLBACK` as saved, `UPDATE 0` accepted, `PANIC` as "not saved", a failed transaction that goes on, an answer too many, any signature of the server accepted, and in with no signature | 8 | 0 |
+| `scram` | Six in base64, such as a wrong text accepted and every text refused, and the signature of the server made with the wrong key | 6 | 1 |
+| `pg_client` | "not known" told as "not saved", in three places, "not saved" told as saved, a connection used again when it may not be, a limit wrong by one, and no deadline | 5 | 2 |
+| In all | 56 programs, and none failed only because it did not compile | 50 | 6 |
+
+**So no hole was found in these specifications.** Nothing in `rattle/` changed, and there is no new image.
+
+**What this does not say:**
+
+- A goal that was not proved shows that the build refuses that program, and not that the goal is false. In `line`, two breaks of the deadline and the second `close` add a call, and the goals left are the ones of that call.
+- The other breaks of the journals of Phases 2 and 4 in these libraries were not done again. The numbers in the metrics are the ones of then.
+- The scripts of `client` and `consumer` were seen approving code before, and were not looked at round by round.

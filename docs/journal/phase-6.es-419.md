@@ -173,3 +173,37 @@ La segunda línea vale menos como evidencia. La sección anterior decía unas 20
 **Con el JSON de Python:** 300.000 líneas al azar dieron la misma respuesta y el mismo valor. Los ejemplos ahora son 116, con dos sobre caracteres de 2 a 4 bytes.
 
 **El tiempo, antes y después,** alternando los dos, con 1 MiB: un texto de solo `é` pasó de 3,0 a 3,6 ms, y una línea de solo `[` quedó en 32 ms. Con 8 MiB, el texto pasó de 22 a 30 ms. El tiempo sigue duplicándose con el tamaño. La mayor memoria sigue siendo de 48 bytes por cada byte de la línea.
+
+## Las roturas antiguas, revisadas otra vez
+
+28/12/2026, en el mini PC. La sección anterior dejó diez bibliotecas como **no confirmado**: nadie sabía si el script que las rompió podría decir "aceptada". Quien mantiene el proyecto pidió revisar esto antes de la escritura del JSON.
+
+**Confirmadas por las salidas antiguas,** en las que el mismo script que rechazó las roturas también aceptó algún código:
+
+- `log` y `event`: una copia sin defecto fue aceptada, en todas las rondas.
+- `scram`, menos `base64`: el SHA-256 con un build del código correcto, el HMAC y el PBKDF2 con una rotura, y los mensajes del inicio de sesión con tres. En esas cuatro roturas, el código y la definición tenían el mismo error. La prueba las aceptó, y un test las rechazó.
+- `session` y `pg_client`, solo en las roturas del inicio de sesión. Las del `COMMIT` usaron otro script, que nunca se vio aceptando nada.
+
+El diario de la fase 2 dice que la prueba de `codec` aceptó un `Vec::with_capacity(count)` de 24 GiB. Fue un comando aparte, y no el script de sus otras roturas, así que no confirma nada sobre ellas.
+
+**Hechas de nuevo:** 56 programas, en una copia fuera del repositorio, cada biblioteca con una copia sin defecto en el mismo camino. Las 8 copias sin defecto fueron aceptadas, y los 56 programas fueron rechazados:
+
+| Biblioteca | Lo que se rompió | Una meta no se probó | La prueba solo dejó de encajar |
+|---|---|---|---|
+| `wire` | Un varint de más de 32 bits aceptado, el mayor de ellos rechazado, un byte de más o de menos, dos bytes cambiados, un número negativo errado por uno, y 128 en un solo byte | 7 | 0 |
+| `crc32c` | Un comienzo equivocado, sin el complemento al final, un desplazamiento de 7, un índice módulo 255, un valor equivocado en la tabla, y los bytes cero saltados | 4 | 2 |
+| `codec` | Un CRC equivocado aceptado, un byte que sobra después de los registros, dos límites de una cantidad, la compresión leída de 2 bits, el lote más pequeño rechazado, y un magic de 1 aceptado | 7 | 0 |
+| `line` | El socket olvidado, o cerrado dos veces, un plazo que empieza otra vez, en dos lugares, o que se ve demasiado tarde, un socket conectado a sí mismo, y un mensaje cortado entregado como entero | 6 | 1 |
+| `pg_codec` | Bytes que sobran después del texto, un tamaño de 3, dos límites errados por uno, dos puntos leídos como dígito, `ROLLBACK` leído como `COMMIT`, y una transacción que falló leída como abierta | 7 | 0 |
+| `session` | Un `COMMIT` perdido como "no guardado", `ROLLBACK` como guardado, `UPDATE 0` aceptado, `PANIC` como "no guardado", una transacción que falló y continúa, una respuesta de más, cualquier firma del servidor aceptada, y la entrada sin firma | 8 | 0 |
+| `scram` | Seis en `base64`, como un texto equivocado aceptado y todo texto rechazado, y la firma del servidor calculada con la clave equivocada | 6 | 1 |
+| `pg_client` | "no se sabe" dicho como "no guardado", en tres lugares, "no guardado" dicho como guardado, una conexión usada otra vez cuando no se puede, un límite errado por uno, y una conversación sin plazo | 5 | 2 |
+| En total | 56 programas, y ninguno falló solo por no compilar | 50 | 6 |
+
+**Así que no se encontró ningún hueco en esas especificaciones.** Nada en `rattle/` cambió, y no hay imagen nueva.
+
+**Lo que esto no dice:**
+
+- Una meta sin prueba muestra que el build rechaza ese programa, y no que la meta es falsa. En `line`, dos roturas del plazo y el segundo `close` agregan una llamada, y las metas que quedan son las de esa llamada.
+- Las otras roturas de los diarios de las fases 2 y 4 en esas bibliotecas no se hicieron de nuevo. Los números de las métricas son los de entonces.
+- Los scripts de `client` y `consumer` ya se habían visto aprobando código, y no se revisaron ronda por ronda.
