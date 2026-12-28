@@ -1660,3 +1660,30 @@ A few old comments were wrong:
 It did not happen again in 30 measurements, 10 of them with the other groups at the same time. In all of them the program had received 12,000 records, and saved them before it told of the outage, up to 2.5 seconds after Kafka closed the connection. So how that one run received all the 15,000 is not known. Now there are 40,000, more than four full deliveries: in 10 of those measurements, 28,000 were still left each time. With them, `check_outages.py` passed in its 107 cases, in 86 seconds.
 
 **Not checked:** no container ran in this reading. The bodies of the proofs were not read again, nor the translations of decisions 1 to 38.
+
+## The image of the consumer in Go
+
+2026-12-28, in a container in the cloud with 4 cores, with Docker 29.10.2. It is the first of the three images, as [decision 44](../adr/0044-when-docker-starts-it-again.md) asks, and the other two take its form. Nothing in `go/` changed.
+
+- **What is in it:** the program and nothing else, with no shell. It runs as a user with no name, the number 65532. The program has 19.9 MB, and the image 10.1 MB compressed.
+- **How it is built:** in two steps, with the Go of `go.mod`. A list beside the `Dockerfile` says what Docker gets: four items of `go/` and nothing else, so `.env` and `.git` never go in.
+- **The first form failed in the CI.** Docker got only the folder `go/`, and the `Dockerfile` was outside of it. The Compose of the CI does not read a file from outside with no permission, unless the command runs from a folder above it. Here that did not come up, with a newer Compose. Now Docker starts from the root of the project, with that list.
+- **How it starts:** `consume-go`, a service of Compose with a profile of its own. A normal `up` does not start it.
+
+**The test** builds the image, and starts it with that same service, a `.env` with quotes, and a Kafka and a PostgreSQL of its own. This is also the test that decision 44 left for the consumer itself:
+
+| What happened | What the consumer did | What Docker did |
+|---|---|---|
+| 3,000 records | Saved them all, and refused the ones that it had to | |
+| `docker stop` | Left with code 0, in less than 5 seconds | Nothing |
+| A wrong password | Left with code 0, after one refused connection in the log of PostgreSQL | Nothing |
+| `kill -9` in the middle of a part | Went on from offset 1,000, with nothing lost or repeated | Started it again, once |
+
+- **`kill -9` goes to the process,** from outside. After `docker kill`, Docker does not start it again, since somebody asked for that end.
+- **No password** is in the image or in its history, and neither is the name of the variable of one.
+- **In the CI,** it is a job of its own, beside the others. Here, it takes 43 seconds, with the image built in them.
+- **For the other two,** the test has a list of services: one more name goes through all of it.
+
+**Seen failing:** ten changes, one at a time: `restart: always`, `restart: no`, a shell around the program, the user `root`, a password in the image, a network of its own, the topic not handed over, an image with no digest, another version of Go in `go.mod`, and the program leaving with code 1.
+
+**Not checked:** a computer that really starts again, another architecture than `amd64`, and the image with limits of CPU and memory, which are of the rehearsal.

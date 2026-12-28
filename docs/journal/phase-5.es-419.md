@@ -1660,3 +1660,30 @@ Algunos comentarios antiguos estaban mal:
 Eso no se repitió en 30 mediciones, 10 de ellas con los otros grupos al mismo tiempo. En todas, el programa había recibido 12.000 registros, y los guardó antes de avisar de la caída, hasta 2,5 segundos después de que Kafka cerró la conexión. Entonces no se sabe cómo aquella ejecución recibió los 15.000. Ahora son 40.000, más que cuatro entregas llenas: en 10 de esas mediciones, todavía faltaban 28.000 cada vez. Con ellos, `check_outages.py` pasó en sus 107 casos, en 86 segundos.
 
 **Sin verificar:** ningún contenedor se ejecutó en esta lectura. Los cuerpos de las pruebas no se leyeron de nuevo, ni las traducciones de las decisiones 1 a 38.
+
+## La imagen del consumer en Go
+
+28/12/2026, en un contenedor en la nube con 4 núcleos, con Docker 29.10.2. Es la primera de las tres imágenes, como pide la [decisión 44](../adr/0044-when-docker-starts-it-again.es-419.md), y las otras dos siguen su forma. Nada en `go/` cambió.
+
+- **Lo que hay en ella:** el programa y nada más, sin `shell`. Se ejecuta como un usuario sin nombre, el número 65532. El programa tiene 19,9 MB. Comprimida, la imagen tiene 10,1 MB.
+- **Cómo se construye:** en dos etapas, con el Go de `go.mod`. Una lista al lado del `Dockerfile` dice lo que Docker recibe: cuatro elementos de `go/` y nada más, así que `.env` y `.git` nunca entran.
+- **La primera forma falló en el CI.** Docker recibía solo la carpeta `go/`, y el `Dockerfile` quedaba fuera de ella. El Compose del CI no lee un archivo de afuera sin permiso, salvo que el comando se ejecute desde una carpeta que esté por encima. Aquí eso no apareció, con un Compose más nuevo. Ahora Docker parte de la raíz del proyecto, con esa lista.
+- **Cómo se inicia:** `consume-go`, un servicio de Compose con un `profile` propio. Un `up` normal no lo inicia.
+
+**La prueba** construye la imagen y la inicia con ese mismo servicio, un `.env` con comillas, y un Kafka y un PostgreSQL propios. Esta también es la prueba que la decisión 44 dejó para el propio consumer:
+
+| Lo que pasó | Lo que hizo el consumer | Lo que hizo Docker |
+|---|---|---|
+| 3.000 `records` | Los guardó todos, y rechazó los que debía rechazar | |
+| `docker stop` | Salió con código 0, en menos de 5 segundos | Nada |
+| Una contraseña equivocada | Salió con código 0, después de una conexión rechazada en el log de PostgreSQL | Nada |
+| `kill -9` en medio de una parte | Siguió desde el offset 1.000, sin perder ni repetir nada | Lo inició de nuevo, una vez |
+
+- **El `kill -9` va al proceso,** desde afuera. Después de un `docker kill`, Docker no lo inicia de nuevo, porque alguien pidió ese final.
+- **Ninguna contraseña** está en la imagen ni en su historial, ni tampoco el nombre de la variable de una.
+- **En el CI,** es un job propio, al lado de los demás. Aquí, tarda 43 segundos, con la construcción de la imagen.
+- **Para las otras dos,** la prueba tiene una lista de servicios: un nombre más pasa por todo.
+
+**Visto fallar:** diez cambios, uno a la vez: `restart: always`, `restart: no`, un `shell` alrededor del programa, el usuario `root`, una contraseña en la imagen, una red propia, el tópico que no se entrega, una imagen sin digest, otra versión de Go en `go.mod`, y el programa que sale con código 1.
+
+**Sin verificar:** una computadora que se reinicia de verdad, otra arquitectura que no sea `amd64`, y la imagen con límites de CPU y de memoria, que son del ensayo.

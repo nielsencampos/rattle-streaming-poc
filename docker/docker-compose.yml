@@ -87,6 +87,25 @@ services:
       retries: 20
       start_period: 10s
 
+  # The consumer in Go, which only starts by its name:
+  #
+  #   docker compose --env-file .env -f docker/docker-compose.yml up -d --build consume-go
+  consume-go:
+    build:
+      context: ..
+      dockerfile: docker/consumer-go.Dockerfile
+    image: tremor-consumer-go:phase-5
+    profiles: [consume-go]
+    # The consumers only go to 127.0.0.1.
+    network_mode: host
+    # It leaves with code 0 when it chose to stop, and nobody starts it again (ADR 44).
+    restart: on-failure
+    environment:
+      POSTGRES_CONSUMER_PASSWORD: ${POSTGRES_CONSUMER_PASSWORD:?set it in .env}
+      TREMOR_TOPIC: ${TREMOR_TOPIC:-earthquakes}
+      TREMOR_KAFKA_PORT: ${TREMOR_KAFKA_PORT:-9092}
+      TREMOR_POSTGRES_PORT: ${TREMOR_POSTGRES_PORT:-5432}
+
 volumes:
   kafka-data:
   postgres-data:

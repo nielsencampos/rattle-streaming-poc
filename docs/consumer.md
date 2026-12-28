@@ -19,6 +19,18 @@ The producer and `show-messages` use the topic and the port of Kafka too, and ch
 
 The address is always `127.0.0.1`, the database is `tremor` and the partition is 0. No variable of PostgreSQL itself, such as `PGHOSTADDR`, changes the connection. To start the one in Python, in `python/`: `uv run --env-file ../.env consume`. The one in Go, in `go/`: `(set -a; . ../.env; go run ./cmd/consume)`. The one in Rattle, in `rattle/`, on the computer that has the compiler: `bazel build //consumer/program:consume`, and then `(set -a; . ../.env; bazel-bin/consumer/program/consume)`. Only one consumer runs at a time.
 
+### In a container
+
+The one in Go also has an image. From the root of the project, with Kafka and PostgreSQL running and `.env` ready, these commands build and start it, show its log, and stop it:
+
+```bash
+docker compose --env-file .env -f docker/docker-compose.yml up --detach --build consume-go
+docker compose --env-file .env -f docker/docker-compose.yml logs --follow consume-go
+docker compose --env-file .env -f docker/docker-compose.yml stop consume-go
+```
+
+It never starts with the others: it only does by its name. Docker starts it again if it dies or breaks, and leaves it alone after `stop`, or if it stops by itself, as in [decision 44](adr/0044-when-docker-starts-it-again.md). `docker run --env-file` does not do the same: it keeps the quotes of `.env` as a part of the password, and Compose takes them out.
+
 ## Sentences of the log
 
 [Decision 45](adr/0045-one-line-that-may-be-lost.md) says how a line is written. These are the texts, after the level. The words in capitals change.

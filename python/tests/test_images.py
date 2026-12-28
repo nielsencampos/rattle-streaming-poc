@@ -1,0 +1,279 @@
+"""
+Test Images
+
+The image of each consumer does what decision 44 asks for, in a real container that Compose starts
+with the settings of `docker/docker-compose.yml`. The servers are real too, and each test has its
+own.
+"""
+
+import json
+import os
+import re
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from check_consumer import END, texts, until
+from check_outages import Place
+from check_postgres import logs, waits
+from check_stops import REFUSED_ENTRY
+from check_try import EVENT, LOCKED, WAITS, held
+from compare_consumers import Program, postgres
+from doc_files import ROOT
+from real_kafka import COMPOSE, broker, docker
+
+# The services of Compose, one for each image. A new one goes through every test.
+SERVICES = ["consume-go"]
+EXAMPLE = ROOT / ".env.example"
+# How long a consumer with nothing to do may take to leave. Docker kills it after 10 seconds.
+QUICK_S = 5
+
+
+@dataclass
+class Container:
+    """
+    A consumer in a container, with servers of its own.
+    """
+
+    service: str
+    place: Place
+    compose: list[str]  # the command of Compose, with its files
+    id: str = field(default="", init=False)
+
+    def start(self) -> None:
+        """
+        Start it as a person does, by the name of its service.
+
+        Raises:
+            RuntimeError: As in `docker`.
+        """
+        docker(*self.compose, "up", "--detach", self.service)
+        self.id = docker(*self.compose, "ps", "--all", "--quiet", self.service).strip()
+
+    def state(self) -> dict[str, Any]:
+        """
+        Ask Docker about it.
+
+        Returns:
+            dict[str, Any]: What it is doing now, with how many times Docker started it again.
+
+        Raises:
+            RuntimeError: As in `docker`.
+        """
+        found: dict[str, Any] = json.loads(docker("inspect", self.id))[0]
+
+        return {**found["State"], "Again": found["RestartCount"]}
+
+    def ended(self) -> tuple[str, int, int]:
+        """
+        Wait until it is not running. Docker decides at that moment if it starts it again, and then
+        it is not `exited`.
+
+        Returns:
+            tuple[str, int, int]: How it is, its exit code, and how many times Docker started it
+                again.
+
+        Raises:
+            AssertionError: If it still runs after the limit of `until`.
+            RuntimeError: As in `docker`.
+        """
+        assert until(lambda: not self.state()["Running"] or self.state()["Again"])
+        now = self.state()
+
+        return now["Status"], now["ExitCode"], now["Again"]
+
+    def program(self) -> Program:
+        """
+        Read its log, also from before Docker started it again.
+
+        Returns:
+            Program: The log, as the other checks take it. It has no process.
+        """
+        nobody: Any = None
+
+        return Program(nobody, logs(self.id).splitlines(keepends=True))
+
+
+@pytest.fixture(scope="module", params=SERVICES)
+def built(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[tuple[str, Path]]:
+    """
+    Build the image of a service, with a name of its own: the one of the project stays as it is.
+
+    Args:
+        request (pytest.FixtureRequest): Has the name of the service.
+        tmp_path_factory (pytest.TempPathFactory): Makes the folder of the file.
+
+    Yields:
+        tuple[str, Path]: The service, and a file of Compose that gives it that image.
+
+    Raises:
+        RuntimeError: As in `docker`, also if the image does not build.
+    """
+    service = str(request.param)
+    image = f"tremor-test-{service}:{os.getpid()}"
+    file = tmp_path_factory.mktemp(service) / "image.json"
+    file.write_text(json.dumps({"services": {service: {"image": image}}}))
+    docker(
+        "compose", "--env-file", str(EXAMPLE), "-f", str(COMPOSE), "-f", str(file), "build", service
+    )
+    yield service, file
+    docker("image", "rm", image)
+
+
+@pytest.fixture
+def container(built: tuple[str, Path], tmp_path: Path) -> Iterator[Container]:
+    """
+    Get a consumer ready to start. Its `.env` is the example, with quotes, and the servers of the
+    test.
+
+    Args:
+        built (tuple[str, Path]): The service, and the file with its image.
+        tmp_path (Path): Where `.env` goes.
+
+    Yields:
+        Container: The container, which was not started yet.
+
+    Raises:
+        RuntimeError: As in `docker`, `broker` and `postgres`.
+    """
+    service, file = built
+    name = f"image-{service}"
+    with broker(name) as kafka, postgres(name) as (variables, admin):
+        place = Place("", variables, admin, kafka, "images")
+        env = tmp_path / ".env"
+        mine = "".join(f"{key}='{value}'\n" for key, value in place.variables.items())
+        env.write_text(EXAMPLE.read_text() + mine)
+        files = ["--env-file", str(env), "-f", str(COMPOSE), "-f", str(file)]
+        compose = ["compose", "-p", f"tremor-{name}-{os.getpid()}", *files]
+        try:
+            yield Container(service, place, compose)
+        finally:
+            docker(*compose, "rm", "--force", "--stop", service)
+
+
+def test_it_saves_and_stops(container: Container) -> None:
+    """
+    It saves a whole topic, with no rights on the machine. `docker stop` ends it at once, with code
+    0, and Docker leaves it so.
+
+    Args:
+        container (Container): The consumer.
+    """
+    place = container.place
+    place.fill(3_000)
+    container.start()
+    assert place.finishes(), container.program().lines
+    status = Path(f"/proc/{container.state()['Pid']}/status").read_text()
+    users = re.search(r"^Uid:\t(\d+)\t(\d+)\t(\d+)\t(\d+)$", status, re.MULTILINE)
+    assert users is not None and "0" not in users.groups()
+
+    start = time.monotonic()
+    docker("stop", container.id)
+    took = time.monotonic() - start
+
+    assert container.ended() == ("exited", 0, 0)
+    assert took < QUICK_S
+    place.programs.append(container.program())
+    assert texts(place.programs[0])[-1] == END
+    assert place.wrong_rows() == []
+    assert place.wrong_log() == []
+
+
+def test_a_wrong_password(container: Container) -> None:
+    """
+    It tries a wrong password once, and leaves with code 0, so Docker does not start it again.
+
+    Args:
+        container (Container): The consumer.
+    """
+    place = container.place
+    env = Path(container.compose[container.compose.index("--env-file") + 1])
+    env.write_text(env.read_text() + "POSTGRES_CONSUMER_PASSWORD='a-wrong-password'\n")
+    container.start()
+
+    assert container.ended() == ("exited", 0, 0)
+    assert texts(container.program())[-1].startswith("ERROR stopped: PostgreSQL ")
+    # After this line, every try from before is in the log of PostgreSQL.
+    place.admin.execute("DO $$ BEGIN RAISE LOG 'all is written'; END $$")
+    assert until(lambda: "all is written" in logs(place.postgres))
+    assert logs(place.postgres).count(REFUSED_ENTRY) == 1
+
+
+def test_killed(container: Container) -> None:
+    """
+    The program dies in the middle of a part. Docker starts it again, and it goes on from where the
+    last part ended. `docker kill` would not do: for Docker, somebody asked for that end.
+
+    Args:
+        container (Container): The consumer.
+    """
+    place = container.place
+    place.fill(1_000)
+    container.start()
+    assert place.finishes(), container.program().lines
+    place.admin.execute(WAITS)
+    with held(place.admin, EVENT) as release:
+        place.fill(3_000)
+        assert waits(place.admin, LOCKED)
+        # The process is of another user, so a container with the processes of the machine kills it.
+        image = json.loads(docker("inspect", place.postgres))[0]["Config"]["Image"]
+        pid, by = str(container.state()["Pid"]), ["--rm", "--pid=host", "--entrypoint=kill"]
+        docker("run", *by, image, "-9", pid)
+        assert until(lambda: container.state()["Again"] == 1 and container.state()["Running"])
+        release()
+        assert place.finishes(), container.program().lines
+
+    docker("stop", container.id)
+    assert container.ended() == ("exited", 0, 1)
+    place.programs.append(container.program())
+    started = [line for line in texts(place.programs[0]) if line.startswith("INFO started: ")]
+    assert started == [
+        "INFO started: topic images, from the start",
+        "INFO started: topic images, from offset 1000",
+    ]
+    assert place.wrong_rows() == []
+    assert place.wrong_log() == []
+
+
+def test_no_password_inside(built: tuple[str, Path]) -> None:
+    """
+    Neither the image nor its history has a password, or the name of the variable of one.
+
+    Args:
+        built (tuple[str, Path]): The service, and the file with its image.
+    """
+    service, file = built
+    image = json.loads(file.read_text())["services"][service]["image"]
+    said = docker("history", "--no-trunc", image) + docker("image", "inspect", image)
+    passwords = re.findall(r"^POSTGRES_\w+='(.+)'$", EXAMPLE.read_text(), re.MULTILINE)
+
+    assert len(passwords) == 4
+    assert [word for word in [*passwords, "PASSWORD"] if word in said] == []
+
+
+def test_what_it_is_made_of() -> None:
+    """
+    Every image that a Dockerfile starts from has a tag and a digest, and the one of Go has the
+    version of `go.mod`. Docker gets only the files of a list, and none that is hidden, as `.env`.
+    """
+    files = {file.name: file.read_text() for file in COMPOSE.parent.glob("*.Dockerfile")}
+    bases = [base for text in files.values() for base in re.findall(r"^FROM (\S+)", text, re.M)]
+    version = re.search(r"^go (\S+)$", (ROOT / "go" / "go.mod").read_text(), re.MULTILINE)
+
+    assert version is not None
+    assert f"FROM golang:{version[1]}-" in files["consumer-go.Dockerfile"]
+
+    for base in set(bases) - {"scratch"}:
+        assert re.fullmatch(r"[\w/]+:[\w.-]+@sha256:[0-9a-f]{64}", base)
+
+    for name in files:
+        lines = (COMPOSE.parent / f"{name}.dockerignore").read_text().splitlines()
+        first, *others = [line for line in lines if not line.startswith("#")]
+        assert first == "*"
+        assert all(re.fullmatch(r"!\w[^*]*", line) and "/." not in line for line in others)
