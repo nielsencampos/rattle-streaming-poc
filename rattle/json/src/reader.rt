@@ -1,0 +1,211 @@
+//! From the bytes of a line to the nodes of its value, in one loop: the lists and objects that did
+//! not end are in a `Vec`, and not in the stack of the program.
+
+use crate::node::Node;
+use crate::number::read_number;
+use crate::scan::{after_word, skip};
+use crate::text::{read_name, read_text};
+
+ghost { use Rattle.json.specs.Reading as reading };
+
+/// A list or an object that did not end.
+#[derive(Clone, Copy)]
+pub(crate) struct Open {
+    /// The place of its node.
+    at: usize,
+    /// Whether it is an object.
+    is_object: bool,
+}
+
+/// Starts a list. An empty one also ends here.
+///
+/// Args:
+///     input: The bytes after its `[`, and after the spaces.
+///     within: The lists and objects that did not end. This one goes to its end, unless it is
+///         empty.
+///     nodes: The nodes so far. It gets the one of the list at its end.
+///
+/// Returns:
+///     Whether a value has to come now, and the bytes that are left.
+fn read_list<'a>(
+    input: &'a [u8],
+    within: &mut Vec<Open>,
+    nodes: &mut Vec<Node>,
+) -> Option<(bool, &'a [u8])>
+    ensures {
+        reading.state result within.new nodes.new ≡ reading.list_in input.now within.old nodes.old
+    }
+{
+    let at = nodes.len();
+    nodes.push(Node::List(0));
+    if let Some((&b']', rest)) = input.split_first() {
+        return Some((false, rest));
+    }
+    within.push(Open {
+        at,
+        is_object: false,
+    });
+    Some((true, input))
+}
+
+/// Starts an object, up to the colon of its first name. An empty one also ends here.
+///
+/// Args:
+///     input: The bytes after its `{`, and after the spaces.
+///     within: The lists and objects that did not end. This one goes to its end, unless it is
+///         empty.
+///     nodes: The nodes so far. It gets the one of the object and the one of the name at its end.
+///
+/// Returns:
+///     Whether a value has to come now, and the bytes that are left, or `None` if there is no name.
+///     Then nothing is promised about `within` and `nodes`.
+fn read_object<'a>(
+    input: &'a [u8],
+    within: &mut Vec<Open>,
+    nodes: &mut Vec<Node>,
+) -> Option<(bool, &'a [u8])>
+    ensures {
+        reading.state result within.new nodes.new ≡ reading.object_in input.now within.old nodes.old
+    }
+{
+    let at = nodes.len();
+    nodes.push(Node::Object(0));
+    if let Some((&b'}', rest)) = input.split_first() {
+        return Some((false, rest));
+    }
+    let (name, rest) = read_name(input)?;
+    within.push(Open {
+        at,
+        is_object: true,
+    });
+    nodes.push(Node::Text(name));
+    Some((true, rest))
+}
+
+/// Reads a value, or the start of a list or of an object.
+///
+/// Args:
+///     input: The bytes that are left, after the spaces.
+///     within: The lists and objects that did not end. One that starts here goes to its end.
+///     nodes: The nodes so far. It gets the new ones at its end.
+///
+/// Returns:
+///     Whether another value has to come now, and the bytes that are left, or `None` if there is no
+///     value here. Then nothing is promised about `within` and `nodes`.
+fn begin<'a>(
+    input: &'a [u8],
+    within: &mut Vec<Open>,
+    nodes: &mut Vec<Node>,
+) -> Option<(bool, &'a [u8])>
+    ensures {
+        reading.state result within.new nodes.new ≡ reading.begin input.now within.old nodes.old
+    }
+{
+    let (&byte, rest) = input.split_first()?;
+    let (node, rest) = match byte {
+        b'[' => return read_list(skip(rest), within, nodes),
+        b'{' => return read_object(skip(rest), within, nodes),
+        b'"' => {
+            let (text, rest) = read_text(rest)?;
+            (Node::Text(text), rest)
+        }
+        b'n' => (Node::Null, after_word(b"ull", rest)?),
+        b't' => (Node::Bool(true), after_word(b"rue", rest)?),
+        b'f' => (Node::Bool(false), after_word(b"alse", rest)?),
+        _ => {
+            let (digits, rest) = read_number(input)?;
+            (Node::Number(digits), rest)
+        }
+    };
+    nodes.push(node);
+    Some((false, rest))
+}
+
+/// Tells a list or an object that ended how many nodes it has inside.
+///
+/// Args:
+///     top: The list or the object.
+///     nodes: The nodes so far, whose last ones are inside it. Only its own node changes.
+fn close(top: Open, nodes: &mut Vec<Node>)
+    ensures { nodes.new ≡ reading.closed top nodes.old }
+{
+    let inside = nodes.len().saturating_sub(top.at).saturating_sub(1);
+    if top.at < nodes.len() {
+        nodes[top.at] = if top.is_object {
+            Node::Object(inside)
+        } else {
+            Node::List(inside)
+        };
+    }
+}
+
+/// Goes on after a value that is inside a list or an object: over a comma, or over its end.
+///
+/// Args:
+///     input: The bytes that are left, after the spaces.
+///     within: The lists and objects that did not end. The last one leaves if it ends here.
+///     nodes: The nodes so far. After a comma in an object, it gets the one of the next name.
+///
+/// Returns:
+///     Whether another value has to come now, and the bytes that are left, or `None` if there is no
+///     list or object here, or if something else comes. Then nothing is promised about `within` and
+///     `nodes`.
+fn go_on<'a>(
+    input: &'a [u8],
+    within: &mut Vec<Open>,
+    nodes: &mut Vec<Node>,
+) -> Option<(bool, &'a [u8])>
+    ensures {
+        reading.state result within.new nodes.new ≡ reading.go_on input.now within.old nodes.old
+    }
+{
+    let top = within.pop()?;
+    let (&byte, rest) = input.split_first()?;
+    if byte == b',' {
+        within.push(top);
+        if !top.is_object {
+            return Some((true, rest));
+        }
+        let (name, rest) = read_name(skip(rest))?;
+        nodes.push(Node::Text(name));
+        return Some((true, rest));
+    }
+    if byte != if top.is_object { b'}' } else { b']' } {
+        return None;
+    }
+    close(top, nodes);
+    Some((false, rest))
+}
+
+/// Reads the value of a line.
+///
+/// Args:
+///     line: The line. Whether it is in UTF-8 is not looked at here.
+///
+/// Returns:
+///     The nodes of the value, or `None` if the line is not one value, with spaces around it or
+///     not.
+pub(crate) fn read_nodes(line: &[u8]) -> Option<Vec<Node>>
+    ensures found {
+        (nodes : _) → result ≡ Some nodes → reading.Leads (reading.start line.now) nodes
+    }
+    ensures only {
+        (nodes : _) → reading.Leads (reading.start line.now) nodes → result ≡ Some nodes
+    }
+{
+    let mut wants = true;
+    let mut input = line;
+    let mut within = Vec::new();
+    let mut nodes = Vec::new();
+    'values: loop {
+        let left = skip(input);
+        if wants {
+            (wants, input) = begin(left, &mut within, &mut nodes)?;
+        } else {
+            if left.is_empty() && within.is_empty() {
+                return Some(nodes);
+            }
+            (wants, input) = go_on(left, &mut within, &mut nodes)?;
+        }
+    }
+}

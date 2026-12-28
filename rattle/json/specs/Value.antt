@@ -1,0 +1,63 @@
+-- What a JSON text means, and what is found in it. Nothing here says how it is written, nor how the
+-- program keeps it.
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use None, Option, Some
+from native.Bool use eqb
+from Rattle.core.specs.Traits.Cmp use list_eq
+from std.Bool use Bool, cond
+from std.List use List, [], ◌∷◌
+
+mutual
+  -- A value. A number is the bytes that were written, since `20`, `20.0` and `2e1` are not the same
+  -- for who reads them. A text has its characters in UTF-8, with no escape.
+  pub data Value : Type 0 where
+    null : Value
+    bool : Bool → Value
+    number : List ℕ → Value
+    text : List ℕ → Value
+    list : Values → Value
+    object : Members → Value
+
+  -- The items of a list, in their order.
+  pub data Values : Type 0 where
+    no_values : Values
+    value_and : Value → Values → Values
+
+  -- The names of an object, each one with its value, in their order. A name may come twice.
+  pub data Members : Type 0 where
+    no_members : Members
+    member_and : (name : List ℕ) → Value → Members → Members
+
+-- Whether two texts have the same bytes.
+abbrev pub same : List ℕ → List ℕ → Bool
+same = list_eq eqb
+
+-- The first one, or the second if there is no first.
+abbrev pub or_else : {A : Type 0} → Option A → Option A → Option A
+or_else (Some one) _ = Some one
+or_else None other = other
+
+-- The value of a name. If the name comes twice, it is the last one.
+abbrev pub find_in : (name : List ℕ) → Members → Option Value
+find_in _ no_members = None
+find_in name (member_and other value rest) =
+    or_else (find_in name rest) (cond (same other name) (Some value) None)
+
+-- The names, in their order, with the ones that come twice.
+abbrev pub names_in : Members → List (List ℕ)
+names_in no_members = []
+names_in (member_and name _ rest) = name ∷ names_in rest
+
+-- The names of an object, with their values. Nothing else has any.
+abbrev pub members : Value → Members
+members (object inside) = inside
+members _ = no_members
+
+-- The value of a name in an object.
+abbrev pub find : (name : List ℕ) → Value → Option Value
+find name value = find_in name (members value)
+
+-- The names of an object.
+abbrev pub names : Value → List (List ℕ)
+names value = names_in (members value)

@@ -1,0 +1,79 @@
+-- The invariants of the loops of `json`.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.json.crate.given use
+    impl-Part-a-find-given, impl-Part-a-names-given,
+    number-after_digits-given, reader-read_nodes-given, scan-after_word-given, scan-skip-given,
+    text-read_text-given
+from Rattle.json.specs.Flat use flat_members
+from Rattle.json.specs.Reading use
+    Leads, State, after_all, after_word, past, skip, start, text_in, text_of
+from Rattle.json.specs.Written use is_digit
+from Rattle.json.specs.Value use Members, find, find_in, names, names_in, or_else
+from Rattle.json.types use node-Node as Node
+from native.List use length
+from std.List use List, map, ◌++◌
+from std.Path use ◌≡◌
+
+-- What is after the spaces of what is left is what is after the spaces of all of it.
+abbrev pub scan-skip {𝓁} : scan-skip-given {𝓁, _}
+scan-skip = record {
+  loop-left = λ now.
+    (skip now.left.now ≡ skip now.input.now) × (length now.left.now ≤ length now.input.now);
+  loop-left-measure = λ now. length now.left;
+}
+
+-- The letters that are left, from here, give what the whole word gives from the start.
+abbrev pub scan-after_word {𝓁} : scan-after_word-given {𝓁, _}
+scan-after_word = record {
+  loop-letter = λ now.
+    after_word now.letter-iterator now.left.now ≡ after_word now.word.now now.input.now;
+}
+
+-- The same as `skip`, with digits.
+abbrev pub number-after_digits {𝓁} : number-after_digits-given {𝓁, _}
+number-after_digits = record {
+  loop-left = λ now. past is_digit now.left.now ≡ past is_digit now.rest.now;
+  loop-left-measure = λ now. length now.left;
+}
+
+-- What the pieces so far mean, and then what is left, is what the whole text means.
+abbrev pub text-read_text {𝓁} : text-read_text-given {𝓁, _}
+text-read_text = record {
+  pieces = λ now.
+    (fuel : ℕ) × (length now.left.now ≤ fuel)
+    × (after_all now.out (text_in fuel now.left.now) ≡ text_of now.input.now);
+  pieces-measure = λ now. length now.left;
+}
+
+-- From here the reading leads to the same nodes as from the start, and to no others.
+abbrev pub reader-read_nodes {𝓁} : reader-read_nodes-given {𝓁, _}
+reader-read_nodes = record {
+  values = λ now.
+    let here : State = record {
+      wants = now.wants; input = now.input.now; within = now.within; nodes = now.nodes } in
+    ((nodes : List Node) → Leads here nodes → Leads (start now.line.now) nodes)
+    × ((nodes : List Node) → Leads (start now.line.now) nodes → Leads here nodes);
+  values-measure = λ now. length now.input;
+}
+
+-- The names that are left, and then what was found so far, give what all of them give.
+abbrev pub impl-Part-a-find {𝓁} : impl-Part-a-find-given {𝓁, _}
+impl-Part-a-find = record {
+  loop-left = λ now.
+    (members : Members) × (now.left.now ≡ flat_members members)
+    × (or_else (find_in now.name.now members) now.found ≡ find now.name.now now.self);
+  loop-left-measure = λ now. length now.left;
+}
+
+-- The names so far, and then the ones that are left, are all of them.
+abbrev pub impl-Part-a-names {𝓁} : impl-Part-a-names-given {𝓁, _}
+impl-Part-a-names = record {
+  loop-left = λ now.
+    (members : Members) × (now.left.now ≡ flat_members members)
+    × (map (λ name. name.now) now.names ++ names_in members ≡ names now.self);
+  loop-left-measure = λ now. length now.left;
+}

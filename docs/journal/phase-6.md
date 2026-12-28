@@ -123,3 +123,27 @@ With the whole catalog, in the same machine as before, the old and the new ones 
 **With a real PostgreSQL 19:** two questions in any order and again, before a batch too, a name that does not exist, the name of a command, and the error `42P05` for a name that comes twice.
 
 **Not checked:** eight questions at once, which come with the server.
+
+## Reading JSON in Rattle
+
+2026-12-28, on the mini PC. `rattle/json` turns a line into a value, or says that it is not JSON ([decision 68](../adr/0068-json-has-no-limit-of-depth.md)). It knows nothing about MCP, and does no IO. Writing JSON comes in another pull request.
+
+**The specification is in two parts.** One says how JSON may be written, with every choice that the RFC leaves, and no reader in it. The other says what each step of the program does. The code is proved against the second, and the second against the first, in both directions: what is read was written like that, and what is written like that is read. The first part did not change to make a proof pass.
+
+**What got stuck:**
+
+- **A value inside a value.** AnTT does not take a type with a list of itself inside. The values, the items of a list and the names of an object became three types that use each other.
+- **A loop has no lists inside lists,** and the grammar does. What helped was to prove it by how many steps are left, and not by how deep the value is.
+- **The end of a `Vec`.** The specification of a step first said it in another way than the library does, and the proof was long for nothing. With the words of the library, it became short.
+
+**The code was broken on purpose, 65 times,** such as a zero first in a number, a list that ends with `}`, half of a pair, a limit of 128 lists, or `find` giving the first of two names. In 7 of them, the specification of the steps was broken in the same way as the code, so that only the grammar could tell. All 65 were refused. About 20 are weaker evidence: the proof stopped fitting the new text, which says less than a goal that is false.
+
+**With the JSON of Python:** 300,000 lines made at random, a third of them good, gave the same answer and the same value in both. The program for it was a throwaway one. The 114 examples of `testdata/json-v1.json` were written by hand, and stay. In 11 of them Python accepts what we refuse, as `NaN` and half of a pair.
+
+**The time doubles when the line doubles,** from 64 KiB to 8 MiB, in ten kinds of line. A line of 64 KiB took 2 ms at most. The memory was at most 48 bytes for each byte of the line, with a line of only `[`.
+
+**The mistakes were in what measures and what breaks:** the first numbers of the memory counted some of the memory of the program in Python that started it, and three of the broken programs were not broken as they should be. All of them were done again.
+
+**The image of the consumer stays the same.** The CI no longer compares `rattle/json` with it. A test follows what the consumer is built from, and fails if it gets there. It was seen failing, with a false dependency.
+
+**Not checked:** a real assistant, and other machines.

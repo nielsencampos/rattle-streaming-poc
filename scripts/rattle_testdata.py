@@ -8,7 +8,8 @@ The examples of log lines and of messages become tests of `log` and of `event`, 
 `src/examples.rt`, and the records of the three consumers in `src/records.rt`. What is UTF-8 for
 Python goes to `event` too, in `src/utf8.rt`. The settings of the consumers become tests of
 `consumer`, in `src/environments.rt`, and so do the sentences of docs/consumer.md, in `src/page.rt`:
-a sentence of the page with no example here is an error. A test in Python fails if a copy is not
+a sentence of the page with no example here is an error. The lines of JSON become tests of `json`,
+in `src/examples.rt`. A test in Python fails if a copy is not
 what this script writes. In `python/`:
 
     uv run python ../scripts/rattle_testdata.py
@@ -45,6 +46,8 @@ SETTINGS: Final[Path] = ROOT / "testdata" / "settings-v1.json"
 SETTINGS_TARGET: Final[Path] = ROOT / "rattle" / "consumer" / "src" / "environments.rt"
 PAGE: Final[Path] = ROOT / "docs" / "consumer.md"
 PAGE_TARGET: Final[Path] = SETTINGS_TARGET.with_name("page.rt")
+JSON_LINES: Final[Path] = ROOT / "testdata" / "json-v1.json"
+JSON_TARGET: Final[Path] = ROOT / "rattle" / "json" / "src" / "examples.rt"
 WIDTH: Final[int] = 100
 
 HEADER: Final[
@@ -93,6 +96,10 @@ def comment(mark: str, doc: str) -> str:
     )
 
 
+# Where `rattle_format` breaks the arguments of a call, or the items of an array.
+CALL_WIDTH: Final[int] = 60
+
+
 def array(name: str, doc: str, data: bytes) -> str:
     """
     Write one constant, as `rattle_format` lays it out: an array of bytes in one line if it fits, or
@@ -107,8 +114,9 @@ def array(name: str, doc: str, data: bytes) -> str:
         str: The Rattle text.
     """
     start = f"pub const {name}: [u8; {len(data)}] = ["
-    whole = f"{start}{', '.join(f'0x{byte:02x}' for byte in data)}];"
-    if len(whole) <= WIDTH:
+    items = ", ".join(f"0x{byte:02x}" for byte in data)
+    whole = f"{start}{items}];"
+    if len(whole) <= WIDTH and len(items) <= CALL_WIDTH:
         return f"{comment('///', doc)}\n{whole}\n"
     lines, line = [], "   "
     for byte in data:
@@ -355,10 +363,6 @@ RECORDS_HEADER: Final[
 
 use crate::tests_check::{refused, saved, stops};
 """
-
-
-# Where `rattle_format` breaks the arguments of a call, one in each line.
-CALL_WIDTH: Final[int] = 60
 
 
 def record_test(place: int, one: dict[str, Any]) -> str:
@@ -769,9 +773,87 @@ def generate_page(page: Path = PAGE) -> str:
     return "\n".join((PAGE_HEADER, *(page_test(*one) for one in listed)))
 
 
+JSON_HEADER: Final[
+    str
+] = """//! Lines that are JSON, with their nodes, and lines that are not, each one a test of `read`:
+//! written by `scripts/rattle_testdata.py` from `testdata/json-v1.json`. Do not edit: run the
+//! script.
+
+use crate::tests::{gives, refuses, repeated};
+"""
+
+
+def json_nodes(value: Any) -> list[bytes]:
+    """
+    Write a value as the tests of `json` do: one line for each node, and a list or an object before
+    what it has inside, with how many nodes that is.
+
+    Args:
+        value (Any): The value of an example.
+
+    Returns:
+        list[bytes]: The lines.
+    """
+    if isinstance(value, str):
+        return [b"text " + value.encode()]
+    if isinstance(value, list):
+        inside = [node for one in value for node in json_nodes(one)]
+        return [b"list %d" % len(inside), *inside]
+    if not isinstance(value, dict):
+        return [json.dumps(value).encode()]
+    if "number" in value:
+        return [b"number " + value["number"].encode()]
+    inside = [node for name, one in value["object"] for node in json_nodes(name) + json_nodes(one)]
+    return [b"object %d" % len(inside), *inside]
+
+
+def json_test(place: int, one: dict[str, Any]) -> str:
+    """
+    Write the Rattle test of one line, with its bytes and the ones of its nodes.
+
+    Args:
+        place (int): Its place in the file, for the names.
+        one (dict[str, Any]): The example.
+
+    Returns:
+        str: The constants and the test.
+    """
+    what = sentence(one["name"])
+    data = bytes.fromhex(one["hex"]) if "hex" in one else one["line"].encode()
+    parts = [array(f"LINE_{place}", what, data)]
+    line, nodes = f"&LINE_{place}", f"&NODES_{place}"
+    if "value" in one:
+        text = b"\n".join(json_nodes(one["value"]))
+        parts.append(array(f"NODES_{place}", f"{what} The nodes.", text))
+    if "times" in one:
+        kind = len(text) - len(data)
+        line = f'&repeated(b"", {line}, {one["times"]})'
+        nodes = f"&repeated(&NODES_{place}[..{kind}], &LINE_{place}, {one['times']})"
+    call = f"gives({line}, {nodes});" if "value" in one else f"refuses({line});"
+    if len(call) > CALL_WIDTH:
+        call = f"gives(\n        {line},\n        {nodes},\n    );"
+    doc = comment("///", what)
+    parts.append(f"{doc}\n#[test]\n#[partial]\nfn line_{place}() {{\n    {call}\n}}\n")
+    return "\n".join(parts)
+
+
+def generate_json(examples: Path = JSON_LINES) -> str:
+    """
+    Write the Rattle tests of the lines of JSON.
+
+    Args:
+        examples (Path): The JSON file.
+
+    Returns:
+        str: The text of `examples.rt`.
+    """
+    listed = json.loads(examples.read_text(encoding="utf-8"))["examples"]
+    return "\n".join((JSON_HEADER, *(json_test(*one) for one in enumerate(listed, 1))))
+
+
 def main() -> int:
     """
-    Write the twelve files. The login goes to two libraries: the tests of each one read their own.
+    Write the thirteen files. The login goes to two libraries: the tests of each one read their own.
 
     Returns:
         int: 0.
@@ -789,6 +871,7 @@ def main() -> int:
         RECORDS_TARGET: generate_records(),
         SETTINGS_TARGET: generate_settings(),
         PAGE_TARGET: generate_page(),
+        JSON_TARGET: generate_json(),
     }
     for path, text in files.items():
         path.write_text(text, encoding="utf-8")

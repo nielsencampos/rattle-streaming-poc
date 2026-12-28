@@ -1,0 +1,194 @@
+-- How a value may be written in JSON, as RFC 8259 says, with every choice that it leaves: the
+-- spaces, the escapes and the forms of a number. Nothing here reads.
+--
+-- There is one difference, on purpose: an escape that is half of a pair, such as `\ud800` alone, is
+-- in the grammar of the RFC, and not here, since it is no character (ADR 68).
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌
+from Rattle.core.specs.Text.Utf16 use is_high, is_low, joined
+from Rattle.core.specs.Text.Utf8 use IsScalar, IsUtf8, encode
+from Rattle.json.specs.Value use
+    Members, Value, Values, bool, list, member_and, no_members, no_values, null, number, object,
+    text, value_and
+from RattleGenerated.Prelude use None, Option, Some, ⊤
+from native.Bool use eqb, leb
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌, ◌⊎◌
+from std.Path use ◌≡◌
+
+-- Every byte passes the test.
+abbrev pub All : (test : ℕ → Bool) → List ℕ → Type 0
+All _ [] = ⊤
+All test (byte ∷ rest) = (test byte ≡ true) × All test rest
+
+-- ---- Spaces
+
+-- The four spaces of JSON: the space, the tab, the line feed and the carriage return.
+abbrev pub is_space : ℕ → Bool
+is_space byte = eqb byte 32 || (eqb byte 9 || (eqb byte 10 || eqb byte 13))
+
+-- Something with any spaces before it and after it.
+abbrev pub Spaced : (Is : List ℕ → Type 0) → List ℕ → Type 0
+Spaced Is bytes =
+    (before inner after : List ℕ)
+    × (bytes ≡ before ++ (inner ++ after)) × All is_space before × Is inner × All is_space after
+
+-- ---- Numbers
+
+-- `0` to `9`.
+abbrev pub is_digit : ℕ → Bool
+is_digit byte = leb 48 byte && leb byte 57
+
+-- One digit or more.
+abbrev pub IsDigits : List ℕ → Type 0
+IsDigits bytes = (bytes ≢ []) × All is_digit bytes
+
+-- `0`, or digits that do not start with `0`.
+abbrev pub IsWhole : List ℕ → Type 0
+IsWhole bytes =
+    (bytes ≡ [ 48 ])
+    ⊎ ((first : ℕ) × (rest : List ℕ)
+      × (bytes ≡ first ∷ rest) × (first ≢ 48) × (is_digit first ≡ true) × All is_digit rest)
+
+-- Nothing, or a point and digits.
+abbrev pub IsFraction : List ℕ → Type 0
+IsFraction bytes = (bytes ≡ []) ⊎ ((digits : List ℕ) × (bytes ≡ 46 ∷ digits) × IsDigits digits)
+
+-- Nothing, or `e` or `E`, then nothing, `+` or `-`, and digits.
+abbrev pub IsExponent : List ℕ → Type 0
+IsExponent bytes =
+    (bytes ≡ [])
+    ⊎ ((mark : ℕ) × (sign digits : List ℕ)
+      × (bytes ≡ mark ∷ (sign ++ digits)) × ((mark ≡ 101) ⊎ (mark ≡ 69))
+      × ((sign ≡ []) ⊎ ((sign ≡ [ 43 ]) ⊎ (sign ≡ [ 45 ]))) × IsDigits digits)
+
+-- A number: a minus sign or nothing, and the three parts.
+abbrev pub IsNumber : List ℕ → Type 0
+IsNumber bytes =
+    (minus whole fraction exponent : List ℕ)
+    × (bytes ≡ minus ++ (whole ++ (fraction ++ exponent)))
+    × ((minus ≡ []) ⊎ (minus ≡ [ 45 ])) × IsWhole whole × IsFraction fraction
+    × IsExponent exponent
+
+-- ---- Texts
+
+-- The number of a hexadecimal digit: `0` to `9`, `a` to `f` or `A` to `F`.
+abbrev pub hex : ℕ → Option ℕ
+hex byte =
+    cond (is_digit byte) (Some (byte - 48))
+      (cond (leb 97 byte && leb byte 102) (Some (byte - 87))
+        (cond (leb 65 byte && leb byte 70) (Some (byte - 55)) None))
+
+-- Four hexadecimal digits, and the number that they make.
+pub record IsHex (bytes : List ℕ) (value : ℕ) : Type 0 where
+  pub a : ℕ
+  pub b : ℕ
+  pub c : ℕ
+  pub d : ℕ
+  pub w : ℕ
+  pub x : ℕ
+  pub y : ℕ
+  pub z : ℕ
+  pub same : bytes ≡ [ a, b, c, d ]
+  pub is_a : hex a ≡ Some w
+  pub is_b : hex b ≡ Some x
+  pub is_c : hex c ≡ Some y
+  pub is_d : hex d ≡ Some z
+  pub makes : value ≡ ((w * 16 + x) * 16 + y) * 16 + z
+
+-- What the letter after a backslash means: `"`, `\`, `/`, `b`, `f`, `n`, `r` and `t`.
+abbrev pub short : ℕ → Option ℕ
+short letter =
+    cond (eqb letter 34) (Some 34) (cond (eqb letter 92) (Some 92) (
+      cond (eqb letter 47) (Some 47) (cond (eqb letter 98) (Some 8) (
+        cond (eqb letter 102) (Some 12) (cond (eqb letter 110) (Some 10) (
+          cond (eqb letter 114) (Some 13) (cond (eqb letter 116) (Some 9) None)))))))
+
+-- A byte that may be in a text as it is: not a control character, a quote or a backslash.
+abbrev pub is_plain : ℕ → Bool
+is_plain byte = leb 32 byte && (cond (eqb byte 34) false (cond (eqb byte 92) false true))
+
+-- A piece of a text: how it is written, and the bytes that it means.
+abbrev pub IsPiece : (written means : List ℕ) → Type 0
+IsPiece written means =
+    -- A byte as it is. A character outside ASCII is several of these.
+    ((byte : ℕ) × (written ≡ [ byte ]) × (means ≡ [ byte ]) × (is_plain byte ≡ true))
+    -- A backslash and a letter.
+    ⊎ (((letter byte : ℕ)
+        × (written ≡ [ 92, letter ]) × (means ≡ [ byte ]) × (short letter ≡ Some byte))
+      -- `\u` and four digits, which are a character.
+      ⊎ (((digits : List ℕ) × (character : ℕ)
+          × (written ≡ 92 ∷ 117 ∷ digits) × IsHex digits character × IsScalar character
+          × (means ≡ encode character))
+        -- The two halves of a pair, which are one character together.
+        ⊎ ((first second : List ℕ) × (high low : ℕ)
+          × (written ≡ 92 ∷ 117 ∷ (first ++ (92 ∷ 117 ∷ second)))
+          × IsHex first high × (is_high high ≡ true)
+          × IsHex second low × (is_low low ≡ true)
+          × (means ≡ encode (joined high low)))))
+
+-- What is between the quotes: pieces, one after the other.
+pub data Pieces : (written means : List ℕ) → Type 0 where
+  no_pieces : Pieces [] []
+  piece_and : {one means : List ℕ} {rest others : List ℕ} → IsPiece one means → Pieces rest others
+      → Pieces (one ++ rest) (means ++ others)
+
+-- A text, with its quotes.
+abbrev pub IsText : List ℕ → List ℕ → Type 0
+IsText means bytes = (inner : List ℕ) × (bytes ≡ 34 ∷ (inner ++ [ 34 ])) × Pieces inner means
+
+-- ---- Values
+
+-- A name of an object, a colon and what `Is` says.
+abbrev pub Named : (name : List ℕ) → (Is : List ℕ → Type 0) → List ℕ → Type 0
+Named name Is bytes =
+    (quoted after : List ℕ)
+    × (bytes ≡ quoted ++ (58 ∷ after)) × Spaced (IsText name) quoted × Spaced Is after
+
+abbrev mutual
+  -- These bytes are a way to write the value, with no spaces around it.
+  pub IsWritten : Value → List ℕ → Type 0
+  IsWritten null bytes = bytes ≡ [ 110, 117, 108, 108 ]
+  IsWritten (bool true) bytes = bytes ≡ [ 116, 114, 117, 101 ]
+  IsWritten (bool false) bytes = bytes ≡ [ 102, 97, 108, 115, 101 ]
+  IsWritten (number digits) bytes = (bytes ≡ digits) × IsNumber digits
+  IsWritten (text means) bytes = IsText means bytes
+  IsWritten (list values) bytes =
+      (inner : List ℕ) × (bytes ≡ 91 ∷ (inner ++ [ 93 ])) × AreValues values inner
+  IsWritten (object members) bytes =
+      (inner : List ℕ) × (bytes ≡ 123 ∷ (inner ++ [ 125 ])) × AreMembers members inner
+
+  -- What is between `[` and `]`: only spaces, or the values, with a comma between each two.
+  pub AreValues : Values → List ℕ → Type 0
+  AreValues no_values bytes = All is_space bytes
+  AreValues (value_and value values) bytes =
+      (first rest : List ℕ)
+      × (bytes ≡ first ++ rest) × Spaced (IsWritten value) first × MoreValues values rest
+
+  -- The values after the first one, each one with a comma before it.
+  pub MoreValues : Values → List ℕ → Type 0
+  MoreValues no_values bytes = bytes ≡ []
+  MoreValues (value_and value values) bytes =
+      (first rest : List ℕ)
+      × (bytes ≡ 44 ∷ (first ++ rest)) × Spaced (IsWritten value) first × MoreValues values rest
+
+  -- What is between `{` and `}`: only spaces, or the names with their values, with a comma between
+  -- each two.
+  pub AreMembers : Members → List ℕ → Type 0
+  AreMembers no_members bytes = All is_space bytes
+  AreMembers (member_and name value members) bytes =
+      (first rest : List ℕ)
+      × (bytes ≡ first ++ rest) × Named name (IsWritten value) first × MoreMembers members rest
+
+  -- The names after the first one, each one with a comma before it.
+  pub MoreMembers : Members → List ℕ → Type 0
+  MoreMembers no_members bytes = bytes ≡ []
+  MoreMembers (member_and name value members) bytes =
+      (first rest : List ℕ)
+      × (bytes ≡ 44 ∷ (first ++ rest)) × Named name (IsWritten value) first
+      × MoreMembers members rest
+
+-- The whole line is this value, with any spaces around it, and is in UTF-8.
+abbrev pub IsLine : Value → List ℕ → Type 0
+IsLine value line = IsUtf8 line × Spaced (IsWritten value) line

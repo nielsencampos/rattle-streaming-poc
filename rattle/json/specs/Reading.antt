@@ -1,0 +1,291 @@
+-- How to find the value of some bytes. No claim is made with this: `lemmas/` proves that it finds
+-- the value of `Written` whenever there is one, and nothing else.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌
+from Rattle.core.specs.Text.Utf16 use is_high, is_low, joined
+from Rattle.core.specs.Text.Utf8 use encode
+from Rattle.json.specs.Written use hex, is_digit, is_plain, is_space, short
+from Rattle.json.types use node-Node as Node, reader-Open as Open
+from RattleGenerated.Prelude use None, Option, Some
+from RattleOwnership.References use RefValue
+from native.Bool use eqb
+from native.List use get_elem?, length, set, take
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- ---- What a function in `src/` gives
+
+-- The bytes that are left.
+abbrev pub left : Option (RefValue (List ℕ)) → Option (List ℕ)
+left None = None
+left (Some rest) = Some rest.now
+
+-- A value and the bytes that are left.
+abbrev pub found : {A : Type 0} → Option (A × RefValue (List ℕ)) → Option (A × List ℕ)
+found None = None
+found (Some (value, rest)) = Some (value, rest.now)
+
+-- What is in `out` now, and the bytes that are left.
+abbrev pub wrote : (out : List ℕ) → Option (RefValue (List ℕ)) → Option (List ℕ × List ℕ)
+wrote _ None = None
+wrote out (Some rest) = Some (out, rest.now)
+
+-- What was written before, and then what a reader finds.
+abbrev pub after_all : (done : List ℕ) → Option (List ℕ × List ℕ) → Option (List ℕ × List ℕ)
+after_all _ None = None
+after_all done (Some (more, rest)) = Some (done ++ more, rest)
+
+-- What to do with a value, if there is one.
+abbrev pub then : {A B : Type 0} → Option A → (A → Option B) → Option B
+then None _ = None
+then (Some value) next = next value
+
+-- What to do with a value and with the bytes after it.
+abbrev pub and_then : {A B : Type 0} → Option (A × List ℕ) → (A → List ℕ → Option B) → Option B
+and_then None _ = None
+and_then (Some (value, rest)) next = next value rest
+
+-- ---- Pieces
+
+-- The bytes from the first one that does not pass the test.
+abbrev pub past : (test : ℕ → Bool) → List ℕ → List ℕ
+past _ [] = []
+past test (byte ∷ rest) = cond (test byte) (past test rest) (byte ∷ rest)
+
+-- What is after the spaces.
+abbrev pub skip : List ℕ → List ℕ
+skip = past is_space
+
+-- What is after a byte that has to be there.
+abbrev pub expect : ℕ → List ℕ → Option (List ℕ)
+expect _ [] = None
+expect wanted (byte ∷ rest) = cond (eqb byte wanted) (Some rest) None
+
+-- What is after a word that has to be there.
+abbrev pub after_word : List ℕ → List ℕ → Option (List ℕ)
+after_word [] input = Some input
+after_word (letter ∷ letters) input = then (expect letter input) (after_word letters)
+
+-- ---- Numbers. Each one gives what is after a part.
+
+abbrev pub after_digits : List ℕ → Option (List ℕ)
+after_digits [] = None
+after_digits (byte ∷ rest) = cond (is_digit byte) (Some (past is_digit rest)) None
+
+abbrev pub after_minus : List ℕ → List ℕ
+after_minus [] = []
+after_minus (byte ∷ rest) = cond (eqb byte 45) rest (byte ∷ rest)
+
+abbrev pub after_whole : List ℕ → Option (List ℕ)
+after_whole [] = None
+after_whole (byte ∷ rest) = cond (eqb byte 48) (Some rest) (after_digits (byte ∷ rest))
+
+abbrev pub after_fraction : List ℕ → Option (List ℕ)
+after_fraction [] = Some []
+after_fraction (byte ∷ rest) = cond (eqb byte 46) (after_digits rest) (Some (byte ∷ rest))
+
+abbrev pub after_sign : List ℕ → List ℕ
+after_sign [] = []
+after_sign (byte ∷ rest) = cond (eqb byte 43 || eqb byte 45) rest (byte ∷ rest)
+
+abbrev pub after_exponent : List ℕ → Option (List ℕ)
+after_exponent [] = Some []
+after_exponent (byte ∷ rest) =
+    cond (eqb byte 101 || eqb byte 69) (after_digits (after_sign rest)) (Some (byte ∷ rest))
+
+abbrev pub after_number : List ℕ → Option (List ℕ)
+after_number input =
+    then (after_whole (after_minus input)) λ rest. then (after_fraction rest) after_exponent
+
+-- The bytes of a number, and what is after it.
+abbrev pub number_in : List ℕ → Option (List ℕ × List ℕ)
+number_in input =
+    then (after_number input) λ rest. Some (take (length input - length rest) input, rest)
+
+-- ---- Texts
+
+-- One more hexadecimal digit of a number.
+abbrev pub digit_in : (so_far : ℕ) → List ℕ → Option (ℕ × List ℕ)
+digit_in _ [] = None
+digit_in so_far (byte ∷ rest) = then (hex byte) λ digit. Some (so_far * 16 + digit, rest)
+
+-- Four of them.
+abbrev pub quad_in : List ℕ → Option (ℕ × List ℕ)
+quad_in input =
+    and_then (digit_in 0 input) λ a rest.
+    and_then (digit_in a rest) λ b rest.
+    and_then (digit_in b rest) λ c rest. digit_in c rest
+
+-- The second half of a pair, from its backslash on.
+abbrev pub low_in : List ℕ → Option (ℕ × List ℕ)
+low_in input =
+    then (expect 92 input) λ rest.
+    then (expect 117 rest) λ rest.
+    and_then (quad_in rest) λ low rest. cond (is_low low) (Some (low, rest)) None
+
+-- The character of a `\u`, once its digits are known.
+abbrev pub character_in : (unit : ℕ) → List ℕ → Option (ℕ × List ℕ)
+character_in unit input =
+    cond (is_high unit) (and_then (low_in input) λ low rest. Some (joined unit low, rest))
+      (cond (is_low unit) None (Some (unit, input)))
+
+-- What an escape means, from after its backslash.
+abbrev pub escape_in : List ℕ → Option (List ℕ × List ℕ)
+escape_in [] = None
+escape_in (letter ∷ rest) =
+    cond (eqb letter 117)
+      (and_then (quad_in rest) λ unit rest.
+        and_then (character_in unit rest) λ character rest. Some (encode character, rest))
+      (then (short letter) λ byte. Some ([ byte ], rest))
+
+-- What a piece means, from its first byte, which is not a quote.
+abbrev pub piece_in : ℕ → List ℕ → Option (List ℕ × List ℕ)
+piece_in byte rest =
+    cond (eqb byte 92) (escape_in rest) (cond (is_plain byte) (Some ([ byte ], rest)) None)
+
+-- What a text means, from after its first quote to the last one. Each piece takes a byte or more,
+-- so `fuel` never ends if it is the size of the input.
+abbrev pub text_in : (fuel : ℕ) → List ℕ → Option (List ℕ × List ℕ)
+text_in zero _ = None
+text_in (suc _) [] = None
+text_in (suc fuel) (byte ∷ rest) =
+    cond (eqb byte 34) (Some ([], rest))
+      (and_then (piece_in byte rest) λ means rest. after_all means (text_in fuel rest))
+
+-- The same, with the size of the input.
+abbrev pub text_of : List ℕ → Option (List ℕ × List ℕ)
+text_of input = text_in (length input) input
+
+-- A name, from its first quote to after its colon.
+abbrev pub name_in : List ℕ → Option (List ℕ × List ℕ)
+name_in input =
+    then (expect 34 input) λ rest.
+    and_then (text_of rest) λ name rest.
+    then (expect 58 (skip rest)) λ rest. Some (name, rest)
+
+-- ---- Values
+
+-- Where the reading is. `within` has the lists and objects that did not end, the last one in the
+-- others. The nodes of each one are at their places, but it does not know yet how many it has.
+pub record State : Type 0 where
+  pub wants : Bool
+  pub input : List ℕ
+  pub within : List Open
+  pub nodes : List Node
+
+-- What a function in `src/` gives, with what it left in `within` and `nodes`.
+abbrev pub state : Option (Bool × RefValue (List ℕ)) → List Open → List Node → Option State
+state None _ _ = None
+state (Some (wants, rest)) within nodes =
+    Some (record { wants = wants; input = rest.now; within = within; nodes = nodes })
+
+-- A value was read, or another one has to come.
+abbrev pub ended : List ℕ → List Open → List Node → State
+ended input within nodes = record { wants = false; input = input; within = within; nodes = nodes }
+
+abbrev pub waits : List ℕ → List Open → List Node → State
+waits input within nodes = record { wants = true; input = input; within = within; nodes = nodes }
+
+-- A value of one node.
+abbrev pub one_node : (make : List ℕ → Node) → Option (List ℕ × List ℕ) → List Open → List Node
+    → Option State
+one_node make read within nodes = and_then read λ bytes rest.
+    Some (ended rest within (nodes ++ [ make bytes ]))
+
+-- A word.
+abbrev pub a_word : Node → Option (List ℕ) → List Open → List Node → Option State
+a_word node read within nodes = then read λ rest. Some (ended rest within (nodes ++ [ node ]))
+
+-- Whether the first byte is this one.
+abbrev pub starts : ℕ → List ℕ → Bool
+starts _ [] = false
+starts wanted (byte ∷ _) = eqb byte wanted
+
+-- What is after the first byte.
+abbrev pub tail : List ℕ → List ℕ
+tail [] = []
+tail (_ ∷ rest) = rest
+
+-- One more list or object that did not end, whose node is the next one.
+abbrev pub opened : (is_object : Bool) → List Open → List Node → List Open
+opened is_object within nodes = within ++ [ record { at = length nodes; is_object = is_object } ]
+
+-- A list, from after its `[`.
+abbrev pub list_in : List ℕ → List Open → List Node → Option State
+list_in input within nodes =
+    cond (starts 93 input) (Some (ended (tail input) within (nodes ++ [ Node.List 0 ])))
+      (Some (waits input (opened false within nodes) (nodes ++ [ Node.List 0 ])))
+
+-- An object, from after its `{`.
+abbrev pub object_in : List ℕ → List Open → List Node → Option State
+object_in input within nodes =
+    cond (starts 125 input) (Some (ended (tail input) within (nodes ++ [ Node.Object 0 ])))
+      (and_then (name_in input) λ name rest.
+        Some (waits rest (opened true within nodes)
+          ((nodes ++ [ Node.Object 0 ]) ++ [ Node.Text name ])))
+
+-- A value starts here.
+abbrev pub begin : List ℕ → List Open → List Node → Option State
+begin [] _ _ = None
+begin (byte ∷ rest) within nodes =
+    cond (eqb byte 34) (one_node Node.Text (text_of rest) within nodes) (
+      cond (eqb byte 91) (list_in (skip rest) within nodes) (
+        cond (eqb byte 123) (object_in (skip rest) within nodes) (
+          cond (eqb byte 110) (a_word Node.Null (after_word [ 117, 108, 108 ] rest) within nodes) (
+            cond (eqb byte 116)
+              (a_word (Node.Bool true) (after_word [ 114, 117, 101 ] rest) within nodes) (
+              cond (eqb byte 102)
+                (a_word (Node.Bool false) (after_word [ 97, 108, 115, 101 ] rest) within nodes)
+                (one_node Node.Number (number_in (byte ∷ rest)) within nodes))))))
+
+-- The last one of the ones that did not end, and the others.
+abbrev pub popped : List Open → Option (Open × List Open)
+popped within =
+    let before = length within - 1 in
+    then (get_elem? within before) λ last. Some (last, take before within)
+
+-- The node of a list or of an object that ended, which now knows how many nodes it has inside.
+abbrev pub closed : Open → List Node → List Node
+closed top nodes =
+    let inside = length nodes - top.at - 1 in
+    set nodes top.at (cond top.is_object (Node.Object inside) (Node.List inside))
+
+-- After a value, inside a list or an object: a comma, or its end.
+abbrev pub go_on_in : Open → List Open → List ℕ → List Open → List Node → Option State
+go_on_in _ _ [] _ _ = None
+go_on_in top others (byte ∷ rest) within nodes =
+    cond (eqb byte 44)
+      (cond top.is_object
+        (and_then (name_in (skip rest)) λ name rest.
+          Some (waits rest within (nodes ++ [ Node.Text name ])))
+        (Some (waits rest within nodes)))
+      (cond (eqb byte (cond top.is_object 125 93)) (Some (ended rest others (closed top nodes)))
+        None)
+
+abbrev pub go_on : List ℕ → List Open → List Node → Option State
+go_on input within nodes =
+    then (popped within) λ top. go_on_in top.0 top.1 input within nodes
+
+-- One step.
+abbrev pub step : State → Option State
+step now =
+    cond now.wants (begin (skip now.input) now.within now.nodes)
+      (go_on (skip now.input) now.within now.nodes)
+
+-- The value ended, and nothing is left.
+abbrev pub IsOver : State → List Node → Type 0
+IsOver now nodes =
+    (now.wants ≡ false) × (skip now.input ≡ []) × (now.within ≡ []) × (now.nodes ≡ nodes)
+
+-- So many steps lead to these nodes.
+abbrev pub LeadsIn : (steps : ℕ) → State → List Node → Type 0
+LeadsIn zero now nodes = IsOver now nodes
+LeadsIn (suc steps) now nodes = (next : State) × (step now ≡ Some next) × LeadsIn steps next nodes
+
+abbrev pub Leads : State → List Node → Type 0
+Leads now nodes = (steps : ℕ) × LeadsIn steps now nodes
+
+-- Where the reading starts.
+abbrev pub start : List ℕ → State
+start line = waits line [] []

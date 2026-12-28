@@ -1,0 +1,253 @@
+-- What is read as a text was written as one: `Reading` goes over pieces of `Written`, and finds
+-- what they mean.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌
+from Rattle.core.specs.Text.Utf16 use is_high, is_low, joined
+from Rattle.core.specs.Text.Utf8 use IsScalar, encode
+use Rattle.json.specs.Reading as reading
+from Rattle.json.specs.Reading use after_all, and_then, piece_in, skip, then
+from Rattle.json.specs.Written use
+    IsHex, IsPiece, IsText, Pieces, Spaced, hex, is_plain, is_space, no_pieces, piece_and, short
+from Rattle.json.specs.Lemmas.NumberForth use Took, and_is, cond_is, past_forth, then_is
+from RattleGenerated.Prelude use None, Option, Some
+from native.Bool use eqb
+from native.List use length
+from std.Bool use cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌, append_assoc
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- A byte that had to be there was there.
+pub expect_forth : (wanted : ℕ) (input rest : List ℕ) → reading.expect wanted input ≡ Some rest
+    → input ≡ wanted ∷ rest
+expect_forth _ [] _ never = absurd (grind only (never))
+expect_forth wanted (byte ∷ others) rest is =
+    elim (cond_is (eqb byte wanted) (Some others) None (Some rest) is) [
+      inl (same, found) ↦ grind only (same, found)
+    | inr (_, never) ↦ absurd (grind only (never)) ]
+
+-- One digit, and four.
+digit_forth : (so_far : ℕ) (input rest : List ℕ) (value : ℕ)
+    → reading.digit_in so_far input ≡ Some (value, rest)
+    → (byte digit : ℕ) × (input ≡ byte ∷ rest) × (hex byte ≡ Some digit)
+      × (value ≡ so_far * 16 + digit)
+digit_forth _ [] _ _ never = absurd (grind only (never))
+digit_forth so_far (byte ∷ others) rest value is =
+    let (digit, known, found) =
+        then_is (hex byte) (λ digit. Some (so_far * 16 + digit, others)) (value, rest) is in
+    (byte, digit, grind only (found), known, grind only (found))
+
+quad_forth : (input rest : List ℕ) (value : ℕ) → reading.quad_in input ≡ Some (value, rest)
+    → Took (λ digits. IsHex digits value) input rest
+quad_forth input rest value is =
+    let (v1, r1, d1, n1) = and_is (reading.digit_in 0 input) (λ a rest.
+          and_then (reading.digit_in a rest) λ b rest.
+          and_then (reading.digit_in b rest) λ c rest. reading.digit_in c rest) (value, rest) is in
+    let (v2, r2, d2, n2) = and_is (reading.digit_in v1 r1) (λ b rest.
+          and_then (reading.digit_in b rest) λ c rest. reading.digit_in c rest) (value, rest) n1 in
+    let (v3, r3, d3, n3) = and_is (reading.digit_in v2 r2) (λ c rest. reading.digit_in c rest)
+          (value, rest) n2 in
+    let (a, w, sa, ka, ea) = digit_forth 0 input r1 v1 d1 in
+    let (b, x, sb, kb, eb) = digit_forth v1 r1 r2 v2 d2 in
+    let (c, y, sc, kc, ec) = digit_forth v2 r2 r3 v3 d3 in
+    let (d, z, sd, kd, ed) = digit_forth v3 r3 rest value n3 in
+    ([ a, b, c, d ], sa ∙ ap (a ∷◌) (sb ∙ ap (b ∷◌) (sc ∙ ap (c ∷◌) sd)), record {
+      a = a; b = b; c = c; d = d; w = w; x = x; y = y; z = z; same = refl; is_a = ka; is_b = kb;
+      is_c = kc; is_d = kd; makes = omega (ea, eb, ec, ed) })
+
+-- A digit is less than 16.
+hex_small : (byte digit : ℕ) → hex byte ≡ Some digit → digit < 16
+hex_small byte digit is = grind
+
+-- Four digits are less than 65,536.
+quad_small : (digits : List ℕ) (value : ℕ) → IsHex digits value → value < 0x1_0000
+quad_small digits value is =
+    omega (is.makes, hex_small is.a is.w is.is_a, hex_small is.b is.x is.is_b,
+      hex_small is.c is.y is.is_c, hex_small is.d is.z is.is_d)
+
+-- The second half of a pair.
+low_forth : (input rest : List ℕ) (low : ℕ) → reading.low_in input ≡ Some (low, rest)
+    → (digits : List ℕ) × (input ≡ 92 ∷ 117 ∷ (digits ++ rest)) × IsHex digits low
+      × (is_low low ≡ true)
+low_forth input rest low is =
+    let (r1, e1, n1) = then_is (reading.expect 92 input) (λ rest.
+          then (reading.expect 117 rest) λ rest.
+          and_then (reading.quad_in rest) λ low rest. cond (is_low low) (Some (low, rest)) None)
+          (low, rest) is in
+    let (r2, e2, n2) = then_is (reading.expect 117 r1) (λ rest.
+          and_then (reading.quad_in rest) λ low rest. cond (is_low low) (Some (low, rest)) None)
+          (low, rest) n1 in
+    let (value, r3, q, n3) = and_is (reading.quad_in r2) (λ low rest.
+          cond (is_low low) (Some (low, rest)) None) (low, rest) n2 in
+    let (digits, same, four) = quad_forth r2 r3 value q in
+    elim (cond_is (is_low value) (Some (value, r3)) None (Some (low, rest)) n3) [
+      inl (down, found) ↦
+        let v : value ≡ low = grind only (found) in
+        let r : r3 ≡ rest = grind only (found) in
+        (digits,
+          expect_forth 92 input r1 e1
+          ∙ ap (92 ∷◌) (expect_forth 117 r1 r2 e2 ∙ ap (117 ∷◌) (same ∙ ap (digits ++◌) r)),
+          subst (IsHex digits) v four, ap is_low (sym v) ∙ down)
+    | inr (_, never) ↦ absurd (grind only (never)) ]
+
+-- A piece, from its first byte on.
+abbrev pub TookPiece : (input means rest : List ℕ) → Type 0
+TookPiece input means rest = Took (λ written. IsPiece written means) input rest
+
+-- An escape with four digits: a character by itself, or a pair of halves.
+unit_forth : (input left rest means digits : List ℕ) (unit : ℕ) → input ≡ digits ++ left
+    → IsHex digits unit
+    → and_then {B = List ℕ × List ℕ} (reading.character_in unit left)
+        (λ character rest. Some (encode character, rest)) ≡ Some (means, rest)
+    → TookPiece (92 ∷ 117 ∷ input) means rest
+unit_forth input left rest means digits unit same four is =
+    let (character, r, c_is, found) = and_is (reading.character_in unit left)
+          (λ character rest. Some (encode character, rest)) (means, rest) is in
+    let so : means ≡ encode character = grind only (found) in
+    let r_is : r ≡ rest = grind only (found) in
+    elim (cond_is (is_high unit)
+        (and_then (reading.low_in left) λ low rest. Some (joined unit low, rest))
+        (cond (is_low unit) None (Some (unit, left))) (Some (character, r)) c_is) [
+      inl (up, pair) ↦
+        let (low, r', l_is, both) = and_is (reading.low_in left)
+              (λ low rest. Some (joined unit low, rest)) (character, r) pair in
+        let (second, after, two, down) = low_forth left r' low l_is in
+        let c : character ≡ joined unit low = grind only (both) in
+        let end : r' ≡ rest = grind only (both, r_is) in
+        (92 ∷ 117 ∷ (digits ++ (92 ∷ 117 ∷ second)),
+          ap (λ input. 92 ∷ 117 ∷ input)
+            (same ∙ ap (digits ++◌) (after ∙ ap (λ r. 92 ∷ 117 ∷ (second ++ r)) end)
+              ∙ sym (append_assoc digits (92 ∷ 117 ∷ second) rest)),
+          inr (inr (inr (digits, second, unit, low, refl, four, up, two, down,
+                so ∙ ap encode c))))
+    | inr (not_up, other) ↦
+        elim (cond_is (is_low unit) None (Some (unit, left)) (Some (character, r)) other) [
+          inl (_, never) ↦ absurd (grind only (never))
+        | inr (not_down, one) ↦
+            let c : character ≡ unit = grind only (one) in
+            let end : left ≡ rest = grind only (one, r_is) in
+            let small = quad_small digits unit four in
+            let scalar : IsScalar unit = scalar_is unit small not_up not_down in
+            (92 ∷ 117 ∷ digits,
+              ap (λ input. 92 ∷ 117 ∷ input) (same ∙ ap (digits ++◌) end),
+              inr (inr (inl (digits, unit, refl, four, scalar, so ∙ ap encode c)))) ] ]
+  where
+    scalar_is : (unit : ℕ) → unit < 0x1_0000 → is_high unit ≡ false → is_low unit ≡ false
+        → IsScalar unit
+    scalar_is unit small up down = grind
+
+-- Any escape, from after its backslash.
+escape_forth : (input means rest : List ℕ) → reading.escape_in input ≡ Some (means, rest)
+    → TookPiece (92 ∷ input) means rest
+escape_forth [] _ _ never = absurd (grind only (never))
+escape_forth (letter ∷ input) means rest is =
+    elim (cond_is (eqb letter 117)
+        (and_then (reading.quad_in input) λ unit rest.
+          and_then (reading.character_in unit rest) λ character rest.
+            Some (encode character, rest))
+        (then (short letter) λ byte. Some ([ byte ], input)) (Some (means, rest)) is) [
+      inl (u, found) ↦
+        let (unit, left, q, next) = and_is (reading.quad_in input) (λ unit rest.
+              and_then (reading.character_in unit rest) λ character rest.
+                Some (encode character, rest)) (means, rest) found in
+        let (digits, same, four) = quad_forth input left unit q in
+        let is_u : letter ≡ 117 = grind only (u) in
+        subst (λ letter. TookPiece (92 ∷ letter ∷ input) means rest) (sym is_u)
+          (unit_forth input left rest means digits unit same four next)
+    | inr (_, found) ↦
+        let (byte, known, next) =
+            then_is (short letter) (λ byte. Some ([ byte ], input)) (means, rest) found in
+        let end : input ≡ rest = grind only (next) in
+        let so : means ≡ [ byte ] = grind only (next) in
+        ([ 92, letter ], ap (λ rest. 92 ∷ letter ∷ rest) end,
+          inr (inl (letter, byte, refl, so, known))) ]
+
+-- Any piece, by its first byte.
+piece_forth : (byte : ℕ) (input means rest : List ℕ) → piece_in byte input ≡ Some (means, rest)
+    → TookPiece (byte ∷ input) means rest
+piece_forth byte input means rest is =
+    elim (cond_is (eqb byte 92) (reading.escape_in input)
+        (cond (is_plain byte) (Some ([ byte ], input)) None) (Some (means, rest)) is) [
+      inl (slash, found) ↦
+        let is_slash : byte ≡ 92 = grind only (slash) in
+        subst (λ byte. TookPiece (byte ∷ input) means rest) (sym is_slash)
+          (escape_forth input means rest found)
+    | inr (_, other) ↦
+        elim (cond_is (is_plain byte) (Some ([ byte ], input)) None (Some (means, rest)) other) [
+          inl (plain, found) ↦
+            let end : input ≡ rest = grind only (found) in
+            let so : means ≡ [ byte ] = grind only (found) in
+            ([ byte ], ap (byte ∷◌) end, inl (byte, refl, so, plain))
+        | inr (_, never) ↦ absurd (grind only (never)) ] ]
+
+-- All the pieces, and the last quote.
+pieces_forth : (fuel : ℕ) (input means rest : List ℕ)
+    → reading.text_in fuel input ≡ Some (means, rest)
+    → (inner : List ℕ) × (input ≡ inner ++ (34 ∷ rest)) × Pieces inner means
+pieces_forth zero _ _ _ never = absurd (grind only (never))
+pieces_forth (suc _) [] _ _ never = absurd (grind only (never))
+pieces_forth (suc fuel) (byte ∷ input) means rest is =
+    elim (cond_is (eqb byte 34) (Some ([], input))
+        (and_then (piece_in byte input) λ means rest. after_all means (reading.text_in fuel rest))
+        (Some (means, rest)) is) [
+      inl (quote, found) ↦
+        let all : byte ∷ input ≡ 34 ∷ rest = grind only (quote, found) in
+        let none : [] ≡ means = grind only (found) in
+        ([], all, subst (Pieces []) none no_pieces)
+    | inr (_, found) ↦
+        let (one, left, p, next) = and_is (piece_in byte input)
+              (λ means rest. after_all means (reading.text_in fuel rest)) (means, rest) found in
+        let (written, same, piece) = piece_forth byte input one left p in
+        let (more, others, so) = after_is one (reading.text_in fuel left) means rest next in
+        let (inner, after, pieces) = pieces_forth fuel left more rest others in
+        (written ++ inner,
+          same ∙ ap (written ++◌) after ∙ sym (append_assoc written inner (34 ∷ rest)),
+          subst (Pieces (written ++ inner)) (sym so) (piece_and piece pieces)) ]
+  where
+    after_is : (one : List ℕ) (read : Option (List ℕ × List ℕ)) (means rest : List ℕ)
+        → after_all one read ≡ Some (means, rest)
+        → (more : List ℕ) × (read ≡ Some (more, rest)) × (means ≡ one ++ more)
+    after_is _ None _ _ never = absurd (grind only (never))
+    after_is one (Some (more, left)) means rest is =
+        (more, ap (λ left. Some (more, left)) (grind only (is)), grind only (is))
+
+-- A text, with its first quote.
+pub text_forth : (input means rest : List ℕ) → reading.text_of input ≡ Some (means, rest)
+    → Took (IsText means) (34 ∷ input) rest
+text_forth input means rest is =
+    let (inner, same, pieces) = pieces_forth (length input) input means rest is in
+    (34 ∷ (inner ++ [ 34 ]),
+      ap (34 ∷◌) (same ∙ sym (append_assoc inner [ 34 ] rest)), (inner, refl, pieces))
+
+-- A name, with the spaces before it, and its colon.
+abbrev pub IsName : (name : List ℕ) → List ℕ → Type 0
+IsName name bytes =
+    (quoted : List ℕ) × (bytes ≡ quoted ++ [ 58 ]) × Spaced (IsText name) quoted
+
+pub name_forth : (input name rest : List ℕ) → reading.name_in (skip input) ≡ Some (name, rest)
+    → Took (IsName name) input rest
+name_forth input name rest is =
+    let (before, front, clear) = past_forth is_space input in
+    let (r1, e1, n1) = then_is (reading.expect 34 (skip input)) (λ rest.
+          and_then (reading.text_of rest) λ name rest.
+          then {B = List ℕ × List ℕ} (reading.expect 58 (skip rest)) λ rest. Some (name, rest))
+          (name, rest) is in
+    let (found, r2, t, n2) = and_is (reading.text_of r1) (λ name rest.
+          then {B = List ℕ × List ℕ} (reading.expect 58 (skip rest)) λ rest. Some (name, rest))
+          (name, rest) n1 in
+    let (r3, e3, n3) = then_is (reading.expect 58 (skip r2)) (λ rest. Some (found, rest))
+          (name, rest) n2 in
+    let (text, middle, good) = text_forth r1 found r2 t in
+    let (after, back, blank) = past_forth is_space r2 in
+    let named : found ≡ name = grind only (n3) in
+    let end : r3 ≡ rest = grind only (n3) in
+    let quoted = before ++ (text ++ after) in
+    let all : input ≡ (quoted ++ [ 58 ]) ++ rest =
+        front ∙ ap (before ++◌) (
+          expect_forth 34 (skip input) r1 e1 ∙ middle
+          ∙ ap (text ++◌) (back ∙ ap (after ++◌)
+              (expect_forth 58 (skip r2) r3 e3 ∙ ap (58 ∷◌) end)))
+        ∙ sym (simp (append_assoc)) in
+    (quoted ++ [ 58 ], all,
+      (quoted, refl, (before, text, after, refl, clear,
+          subst (λ name. IsText name text) named good, blank)))

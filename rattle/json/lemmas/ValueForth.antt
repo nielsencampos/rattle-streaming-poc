@@ -1,0 +1,598 @@
+-- What is read as a value was written as one. The steps of `Reading` that lead to the end go over
+-- the bytes of a value of `Written`, and leave its nodes. So only a good line is accepted.
+--
+-- Each proof here is by how many steps are left, and not by how deep a value is.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
+use Rattle.json.specs.Reading as reading
+from Rattle.json.specs.Reading use Leads, LeadsIn, State, closed, ended, skip, start, waits
+from Rattle.json.specs.Written use All, IsWritten, MoreMembers, MoreValues, Spaced, is_space
+from Rattle.json.specs.Flat use flat, flat_members, flat_values
+from Rattle.json.specs.Value use
+    Members, Value, Values, bool, list, member_and, no_members, no_values, null, number, object,
+    text, value_and
+from Rattle.json.specs.Lemmas.NumberForth use and_is, number_forth, past_forth, then_is
+from Rattle.json.specs.Lemmas.TextForth use IsName, expect_forth, name_forth, text_forth
+from Rattle.json.specs.Lemmas.Turns use popped_last
+from Rattle.json.specs.Lemmas.ValueBack use whole_list, whole_object
+from Rattle.json.types use node-Node as Node, reader-Open as Open
+from RattleGenerated.Prelude use Some
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌, append-nil, append_assoc
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- What is found from each place
+
+-- From where a value has to come: the value, and fewer steps from where it ended.
+pub record OneValue (steps : ℕ) (input : List ℕ) (within : List Open) (nodes out : List Node) :
+    Type 0 where
+  pub value : Value
+  pub before : List ℕ
+  pub inner : List ℕ
+  pub rest : List ℕ
+  pub left : ℕ
+  pub same : input ≡ before ++ (inner ++ rest)
+  pub clear : All is_space before
+  pub written : IsWritten value inner
+  pub fewer : suc left ≤ steps
+  pub leads : LeadsIn left (ended rest within (nodes ++ flat value)) out
+
+-- From after a value of a list: the others, and fewer steps from where the list ended.
+pub record OtherValues (steps : ℕ) (input : List ℕ) (within : List Open) (top : Open)
+    (nodes out : List Node) : Type 0 where
+  pub values : Values
+  pub before : List ℕ
+  pub inner : List ℕ
+  pub rest : List ℕ
+  pub left : ℕ
+  pub same : input ≡ before ++ (inner ++ (93 ∷ rest))
+  pub clear : All is_space before
+  pub written : MoreValues values inner
+  pub fewer : suc left ≤ steps
+  pub leads : LeadsIn left (ended rest within (closed top (nodes ++ flat_values values))) out
+
+-- The same, for an object.
+pub record OtherMembers (steps : ℕ) (input : List ℕ) (within : List Open) (top : Open)
+    (nodes out : List Node) : Type 0 where
+  pub members : Members
+  pub before : List ℕ
+  pub inner : List ℕ
+  pub rest : List ℕ
+  pub left : ℕ
+  pub same : input ≡ before ++ (inner ++ (125 ∷ rest))
+  pub clear : All is_space before
+  pub written : MoreMembers members inner
+  pub fewer : suc left ≤ steps
+  pub leads : LeadsIn left (ended rest within (closed top (nodes ++ flat_members members))) out
+
+-- What is known of all the places from which there are few steps.
+abbrev FindsValue : (fuel : ℕ) → Type 0
+FindsValue fuel =
+    (steps : ℕ) (input : List ℕ) (within : List Open) (nodes out : List Node) → steps ≤ fuel
+    → LeadsIn steps (waits input within nodes) out → OneValue steps input within nodes out
+
+abbrev FindsValues : (fuel : ℕ) → Type 0
+FindsValues fuel =
+    (steps : ℕ) (input : List ℕ) (within : List Open) (top : Open) (nodes out : List Node)
+    → steps ≤ fuel → top.is_object ≡ false
+    → LeadsIn steps (ended input (within ++ [ top ]) nodes) out
+    → OtherValues steps input within top nodes out
+
+abbrev FindsMembers : (fuel : ℕ) → Type 0
+FindsMembers fuel =
+    (steps : ℕ) (input : List ℕ) (within : List Open) (top : Open) (nodes out : List Node)
+    → steps ≤ fuel → top.is_object ≡ true
+    → LeadsIn steps (ended input (within ++ [ top ]) nodes) out
+    → OtherMembers steps input within top nodes out
+
+-- ---- One step
+
+-- Which side a test chose.
+which : {A : Type 0} {test : Bool} {one other found : A} → cond test one other ≡ found
+    → ((test ≡ true) × (one ≡ found)) ⊎ ((test ≡ false) × (other ≡ found))
+which {test = true} is = inl (refl, is)
+which {test = false} is = inr (refl, is)
+
+-- A word that had to be there was there.
+word_forth : (word input rest : List ℕ) → reading.after_word word input ≡ Some rest
+    → input ≡ word ++ rest
+word_forth [] _ _ is = grind only (is)
+word_forth (letter ∷ word) input rest is =
+    let (left, first, others) = then_is (reading.expect letter input) (reading.after_word word)
+          rest is in
+    expect_forth letter input left first ∙ ap (letter ∷◌) (word_forth word left rest others)
+
+-- A first byte that was looked for is there.
+starts_forth : (wanted : ℕ) (input : List ℕ) → reading.starts wanted input ≡ true
+    → input ≡ wanted ∷ reading.tail input
+starts_forth _ [] never = absurd (grind only (never))
+starts_forth wanted (byte ∷ rest) is = ap (◌∷ rest) (grind only (is))
+
+-- The step of a whole value: one with no value inside.
+record Whole (input : List ℕ) (within : List Open) (nodes : List Node) (next : State) :
+    Type 0 where
+  value : Value
+  inner : List ℕ
+  rest : List ℕ
+  same : input ≡ inner ++ rest
+  written : IsWritten value inner
+  is : next ≡ ended rest within (nodes ++ flat value)
+
+-- The step of the start of a list, and the one of the start of an object with its first name.
+record ListStarts (input : List ℕ) (within : List Open) (nodes : List Node) (next : State) :
+    Type 0 where
+  inside : List ℕ
+  same : input ≡ 91 ∷ inside
+  is : next ≡ waits (skip inside) (within ++ [ record { at = length nodes; is_object = false } ])
+      (nodes ++ [ Node.List 0 ])
+
+record ObjectStarts (input : List ℕ) (within : List Open) (nodes : List Node) (next : State) :
+    Type 0 where
+  name : List ℕ
+  named : List ℕ
+  rest : List ℕ
+  same : input ≡ 123 ∷ (named ++ rest)
+  good : IsName name named
+  is : next ≡ waits rest (within ++ [ record { at = length nodes; is_object = true } ])
+      ((nodes ++ [ Node.Object 0 ]) ++ [ Node.Text name ])
+
+-- The step of any value is one of the three.
+abbrev Starts : (input : List ℕ) (within : List Open) (nodes : List Node) (next : State) → Type 0
+Starts input within nodes next =
+    Whole input within nodes next
+    ⊎ (ListStarts input within nodes next ⊎ ObjectStarts input within nodes next)
+
+-- `null`, `true` or `false`.
+word_starts : (word input : List ℕ) (value : Value) (node : Node) (byte : ℕ)
+    (within : List Open) (nodes : List Node) (next : State)
+    → flat value ≡ [ node ] → IsWritten value (byte ∷ word)
+    → reading.a_word node (reading.after_word word input) within nodes ≡ Some next
+    → Whole (byte ∷ input) within nodes next
+word_starts word input value node byte within nodes next one good is =
+    let (rest, read, found) = then_is (reading.after_word word input) (λ rest.
+          Some (ended rest within (nodes ++ [ node ]))) next is in
+    record {
+      value = value;
+      inner = byte ∷ word;
+      rest = rest;
+      same = ap (byte ∷◌) (word_forth word input rest read);
+      written = good;
+      is =
+        let to : ended rest within (nodes ++ [ node ]) ≡ next = grind only (found) in
+        sym to ∙ ap (λ new. ended rest within (nodes ++ new)) (sym one);
+    }
+
+-- A list that is empty or has a value to come.
+list_starts : (rest : List ℕ) (within : List Open) (nodes : List Node) (next : State)
+    → reading.list_in (skip rest) within nodes ≡ Some next
+    → Starts (91 ∷ rest) within nodes next
+list_starts rest within nodes next is =
+    elim (which is) [
+      inl (end, found) ↦
+        let (blank, same, clear) = past_forth is_space rest in
+        inl (record {
+          value = list no_values;
+          inner = 91 ∷ (blank ++ [ 93 ]);
+          rest = reading.tail (skip rest);
+          same =
+            ap (91 ∷◌) (same ∙ ap (blank ++◌) (starts_forth 93 (skip rest) end)
+              ∙ sym (append_assoc blank [ 93 ] (reading.tail (skip rest))));
+          written = (blank, refl, clear);
+          is = grind only (found);
+        })
+    | inr (_, found) ↦
+        inr (inl (record { inside = rest; same = refl; is = grind only (found) })) ]
+
+-- An object that is empty or has a first name.
+object_starts : (rest : List ℕ) (within : List Open) (nodes : List Node) (next : State)
+    → reading.object_in (skip rest) within nodes ≡ Some next
+    → Starts (123 ∷ rest) within nodes next
+object_starts rest within nodes next is =
+    elim (which is) [
+      inl (end, found) ↦
+        let (blank, same, clear) = past_forth is_space rest in
+        inl (record {
+          value = object no_members;
+          inner = 123 ∷ (blank ++ [ 125 ]);
+          rest = reading.tail (skip rest);
+          same =
+            ap (123 ∷◌) (same ∙ ap (blank ++◌) (starts_forth 125 (skip rest) end)
+              ∙ sym (append_assoc blank [ 125 ] (reading.tail (skip rest))));
+          written = (blank, refl, clear);
+          is = grind only (found);
+        })
+    | inr (_, found) ↦
+        let (name, left, read, goes) = and_is (reading.name_in (skip rest)) (λ name rest.
+              Some (waits rest (within ++ [ record { at = length nodes; is_object = true } ])
+                ((nodes ++ [ Node.Object 0 ]) ++ [ Node.Text name ]))) next found in
+        let (named, same, good) = name_forth rest name left read in
+        inr (inr (record {
+          name = name;
+          named = named;
+          rest = left;
+          same = ap (123 ∷◌) same;
+          good = good;
+          is = grind only (goes);
+        })) ]
+
+-- Any value, by its first byte.
+begin_forth : (input : List ℕ) (within : List Open) (nodes : List Node) (next : State)
+    → reading.begin input within nodes ≡ Some next → Starts input within nodes next
+begin_forth [] _ _ _ never = absurd (grind only (never))
+begin_forth (byte ∷ rest) within nodes next is =
+    elim (which is) [
+      inl (a, found) ↦ inl (subst (λ byte. Whole (byte ∷ rest) within nodes next)
+        (sym (is_byte 34 a)) (of_text found))
+    | inr (_, is) ↦ elim (which is) [
+        inl (b, found) ↦ subst (λ byte. Starts (byte ∷ rest) within nodes next)
+          (sym (is_byte 91 b)) (list_starts rest within nodes next found)
+      | inr (_, is) ↦ elim (which is) [
+          inl (c, found) ↦ subst (λ byte. Starts (byte ∷ rest) within nodes next)
+            (sym (is_byte 123 c)) (object_starts rest within nodes next found)
+        | inr (_, is) ↦ elim (which is) [
+            inl (d, found) ↦ inl (subst (λ byte. Whole (byte ∷ rest) within nodes next)
+              (sym (is_byte 110 d)) (word_starts [ 117, 108, 108 ] rest null Node.Null 110 within
+                nodes next refl refl found))
+          | inr (_, is) ↦ elim (which is) [
+              inl (e, found) ↦ inl (subst (λ byte. Whole (byte ∷ rest) within nodes next)
+                (sym (is_byte 116 e)) (word_starts [ 114, 117, 101 ] rest (bool true)
+                  (Node.Bool true) 116 within nodes next refl refl found))
+            | inr (_, is) ↦ elim (which is) [
+                inl (f, found) ↦ inl (subst (λ byte. Whole (byte ∷ rest) within nodes next)
+                  (sym (is_byte 102 f)) (word_starts [ 97, 108, 115, 101 ] rest (bool false)
+                    (Node.Bool false) 102 within nodes next refl refl found))
+              | inr (_, found) ↦ inl (of_number found) ] ] ] ] ] ]
+  where
+    is_byte : (wanted : ℕ) → eqb byte wanted ≡ true → byte ≡ wanted
+    is_byte wanted so = grind only (so)
+    of_text : reading.one_node Node.Text (reading.text_of rest) within nodes ≡ Some next
+        → Whole (34 ∷ rest) within nodes next
+    of_text found =
+        let (means, left, read, goes) = and_is (reading.text_of rest) (λ bytes rest.
+              Some (ended rest within (nodes ++ [ Node.Text bytes ]))) next found in
+        let (inner, same, good) = text_forth rest means left read in
+        record {
+          value = text means;
+          inner = inner;
+          rest = left;
+          same = same;
+          written = good;
+          is = grind only (goes);
+        }
+    of_number : reading.one_node Node.Number (reading.number_in (byte ∷ rest)) within nodes
+            ≡ Some next
+        → Whole (byte ∷ rest) within nodes next
+    of_number found =
+        let (digits, left, read, goes) = and_is (reading.number_in (byte ∷ rest)) (λ bytes rest.
+              Some (ended rest within (nodes ++ [ Node.Number bytes ]))) next found in
+        let (same, good) = number_forth (byte ∷ rest) digits left read in
+        record {
+          value = number digits;
+          inner = digits;
+          rest = left;
+          same = same;
+          written = (refl, good);
+          is = grind only (goes);
+        }
+
+-- The step after a value of a list.
+abbrev ListGoes : (input : List ℕ) (within : List Open) (top : Open) (nodes : List Node)
+    (next : State) → Type 0
+ListGoes input within top nodes next =
+    (rest : List ℕ)
+    × (((input ≡ 44 ∷ rest) × (next ≡ waits rest (within ++ [ top ]) nodes))
+      ⊎ ((input ≡ 93 ∷ rest) × (next ≡ ended rest within (closed top nodes))))
+
+-- What the last one that did not end does.
+last_goes : (input : List ℕ) (within : List Open) (top : Open) (nodes : List Node) (next : State)
+    → reading.go_on input (within ++ [ top ]) nodes ≡ Some next
+    → reading.go_on_in top within input (within ++ [ top ]) nodes ≡ Some next
+last_goes input within top nodes next is =
+    sym (ap (λ last. reading.then last λ it.
+          reading.go_on_in it.0 it.1 input (within ++ [ top ]) nodes) (popped_last within top))
+    ∙ is
+
+-- After a value of a list there is a comma or the end of the list.
+list_goes : (input : List ℕ) (within : List Open) (top : Open) (nodes : List Node) (next : State)
+    → top.is_object ≡ false → reading.go_on input (within ++ [ top ]) nodes ≡ Some next
+    → ListGoes input within top nodes next
+list_goes [] within top nodes next _ is =
+    absurd (grind only (last_goes [] within top nodes next is))
+list_goes (byte ∷ rest) within top nodes next kind is =
+    elim (which {test = eqb byte 44} (last_goes (byte ∷ rest) within top nodes next is)) [
+      inl (comma, found) ↦ elim (which {test = top.is_object} found) [
+        inl (never, _) ↦ absurd (grind only (kind, never))
+      | inr (_, goes) ↦
+          (rest, inl (ap (◌∷ rest) (grind only (comma)), grind only (goes))) ]
+    | inr (_, found) ↦ elim (which {test = eqb byte (cond top.is_object 125 93)} found) [
+        inl (end, goes) ↦
+          let ends : eqb byte 93 ≡ true =
+              ap (λ kind. eqb byte (cond kind 125 93)) (sym kind) ∙ end in
+          (rest, inr (ap (◌∷ rest) (grind only (ends)), grind only (goes)))
+      | inr (_, never) ↦ absurd (grind only (never)) ] ]
+
+-- The step after a value of an object.
+abbrev ObjectGoes : (input : List ℕ) (within : List Open) (top : Open) (nodes : List Node)
+    (next : State) → Type 0
+ObjectGoes input within top nodes next =
+    ((name named rest : List ℕ) × (input ≡ 44 ∷ (named ++ rest)) × IsName name named
+      × (next ≡ waits rest (within ++ [ top ]) (nodes ++ [ Node.Text name ])))
+    ⊎ ((rest : List ℕ) × (input ≡ 125 ∷ rest) × (next ≡ ended rest within (closed top nodes)))
+
+-- After a value of an object there is a comma, with a name after it, or the end of the object.
+object_goes : (input : List ℕ) (within : List Open) (top : Open) (nodes : List Node)
+    (next : State)
+    → top.is_object ≡ true → reading.go_on input (within ++ [ top ]) nodes ≡ Some next
+    → ObjectGoes input within top nodes next
+object_goes [] within top nodes next _ is =
+    absurd (grind only (last_goes [] within top nodes next is))
+object_goes (byte ∷ rest) within top nodes next kind is =
+    elim (which {test = eqb byte 44} (last_goes (byte ∷ rest) within top nodes next is)) [
+      inl (comma, found) ↦ elim (which {test = top.is_object} found) [
+        inl (_, goes) ↦
+          let (name, left, read, to) = and_is (reading.name_in (skip rest)) (λ name rest.
+                Some (waits rest (within ++ [ top ]) (nodes ++ [ Node.Text name ]))) next goes in
+          let (named, same, good) = name_forth rest name left read in
+          let first : byte ≡ 44 = grind only (comma) in
+          inl (name, named, left, ap (◌∷ rest) first ∙ ap (44 ∷◌) same, good, grind only (to))
+      | inr (never, _) ↦ absurd (grind only (kind, never)) ]
+    | inr (_, found) ↦ elim (which {test = eqb byte (cond top.is_object 125 93)} found) [
+        inl (end, goes) ↦
+          let ends : eqb byte 125 ≡ true =
+              ap (λ kind. eqb byte (cond kind 125 93)) (sym kind) ∙ end in
+          inr (rest, ap (◌∷ rest) (grind only (ends)), grind only (goes))
+      | inr (_, never) ↦ absurd (grind only (never)) ] ]
+
+-- ---- All the steps
+
+-- A value with the spaces before it, and the ones that were found after it.
+spaced : (value : Value) (before inner after : List ℕ) → All is_space before
+    → IsWritten value inner → All is_space after
+    → Spaced (IsWritten value) (before ++ (inner ++ after))
+spaced value before inner after clear good blank =
+    (before, inner, after, refl, clear, good, blank)
+
+-- With one step more: a value has fewer steps inside it, and so have the ones that come after.
+next_value : (fuel : ℕ) → FindsValue fuel → FindsValues fuel → FindsMembers fuel
+    → FindsValue (suc fuel)
+next_value _ _ _ _ zero _ _ _ _ _ over = absurd (grind only (over.0))
+next_value fuel one others members (suc steps) input within nodes out fits (next, goes, leads) =
+    let (before, front, clear) = past_forth is_space input in
+    elim (begin_forth (skip input) within nodes next goes) [
+      inl whole ↦ record {
+        value = whole.value;
+        before = before;
+        inner = whole.inner;
+        rest = whole.rest;
+        left = steps;
+        same = front ∙ ap (before ++◌) whole.same;
+        clear = clear;
+        written = whole.written;
+        fewer = omega;
+        leads = subst (λ next. LeadsIn steps next out) whole.is leads;
+      }
+    | inr (inl starts) ↦
+        let top : Open = record { at = length nodes; is_object = false } in
+        let new = nodes ++ [ Node.List 0 ] in
+        let first = one steps (skip starts.inside) (within ++ [ top ]) new out (omega fits)
+              (subst (λ next. LeadsIn steps next out) starts.is leads) in
+        let more = others first.left first.rest within top (new ++ flat first.value) out
+              (omega (fits, first.fewer)) refl first.leads in
+        let (blank, inside, space) = past_forth is_space starts.inside in
+        let item = first.before ++ (first.inner ++ more.before) in
+        let value = list (value_and first.value more.values) in
+        let all : skip input ≡ (91 ∷ (((blank ++ item) ++ more.inner) ++ [ 93 ])) ++ more.rest =
+            starts.same
+            ∙ ap (91 ∷◌) (inside ∙ ap (blank ++◌) (first.same
+                ∙ ap (λ rest. first.before ++ (first.inner ++ rest)) more.same))
+            ∙ sym (simp (append_assoc)) in
+        record {
+          value = value;
+          before = before;
+          inner = 91 ∷ (((blank ++ item) ++ more.inner) ++ [ 93 ]);
+          rest = more.rest;
+          left = more.left;
+          same = front ∙ ap (before ++◌) all;
+          clear = clear;
+          written =
+            ((blank ++ item) ++ more.inner, refl,
+              (blank ++ item, more.inner, refl,
+                (blank ++ first.before, first.inner, more.before,
+                  sym (append_assoc blank first.before (first.inner ++ more.before)),
+                  all_both blank first.before space first.clear, first.written, more.clear),
+                more.written));
+          fewer = omega (first.fewer, more.fewer);
+          leads = subst (λ nodes. LeadsIn more.left (ended more.rest within nodes) out)
+              (whole_list first.value more.values nodes) more.leads;
+        }
+    | inr (inr starts) ↦
+        let top : Open = record { at = length nodes; is_object = true } in
+        let new = (nodes ++ [ Node.Object 0 ]) ++ [ Node.Text starts.name ] in
+        let first = one steps starts.rest (within ++ [ top ]) new out (omega fits)
+              (subst (λ next. LeadsIn steps next out) starts.is leads) in
+        let more = members first.left first.rest within top (new ++ flat first.value) out
+              (omega (fits, first.fewer)) refl first.leads in
+        let item = first.before ++ (first.inner ++ more.before) in
+        let (quoted, colon, name) = starts.good in
+        let inner = (quoted ++ (58 ∷ item)) ++ more.inner in
+        let all : skip input ≡ (123 ∷ (inner ++ [ 125 ])) ++ more.rest =
+            starts.same
+            ∙ ap (123 ∷◌) (ap (◌++ starts.rest) colon
+              ∙ ap ((quoted ++ [ 58 ]) ++◌) (first.same
+                ∙ ap (λ rest. first.before ++ (first.inner ++ rest)) more.same))
+            ∙ sym (simp (append_assoc)) in
+        record {
+          value = object (member_and starts.name first.value more.members);
+          before = before;
+          inner = 123 ∷ (inner ++ [ 125 ]);
+          rest = more.rest;
+          left = more.left;
+          same = front ∙ ap (before ++◌) all;
+          clear = clear;
+          written =
+            (inner, refl,
+              (quoted ++ (58 ∷ item), more.inner, refl,
+                (quoted, item, refl, name,
+                  spaced first.value first.before first.inner more.before first.clear
+                    first.written more.clear),
+                more.written));
+          fewer = omega (first.fewer, more.fewer);
+          leads = subst (λ nodes. LeadsIn more.left (ended more.rest within nodes) out)
+              (whole_object starts.name first.value more.members nodes) more.leads;
+        } ]
+  where
+    all_both : (one other : List ℕ) → All is_space one → All is_space other
+        → All is_space (one ++ other)
+    all_both [] _ _ good = good
+    all_both (_ ∷ one) other (first, rest) good = (first, all_both one other rest good)
+
+-- With one more open, nothing is over.
+not_over : (within : List Open) (top : Open) → within ++ [ top ] ≡ [] → ⊥
+not_over [] _ never = grind only (never)
+not_over (_ ∷ _) _ never = grind only (never)
+
+-- The same, for what comes after a value of a list.
+next_values : (fuel : ℕ) → FindsValue fuel → FindsValues fuel → FindsValues (suc fuel)
+next_values _ _ _ zero _ within top _ _ _ _ over = absurd (not_over within top over.2)
+next_values fuel one others (suc steps) input within top nodes out fits kind (next, goes, leads) =
+    let (before, front, clear) = past_forth is_space input in
+    let (rest, way) = list_goes (skip input) within top nodes next kind goes in
+    elim way [
+      inl (comma, is) ↦
+        let first = one steps rest (within ++ [ top ]) nodes out (omega fits)
+              (subst (λ next. LeadsIn steps next out) is leads) in
+        let more = others first.left first.rest within top (nodes ++ flat first.value) out
+              (omega (fits, first.fewer)) kind first.leads in
+        let item = first.before ++ (first.inner ++ more.before) in
+        record {
+          values = value_and first.value more.values;
+          before = before;
+          inner = 44 ∷ (item ++ more.inner);
+          rest = more.rest;
+          left = more.left;
+          same =
+            front ∙ ap (before ++◌) (comma ∙ ap (44 ∷◌) (first.same
+                ∙ ap (λ rest. first.before ++ (first.inner ++ rest)) more.same
+                ∙ sym (simp (append_assoc))));
+          clear = clear;
+          written =
+            (item, more.inner, refl,
+              spaced first.value first.before first.inner more.before first.clear first.written
+                more.clear,
+              more.written);
+          fewer = omega (first.fewer, more.fewer);
+          leads =
+            subst (λ nodes. LeadsIn more.left (ended more.rest within (closed top nodes)) out)
+              (append_assoc nodes (flat first.value) (flat_values more.values)) more.leads;
+        }
+    | inr (end, is) ↦ record {
+        values = no_values;
+        before = before;
+        inner = [];
+        rest = rest;
+        left = steps;
+        same = front ∙ ap (before ++◌) end;
+        clear = clear;
+        written = refl;
+        fewer = omega;
+        leads =
+          subst (λ nodes. LeadsIn steps (ended rest within (closed top nodes)) out)
+            (sym (append-nil nodes)) (subst (λ next. LeadsIn steps next out) is leads);
+      } ]
+
+-- The same, for what comes after a value of an object.
+next_members : (fuel : ℕ) → FindsValue fuel → FindsMembers fuel → FindsMembers (suc fuel)
+next_members _ _ _ zero _ within top _ _ _ _ over = absurd (not_over within top over.2)
+next_members fuel one others (suc steps) input within top nodes out fits kind
+    (next, goes, leads) =
+    let (before, front, clear) = past_forth is_space input in
+    elim (object_goes (skip input) within top nodes next kind goes) [
+      inl (name, named, rest, comma, (quoted, colon, good), is) ↦
+        let new = nodes ++ [ Node.Text name ] in
+        let first = one steps rest (within ++ [ top ]) new out (omega fits)
+              (subst (λ next. LeadsIn steps next out) is leads) in
+        let more = others first.left first.rest within top (new ++ flat first.value) out
+              (omega (fits, first.fewer)) kind first.leads in
+        let item = first.before ++ (first.inner ++ more.before) in
+        record {
+          members = member_and name first.value more.members;
+          before = before;
+          inner = 44 ∷ ((quoted ++ (58 ∷ item)) ++ more.inner);
+          rest = more.rest;
+          left = more.left;
+          same =
+            front ∙ ap (before ++◌) (comma ∙ ap (44 ∷◌) (ap (◌++ rest) colon
+                ∙ ap ((quoted ++ [ 58 ]) ++◌) (first.same
+                  ∙ ap (λ rest. first.before ++ (first.inner ++ rest)) more.same)
+                ∙ sym (simp (append_assoc))));
+          clear = clear;
+          written =
+            (quoted ++ (58 ∷ item), more.inner, refl,
+              (quoted, item, refl, good,
+                spaced first.value first.before first.inner more.before first.clear
+                  first.written more.clear),
+              more.written);
+          fewer = omega (first.fewer, more.fewer);
+          leads =
+            subst (λ nodes. LeadsIn more.left (ended more.rest within (closed top nodes)) out)
+              (simp (append_assoc)) more.leads;
+        }
+    | inr (rest, end, is) ↦ record {
+        members = no_members;
+        before = before;
+        inner = [];
+        rest = rest;
+        left = steps;
+        same = front ∙ ap (before ++◌) end;
+        clear = clear;
+        written = refl;
+        fewer = omega;
+        leads =
+          subst (λ nodes. LeadsIn steps (ended rest within (closed top nodes)) out)
+            (sym (append-nil nodes)) (subst (λ next. LeadsIn steps next out) is leads);
+      } ]
+
+-- All the places, by how many steps are left.
+all_forth : (fuel : ℕ) → FindsValue fuel × FindsValues fuel × FindsMembers fuel
+all_forth zero =
+    ((λ steps input within nodes out fits leads.
+        next_value_none steps input within nodes out fits leads),
+      (λ steps input within top nodes out fits _ leads.
+        absurd (none steps (within ++ [ top ]) input nodes out fits (not_over within top) leads)),
+      (λ steps input within top nodes out fits _ leads.
+        absurd (none steps (within ++ [ top ]) input nodes out fits (not_over within top) leads)))
+  where
+    none : (steps : ℕ) (within : List Open) (input : List ℕ) (nodes out : List Node) → steps ≤ 0
+        → (within ≡ [] → ⊥) → LeadsIn steps (ended input within nodes) out → ⊥
+    none zero _ _ _ _ _ some over = some over.2
+    none (suc _) _ _ _ _ fits _ _ = absurd (omega fits)
+    next_value_none : FindsValue zero
+    next_value_none zero _ _ _ _ _ over = absurd (grind only (over.0))
+    next_value_none (suc _) _ _ _ _ fits _ = absurd (omega fits)
+all_forth (suc fuel) =
+    let (one, others, members) = all_forth fuel in
+    (next_value fuel one others members, next_values fuel one others,
+      next_members fuel one members)
+
+-- A line that leads to some nodes is written as one value, and these are its nodes.
+pub line_forth : (line : List ℕ) (out : List Node) → Leads (start line) out
+    → (value : Value) × Spaced (IsWritten value) line × (out ≡ flat value)
+line_forth line out (steps, leads) =
+    let it = (all_forth steps).0 steps line [] [] out (omega) leads in
+    by it.left it.rest it.value it.before it.inner it.same it.clear it.written it.leads
+  where
+    by : (left : ℕ) (rest : List ℕ) (value : Value) (before inner : List ℕ)
+        → line ≡ before ++ (inner ++ rest) → All is_space before → IsWritten value inner
+        → LeadsIn left (ended rest [] (flat value)) out
+        → (value : Value) × Spaced (IsWritten value) line × (out ≡ flat value)
+    by zero rest value before inner same clear good (_, empty, _, is) =
+        let (blank, front, space) = past_forth is_space rest in
+        let all : rest ≡ blank = front ∙ ap (blank ++◌) empty ∙ append-nil blank in
+        (value,
+          (before, inner, blank, same ∙ ap (λ rest. before ++ (inner ++ rest)) all, clear, good,
+            space),
+          sym is)
+    by (suc _) rest value _ _ _ _ _ (next, goes, _) = absurd (grind only (goes))

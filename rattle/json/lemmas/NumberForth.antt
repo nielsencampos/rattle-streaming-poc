@@ -1,0 +1,167 @@
+-- What is read as a number was written as one: the bytes that `Reading` goes over are a number of
+-- `Written`.
+
+from Prim.Native.Nat use ℕ, ◌-◌
+use Rattle.json.specs.Reading as reading
+from Rattle.json.specs.Reading use and_then, past, then
+from Rattle.json.specs.Written use
+    All, IsDigits, IsExponent, IsFraction, IsNumber, IsWhole, is_digit
+from RattleGenerated.Prelude use None, Option, Some
+from native.Bool use eqb
+from native.List use length, length-append, take, take_left
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌, append_assoc
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- What a step found, if there was something after it
+
+pub then_is : {A B : Type 0} (first : Option A) (next : A → Option B) (value : B)
+    → then first next ≡ Some value → (it : A) × (first ≡ Some it) × (next it ≡ Some value)
+then_is None _ _ never = absurd (grind only (never))
+then_is (Some it) _ _ is = (it, refl, is)
+
+pub and_is : {A B : Type 0} (first : Option (A × List ℕ)) (next : A → List ℕ → Option B) (value : B)
+    → and_then first next ≡ Some value
+    → (it : A) × (rest : List ℕ) × (first ≡ Some (it, rest)) × (next it rest ≡ Some value)
+and_is None _ _ never = absurd (grind only (never))
+and_is (Some (it, rest)) _ _ is = (it, rest, refl, is)
+
+pub cond_is : {A : Type 0} (test : Bool) (one other found : A) → cond test one other ≡ found
+    → ((test ≡ true) × (one ≡ found)) ⊎ ((test ≡ false) × (other ≡ found))
+cond_is true _ _ _ is = inl (refl, is)
+cond_is false _ _ _ is = inr (refl, is)
+
+-- Some bytes that were gone over, and what they are.
+abbrev pub Took : (Is : List ℕ → Type 0) → (input rest : List ℕ) → Type 0
+Took Is input rest = (part : List ℕ) × (input ≡ part ++ rest) × Is part
+
+-- ---- The parts
+
+pub past_forth : (test : ℕ → Bool) (input : List ℕ) → Took (All test) input (past test input)
+past_forth _ [] = ([], refl, tt)
+past_forth test (byte ∷ rest) = by (test byte) refl (past_forth test rest)
+  where
+    by : (is : Bool) → test byte ≡ is → Took (All test) rest (past test rest)
+        → Took (All test) (byte ∷ rest) (cond is (past test rest) (byte ∷ rest))
+    by true is (part, same, all) = (byte ∷ part, ap (byte ∷◌) same, (is, all))
+    by false _ _ = ([], refl, tt)
+
+digits_forth : (input rest : List ℕ) → reading.after_digits input ≡ Some rest
+    → Took IsDigits input rest
+digits_forth [] _ never = absurd (grind only (never))
+digits_forth (byte ∷ input) rest is =
+    elim (cond_is (is_digit byte) (Some (past is_digit input)) None (Some rest) is) [
+      inl (digit, found) ↦
+        let (part, same, all) = past_forth is_digit input in
+        let left : past is_digit input ≡ rest = grind only (found) in
+        (byte ∷ part, ap (byte ∷◌) (same ∙ ap (part ++◌) left),
+          (λ never. grind only (never), (digit, all)))
+    | inr (_, never) ↦ absurd (grind only (never)) ]
+
+minus_forth : (input : List ℕ)
+    → Took (λ minus. (minus ≡ []) ⊎ (minus ≡ [ 45 ])) input (reading.after_minus input)
+minus_forth [] = ([], refl, inl refl)
+minus_forth (byte ∷ rest) = by (eqb byte 45) refl
+  where
+    by : (is : Bool) → eqb byte 45 ≡ is
+        → Took (λ minus. (minus ≡ []) ⊎ (minus ≡ [ 45 ])) (byte ∷ rest)
+          (cond is rest (byte ∷ rest))
+    by true is = ([ 45 ], ap (◌∷ rest) (grind only (is)), inr refl)
+    by false _ = ([], refl, inl refl)
+
+-- A sign of an exponent, or none.
+abbrev IsSign : List ℕ → Type 0
+IsSign sign = (sign ≡ []) ⊎ ((sign ≡ [ 43 ]) ⊎ (sign ≡ [ 45 ]))
+
+sign_forth : (input : List ℕ) → Took IsSign input (reading.after_sign input)
+sign_forth [] = ([], refl, inl refl)
+sign_forth (byte ∷ rest) = by (eqb byte 43) (eqb byte 45) refl refl
+  where
+    by : (plus minus : Bool) → eqb byte 43 ≡ plus → eqb byte 45 ≡ minus
+        → Took IsSign (byte ∷ rest) (cond (plus || minus) rest (byte ∷ rest))
+    by true _ is _ = ([ 43 ], ap (◌∷ rest) (grind only (is)), inr (inl refl))
+    by false true _ is = ([ 45 ], ap (◌∷ rest) (grind only (is)), inr (inr refl))
+    by false false _ _ = ([], refl, inl refl)
+
+whole_forth : (input rest : List ℕ) → reading.after_whole input ≡ Some rest
+    → Took IsWhole input rest
+whole_forth [] _ never = absurd (grind only (never))
+whole_forth (byte ∷ input) rest is =
+    elim (cond_is (eqb byte 48) (Some input) (reading.after_digits (byte ∷ input)) (Some rest) is) [
+      inl (nought, found) ↦
+        let same : byte ∷ input ≡ 48 ∷ rest = grind only (nought, found) in
+        ([ 48 ], same, inl refl)
+    | inr (other, found) ↦
+        let (part, same, good) = digits_forth (byte ∷ input) rest found in
+        by part same good other ]
+  where
+    by : (part : List ℕ) → byte ∷ input ≡ part ++ rest → IsDigits part → eqb byte 48 ≡ false
+        → Took IsWhole (byte ∷ input) rest
+    by [] _ (some, _) _ = absurd (some refl)
+    by (first ∷ digits) same (_, (digit, all)) other =
+        let starts : first ≡ byte = grind only (same) in
+        (first ∷ digits, same,
+          inr (first, digits, refl, (λ is. grind only (is, starts, other)), digit, all))
+
+fraction_forth : (input rest : List ℕ) → reading.after_fraction input ≡ Some rest
+    → Took IsFraction input rest
+fraction_forth [] rest is = ([], grind only (is), inl refl)
+fraction_forth (byte ∷ input) rest is =
+    elim (cond_is (eqb byte 46) (reading.after_digits input) (Some (byte ∷ input)) (Some rest) is) [
+      inl (point, found) ↦
+        let (digits, same, good) = digits_forth input rest found in
+        let starts : byte ≡ 46 = grind only (point) in
+        (46 ∷ digits, ap (◌∷ input) starts ∙ ap (46 ∷◌) same, inr (digits, refl, good))
+    | inr (_, found) ↦ ([], grind only (found), inl refl) ]
+
+exponent_forth : (input rest : List ℕ) → reading.after_exponent input ≡ Some rest
+    → Took IsExponent input rest
+exponent_forth [] rest is = ([], grind only (is), inl refl)
+exponent_forth (byte ∷ input) rest is =
+    elim (cond_is (eqb byte 101 || eqb byte 69) (reading.after_digits (reading.after_sign input))
+        (Some (byte ∷ input)) (Some rest) is) [
+      inl (mark, found) ↦
+        let (sign, before, signed) = sign_forth input in
+        let (digits, same, good) = digits_forth (reading.after_sign input) rest found in
+        (byte ∷ (sign ++ digits),
+          ap (byte ∷◌) (before ∙ ap (sign ++◌) same ∙ sym (append_assoc sign digits rest)),
+          inr (byte, sign, digits, refl, letter (eqb byte 101) refl mark, signed, good))
+    | inr (_, found) ↦ ([], grind only (found), inl refl) ]
+  where
+    letter : (small : Bool) → eqb byte 101 ≡ small → (small || eqb byte 69) ≡ true
+        → (byte ≡ 101) ⊎ (byte ≡ 69)
+    letter true is _ = inl (grind only (is))
+    letter false _ is = inr (grind only (is))
+
+after_forth : (input rest : List ℕ) → reading.after_number input ≡ Some rest
+    → Took IsNumber input rest
+after_forth input rest is =
+    let (minus, one, m) = minus_forth input in
+    let (left, w_is, others) = then_is (reading.after_whole (reading.after_minus input))
+          (λ rest. then (reading.after_fraction rest) reading.after_exponent) rest is in
+    let (whole, two, w) = whole_forth (reading.after_minus input) left w_is in
+    let (last, f_is, e_is) =
+        then_is (reading.after_fraction left) reading.after_exponent rest others in
+    let (fraction, three, f) = fraction_forth left last f_is in
+    let (exponent, four, e) = exponent_forth last rest e_is in
+    let all : input ≡ (minus ++ (whole ++ (fraction ++ exponent))) ++ rest =
+        one ∙ ap (minus ++◌) (two ∙ ap (whole ++◌) (three ∙ ap (fraction ++◌) four))
+        ∙ sym (simp (append_assoc)) in
+    (minus ++ (whole ++ (fraction ++ exponent)), all,
+      (minus, whole, fraction, exponent, refl, m, w, f, e))
+
+-- A number that was read is written with its own bytes.
+pub number_forth : (input digits rest : List ℕ) → reading.number_in input ≡ Some (digits, rest)
+    → (input ≡ digits ++ rest) × IsNumber digits
+number_forth input digits rest is =
+    let (left, after, found) = then_is (reading.after_number input) (λ rest.
+          Some (take (length input - length rest) input, rest)) (digits, rest) is in
+    let (part, same, good) = after_forth input left after in
+    let size : length input - length left ≡ length part =
+        omega (ap length same, length-append part left) in
+    let taken : take (length input - length left) input ≡ part =
+        ap (λ size. take size input) size ∙ ap (take (length part)) same ∙ take_left part left in
+    let digits_are : part ≡ digits = sym taken ∙ grind only (found) in
+    let rest_is : left ≡ rest = grind only (found) in
+    (same ∙ ap (◌++ left) digits_are ∙ ap (digits ++◌) rest_is, subst IsNumber digits_are good)

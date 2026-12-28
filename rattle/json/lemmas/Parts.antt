@@ -1,0 +1,47 @@
+-- What the nodes of a value say of it, and what is found in the names of an object, one by one.
+
+from Prim.Native.Nat use ℕ
+from Rattle.json.specs.Flat use flat, flat_members, tree
+from Rattle.json.specs.Lemmas.Kept use tree_back
+from Rattle.json.specs.Value use
+    Members, Value, find_in, member_and, members, no_members, or_else, same
+from Rattle.json.types use node-Node as Node
+from RattleGenerated.Prelude use None, Option, Some
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- The nodes of a value have that value, and are the ones of the value that they have.
+pub tree_of : (nodes : List Node) (value : Value) → nodes ≡ flat value → tree nodes ≡ value
+tree_of nodes value is = ap tree is ∙ tree_back value
+
+pub whole_of : (nodes : List Node) (value : Value) → nodes ≡ flat value
+    → nodes ≡ flat (tree nodes)
+whole_of nodes value is = is ∙ ap flat (sym (tree_of nodes value is))
+
+-- A name, its value and the other names.
+pub next_member : (members : Members) (node : Node) (rest : List Node)
+    → node ∷ rest ≡ flat_members members
+    → (name : List ℕ) × (value : Value) × (others : Members)
+      × (members ≡ member_and name value others) × (node ≡ Node.Text name)
+      × (rest ≡ flat value ++ flat_members others)
+next_member no_members _ _ never = absurd (grind only (never))
+next_member (member_and name value others) node rest is =
+    (name, value, others, refl, grind only (is), grind only (is))
+
+pub last_member : (members : Members) → [] ≡ flat_members members → members ≡ no_members
+last_member no_members _ = refl
+last_member (member_and _ _ _) never = absurd (grind only (never))
+
+-- One name less to look at: what was found so far now counts it.
+pub found_next : (name other : List ℕ) (value : Value) (others : Members) (found : Option Value)
+    → or_else (find_in name others) (cond (same other name) (Some value) found)
+      ≡ or_else (find_in name (member_and other value others)) found
+found_next name other value others found = by (find_in name others) (same other name)
+  where
+    by : (later : Option Value) (is : Bool)
+        → or_else later (cond is (Some value) found)
+          ≡ or_else (or_else later (cond is (Some value) None)) found
+    by (Some _) _ = refl
+    by None true = refl
+    by None false = refl

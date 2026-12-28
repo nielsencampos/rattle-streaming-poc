@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 
 from rattle_testdata import (
+    JSON_LINES,
+    JSON_TARGET,
     LEMMAS,
     LOG_TARGET,
     LOGIN_TARGET,
@@ -42,6 +44,7 @@ from rattle_testdata import (
     array,
     comment,
     generate,
+    generate_json,
     generate_lemmas,
     generate_log_lines,
     generate_messages,
@@ -158,6 +161,13 @@ def test_the_records_are_up_to_date() -> None:
     assert text.count("#[test]") == len(listed["records"]) + len(listed["stops"])
 
 
+def test_the_lines_of_json_are_up_to_date() -> None:
+    """The tests of `json` have every line of `json-v1.json`, with the nodes of its value."""
+    text = generate_json()
+    assert JSON_TARGET.read_text(encoding="utf-8") == text
+    assert text.count("#[test]") == len(json.loads(JSON_LINES.read_text())["examples"])
+
+
 def test_the_last_bytes_of_utf8() -> None:
     """The rows for `event` say what Unicode does: no surrogate, and nothing above U+10FFFF."""
     assert last_bytes(b"") == b"\x00\x80"
@@ -226,12 +236,14 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     records = tmp_path / "rattle" / "records.rt"
     settings = tmp_path / "rattle" / "environments.rt"
     page = tmp_path / "rattle" / "page.rt"
+    lines = tmp_path / "rattle" / "examples_json.rt"
     target.parent.mkdir()
     monkeypatch.setattr("rattle_testdata.MESSAGE_TARGET", messages)
     monkeypatch.setattr("rattle_testdata.UTF8_TARGET", utf8)
     monkeypatch.setattr("rattle_testdata.RECORDS_TARGET", records)
     monkeypatch.setattr("rattle_testdata.SETTINGS_TARGET", settings)
     monkeypatch.setattr("rattle_testdata.PAGE_TARGET", page)
+    monkeypatch.setattr("rattle_testdata.JSON_TARGET", lines)
     monkeypatch.setattr("rattle_testdata.LOG_TARGET", log)
     monkeypatch.setattr("rattle_testdata.POSTGRES_TARGET", postgres)
     monkeypatch.setattr("rattle_testdata.SESSION_TARGET", session)
@@ -253,3 +265,4 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert records.read_text(encoding="utf-8") == generate_records()
     assert settings.read_text(encoding="utf-8") == generate_settings()
     assert page.read_text(encoding="utf-8") == generate_page()
+    assert lines.read_text(encoding="utf-8") == generate_json()
