@@ -1781,3 +1781,15 @@ Antes disso, o `compare_consumers.py` rodou a imagem e o `uv run consume` nos se
 - **O CI agora também testa a imagem do Rattle,** como o plano pedia para quando ela fosse pública. Ele a baixa pelo digest, roda os mesmos testes das outras duas e falha se `rattle/` mudou depois do commit da etiqueta dela. Então cada mudança em `rattle/` precisa de uma imagem pública nova. As provas continuam no mini PC.
 
 **Não verificado:** a imagem com o compilador, baixada, em outro computador. As provas dela rodaram no mini PC.
+
+## O catálogo da USGS, em um arquivo
+
+28/12/2026, em um contêiner na nuvem. O [ensaio da Fase 7](../plan.pt-BR.md#um-ensaio-da-fase-7) precisa da mesma carga para os três consumers. O `scripts/capture_catalog.py` baixa o catálogo inteiro, até um dia, para um arquivo fora do Git.
+
+- **Ele guarda o que a USGS respondeu,** e não as nossas mensagens. A única mudança é nas quebras de linha: cada resposta fica em uma linha. Assim, qualquer pessoa pode comparar o arquivo com a origem.
+- **Nada fica de fora em silêncio.** A USGS recusa um período com mais de 20.000 eventos, e o script pede as duas metades dele. Cada resposta diz quantos eventos tem, e o script para se vier outro número.
+- **Ele continua de onde parou.** Cada resposta é um arquivo até o fim. Depois de um erro ele espera e tenta de novo, até cinco vezes ao todo.
+
+**Um pedaço de verdade,** tudo antes de 1975, levou 45 segundos: 97.246 eventos, 7 MB comprimidos. É o número que a USGS conta para o mesmo período. O leitor do producer aceitou todos: nenhum estava malformado, nenhum ID veio duas vezes, e eles estavam na ordem do tempo. Uma mensagem tem 110 bytes, em média.
+
+**Não verificado:** o catálogo inteiro. O download que vale é feito no mini PC, e o SHA-256 dele vem para cá.
