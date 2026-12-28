@@ -145,8 +145,11 @@ Un pull request para cada línea. Después del contrato, el trabajo en Python, e
 3. **El servidor en Go.**
 4. **El cliente de PostgreSQL en Rattle, con más de una pregunta.** Cambia el consumer, así que necesita una nueva imagen pública de él. La imagen se hace del commit del pull request, después de las demostraciones, y el responsable del proyecto la publica. Su digest entra en el mismo pull request, y solo entonces viene el merge.
 5. **El JSON en Rattle,** en `rattle/json`.
-6. **El servidor en Rattle,** en `rattle/mcp`: primero lo que decide, sin entrada ni salida, y después el programa.
-7. **Las imágenes de los tres servidores,** después el ensayo, y `ponytail-audit`.
+6. **El protocolo en Rattle,** en `rattle/tremor_mcp`: una biblioteca que no sabe nada de terremotos.
+7. **El servidor en Rattle,** en `rattle/mcp`: primero lo que decide, sin entrada ni salida, y después el programa.
+8. **Una revisión de todo,** con `ponytail-audit`, como antes del ensayo de la Fase 5. Después, unos pull requests pequeños corrigen lo que encuentre.
+9. **Las imágenes,** ya con esas correcciones: las de los tres servidores, y nuevas de los consumers en Go y en Python.
+10. **El ensayo.** Primero los consumers llenan las tablas, en el orden Rattle, Python y Go, y después los servidores responden.
 
 ### Un ensayo de los servidores MCP
 
@@ -327,7 +330,7 @@ Si la misma versión llega otra vez, la fila no cambia: vale la primera llegada.
 
 ## Carpetas
 
-El [árbol del proyecto](architecture.es-419.md#el-árbol-del-proyecto) tiene las carpetas de hoy. Todavía están por llegar: `rattle/json/`, `rattle/mcp/`, los servidores MCP en `python/` y `go/`, `measurements/phase-6/`, `measurements/phase-7/` y `docs/poc-report.md`.
+El [árbol del proyecto](architecture.es-419.md#el-árbol-del-proyecto) tiene las carpetas de hoy. Todavía están por llegar: `rattle/tremor_mcp/`, `rattle/mcp/`, `measurements/phase-6/`, `measurements/phase-7/` y `docs/poc-report.md`.
 
 ## El informe final
 

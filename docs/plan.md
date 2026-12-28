@@ -145,8 +145,11 @@ One pull request for each line. After the contract, the work in Python, Go and R
 3. **The server in Go.**
 4. **The PostgreSQL client in Rattle, with more than one question.** It changes the consumer, so it needs a new public image of it. The image is made from the commit of the pull request, after the proofs, and the maintainer publishes it. Its digest goes in the same pull request, and only then comes the merge.
 5. **The JSON in Rattle,** in `rattle/json`.
-6. **The server in Rattle,** in `rattle/mcp`: first what it decides, with no IO, and then the program.
-7. **The images of the three servers,** then the rehearsal, and `ponytail-audit`.
+6. **The protocol in Rattle,** in `rattle/tremor_mcp`: a library that knows nothing about earthquakes.
+7. **The server in Rattle,** in `rattle/mcp`: first what it decides, with no IO, and then the program.
+8. **A review of everything,** with `ponytail-audit`, as before the rehearsal of Phase 5. Small pull requests fix what it finds.
+9. **The images,** with these fixes: the ones of the three servers, and new ones of the consumers in Go and Python.
+10. **The rehearsal.** First the consumers fill the tables, in the order Rattle, Python and Go, and then the servers answer.
 
 ### A rehearsal of the MCP servers
 
@@ -327,7 +330,7 @@ If the same version comes again, the row does not change: the first arrival is t
 
 ## Folders
 
-The [tree of the project](architecture.md#the-tree-of-the-project) has the folders of today. Still to come: `rattle/json/`, `rattle/mcp/`, the MCP servers in `python/` and `go/`, `measurements/phase-6/`, `measurements/phase-7/` and `docs/poc-report.md`.
+The [tree of the project](architecture.md#the-tree-of-the-project) has the folders of today. Still to come: `rattle/tremor_mcp/`, `rattle/mcp/`, `measurements/phase-6/`, `measurements/phase-7/` and `docs/poc-report.md`.
 
 ## The final report
 
