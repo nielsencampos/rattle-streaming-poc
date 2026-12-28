@@ -1,0 +1,77 @@
+-- The one way in which the program writes a value, of all the ones of `Written`: with no spaces,
+-- and with an escape only where JSON asks for one.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌/◌
+from Rattle.json.specs.Value use
+    Members, Value, Values, bool, list, member_and, no_members, no_values, null, number, object,
+    text, value_and
+from Rattle.json.specs.Written use is_plain
+from RattleOwnership.References use RefValue
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+
+-- ---- Values from what a caller has
+
+-- The items of a list.
+abbrev pub values_of : List Value → Values
+values_of [] = no_values
+values_of (value ∷ rest) = value_and value (values_of rest)
+
+-- Names with their values. A name may come twice, and then both stay.
+abbrev pub members_of : List (RefValue (List ℕ) × Value) → Members
+members_of [] = no_members
+members_of ((name, value) ∷ rest) = member_and name.now value (members_of rest)
+
+-- ---- Texts
+
+-- A digit of a hexadecimal number, with small letters.
+abbrev pub hex_digit : ℕ → ℕ
+hex_digit digit = cond (ltb digit 10) (48 + digit) (87 + digit)
+
+-- A byte of a text: as it is, or a backslash and a letter, or `\u00` and two digits.
+abbrev pub escaped : ℕ → List ℕ
+escaped byte =
+    cond (is_plain byte) [ byte ] (cond (eqb byte 34) [ 92, 34 ] (
+      cond (eqb byte 92) [ 92, 92 ] (cond (eqb byte 8) [ 92, 98 ] (
+        cond (eqb byte 9) [ 92, 116 ] (cond (eqb byte 10) [ 92, 110 ] (
+          cond (eqb byte 12) [ 92, 102 ] (cond (eqb byte 13) [ 92, 114 ]
+            [ 92, 117, 48, 48, 48 + byte / 16, hex_digit (byte % 16) ])))))))
+
+-- All the bytes of a text.
+abbrev pub letters : List ℕ → List ℕ
+letters [] = []
+letters (byte ∷ rest) = escaped byte ++ letters rest
+
+-- A text, with its quotes.
+abbrev pub quoted : List ℕ → List ℕ
+quoted means = 34 ∷ (letters means ++ [ 34 ])
+
+-- ---- Values
+
+-- A comma before each item, but for the first one.
+abbrev pub comma : (first : Bool) → List ℕ
+comma first = cond first [] [ 44 ]
+
+abbrev mutual
+  -- A value.
+  pub put : Value → List ℕ
+  put null = [ 110, 117, 108, 108 ]
+  put (bool true) = [ 116, 114, 117, 101 ]
+  put (bool false) = [ 102, 97, 108, 115, 101 ]
+  put (number digits) = digits
+  put (text means) = quoted means
+  put (list values) = 91 ∷ (put_values true values ++ [ 93 ])
+  put (object members) = 123 ∷ (put_members true members ++ [ 125 ])
+
+  -- The items of a list that are still to write.
+  pub put_values : (first : Bool) → Values → List ℕ
+  put_values _ no_values = []
+  put_values first (value_and value values) =
+      comma first ++ (put value ++ put_values false values)
+
+  -- The names of an object that are still to write, with their values.
+  pub put_members : (first : Bool) → Members → List ℕ
+  put_members _ no_members = []
+  put_members first (member_and name value members) =
+      comma first ++ (quoted name ++ (58 ∷ (put value ++ put_members false members)))

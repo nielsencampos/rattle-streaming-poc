@@ -1,5 +1,5 @@
 //! What the tests of `examples.rt` share, and the cases of what no line of `testdata/` can show:
-//! what is found in a value, and lists inside lists, as many as fit in a line.
+//! what is found in a value, lists inside lists, as many as fit in a line, and what is written.
 
 use super::*;
 
@@ -42,7 +42,19 @@ fn shown(nodes: &[Node]) -> Vec<u8> {
     out
 }
 
-/// Checks that a line is JSON, and which nodes its value has.
+/// Writes a value and reads it.
+///
+/// Args:
+///     json: The value.
+///
+/// Returns:
+///     What was read. `gets_back`, in `lemmas/Put.antt`, proves that it is the same value.
+fn again(json: &Json) -> Option<Json> {
+    read(&json.write())
+}
+
+/// Checks that a line is JSON, which nodes its value has, and that a copy of it has the same ones
+/// after it is written and read.
 ///
 /// Args:
 ///     line: The line.
@@ -53,6 +65,8 @@ pub(crate) fn gives(line: &[u8], nodes: &[u8]) {
         panic!();
     };
     assert!(shown(&json.nodes).as_slice() == nodes);
+    let copy = again(&json.whole().copy()).unwrap();
+    assert!(shown(&copy.nodes).as_slice() == nodes);
 }
 
 /// Checks that a line is not JSON.
@@ -163,4 +177,94 @@ fn a_million_inside_one_another() {
     let json = read(&objects).unwrap();
     assert!(json.nodes.len() == 2 * MANY + 1);
     assert!(matches!(json.whole().find("a").unwrap().kind(), Kind::Object));
+}
+
+/// Checks what is written.
+///
+/// Args:
+///     json: The value.
+///     line: Its bytes.
+#[partial]
+fn writes(json: &Json, line: &[u8]) {
+    assert!(json.write().as_slice() == line);
+    assert!(shown(&again(json).unwrap().nodes) == shown(&json.nodes));
+}
+
+/// The tools of the MCP servers, copied and written, are as Python writes them.
+#[test]
+#[partial]
+fn the_tools_are_written_as_python_does() {
+    let json = read(include_str!("tools.json").as_bytes()).unwrap();
+    let mut line = json.whole().copy().write();
+    line.push(b'\n');
+    assert!(line.as_slice() == include_str!("tools-written.json").as_bytes());
+}
+
+/// The integers at both ends, zero and the ones around it.
+#[test]
+#[partial]
+fn integers_are_in_decimal() {
+    writes(&Json::integer(0), b"0");
+    writes(&Json::integer(1), b"1");
+    writes(&Json::integer(-1), b"-1");
+    writes(&Json::integer(10), b"10");
+    writes(&Json::integer(i64::MAX), b"9223372036854775807");
+    writes(&Json::integer(i64::MIN), b"-9223372036854775808");
+}
+
+/// Only the quote, the backslash and the 32 control characters get an escape.
+#[test]
+#[partial]
+fn a_text_has_few_escapes() {
+    let mut all = String::new();
+    for byte in 0..32u8 {
+        all.push(byte as char);
+    }
+    let mut line = Vec::new();
+    line.extend_from_slice(br#""\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\t\n\u000b\f\r"#);
+    line.extend_from_slice(br"\u000e\u000f\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017");
+    line.extend_from_slice(br#"\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f""#);
+    writes(&Json::text(all.as_str()), &line);
+    writes(&Json::text("\"\\/"), br#""\"\\/""#);
+    writes(&Json::text(""), b"\"\"");
+    let others = " ~\u{7f}é\u{2028}\u{2029}\u{ffff}😀";
+    let mut line = Vec::new();
+    line.push(b'"');
+    line.extend_from_slice(others.as_bytes());
+    line.push(b'"');
+    writes(&Json::text(others), &line);
+}
+
+/// Values go inside lists and objects in their order, and a name that comes twice stays twice.
+#[test]
+#[partial]
+fn values_go_inside_others() {
+    let id = read(br#"{"id" : 1.50e1}"#).unwrap();
+    let mut items = Vec::new();
+    items.push(Json::null());
+    items.push(Json::list(Vec::new()));
+    items.push(Json::object(Vec::new()));
+    items.push(Json::bool(false));
+    let mut members = Vec::new();
+    members.push(("a", Json::list(items)));
+    members.push(("id", id.whole().find("id").unwrap().copy()));
+    members.push(("a", Json::bool(true)));
+    members.push(("\n", Json::text("x")));
+    let json = Json::object(members);
+    writes(
+        &json,
+        br#"{"a":[null,[],{},false],"id":1.50e1,"a":true,"\n":"x"}"#,
+    );
+    assert!(matches!(json.whole().find("a").unwrap().kind(), Kind::Bool(true)));
+}
+
+/// A million lists, one inside the other, are copied and written with the stack of any program.
+#[test]
+#[partial]
+fn a_million_are_written() {
+    const MANY: usize = 1_000_000;
+    let mut lists = repeated(b"", b"[", MANY);
+    lists.extend_from_slice(&repeated(b"", b"]", MANY));
+    let json = read(&lists).unwrap().whole().copy();
+    assert!(json.write() == lists);
 }

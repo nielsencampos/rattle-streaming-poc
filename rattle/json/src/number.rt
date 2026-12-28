@@ -2,6 +2,7 @@
 
 use std::marker::Model;
 
+ghost { use Rattle.core.specs.Numbers.Decimal as decimal };
 ghost { use Rattle.json.specs.Reading as reading };
 ghost { use Rattle.json.specs.Written as written };
 
@@ -29,6 +30,33 @@ impl Number {
         ensures is_number { written.IsNumber self.now }
     {
         &self.digits
+    }
+
+    /// Makes the number of an integer.
+    ///
+    /// Args:
+    ///     integer: The integer.
+    ///
+    /// Returns:
+    ///     Its number, in decimal, with a minus sign only if it is below 0.
+    pub(crate) fn from_integer(integer: i64) -> Number
+        ensures { result ≡ decimal.of_integer integer }
+    {
+        Number {
+            digits: integer.to_string().into_bytes(),
+        }
+    }
+
+    /// Copies the number.
+    ///
+    /// Returns:
+    ///     The same number, with bytes of its own.
+    pub(crate) fn copy(&self) -> Number
+        ensures { result ≡ self.now }
+    {
+        let mut digits = Vec::new();
+        digits.extend_from_slice(&self.digits);
+        Number { digits }
     }
 }
 

@@ -215,3 +215,41 @@ The journal of Phase 2 tells that the proof of `codec` accepted a `Vec::with_cap
 **It may answer a question of Phase 5.** PostgreSQL wrote twice as much to disk in the run of Go, which was also the first one. If the first one writes more again, and it is Rattle, the cause is the place. If it is still Go, the cause is in how it asks. It is one run of each, so it shows the way, and does not prove it. The image in Rattle is also newer than the one of Phase 5.
 
 The load was not done yet.
+
+## Writing JSON in Rattle
+
+2026-12-28, on the mini PC. `rattle/json` now writes too: it makes values, copies a part of one that was read, and writes a line ([decision 69](../adr/0069-json-is-written-from-values.md)).
+
+**Proved:** what `write` gives is JSON of the same value, in UTF-8, by the same grammar that `read` follows. That grammar did not change. So `read` gives the value back. The line has no byte below 32. The digits of an integer are the ones of that integer. No function asks the caller for anything, and `write` cannot fail.
+
+**What helped:** to say first which bytes the program writes, in one short definition, and then to prove two things apart: that the loop writes them, and that they are JSON. The loop has a stack of the lists that did not end, and what is true at each turn is that the bytes so far, and then the ones that are left, are the whole line. The library of Rattle already writes an integer in decimal, with a proof, so nothing of that was written here.
+
+**What got stuck:** little. A test could not carry its own proof that `read` gives the value back, since the proofs of the library cannot name a function that only exists in the tests. That proof is a lemma, `gets_back`, from what the two functions promise.
+
+**The review of the comments found a promise with no proof:** the one of `write` said that there are no spaces outside the texts, and its contract did not. Now it does.
+
+**The code was broken on purpose, 24 times,** such as a quote with no escape, a line break in the line, no comma after a list, a list that counts one node more, or an integer with no sign. All were refused, and the copy with no change, on the same path, was accepted:
+
+| | 24 programs |
+|---|---|
+| A goal was not proved | 23 |
+| The proof only stopped fitting the new text | 1 |
+| The code did not compile | 0 |
+
+A first round had 22, and in 3 of them the proof only stopped fitting. One was the line break at the end. Two more were added, and all of them were done again with the final code.
+
+**With the JSON of Python:** 300,000 lines made at random, about 100,000 of them good, were read, copied and written. Python found the same value in all of them, and the bytes were the ones that it writes. The program for it was a throwaway one. In the tests that stay, each good example of `testdata/json-v1.json` and the tools of the MCP servers go the same way. Integers have tests for zero and for both ends of an `i64`.
+
+**The time and the memory to write a text of 1 MiB,** with nothing else heavy running:
+
+| The text | The line | Time | Most memory of the program |
+|---|---|---|---|
+| Only `a` | 1 MiB | 2.5 ms | 3.5 MiB |
+| Only quotes | 2 MiB | 7.2 ms | 4.5 MiB |
+| Only control characters | 6 MiB | 10.7 ms | 8.5 MiB |
+
+The time doubles when the text doubles, from 512 KiB to 4 MiB.
+
+**The texts are moved, and not copied:** to put a value inside 1,000 lists and objects, one after the other, took about 1.2 ms with a text of 2 bytes, of 1 MiB and of 4 MiB. The nodes do move at each level, so 3,000 levels took 8 ms, and not 4. The answers of the server have a few levels.
+
+**Not checked:** a real assistant, and other machines.

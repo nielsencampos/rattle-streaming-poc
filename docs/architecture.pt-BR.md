@@ -253,7 +253,7 @@ rattle/                  o que é provado
   consumer/              o consumer: partes, offset, configuração e programa
   event/                 lê cada mensagem, e salva, recusa ou para
   here/                  a primeira prova, uma saudação por TCP
-  json/                  lê JSON, para o servidor MCP
+  json/                  lê e escreve JSON, para o servidor MCP
   line/                  o socket dos dois clientes, com limite de tempo
   log/                   as linhas de log
   tremor_kafka/          o cliente Kafka: mensagens, CRC32C e o laço
