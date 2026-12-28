@@ -273,11 +273,27 @@ def test_no_password_inside(built: tuple[str, Path]) -> None:
     assert [word for word in [*passwords, "PASSWORD"] if word in said] == []
 
 
+def modules_of(program: bytes) -> list[tuple[str, str]]:
+    """
+    Read which modules are in a program in Go.
+
+    Args:
+        program (bytes): The program.
+
+    Returns:
+        list[tuple[str, str]]: The name and the version of each one.
+    """
+    found = re.findall(rb"^dep\t(\S+)\t(v\S+)", program, re.MULTILINE)
+
+    return [(name.decode(), version.decode()) for name, version in found]
+
+
 @pytest.mark.parametrize("built", ["consume-go", "consume-rattle"], indirect=True)
 def test_licenses(built: tuple[str, Path], tmp_path: Path) -> None:
     """
     The images with only a program also have the licenses of the code of others that is in it: Go
-    and each module of `go.mod`, or the library of Rattle and what it took from other projects.
+    and each module that the program says that it has, or the library of Rattle and what it took
+    from other projects.
 
     Args:
         built (tuple[str, Path]): The service, and the file with its image.
@@ -287,12 +303,13 @@ def test_licenses(built: tuple[str, Path], tmp_path: Path) -> None:
     image = json.loads(file.read_text())["services"][service]["image"]
     id = docker("create", image).strip()
     docker("cp", f"{id}:/licenses", str(tmp_path))
+    docker("cp", f"{id}:/consume", str(tmp_path / "consume"))
     docker("rm", id)
     found = {str(path.relative_to(tmp_path / "licenses")) for path in tmp_path.rglob("*")}
 
     if service == "consume-go":
-        text = (ROOT / "go" / "go.mod").read_text()
-        modules = re.findall(r"^\t(\S+) (v\S+)", text, re.MULTILINE)
+        # Go writes them in each program. `go.mod` also has the ones of the MCP server.
+        modules = modules_of((tmp_path / "consume").read_bytes())
         assert modules
         expected = {f"go/pkg/mod/{name}@{version}/LICENSE" for name, version in modules}
         expected |= {"usr/local/go/LICENSE"}
