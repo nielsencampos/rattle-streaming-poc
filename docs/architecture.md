@@ -30,7 +30,7 @@ flowchart LR
     consumer["Consumer<br/>Rattle"]
     others["Consumers that check it<br/>Python and Go"]
     postgres[("PostgreSQL 19.0<br/>database tremor")]
-    mcp["MCP servers<br/>Python, with Go and Rattle planned"]
+    mcp["MCP servers<br/>Python and Go, with Rattle planned"]
     migrations["Migrations<br/>Alembic"]
 
     usgs --> producer --> kafka --> consumer --> postgres
@@ -239,9 +239,9 @@ docs/                    the texts, each one in three languages
   message-format.md      the message, byte by byte, and what is refused
   metrics.md             the size and the cost of the proofs
   plan.md                the phases, and what comes next
-go/                      the consumer in Go, which checks the one in Rattle
-  cmd/                   the program
-  internal/              its parts: reading, checking, saving and the log
+go/                      what checks the programs in Rattle, in Go
+  cmd/                   the consumer and the MCP server
+  internal/              their parts: reading, checking, saving, answering and the log
 measurements/            raw numbers and logs of what was measured
   phase-5/               the speed of the consumers
 notebooks/               looks at the results again, with pandas
@@ -318,7 +318,8 @@ README.md                where to start
 | The comparison of what the consumers leave | Python | 5 | The three leave the same, also with the whole catalog of the USGS. Also tested with wrong ones |
 | The other two consumers, which check it | Python and Go | 5 | Ready |
 | The MCP server in Python | Python | 6 | Tested with a real PostgreSQL, also with the connection cut and silent |
-| The comparison of the MCP servers | Python | 6 | The one in Python answers as the contract says. Also tested with a wrong one |
-| The other two MCP servers | Rattle and Go | 6 | Planned |
+| The comparison of the MCP servers | Python | 6 | The ones in Python and Go answer as the contract says. Also tested with wrong ones |
+| The MCP server in Go | Go | 6 | Tested with a real PostgreSQL, also with the connection cut and silent |
+| The MCP server in Rattle | Rattle | 6 | Planned |
 
 The reasons for each choice are in the [decisions](adr/README.md), and the order of the work is in the [plan](plan.md).

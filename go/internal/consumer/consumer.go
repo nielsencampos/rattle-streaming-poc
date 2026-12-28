@@ -5,10 +5,6 @@ package consumer
 import (
 	"context"
 	"errors"
-	"fmt"
-	"path/filepath"
-	"runtime"
-	"strings"
 	"time"
 
 	"github.com/nielsencampos/rattle-streaming-poc/go/internal/kafka"
@@ -50,8 +46,7 @@ type Consumer struct {
 func (c *Consumer) Run(ctx context.Context) (code int) {
 	defer func() {
 		if value := recover(); value != nil {
-			// Only the type and the place: the value may have a part of a message.
-			c.Log.Error("broke: %T at %s", value, panicPlace())
+			c.Log.Broke(value)
 			code = broken
 		}
 	}()
@@ -66,27 +61,6 @@ func (c *Consumer) Run(ctx context.Context) (code int) {
 	}
 	c.Log.Error("stopped: %v", err)
 	return chosen
-}
-
-// panicPlace looks for the place of the panic that is being recovered.
-//
-// Returns:
-//
-//	The file and the line, or "an unknown place" if it is not in the calls.
-func panicPlace() string {
-	callers := make([]uintptr, 32)
-	frames := runtime.CallersFrames(callers[:runtime.Callers(1, callers)])
-	for panicked := false; ; {
-		frame, more := frames.Next()
-		inRuntime := strings.HasPrefix(frame.Function, "runtime.")
-		if panicked && !inRuntime {
-			return fmt.Sprintf("%s:%d", filepath.Base(frame.File), frame.Line)
-		}
-		panicked = panicked || inRuntime
-		if !more {
-			return "an unknown place"
-		}
-	}
 }
 
 // work reads and saves without end.

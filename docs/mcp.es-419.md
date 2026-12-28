@@ -2,7 +2,7 @@
 
 [English](mcp.md) · [Português (Brasil)](mcp.pt-BR.md) · **Español (Latinoamérica)**
 
-Un asistente de IA hace preguntas sobre los terremotos, y un servidor responde con lo que está en PostgreSQL, sin cambiar nunca nada. Serán tres servidores, en Rattle, Python y Go, y esta página es el contrato entre ellos. El de Python está [listo](#iniciar-el-de-python). Para los otros, el [plan](plan.es-419.md#el-orden-de-la-fase-6) dice qué viene y cuándo.
+Un asistente de IA hace preguntas sobre los terremotos, y un servidor responde con lo que está en PostgreSQL, sin cambiar nunca nada. Serán tres servidores, en Rattle, Python y Go, y esta página es el contrato entre ellos. Los de [Python](#iniciar-el-de-python) y [Go](#iniciar-el-de-go) están listos. Para el de Rattle, el [plan](plan.es-419.md#el-orden-de-la-fase-6) dice cuándo viene.
 
 Los ejemplos están en `testdata/mcp-v1/`:
 
@@ -149,7 +149,7 @@ Lo que está mal en el propio pedido, y no en un valor, es un error del protocol
 
 - El nombre del servidor y su versión, el orden de las claves, y los campos sobre caché y sobre lo que el servidor anuncia además de las tools.
 - Las palabras de un error del protocolo. Solo el código es igual.
-- Lo que pasa con una línea que no es JSON o no es UTF-8, varios pedidos en una línea, un pedido antes de `initialize`, y una línea de más de 64 KiB. Ningún servidor puede enviar nada a PostgreSQL por causa de ellos, ni dejar de responder a pedidos buenos por más que eso. El de Go sale después de una línea que no es JSON, y el asistente lo inicia de nuevo.
+- Lo que pasa con una línea que no es JSON o no es UTF-8, varios pedidos en una línea, un pedido antes de `initialize`, y una línea de más de 64 KiB. Ningún servidor puede enviar nada a PostgreSQL por causa de ellos, ni dejar de responder a pedidos buenos por más que eso. El de Go salta esas líneas en silencio, pero da un error a un pedido antes de `initialize`.
 
 ## Configuración y log
 
@@ -194,3 +194,26 @@ Quien lo inicia es el asistente, así que necesita el comando. Muchos asistentes
 ```
 
 PostgreSQL tiene que estar funcionando, con las [tablas](../README.es-419.md#cómo-correrlo). La contraseña viene de `.env`, y nunca va en este archivo. Tarda menos de un segundo en iniciarse.
+
+## Iniciar el de Go
+
+Se construye una vez, en `go/`:
+
+```bash
+go build -o ../.cache/mcp-server-go ./cmd/mcp-server
+```
+
+El programa solo lee variables de entorno, así que `sh` le da las de `.env`:
+
+```json
+{
+  "mcpServers": {
+    "earthquakes": {
+      "command": "sh",
+      "args": ["-c", "set -a; . 'PROJECT/.env'; exec 'PROJECT/.cache/mcp-server-go'"]
+    }
+  }
+}
+```
+
+PostgreSQL tiene que estar funcionando aquí también.

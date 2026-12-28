@@ -57,3 +57,20 @@ El responsable del proyecto aprobó cinco decisiones: un [ensayo](../plan.es-419
 **El contrato ganó tres detalles** que no tenía: qué dice el log cuando una respuesta es demasiado grande, cuando un evento no existe, y después de un error que nadie esperaba.
 
 **No verificado:** un asistente real, y PostgreSQL en otra máquina que no sea la del servidor.
+
+## El servidor en Go
+
+28/12/2026. El segundo servidor está en [`go/internal/mcpserver/`](../../go/internal/mcpserver/server.go). Salió igual al contrato en la misma comparación, e igual al de Python. La primera vez se encontraron dos diferencias:
+
+- **Después de una señal,** la biblioteca esperaba a que la pregunta terminara. Ahora el servidor sale de inmediato, también cuando nadie lee su respuesta.
+- **`idempotentHint`,** que dice que llamar a una herramienta de nuevo no cambia nada más. La biblioteca en Go siempre lo escribe, y el contrato no lo tenía. Ahora el contrato dice que es verdadero, en las siete herramientas.
+
+**Algunas líneas nunca llegan a la biblioteca.** La biblioteca en Go responde a varios pedidos en una línea, pone otro carácter en el lugar de lo que no es UTF-8, y sale después de una línea que no es JSON. El contrato dice que nada de esto puede preguntar algo a PostgreSQL. Entonces un pequeño lector nuestro solo deja pasar las líneas con un pedido bueno, de hasta 64 KiB cada una.
+
+**El de Python no sigue esta regla en todo.** La búsqueda de estas líneas mostró que una línea que no es UTF-8, o que tiene más de 64 KiB, todavía se vuelve una pregunta a PostgreSQL. Los valores se verifican como siempre, así que nada peligroso pasa, pero no es lo que dice el contrato. La comparación tampoco lo ve todavía.
+
+**El servidor recibió 12 defectos,** uno a la vez. Los tests en Go o la comparación notaron 11. En el último, dos preguntas usaban la conexión al mismo tiempo, y nada lo notó. Ahora lo nota un test.
+
+**Con el catálogo entero** en este contenedor, y una de tres preguntas cancelada en el medio, llegaron las otras dos respuestas, y el servidor usó 13,5 MB de memoria en su pico.
+
+**No verificado:** un asistente real, y PostgreSQL en otra máquina que no sea la del servidor.

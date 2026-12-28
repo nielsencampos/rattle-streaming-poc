@@ -57,3 +57,20 @@ The maintainer approved five choices: a [rehearsal](../plan.md#a-rehearsal-of-th
 **The contract got three details** that it did not have: what the log says when an answer is too large, when an event does not exist, and after an error that nobody expected.
 
 **Not checked:** a real assistant, and PostgreSQL on another machine than the one of the server.
+
+## The server in Go
+
+2026-12-28. The second server is in [`go/internal/mcpserver/`](../../go/internal/mcpserver/server.go). It came out equal to the contract in the same comparison, and equal to the one in Python. The first run found two differences:
+
+- **After a signal,** the library waited for the question to end. Now the server leaves at once, also when nobody reads its answer.
+- **`idempotentHint`,** which says that calling a tool again changes nothing more. The library in Go always writes it, and the contract did not have it. Now the contract says that it is true, for the seven tools.
+
+**Some lines never get to the library.** The library in Go answers several requests in one line, puts another character in the place of what is not UTF-8, and leaves after a line that is not JSON. The contract says that none of this may ask anything from PostgreSQL. So a small reader of ours lets only the lines with one good request pass, up to 64 KiB each.
+
+**The one in Python does not follow this rule in everything.** The search for these lines showed that a line that is not UTF-8, or that has more than 64 KiB, still becomes a question to PostgreSQL. The values are checked as always, so nothing dangerous passes, but it is not what the contract says. The comparison does not see it yet either.
+
+**The server got 12 defects,** one at a time. The tests in Go or the comparison noticed 11. With the last one, two questions used the connection at the same time, and nothing noticed. Now a test does.
+
+**With the whole catalog** in this container, and one of three questions cancelled in the middle, the other two answers came, and the server took 13.5 MB of memory at its peak.
+
+**Not checked:** a real assistant, and PostgreSQL on another machine than the one of the server.

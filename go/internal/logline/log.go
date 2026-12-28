@@ -6,6 +6,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"time"
 )
@@ -54,6 +57,34 @@ func (l *Log) Warning(format string, values ...any) { l.write(slog.LevelWarn, fo
 //	format: The sentence, as fmt.Sprintf takes it.
 //	values: What goes in it.
 func (l *Log) Error(format string, values ...any) { l.write(slog.LevelError, format, values) }
+
+// Broke writes that the program had a panic. Whoever recovers it calls this, before it returns.
+//
+// Args:
+//
+//	value: What recover gave. Only its type is written: it may have a part of a message.
+func (l *Log) Broke(value any) { l.Error("broke: %T at %s", value, panicPlace()) }
+
+// panicPlace looks for the place of the panic that is being recovered.
+//
+// Returns:
+//
+//	The file and the line, or "an unknown place" if it is not in the calls.
+func panicPlace() string {
+	callers := make([]uintptr, 32)
+	frames := runtime.CallersFrames(callers[:runtime.Callers(1, callers)])
+	for panicked := false; ; {
+		frame, more := frames.Next()
+		inRuntime := strings.HasPrefix(frame.Function, "runtime.")
+		if panicked && !inRuntime {
+			return fmt.Sprintf("%s:%d", filepath.Base(frame.File), frame.Line)
+		}
+		panicked = panicked || inRuntime
+		if !more {
+			return "an unknown place"
+		}
+	}
+}
 
 // write tries the count of the lost lines first. If that one does not go out, the sentence is lost
 // too, with no try.

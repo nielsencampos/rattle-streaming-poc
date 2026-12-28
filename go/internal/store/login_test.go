@@ -102,7 +102,7 @@ func TestWhichErrorsPass(t *testing.T) {
 		{context.DeadlineExceeded, true}, {os.ErrDeadlineExceeded, true},
 		{net.ErrClosed, true}, {errors.New("else"), false},
 	} {
-		problem := explain(fmt.Errorf("around: %w", c.err))
+		problem := Explain(fmt.Errorf("around: %w", c.err))
 		if problem.Passes != c.passes || strings.Contains(problem.Error(), "whole row") {
 			t.Errorf("%v: %+v", c.err, problem)
 		}

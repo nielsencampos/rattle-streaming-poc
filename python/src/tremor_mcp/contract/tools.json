@@ -12,6 +12,7 @@
    },
    "annotations": {
     "readOnlyHint": true,
+    "idempotentHint": true,
     "openWorldHint": false
    }
   },
@@ -47,6 +48,7 @@
    },
    "annotations": {
     "readOnlyHint": true,
+    "idempotentHint": true,
     "openWorldHint": false
    }
   },
@@ -77,6 +79,7 @@
    },
    "annotations": {
     "readOnlyHint": true,
+    "idempotentHint": true,
     "openWorldHint": false
    }
   },
@@ -100,6 +103,7 @@
    },
    "annotations": {
     "readOnlyHint": true,
+    "idempotentHint": true,
     "openWorldHint": false
    }
   },
@@ -128,6 +132,7 @@
    },
    "annotations": {
     "readOnlyHint": true,
+    "idempotentHint": true,
     "openWorldHint": false
    }
   },
@@ -149,6 +154,7 @@
    },
    "annotations": {
     "readOnlyHint": true,
+    "idempotentHint": true,
     "openWorldHint": false
    }
   },
@@ -210,6 +216,7 @@
    },
    "annotations": {
     "readOnlyHint": true,
+    "idempotentHint": true,
     "openWorldHint": false
    }
   }

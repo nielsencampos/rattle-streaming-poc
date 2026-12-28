@@ -3,12 +3,15 @@ Tests of scripts/compare_mcp.py: the server in Python, which has to be right, be
 in many places.
 """
 
+import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
 import compare_mcp
 from compare_mcp import Failed, differences, main, named, started
+from doc_files import ROOT
 
 # The server in Python, with some lies.
 LIAR = """
@@ -51,6 +54,27 @@ def test_the_server_in_python_and_a_liar(
         assert "outages: an answer of more than 1 MiB: " in lie
         assert "outages: the code: -15, and not 0" in lie
         assert max(map(len, lie.splitlines())) <= compare_mcp.LONGEST_LINE + 2
+
+
+def test_the_server_in_go(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    It is equal to the contract too. The CI runs this one in the job of Go.
+
+    Args:
+        tmp_path (Path): Where the program goes.
+        monkeypatch (pytest.MonkeyPatch): Gives the command line.
+        capsys (pytest.CaptureFixture[str]): What it prints.
+    """
+    program = tmp_path / "server"
+    build = ["go", "build", "-o", str(program), "./cmd/mcp-server"]
+    subprocess.run(build, cwd=ROOT / "go", check=True)
+    monkeypatch.setattr(sys, "argv", ["compare", "--server", f"go={program}"])
+    code = main()
+
+    assert capsys.readouterr().out == "go and what is expected: equal\n"
+    assert code == 0
 
 
 @pytest.mark.parametrize(
