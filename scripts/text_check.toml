@@ -23,7 +23,7 @@ all = [
     "NoticeResponse", "ParameterStatus", "libpq", "psql", "UTC", "upsert", "update", "schema", "Schema",
     "migration", "migrations", "Migrations", "SCRAM", "SHA", "FIPS", "HMAC", "Base64", "SASLprep",
     # The earthquakes and the MCP server.
-    "USGS", "feeds", "MCP", "RPC", "SDK", "tool", "tools", "Tools",
+    "USGS", "feeds", "MCP", "RPC", "SDK", "tool", "Tool", "tools", "Tools",
     # Who the maintainer thanks.
     "Sérgio", "Sacani",
     # The tools of the project.

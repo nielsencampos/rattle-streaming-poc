@@ -33,3 +33,13 @@ Python also took the text `"3"` as a number. So each server checks the values by
 The maintainer approved five choices: a [rehearsal](../plan.md#a-rehearsal-of-the-mcp-servers) at the end of the phase, the two versions of the protocol, a comparison of the image that leaves out the new folders, the region as a box, and only `earthquake` in the largest ones and in the counts. The [plan](../plan.md#mcp-tools) has them.
 
 **Not checked:** which version of the protocol each assistant speaks, and how long the queries take with the whole catalog.
+
+## The contract, before any server
+
+2026-12-28. The [page of the contract](../mcp.md) says what the three servers take and answer, `testdata/mcp-v1/` has the examples, and the decisions are [64](../adr/0064-postgresql-writes-the-answer.md), [65](../adr/0065-each-server-checks-the-values.md) and [66](../adr/0066-a-question-is-repeated-once.md). A test runs each query in a real PostgreSQL, and compares the page with the examples in the three languages. No server exists yet, so the wrong values are only written down: nothing refuses them today.
+
+**The queries were measured with the real catalog.** The maintainer sent the file of the rehearsal, and its SHA-256 is the one of the repository. It went into a PostgreSQL of its own with the reader and the validator of the project, but without Kafka and without joining the IDs that the USGS changed. The count was the one of the rehearsal: 4,762,990 events saved, and 174,103 refused.
+
+**The first draft would have failed.** A first look said that everything fitted in the 5 seconds, and it was right for one question at a time. The search in everything took 1 second, and with the SQL that writes the JSON it took 2. Five at the same time passed the limit. The plan of PostgreSQL showed why: it ran the whole search twice. The final SQL takes 0.7 seconds, and the slowest of five at the same time took 4.5.
+
+**What the examples do not say by themselves:** their answers came from the queries, and were then read one by one. The rehearsal compares with SQL written apart.
