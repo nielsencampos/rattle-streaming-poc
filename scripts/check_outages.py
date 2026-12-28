@@ -49,8 +49,9 @@ from tremor_producer.message import Event, decode, encode
 # How many times the program dies in each of the two moments, and the records that there are for it:
 # more than all those lives can save.
 DEATHS, LOAD = 10, 40_000
-# The records of an outage: of Kafka, more than two deliveries of 4 MiB, and of PostgreSQL.
-LONG, SHORT = 15_000, 3_000
+# The records of an outage: of Kafka, more than four deliveries of 4 MiB, since each has about 9,500
+# and the program saves all that it has before it sees the outage, and of PostgreSQL.
+LONG, SHORT = 40_000, 3_000
 # After how long the same warning may go to the log again (docs/consumer.md).
 QUIET_S = 30
 # One more place where PostgreSQL waits: in the middle of a part, with rows already written.

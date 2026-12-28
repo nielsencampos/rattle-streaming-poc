@@ -1655,4 +1655,8 @@ Algunos comentarios antiguos estaban mal:
 
 **La primera corrección estaba mal.** Era una opción que Bazel 9.3.1 no tiene, y detenía toda compilación de `rattle/`. Un ayudante dijo que la había probado, y yo lo escribí sin probarla. La máquina que tiene el compilador la rechazó, antes del merge.
 
+**Un caso de `check_outages.py` falló una vez,** en `main`, en el commit `566fef0`, en uno de los 107. Después de un `docker stop` de Kafka, no faltaba guardar nada cuando el log avisó de la caída. El programa estaba bien, y las tablas también. La prueba tenía una cuenta equivocada: decía que 15.000 registros son más que dos entregas de 4 MiB, y una de ellas tenía 9.500. Si todos llegan antes de que Kafka cierre, no falta nada.
+
+Eso no se repitió en 30 mediciones, 10 de ellas con los otros grupos al mismo tiempo. En todas, el programa había recibido 12.000 registros, y los guardó antes de avisar de la caída, hasta 2,5 segundos después de que Kafka cerró la conexión. Entonces no se sabe cómo aquella ejecución recibió los 15.000. Ahora son 40.000, más que cuatro entregas llenas: en 10 de esas mediciones, todavía faltaban 28.000 cada vez.
+
 **Sin verificar:** ningún contenedor se ejecutó en esta lectura. Los cuerpos de las pruebas no se leyeron de nuevo, ni las traducciones de las decisiones 1 a 38.
