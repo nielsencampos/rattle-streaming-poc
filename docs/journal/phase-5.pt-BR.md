@@ -1644,7 +1644,7 @@ Alguns comentários antigos estavam errados:
 | O que se achou | O que foi feito |
 |---|---|
 | O consumer em Python obedecia às variáveis do próprio PostgreSQL. Com `PGHOSTADDR=127.0.0.2`, ele foi a esse endereço | Ele as tira, como o de Go já fazia |
-| O `check_rattle.sh` procura a palavra `axiom` no que a compilação escreve, e o Bazel não escreve nada quando reaproveita um resultado. Uma segunda execução dizia `no axiom` sem ter olhado | Uma opção do Bazel escreve de novo |
+| O `check_rattle.sh` procura a palavra `axiom` no que a compilação escreve, e o Bazel não escreve nada quando reaproveita um resultado. Uma segunda execução dizia `no axiom` sem ter olhado | O resumo agora diz que essa saída é só do que foi provado agora. Para olhar tudo, `bazel clean` vem antes |
 | O `scan_rattle.py` passava se não achava nenhum arquivo | Ele falha |
 | Cinco textos diziam mais do que está provado, como o README sobre o fim de uma conexão. Isso vem do tipo, que o compilador não deixa um programa esquecer, e não de um contrato | Cada texto diz o que é |
 | A regra de mudar a mensagem deixava de fora o consumer em Go | Ela o inclui |
@@ -1652,5 +1652,7 @@ Alguns comentários antigos estavam errados:
 | Três diferenças raras entre os consumers não estavam escritas em lugar nenhum | A [página do consumer](../consumer.pt-BR.md) as tem |
 
 **Por isso, as linhas `no axiom` das execuções anteriores não contam,** se o Bazel reaproveitou o resultado. O `scan_rattle.py` lê os nossos próprios arquivos toda vez, e não achou nenhum.
+
+**A primeira correção estava errada.** Era uma opção que o Bazel 9.3.1 não tem, e ela parava toda compilação de `rattle/`. Um ajudante disse que a tinha testado, e eu escrevi isso sem testar. A máquina que tem o compilador a recusou, antes do merge.
 
 **Não conferido:** nenhum contêiner rodou nesta leitura. Os corpos das provas não foram lidos de novo, nem as traduções das decisões 1 a 38.

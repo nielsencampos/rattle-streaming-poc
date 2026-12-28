@@ -1644,7 +1644,7 @@ A few old comments were wrong:
 | What was found | What was done |
 |---|---|
 | The consumer in Python obeyed the variables of PostgreSQL itself. With `PGHOSTADDR=127.0.0.2`, it went to that address | It takes them out, as the one in Go already did |
-| `check_rattle.sh` looks for the word `axiom` in what the build prints, and Bazel prints nothing when it reuses a result. A second run said `no axiom` without having looked | An option of Bazel prints it again |
+| `check_rattle.sh` looks for the word `axiom` in what the build prints, and Bazel prints nothing when it reuses a result. A second run said `no axiom` without having looked | The summary now says that the output is only of what was proved now. To look at everything, `bazel clean` comes first |
 | `scan_rattle.py` passed if it found no file at all | It fails |
 | Five texts said more than what is proved, such as the README about the end of a connection. That one comes from the type, which the compiler does not let a program forget, and not from a contract | Each text says what it is |
 | The rule about changing the message left out the consumer in Go | It has it |
@@ -1652,5 +1652,7 @@ A few old comments were wrong:
 | Three rare differences between the consumers were written nowhere | The [page of the consumer](../consumer.md) has them |
 
 **So the lines `no axiom` of the runs before this one do not count,** if Bazel reused the result. `scan_rattle.py` reads our own files each time, and found none.
+
+**The first correction was wrong.** It was an option that Bazel 9.3.1 does not have, and it stopped every build of `rattle/`. A helper had said that it was tested, and I wrote that without testing it myself. The machine that has the compiler refused it, before the merge.
 
 **Not checked:** no container ran in this reading. The bodies of the proofs were not read again, nor the translations of decisions 1 to 38.
