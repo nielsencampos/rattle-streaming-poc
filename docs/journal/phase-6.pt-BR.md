@@ -33,3 +33,13 @@ O Python também aceitou o texto `"3"` como número. Então cada servidor confer
 O mantenedor aprovou cinco escolhas: um [ensaio](../plan.pt-BR.md#um-ensaio-dos-servidores-mcp) no fim da fase, as duas versões do protocolo, uma comparação da imagem que deixa de fora as pastas novas, a região como uma caixa, e só `earthquake` nos maiores e nas contagens. O [plano](../plan.pt-BR.md#tools-do-mcp) as tem.
 
 **Não verificado:** qual versão do protocolo cada assistente fala, e quanto tempo as consultas levam com o catálogo inteiro.
+
+## O contrato, antes de qualquer servidor
+
+28/12/2026. A [página do contrato](../mcp.pt-BR.md) diz o que os três servidores recebem e respondem, `testdata/mcp-v1/` tem os exemplos, e as decisões são a [64](../adr/0064-postgresql-writes-the-answer.pt-BR.md), a [65](../adr/0065-each-server-checks-the-values.pt-BR.md) e a [66](../adr/0066-a-question-is-repeated-once.pt-BR.md). Um teste roda cada consulta em um PostgreSQL de verdade, e compara a página com os exemplos nos três idiomas. Ainda não há servidor, então os valores errados estão só escritos: nada os recusa hoje.
+
+**As consultas foram medidas com o catálogo de verdade.** O mantenedor mandou o arquivo do ensaio, e o SHA-256 dele é o do repositório. Ele entrou em um PostgreSQL próprio com o leitor e o validador do projeto, mas sem o Kafka e sem juntar os IDs que o USGS trocou. A contagem foi a do ensaio: 4.762.990 eventos salvos, e 174.103 recusados.
+
+**O primeiro rascunho teria falhado.** Uma primeira olhada disse que tudo cabia nos 5 segundos, e estava certa para uma pergunta de cada vez. A busca em tudo levava 1 segundo, e com o SQL que escreve o JSON passou a 2. Com cinco de uma vez, o limite era ultrapassado. O plano do PostgreSQL mostrou por quê: ele rodava a busca inteira duas vezes. O SQL final leva 0,7 segundo, e a mais lenta de cinco, feitas de uma vez, levou 4,5.
+
+**O que os exemplos não dizem sozinhos:** as respostas deles vieram das consultas, e depois foram lidas uma a uma. O ensaio compara com SQL escrito à parte.

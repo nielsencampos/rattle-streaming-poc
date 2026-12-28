@@ -69,3 +69,6 @@ Um ADR (registro de decisão de arquitetura) é uma nota curta sobre uma decisã
 | 61 | [O que o programa leva para a próxima parte](0061-what-the-program-carries-to-the-next-part.pt-BR.md) |
 | 62 | [Planos gerais para os consumers, para a comparação](0062-general-plans-for-the-consumers.pt-BR.md) |
 | 63 | [Uma imagem com o compilador, para repetir as provas](0063-an-image-with-the-compiler.pt-BR.md) |
+| 64 | [O PostgreSQL escreve a resposta](0064-postgresql-writes-the-answer.pt-BR.md) |
+| 65 | [Cada servidor confere os valores, e os decimais são textos](0065-each-server-checks-the-values.pt-BR.md) |
+| 66 | [Uma pergunta é repetida uma vez](0066-a-question-is-repeated-once.pt-BR.md) |

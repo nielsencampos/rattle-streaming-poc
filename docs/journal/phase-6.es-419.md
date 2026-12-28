@@ -33,3 +33,13 @@ Python también aceptó el texto `"3"` como número. Así que cada servidor veri
 El responsable del proyecto aprobó cinco decisiones: un [ensayo](../plan.es-419.md#un-ensayo-de-los-servidores-mcp) al final de la fase, las dos versiones del protocolo, una comparación de la imagen que deja fuera las carpetas nuevas, la región como una caja, y solo `earthquake` en los mayores y en los conteos. El [plan](../plan.es-419.md#tools-del-mcp) las tiene.
 
 **No verificado:** qué versión del protocolo habla cada asistente, y cuánto tardan las consultas con el catálogo completo.
+
+## El contrato, antes de cualquier servidor
+
+28/12/2026. La [página del contrato](../mcp.es-419.md) dice qué reciben y qué responden los tres servidores, `testdata/mcp-v1/` tiene los ejemplos, y las decisiones son la [64](../adr/0064-postgresql-writes-the-answer.es-419.md), la [65](../adr/0065-each-server-checks-the-values.es-419.md) y la [66](../adr/0066-a-question-is-repeated-once.es-419.md). Un test ejecuta cada consulta en un PostgreSQL real, y compara la página con los ejemplos en los tres idiomas. Todavía no hay servidor, así que los valores equivocados solo están escritos: hoy nada los rechaza.
+
+**Las consultas se midieron con el catálogo real.** El mantenedor envió el archivo del ensayo, y su SHA-256 es el del repositorio. Entró en un PostgreSQL propio con el lector y el validador del proyecto, pero sin Kafka y sin juntar los ID que cambió el USGS. El conteo fue el del ensayo: 4.762.990 eventos guardados, y 174.103 rechazados.
+
+**El primer borrador habría fallado.** Un primer vistazo dijo que todo cabía en los 5 segundos, y tenía razón para una pregunta a la vez. La búsqueda en todo tardaba 1 segundo, y con el SQL que escribe el JSON pasó a 2. Cinco al mismo tiempo pasaban el límite. El plan de PostgreSQL mostró por qué: ejecutaba la búsqueda entera dos veces. El SQL final tarda 0,7 segundos, y la más lenta de cinco al mismo tiempo tardó 4,5.
+
+**Lo que los ejemplos no dicen por sí solos:** sus respuestas vinieron de las consultas, y después se leyeron una por una. El ensayo compara con SQL escrito aparte.

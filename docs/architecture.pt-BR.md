@@ -235,6 +235,7 @@ docs/                    os textos, cada um em três idiomas
   journal/               o que aconteceu em cada fase
   consumer.md            a configuração e o log dos três consumers
   data-model.md          cada tabela e coluna
+  mcp.md                 as tools, as respostas e os erros dos servidores MCP
   message-format.md      a mensagem, byte a byte, e o que é recusado
   metrics.md             o tamanho e o custo das provas
   plan.md                as fases, e o que vem depois
@@ -270,6 +271,7 @@ site/                    o site, feito a partir destes textos
   home.md                a página inicial
 testdata/                exemplos que todas as linguagens usam
   kafka-4.4.0/           os bytes de um Kafka real
+  mcp-v1/                as perguntas e respostas dos servidores MCP
   postgres-19.0/         os bytes de um PostgreSQL real
 .env.example             a configuração, para copiar para .env
 CLAUDE.md                as regras do projeto, e todos os comandos
