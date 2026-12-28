@@ -29,13 +29,13 @@ Quanto cada módulo de `rattle/` levou para ser escrito e provado. Cada pull req
 | `line` | 4 | 848, e 30 de testes | 533 | 2.163 | 4 s | 3, e 6 quebras de propósito |
 | `pg_codec` | 4 | 1.102, e 721 de testes | 653 | 513 | 7 s | umas 27, e 24 quebras de propósito |
 | `session` | 4 | 1.154, e 1.094 de testes | 500 | 1.500 | 9 s | umas 34, e 40 quebras de propósito |
-| `pg_client` | 4 | 1.194, e 529 de testes | 650 | 1.606 | 5 s | umas 52, e 61 quebras de propósito |
+| `pg_client` | 4 | 1.194, e 529 de testes | 650 | 1.606 | 5 s | umas 50, e 61 quebras de propósito |
 | Fase 4, primeira parte, no total | 4 | 2.813, e 1.695 de testes | 2.110 | 4.972 | 7 min 24 s com caches vazios, com 4 processos, e com as Fases 2 e 3 | umas 70, e 72 quebras de propósito |
 | `scram` | 4 | 1.035, e 479 de testes | 430 | 1.115 | 12 s | umas 37, e 66 quebras de propósito |
 | Fase 4, no total | 4 | 3.827, e 2.431 de testes | 2.732 | 6.739 | 7 min 33 s com caches vazios, com 4 processos, e com as Fases 2 e 3 | umas 140, e 173 quebras de propósito |
 | `log` | 5 | 394, e 799 de testes | 245 | 745 | 4 s | umas 18, e 31 quebras de propósito |
 | `event` | 5 | 780, e 3.708 de testes | 507 | 1.277 | 4 s | umas 34, e 105 quebras de propósito |
-| `consumer` | 5 | 3.771, e 2.503 de testes | 997 | 2.482 | 11 s | umas 117, e 177 quebras de propósito |
+| `consumer` | 5 | 3.771, e 2.503 de testes | 997 | 2.482 | 11 s | umas 116, e 177 quebras de propósito |
 | Fase 5, no total | 5 | 4.938, e 7.010 de testes | 1.744 | 4.445 | 7 min 42 s com caches vazios, com 12 processos, e com as Fases 2 a 4 | umas 157, e 311 quebras de propósito |
 
 Até a Fase 4, `line` era uma parte de `client`, então a linha da Fase 3 conta os dois, como eram no fim dela. As tentativas que `line` levou naquela época estão nas de `client`. A linha da primeira parte da Fase 4 também conta `line`, e 4 quebras de propósito que estão nas de `client`. A linha da Fase 4 conta tudo das duas partes, e cada quebra de propósito uma vez só, mesmo quando ela está nas linhas de dois módulos. A linha da Fase 5 é a soma dos seus três módulos: o que a fase mudou nos mais antigos está nas linhas deles.
