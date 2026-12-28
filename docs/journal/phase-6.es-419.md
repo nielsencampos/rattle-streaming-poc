@@ -81,6 +81,8 @@ El responsable del proyecto aprobó cinco decisiones: un [ensayo](../plan.es-419
 
 **Por qué nadie lo vio antes:** las líneas extrañas de la primera comparación no pedían nada que pudiera llegar a PostgreSQL. Entonces solo mostraban que el servidor seguía.
 
+**Más tarde, el mismo día, `NaN` también.** La sesión del JSON en Rattle notó que la biblioteca de Python acepta los valores `NaN` y también `Infinity`, que no son JSON. Una pregunta en una línea así llegaba a PostgreSQL, contra el contrato. Era una de las permitidas, con valores buenos. Ahora el servidor salta esas líneas. La comparación tiene una de ellas, y notó el defecto antes de la corrección. El de Go estaba bien.
+
 ## Las consultas empiezan con SELECT
 
 28/12/2026. El cliente en Rattle solo acepta una pregunta que empieza con `SELECT`, y las ocho consultas del contrato empezaban con un comentario, seis de ellas con un `WITH` después. Se notó al preparar la sesión del cliente en Rattle, después de los servidores en Python y en Go. El `WITH` y el comentario pasaron adentro del `SELECT`, y la especificación en Rattle queda como estaba.

@@ -548,6 +548,9 @@ QUESTION = (
 # Lines that each library treats in its own way.
 STRANGE_LINES: dict[str, bytes] = {
     "a line that is not JSON": b"this is not JSON",
+    "a line with NaN, which is not JSON": QUESTION.replace(
+        b'"params":{', b'"params":{"_meta":{"a":NaN},'
+    ),
     "a line that is not UTF-8": QUESTION.replace(b'"event_id":"x"', b'"event_id":"\xff"'),
     "two requests in a line": b"[" + QUESTION + b"," + QUESTION.replace(b'"x"', b'"y"', 1) + b"]",
     "two requests in a line, with no list": QUESTION + QUESTION,

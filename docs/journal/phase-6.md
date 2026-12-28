@@ -81,6 +81,8 @@ The maintainer approved five choices: a [rehearsal](../plan.md#a-rehearsal-of-th
 
 **Why nobody saw it before:** the strange lines of the first comparison asked for nothing that could get to PostgreSQL. So they only showed that the server went on.
 
+**Later, on the same day, `NaN` too.** The session of the JSON in Rattle noticed that the library of Python takes `NaN` and `Infinity`, which are not JSON. A question in such a line did get to PostgreSQL, against the contract. It was one of the allowed ones, with good values. The server now skips these lines. The comparison has one, and noticed the defect before the correction. The one in Go was right.
+
 ## The queries start with SELECT
 
 2026-12-28. The client in Rattle takes only a question that starts with `SELECT`, and all eight queries of the contract started with a comment, six of them with a `WITH` after it. It was noticed while the session of the client in Rattle was being prepared, after the servers in Python and in Go. The `WITH` and the comment went inside the `SELECT`, and the specification in Rattle stays as it was.
