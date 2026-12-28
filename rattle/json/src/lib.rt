@@ -6,6 +6,9 @@
 //! and that the value it gives is the one that is written. It never panics and always ends,
 //! whatever the bytes are.
 //!
+//! What it gives is always good JSON too: a text is a `str`, which is in UTF-8, and a number has a
+//! type of its own, which only has numbers of JSON.
+//!
 //! A value is kept as a list of nodes, so to read it, look in it and free it takes the same stack
 //! however many lists are inside one another. There is no limit to how many: the size of the line
 //! is up to the caller.
@@ -70,7 +73,7 @@ pub enum Kind<'a> {
     /// A number, with the bytes that were written: `20`, `20.0` and `2e1` are not the same here.
     Number(&'a [u8]),
     /// A text, with each escape already changed into its character.
-    Text(&'a [u8]),
+    Text(&'a str),
     /// A list.
     List,
     /// An object.
@@ -142,7 +145,7 @@ fn size(nodes: &[Node]) -> usize
 /// Returns:
 ///     The name, the nodes of its value, and the nodes that are left after them, or `None` if there
 ///     is no name.
-fn next_member(left: &[Node]) -> Option<(&[u8], &[Node], &[Node])>
+fn next_member(left: &[Node]) -> Option<(&str, &[Node], &[Node])>
     ensures less {
         elim result [ None ↦ ⊤ | Some it ↦ length it.2.now < length left.now ]
     }
@@ -159,6 +162,7 @@ fn next_member(left: &[Node]) -> Option<(&[u8], &[Node], &[Node])>
     let Some((Node::Text(name), rest)) = left.split_first() else {
         return None;
     };
+    let name = name.as_str();
     let (value, rest) = rest.split_at_checked(size(rest))?;
     Some((name, value, rest))
 }
@@ -167,7 +171,8 @@ impl<'a> Part<'a> {
     /// What this value is, with its bytes if it is a number or a text.
     ///
     /// Returns:
-    ///     The kind of the value. The bytes are the ones of the value, and nothing is copied.
+    ///     The kind of the value. The bytes of a number are always a number of JSON. Nothing is
+    ///     copied.
     ///
     /// Raises:
     ///     Nothing.
@@ -176,7 +181,8 @@ impl<'a> Part<'a> {
             elim result [
               | types.Kind.Null ↦ self ≡ value.null
               | types.Kind.Bool is ↦ self ≡ value.bool is
-              | types.Kind.Number digits ↦ self ≡ value.number digits.now
+              | types.Kind.Number digits ↦
+                  (self ≡ value.number digits.now) × written.IsNumber digits.now
               | types.Kind.Text means ↦ self ≡ value.text means.now
               | types.Kind.List ↦ (values : value.Values) × (self ≡ value.list values)
               | types.Kind.Object ↦ (members : value.Members) × (self ≡ value.object members)
@@ -186,8 +192,8 @@ impl<'a> Part<'a> {
         match &self.nodes[0] {
             Node::Null => Kind::Null,
             Node::Bool(is) => Kind::Bool(*is),
-            Node::Number(digits) => Kind::Number(digits),
-            Node::Text(means) => Kind::Text(means),
+            Node::Number(digits) => Kind::Number(digits.digits()),
+            Node::Text(means) => Kind::Text(means.as_str()),
             Node::List(_) => Kind::List,
             Node::Object(_) => Kind::Object,
         }
@@ -217,13 +223,13 @@ impl<'a> Part<'a> {
     ///
     /// Raises:
     ///     Nothing.
-    pub fn find(self, name: &[u8]) -> Option<Part<'a>>
+    pub fn find(self, name: &str) -> Option<Part<'a>>
         ensures { result ≡ value.find name.now self }
     {
         let mut left = self.members();
         let mut found = None;
         while let Some((other, nodes, rest)) = next_member(left) {
-            if other == name {
+            if other.as_bytes() == name.as_bytes() {
                 found = Some(Part { nodes });
             }
             left = rest;
@@ -238,7 +244,7 @@ impl<'a> Part<'a> {
     ///
     /// Raises:
     ///     Nothing.
-    pub fn names(self) -> Vec<&'a [u8]>
+    pub fn names(self) -> Vec<&'a str>
         ensures { map (λ name. name.now) result ≡ value.names self }
     {
         let mut names = Vec::new();

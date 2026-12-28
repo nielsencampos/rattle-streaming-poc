@@ -147,3 +147,29 @@ Com o catálogo inteiro, na mesma máquina de antes, as antigas e as novas deram
 **A imagem do consumer continua a mesma.** O CI não compara mais o `rattle/json` com ela. Um teste segue tudo de que o consumer é feito, e falha se chegar lá. Ele foi visto falhando, com uma dependência falsa.
 
 **Não verificado:** um assistente real, e outras máquinas.
+
+## Os tipos do que é lido de JSON
+
+28/12/2026, no mini PC. Escrever JSON precisa de textos em UTF-8 e de números que sejam números, também quando eles vêm de `read`. Agora os tipos do `rattle/json` garantem as duas coisas: um texto é uma `String`, e um número tem um tipo próprio, com os bytes privados ([decisão 68](../adr/0068-json-has-no-limit-of-depth.pt-BR.md)).
+
+**O risco era recusar uma linha boa.** O `read` confere cada texto ao guardá-lo, então era preciso provar que essa conferência nunca falha em uma linha em UTF-8. Uma linha só é cortada em bytes ASCII, como a aspa e a barra invertida, e eles nunca ficam no meio de um caractere. A ideia veio de quem mantém o projeto. A prova levou três tentativas, e está em `lemmas/Utf8.antt`. O modo como o JSON pode ser escrito não mudou, e o `read` continua sem recusar nenhuma linha boa.
+
+**O que travou:** quando um nó guarda um tipo nosso, ele ganha mais um argumento na especificação. Um nome curto resolveu, mas mudou muitas linhas dos lemas que não dizem nada de novo.
+
+**O script que quebrava o código estava errado.** Os 65 programas da seção acima foram julgados por um script que procurava uma linha que o Bazel nunca imprime, então ele nunca poderia dizer "aceita". Uma cópia sem defeito mostrou isso. As 65 foram refeitas, sobre o mesmo código. Agora a resposta vem do registro que o Bazel grava para cada alvo. As cópias sem defeito passam pelo mesmo script e pelo mesmo comando, e foram aceitas. As 65 foram recusadas, então o número continua igual. Os motivos:
+
+| | As 65 | 14 novas, sobre os tipos |
+|---|---|---|
+| Um objetivo não foi provado | 50 | 9 |
+| A prova só deixou de caber no texto novo | 15 | 5 |
+| O código não compilou | 0 | 0 |
+
+A segunda linha vale menos como evidência. A seção acima dizia umas 20, contadas à mão. Aqui uma regra só decide: conta como objetivo apenas quando o compilador diz que ele não foi provado.
+
+**As outras bibliotecas não usaram esse script.** Cada biblioteca tinha o seu. Nas saídas antigas, os do cliente do Kafka e do consumer foram vistos aprovando código. Para estas, está **não confirmado**, e nada foi refeito: `wire`, `crc32c`, `codec`, `line`, `pg_codec`, `session`, `pg_client`, `scram`, `log` e `event`.
+
+**Mais dois erros, vistos a tempo:** a primeira rodada das 14 usou um código que o Bazel recusava, e as primeiras linhas sorteadas usaram o programa antigo. As duas coisas foram refeitas.
+
+**Com o JSON do Python:** 300.000 linhas sorteadas deram a mesma resposta e o mesmo valor. Os exemplos agora são 116, com dois sobre caracteres de 2 a 4 bytes.
+
+**O tempo, antes e depois,** alternando os dois, com 1 MiB: um texto só de `é` foi de 3,0 para 3,6 ms, e uma linha só de `[` ficou em 32 ms. Com 8 MiB, o texto foi de 22 para 30 ms. O tempo continua dobrando com o tamanho. A maior memória continua sendo de 48 bytes para cada byte da linha.

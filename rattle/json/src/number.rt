@@ -1,6 +1,36 @@
 //! Numbers, which stay as they were written.
 
+use std::marker::Model;
+
 ghost { use Rattle.json.specs.Reading as reading };
+ghost { use Rattle.json.specs.Written as written };
+
+/// A number, with the bytes that were written. There is none that JSON does not have.
+#[derive(Drop)]
+pub(crate) struct Number {
+    /// The bytes.
+    digits: Vec<u8>,
+    /// They are a number of JSON.
+    ghost is_number: { written.IsNumber digits },
+}
+
+impl Model for Number {
+    ghost Value = { List ℕ };
+    ghost Number = { λ digits. digits };
+}
+
+impl Number {
+    /// The bytes of the number.
+    ///
+    /// Returns:
+    ///     The bytes. Nothing is copied.
+    pub(crate) fn digits(&self) -> &[u8]
+        ensures same { result.now ≡ self.now }
+        ensures is_number { written.IsNumber self.now }
+    {
+        &self.digits
+    }
+}
 
 /// Goes over one digit or more.
 ///
@@ -125,13 +155,13 @@ fn after_number(input: &[u8]) -> Option<&[u8]>
 ///     input: The bytes that are left.
 ///
 /// Returns:
-///     Its bytes, in a `Vec` of their own, and the bytes after it, or `None` if they do not start
+///     The number, with a copy of its bytes, and the bytes after it, or `None` if they do not start
 ///     with one.
-pub(crate) fn read_number(input: &[u8]) -> Option<(Vec<u8>, &[u8])>
+pub(crate) fn read_number(input: &[u8]) -> Option<(Number, &[u8])>
     ensures { reading.found result ≡ reading.number_in input.now }
 {
     let rest = after_number(input)?;
     let mut digits = Vec::new();
     digits.extend_from_slice(input.split_at(input.len() - rest.len()).0);
-    Some((digits, rest))
+    Some((Number { digits }, rest))
 }

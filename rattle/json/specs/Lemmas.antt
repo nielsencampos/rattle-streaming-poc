@@ -2,6 +2,7 @@
 
 pub mod Shorter
 pub mod Steps
+pub mod Utf8
 pub mod Turns
 pub mod Kept
 pub mod NumberBack

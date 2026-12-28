@@ -3,6 +3,7 @@
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌
 from Rattle.core.specs.Text.Utf16 use is_high, is_low, joined
+from Rattle.core.specs.Text.Str use is_utf8
 from Rattle.core.specs.Text.Utf8 use IsScalar, encode
 use Rattle.json.specs.Reading as reading
 from Rattle.json.specs.Reading use after_all, and_then, piece_in, skip, then
@@ -215,7 +216,14 @@ pieces_forth (suc fuel) (byte ∷ input) means rest is =
 pub text_forth : (input means rest : List ℕ) → reading.text_of input ≡ Some (means, rest)
     → Took (IsText means) (34 ∷ input) rest
 text_forth input means rest is =
-    let (inner, same, pieces) = pieces_forth (length input) input means rest is in
+    let (found, left, read, checked) = and_is (reading.text_in (length input) input)
+          (λ means rest. cond (is_utf8 means) (Some (means, rest)) None) (means, rest) is in
+    let same_read : Some (found, left) ≡ Some (means, rest) =
+        elim (cond_is (is_utf8 found) (Some (found, left)) None (Some (means, rest)) checked) [
+          inl (_, good) ↦ good
+        | inr (_, never) ↦ absurd (grind only (never)) ] in
+    let (inner, same, pieces) =
+        pieces_forth (length input) input means rest (read ∙ same_read) in
     (34 ∷ (inner ++ [ 34 ]),
       ap (34 ∷◌) (same ∙ sym (append_assoc inner [ 34 ] rest)), (inner, refl, pieces))
 

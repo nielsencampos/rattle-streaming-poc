@@ -37,5 +37,5 @@ A reader that calls itself for each list inside another uses more stack for each
 - Proved: a line is accepted only if the whole of it is one JSON value in UTF-8, with this one difference from the RFC, and a line like that is never refused. The value is the one that is written. It never panics, and always ends.
 - Only tested: a million lists, one inside the other, are read and freed without running out of stack.
 - Only measured: the time doubles when the line doubles. In the worst case found, a line of only `[`, the memory is 48 bytes for each byte of the line: about 3 MB for 64 KiB.
-- Not proved: that the bytes of a text of the value are UTF-8. Who writes JSON will need it.
+- The texts and the names of a value are in UTF-8, and its numbers are numbers of JSON. The types guarantee it, and it is proved that this never refuses a good line. The first version left the UTF-8 not proved. Who writes JSON needs both.
 - A caller that does not limit the line does not limit the memory.

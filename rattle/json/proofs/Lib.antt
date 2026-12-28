@@ -3,7 +3,10 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Auto use auto
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use ℕ, ◌-◌
+from Rattle.core.specs.Lemmas.Text.Str use test_in, test_out
+from Rattle.core.specs.Text.Str use is_utf8
+from Rattle.json.specs.Lemmas.NumberForth use number_forth
 from Rattle.json.crate.needs use
     impl-Part-a-find-invariant_of-found-goal, impl-Part-a-find-loop-left-init-goal,
     impl-Part-a-find-loop-left-preserved-goal, impl-Part-a-find-returns-goal,
@@ -12,34 +15,35 @@ from Rattle.json.crate.needs use
     read-invariant_of-result-goal, read-returns-clause-found-goal, read-returns-clause-only-goal,
     read-returns-in_err-nodes-clause-only-goal,
     reader-read_nodes-at-values-preserved,
-    number-read_number-overflow_sub-len-goal, reader-close-returns-goal,
+    number-read_number-invariant_of-result-goal, number-read_number-overflow_sub-len-goal,
+    reader-close-returns-goal,
     reader-go_on-returns-then-byte-eq44-goal, reader-go_on-returns-then-not-is_object-goal,
     reader-read_nodes-returns-in_err-wants-2-clause-only-goal,
     reader-read_nodes-returns-in_err-wants-clause-only-goal,
     reader-read_nodes-returns-then-is_empty-clause-only-goal,
     reader-read_nodes-values-preserved-goal, reader-read_nodes-values-smaller-goal,
     text-read_character-returns-goal, text-read_character-returns-in_err-from_u32-goal,
-    text-read_text-pieces-preserved-goal, text-read_text-pieces-smaller-goal
+    text-read_text-pieces-preserved-goal, text-read_text-pieces-smaller-goal,
+    text-read_text-returns-in_err-ok-goal, text-read_text-returns-then-byte-eq34-goal
 use Rattle.json.specs.Reading as reading
 from Rattle.json.specs.Reading use State
-from Rattle.json.specs.Flat use flat, flat_members, tree
+from Rattle.json.specs.Flat use OneNode, flat, flat_members, tree
 from Rattle.json.specs.Lemmas.Parts use found_next, next_member, tree_of, whole_of
 from Rattle.json.specs.Lemmas.Shorter use UpTo, number_most, step_shorter
 from Rattle.json.specs.Lemmas.Steps use
     leads_over, leads_stuck, same_next, step_begin, step_go_on
-from Rattle.json.specs.Lemmas.Turns use one_piece, piece_shorter, put_back
+from Rattle.json.specs.Lemmas.Turns use last_quote, one_piece, piece_shorter, put_back
 from Rattle.json.specs.Lemmas.ValueBack use line_back
 from Rattle.json.specs.Lemmas.ValueForth use line_forth
 from Rattle.json.specs.Value use
     Members, Value, find_in, member_and, members, names_in, no_members, or_else, same
-from Rattle.json.specs.Written use IsWritten, Spaced
+from Rattle.json.specs.Written use IsNumber, IsWritten, Spaced
 from Rattle.core.specs.Text.Utf8 use IsScalar, IsUtf8
-from Rattle.json.types use node-Node as Node
 from RattleGenerated.Prelude use None, Option, Some
 from RattleOwnership.References use RefValue
 from native.List use drop, drop_left, length, set_of_length-le, take, take_left
 from std.List use List, map, [], ◌++◌, ◌∷◌, append-nil, append_assoc
-from std.Bool use cond, false, true
+from std.Bool use Bool, cond, false, true
 from std.Logic use inl, inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
@@ -53,6 +57,20 @@ number-read_number-overflow_sub-len known =
     let fits = subst (UpTo length (length input)) found
           (number_most (length input) input omega) in
     omega (fits, known.len.ensures.value, known.len-2.ensures.value)
+
+-- What was gone over is a number of JSON.
+pub number-read_number-invariant_of-result {𝓁} : number-read_number-invariant_of-result-goal {𝓁}
+number-read_number-invariant_of-result known =
+    let input = known.args.input.now in
+    let rest = known.in_ok-rest.field-0.now in
+    let found : reading.after_number input ≡ Some rest = grind_qf in
+    let bytes : known.borrow-extend_from_slice.new ≡ take (length input - length rest) input =
+        grind default_tactic in
+    let read = ap (λ after. reading.then after λ rest.
+            Some (take (length input - length rest) input, rest)) found in
+    record {
+      is_number = subst IsNumber (sym bytes)
+          (number_forth input (take (length input - length rest) input) rest read).1 }
 
 -- The half of a pair is no character, and any other number of four digits is one.
 pub text-read_character-returns-in_err-from_u32 {𝓁} :
@@ -73,6 +91,14 @@ text-read_character-returns known =
         (known.from_u32.ensures.value character).0 known.in_ok-from_u32.is in
     elim known.after-if-unit.branch [ inl way ↦ grind | inr way ↦ grind ]
 
+-- What is not in UTF-8 does not pass the test of it.
+not_utf8 : (bytes : List ℕ) → ¬ IsUtf8 bytes → is_utf8 bytes ≡ false
+not_utf8 bytes bad = by (is_utf8 bytes) refl
+  where
+    by : (is : Bool) → is_utf8 bytes ≡ is → is_utf8 bytes ≡ false
+    by true good = absurd (bad (test_out bytes good))
+    by false bad = bad
+
 -- Each piece, from its first byte, and the ones after it.
 pub text-read_text-pieces-preserved {𝓁} : text-read_text-pieces-preserved-goal {𝓁}
 text-read_text-pieces-preserved known =
@@ -87,6 +113,31 @@ text-read_text-pieces-preserved known =
     let fewer = piece_shorter byte rest known.pieces.out new after read in
     one_piece fuel byte rest known.pieces.out new after known.pieces.left.now
       known.args.input.now known.if-byte-eq34.is left read fits same fewer
+
+-- At the last quote, what was written is the text, if it is in UTF-8.
+pub text-read_text-returns-in_err-ok {𝓁} : text-read_text-returns-in_err-ok-goal {𝓁}
+text-read_text-returns-in_err-ok known =
+    let (fuel, fits, same) = known.pieces.invariant in
+    let out = known.pieces.out in
+    let rest = known.in_ok-byte.field-0.1.now in
+    let left : known.pieces.left.now ≡ 34 ∷ rest = grind_qf in
+    let all = last_quote fuel rest out known.pieces.left.now known.args.input.now left fits same in
+    let bad : ¬ IsUtf8 out =
+        grind_qf only (known.from_utf8.ensures.value, known.ok.ensures.value, known.in_err-ok.is) in
+    let no : is_utf8 out ≡ false = not_utf8 out bad in
+    sym (all ∙ ap (λ is. cond is (Some (out, rest)) None) no)
+
+pub text-read_text-returns-then-byte-eq34 {𝓁} : text-read_text-returns-then-byte-eq34-goal {𝓁}
+text-read_text-returns-then-byte-eq34 known =
+    let (fuel, fits, same) = known.pieces.invariant in
+    let out = known.pieces.out in
+    let rest = known.in_ok-byte.field-0.1.now in
+    let left : known.pieces.left.now ≡ 34 ∷ rest = grind_qf in
+    let all = last_quote fuel rest out known.pieces.left.now known.args.input.now left fits same in
+    let good : IsUtf8 out × (known.in_ok-ok.field-0 ≡ out) =
+        grind_qf only (known.from_utf8.ensures.value, known.ok.ensures.value, known.in_ok-ok.is) in
+    ap (λ text. Some (text, rest)) good.1
+    ∙ sym (all ∙ ap (λ is. cond is (Some (out, rest)) None) (test_in good.0))
 
 pub text-read_text-pieces-smaller {𝓁} : text-read_text-pieces-smaller-goal {𝓁}
 text-read_text-pieces-smaller known =
@@ -210,22 +261,22 @@ read-returns-clause-found known json is =
     (utf8, subst (λ value. Spaced (IsWritten value) known.args.line.now) same spaced)
 
 pub read-returns-clause-only {𝓁} : read-returns-clause-only-goal {𝓁}
-read-returns-clause-only known json (_, spaced) =
+read-returns-clause-only known json line =
     let nodes = known.in_ok-nodes.field-0 in
     let found = known.read_nodes-nodes.ensures.only (flat json)
-          (line_back json known.args.line.now spaced) in
+          (line_back json known.args.line.now line) in
     let same : nodes ≡ flat json = grind only (found, known.in_ok-nodes.is) in
     ap Some (tree_of nodes json same)
 
 pub read-returns-in_err-nodes-clause-only {𝓁} : read-returns-in_err-nodes-clause-only-goal {𝓁}
-read-returns-in_err-nodes-clause-only known json (_, spaced) =
+read-returns-in_err-nodes-clause-only known json line =
     let found = known.read_nodes-nodes.ensures.only (flat json)
-          (line_back json known.args.line.now spaced) in
+          (line_back json known.args.line.now line) in
     absurd (grind only (found, known.in_err-nodes.is))
 
 -- After a name come the nodes of its value, and then the others. This is what `next_member` says.
-abbrev Next : Members → Option (RefValue (List ℕ) × RefValue (List Node) × RefValue (List Node))
-    → Type 0
+abbrev Next : Members
+    → Option (RefValue (List ℕ) × RefValue (List OneNode) × RefValue (List OneNode)) → Type 0
 Next inside None = inside ≡ no_members
 Next inside (Some it) =
     (one : Value) × (others : Members) × (inside ≡ member_and it.0.now one others)
@@ -244,8 +295,8 @@ next_member-returns-clause-first known inside is =
     let (front, back) : (it.0.now ≡ take known.size.result after)
           × (it.1.now ≡ drop known.size.result after) =
         grind_qf only (known.split_at_checked-value.ensures.value, known.in_ok-value.is) in
-    let name_is : known.deref.result.now ≡ name =
-        grind only (known.deref.ensures.value, known.in-Text.is, named) in
+    let name_is : known.as_str-name.result.now ≡ name =
+        grind only (known.as_str-name.ensures.value, known.in-Text.is, named) in
     (one, others, same ∙ ap (λ name. member_and name one others) (sym name_is),
       front ∙ ap (λ size. take size after) size ∙ ap (take (length (flat one))) rest
       ∙ take_left (flat one) (flat_members others),
@@ -282,12 +333,14 @@ impl-Part-a-find-loop-left-preserved known =
         elim known.if-eq.branch [
           inl way ↦
             let equal : same other name ≡ true =
-                grind_qf only (known.eq.ensures.value, way.if-eq.is) in
+                grind_qf only (known.eq.ensures.value, known.as_bytes.ensures.same,
+                  known.as_bytes-in-Some.ensures.same, way.if-eq.is) in
             way.found-is ∙ ap Some value_is
             ∙ sym (ap (λ is. cond is (Some one) known.loop-left.found) equal)
         | inr way ↦
             let unlike : same other name ≡ false =
-                grind_qf only (known.eq.ensures.value, way.if-eq.is) in
+                grind_qf only (known.eq.ensures.value, known.as_bytes.ensures.same,
+                  known.as_bytes-in-Some.ensures.same, way.if-eq.is) in
             way.found-is ∙ sym (ap (λ is. cond is (Some one) known.loop-left.found) unlike) ] in
     (others, rest,
       ap (or_else (find_in name others)) now_found

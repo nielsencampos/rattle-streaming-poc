@@ -37,6 +37,6 @@ Cuánto llevó escribir y probar cada módulo de `rattle/`. Cada pull request qu
 | `event` | 5 | 780, y 3.708 de pruebas | 507 | 1.277 | 4 s | unos 34, y 105 roturas a propósito |
 | `consumer` | 5 | 3.771, y 2.503 de pruebas | 997 | 2.482 | 11 s | unos 116, y 177 roturas a propósito |
 | Fase 5, en total | 5 | 4.938, y 7.010 de pruebas | 1.744 | 4.445 | 7 min 42 s con cachés vacíos, con 12 procesos, y con las Fases 2 a 4 | unos 157, y 311 roturas a propósito |
-| `json` | 6 | 867, y 1.564 de pruebas | 632 | 2.936 | 6 s | unos 50, y 65 roturas a propósito |
+| `json` | 6 | 906, y 1.604 de pruebas | 643 | 3.296 | 8 s | unos 60, y 79 roturas a propósito |
 
 Hasta la Fase 4, `line` era una parte de `client`, así que la línea de la Fase 3 cuenta los dos, como eran al final de ella. Los intentos que `line` necesitó entonces están en los de `client`. La línea de la Fase 4a también cuenta `line`, y 4 roturas a propósito que están en las de `client`. La línea de la Fase 4 cuenta todo de las dos partes, y cada rotura a propósito una sola vez, aunque esté en las líneas de dos módulos. La línea de la Fase 5 es la suma de sus tres módulos: lo que la fase cambió en los más antiguos está en las líneas de ellos.

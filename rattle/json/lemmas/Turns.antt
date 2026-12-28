@@ -8,7 +8,7 @@ from Rattle.json.specs.Lemmas.Shorter use UpTo, after, piece_most
 from Rattle.json.types use reader-Open as Open
 from RattleGenerated.Prelude use None, Option, Some
 from native.List use get_elem?, length, length-append, take, take_left
-from std.List use List, [], ◌++◌, ◌∷◌, append_assoc
+from std.List use List, [], ◌++◌, ◌∷◌, append-nil, append_assoc
 from std.Logic use ◌≢◌
 from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
@@ -70,10 +70,10 @@ popped_last others last =
 -- A whole turn of the loop of a text: the piece that starts here goes to `out`.
 pub one_piece : (fuel byte : ℕ) (rest out new left before input : List ℕ) → byte ≢ 34
     → before ≡ byte ∷ rest → Some (new, left) ≡ after_all out (piece_in byte rest)
-    → length before ≤ fuel → after_all out (text_in fuel before) ≡ reading.text_of input
+    → length before ≤ fuel → after_all out (text_in fuel before) ≡ text_in (length input) input
     → length left ≤ length rest
     → (fuel : ℕ) × (length left ≤ fuel)
-      × (after_all new (text_in fuel left) ≡ reading.text_of input)
+      × (after_all new (text_in fuel left) ≡ text_in (length input) input)
 one_piece zero byte rest _ _ _ before _ _ starts _ fits _ _ =
     absurd (grind only (starts, fits))
 one_piece (suc fuel) byte rest out new left before input other starts read fits same fewer =
@@ -82,3 +82,13 @@ one_piece (suc fuel) byte rest out new left before input other starts read fits 
     (fuel, omega (some, fewer),
       piece_turn fuel byte rest out new left other read
       ∙ ap (λ bytes. after_all out (text_in (suc fuel) bytes)) (sym starts) ∙ same)
+
+-- The last quote: what was written before it is all that the text means.
+pub last_quote : (fuel : ℕ) (rest out before input : List ℕ) → before ≡ 34 ∷ rest
+    → length before ≤ fuel → after_all out (text_in fuel before) ≡ text_in (length input) input
+    → reading.text_of input ≡ reading.checked (Some (out, rest))
+last_quote zero rest _ before _ starts fits _ = absurd (grind only (starts, fits))
+last_quote (suc fuel) rest out before input starts _ same =
+    sym (ap reading.checked (
+        ap (λ out. Some (out, rest)) (sym (append-nil out))
+        ∙ ap (λ bytes. after_all out (text_in (suc fuel) bytes)) (sym starts) ∙ same))

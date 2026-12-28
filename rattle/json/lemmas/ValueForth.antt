@@ -7,7 +7,7 @@ from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
 use Rattle.json.specs.Reading as reading
 from Rattle.json.specs.Reading use Leads, LeadsIn, State, closed, ended, skip, start, waits
 from Rattle.json.specs.Written use All, IsWritten, MoreMembers, MoreValues, Spaced, is_space
-from Rattle.json.specs.Flat use flat, flat_members, flat_values
+from Rattle.json.specs.Flat use OneNode, flat, flat_members, flat_values
 from Rattle.json.specs.Value use
     Members, Value, Values, bool, list, member_and, no_members, no_values, null, number, object,
     text, value_and
@@ -27,7 +27,7 @@ from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 -- ---- What is found from each place
 
 -- From where a value has to come: the value, and fewer steps from where it ended.
-pub record OneValue (steps : ℕ) (input : List ℕ) (within : List Open) (nodes out : List Node) :
+pub record OneValue (steps : ℕ) (input : List ℕ) (within : List Open) (nodes out : List OneNode) :
     Type 0 where
   pub value : Value
   pub before : List ℕ
@@ -42,7 +42,7 @@ pub record OneValue (steps : ℕ) (input : List ℕ) (within : List Open) (nodes
 
 -- From after a value of a list: the others, and fewer steps from where the list ended.
 pub record OtherValues (steps : ℕ) (input : List ℕ) (within : List Open) (top : Open)
-    (nodes out : List Node) : Type 0 where
+    (nodes out : List OneNode) : Type 0 where
   pub values : Values
   pub before : List ℕ
   pub inner : List ℕ
@@ -56,7 +56,7 @@ pub record OtherValues (steps : ℕ) (input : List ℕ) (within : List Open) (to
 
 -- The same, for an object.
 pub record OtherMembers (steps : ℕ) (input : List ℕ) (within : List Open) (top : Open)
-    (nodes out : List Node) : Type 0 where
+    (nodes out : List OneNode) : Type 0 where
   pub members : Members
   pub before : List ℕ
   pub inner : List ℕ
@@ -71,19 +71,19 @@ pub record OtherMembers (steps : ℕ) (input : List ℕ) (within : List Open) (t
 -- What is known of all the places from which there are few steps.
 abbrev FindsValue : (fuel : ℕ) → Type 0
 FindsValue fuel =
-    (steps : ℕ) (input : List ℕ) (within : List Open) (nodes out : List Node) → steps ≤ fuel
+    (steps : ℕ) (input : List ℕ) (within : List Open) (nodes out : List OneNode) → steps ≤ fuel
     → LeadsIn steps (waits input within nodes) out → OneValue steps input within nodes out
 
 abbrev FindsValues : (fuel : ℕ) → Type 0
 FindsValues fuel =
-    (steps : ℕ) (input : List ℕ) (within : List Open) (top : Open) (nodes out : List Node)
+    (steps : ℕ) (input : List ℕ) (within : List Open) (top : Open) (nodes out : List OneNode)
     → steps ≤ fuel → top.is_object ≡ false
     → LeadsIn steps (ended input (within ++ [ top ]) nodes) out
     → OtherValues steps input within top nodes out
 
 abbrev FindsMembers : (fuel : ℕ) → Type 0
 FindsMembers fuel =
-    (steps : ℕ) (input : List ℕ) (within : List Open) (top : Open) (nodes out : List Node)
+    (steps : ℕ) (input : List ℕ) (within : List Open) (top : Open) (nodes out : List OneNode)
     → steps ≤ fuel → top.is_object ≡ true
     → LeadsIn steps (ended input (within ++ [ top ]) nodes) out
     → OtherMembers steps input within top nodes out
@@ -112,7 +112,7 @@ starts_forth _ [] never = absurd (grind only (never))
 starts_forth wanted (byte ∷ rest) is = ap (◌∷ rest) (grind only (is))
 
 -- The step of a whole value: one with no value inside.
-record Whole (input : List ℕ) (within : List Open) (nodes : List Node) (next : State) :
+record Whole (input : List ℕ) (within : List Open) (nodes : List OneNode) (next : State) :
     Type 0 where
   value : Value
   inner : List ℕ
@@ -122,14 +122,14 @@ record Whole (input : List ℕ) (within : List Open) (nodes : List Node) (next :
   is : next ≡ ended rest within (nodes ++ flat value)
 
 -- The step of the start of a list, and the one of the start of an object with its first name.
-record ListStarts (input : List ℕ) (within : List Open) (nodes : List Node) (next : State) :
+record ListStarts (input : List ℕ) (within : List Open) (nodes : List OneNode) (next : State) :
     Type 0 where
   inside : List ℕ
   same : input ≡ 91 ∷ inside
   is : next ≡ waits (skip inside) (within ++ [ record { at = length nodes; is_object = false } ])
       (nodes ++ [ Node.List 0 ])
 
-record ObjectStarts (input : List ℕ) (within : List Open) (nodes : List Node) (next : State) :
+record ObjectStarts (input : List ℕ) (within : List Open) (nodes : List OneNode) (next : State) :
     Type 0 where
   name : List ℕ
   named : List ℕ
@@ -140,14 +140,14 @@ record ObjectStarts (input : List ℕ) (within : List Open) (nodes : List Node) 
       ((nodes ++ [ Node.Object 0 ]) ++ [ Node.Text name ])
 
 -- The step of any value is one of the three.
-abbrev Starts : (input : List ℕ) (within : List Open) (nodes : List Node) (next : State) → Type 0
+abbrev Starts : (input : List ℕ) (within : List Open) (nodes : List OneNode) (next : State) → Type 0
 Starts input within nodes next =
     Whole input within nodes next
     ⊎ (ListStarts input within nodes next ⊎ ObjectStarts input within nodes next)
 
 -- `null`, `true` or `false`.
-word_starts : (word input : List ℕ) (value : Value) (node : Node) (byte : ℕ)
-    (within : List Open) (nodes : List Node) (next : State)
+word_starts : (word input : List ℕ) (value : Value) (node : OneNode) (byte : ℕ)
+    (within : List Open) (nodes : List OneNode) (next : State)
     → flat value ≡ [ node ] → IsWritten value (byte ∷ word)
     → reading.a_word node (reading.after_word word input) within nodes ≡ Some next
     → Whole (byte ∷ input) within nodes next
@@ -166,7 +166,7 @@ word_starts word input value node byte within nodes next one good is =
     }
 
 -- A list that is empty or has a value to come.
-list_starts : (rest : List ℕ) (within : List Open) (nodes : List Node) (next : State)
+list_starts : (rest : List ℕ) (within : List Open) (nodes : List OneNode) (next : State)
     → reading.list_in (skip rest) within nodes ≡ Some next
     → Starts (91 ∷ rest) within nodes next
 list_starts rest within nodes next is =
@@ -187,7 +187,7 @@ list_starts rest within nodes next is =
         inr (inl (record { inside = rest; same = refl; is = grind only (found) })) ]
 
 -- An object that is empty or has a first name.
-object_starts : (rest : List ℕ) (within : List Open) (nodes : List Node) (next : State)
+object_starts : (rest : List ℕ) (within : List Open) (nodes : List OneNode) (next : State)
     → reading.object_in (skip rest) within nodes ≡ Some next
     → Starts (123 ∷ rest) within nodes next
 object_starts rest within nodes next is =
@@ -219,7 +219,7 @@ object_starts rest within nodes next is =
         })) ]
 
 -- Any value, by its first byte.
-begin_forth : (input : List ℕ) (within : List Open) (nodes : List Node) (next : State)
+begin_forth : (input : List ℕ) (within : List Open) (nodes : List OneNode) (next : State)
     → reading.begin input within nodes ≡ Some next → Starts input within nodes next
 begin_forth [] _ _ _ never = absurd (grind only (never))
 begin_forth (byte ∷ rest) within nodes next is =
@@ -279,7 +279,7 @@ begin_forth (byte ∷ rest) within nodes next is =
         }
 
 -- The step after a value of a list.
-abbrev ListGoes : (input : List ℕ) (within : List Open) (top : Open) (nodes : List Node)
+abbrev ListGoes : (input : List ℕ) (within : List Open) (top : Open) (nodes : List OneNode)
     (next : State) → Type 0
 ListGoes input within top nodes next =
     (rest : List ℕ)
@@ -287,7 +287,7 @@ ListGoes input within top nodes next =
       ⊎ ((input ≡ 93 ∷ rest) × (next ≡ ended rest within (closed top nodes))))
 
 -- What the last one that did not end does.
-last_goes : (input : List ℕ) (within : List Open) (top : Open) (nodes : List Node) (next : State)
+last_goes : (input : List ℕ) (within : List Open) (top : Open) (nodes : List OneNode) (next : State)
     → reading.go_on input (within ++ [ top ]) nodes ≡ Some next
     → reading.go_on_in top within input (within ++ [ top ]) nodes ≡ Some next
 last_goes input within top nodes next is =
@@ -296,7 +296,7 @@ last_goes input within top nodes next is =
     ∙ is
 
 -- After a value of a list there is a comma or the end of the list.
-list_goes : (input : List ℕ) (within : List Open) (top : Open) (nodes : List Node) (next : State)
+list_goes : (input : List ℕ) (within : List Open) (top : Open) (nodes : List OneNode) (next : State)
     → top.is_object ≡ false → reading.go_on input (within ++ [ top ]) nodes ≡ Some next
     → ListGoes input within top nodes next
 list_goes [] within top nodes next _ is =
@@ -315,7 +315,7 @@ list_goes (byte ∷ rest) within top nodes next kind is =
       | inr (_, never) ↦ absurd (grind only (never)) ] ]
 
 -- The step after a value of an object.
-abbrev ObjectGoes : (input : List ℕ) (within : List Open) (top : Open) (nodes : List Node)
+abbrev ObjectGoes : (input : List ℕ) (within : List Open) (top : Open) (nodes : List OneNode)
     (next : State) → Type 0
 ObjectGoes input within top nodes next =
     ((name named rest : List ℕ) × (input ≡ 44 ∷ (named ++ rest)) × IsName name named
@@ -323,7 +323,7 @@ ObjectGoes input within top nodes next =
     ⊎ ((rest : List ℕ) × (input ≡ 125 ∷ rest) × (next ≡ ended rest within (closed top nodes)))
 
 -- After a value of an object there is a comma, with a name after it, or the end of the object.
-object_goes : (input : List ℕ) (within : List Open) (top : Open) (nodes : List Node)
+object_goes : (input : List ℕ) (within : List Open) (top : Open) (nodes : List OneNode)
     (next : State)
     → top.is_object ≡ true → reading.go_on input (within ++ [ top ]) nodes ≡ Some next
     → ObjectGoes input within top nodes next
@@ -565,7 +565,7 @@ all_forth zero =
       (λ steps input within top nodes out fits _ leads.
         absurd (none steps (within ++ [ top ]) input nodes out fits (not_over within top) leads)))
   where
-    none : (steps : ℕ) (within : List Open) (input : List ℕ) (nodes out : List Node) → steps ≤ 0
+    none : (steps : ℕ) (within : List Open) (input : List ℕ) (nodes out : List OneNode) → steps ≤ 0
         → (within ≡ [] → ⊥) → LeadsIn steps (ended input within nodes) out → ⊥
     none zero _ _ _ _ _ some over = some over.2
     none (suc _) _ _ _ _ fits _ _ = absurd (omega fits)
@@ -578,7 +578,7 @@ all_forth (suc fuel) =
       next_members fuel one members)
 
 -- A line that leads to some nodes is written as one value, and these are its nodes.
-pub line_forth : (line : List ℕ) (out : List Node) → Leads (start line) out
+pub line_forth : (line : List ℕ) (out : List OneNode) → Leads (start line) out
     → (value : Value) × Spaced (IsWritten value) line × (out ≡ flat value)
 line_forth line out (steps, leads) =
     let it = (all_forth steps).0 steps line [] [] out (omega) leads in

@@ -3,8 +3,10 @@
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌
 from Rattle.core.specs.Text.Utf16 use is_high, is_low, joined
+from Rattle.core.specs.Text.Str use is_utf8
 from Rattle.core.specs.Text.Utf8 use encode
 from Rattle.json.specs.Written use hex, is_digit, is_plain, is_space, short
+from Rattle.json.specs.Flat use OneNode
 from Rattle.json.types use node-Node as Node, reader-Open as Open
 from RattleGenerated.Prelude use None, Option, Some
 from RattleOwnership.References use RefValue
@@ -153,9 +155,13 @@ text_in (suc fuel) (byte ∷ rest) =
     cond (eqb byte 34) (Some ([], rest))
       (and_then (piece_in byte rest) λ means rest. after_all means (text_in fuel rest))
 
--- The same, with the size of the input.
+-- What was read, if it is in UTF-8. In a line in UTF-8 it always is (`lemmas/Utf8.antt`).
+abbrev pub checked : Option (List ℕ × List ℕ) → Option (List ℕ × List ℕ)
+checked read = and_then read λ means rest. cond (is_utf8 means) (Some (means, rest)) None
+
+-- The same as `text_in`, with the size of the input, and only in UTF-8.
 abbrev pub text_of : List ℕ → Option (List ℕ × List ℕ)
-text_of input = text_in (length input) input
+text_of input = checked (text_in (length input) input)
 
 -- A name, from its first quote to after its colon.
 abbrev pub name_in : List ℕ → Option (List ℕ × List ℕ)
@@ -172,29 +178,29 @@ pub record State : Type 0 where
   pub wants : Bool
   pub input : List ℕ
   pub within : List Open
-  pub nodes : List Node
+  pub nodes : List OneNode
 
 -- What a function in `src/` gives, with what it left in `within` and `nodes`.
-abbrev pub state : Option (Bool × RefValue (List ℕ)) → List Open → List Node → Option State
+abbrev pub state : Option (Bool × RefValue (List ℕ)) → List Open → List OneNode → Option State
 state None _ _ = None
 state (Some (wants, rest)) within nodes =
     Some (record { wants = wants; input = rest.now; within = within; nodes = nodes })
 
 -- A value was read, or another one has to come.
-abbrev pub ended : List ℕ → List Open → List Node → State
+abbrev pub ended : List ℕ → List Open → List OneNode → State
 ended input within nodes = record { wants = false; input = input; within = within; nodes = nodes }
 
-abbrev pub waits : List ℕ → List Open → List Node → State
+abbrev pub waits : List ℕ → List Open → List OneNode → State
 waits input within nodes = record { wants = true; input = input; within = within; nodes = nodes }
 
 -- A value of one node.
-abbrev pub one_node : (make : List ℕ → Node) → Option (List ℕ × List ℕ) → List Open → List Node
-    → Option State
+abbrev pub one_node : (make : List ℕ → OneNode) → Option (List ℕ × List ℕ) → List Open
+    → List OneNode → Option State
 one_node make read within nodes = and_then read λ bytes rest.
     Some (ended rest within (nodes ++ [ make bytes ]))
 
 -- A word.
-abbrev pub a_word : Node → Option (List ℕ) → List Open → List Node → Option State
+abbrev pub a_word : OneNode → Option (List ℕ) → List Open → List OneNode → Option State
 a_word node read within nodes = then read λ rest. Some (ended rest within (nodes ++ [ node ]))
 
 -- Whether the first byte is this one.
@@ -208,17 +214,17 @@ tail [] = []
 tail (_ ∷ rest) = rest
 
 -- One more list or object that did not end, whose node is the next one.
-abbrev pub opened : (is_object : Bool) → List Open → List Node → List Open
+abbrev pub opened : (is_object : Bool) → List Open → List OneNode → List Open
 opened is_object within nodes = within ++ [ record { at = length nodes; is_object = is_object } ]
 
 -- A list, from after its `[`.
-abbrev pub list_in : List ℕ → List Open → List Node → Option State
+abbrev pub list_in : List ℕ → List Open → List OneNode → Option State
 list_in input within nodes =
     cond (starts 93 input) (Some (ended (tail input) within (nodes ++ [ Node.List 0 ])))
       (Some (waits input (opened false within nodes) (nodes ++ [ Node.List 0 ])))
 
 -- An object, from after its `{`.
-abbrev pub object_in : List ℕ → List Open → List Node → Option State
+abbrev pub object_in : List ℕ → List Open → List OneNode → Option State
 object_in input within nodes =
     cond (starts 125 input) (Some (ended (tail input) within (nodes ++ [ Node.Object 0 ])))
       (and_then (name_in input) λ name rest.
@@ -226,7 +232,7 @@ object_in input within nodes =
           ((nodes ++ [ Node.Object 0 ]) ++ [ Node.Text name ])))
 
 -- A value starts here.
-abbrev pub begin : List ℕ → List Open → List Node → Option State
+abbrev pub begin : List ℕ → List Open → List OneNode → Option State
 begin [] _ _ = None
 begin (byte ∷ rest) within nodes =
     cond (eqb byte 34) (one_node Node.Text (text_of rest) within nodes) (
@@ -246,13 +252,13 @@ popped within =
     then (get_elem? within before) λ last. Some (last, take before within)
 
 -- The node of a list or of an object that ended, which now knows how many nodes it has inside.
-abbrev pub closed : Open → List Node → List Node
+abbrev pub closed : Open → List OneNode → List OneNode
 closed top nodes =
     let inside = length nodes - top.at - 1 in
     set nodes top.at (cond top.is_object (Node.Object inside) (Node.List inside))
 
 -- After a value, inside a list or an object: a comma, or its end.
-abbrev pub go_on_in : Open → List Open → List ℕ → List Open → List Node → Option State
+abbrev pub go_on_in : Open → List Open → List ℕ → List Open → List OneNode → Option State
 go_on_in _ _ [] _ _ = None
 go_on_in top others (byte ∷ rest) within nodes =
     cond (eqb byte 44)
@@ -263,7 +269,7 @@ go_on_in top others (byte ∷ rest) within nodes =
       (cond (eqb byte (cond top.is_object 125 93)) (Some (ended rest others (closed top nodes)))
         None)
 
-abbrev pub go_on : List ℕ → List Open → List Node → Option State
+abbrev pub go_on : List ℕ → List Open → List OneNode → Option State
 go_on input within nodes =
     then (popped within) λ top. go_on_in top.0 top.1 input within nodes
 
@@ -274,16 +280,16 @@ step now =
       (go_on (skip now.input) now.within now.nodes)
 
 -- The value ended, and nothing is left.
-abbrev pub IsOver : State → List Node → Type 0
+abbrev pub IsOver : State → List OneNode → Type 0
 IsOver now nodes =
     (now.wants ≡ false) × (skip now.input ≡ []) × (now.within ≡ []) × (now.nodes ≡ nodes)
 
 -- So many steps lead to these nodes.
-abbrev pub LeadsIn : (steps : ℕ) → State → List Node → Type 0
+abbrev pub LeadsIn : (steps : ℕ) → State → List OneNode → Type 0
 LeadsIn zero now nodes = IsOver now nodes
 LeadsIn (suc steps) now nodes = (next : State) × (step now ≡ Some next) × LeadsIn steps next nodes
 
-abbrev pub Leads : State → List Node → Type 0
+abbrev pub Leads : State → List OneNode → Type 0
 Leads now nodes = (steps : ℕ) × LeadsIn steps now nodes
 
 -- Where the reading starts.

@@ -1,5 +1,7 @@
 //! How a value is kept: a list of nodes, with no node inside another (`specs/Flat.antt`).
 
+use crate::number::Number;
+
 /// One node. A list or an object comes before what it has inside.
 #[derive(Drop)]
 pub(crate) enum Node {
@@ -8,9 +10,9 @@ pub(crate) enum Node {
     /// `true` or `false`.
     Bool(bool),
     /// A number, with the bytes that were written.
-    Number(Vec<u8>),
+    Number(Number),
     /// A text, with no escape. A name of an object is one too, right before its value.
-    Text(Vec<u8>),
+    Text(String),
     /// A list, with how many nodes it has inside, counting the ones inside those.
     List(usize),
     /// An object, with how many nodes it has inside: its names, its values and what these have.
