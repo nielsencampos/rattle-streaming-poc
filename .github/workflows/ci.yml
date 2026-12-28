@@ -72,7 +72,7 @@ jobs:
       # test_check_kafka.py and test_consumer.py take more than half of the time, most of it waiting, so
       # they run beside the others, each with its own containers. Not more than that at once: other
       # tests need the processor for themselves. Each of the two parts also has shorter files, so that
-      # the three end at about the same time. The tests and the coverage of the four scripts of the job
+      # the three end at about the same time. The tests and the coverage of the three scripts of the job
       # `outages` are there. The limit is under the one of the job, which leaves time to show the logs.
       - name: Run tests with coverage
         timeout-minutes: 9
@@ -114,22 +114,19 @@ jobs:
       # They mostly wait, so they run at the same time. The job `test` leaves these scripts out of
       # its coverage, and here each one has to get to the same limit alone. The consumer in Go goes
       # through check_stops.py in the job `go`.
-      - name: Run the tests of the four scripts, and check the coverage of each
+      - name: Run the tests of the three scripts, and check the coverage of each
         run: |
           part() { COVERAGE_FILE=".coverage.$1" uv run pytest --cov --cov-report= --cov-fail-under=0 "tests/test_$1.py" "${@:2}"; }
           part measure_consumer > measure.log 2>&1 &
           measure=$!
           part check_stops --deselect tests/test_check_stops.py::test_the_consumer_in_go > stops.log 2>&1 &
           stops=$!
-          part rehearse > rehearse.log 2>&1 &
-          rehearse=$!
           part check_outages || failed=1
-          wait "$rehearse" || failed=1
           wait "$measure" || failed=1
           wait "$stops" || failed=1
-          cat measure.log stops.log rehearse.log
+          cat measure.log stops.log
           uv run coverage combine
-          for script in check_outages check_stops measure_consumer rehearse; do
+          for script in check_outages check_stops measure_consumer; do
             uv run coverage report --include="../scripts/$script.py" || failed=1
           done
           [ -z "${failed:-}" ]
@@ -187,6 +184,13 @@ jobs:
       # The one in Rattle is not built, since the compiler is not here (ADR 8): it is the public one.
       - name: Build the images, and see what they do
         run: uv run pytest tests/test_images.py
+
+      # After the others, and not beside them: some of those measure how long a consumer takes to leave.
+      # The job `test` leaves the script out of its coverage, and here it has to get to the same limit.
+      - name: Rehearse with the public images, and check the coverage
+        run: |
+          uv run pytest --cov --cov-report= --cov-fail-under=0 tests/test_rehearse.py
+          uv run coverage report --include=../scripts/rehearse.py
 
   text:
     runs-on: ubuntu-24.04

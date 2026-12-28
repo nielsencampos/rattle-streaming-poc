@@ -1792,7 +1792,9 @@ Antes de eso, `compare_consumers.py` ejecutó la imagen y `uv run consume` en su
 
 **Un pedazo de verdad,** todo lo anterior a 1975, tomó 45 segundos: 97.246 eventos, 7 MB comprimidos. Es el número que cuenta el USGS para el mismo período. El lector del producer los aceptó todos: ninguno estaba malformado, ningún ID llegó dos veces, y estaban en el orden del tiempo. Un mensaje tiene 110 bytes en promedio.
 
-**No verificado:** el catálogo entero. La descarga que vale se hace en la mini PC, y su SHA-256 viene aquí.
+**El catálogo entero,** hasta el final del 27/12/2026, se descargó en la mini PC al día siguiente: 4.937.093 eventos en 416 respuestas, 402.418.555 bytes. El USGS cortó la conexión una vez, y el script pidió de nuevo solo. El SHA-256 está en [catalog.sha256](../../measurements/catalog.sha256).
+
+**No verificado:** si otra descarga da los mismos bytes. No debería, porque el USGS cambia sus eventos.
 
 ## El programa del ensayo
 

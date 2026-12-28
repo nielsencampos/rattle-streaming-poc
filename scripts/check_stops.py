@@ -575,7 +575,9 @@ def kafka_long(place: Place) -> Iterator[Case]:
             said = [one.partition(WORDS.tail)[0] for one in place.warnings()]
             return sorted({one for one in said if said.count(one) > 1})
 
-        yield "the same warning goes out again", until(repeated, QUIET_S + LATE_S), True
+        # While Docker closes the port, the first try may be cut and not refused, which is another
+        # warning. Then the one that repeats is the second one, 30 seconds later.
+        yield "the same warning goes out again", until(repeated, 2 * QUIET_S + LATE_S), True
         gaps = [b - a for one in repeated() for a, b in pairwise(times(program, one))]
         right = [QUIET_S <= gap <= QUIET_S + NEXT_TRY_S or gap for gap in gaps]
         yield "    after 30 seconds", right, [True] * len(gaps)
