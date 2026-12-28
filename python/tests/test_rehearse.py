@@ -16,7 +16,8 @@ from typing import Any
 import pytest
 
 import rehearse
-from compare_consumers import Failed
+from compare_consumers import Failed, connect
+from real_kafka import docker
 
 GOOD, SHALLOW = 1_100, 50
 
@@ -93,9 +94,7 @@ def test_the_three(
     said = capsys.readouterr().out
     name = said.split("docker rm -fv ")[1].split()[0]
     try:
-        with rehearse.connect(
-            said.split("on the port ")[1].split(".")[0], "chosen", "postgres"
-        ) as admin:
+        with connect(said.split("on the port ")[1].split(".")[0], "chosen", "postgres") as admin:
             assert rehearse.lost(admin, "go_1", GOOD + SHALLOW) == []
             admin.execute("DELETE FROM go_1.earthquake_revisions WHERE event_id = 'us77'")
             admin.execute(
@@ -106,7 +105,7 @@ def test_the_three(
                 "1 records more than once, or not of the topic, the first one with offset 9999",
             ]
     finally:
-        rehearse.docker("rm", "-fv", name)
+        docker("rm", "-fv", name)
     assert code == 0, said
 
     out = tmp_path / "out"
