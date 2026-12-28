@@ -1777,7 +1777,7 @@ Antes disso, o `compare_consumers.py` rodou a imagem e o `uv run consume` nos se
 - **Dados pessoais:** em todas as camadas, etiquetas e históricos das quatro, foram procurados a pasta pessoal, o nome do computador e o email do mantenedor, tokens do GitHub e as senhas dos servidores, pelo nome das variáveis. Nada foi encontrado. Os valores das senhas não foram procurados, já que só o mini PC os tem.
 - **A do Rattle rodou em outro computador,** baixada, sem o compilador: um contêiner na nuvem, com um Kafka e um PostgreSQL de verdade. Ela salvou um tópico inteiro, parou com uma senha errada e continuou depois de ser morta no meio de uma parte.
 - **O que faltava: as licenças.** As imagens do Go e do Rattle tinham só o programa, que leva código de outros projetos. Essas licenças pedem para ir junto. Agora elas estão em `/licenses`: as do Go e de cada módulo, ou as da biblioteca do Rattle. Um teste novo as procura, e ele falhou com as duas imagens da tabela. A do Python e a do compilador já tinham as delas.
-- **A imagem do Rattle cresce:** as licenças têm cerca de 61 kB comprimidas, metade do tamanho do programa.
+- **As novas têm a tag `v0.3.0-rc.1`,** e passaram pela mesma busca. A do Rattle tem o mesmo programa, byte a byte, e foi de 128 kB para 182 kB, com as licenças. As outras duas têm quase o mesmo tamanho.
 - **O CI agora também testa a imagem do Rattle,** como o plano pedia para quando ela fosse pública. Ele a baixa pelo digest, roda os mesmos testes das outras duas e falha se `rattle/` mudou depois do commit da etiqueta dela. Então cada mudança em `rattle/` precisa de uma imagem pública nova. As provas continuam no mini PC.
 
-**Não verificado:** a imagem nova do Rattle, que só o mini PC consegue construir. O passo que junta as licenças rodou dentro da imagem com o compilador, que tem o mesmo Rattle.
+**Não verificado:** a imagem com o compilador, baixada, em outro computador. As provas dela rodaram no mini PC.

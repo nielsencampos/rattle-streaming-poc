@@ -34,8 +34,8 @@ SERVICES = ["consume-go", "consume-python", "consume-rattle"]
 COMPILER = ROOT / "rattle" / "local.bazelrc"
 # The public image in Rattle, for the machines with no compiler. It changes when rattle/ does.
 PUBLISHED = (
-    "ghcr.io/nielsencampos/tremor-consumer-rattle:phase-5"
-    "@sha256:91ed75808798aee5a346b20768ae7411449196c22434397fbb2c957f7e09980e"
+    "ghcr.io/nielsencampos/tremor-consumer-rattle:v0.3.0-rc.1"
+    "@sha256:24dd21c04da6f4fa67689d9a59535e8c1e613b50d9fb44e411c9a684d48ed1d7"
 )
 EXAMPLE = ROOT / ".env.example"
 # How long a consumer with nothing to do may take to leave. Docker kills it after 10 seconds.
