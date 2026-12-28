@@ -15,7 +15,7 @@ from Rattle.json.specs.Written use
     All, AreMembers, AreValues, IsExponent, IsFraction, IsHex, IsLine, IsNumber, IsPiece,
     IsText, IsWhole, IsWritten, MoreMembers, MoreValues, Named, Pieces, Spaced, is_digit, is_plain,
     no_pieces, piece_and, short
-from RattleGenerated.Prelude use Some
+from RattleGenerated.Prelude use Option, Some
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from native.Bool use leb, ltb
 from std.Bool use Bool, cond, false, true, ◌&&◌
@@ -384,3 +384,11 @@ pub put_line : (value : Value) → Good value → IsLine value (put value) × Al
 put_line value good =
     let (utf8, clear) = put_fine value good in
     ((utf8, alone (IsWritten value) (put value) (put_written value good)), clear)
+
+-- What `write` ensures is what `read` asks: so `read` gives back the value that was written. `line`
+-- is what `write` gave, and `found` is what `read` gives for it.
+pub gets_back : (value : Value) (line : List ℕ) (found : Option Value)
+    → IsLine value line × All (leb 32) line
+    → ((json : Value) → IsLine json line → found ≡ Some json)
+    → found ≡ Some value
+gets_back value _ _ (is, _) only = only value is

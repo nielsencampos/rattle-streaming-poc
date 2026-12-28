@@ -192,7 +192,7 @@ impl Json {
     ///
     /// Args:
     ///     values: The items, in their order. Their texts are moved and not copied, which is only
-    ///         tested, and not proved.
+    ///         measured, and not proved.
     ///
     /// Returns:
     ///     The list.
@@ -217,7 +217,7 @@ impl Json {
     ///
     /// Args:
     ///     members: The names, with no escape, and their values, in their order. The names are
-    ///         copied. The texts of the values are moved and not copied, which is only tested, and
+    ///         copied. The texts of the values are moved and not copied, which is only measured, and
     ///         not proved. A name that comes twice stays twice: this library does not prevent it.
     ///
     /// Returns:
@@ -243,15 +243,17 @@ impl Json {
     /// Writes the value.
     ///
     /// Returns:
-    ///     The bytes of one JSON text, which `read` reads as this same value. They have no spaces
-    ///     outside the texts and no byte below 32, so no line break: who sends the line adds the
-    ///     one at its end.
+    ///     The bytes of one JSON text, which `read` reads as this same value. They have no byte
+    ///     below 32, so no line break: who sends the line adds the one at its end. They have no
+    ///     spaces outside the texts, and an escape only for a quote, a backslash or a control
+    ///     character.
     ///
     /// Raises:
     ///     Nothing.
     pub fn write(&self) -> Vec<u8>
         ensures line { written.IsLine self.now result }
         ensures clear { written.All (leb 32) result }
+        ensures exact { result ≡ writing.put self.now }
     {
         write_nodes(&self.nodes)
     }

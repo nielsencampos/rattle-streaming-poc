@@ -38,8 +38,11 @@ from rattle_testdata import (
     SESSION_TARGET,
     SETTINGS_TARGET,
     TARGET,
+    TOOLS,
+    TOOLS_TARGET,
     UTF8_TARGET,
     WIDTH,
+    WRITTEN_TARGET,
     antt_list,
     array,
     comment,
@@ -52,6 +55,7 @@ from rattle_testdata import (
     generate_records,
     generate_settings,
     generate_utf8,
+    generate_written,
     last_bytes,
     main,
 )
@@ -166,6 +170,8 @@ def test_the_lines_of_json_are_up_to_date() -> None:
     text = generate_json()
     assert JSON_TARGET.read_text(encoding="utf-8") == text
     assert text.count("#[test]") == len(json.loads(JSON_LINES.read_text())["examples"])
+    assert TOOLS_TARGET.read_bytes() == TOOLS.read_bytes()
+    assert WRITTEN_TARGET.read_text(encoding="utf-8") == generate_written()
 
 
 def test_the_last_bytes_of_utf8() -> None:
@@ -237,6 +243,8 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     settings = tmp_path / "rattle" / "environments.rt"
     page = tmp_path / "rattle" / "page.rt"
     lines = tmp_path / "rattle" / "examples_json.rt"
+    tools = tmp_path / "rattle" / "tools.json"
+    written = tmp_path / "rattle" / "tools-written.json"
     target.parent.mkdir()
     monkeypatch.setattr("rattle_testdata.MESSAGE_TARGET", messages)
     monkeypatch.setattr("rattle_testdata.UTF8_TARGET", utf8)
@@ -244,6 +252,8 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr("rattle_testdata.SETTINGS_TARGET", settings)
     monkeypatch.setattr("rattle_testdata.PAGE_TARGET", page)
     monkeypatch.setattr("rattle_testdata.JSON_TARGET", lines)
+    monkeypatch.setattr("rattle_testdata.TOOLS_TARGET", tools)
+    monkeypatch.setattr("rattle_testdata.WRITTEN_TARGET", written)
     monkeypatch.setattr("rattle_testdata.LOG_TARGET", log)
     monkeypatch.setattr("rattle_testdata.POSTGRES_TARGET", postgres)
     monkeypatch.setattr("rattle_testdata.SESSION_TARGET", session)
@@ -266,3 +276,5 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert settings.read_text(encoding="utf-8") == generate_settings()
     assert page.read_text(encoding="utf-8") == generate_page()
     assert lines.read_text(encoding="utf-8") == generate_json()
+    assert tools.read_text(encoding="utf-8") == TOOLS.read_text(encoding="utf-8")
+    assert written.read_text(encoding="utf-8") == generate_written()

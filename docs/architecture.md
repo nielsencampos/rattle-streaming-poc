@@ -253,7 +253,7 @@ rattle/                  what is proved
   consumer/              the consumer: parts, offset, settings and program
   event/                 reads each message, and saves, refuses or stops
   here/                  the first proof, a greeting over TCP
-  json/                  reads JSON, for the MCP server
+  json/                  reads and writes JSON, for the MCP server
   line/                  the socket of both clients, with a time limit
   log/                   the log lines
   tremor_kafka/          the Kafka client: messages, CRC32C and the loop

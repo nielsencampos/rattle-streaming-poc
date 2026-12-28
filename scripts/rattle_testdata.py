@@ -48,6 +48,11 @@ PAGE: Final[Path] = ROOT / "docs" / "consumer.md"
 PAGE_TARGET: Final[Path] = SETTINGS_TARGET.with_name("page.rt")
 JSON_LINES: Final[Path] = ROOT / "testdata" / "json-v1.json"
 JSON_TARGET: Final[Path] = ROOT / "rattle" / "json" / "src" / "examples.rt"
+# The tools of the MCP servers, a big value to read and to write: the text, and what Python writes
+# of it, with no spaces.
+TOOLS: Final[Path] = ROOT / "testdata" / "mcp-v1" / "tools.json"
+TOOLS_TARGET: Final[Path] = JSON_TARGET.with_name("tools.json")
+WRITTEN_TARGET: Final[Path] = JSON_TARGET.with_name("tools-written.json")
 WIDTH: Final[int] = 100
 
 HEADER: Final[
@@ -851,9 +856,23 @@ def generate_json(examples: Path = JSON_LINES) -> str:
     return "\n".join((JSON_HEADER, *(json_test(*one) for one in enumerate(listed, 1))))
 
 
+def generate_written(tools: Path = TOOLS) -> str:
+    """
+    Write a JSON file again as `json` has to: with no spaces, and escapes only where it needs them.
+
+    Args:
+        tools (Path): The JSON file.
+
+    Returns:
+        str: The text, in one line.
+    """
+    value = json.loads(tools.read_text(encoding="utf-8"))
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+
 def main() -> int:
     """
-    Write the thirteen files. The login goes to two libraries: the tests of each one read their own.
+    Write the fifteen files. The login goes to two libraries: the tests of each one read their own.
 
     Returns:
         int: 0.
@@ -872,6 +891,8 @@ def main() -> int:
         SETTINGS_TARGET: generate_settings(),
         PAGE_TARGET: generate_page(),
         JSON_TARGET: generate_json(),
+        TOOLS_TARGET: TOOLS.read_text(encoding="utf-8"),
+        WRITTEN_TARGET: generate_written(),
     }
     for path, text in files.items():
         path.write_text(text, encoding="utf-8")
