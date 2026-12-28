@@ -1885,8 +1885,12 @@ El mismo resultado, con un esfuerzo muy diferente. Las líneas se cuentan como e
 |  | Programa | Especificación | Demostración | Código de fuera |
 |---|---|---|---|---|
 | Python | 1.580 líneas | ninguna | ninguna | los clientes de Kafka y PostgreSQL |
-| Go | 3.401 líneas | ninguna | ninguna | los clientes de Kafka y PostgreSQL |
+| Go | 2.663 líneas | ninguna | ninguna | los clientes de Kafka y PostgreSQL |
 | Rattle | 16.179 líneas | 7.289 líneas | 16.999 líneas | ninguno |
+
+**Corregido el mismo día:** la línea de Go decía 3.401. Contaba las 738 líneas de `go/internal/servers`, que solo los tests usan.
+
+**La línea de Python es solo de su carpeta,** `tremor_consumer`. También usa dos archivos del producer, con 383 líneas: `message.py`, que lee el mensaje, y `settings.py`. La línea de Go tiene su propio código para los dos. Una parte de `message.py` solo escribe el mensaje, y el consumer no la usa.
 
 **No es una comparación de lenguajes.** Python y Go usan clientes listos, y el de Rattle tiene los suyos, escritos desde cero. Buena parte de la diferencia es eso. Lo que el esfuerzo compra está en las partes demostradas, y los diarios dicen cuáles son.
 
@@ -1906,6 +1910,6 @@ El mismo resultado, con un esfuerzo muy diferente. Las líneas se cuentan como e
 
 **La auditoría del final de la fase no encontró ningún defecto en los programas,** y encontró dos frases viejas en el README: una decía que faltaban las imágenes y el ensayo, y la otra que el consumer en Rattle solo corre donde está el compilador. Las dos están corregidas. Leyó lo que cambió desde la lectura de antes de las imágenes, y el centro del consumer en Python. No leyó todo el proyecto de nuevo.
 
-**Un test falló una vez en el CI, y la causa no está demostrada.** En `TestKafkaGoesAway`, de Go, Kafka no volvió después de que se lo mató. La segunda ejecución pasó. Docker todavía puede mostrar un contenedor como activo hasta unos 160 ms después de su final, y Compose podría entonces dejarlo como está. Pero 101 muertes seguidas de un inicio, aquí, nunca fallaron, así que no se cambió nada. Si la falla vuelve, hay que empezar por ahí.
+**Un test falló dos veces en el CI, y la causa no está demostrada.** En `TestKafkaGoesAway`, de Go, Kafka no volvió, [una vez](https://github.com/nielsencampos/rattle-streaming-poc/actions/runs/52310331833/attempts/1) después de que se lo mató y [una vez](https://github.com/nielsencampos/rattle-streaming-poc/actions/runs/52327688031/attempts/1) después de que se lo detuvo. Las dos veces, la segunda ejecución pasó. Docker todavía puede mostrar un contenedor como activo hasta unos 160 ms después de su final, y Compose podría entonces dejarlo como está. Después de la primera falla no se cambió nada, porque 101 muertes seguidas de un inicio, aquí, nunca fallaron. Después de la segunda, el test espera hasta que Docker ya no muestre el contenedor como activo, y solo entonces lo inicia de nuevo. `test_outages`, de Python, hace lo mismo y recibió la misma espera. La falla nunca apareció fuera del CI, así que solo las próximas ejecuciones allí pueden mostrar que esa era la causa.
 
 **Queda para la Fase 7:** las [tres preguntas](#preguntas-para-la-fase-7) del ensayo, y las medidas finales.
