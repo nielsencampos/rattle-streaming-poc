@@ -12,3 +12,5 @@ pub mod NumberForth
 pub mod TextForth
 pub mod ValueForth
 pub mod Parts
+pub mod Turning
+pub mod Put

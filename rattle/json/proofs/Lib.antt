@@ -3,11 +3,16 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Auto use auto
-from Prim.Native.Nat use ℕ, ◌-◌
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌
 from Rattle.core.specs.Lemmas.Text.Str use test_in, test_out
 from Rattle.core.specs.Text.Str use is_utf8
 from Rattle.json.specs.Lemmas.NumberForth use number_forth
 from Rattle.json.crate.needs use
+    impl-Json-list-invariant_of-result-goal, impl-Json-list-returns-goal,
+    impl-Json-object-invariant_of-result-goal, impl-Json-object-returns-goal,
+    impl-Json-write-returns-clause-clear-goal, impl-Json-write-returns-clause-line-goal,
+    number-impl-Number-copy-invariant_of-result-goal,
+    number-impl-Number-from_integer-invariant_of-result-goal,
     impl-Part-a-find-invariant_of-found-goal, impl-Part-a-find-loop-left-init-goal,
     impl-Part-a-find-loop-left-preserved-goal, impl-Part-a-find-returns-goal,
     impl-Part-a-names-loop-left-init-goal, impl-Part-a-names-loop-left-preserved-goal,
@@ -24,24 +29,35 @@ from Rattle.json.crate.needs use
     reader-read_nodes-values-preserved-goal, reader-read_nodes-values-smaller-goal,
     text-read_character-returns-goal, text-read_character-returns-in_err-from_u32-goal,
     text-read_text-pieces-preserved-goal, text-read_text-pieces-smaller-goal,
-    text-read_text-returns-in_err-ok-goal, text-read_text-returns-then-byte-eq34-goal
+    text-read_text-returns-in_err-ok-goal, text-read_text-returns-then-byte-eq34-goal,
+    writer-begin-returns-clause-good-goal, writer-lead-returns-in-Text-clause-good-goal,
+    writer-write_nodes-items-init-goal, writer-write_nodes-items-preserved-2-goal,
+    writer-write_nodes-items-preserved-goal,
+    writer-write_nodes-returns-else-split_first-2-goal, writer-write_nodes-returns-goal
 use Rattle.json.specs.Reading as reading
 from Rattle.json.specs.Reading use State
-from Rattle.json.specs.Flat use OneNode, flat, flat_members, tree
+from Rattle.json.specs.Flat use OneNode, flat, flat_members, flat_values, tree
 from Rattle.json.specs.Lemmas.Parts use found_next, next_member, tree_of, whole_of
+from Rattle.json.specs.Lemmas.Put use integer_is, put_line
 from Rattle.json.specs.Lemmas.Shorter use UpTo, number_most, step_shorter
 from Rattle.json.specs.Lemmas.Steps use
     leads_over, leads_stuck, same_next, step_begin, step_go_on
+from Rattle.json.specs.Lemmas.Turning use
+    Goes, Meets, begins, closes, meets, never_missing, over, popped, starts
 from Rattle.json.specs.Lemmas.Turns use last_quote, one_piece, piece_shorter, put_back
 from Rattle.json.specs.Lemmas.ValueBack use line_back
 from Rattle.json.specs.Lemmas.ValueForth use line_forth
 from Rattle.json.specs.Value use
-    Members, Value, find_in, member_and, members, names_in, no_members, or_else, same
-from Rattle.json.specs.Written use IsNumber, IsWritten, Spaced
+    Members, Value, find_in, list, member_and, members, names_in, no_members, object, or_else, same
+from Rattle.json.specs.Going use GoodName, GoodNode, begun, led
+from Rattle.json.types use node-Node as Node, writer-Inside as Inside
+from Rattle.json.specs.Writing use members_of, values_of
+from Rattle.json.specs.Written use All, IsLine, IsNumber, IsWritten, Spaced
 from Rattle.core.specs.Text.Utf8 use IsScalar, IsUtf8
 from RattleGenerated.Prelude use None, Option, Some
 from RattleOwnership.References use RefValue
-from native.List use drop, drop_left, length, set_of_length-le, take, take_left
+from native.Bool use leb
+from native.List use drop, drop_left, get_elem?, length, set_of_length-le, take, take_left
 from std.List use List, map, [], ◌++◌, ◌∷◌, append-nil, append_assoc
 from std.Bool use Bool, cond, false, true
 from std.Logic use inl, inr
@@ -386,3 +402,209 @@ impl-Part-a-names-returns known =
           (known.next_member.ensures.first inside left) in
     let names = map (λ name. name.now) known.loop-left.names in
     sym (append-nil names) ∙ ap (λ inside. names ++ names_in inside) (sym none) ∙ so_far
+
+-- ---- The writing
+
+-- What a node keeps is what the types say: a text in UTF-8, or a number of JSON.
+pub writer-begin-returns-clause-good {𝓁} : writer-begin-returns-clause-good-goal {𝓁}
+writer-begin-returns-clause-good known =
+    elim known.match-node.branch [
+      inl way ↦ subst GoodNode (sym way.in-Null.is) tt
+    | inr (inl way) ↦ subst GoodNode (sym way.in-Bool.is) tt
+    | inr (inr (inl way)) ↦ subst GoodNode (sym way.in-Number.is) way.digits.ensures.is_number
+    | inr (inr (inr way)) ↦
+        subst GoodNode (sym way.in-Text.is)
+          (test_out way.in-Text.field-0 way.as_str.ensures.is_utf8) ]
+
+-- A name is in UTF-8 too.
+pub writer-lead-returns-in-Text-clause-good {𝓁} : writer-lead-returns-in-Text-clause-good-goal {𝓁}
+writer-lead-returns-in-Text-clause-good known =
+    let left : known.args.left.now ≡ Node.Text known.in-Text.field-0 ∷ known.in-Some.field-0.1.now =
+        grind_qf in
+    subst (λ is. GoodName is known.args.left.now) (sym known.if-is_object.is)
+      (subst (GoodName true) (sym left)
+        (test_out known.in-Text.field-0 known.as_str.ensures.is_utf8))
+
+-- A list with no length has nothing.
+nothing : (within : List Inside) → length within ≡ 0 → within ≡ []
+nothing [] _ = refl
+nothing (_ ∷ _) size = absurd (grind only (size))
+
+-- After the first node of a value, the loop goes on.
+goes_on : (whole : Value) (within : List Inside) (out : List ℕ) (node : OneNode)
+    (rest : List OneNode) (size : ℕ) (after : Bool × List Inside × List ℕ)
+    → Meets whole within (node ∷ rest) out → GoodNode node → size ≡ length rest
+    → after ≡ begun node size within out → Goes whole after.1 rest after.0 after.2
+goes_on whole within out node rest size after meets good size_is is =
+    subst (λ (it : Bool × List Inside × List ℕ). Goes whole it.1 rest it.0 it.2)
+      (sym (is ∙ ap (λ size. begun node size within out) size_is))
+      (begins whole within out node rest meets good)
+
+-- What `pop` leaves, with what it takes.
+within_is : (within outer : List Inside) (top : Inside)
+    → get_elem? within (length within - 1) ≡ Some top → outer ≡ take (length within - 1) within
+    → within ≡ outer ++ [ top ]
+within_is within outer top last rest =
+    popped within top last ∙ ap (λ front. front ++ [ top ]) (sym rest)
+
+-- When something is left, `lead` goes to a value.
+value_next : (whole : Value) (within outer again : List Inside) (top : Inside)
+    (left : List OneNode) (first : Bool) (out : List ℕ) (after : List OneNode × List ℕ)
+    → Goes whole within left first out
+    → get_elem? within (length within - 1) ≡ Some top → outer ≡ take (length within - 1) within
+    → again ≡ outer ++ [ top ] → top.after < length left → GoodName top.is_object left
+    → after ≡ led top.is_object first left out → Meets whole again after.0 after.1
+value_next whole within outer again top left first out after goes last rest push some good is =
+    subst (λ (it : List OneNode × List ℕ). Meets whole again it.0 it.1) (sym is)
+      (subst (λ within. let it = led top.is_object first left out in Meets whole within it.0 it.1)
+        (sym push)
+        (meets whole outer top left first out
+          (subst (λ within. Goes whole within left first out)
+            (within_is within outer top last rest) goes) some good))
+
+-- The first node starts the whole value.
+pub writer-write_nodes-items-init {𝓁} : writer-write_nodes-items-init-goal {𝓁}
+writer-write_nodes-items-init known =
+    let whole = tree known.args.nodes.now in
+    let node = known.in-Some.field-0.0.now in
+    let rest = known.in-Some.field-0.1.now in
+    let is : node ∷ rest ≡ flat whole =
+        grind_qf only (known.split_first-node.ensures.value, known.in-Some.is, known.requires) in
+    let first : Meets whole known.new-within.result (node ∷ rest) known.new-out.result =
+        subst (λ within. Meets whole within (node ∷ rest) known.new-out.result)
+          (sym known.new-within.ensures.value)
+          (subst (Meets whole [] (node ∷ rest)) (sym known.new-out.ensures.value)
+            (starts whole (node ∷ rest) is)) in
+    goes_on whole known.new-within.result known.new-out.result node rest known.len.result
+      (known.begin-first.result, known.borrow-begin.new, known.borrow-begin-2.new)
+      first known.begin-first.ensures.good known.len.ensures.value known.begin-first.ensures.begun
+
+-- Nothing is left in the innermost list or object: it ends.
+pub writer-write_nodes-items-preserved {𝓁} : writer-write_nodes-items-preserved-goal {𝓁}
+writer-write_nodes-items-preserved known =
+    let whole = tree known.args.nodes.now in
+    let left = known.items.left.now in
+    let top = known.in-Some-pop.field-0 in
+    let bracket : known.if-is_object.value ≡ cond top.is_object 125 93 = grind_qf in
+    subst (Goes whole known.borrow-pop.new left false) (sym known.push.ensures.value)
+      (closes whole known.borrow-pop.new top left known.items.first known.items.out
+        (subst (λ within. Goes whole within left known.items.first known.items.out)
+          (within_is known.items.within known.borrow-pop.new top
+            (sym known.pop.ensures.last ∙ known.in-Some-pop.is) known.pop.ensures.rest)
+          known.items.invariant)
+        (omega only (known.if-len-after.is, known.len-in-Some.ensures.value))
+        known.if-is_object.value bracket)
+
+-- Something is left in it, and the next thing to write is a value.
+pub writer-write_nodes-items-preserved-2 {𝓁} : writer-write_nodes-items-preserved-2-goal {𝓁}
+writer-write_nodes-items-preserved-2 known =
+    let whole = tree known.args.nodes.now in
+    let node = known.in-Some-split_first.field-0.0.now in
+    let rest = known.in-Some-split_first.field-0.1.now in
+    let is : known.lead-value.result.now ≡ node ∷ rest =
+        grind_qf only (known.split_first-node-in-Some.ensures.value,
+          known.in-Some-split_first.is) in
+    let meets : Meets whole known.borrow-push-in-Some.new known.lead-value.result.now
+          known.borrow-lead.new =
+        value_next whole known.items.within known.borrow-pop.new known.borrow-push-in-Some.new
+          known.in-Some-pop.field-0 known.items.left.now known.items.first known.items.out
+          (known.lead-value.result.now, known.borrow-lead.new)
+          known.items.invariant (sym known.pop.ensures.last ∙ known.in-Some-pop.is)
+          known.pop.ensures.rest known.push-in-Some.ensures.value
+          (omega only (known.if-len-after.is, known.len-in-Some.ensures.value))
+          known.lead-value.ensures.good known.lead-value.ensures.led in
+    goes_on whole known.borrow-push-in-Some.new known.borrow-lead.new node rest
+      known.len-in-Some-2.result
+      (known.begin-first-in-Some.result, known.borrow-begin-in-Some.new,
+        known.borrow-begin-in-Some-2.new)
+      (subst (λ left. Meets whole known.borrow-push-in-Some.new left known.borrow-lead.new) is
+        meets)
+      known.begin-first-in-Some.ensures.good known.len-in-Some-2.ensures.value
+      known.begin-first-in-Some.ensures.begun
+
+-- So there is always a node.
+pub writer-write_nodes-returns-else-split_first-2 {𝓁} :
+    writer-write_nodes-returns-else-split_first-2-goal {𝓁}
+writer-write_nodes-returns-else-split_first-2 known =
+    let whole = tree known.args.nodes.now in
+    let none : known.lead-value.result.now ≡ [] =
+        grind_qf only (known.split_first-node-in-Some.ensures.value, known.in-None-split_first.is)
+    in
+    let meets : Meets whole known.borrow-push-in-Some.new known.lead-value.result.now
+          known.borrow-lead.new =
+        value_next whole known.items.within known.borrow-pop.new known.borrow-push-in-Some.new
+          known.in-Some-pop.field-0 known.items.left.now known.items.first known.items.out
+          (known.lead-value.result.now, known.borrow-lead.new)
+          known.items.invariant (sym known.pop.ensures.last ∙ known.in-Some-pop.is)
+          known.pop.ensures.rest known.push-in-Some.ensures.value
+          (omega only (known.if-len-after.is, known.len-in-Some.ensures.value))
+          known.lead-value.ensures.good known.lead-value.ensures.led in
+    absurd (never_missing whole known.borrow-push-in-Some.new known.borrow-lead.new
+      (subst (λ left. Meets whole known.borrow-push-in-Some.new left known.borrow-lead.new) none
+        meets))
+
+-- At the end, nothing is left to write.
+pub writer-write_nodes-returns {𝓁} : writer-write_nodes-returns-goal {𝓁}
+writer-write_nodes-returns known =
+    let whole = tree known.args.nodes.now in
+    let within : known.items.within ≡ [] =
+        nothing known.items.within (known.pop.ensures.some known.in-None-pop.is) in
+    over whole known.items.left.now known.items.first known.items.out
+      (subst (λ within. Goes whole within known.items.left.now known.items.first known.items.out)
+        within known.items.invariant)
+
+-- What is written is a line of this value, with no byte below 32.
+pub impl-Json-write-returns-clause-line {𝓁} : impl-Json-write-returns-clause-line-goal {𝓁}
+impl-Json-write-returns-clause-line known =
+    let whole = tree known.deref.result.now in
+    let (is, good) = known.write_nodes.ensures.value in
+    let same : whole ≡ known.args.self.now = grind_qf in
+    subst (λ whole. IsLine whole known.write_nodes.result) same
+      (subst (IsLine whole) (sym is) (put_line whole good).0)
+
+pub impl-Json-write-returns-clause-clear {𝓁} : impl-Json-write-returns-clause-clear-goal {𝓁}
+impl-Json-write-returns-clause-clear known =
+    let whole = tree known.deref.result.now in
+    let (is, good) = known.write_nodes.ensures.value in
+    subst (All (leb 32)) (sym is) (put_line whole good).1
+
+-- ---- The values that are made
+
+-- An integer in decimal is a number of JSON, and a copy of a number is the same number.
+pub number-impl-Number-from_integer-invariant_of-result {𝓁} :
+    number-impl-Number-from_integer-invariant_of-result-goal {𝓁}
+number-impl-Number-from_integer-invariant_of-result known =
+    record { is_number = subst IsNumber grind (integer_is known.args.integer) }
+
+pub number-impl-Number-copy-invariant_of-result {𝓁} :
+    number-impl-Number-copy-invariant_of-result-goal {𝓁}
+number-impl-Number-copy-invariant_of-result known =
+    let same : known.fields_of-self.digits ≡ known.borrow-extend_from_slice.new =
+        grind default_tactic in
+    record { is_number = subst IsNumber same known.invariant_of-self.is_number }
+
+-- The nodes of a list are how many are inside, and then the ones inside.
+pub impl-Json-list-invariant_of-result {𝓁} : impl-Json-list-invariant_of-result-goal {𝓁}
+impl-Json-list-invariant_of-result known =
+    let whole = list (values_of known.args.values) in
+    let is : known.borrow-append-4.new ≡ flat whole = grind default_tactic in
+    record { whole = whole_of known.borrow-append-4.new whole is }
+
+pub impl-Json-list-returns {𝓁} : impl-Json-list-returns-goal {𝓁}
+impl-Json-list-returns known =
+    let whole = list (values_of known.args.values) in
+    let is : known.borrow-append-4.new ≡ flat whole = grind default_tactic in
+    tree_of known.borrow-append-4.new whole is
+
+-- The nodes of an object are how many are inside, and then the ones inside.
+pub impl-Json-object-invariant_of-result {𝓁} : impl-Json-object-invariant_of-result-goal {𝓁}
+impl-Json-object-invariant_of-result known =
+    let whole = object (members_of known.args.members) in
+    let is : known.borrow-append-4.new ≡ flat whole = grind default_tactic in
+    record { whole = whole_of known.borrow-append-4.new whole is }
+
+pub impl-Json-object-returns {𝓁} : impl-Json-object-returns-goal {𝓁}
+impl-Json-object-returns known =
+    let whole = object (members_of known.args.members) in
+    let is : known.borrow-append-4.new ≡ flat whole = grind default_tactic in
+    tree_of known.borrow-append-4.new whole is

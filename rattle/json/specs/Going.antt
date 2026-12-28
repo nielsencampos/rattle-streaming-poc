@@ -1,0 +1,66 @@
+-- What the loop that writes a value does at each step. No claim is made with this: `lemmas/` proves
+-- that the steps write what `Writing` says.
+
+from Prim.Native.Nat use ℕ, ◌-◌
+from Rattle.core.specs.Text.Utf8 use IsUtf8
+from Rattle.json.specs.Flat use OneNode
+from Rattle.json.specs.Value use
+    Members, Value, Values, bool, list, member_and, no_members, no_values, null, number, object,
+    text, value_and
+from Rattle.json.specs.Writing use comma, put, quoted
+from Rattle.json.specs.Written use IsNumber
+from Rattle.json.types use node-Node as Node, writer-Inside as Inside
+from RattleGenerated.Prelude use ⊤
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+
+abbrev mutual
+  -- What the types of the program guarantee: each text and each name is in UTF-8, and each number
+  -- is a number of JSON.
+  pub Good : Value → Type 0
+  Good null = ⊤
+  Good (bool _) = ⊤
+  Good (number digits) = IsNumber digits
+  Good (text means) = IsUtf8 means
+  Good (list values) = GoodValues values
+  Good (object members) = GoodMembers members
+
+  -- The same, for the items of a list.
+  pub GoodValues : Values → Type 0
+  GoodValues no_values = ⊤
+  GoodValues (value_and value values) = Good value × GoodValues values
+
+  -- The same, for the names of an object and their values.
+  pub GoodMembers : Members → Type 0
+  GoodMembers no_members = ⊤
+  GoodMembers (member_and name value members) = IsUtf8 name × Good value × GoodMembers members
+
+-- The same, for one node.
+abbrev pub GoodNode : OneNode → Type 0
+GoodNode Node.Null = ⊤
+GoodNode (Node.Bool _) = ⊤
+GoodNode (Node.Number digits) = IsNumber digits
+GoodNode (Node.Text means) = IsUtf8 means
+GoodNode (Node.List _) = ⊤
+GoodNode (Node.Object _) = ⊤
+
+-- The same, for the name before a value of an object.
+abbrev pub GoodName : (is_object : Bool) → List OneNode → Type 0
+GoodName true (Node.Text name ∷ _) = IsUtf8 name
+GoodName _ _ = ⊤
+
+-- One node: whether what is next is a first item, what did not end, and the bytes.
+abbrev pub begun : OneNode → (rest : ℕ) → List Inside → List ℕ → Bool × List Inside × List ℕ
+begun Node.Null _ within out = (false, within, out ++ put null)
+begun (Node.Bool is) _ within out = (false, within, out ++ put (bool is))
+begun (Node.Number digits) _ within out = (false, within, out ++ digits)
+begun (Node.Text means) _ within out = (false, within, out ++ quoted means)
+begun (Node.List inside) rest within out =
+    (true, within ++ [ record { after = rest - inside; is_object = false } ], out ++ [ 91 ])
+begun (Node.Object inside) rest within out =
+    (true, within ++ [ record { after = rest - inside; is_object = true } ], out ++ [ 123 ])
+
+-- What is before the value of an item: the nodes from the value on, and the bytes.
+abbrev pub led : (is_object first : Bool) → List OneNode → List ℕ → List OneNode × List ℕ
+led true first (Node.Text name ∷ rest) out = (rest, (out ++ comma first) ++ (quoted name ++ [ 58 ]))
+led _ first left out = (left, out ++ comma first)

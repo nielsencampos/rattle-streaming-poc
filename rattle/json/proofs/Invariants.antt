@@ -3,18 +3,21 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use ℕ, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌≤◌
 from Rattle.json.crate.given use
-    impl-Part-a-find-given, impl-Part-a-names-given,
+    impl-Json-list-given, impl-Json-object-given, impl-Part-a-copy-given, impl-Part-a-find-given,
+    impl-Part-a-names-given,
     number-after_digits-given, reader-read_nodes-given, scan-after_word-given, scan-skip-given,
-    text-read_text-given
-from Rattle.json.specs.Flat use OneNode, flat_members
+    text-read_text-given, writer-write_nodes-given, writer-write_text-given
+from Rattle.json.specs.Flat use OneNode, flat_members, flat_values, tree
+from Rattle.json.specs.Lemmas.Turning use Goes
 from Rattle.json.specs.Reading use
     Leads, State, after_all, after_word, past, skip, start, text_in
+from Rattle.json.specs.Writing use letters, members_of, quoted, values_of
 from Rattle.json.specs.Written use is_digit
 from Rattle.json.specs.Value use Members, find, find_in, names, names_in, or_else
 from native.List use length
-from std.List use List, map, ◌++◌
+from std.List use [], List, map, ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
 
 -- What is after the spaces of what is left is what is after the spaces of all of it.
@@ -76,4 +79,40 @@ impl-Part-a-names = record {
     (members : Members) × (now.left.now ≡ flat_members members)
     × (map (λ name. name.now) now.names ++ names_in members ≡ names now.self);
   loop-left-measure = λ now. length now.left;
+}
+
+-- What was written, and then the bytes that are left, are the whole text but for its last quote.
+abbrev pub writer-write_text {𝓁} : writer-write_text-given {𝓁, _}
+writer-write_text = record {
+  loop-byte = λ now.
+    now.out.old ++ (letters now.byte-iterator ++ [ 34 ]) ≡ now.args.out.old ++ quoted now.means.now;
+}
+
+-- What was written, and then what is left to write, is the whole value.
+abbrev pub writer-write_nodes {𝓁} : writer-write_nodes-given {𝓁, _}
+writer-write_nodes = record {
+  items = λ now. Goes (tree now.nodes.now) now.within now.left.now now.first now.out;
+  items-measure = λ now. 2 * length now.left + length now.within;
+}
+
+-- The nodes so far, and then the ones of the values that are left, are the ones of all the values.
+abbrev pub impl-Json-list {𝓁} : impl-Json-list-given {𝓁, _}
+impl-Json-list = record {
+  loop-one = λ now.
+    now.inside ++ flat_values (values_of now.one-iterator)
+      ≡ flat_values (values_of now.args.values);
+}
+
+-- The same, with a name before each value.
+abbrev pub impl-Json-object {𝓁} : impl-Json-object-given {𝓁, _}
+impl-Json-object = record {
+  loop-name = λ now.
+    now.inside ++ flat_members (members_of now.name-iterator)
+      ≡ flat_members (members_of now.args.members);
+}
+
+-- The nodes that were copied, and then the ones that are left, are all of them.
+abbrev pub impl-Part-a-copy {𝓁} : impl-Part-a-copy-given {𝓁, _}
+impl-Part-a-copy = record {
+  loop-node = λ now. now.nodes ++ now.node-iterator ≡ now.fields_of-self.nodes.now;
 }

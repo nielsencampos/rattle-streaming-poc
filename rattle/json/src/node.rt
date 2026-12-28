@@ -18,3 +18,22 @@ pub(crate) enum Node {
     /// An object, with how many nodes it has inside: its names, its values and what these have.
     Object(usize),
 }
+
+impl Node {
+    /// Copies the node.
+    ///
+    /// Returns:
+    ///     The same node, with a text or a number of its own.
+    pub(crate) fn copy(&self) -> Node
+        ensures { result ≡ self.now }
+    {
+        match self {
+            Node::Null => Node::Null,
+            Node::Bool(is) => Node::Bool(*is),
+            Node::Number(digits) => Node::Number(digits.copy()),
+            Node::Text(means) => Node::Text(String::from(means.as_str())),
+            Node::List(inside) => Node::List(*inside),
+            Node::Object(inside) => Node::Object(*inside),
+        }
+    }
+}
