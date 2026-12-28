@@ -1,7 +1,7 @@
 -- What the nodes of a value say of it, and what is found in the names of an object, one by one.
 
 from Prim.Native.Nat use ℕ
-from Rattle.json.specs.Flat use flat, flat_members, tree
+from Rattle.json.specs.Flat use OneNode, flat, flat_members, tree
 from Rattle.json.specs.Lemmas.Kept use tree_back
 from Rattle.json.specs.Value use
     Members, Value, find_in, member_and, members, no_members, or_else, same
@@ -12,15 +12,15 @@ from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 -- The nodes of a value have that value, and are the ones of the value that they have.
-pub tree_of : (nodes : List Node) (value : Value) → nodes ≡ flat value → tree nodes ≡ value
+pub tree_of : (nodes : List OneNode) (value : Value) → nodes ≡ flat value → tree nodes ≡ value
 tree_of nodes value is = ap tree is ∙ tree_back value
 
-pub whole_of : (nodes : List Node) (value : Value) → nodes ≡ flat value
+pub whole_of : (nodes : List OneNode) (value : Value) → nodes ≡ flat value
     → nodes ≡ flat (tree nodes)
 whole_of nodes value is = is ∙ ap flat (sym (tree_of nodes value is))
 
 -- A name, its value and the other names.
-pub next_member : (members : Members) (node : Node) (rest : List Node)
+pub next_member : (members : Members) (node : OneNode) (rest : List OneNode)
     → node ∷ rest ≡ flat_members members
     → (name : List ℕ) × (value : Value) × (others : Members)
       × (members ≡ member_and name value others) × (node ≡ Node.Text name)

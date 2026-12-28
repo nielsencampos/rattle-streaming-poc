@@ -159,9 +159,10 @@ fn read_piece<'a>(byte: u8, input: &'a [u8], out: &mut Vec<u8>) -> Option<&'a [u
 ///     input: The bytes after its first quote.
 ///
 /// Returns:
-///     What it means, in a `Vec` of its own, and the bytes after its last quote, or `None` if it
-///     does not end, or if a piece of it is wrong.
-pub(crate) fn read_text(input: &[u8]) -> Option<(Vec<u8>, &[u8])>
+///     What it means, and the bytes after its last quote, or `None` if it does not end, if a piece
+///     of it is wrong, or if what it means is not in UTF-8. This last one never happens in a line
+///     that is in UTF-8.
+pub(crate) fn read_text(input: &[u8]) -> Option<(String, &[u8])>
     ensures { reading.found result ≡ reading.text_of input.now }
 {
     let mut left = input;
@@ -169,7 +170,7 @@ pub(crate) fn read_text(input: &[u8]) -> Option<(Vec<u8>, &[u8])>
     'pieces: loop {
         let (&byte, rest) = left.split_first()?;
         if byte == b'"' {
-            return Some((out, rest));
+            return Some((String::from_utf8(out).ok()?, rest));
         }
         left = read_piece(byte, rest, &mut out)?;
     }
@@ -183,7 +184,7 @@ pub(crate) fn read_text(input: &[u8]) -> Option<(Vec<u8>, &[u8])>
 /// Returns:
 ///     The name, with no escape, and the bytes after the colon, or `None` if there is no name or no
 ///     colon.
-pub(crate) fn read_name(input: &[u8]) -> Option<(Vec<u8>, &[u8])>
+pub(crate) fn read_name(input: &[u8]) -> Option<(String, &[u8])>
     ensures { reading.found result ≡ reading.name_in input.now }
 {
     let (name, rest) = read_text(expect(b'"', input)?)?;

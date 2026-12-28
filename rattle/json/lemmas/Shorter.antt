@@ -1,10 +1,12 @@
 -- Each step of `Reading` takes a byte or more, so the reading ends.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Text.Str use is_utf8
 from Rattle.core.specs.Text.Utf16 use is_high, is_low
 use Rattle.json.specs.Reading as reading
 from Rattle.json.specs.Reading use State, and_then, then
 from Rattle.json.specs.Written use hex, is_digit, is_plain, is_space, short
+from Rattle.json.specs.Flat use OneNode
 from Rattle.json.types use node-Node as Node, reader-Open as Open
 from RattleGenerated.Prelude use None, Option, Some, ⊤
 from native.Bool use eqb
@@ -205,7 +207,11 @@ text_in_most (suc fuel) most (byte ∷ rest) fits =
 
 text_most : (most : ℕ) (input : List ℕ) → length input ≤ most
     → UpTo after most (reading.text_of input)
-text_most most input fits = text_in_most (length input) most input fits
+text_most most input fits =
+    and_most after most most (reading.text_in (length input) input) _
+      (text_in_most (length input) most input fits)
+      λ means rest fits.
+        cond_most after most (is_utf8 means) (Some (means, rest)) None fits tt
 
 name_most : (most : ℕ) (input : List ℕ) → length input ≤ most
     → UpTo after most (reading.name_in input)
@@ -223,7 +229,7 @@ name_most most input fits =
 abbrev pub size : State → ℕ
 size now = length now.input
 
-word_state : (node : Node) (word rest : List ℕ) (within : List Open) (nodes : List Node)
+word_state : (node : OneNode) (word rest : List ℕ) (within : List Open) (nodes : List OneNode)
     → UpTo size (length rest) (reading.a_word node (reading.after_word word rest) within nodes)
 word_state node word rest within nodes =
     then_most length size (length rest) (length rest) (reading.after_word word rest) _
@@ -233,25 +239,25 @@ tail_most : (input : List ℕ) → length (reading.tail input) ≤ length input
 tail_most [] = omega
 tail_most (_ ∷ _) = omega
 
-list_most : (most : ℕ) (input : List ℕ) (within : List Open) (nodes : List Node)
+list_most : (most : ℕ) (input : List ℕ) (within : List Open) (nodes : List OneNode)
     → length input ≤ most → UpTo size most (reading.list_in input within nodes)
 list_most most input within nodes fits =
     cond_most size most (reading.starts 93 input) _ _ (le_trans (tail_most input) fits) fits
 
-object_most : (most : ℕ) (input : List ℕ) (within : List Open) (nodes : List Node)
+object_most : (most : ℕ) (input : List ℕ) (within : List Open) (nodes : List OneNode)
     → length input ≤ most → UpTo size most (reading.object_in input within nodes)
 object_most most input within nodes fits =
     cond_most size most (reading.starts 125 input) _ _ (le_trans (tail_most input) fits)
       (and_most size most most (reading.name_in input) _ (name_most most input fits)
         λ _ _ fits. fits)
 
-begin_most : (most : ℕ) (input : List ℕ) (within : List Open) (nodes : List Node)
+begin_most : (most : ℕ) (input : List ℕ) (within : List Open) (nodes : List OneNode)
     → length input ≤ suc most → UpTo size most (reading.begin input within nodes)
 begin_most _ [] _ _ _ = tt
 begin_most most (byte ∷ rest) within nodes fits =
     let few : length rest ≤ most = omega fits in
     let spaces : length (reading.skip rest) ≤ most = le_trans (past_most is_space rest) few in
-    let word : (node : Node) (word : List ℕ)
+    let word : (node : OneNode) (word : List ℕ)
           → UpTo size most (reading.a_word node (reading.after_word word rest) within nodes) =
         λ node word. more size (length rest) most
           (reading.a_word node (reading.after_word word rest) within nodes) few
@@ -271,7 +277,7 @@ begin_most most (byte ∷ rest) within nodes fits =
                   λ _ _ fits. fits))))))
 
 go_on_in_most : (most : ℕ) (top : Open) (others : List Open) (input : List ℕ) (within : List Open)
-    (nodes : List Node) → length input ≤ suc most
+    (nodes : List OneNode) → length input ≤ suc most
     → UpTo size most (reading.go_on_in top others input within nodes)
 go_on_in_most _ _ _ [] _ _ _ = tt
 go_on_in_most most top others (byte ∷ rest) within nodes fits =
@@ -284,7 +290,7 @@ go_on_in_most most top others (byte ∷ rest) within nodes fits =
         few)
       (cond_most size most (eqb byte (cond top.is_object 125 93)) _ None few tt)
 
-go_on_most : (most : ℕ) (input : List ℕ) (within : List Open) (nodes : List Node)
+go_on_most : (most : ℕ) (input : List ℕ) (within : List Open) (nodes : List OneNode)
     → length input ≤ suc most → UpTo size most (reading.go_on input within nodes)
 go_on_most most input within nodes fits = by (reading.popped within)
   where
@@ -294,14 +300,14 @@ go_on_most most input within nodes fits = by (reading.popped within)
     by (Some (top, others)) = go_on_in_most most top others input within nodes fits
 
 -- Nothing can start or go on where there are no bytes.
-begin_some : (input : List ℕ) (within : List Open) (nodes : List Node) (next : State)
+begin_some : (input : List ℕ) (within : List Open) (nodes : List OneNode) (next : State)
     → reading.begin input within nodes ≡ Some next → length next.input < length input
 begin_some [] _ _ _ never = absurd (grind only (never))
 begin_some (byte ∷ rest) within nodes next is =
     let fits = begin_most (length rest) (byte ∷ rest) within nodes (le_refl _) in
     omega (subst (UpTo size (length rest)) is fits)
 
-go_on_some : (input : List ℕ) (within : List Open) (nodes : List Node) (next : State)
+go_on_some : (input : List ℕ) (within : List Open) (nodes : List OneNode) (next : State)
     → reading.go_on input within nodes ≡ Some next → length next.input < length input
 go_on_some [] within nodes next is = by (reading.popped within) is
   where

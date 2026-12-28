@@ -6,7 +6,7 @@ from Rattle.json.specs.Flat use
 from Rattle.json.specs.Value use
     Members, Value, Values, bool, list, member_and, no_members, no_values, null, number, object,
     text, value_and
-from Rattle.json.types use node-Node as Node
+from Rattle.json.specs.Flat use OneNode
 from native.List use drop_left, length, length-append, take_left
 from native.Nat use le_refl
 from std.List use List, [], ◌++◌, append-nil
@@ -22,13 +22,13 @@ some_nodes (list _) = omega
 some_nodes (object _) = omega
 
 -- The nodes of a value and then others: there is room for the others in the fuel that is left.
-room : (value : Value) (others : List Node) (fuel : ℕ)
+room : (value : Value) (others : List OneNode) (fuel : ℕ)
     → length (flat value ++ others) ≤ suc fuel → length others ≤ fuel
 room value others fuel fits = omega (fits, length-append (flat value) others, some_nodes value)
 
 mutual
   -- The first value of some nodes, if they start with the ones of a value.
-  pub one_tree : (value : Value) (others : List Node) (fuel : ℕ)
+  pub one_tree : (value : Value) (others : List OneNode) (fuel : ℕ)
       → length (flat value ++ others) ≤ suc fuel
       → trees (suc fuel) (flat value ++ others) ≡ value_and value (trees fuel others)
   one_tree null _ _ _ = refl

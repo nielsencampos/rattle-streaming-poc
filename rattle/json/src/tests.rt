@@ -23,11 +23,11 @@ fn shown(nodes: &[Node]) -> Vec<u8> {
             Node::Bool(false) => out.extend_from_slice(b"false"),
             Node::Number(digits) => {
                 out.extend_from_slice(b"number ");
-                out.extend_from_slice(digits);
+                out.extend_from_slice(digits.digits());
             }
             Node::Text(means) => {
                 out.extend_from_slice(b"text ");
-                out.extend_from_slice(means);
+                out.extend_from_slice(means.as_bytes());
             }
             Node::List(inside) => {
                 out.extend_from_slice(b"list ");
@@ -90,7 +90,7 @@ pub(crate) fn repeated(first: &[u8], part: &[u8], times: usize) -> Vec<u8> {
 ///     name: The name.
 ///     digits: The number, or `None` if the name is not there.
 #[partial]
-fn finds(json: &Json, name: &[u8], digits: Option<&[u8]>) {
+fn finds(json: &Json, name: &str, digits: Option<&[u8]>) {
     match (json.whole().find(name), digits) {
         (Some(part), Some(digits)) => {
             assert!(matches!(part.kind(), Kind::Number(found) if found == digits));
@@ -107,14 +107,14 @@ fn finds(json: &Json, name: &[u8], digits: Option<&[u8]>) {
 fn find_looks_at_each_name() {
     let line = br#"{"a":1,"\u0062":[{"c":2},3],"d":{"e":4},"a":5,"f":6}"#;
     let json = read(line).unwrap();
-    finds(&json, b"a", Some(b"5"));
-    finds(&json, b"f", Some(b"6"));
-    finds(&json, b"c", None);
-    finds(&json, b"e", None);
-    finds(&json, b"", None);
-    let inside = json.whole().find(b"d").unwrap();
-    assert!(matches!(inside.find(b"e").unwrap().kind(), Kind::Number(b"4")));
-    assert!(matches!(json.whole().find(b"b").unwrap().kind(), Kind::List));
+    finds(&json, "a", Some(b"5"));
+    finds(&json, "f", Some(b"6"));
+    finds(&json, "c", None);
+    finds(&json, "e", None);
+    finds(&json, "", None);
+    let inside = json.whole().find("d").unwrap();
+    assert!(matches!(inside.find("e").unwrap().kind(), Kind::Number(b"4")));
+    assert!(matches!(json.whole().find("b").unwrap().kind(), Kind::List));
 }
 
 /// Only an object has names, and they come in the order of the line, with the ones that come twice.
@@ -124,11 +124,11 @@ fn names_are_in_the_order_of_the_line() {
     let json = read(br#"{"b":[1,2],"a":{"c":0},"b":null}"#).unwrap();
     let names = json.whole().names();
     assert!(names.len() == 3);
-    assert!(names[0] == b"b" && names[1] == b"a" && names[2] == b"b");
+    assert!(names[0] == "b" && names[1] == "a" && names[2] == "b");
     for line in [&b"[{\"a\":1}]"[..], b"\"a\"", b"1", b"null", b"true", b"{}"] {
         let json = read(line).unwrap();
         assert!(json.whole().names().is_empty());
-        assert!(json.whole().find(b"a").is_none());
+        assert!(json.whole().find("a").is_none());
     }
 }
 
@@ -139,7 +139,7 @@ fn kind_says_what_a_value_is() {
     assert!(matches!(read(b"null").unwrap().whole().kind(), Kind::Null));
     assert!(matches!(read(b"true").unwrap().whole().kind(), Kind::Bool(true)));
     assert!(matches!(read(b"1.0").unwrap().whole().kind(), Kind::Number(b"1.0")));
-    assert!(matches!(read(br#""\u0041""#).unwrap().whole().kind(), Kind::Text(b"A")));
+    assert!(matches!(read(br#""\u0041""#).unwrap().whole().kind(), Kind::Text("A")));
     assert!(matches!(read(b"[1]").unwrap().whole().kind(), Kind::List));
     assert!(matches!(read(b"{}").unwrap().whole().kind(), Kind::Object));
 }
@@ -162,5 +162,5 @@ fn a_million_inside_one_another() {
     objects.extend_from_slice(&repeated(b"", b"}", MANY));
     let json = read(&objects).unwrap();
     assert!(json.nodes.len() == 2 * MANY + 1);
-    assert!(matches!(json.whole().find(b"a").unwrap().kind(), Kind::Object));
+    assert!(matches!(json.whole().find("a").unwrap().kind(), Kind::Object));
 }

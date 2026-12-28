@@ -1,0 +1,274 @@
+-- Every text of a line in UTF-8 is in UTF-8 too. A line is only cut at bytes of ASCII, such as a
+-- quote and a backslash, and these are never in the middle of a character.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Text.Utf8 use
+    encode_ascii, utf8_after, utf8_append, utf8_before, utf8_empty, utf8_encode
+from Rattle.core.specs.Text.Utf8 use AreScalars, IsScalar, IsUtf8, encode, encode_all
+from Rattle.json.specs.Value use
+    Members, Value, Values, bool, list, member_and, no_members, no_values, null, number, object,
+    text, value_and
+from Rattle.json.specs.Written use
+    All, AreMembers, AreValues, IsHex, IsPiece, IsText, IsWritten, MoreMembers, MoreValues, Pieces,
+    Spaced, hex, is_space, no_pieces, piece_and
+from Rattle.core.specs.Text.Utf16 use joined
+from RattleGenerated.Prelude use Some, ⊤
+from std.List use List, [], ◌++◌, ◌∷◌, append-nil, append_assoc
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev mutual
+  -- Every text and every name of a value is in UTF-8.
+  pub InUtf8 : Value → Type 0
+  InUtf8 null = ⊤
+  InUtf8 (bool _) = ⊤
+  InUtf8 (number _) = ⊤
+  InUtf8 (text means) = IsUtf8 means
+  InUtf8 (list values) = AllInUtf8 values
+  InUtf8 (object members) = NamesInUtf8 members
+
+  -- The same, for the items of a list.
+  pub AllInUtf8 : Values → Type 0
+  AllInUtf8 no_values = ⊤
+  AllInUtf8 (value_and value values) = InUtf8 value × AllInUtf8 values
+
+  -- The same, for the names of an object and their values.
+  pub NamesInUtf8 : Members → Type 0
+  NamesInUtf8 no_members = ⊤
+  NamesInUtf8 (member_and name value members) =
+      IsUtf8 name × InUtf8 value × NamesInUtf8 members
+
+-- ---- Where a text may be cut
+
+-- Two ways to cut the same bytes: the first part of one is inside the first part of the other.
+two_cuts : (one tail front back : List ℕ) → one ++ tail ≡ front ++ back
+    → ((left : List ℕ) × (front ≡ one ++ left) × (tail ≡ left ++ back))
+      ⊎ ((byte : ℕ) × (more : List ℕ) × (one ≡ front ++ (byte ∷ more))
+        × (back ≡ byte ∷ (more ++ tail)))
+two_cuts [] _ front _ same = inl (front, refl, same)
+two_cuts (byte ∷ one) _ [] _ same = inr (byte, one, refl, sym same)
+two_cuts (byte ∷ one) tail (other ∷ front) back same =
+    let first : byte ≡ other = grind only (same) in
+    elim (two_cuts one tail front back (grind only (same))) [
+      inl (left, is, rest) ↦
+        inl (left, ap (other ∷◌) is ∙ ap (λ it. it ∷ (one ++ left)) (sym first), rest)
+    | inr (at, more, is, rest) ↦
+        inr (at, more, ap (byte ∷◌) is ∙ ap (λ it. it ∷ (front ++ (at ∷ more))) first, rest) ]
+
+-- Only the first byte of a character may be ASCII.
+not_ascii : (c first : ℕ) (before : List ℕ) (byte : ℕ) (more : List ℕ)
+    → encode c ≡ (first ∷ before) ++ (byte ∷ more) → 0x80 ≤ byte
+not_ascii c first [] byte more is = grind only (is)
+not_ascii c first [ _ ] byte more is = grind only (is)
+not_ascii c first [ _, _ ] byte more is = grind only (is)
+not_ascii c first (_ ∷ _ ∷ _ ∷ _) byte more is = absurd (grind only (is))
+
+-- Before a byte of ASCII, a character ended.
+cut_in : (characters : List ℕ) → AreScalars characters → (front : List ℕ) (byte : ℕ)
+    (rest : List ℕ) → byte < 0x80 → encode_all characters ≡ front ++ (byte ∷ rest)
+    → IsUtf8 front × IsUtf8 (byte ∷ rest)
+cut_in characters scalars [] _ _ _ same = (utf8_empty, (characters, scalars, sym same))
+cut_in [] _ (_ ∷ _) _ _ _ never = absurd (grind only (never))
+cut_in (c ∷ later) scalars (first ∷ before) byte rest small same =
+    elim (two_cuts (encode c) (encode_all later) (first ∷ before) (byte ∷ rest) same) [
+      inl (left, front, tail) ↦
+        let (one, two) = cut_in later scalars.1 left byte rest small tail in
+        (utf8_before c left (scalars.0, front) one, two)
+    | inr (at, more, is, back) ↦
+        let same_byte : byte ≡ at = grind only (back) in
+        absurd (grind only (not_ascii c first before at more is, same_byte, small)) ]
+
+pub cut : (front : List ℕ) (byte : ℕ) (rest : List ℕ) → byte < 0x80
+    → IsUtf8 (front ++ (byte ∷ rest)) → IsUtf8 front × IsUtf8 (byte ∷ rest)
+cut front byte rest small (characters, scalars, same) =
+    cut_in characters scalars front byte rest small (sym same)
+
+-- Every byte is ASCII.
+abbrev pub Ascii : List ℕ → Type 0
+Ascii [] = ⊤
+Ascii (byte ∷ rest) = byte < 0x80 × Ascii rest
+
+-- What is after some bytes of ASCII, and what is before them.
+pub after_ascii : (front rest : List ℕ) → Ascii front → IsUtf8 (front ++ rest) → IsUtf8 rest
+after_ascii [] _ _ whole = whole
+after_ascii (byte ∷ front) rest (small, all) whole =
+    after_ascii front rest all
+      (utf8_after byte (front ++ rest)
+        (inl (grind only (small)), ap (λ it. it ++ (front ++ rest)) (sym (encode_ascii small)))
+        whole)
+
+pub before_ascii : (front rest : List ℕ) → Ascii rest → IsUtf8 (front ++ rest) → IsUtf8 front
+before_ascii front [] _ whole = subst IsUtf8 (append-nil front) whole
+before_ascii front (byte ∷ rest) (small, _) whole = (cut front byte rest small whole).0
+
+-- ---- Texts
+
+hex_ascii : (byte digit : ℕ) → hex byte ≡ Some digit → byte < 0x80
+hex_ascii byte digit is = grind
+
+quad_ascii : (digits : List ℕ) (value : ℕ) → IsHex digits value → Ascii digits
+quad_ascii digits value is =
+    subst Ascii (sym is.same)
+      (hex_ascii is.a is.w is.is_a, (hex_ascii is.b is.x is.is_b, (hex_ascii is.c is.y is.is_c,
+        (hex_ascii is.d is.z is.is_d, tt))))
+
+ascii_append : (one two : List ℕ) → Ascii one → Ascii two → Ascii (one ++ two)
+ascii_append [] _ _ two = two
+ascii_append (_ ∷ one) two (small, all) more = (small, ascii_append one two all more)
+
+-- An escape has only ASCII, and means something in UTF-8.
+after_escape : (front written means rest others : List ℕ) (more : List ℕ)
+    → written ≡ 92 ∷ more → Ascii more → IsUtf8 means
+    → IsUtf8 (front ++ (written ++ rest)) → (IsUtf8 rest → IsUtf8 others)
+    → IsUtf8 (front ++ (means ++ others))
+after_escape front written means rest others more is ascii good whole next =
+    let (before, after) = cut front 92 (more ++ rest) omega
+          (subst (λ written. IsUtf8 (front ++ (written ++ rest))) is whole) in
+    utf8_append before
+      (utf8_append good (next (after_ascii (92 ∷ more) rest (omega, ascii) after)))
+
+-- What pieces mean is in UTF-8 if they are. `front` has the bytes of a character that did not end.
+pub pieces_utf8 : (written means : List ℕ) → Pieces written means → (front : List ℕ)
+    → IsUtf8 (front ++ written) → IsUtf8 (front ++ means)
+pieces_utf8 _ _ no_pieces _ whole = whole
+pieces_utf8 _ _ (piece_and {one} {means} {rest} {others} piece pieces) front joined_all =
+    by piece (λ front whole. pieces_utf8 rest others pieces front whole)
+  where
+    by : IsPiece one means
+        → ((front : List ℕ) → IsUtf8 (front ++ rest) → IsUtf8 (front ++ others))
+        → IsUtf8 (front ++ (means ++ others))
+    by (inl (byte, is, so, _)) next =
+        let moved : front ++ (one ++ rest) ≡ (front ++ [ byte ]) ++ rest =
+            ap (λ one. front ++ (one ++ rest)) is ∙ sym (append_assoc front [ byte ] rest) in
+        let back : (front ++ [ byte ]) ++ others ≡ front ++ (means ++ others) =
+            append_assoc front [ byte ] others
+            ∙ ap (λ means. front ++ (means ++ others)) (sym so) in
+        subst IsUtf8 back
+          (next (front ++ [ byte ]) (subst IsUtf8 moved joined_all))
+    by (inr (inl (letter, byte, is, so, known))) next =
+        let small : byte < 0x80 = grind only (known) in
+        let good : IsUtf8 means =
+            subst IsUtf8 (encode_ascii small ∙ sym so) (utf8_encode byte (inl omega)) in
+        after_escape front one means rest others [ letter ] is (grind only (known), tt) good
+          joined_all (next [])
+    by (inr (inr (inl (digits, character, is, four, scalar, so)))) next =
+        after_escape front one means rest others (117 ∷ digits) is
+          (omega, quad_ascii digits character four)
+          (subst IsUtf8 (sym so) (utf8_encode character scalar)) joined_all
+          (next [])
+    by (inr (inr (inr (first, second, high, low, is, one_hex, up, two_hex, down, so)))) next =
+        let scalar : IsScalar (joined high low) = grind only (up, down) in
+        after_escape front one means rest others (117 ∷ (first ++ (92 ∷ 117 ∷ second))) is
+          (omega, ascii_append first (92 ∷ 117 ∷ second) (quad_ascii first high one_hex)
+            (omega, (omega, quad_ascii second low two_hex)))
+          (subst IsUtf8 (sym so) (utf8_encode (joined high low) scalar)) joined_all
+          (next [])
+
+-- A text, with its quotes.
+text_utf8 : (means bytes : List ℕ) → IsText means bytes → IsUtf8 bytes → IsUtf8 means
+text_utf8 means bytes (inner, is, pieces) whole =
+    pieces_utf8 inner means pieces []
+      (before_ascii inner [ 34 ] (omega, tt)
+        (after_ascii [ 34 ] (inner ++ [ 34 ]) (omega, tt) (subst IsUtf8 is whole)))
+
+-- ---- Values
+
+space_ascii : (bytes : List ℕ) → All is_space bytes → Ascii bytes
+space_ascii [] _ = tt
+space_ascii (byte ∷ rest) (space, all) = (grind only (space), space_ascii rest all)
+
+-- What is between the spaces.
+pub inside : (Is : List ℕ → Type 0) (bytes : List ℕ) (spaced : Spaced Is bytes) → IsUtf8 bytes
+    → IsUtf8 spaced.1
+inside _ bytes (before, inner, after, is, clear, _, blank) whole =
+    before_ascii inner after (space_ascii after blank)
+      (after_ascii before (inner ++ after) (space_ascii before clear) (subst IsUtf8 is whole))
+
+-- What is between two brackets.
+between : (first last : ℕ) (bytes inner : List ℕ) → first < 0x80 → last < 0x80
+    → bytes ≡ first ∷ (inner ++ [ last ]) → IsUtf8 bytes → IsUtf8 inner
+between first last bytes inner one two is whole =
+    before_ascii inner [ last ] (two, tt)
+      (after_ascii [ first ] (inner ++ [ last ]) (one, tt) (subst IsUtf8 is whole))
+
+-- Nothing, or a comma and more.
+abbrev Goes : List ℕ → Type 0
+Goes rest = (rest ≡ []) ⊎ ((more : List ℕ) × (rest ≡ 44 ∷ more))
+
+-- One value, and the ones after it.
+apart : (bytes first rest : List ℕ) → bytes ≡ first ++ rest → Goes rest → IsUtf8 bytes
+    → IsUtf8 first × IsUtf8 rest
+apart bytes first rest is (inl none) whole =
+    (before_ascii first [] tt (subst (λ rest. IsUtf8 (first ++ rest)) none (subst IsUtf8 is whole)),
+      subst IsUtf8 (sym none) utf8_empty)
+apart bytes first rest is (inr (more, comma)) whole =
+    let (one, two) = cut first 44 more omega
+          (subst (λ rest. IsUtf8 (first ++ rest)) comma (subst IsUtf8 is whole)) in
+    (one, subst IsUtf8 (sym comma) two)
+
+more_goes : (values : Values) (rest : List ℕ) → MoreValues values rest → Goes rest
+more_goes no_values _ is = inl is
+more_goes (value_and _ _) _ (first, others, is, _, _) = inr (first ++ others, is)
+
+members_go : (members : Members) (rest : List ℕ) → MoreMembers members rest → Goes rest
+members_go no_members _ is = inl is
+members_go (member_and _ _ _) _ (first, others, is, _, _) = inr (first ++ others, is)
+
+mutual
+  -- A value.
+  pub value_utf8 : (value : Value) (bytes : List ℕ) → IsWritten value bytes → IsUtf8 bytes
+      → InUtf8 value
+  value_utf8 null _ _ _ = tt
+  value_utf8 (bool _) _ _ _ = tt
+  value_utf8 (number _) _ _ _ = tt
+  value_utf8 (text means) bytes is whole = text_utf8 means bytes is whole
+  value_utf8 (list values) bytes (inner, is, are) whole =
+      values_utf8 values inner are (between 91 93 bytes inner omega omega is whole)
+  value_utf8 (object members) bytes (inner, is, are) whole =
+      members_utf8 members inner are (between 123 125 bytes inner omega omega is whole)
+
+  -- The items of a list.
+  values_utf8 : (values : Values) (bytes : List ℕ) → AreValues values bytes → IsUtf8 bytes
+      → AllInUtf8 values
+  values_utf8 no_values _ _ _ = tt
+  values_utf8 (value_and value values) bytes (first, rest, is, spaced, are) whole =
+      let (one, two) = apart bytes first rest is (more_goes values rest are) whole in
+      (value_utf8 value spaced.1 spaced.5 (inside (IsWritten value) first spaced one),
+        more_utf8 values rest are two)
+
+  -- The ones after the first.
+  more_utf8 : (values : Values) (bytes : List ℕ) → MoreValues values bytes → IsUtf8 bytes
+      → AllInUtf8 values
+  more_utf8 no_values _ _ _ = tt
+  more_utf8 (value_and value values) bytes (first, rest, is, spaced, are) whole =
+      let (one, two) = apart (first ++ rest) first rest refl (more_goes values rest are)
+            (after_ascii [ 44 ] (first ++ rest) (omega, tt) (subst IsUtf8 is whole)) in
+      (value_utf8 value spaced.1 spaced.5 (inside (IsWritten value) first spaced one),
+        more_utf8 values rest are two)
+
+  -- The names of an object, with their values.
+  members_utf8 : (members : Members) (bytes : List ℕ) → AreMembers members bytes → IsUtf8 bytes
+      → NamesInUtf8 members
+  members_utf8 no_members _ _ _ = tt
+  members_utf8 (member_and name value members) bytes
+      (first, rest, is, (quoted, after, so, named, valued), are) whole =
+      let (one, two) = apart bytes first rest is (members_go members rest are) whole in
+      let (left, right) = cut quoted 58 after omega (subst IsUtf8 so one) in
+      (text_utf8 name named.1 named.5 (inside (IsText name) quoted named left),
+        value_utf8 value valued.1 valued.5
+          (inside (IsWritten value) after valued (after_ascii [ 58 ] after (omega, tt) right)),
+        more_members_utf8 members rest are two)
+
+  -- The ones after the first.
+  more_members_utf8 : (members : Members) (bytes : List ℕ) → MoreMembers members bytes
+      → IsUtf8 bytes → NamesInUtf8 members
+  more_members_utf8 no_members _ _ _ = tt
+  more_members_utf8 (member_and name value members) bytes
+      (first, rest, is, (quoted, after, so, named, valued), are) whole =
+      let (one, two) = apart (first ++ rest) first rest refl (members_go members rest are)
+            (after_ascii [ 44 ] (first ++ rest) (omega, tt) (subst IsUtf8 is whole)) in
+      let (left, right) = cut quoted 58 after omega (subst IsUtf8 so one) in
+      (text_utf8 name named.1 named.5 (inside (IsText name) quoted named left),
+        value_utf8 value valued.1 valued.5
+          (inside (IsWritten value) after valued (after_ascii [ 58 ] after (omega, tt) right)),
+        more_members_utf8 members rest are two)

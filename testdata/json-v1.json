@@ -24,6 +24,8 @@
     {"name": "the first and the last pair", "line": "\"\\uD800\\uDC00\\uDBFF\\uDFFF\"", "value": "\ud800\udc00\udbff\udfff"},
     {"name": "the characters beside the halves", "line": "\"\\ud7ff\\ue000\\uffff\"", "value": "\ud7ff\ue000\uffff"},
     {"name": "characters of 1 to 4 bytes", "line": "\"a\u00e9\u20ac\ud83d\ude00\"", "value": "a\u00e9\u20ac\ud83d\ude00"},
+    {"name": "characters of 2 to 4 bytes beside escapes", "line": "\"\u00e9\\n\u20ac\\\"\ud83d\ude00\\\\\u00e9\"", "value": "\u00e9\n\u20ac\"\ud83d\ude00\\\u00e9"},
+    {"name": "names with characters of 2 to 4 bytes", "line": "{\"\u00e9\":\"\u20ac\",\"\ud83d\ude00\":[\"\u00e9\"]}", "value": {"object": [["\u00e9", "\u20ac"], ["\ud83d\ude00", ["\u00e9"]]]}},
     {"name": "a line separator with no escape", "line": "\"\u2028\"", "value": "\u2028"},
     {"name": "a delete character with no escape", "line": "\"\u007f\"", "value": "\u007f"},
     {"name": "NaN in a text", "line": "\"NaN\"", "value": "NaN"},

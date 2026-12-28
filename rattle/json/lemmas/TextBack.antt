@@ -2,7 +2,8 @@
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌≤◌
 from Rattle.core.specs.Text.Utf16 use is_high, is_low, joined
-from Rattle.core.specs.Text.Utf8 use encode
+from Rattle.core.specs.Lemmas.Text.Str use test_in
+from Rattle.core.specs.Text.Utf8 use IsUtf8, encode
 use Rattle.json.specs.Reading as reading
 from Rattle.json.specs.Reading use and_then, piece_in, skip, then
 from Rattle.json.specs.Written use
@@ -131,16 +132,18 @@ pieces_back _ _ (piece_and {one} {means} {rest = others} {others = more} piece p
         grind_qf only (other, read, next fuel (omega (fits, few)))
 
 -- A text, from after its first quote.
-pub text_back : (inner means rest : List ℕ) → Pieces inner means
+pub text_back : (inner means rest : List ℕ) → Pieces inner means → IsUtf8 means
     → reading.text_of ((inner ++ [ 34 ]) ++ rest) ≡ Some (means, rest)
-text_back inner means rest pieces =
+text_back inner means rest pieces good =
     ap reading.text_of (append_assoc inner [ 34 ] rest)
-    ∙ pieces_back inner means pieces rest (length (inner ++ (34 ∷ rest))) (le_refl _)
+    ∙ ap reading.checked
+      (pieces_back inner means pieces rest (length (inner ++ (34 ∷ rest))) (le_refl _))
+    ∙ ap (λ is. cond is (Some (means, rest)) None) (test_in good)
 
 -- A name, with spaces around it, and its colon.
-pub name_back : (name quoted after : List ℕ) → Spaced (IsText name) quoted
+pub name_back : (name quoted after : List ℕ) → Spaced (IsText name) quoted → IsUtf8 name
     → reading.name_in (skip (quoted ++ (58 ∷ after))) ≡ Some (name, after)
-name_back name quoted after (before, text, spaces, is, clear, (inner, so, pieces), blank) =
+name_back name quoted after (before, text, spaces, is, clear, (inner, so, pieces), blank) good =
     let apart : quoted ++ (58 ∷ after)
           ≡ before ++ (34 ∷ ((inner ++ [ 34 ]) ++ (spaces ++ (58 ∷ after)))) =
         ap (λ quoted. quoted ++ (58 ∷ after)) (is ∙ ap (λ text. before ++ (text ++ spaces)) so)
@@ -152,6 +155,6 @@ name_back name quoted after (before, text, spaces, is, clear, (inner, so, pieces
     ap reading.name_in clean
     ∙ ap (λ read. and_then read λ name rest.
           then (reading.expect 58 (skip rest)) λ rest. Some (name, rest))
-      (text_back inner name (spaces ++ (58 ∷ after)) pieces)
+      (text_back inner name (spaces ++ (58 ∷ after)) pieces good)
     ∙ ap (λ left. then (reading.expect 58 left) λ rest. Some (name, rest))
       (past_all is_space spaces (58 ∷ after) blank)

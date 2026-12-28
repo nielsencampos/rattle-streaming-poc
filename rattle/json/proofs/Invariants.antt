@@ -8,12 +8,11 @@ from Rattle.json.crate.given use
     impl-Part-a-find-given, impl-Part-a-names-given,
     number-after_digits-given, reader-read_nodes-given, scan-after_word-given, scan-skip-given,
     text-read_text-given
-from Rattle.json.specs.Flat use flat_members
+from Rattle.json.specs.Flat use OneNode, flat_members
 from Rattle.json.specs.Reading use
-    Leads, State, after_all, after_word, past, skip, start, text_in, text_of
+    Leads, State, after_all, after_word, past, skip, start, text_in
 from Rattle.json.specs.Written use is_digit
 from Rattle.json.specs.Value use Members, find, find_in, names, names_in, or_else
-from Rattle.json.types use node-Node as Node
 from native.List use length
 from std.List use List, map, ◌++◌
 from std.Path use ◌≡◌
@@ -45,7 +44,8 @@ abbrev pub text-read_text {𝓁} : text-read_text-given {𝓁, _}
 text-read_text = record {
   pieces = λ now.
     (fuel : ℕ) × (length now.left.now ≤ fuel)
-    × (after_all now.out (text_in fuel now.left.now) ≡ text_of now.input.now);
+    × (after_all now.out (text_in fuel now.left.now)
+      ≡ text_in (length now.input.now) now.input.now);
   pieces-measure = λ now. length now.left;
 }
 
@@ -55,8 +55,8 @@ reader-read_nodes = record {
   values = λ now.
     let here : State = record {
       wants = now.wants; input = now.input.now; within = now.within; nodes = now.nodes } in
-    ((nodes : List Node) → Leads here nodes → Leads (start now.line.now) nodes)
-    × ((nodes : List Node) → Leads (start now.line.now) nodes → Leads here nodes);
+    ((nodes : List OneNode) → Leads here nodes → Leads (start now.line.now) nodes)
+    × ((nodes : List OneNode) → Leads (start now.line.now) nodes → Leads here nodes);
   values-measure = λ now. length now.input;
 }
 
