@@ -173,3 +173,37 @@ A segunda linha vale menos como evidência. A seção acima dizia umas 20, conta
 **Com o JSON do Python:** 300.000 linhas sorteadas deram a mesma resposta e o mesmo valor. Os exemplos agora são 116, com dois sobre caracteres de 2 a 4 bytes.
 
 **O tempo, antes e depois,** alternando os dois, com 1 MiB: um texto só de `é` foi de 3,0 para 3,6 ms, e uma linha só de `[` ficou em 32 ms. Com 8 MiB, o texto foi de 22 para 30 ms. O tempo continua dobrando com o tamanho. A maior memória continua sendo de 48 bytes para cada byte da linha.
+
+## As quebras antigas, conferidas de novo
+
+28/12/2026, no mini PC. A seção acima deixou dez bibliotecas como **não confirmado**: ninguém sabia se o script que as quebrou poderia dizer "aceita". Quem mantém o projeto pediu para conferir isso antes da escrita do JSON.
+
+**Confirmadas pelas saídas antigas,** em que o mesmo script que recusou as quebras também aceitou algum código:
+
+- `log` e `event`: uma cópia sem defeito foi aceita, em todas as rodadas.
+- `scram`, menos o base64: o SHA-256 com o código certo aprovado pelo Bazel, o HMAC e o PBKDF2 com uma quebra, e as mensagens do login com três. Nessas quatro quebras, o código e a definição tinham o mesmo erro. A prova aceitou, e um teste recusou.
+- `session` e `pg_client`, só nas quebras do login. As do `COMMIT` usaram outro script, que nunca foi visto aceitando nada.
+
+O diário da fase 2 conta que a prova da `codec` aceitou um `Vec::with_capacity(count)` de 24 GiB. Aquilo foi um comando à parte, e não o script das outras quebras dela, então não confirma nada sobre elas.
+
+**Refeitas:** 56 programas, em uma cópia fora do repositório, cada biblioteca com uma cópia sem defeito no mesmo caminho. As 8 cópias sem defeito foram aceitas, e os 56 programas foram recusados:
+
+| Biblioteca | O que foi quebrado | Um objetivo não foi provado | A prova só deixou de caber |
+|---|---|---|---|
+| `wire` | Um varint acima de 32 bits aceito, o maior deles recusado, um byte a mais ou a menos, dois bytes trocados, um número negativo errado por um, e 128 em um byte só | 7 | 0 |
+| `crc32c` | Um começo errado, sem o complemento no fim, um deslocamento de 7, um índice módulo 255, um valor errado na tabela, e os bytes zero pulados | 4 | 2 |
+| `codec` | Um CRC errado aceito, um byte que sobra depois dos registros, dois limites de uma contagem, a compressão lida de 2 bits, o menor lote recusado, e um magic de 1 aceito | 7 | 0 |
+| `line` | O socket esquecido, ou fechado duas vezes, um prazo que recomeça, em dois lugares, ou que é visto tarde demais, um socket ligado ao seu próprio endereço, e uma mensagem cortada entregue como inteira | 6 | 1 |
+| `pg_codec` | Bytes que sobram depois do texto, um tamanho de 3, dois limites errados por um, dois-pontos lidos como dígito, `ROLLBACK` lido como `COMMIT`, e uma transação que falhou lida como aberta | 7 | 0 |
+| `session` | Um `COMMIT` perdido como "não salvo", `ROLLBACK` como salvo, `UPDATE 0` aceito, `PANIC` como "não salvo", uma transação que falhou e continua, uma resposta a mais, qualquer assinatura do servidor aceita, e a entrada sem assinatura | 8 | 0 |
+| `scram` | Seis no base64, como um texto errado aceito e todo texto recusado, e a assinatura do servidor calculada com a chave errada | 6 | 1 |
+| `pg_client` | "não se sabe" dito como "não salvo", em três lugares, "não salvo" dito como salvo, uma conexão usada de novo quando não pode, um limite errado por um, e uma conversa sem prazo | 5 | 2 |
+| No total | 56 programas, e nenhum falhou só por não compilar | 50 | 6 |
+
+**Então nenhum buraco foi encontrado nessas especificações.** Nada em `rattle/` mudou, e não há imagem nova.
+
+**O que isto não diz:**
+
+- Um objetivo sem prova mostra que o build recusa aquele programa, e não que o objetivo é falso. Na `line`, duas quebras do prazo e o segundo `close` acrescentam uma chamada, e os objetivos que sobram são os dessa chamada.
+- As outras quebras dos diários das fases 2 e 4 nessas bibliotecas não foram refeitas. Os números das métricas são os daquela época.
+- Os scripts do `client` e do `consumer` já tinham sido vistos aprovando código, e não foram conferidos rodada por rodada.
