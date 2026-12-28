@@ -114,7 +114,7 @@ Con el catálogo entero, en la misma máquina de antes, las viejas y las nuevas 
 - **Un lema que `grind` no encontró:** dos textos que el programa ve como los mismos son iguales. Por inducción, tomó pocas líneas.
 - **Un error en el servidor falso,** y no en el cliente. Respondía por una pregunta menos de las que el cliente había preparado, y el cliente lo rechazó, como debía.
 
-**El código se rompió a propósito, 13 veces,** como hacer siempre la primera pregunta, comparar solo el tamaño del nombre, o verificar solo la primera pregunta de la lista. La prueba las rechazó todas.
+**El código se rompió a propósito, 13 veces,** como hacer siempre la primera pregunta, comparar solo el tamaño del nombre, o verificar solo la primera pregunta de la lista. Todas fueron rechazadas. Una de ellas, enviar el nombre que llegó antes de buscarlo, fue rechazada solo porque faltaba un campo en la prueba, así que vale menos como evidencia.
 
 **Los bytes del consumer son los mismos.** Que su pregunta tiene el nombre `question`, y que ninguna otra sale, está probado. Que los comandos no cambiaron está verificado solo con tests: el programa de antes y el de ahora leyeron los mismos dos tópicos, y los 748.414 bytes que PostgreSQL recibió de cada uno fueron iguales. Los mensajes del login quedaron afuera, porque cambian cada vez.
 

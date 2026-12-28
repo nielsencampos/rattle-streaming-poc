@@ -114,7 +114,7 @@ With the whole catalog, in the same machine as before, the old and the new ones 
 - **A lemma that `grind` did not find:** two texts that the program sees as the same are equal. By induction, it took a few lines.
 - **A mistake in the fake server,** and not in the client. It answered one question fewer than the client had prepared, and the client refused, as it should.
 
-**The code was broken on purpose, 13 times,** such as always asking the first question, comparing only the size of the name, or checking only the first question of the list. The proof refused all of them.
+**The code was broken on purpose, 13 times,** such as always asking the first question, comparing only the size of the name, or checking only the first question of the list. All were refused. One of them, sending the name that came before looking for it, was refused only because a field was missing in the proof, so it is weaker evidence.
 
 **The bytes of the consumer are the same.** That its question has the name `question`, and that no other goes out, is proved. That the commands did not change is only tested: the program from before and the one of now read the same two topics, and the 748,414 bytes that each one sent to PostgreSQL were equal. The messages of the login were left out, since they change each time.
 
