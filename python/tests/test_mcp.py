@@ -439,17 +439,20 @@ def test_what_nobody_expected(run: Callable[..., Any], monkeypatch: pytest.Monke
 @pytest.mark.parametrize("end", [b"\n", b""])
 def test_the_lines(end: bytes) -> None:
     """
-    Only the lines in UTF-8 that are not too long come out, whole and in order.
+    Only the lines in UTF-8, with no number that is not JSON, and that are not too long come out,
+    whole and in order.
 
     Args:
         end (bytes): The end of the last line, which may have no line break.
     """
     longest = b"x" * (LONGEST_LINE - 1)
     given = [b"one", b"\xff", longest, longest + b"x", longest * 3, b"", "é".encode(), b"last"]
+    given[1:1] = [b'{"a":[NaN]}', b"Infinity", b"-Infinity", b'"NaN"', b"9" * 5000, b"[" * 60_000]
     lines = GoodLines(io.BytesIO(b"\n".join(given) + end))
     found = list(iter(lines.readline, ""))
 
-    assert found == ["one\n", f"{longest.decode()}\n", "\n", "é\n", f"last{end.decode()}"]
+    good = ['"NaN"\n', "9" * 5000 + "\n", "[" * 60_000 + "\n"]
+    assert found == ["one\n", *good, f"{longest.decode()}\n", "\n", "é\n", f"last{end.decode()}"]
 
 
 @pytest.mark.parametrize("password", ["", "x"])

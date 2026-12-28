@@ -5,11 +5,13 @@ starts it, and talks to it through its standard input and output. In `python/`:
     uv run --env-file ../.env mcp-server
 """
 
+import json
 import logging
 import os
 import signal
 import sys
 import time
+from contextlib import suppress
 from types import FrameType
 from typing import IO, BinaryIO, Final, cast
 
@@ -162,11 +164,24 @@ def server_of(tools: Tools) -> Server:
     )
 
 
+def refuse_constant(name: str) -> None:
+    """
+    Refuse `NaN`, `Infinity` and `-Infinity`, which Python and the library read, but are not JSON.
+
+    Args:
+        name (str): Which one came.
+
+    Raises:
+        ValueError: Always.
+    """
+    raise ValueError(f"{name} is not JSON")
+
+
 class GoodLines:
     """
     The standard input without the lines that no question may come from: the ones that are not
-    UTF-8, where the library would put another character, and the ones that are too long. The
-    library itself refuses what is not one request.
+    UTF-8, where the library would put another character, the ones with a number that is not JSON,
+    and the ones that are too long. The library itself refuses what else is not one request.
     """
 
     def __init__(self, source: BinaryIO) -> None:
@@ -188,9 +203,15 @@ class GoodLines:
         while line := self.source.readline(LONGEST_LINE + 1):
             if len(line) <= LONGEST_LINE:
                 try:
-                    return line.decode()
-                except UnicodeDecodeError:
+                    text = line.decode()
+
+                    # What is wrong in another way, or too deep, the library refuses by itself.
+                    with suppress(json.JSONDecodeError, RecursionError):
+                        json.loads(text, parse_constant=refuse_constant, parse_int=str)
+                except ValueError:
                     continue
+
+                return text
 
             while line and not line.endswith(b"\n"):
                 line = self.source.readline(LONGEST_LINE)
