@@ -19,7 +19,7 @@ Rattle no tiene un binario listo. Construir su compilador llevó 3 h 42 min en l
 
 **Una imagen con todo lo que necesitan las pruebas formales.** Tiene el compilador listo, Rattle en el commit fijado, Bazel, las herramientas y las licencias de lo que va adentro. Nuestro código no está en ella: entra al momento de correrla.
 
-El mantenedor la publica en el registro de GitHub, después del merge del pull request que la trae, con una etiqueta fija. Las imágenes de los tres consumers quedan para la Fase 7.
+El mantenedor la publica en el registro de GitHub, después del merge del pull request que la trae, con una etiqueta fija. Las imágenes de los tres consumers eran para la Fase 7, pero el mantenedor las publicó el mismo día. La Fase 7 publica otras, si algo cambia.
 
 **Hay dos `antt`, y no son el mismo.** `antt` es el programa que verifica la lógica de Rattle.
 

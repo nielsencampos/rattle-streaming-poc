@@ -32,6 +32,11 @@ from real_kafka import COMPOSE, broker, docker
 SERVICES = ["consume-go", "consume-python", "consume-rattle"]
 # What only the machine that has the compiler of Rattle has, as rattle/MODULE.bazel says.
 COMPILER = ROOT / "rattle" / "local.bazelrc"
+# The public image in Rattle, for the machines with no compiler. It changes when rattle/ does.
+PUBLISHED = (
+    "ghcr.io/nielsencampos/tremor-consumer-rattle:v0.3.0-rc.1"
+    "@sha256:24dd21c04da6f4fa67689d9a59535e8c1e613b50d9fb44e411c9a684d48ed1d7"
+)
 EXAMPLE = ROOT / ".env.example"
 # How long a consumer with nothing to do may take to leave. Docker kills it after 10 seconds.
 QUICK_S = 5
@@ -108,7 +113,7 @@ def built(
 ) -> Iterator[tuple[str, Path]]:
     """
     Build the image of a service, with a name of its own: the one of the project stays as it is.
-    The one in Rattle has a command for that, and it is skipped where there is no compiler.
+    The one in Rattle has a command for that. Where there is no compiler, it is the public one.
 
     Args:
         request (pytest.FixtureRequest): Has the name of the service.
@@ -132,7 +137,8 @@ def built(
     elif COMPILER.exists():
         subprocess.run([ROOT / "scripts" / "build_rattle_image.sh", *files[2:]], check=True)
     else:
-        pytest.skip("the compiler of Rattle is not on this machine, so there is no program")
+        docker("pull", "--quiet", PUBLISHED)
+        docker("tag", PUBLISHED, image)
 
     yield service, file
     docker("image", "rm", image)
@@ -269,11 +275,41 @@ def test_no_password_inside(built: tuple[str, Path]) -> None:
     assert [word for word in [*passwords, "PASSWORD"] if word in said] == []
 
 
+@pytest.mark.parametrize("built", ["consume-go", "consume-rattle"], indirect=True)
+def test_licenses(built: tuple[str, Path], tmp_path: Path) -> None:
+    """
+    The images with only a program also have the licenses of the code of others that is in it: Go
+    and each module of `go.mod`, or the library of Rattle and what it took from other projects.
+
+    Args:
+        built (tuple[str, Path]): The service, and the file with its image.
+        tmp_path (Path): Where the licenses go, out of the image.
+    """
+    service, file = built
+    image = json.loads(file.read_text())["services"][service]["image"]
+    id = docker("create", image).strip()
+    docker("cp", f"{id}:/licenses", str(tmp_path))
+    docker("rm", id)
+    found = {str(path.relative_to(tmp_path / "licenses")) for path in tmp_path.rglob("*")}
+
+    if service == "consume-go":
+        text = (ROOT / "go" / "go.mod").read_text()
+        modules = re.findall(r"^\t(\S+) (v\S+)", text, re.MULTILINE)
+        assert modules
+        expected = {f"go/pkg/mod/{name}@{version}/LICENSE" for name, version in modules}
+        expected |= {"usr/local/go/LICENSE"}
+    else:
+        expected = {"LICENSE", "NOTICE", "library/third_party/mimalloc/LICENSE"}
+        expected |= {"library/core/src/third_party/memchr/UNLICENSE"}
+    assert expected - found == set()
+
+
 @pytest.mark.parametrize("built", ["consume-rattle"], indirect=True)
 def test_where_the_program_in_rattle_comes_from(built: tuple[str, Path], tmp_path: Path) -> None:
     """
-    The program inside the image is the one that Bazel made, and the labels say so. They also have
-    the commit of this project, and the commit and the compiler that `check_rattle.sh` pins.
+    The labels have the program that is inside, the commit and the compiler that `check_rattle.sh`
+    pins, and a commit of this project with the same `rattle/` as here. If the image was built here,
+    that commit is the last one, and the program is the one that Bazel made.
 
     Args:
         built (tuple[str, Path]): The service, and the file with its image.
@@ -285,22 +321,30 @@ def test_where_the_program_in_rattle_comes_from(built: tuple[str, Path], tmp_pat
     docker("cp", f"{id}:/consume", str(tmp_path / "consume"))
     docker("rm", id)
     inside = hashlib.sha256((tmp_path / "consume").read_bytes()).hexdigest()
-    made = ROOT / "rattle" / "bazel-bin" / "consumer" / "program" / "consume"
     script = (ROOT / "scripts" / "check_rattle.sh").read_text()
     pins = dict(re.findall(r"^(COMMIT|COMPILER_SHA256)=(\w+)$", script, re.MULTILINE))
-    git = ["git", "-C", str(ROOT), "rev-parse", "HEAD"]
-    head = subprocess.run(git, capture_output=True, text=True, check=True).stdout.strip()
-
-    assert inside == hashlib.sha256(made.read_bytes()).hexdigest()
     labels = json.loads(docker("image", "inspect", image))[0]["Config"]["Labels"]
+    revision = labels["org.opencontainers.image.revision"]
+    git = ["git", "-C", str(ROOT)]
+
     # Compose adds some of its own.
     assert {name: said for name, said in labels.items() if not name.startswith("com.docker.")} == {
-        "org.opencontainers.image.revision": head,
+        "org.opencontainers.image.revision": revision,
         "tremor.rattle.revision": pins["COMMIT"],
         "tremor.compiler.sha256": pins["COMPILER_SHA256"],
         "tremor.program.sha256": inside,
         "tremor.proofs": "https://github.com/nielsencampos/rattle-streaming-poc/pull/129",
     }
+    changed = [*git, "diff", "--stat", "--exit-code", revision, "--", "rattle"]
+    seen = subprocess.run(changed, capture_output=True, text=True, check=False)
+    assert seen.returncode == 0, f"rattle/ is not the one of the image: {seen.stdout}{seen.stderr}"
+    if COMPILER.exists():
+        made = ROOT / "rattle" / "bazel-bin" / "consumer" / "program" / "consume"
+        assert inside == hashlib.sha256(made.read_bytes()).hexdigest()
+        head = subprocess.run(
+            [*git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+        )
+        assert revision == head.stdout.strip()
 
 
 def test_what_it_is_made_of() -> None:

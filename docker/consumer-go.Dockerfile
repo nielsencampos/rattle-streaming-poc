@@ -9,9 +9,16 @@ RUN go mod download
 COPY go/cmd cmd
 COPY go/internal internal
 RUN CGO_ENABLED=0 go build -o /consume ./cmd/consume
+# The licenses of Go and of each module that is inside the program, which have to go with it.
+RUN set -o pipefail; mkdir /licenses \
+  && { go env GOROOT; go list -deps -f '{{with .Module}}{{if not .Main}}{{.Dir}}{{end}}{{end}}' ./cmd/consume; } \
+  | grep . | sort -u | while read -r folder; do \
+    find "$folder" \( -name 'LICENSE*' -o -name PATENTS \) -not -path '*/cmd/*' -not -path '*/testdata/*'; done \
+  | tar -c -T - | tar -x -C /licenses
 
-# Only the program: no shell, no other file, and a user with no name and no rights.
+# Only the program and the licenses: no shell, and a user with no name and no rights.
 FROM scratch
+COPY --from=build /licenses /licenses
 COPY --from=build /consume /consume
 USER 65532:65532
 ENTRYPOINT ["/consume"]

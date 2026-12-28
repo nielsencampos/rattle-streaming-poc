@@ -10,6 +10,8 @@ LABEL org.opencontainers.image.revision="${REVISION:?use scripts/build_rattle_im
   tremor.compiler.sha256="${COMPILER_SHA256:?use scripts/build_rattle_image.sh}" \
   tremor.program.sha256="${PROGRAM_SHA256:?use scripts/build_rattle_image.sh}" \
   tremor.proofs="https://github.com/nielsencampos/rattle-streaming-poc/pull/129"
+# The licenses of the library of Rattle, which is inside the program.
+COPY docker/build/licenses /licenses
 COPY docker/build/consume /consume
 USER 65532:65532
 ENTRYPOINT ["/consume"]

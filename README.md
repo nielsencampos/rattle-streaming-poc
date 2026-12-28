@@ -127,13 +127,15 @@ To start again from nothing, `docker compose --env-file .env -f docker/docker-co
 
 ### Repeat the proofs
 
-An image has the finished compiler of Rattle and everything else that the proofs need ([decision 63](docs/adr/0063-an-image-with-the-compiler.md)). **It is not published yet:** until then, only the computer that built the compiler can make it, with `scripts/build_compiler_image.sh`. From the root of the project:
+An image has the finished compiler of Rattle and everything else that the proofs need ([decision 63](docs/adr/0063-an-image-with-the-compiler.md)). It is public, and nobody has to log in to download it, about 455 MB. From the root of the project:
 
 ```bash
-docker run --rm --volume "$PWD":/code:ro ghcr.io/nielsencampos/tremor-rattle-compiler:3237c14
+docker run --rm --volume "$PWD":/code:ro ghcr.io/nielsencampos/tremor-rattle-compiler:3237c14@sha256:d6d72292a6a29a271c6321447b57538633eeccb6dd742ddb68de988ce6195041
 ```
 
 It copies `rattle/` and `scripts/`, runs `scripts/check_rattle.sh` on the copy, and prints the summary. Nothing changes in your folder. It asks for about 19 GiB of memory with 12 jobs, or 17 GiB with `--jobs=4` at the end, 15 GB of disk and an x86-64 processor with AVX2. Each time, it downloads Rust, about 800 MB, and proves everything from zero. It trusts the compiler that we built, which comes with no proof about itself.
+
+If a proof fails, the message says where the log is, but `--rm` deletes the container with it. To read the log, run it again with `--name prove` in place of `--rm`, and then `docker cp prove:/home/prover/code/.cache/check_rattle.log .`
 
 ## Read more
 

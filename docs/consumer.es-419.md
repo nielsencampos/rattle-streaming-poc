@@ -36,7 +36,15 @@ scripts/build_rattle_image.sh
 docker compose --env-file .env -f docker/docker-compose.yml up --detach consume-rattle
 ```
 
-Sus etiquetas dicen de dónde viene el programa: el commit de este proyecto y el de Rattle, el SHA-256 del compilador y el del programa, y el pull request con la salida de las pruebas. El CI no construye ni prueba esta imagen, y nadie puede descargarla: solo se publicará en la Fase 7.
+Sus etiquetas dicen de dónde viene el programa: el commit de este proyecto y el de Rattle, el SHA-256 del compilador y el del programa, y el pull request con la salida de las pruebas. El CI no construye esta imagen. Prueba la pública, y falla si `rattle/` no es igual al del commit de su etiqueta.
+
+Las tres también son públicas, en los [paquetes del proyecto](https://github.com/nielsencampos?tab=packages&repo_name=rattle-streaming-poc), para x86-64, y la [release](https://github.com/nielsencampos/rattle-streaming-poc/releases) de cada etiqueta tiene sus digests. Así, la de Rattle también corre en una computadora sin el compilador. El segundo comando le da el nombre que busca Compose:
+
+```bash
+docker pull ghcr.io/nielsencampos/tremor-consumer-rattle:v0.3.0-rc.1
+docker tag ghcr.io/nielsencampos/tremor-consumer-rattle:v0.3.0-rc.1 tremor-consumer-rattle:phase-5
+docker compose --env-file .env -f docker/docker-compose.yml up --detach consume-rattle
+```
 
 Ninguno de ellos se inicia junto con los demás: cada uno solo por su nombre. Docker lo inicia de nuevo si muere o se rompe, y lo deja en paz después de `stop`, o si se detiene por su cuenta, como en la [decisión 44](adr/0044-when-docker-starts-it-again.es-419.md). `docker run --env-file` no hace lo mismo: mantiene las comillas del `.env` como parte de la contraseña, y Compose las quita.
 

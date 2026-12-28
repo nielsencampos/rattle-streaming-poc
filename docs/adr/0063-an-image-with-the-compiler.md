@@ -19,7 +19,7 @@ Rattle has no ready binary. To build its compiler took 3 h 42 min on the mini PC
 
 **An image with everything that the proofs need.** It has the finished compiler, Rattle at the pinned commit, Bazel, the tools, and the licenses of what is inside. Our code is not in it: it comes in when it runs.
 
-The maintainer publishes it in the registry of GitHub, after the merge of the pull request that brings it, with a fixed tag. The images of the three consumers stay for Phase 7.
+The maintainer publishes it in the registry of GitHub, after the merge of the pull request that brings it, with a fixed tag. The images of the three consumers were for Phase 7, but the maintainer published them on the same day. Phase 7 publishes new ones, if something changes.
 
 **There are two `antt`, and they are not the same.** `antt` is the program that checks the logic of Rattle.
 
