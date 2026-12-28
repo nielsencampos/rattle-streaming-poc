@@ -16,7 +16,7 @@ ghost { from Rattle.std.specs.System.Io use Own };
 /// that forgets one.
 pub enum Link {
     /// A connection that is ready, whose last answer was that everything before is saved.
-    Open { connection: Connection },
+    Open { connection: Connection<'static> },
     /// There is none, so the next try reads the offset first. `refusal_there` says that the last
     /// try of this same part found one of its refusals already in the table.
     Shut { refusal_there: bool },
@@ -45,7 +45,7 @@ pub enum Tried {
 enum First {
     /// Save, with this connection and in this time.
     Go {
-        connection: Connection,
+        connection: Connection<'static>,
         limit_ms: u32,
     },
     /// The offset, or an error, already said how it ends.
@@ -125,7 +125,7 @@ pub(crate) fn is_refusal(made: &[Row], why: &Cause) -> bool
 /// Returns:
 ///     How the try ended, and the link. It is `Open` only if the transaction was saved and its
 ///     connection is still good. A `Shut` says that a refusal was there only if that is the error.
-fn after_save(made: &[Row], end: Save) -> (Tried, Link)
+fn after_save(made: &[Row], end: Save<'static>) -> (Tried, Link)
     ensures { result ≡ rules.after_save made.now end }
 {
     match end {
@@ -169,7 +169,7 @@ fn after_save(made: &[Row], end: Save) -> (Tried, Link)
 #[never_panics]
 #[unconfined]
 fn keep(
-    connection: Connection,
+    connection: Connection<'static>,
     partition: Partition,
     before: Option<i64>,
     items: &[Item],

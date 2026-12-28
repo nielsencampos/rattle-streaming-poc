@@ -12,9 +12,10 @@ from Rattle.pg_client.specs.Chat use
     Ends, EndsIn, LastTurn, Went, begun, ended, ends, no_clock, not_heard, not_sent, timed, turned,
     unread
 from Rattle.pg_client.specs.Connection use
-    Stepped, answered, bad, connects, deaf, gets_in, good, in_silence, named, not_answered, not_in,
-    not_known, not_prepared, not_saved, no_socket, plan, planned, prepares, reads_clock, ready,
-    reason_in, saved, saved_only, says_goodbye, shuts, unplanned, unwritten, with_goodbye
+    Stepped, all_ask, answered, bad, connects, deaf, gets_in, good, in_silence, not_answered,
+    not_in, not_known, not_prepared, not_saved, not_there, no_socket, plan, planned, prepares,
+    reads_clock, ready, reason_in, saved, saved_only, says_goodbye, shuts, unplanned, unwritten,
+    with_goodbye
 from Rattle.pg_client.specs.Connection use no_clock as clock_broke
 from Rattle.pg_client.specs.Secret use usable
 from Rattle.pg_client.specs.Talk use broke_at, outcome_of, save_turn
@@ -23,7 +24,6 @@ from Rattle.pg_client.types use
     talk-Turn as Turn
 from Rattle.pg_codec.specs.Request use Wrote, startup, terminate
 from Rattle.pg_codec.types use answer-Message as Message, request-Refused as Refused
-from Rattle.session.specs.Rules use asks_only
 from Rattle.session.specs.Saving use hear
 from Rattle.session.specs.Steps use ask, prepare
 from Rattle.session.types use
@@ -33,7 +33,7 @@ from Rattle.std.specs.System.Io use Exchange
 from RattleGenerated.Prelude use Err, Ok, Result, ⊤, ◌≢◌
 from RattleStatements.Proofs.OwnCalls use own_steps
 from std.Bool use Bool, true
-from std.List use List, [], ◌++◌, ◌∷◌
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
 from std.Logic use inl, inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
@@ -52,25 +52,30 @@ not_wrote {read = Ok _} (fine, _) is = absurd (cc (fine, is))
 not_wrote {read = Err _} (failed, _) is = cc (failed, is)
 
 -- With a good name and a SELECT, the plan is what `prepare` says.
-plan_is : (who : Who) (statements : List Statement) (question : Statement) (opening : List ℕ)
+plan_is : (who : Who) (statements questions : List Statement) (opening : List ℕ)
     → startup who.user.now who.database.now who.whole_tables who.application.now ≡ Ok opening
-    → usable who.password ≡ true → asks_only question.sql.now ≡ true
-    → plan who statements question ≡ planned opening (prepare (statements ++ [ named question ]))
-plan_is who statements question opening fine may select = rw (fine, may, select) refl
+    → usable who.password ≡ true → all_ask questions ≡ true
+    → plan who statements questions ≡ planned opening (prepare (statements ++ questions))
+plan_is who statements questions opening fine may select = rw (fine, may, select) refl
 
 -- What to send to open.
 pub connection-plan-returns : needs.connection-plan-returns-goal
 connection-plan-returns known =
     let args = known.args in
-    let all : known.borrow-push.new ≡ args.statements.now ++ [ named args.question ] =
-        grind only (auto, known.to_vec-all.ensures.value, known.push.ensures.value) in
-    let given : known.prepare.result ≡ prepare (args.statements.now ++ [ named args.question ]) =
-        known.prepare.ensures.value ∙ ap prepare (known.deref.ensures.value ∙ all) in
-    let is = plan_is args.who.now args.statements.now args.question known.borrow-write_startup.new
+    let (all, select) = known.loop-question.invariant in
+    let over : known.loop-question.question-iterator ≡ [] =
+        grind only (auto, known.next.ensures.value, known.in-None.is) in
+    let together : known.loop-question.all ≡ args.statements.now ++ args.questions.now =
+        sym (append-nil known.loop-question.all)
+          ∙ ap (λ rest. known.loop-question.all ++ rest) (sym over) ∙ all in
+    let given : known.prepare.result ≡ prepare (args.statements.now ++ args.questions.now) =
+        known.prepare.ensures.value ∙ ap prepare (known.deref.ensures.value ∙ together) in
+    let is = plan_is args.who.now args.statements.now args.questions.now
+          known.borrow-write_startup.new
           (wrote (rw known.new-startup.ensures.value at known.write_startup.ensures.value)
             known.in-Ok.is)
           (sym known.usable.ensures.value ∙ known.if-not-usable.is)
-          (sym known.asks_only.ensures.value ∙ known.if-not-asks_only.is) in
+          (sym select ∙ ap all_ask over) in
     elim known.match-prepare.branch [
       inl way ↦
         way.value-2-is
@@ -234,12 +239,28 @@ connection-open-io-returns-in_err-startup known =
       io = unplanned _ (sym known.plan-startup.ensures.value ∙ known.in_err-startup.is);
     }
 
--- ---- The question
+-- ---- A question
 
--- The values do not fit, and the socket closes.
+-- No question has the name, and the socket closes.
 pub connection-read-io-close-always : needs.connection-read-io-close-always-goal
 connection-read-io-close-always known =
-    own_steps λ now shut. inr (_, unwritten _
+    own_steps λ now shut. inr (_, not_there
+      (sym known.find-question.ensures.value ∙ known.in-None.is) shut)
+
+-- It closed.
+pub connection-read-io-returns-else-find : needs.connection-read-io-returns-else-find-goal
+connection-read-io-returns-else-find known =
+    record {
+      plain = tt;
+      io = not_there (sym known.find-question.ensures.value ∙ known.in-None.is)
+        known.close.ensures.io;
+    }
+
+-- The values do not fit, and the socket closes.
+pub connection-read-io-close-in-Err-always : needs.connection-read-io-close-in-Err-always-goal
+connection-read-io-close-in-Err-always known =
+    own_steps λ now shut. inr (_, unwritten _ _
+      (sym known.find-question.ensures.value ∙ known.in-Some.is)
       (sym known.ask.ensures.value ∙ known.in-Err.is) shut)
 
 -- It closed.
@@ -247,7 +268,8 @@ pub connection-read-io-returns-in-Err : needs.connection-read-io-returns-in-Err-
 connection-read-io-returns-in-Err known =
     record {
       plain = tt;
-      io = unwritten _ (sym known.ask.ensures.value ∙ known.in-Err.is) known.close.ensures.io;
+      io = unwritten _ _ (sym known.find-question.ensures.value ∙ known.in-Some.is)
+        (sym known.ask.ensures.value ∙ known.in-Err.is) known.close-in-Err.ensures.io;
     }
 
 -- While the socket closes, after a question that was not answered.
@@ -256,7 +278,8 @@ pub connection-read-io-close-in_default-always
 connection-read-io-close-in_default-always known =
     let other : (rows : _) → known.converse_in.result ≢ Outcome.Rows rows =
         λ rows is. grind_qf (is, known.in_default.is) in
-    own_steps λ now shut. inr (_, not_answered _ known.in-Ok.field-0 _
+    own_steps λ now shut. inr (_, not_answered _ _ known.in-Ok.field-0 _
+      (sym known.find-question.ensures.value ∙ known.in-Some.is)
       (sym known.ask.ensures.value ∙ known.in-Ok.is)
       (rw (known.line.ensures.value, known.new.ensures.value) at known.converse_in.ensures.io)
       other shut)
@@ -264,6 +287,7 @@ connection-read-io-close-in_default-always known =
 -- While the answer comes.
 pub connection-read-io-returns : needs.connection-read-io-returns-goal
 connection-read-io-returns known =
+    let is = sym known.find-question.ensures.value ∙ known.in-Some.is in
     let asked = sym known.ask.ensures.value ∙ known.in-Ok.is in
     let talked = rw (known.line.ensures.value, known.new.ensures.value)
           at known.converse_in.ensures.io in
@@ -271,7 +295,7 @@ connection-read-io-returns known =
       inl way ↦
         record {
           plain = tt;
-          io = rw (way.value-is, way.io-is) (answered known.in-Ok.field-0 _ asked
+          io = rw (way.value-is, way.io-is) (answered _ known.in-Ok.field-0 _ is asked
             (rw way.in-Rows.is at talked));
         }
     | inr way ↦
@@ -280,7 +304,7 @@ connection-read-io-returns known =
         record {
           plain = tt;
           io = rw (way.value-is, way.io-is, way.reason_in.ensures.value)
-            (not_answered _ known.in-Ok.field-0 _ asked talked other
+            (not_answered _ _ known.in-Ok.field-0 _ is asked talked other
               way.close-in_default.ensures.io);
         }
     ]

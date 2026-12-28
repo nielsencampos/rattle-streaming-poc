@@ -47,11 +47,14 @@ pub enum Cause {
     BadPassword,
     /// Linux did not give the random bytes for SCRAM. Nothing was opened.
     NoRandom,
-    /// The question does not start with SELECT. Nothing was sent.
+    /// One of the questions does not start with SELECT. Nothing was sent.
     NotAQuestion,
-    /// A command, or the question, which comes after them, may not be prepared. Nothing was sent.
+    /// No question of `open` has this name. Nothing was sent.
+    NoQuestion,
+    /// A command or a question may not be prepared. The questions count after the commands. Nothing
+    /// was sent.
     NotPrepared { why: NotPrepared },
-    /// The values of the question do not fit in a message.
+    /// The values of a question do not fit in a message.
     Values { why: Refused },
     /// The command at this place changed so many rows, which is not what it had to.
     Rows { command: usize, count: u64 },

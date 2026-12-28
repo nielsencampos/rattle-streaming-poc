@@ -1,8 +1,9 @@
 -- What `pg_client` claims: `Talk` is what each message does, `Chat` how the bytes go and come under
 -- one deadline, `Secret` what a password needs before the socket, and `Connection` how a connection
 -- opens, is used and closes. The lemmas join them with the theorems of `session`: `Saves`, what
--- "saved", "not saved" and "not known" say of the socket, and `Enters`, that with a password no
--- command goes before the right signature of the server.
+-- "saved", "not saved" and "not known" say of the socket, `Enters`, that with a password no command
+-- goes before the right signature of the server, and `Questions`, that only a question of the list
+-- is asked, by its name.
 
 pub mod Chat
 pub mod Connection

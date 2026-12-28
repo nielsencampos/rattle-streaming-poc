@@ -96,7 +96,8 @@ UNSIGNED = "if authentication(line) != (12, signature) or authentication(line)[0
          'return start(asleep) if line.deadline else (None, "")', "exit code"),
         ("another random text", 'raise Ended("exchange: nonce")',
          'raise Ended(f"exchange: {nonce.decode()}")', "it said a secret"),
-        ("all goes well", 'prepared(event, question, moves)]', "b'']", "after the login"),
+        ("all goes well", 'prepared(event, question, moves, *sys.argv[11:])]', "b'']",
+         "after the login"),
     ],
 )  # fmt: skip
 def test_a_wrong_client_is_refused(

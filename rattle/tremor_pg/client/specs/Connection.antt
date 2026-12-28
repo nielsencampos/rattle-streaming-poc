@@ -14,6 +14,7 @@ from Rattle.pg_client.types use
     cause-Cause as Cause, connection-Connection as Connection, connection-Save as Save,
     connection-Who as Who, talk-Outcome as Outcome, talk-Talk as Talk
 from Rattle.pg_codec.specs.Request use startup, terminate
+from Rattle.pg_codec.specs.Tag use same
 from Rattle.pg_codec.types use request-Value as Value
 from Rattle.session.specs.Rules use asks_only
 from Rattle.session.specs.Saving use begin_bytes, start
@@ -27,19 +28,16 @@ from Rattle.std.specs.System.Linux use Appends
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ◌≢◌, ◌⊎◌
 from RattleIntegers.Integer use negsuc
 from RattleOwnership.References use RefValue
-from std.Bool use cond, false, true
+from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
 
 -- ---- What is sent to open
 
--- The name of the question: `question`, in ASCII.
-abbrev pub question_name : List ℕ
-question_name = [ 113, 117, 101, 115, 116, 105, 111, 110 ]
-
--- The question among the commands: its own name does not count.
-abbrev pub named : Statement → Statement
-named question = record question { name = record { now = question_name; }; }
+-- Whether every question starts with SELECT.
+abbrev pub all_ask : (questions : List Statement) → Bool
+all_ask [] = true
+all_ask (one ∷ others) = asks_only one.sql.now && all_ask others
 
 -- What `prepare` gave, after the message to enter.
 abbrev pub planned : (opening : List ℕ) → Result (Preparing × List ℕ) NotPrepared
@@ -47,15 +45,16 @@ abbrev pub planned : (opening : List ℕ) → Result (Preparing × List ℕ) Not
 planned opening (Ok (preparing, commands)) = Ok (opening, preparing, commands)
 planned opening (Err why) = Err (Cause.NotPrepared why)
 
--- The message to enter, and those that prepare the commands and, after them, the question, which
--- has to start with SELECT.
-abbrev pub plan : Who → List Statement → Statement → Result (List ℕ × Preparing × List ℕ) Cause
-plan who statements question =
+-- The message to enter, and those that prepare the commands and, after them, the questions, which
+-- all have to start with SELECT.
+abbrev pub plan : Who → (statements questions : List Statement)
+    → Result (List ℕ × Preparing × List ℕ) Cause
+plan who statements questions =
     elim (startup who.user.now who.database.now who.whole_tables who.application.now) [
         Ok opening ↦
           cond (usable who.password)
-            (cond (asks_only question.sql.now)
-              (planned opening (prepare (statements ++ [ named question ])))
+            (cond (all_ask questions)
+              (planned opening (prepare (statements ++ questions)))
               (Err Cause.NotAQuestion))
             (Err Cause.BadPassword)
       | Err why ↦ Err (Cause.Who why)
@@ -105,22 +104,25 @@ abbrev pub enters : Option Login → Talk
 enters login = Talk.Enter (entering login)
 
 -- What `go_in` did and gave: the clock, the socket, the entry and the commands, in this order. The
--- last two have the deadline of that clock. So no command goes before the entry ended well.
+-- last two have the deadline of that clock. So no command goes before the entry ended well. The
+-- connection keeps the list of the questions.
 pub data WentIn (port signals wait limit : ℕ) (login : Option Login)
-    (plan : List ℕ × Preparing × List ℕ) (before : List Exchange)
+    (plan : List ℕ × Preparing × List ℕ) (questions : RefValue (List Statement))
+    (before : List Exchange)
     : (after : List Exchange) → Result Connection Cause → Type 0 where
   no_clock : (after : List Exchange) (n : ℕ) (it : Appends clock before after)
       → it.call.result ≡ negsuc n
-      → WentIn port signals wait limit login plan before after (Err (Cause.Line (reason (suc n))))
+      → WentIn port signals wait limit login plan questions before after
+          (Err (Cause.Line (reason (suc n))))
   no_socket : (one after : List Exchange) (it : Appends clock before one) (why : Unopened)
       → SocketOpened port signals wait one after (Err why)
-      → WentIn port signals wait limit login plan before after (Err (not_open why))
+      → WentIn port signals wait limit login plan questions before after (Err (not_open why))
   not_in : (one two after : List Exchange) (it : Appends clock before one)
       (socket : Socket) (why : Cause)
       → SocketOpened port signals wait one two (Ok socket)
       → Stepped socket (deadline_after wait it.call) limit (enters login) plan.0 two after
           (Err why)
-      → WentIn port signals wait limit login plan before after (Err why)
+      → WentIn port signals wait limit login plan questions before after (Err why)
   not_prepared : (one two three after : List Exchange) (it : Appends clock before one)
       (socket : Socket) (why : Cause)
       → SocketOpened port signals wait one two (Ok socket)
@@ -128,15 +130,15 @@ pub data WentIn (port signals wait limit : ℕ) (login : Option Login)
           (Ok socket)
       → Stepped socket (deadline_after wait it.call) limit (Talk.Prepare plan.1) plan.2 three after
           (Err why)
-      → WentIn port signals wait limit login plan before after (Err why)
+      → WentIn port signals wait limit login plan questions before after (Err why)
   ready : (one two three after : List Exchange) (it : Appends clock before one) (socket : Socket)
       → SocketOpened port signals wait one two (Ok socket)
       → Stepped socket (deadline_after wait it.call) limit (enters login) plan.0 two three
           (Ok socket)
       → Stepped socket (deadline_after wait it.call) limit (Talk.Prepare plan.1) plan.2 three after
           (Ok socket)
-      → WentIn port signals wait limit login plan before after
-          (Ok (record { socket = socket; limit = limit; }))
+      → WentIn port signals wait limit login plan questions before after
+          (Ok (record { socket = socket; limit = limit; questions = questions; }))
 
 -- The same at any moment.
 pub data GoingIn (port signals wait limit : ℕ) (login : Option Login)
@@ -157,20 +159,23 @@ pub data GoingIn (port signals wait limit : ℕ) (login : Option Login)
       → GoingIn port signals wait limit login plan before now
 
 -- What `open` did and gave: nothing at all if the names, the password or the commands are wrong,
--- then the random text if there is a password, and then all the rest.
+-- then the random text if there is a password, and then all the rest. The questions are the ones
+-- that `what` prepares.
 pub data Opened (port signals wait limit : ℕ) (who : Who)
-    (what : Result (List ℕ × Preparing × List ℕ) Cause) (before : List Exchange)
+    (what : Result (List ℕ × Preparing × List ℕ) Cause) (questions : RefValue (List Statement))
+    (before : List Exchange)
     : (after : List Exchange) → Result Connection Cause → Type 0 where
   unplanned : (why : Cause) → what ≡ Err why
-      → Opened port signals wait limit who what before before (Err why)
+      → Opened port signals wait limit who what questions before before (Err why)
   no_random : (after : List Exchange) (plan : _) (why : Cause) → what ≡ Ok plan
       → Drew who.password before after (Err why)
-      → Opened port signals wait limit who what before after (Err why)
+      → Opened port signals wait limit who what questions before after (Err why)
   opened : (one after : List Exchange) (plan : _) (nonce : RefValue (List ℕ))
       (result : Result Connection Cause) → what ≡ Ok plan
       → Drew who.password before one (Ok nonce.now)
-      → WentIn port signals wait limit (login_with who.password nonce) plan one after result
-      → Opened port signals wait limit who what before after result
+      → WentIn port signals wait limit (login_with who.password nonce) plan questions one after
+          result
+      → Opened port signals wait limit who what questions before after result
 
 -- The same at any moment.
 pub data Opening (port signals wait limit : ℕ) (who : Who)
@@ -182,31 +187,45 @@ pub data Opening (port signals wait limit : ℕ) (who : Who)
       → GoingIn port signals wait limit (login_with who.password nonce) plan one now
       → Opening port signals wait limit who what before now
 
--- ---- The question
+-- ---- A question
 
--- What `read` did and gave.
-pub data Asked (it : Connection) (values : List Value) (wait : ℕ) (before after : List Exchange)
+-- The question with a name: the first one of the list that has it.
+abbrev pub find : (name : List ℕ) → (questions : List Statement) → Option Statement
+find _ [] = None
+find name (one ∷ others) = cond (same one.name.now name) (Some one) (find name others)
+
+-- What `read` did and gave. What goes out names the question of the list that has the name that was
+-- given. With a name that is not in the list, the socket closes and nothing goes out.
+pub data Asked (it : Connection) (name : List ℕ) (values : List Value) (wait : ℕ)
+    (before after : List Exchange)
     : Result (List (List (Option (List ℕ))) × Connection) Cause → Type 0 where
-  unwritten : (why : _) → ask question_name values ≡ Err why → Shut it.socket before after
-      → Asked it values wait before after (Err (Cause.Values why))
-  answered : (asked : _) (rows : List (List (Option (List ℕ))))
-      → ask question_name values ≡ Ok asked
+  not_there : find name it.questions.now ≡ None → Shut it.socket before after
+      → Asked it name values wait before after (Err Cause.NoQuestion)
+  unwritten : (question : Statement) (why : _) → find name it.questions.now ≡ Some question
+      → ask question.name.now values ≡ Err why → Shut it.socket before after
+      → Asked it name values wait before after (Err (Cause.Values why))
+  answered : (question : Statement) (asked : _) (rows : List (List (Option (List ℕ))))
+      → find name it.questions.now ≡ Some question
+      → ask question.name.now values ≡ Ok asked
       → EndsIn it.socket.line wait it.limit (Talk.Read asked.0 []) asked.1 before after
           (Outcome.Rows rows)
-      → Asked it values wait before after (Ok (rows, it))
-  not_answered : (middle : List Exchange) (asked : _) (outcome : Outcome)
-      → ask question_name values ≡ Ok asked
+      → Asked it name values wait before after (Ok (rows, it))
+  not_answered : (middle : List Exchange) (question : Statement) (asked : _) (outcome : Outcome)
+      → find name it.questions.now ≡ Some question
+      → ask question.name.now values ≡ Ok asked
       → EndsIn it.socket.line wait it.limit (Talk.Read asked.0 []) asked.1 before middle outcome
       → ((rows : _) → outcome ≢ Outcome.Rows rows)
       → Shut it.socket middle after
-      → Asked it values wait before after (Err (reason_in outcome))
+      → Asked it name values wait before after (Err (reason_in outcome))
 
 -- The same at any moment.
-abbrev pub Asking : Connection → List Value → (wait : ℕ) → (before now : List Exchange) → Type 0
-Asking it values wait before now =
-    ((asked : _) × (ask question_name values ≡ Ok asked)
+abbrev pub Asking : Connection → (name : List ℕ) → List Value → (wait : ℕ)
+    → (before now : List Exchange) → Type 0
+Asking it name values wait before now =
+    ((question : Statement) × (asked : _) × (find name it.questions.now ≡ Some question)
+      × (ask question.name.now values ≡ Ok asked)
       × ChattingIn it.socket.line wait it.limit (Talk.Read asked.0 []) asked.1 before now)
-    ⊎ ((why : Cause) × Asked it values wait before now (Err why))
+    ⊎ ((why : Cause) × Asked it name values wait before now (Err why))
 
 -- ---- A transaction
 

@@ -87,12 +87,15 @@ const PLACE_SQL: [u8; 137] = *b"\
 SELECT next_offset, last_record_offset, last_record_time_ms, last_record_key \
 FROM consumer_offsets WHERE topic = $1 AND partition_id = $2";
 
-/// The question to give with `STATEMENTS`. The client gives it a name of its own.
-pub(crate) const QUESTION: Statement<'static> = Statement {
-    name: b"",
+/// The name of that question.
+pub(crate) const PLACE: [u8; 8] = *b"question";
+
+/// The questions to give with `STATEMENTS`: only that one.
+pub(crate) const QUESTIONS: [Statement<'static>; 1] = [Statement {
+    name: &PLACE,
     sql: &PLACE_SQL,
     types: &[TEXT, INTEGER],
-};
+}];
 
 /// The commands to prepare when the connection opens: all that the rows of a part may name.
 pub const STATEMENTS: [Statement<'static>; 6] = [

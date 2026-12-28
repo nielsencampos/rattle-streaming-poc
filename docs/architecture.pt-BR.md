@@ -102,7 +102,7 @@ Uma biblioteca em Rattle, que salva no PostgreSQL deste computador, com uma cone
 
 ```mermaid
 flowchart TD
-    open["Conecta, entra e prepara<br/>os comandos e a pergunta"]
+    open["Conecta, entra e prepara<br/>os comandos e as perguntas"]
     read["Pergunta o offset"]
     send["BEGIN, e depois os comandos<br/>em grupos de até 1.000"]
     commit["COMMIT, sozinho"]
@@ -119,7 +119,7 @@ flowchart TD
     saved --> send
 ```
 
-O cliente pode entrar com uma senha, pelo `tremor_pg/scram`. Está provado que assim nenhum comando vai para o servidor antes da assinatura certa dele ([decisão 36](adr/0036-only-a-server-that-signs.pt-BR.md)). Com um PostgreSQL 19 real, uma senha errada para o cliente depois de uma tentativa, e ele não envia nenhuma prova a um servidor que não pede SCRAM. Se o programa quiser, o cliente também pede para não ler tabelas inteiras, ao entrar ([decisão 55](adr/0055-the-client-asks-not-to-read-whole-tables.pt-BR.md)). O SIGTERM interrompe a abertura e a pergunta na hora, mas não uma transação, que termina por si ou pelo seu tempo limite. As decisões [28](adr/0028-commit-goes-alone.pt-BR.md) a [35](adr/0035-a-signal-does-not-stop-a-save.pt-BR.md) têm os motivos.
+O cliente pode entrar com uma senha, pelo `tremor_pg/scram`. Está provado que assim nenhum comando vai para o servidor antes da assinatura certa dele ([decisão 36](adr/0036-only-a-server-that-signs.pt-BR.md)). Com um PostgreSQL 19 real, uma senha errada para o cliente depois de uma tentativa, e ele não envia nenhuma prova a um servidor que não pede SCRAM. Se o programa quiser, o cliente também pede para não ler tabelas inteiras, ao entrar ([decisão 55](adr/0055-the-client-asks-not-to-read-whole-tables.pt-BR.md)). O programa também entrega as perguntas ao abrir, e escolhe uma pelo nome. Está provado que só sai uma pergunta dessa lista ([decisão 67](adr/0067-many-questions-by-their-names.pt-BR.md)). O SIGTERM interrompe a abertura e a pergunta na hora, mas não uma transação, que termina por si ou pelo seu tempo limite. As decisões [28](adr/0028-commit-goes-alone.pt-BR.md) a [35](adr/0035-a-signal-does-not-stop-a-save.pt-BR.md) têm os motivos.
 
 ### Quando ninguém sabe
 

@@ -101,3 +101,23 @@ Con el catálogo entero, en la misma máquina de antes, las viejas y las nuevas 
 - Tomaba una línea correcta del log por errónea. Si el servidor se conecta de nuevo mientras PostgreSQL todavía se está deteniendo, es el propio PostgreSQL el que lo rechaza, con el código `57P03`. La frase para el asistente es la misma.
 
 **No verificado:** servidores en contenedores, cuya memoria el script no ve. Eso viene con sus imágenes.
+
+## El cliente en Rattle, con varias preguntas
+
+28/12/2026, en el mini PC. `open` recibe una lista de preguntas, y `read` elige una por su nombre ([decisión 67](../adr/0067-many-questions-by-their-names.es-419.md)). El mismo cliente sirve al consumer, así que las pruebas de este también cambiaron, y su imagen pública también cambia.
+
+**Fue rápido.** De la primera línea de la especificación al build con todas las pruebas, tardó menos de 20 minutos. Las pruebas del socket, del login y de la transacción solo tuvieron que llevar un campo más. Ningún contrato quedó más débil.
+
+**Lo que se trabó:**
+
+- **Una lista que vive tanto como el programa.** La conexión del consumer guarda su lista, así que la lista no puede ser de la función que la abre. El compilador pidió `const_eval` en la regla del crate. Con eso, los hechos de la prueba cambiaron de lugar, y una prueba tuvo que decir el nombre de la lista de comandos.
+- **Un lema que `grind` no encontró:** dos textos que el programa ve como los mismos son iguales. Por inducción, tomó pocas líneas.
+- **Un error en el servidor falso,** y no en el cliente. Respondía por una pregunta menos de las que el cliente había preparado, y el cliente lo rechazó, como debía.
+
+**El código se rompió a propósito, 13 veces,** como hacer siempre la primera pregunta, comparar solo el tamaño del nombre, o verificar solo la primera pregunta de la lista. Todas fueron rechazadas. Una de ellas, enviar el nombre que llegó antes de buscarlo, fue rechazada solo porque faltaba un campo en la prueba, así que vale menos como evidencia.
+
+**Los bytes del consumer son los mismos.** Que su pregunta tiene el nombre `question`, y que ninguna otra sale, está probado. Que los comandos no cambiaron está verificado solo con tests: el programa de antes y el de ahora leyeron los mismos dos tópicos, y los 748.414 bytes que PostgreSQL recibió de cada uno fueron iguales. Los mensajes del login quedaron afuera, porque cambian cada vez.
+
+**Con un PostgreSQL 19 real:** dos preguntas en cualquier orden y repetidas, también antes de un lote, un nombre que no existe, el nombre de un comando, y el error `42P05` para un nombre que viene dos veces.
+
+**No verificado:** ocho preguntas a la vez, que vienen con el servidor.

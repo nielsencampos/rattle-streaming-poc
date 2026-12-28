@@ -11,7 +11,7 @@ from Rattle.line.types use line-Line as Line, socket-Socket as Socket
 from Rattle.pg_client.specs.Chat use
     HeardOne, LastTurn, Reads, Went, begun, ended, ends, not_heard, not_sent, turned, unread
 from Rattle.pg_client.specs.Connection use
-    Stepped, enters, good, named, plan, planned
+    Stepped, all_ask, enters, good, plan, planned
 from Rattle.pg_client.specs.Secret use usable
 from Rattle.pg_client.specs.Talk use broke, entry_turn
 from Rattle.pg_client.types use
@@ -23,7 +23,6 @@ from Rattle.session.specs.Entry use entering, hear_entry
 from Rattle.session.specs.Lemmas.Entries use entered_is_signed, only_scram
 from Rattle.session.specs.Lemmas.Entry use
     Reached, SentBoth, SentFirst, Signed, sent_more, started, waited
-from Rattle.session.specs.Rules use asks_only
 from Rattle.session.specs.Steps use prepare
 from Rattle.session.types use
     entering-Entering as Entering, entering-Entry as Entry, entering-Login as Login,
@@ -193,10 +192,10 @@ only_opening (Err _) _ _ _ _ is = absurd (cc is)
 
 -- The first message that `open` sends is the one that names the user, the database and the program,
 -- and nothing else: it has no command.
-pub first_has_no_command : (who : Who) (statements : List Statement) (question : Statement)
-    (sent : List ℕ × Preparing × List ℕ) → plan who statements question ≡ Ok sent
+pub first_has_no_command : (who : Who) (statements questions : List Statement)
+    (sent : List ℕ × Preparing × List ℕ) → plan who statements questions ≡ Ok sent
     → startup who.user.now who.database.now who.whole_tables who.application.now ≡ Ok sent.0
-first_has_no_command who statements question sent =
+first_has_no_command who statements questions sent =
     only_opening (startup who.user.now who.database.now who.whole_tables who.application.now)
-      (usable who.password) (asks_only question.sql.now)
-      (prepare (statements ++ [ named question ])) sent
+      (usable who.password) (all_ask questions)
+      (prepare (statements ++ questions)) sent

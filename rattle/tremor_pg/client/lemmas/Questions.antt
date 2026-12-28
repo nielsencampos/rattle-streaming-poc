@@ -1,0 +1,122 @@
+-- What it means to choose a question by its name: only one that is in the list is found, and with
+-- that name, and none is found only if no question of the list has it. And in a list that `open`
+-- took, every question starts with SELECT.
+
+from Prim.Native.Nat use ℕ
+from Rattle.pg_client.specs.Connection use all_ask, find, plan, planned
+from Rattle.pg_client.specs.Secret use usable
+from Rattle.pg_client.types use cause-Cause as Cause, connection-Who as Who
+from Rattle.pg_codec.specs.Request use startup
+from Rattle.pg_codec.specs.Tag use same
+from Rattle.pg_codec.types use request-Refused as Refused
+from Rattle.session.specs.Rules use asks_only
+from Rattle.session.specs.Steps use prepare
+from Rattle.session.types use
+    preparing-NotPrepared as NotPrepared, preparing-Preparing as Preparing,
+    preparing-Statement as Statement
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ◌≢◌, ◌⊎◌
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- The words
+
+-- Whether a question is in a list.
+abbrev pub In : Statement → List Statement → Type 0
+In _ [] = ⊥
+In one (first ∷ others) = (one ≡ first) ⊎ In one others
+
+-- Both of two answers are yes.
+and_left : (a b : Bool) → a && b ≡ true → a ≡ true
+and_left true _ _ = refl
+and_left false _ is = absurd (cc is)
+
+and_right : (a b : Bool) → a && b ≡ true → b ≡ true
+and_right true _ is = is
+and_right false _ is = absurd (cc is)
+
+-- ---- The name
+
+-- Two texts that are the same, as the program sees it, are equal,
+same_is : (a b : List ℕ) → same a b ≡ true → a ≡ b
+same_is [] [] _ = refl
+same_is [] (_ ∷ _) is = absurd (cc is)
+same_is (_ ∷ _) [] is = absurd (cc is)
+same_is (x ∷ a) (y ∷ b) is =
+    let parts : (eqb x y ≡ true) × (same a b ≡ true) = grind_qf is in
+    let first : x ≡ y = grind only (parts.0) in
+    let rest = same_is a b parts.1 in
+    cc (first, rest)
+
+-- and a text is the same as itself.
+is_same : (a : List ℕ) → same a a ≡ true
+is_same [] = refl
+is_same (x ∷ a) = grind (is_same a)
+
+-- One step of `find`.
+one_step : (first : Bool) (one question : Statement) (rest : Option Statement)
+    → cond first (Some one) rest ≡ Some question
+    → ((first ≡ true) × (question ≡ one)) ⊎ (rest ≡ Some question)
+one_step true one question _ is = inl (refl, cc is)
+one_step false _ _ _ is = inr is
+
+-- The question that is found is in the list, and has the name.
+pub found_is : (name : List ℕ) (questions : List Statement) (question : Statement)
+    → find name questions ≡ Some question → In question questions × (question.name.now ≡ name)
+found_is _ [] _ is = absurd (cc is)
+found_is name (one ∷ others) question is =
+    elim (one_step (same one.name.now name) one question (find name others) is) [
+      inl way ↦
+        (inl way.1, ap (λ it. it.name.now) way.1 ∙ same_is one.name.now name way.0)
+    | inr later ↦
+        let (there, named) = found_is name others question later in (inr there, named)
+    ]
+
+-- If none is found, no question of the list has the name.
+pub none_has : (name : List ℕ) (questions : List Statement) (question : Statement)
+    → find name questions ≡ None → In question questions → question.name.now ≢ name
+none_has _ [] _ _ there _ = there
+none_has name (one ∷ others) question is (inl first) named =
+    let itself : same one.name.now name ≡ true =
+        rw (sym (ap (λ it. it.name.now) first), named) (is_same name) in
+    grind_qf (is, itself)
+none_has name (one ∷ others) question is (inr later) named =
+    none_has name others question (grind_qf is) later named
+
+-- ---- The list
+
+-- In a list where all ask, each one starts with SELECT.
+each_asks : (questions : List Statement) (question : Statement) → all_ask questions ≡ true
+    → In question questions → asks_only question.sql.now ≡ true
+each_asks [] _ _ there = absurd there
+each_asks (one ∷ others) question is (inl first) =
+    let this : asks_only one.sql.now ≡ true = and_left (asks_only one.sql.now) _ is in
+    rw first this
+each_asks (one ∷ others) question is (inr later) =
+    each_asks others question (and_right (asks_only one.sql.now) _ is) later
+
+-- The steps of `plan`, with their answers in the place of the calls.
+all_asked : (first : Result (List ℕ) Refused) (may select : Bool)
+    (prepared : Result (Preparing × List ℕ) NotPrepared) (sent : List ℕ × Preparing × List ℕ)
+    → elim first [
+        Ok opening ↦
+          cond may (cond select (planned opening prepared) (Err Cause.NotAQuestion))
+            (Err Cause.BadPassword)
+      | Err why ↦ Err (Cause.Who why)
+      ] ≡ Ok sent
+    → select ≡ true
+all_asked (Ok _) true true _ _ _ = refl
+all_asked (Ok _) true false _ _ is = absurd (cc is)
+all_asked (Ok _) false _ _ _ is = absurd (cc is)
+all_asked (Err _) _ _ _ _ is = absurd (cc is)
+
+-- If `open` had something to send, every question of its list starts with SELECT.
+pub only_selects : (who : Who) (statements questions : List Statement) (question : Statement)
+    (sent : List ℕ × Preparing × List ℕ) → plan who statements questions ≡ Ok sent
+    → In question questions → asks_only question.sql.now ≡ true
+only_selects who statements questions question sent is =
+    each_asks questions question
+      (all_asked (startup who.user.now who.database.now who.whole_tables who.application.now)
+        (usable who.password) (all_ask questions) (prepare (statements ++ questions)) sent is)

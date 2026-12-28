@@ -101,3 +101,23 @@ With the whole catalog, in the same machine as before, the old and the new ones 
 - It took a good line of the log for a wrong one. If the server connects again while PostgreSQL still stops, PostgreSQL itself says no, with the code `57P03`. The sentence for the assistant is the same.
 
 **Not checked:** servers in containers, whose memory the script does not see. That comes with their images.
+
+## The client in Rattle, with many questions
+
+2026-12-28, on the mini PC. `open` takes a list of questions, and `read` chooses one by its name ([decision 67](../adr/0067-many-questions-by-their-names.md)). The consumer uses the same client, so its proofs changed too, and so does its public image.
+
+**It went fast.** From the first line of the specification to the build with every proof, it took less than 20 minutes. The proofs of the socket, the login and the transaction only had to take one more field along. No contract got weaker.
+
+**What got stuck:**
+
+- **A list that lives as long as the program.** The connection of the consumer keeps its list, so the list may not be of the function that opens it. The compiler asked for `const_eval` in the rule of the crate. With it, the facts of the proof changed place, and one proof had to name the list of commands by itself.
+- **A lemma that `grind` did not find:** two texts that the program sees as the same are equal. By induction, it took a few lines.
+- **A mistake in the fake server,** and not in the client. It answered one question fewer than the client had prepared, and the client refused, as it should.
+
+**The code was broken on purpose, 13 times,** such as always asking the first question, comparing only the size of the name, or checking only the first question of the list. All were refused. One of them, sending the name that came before looking for it, was refused only because a field was missing in the proof, so it is weaker evidence.
+
+**The bytes of the consumer are the same.** That its question has the name `question`, and that no other goes out, is proved. That the commands did not change is only tested: the program from before and the one of now read the same two topics, and the 748,414 bytes that each one sent to PostgreSQL were equal. The messages of the login were left out, since they change each time.
+
+**With a real PostgreSQL 19:** two questions in any order and again, before a batch too, a name that does not exist, the name of a command, and the error `42P05` for a name that comes twice.
+
+**Not checked:** eight questions at once, which come with the server.

@@ -4,6 +4,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod Calls {𝓁} ⦃this_target : ThisTarget⦄ where
 
 use Rattle.consumer.crate.needs {𝓁} as needs
+from Rattle.consumer.crate.contracts {𝓁} use statements-STATEMENTS-value
 from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌^◌
 from Rattle.consumer.specs.Part use command_of, part_rows
 from Rattle.consumer.specs.Place use
@@ -51,10 +52,14 @@ the_one is = cc is
 
 -- ---- The place
 
--- The question that `open` got is the one of the specification.
+-- While the connection opens. The question that `open` got is the one of the specification.
+pub place-enter-io-open-always : needs.place-enter-io-open-always-goal
+place-enter-io-open-always known = own_steps λ now going. (statements-STATEMENTS-value, going)
+
+-- When it opened, or did not.
 pub place-enter-io-returns : needs.place-enter-io-returns-goal
 place-enter-io-returns known =
-    record { plain = tt; io = (known.STATEMENTS.result, known.open.ensures.io); }
+    record { plain = tt; io = (statements-STATEMENTS-value, known.open.ensures.io); }
 
 -- There is no clock.
 pub place-look-io-returns-in-Err : needs.place-look-io-returns-in-Err-goal

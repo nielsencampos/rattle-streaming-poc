@@ -97,7 +97,7 @@ fn begin(
     server: &Server,
     partition: Partition,
     teller: &mut Teller,
-) -> Result<(Connection, Option<Place>), Early>
+) -> Result<(Connection<'static>, Option<Place>), Early>
     requires { 0 < server.now.port }
 {
     let mut wait_ms = FIRST_WAIT_MS;
@@ -292,7 +292,7 @@ fn follow(
     settings: &Settings,
     server: Server,
     partition: Partition,
-    connection: Connection,
+    connection: Connection<'static>,
     place: Option<Place>,
     teller: Teller,
 )

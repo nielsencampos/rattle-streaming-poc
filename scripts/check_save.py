@@ -32,6 +32,7 @@ TEXT, BIGINT = 25, 20
 STEPS = ("enter", "prepare", "question", "begin", "group", "commit", "again")
 EVENT = b"INSERT INTO event VALUES ($1, $2)"
 QUESTION = b"select next from progress where topic = $1"
+FURTHER = b"select next + 1000 from progress where topic = $1"
 MOVES = b"update progress set next = $1 where topic = $2 and next = $3"
 READY, OPEN, FAILED = (message(b"Z", one) for one in (b"I", b"T", b"E"))
 PARSED, BOUND = message(b"1", b""), message(b"2", b"")
@@ -82,22 +83,29 @@ def refusal(severity: str, code: str) -> bytes:
     return message(b"E", fields.encode())
 
 
-def prepared(event: bytes = EVENT, question: bytes = QUESTION, moves: bytes = MOVES) -> bytes:
+def prepared(
+    event: bytes = EVENT,
+    question: bytes = QUESTION,
+    moves: bytes = MOVES,
+    other: str | None = None,
+) -> bytes:
     """
-    Writes the messages that prepare the two commands and the question.
+    Writes the messages that prepare the two commands and the questions.
 
     Args:
         event (bytes): The SQL that inserts an event.
         question (bytes): The SQL that asks for the offset.
         moves (bytes): The SQL that moves the offset.
+        other (str | None): The name of the other question, or None if there is none.
 
     Returns:
-        bytes: The three messages and a Sync, one after the other.
+        bytes: The messages and a Sync, one after the other.
     """
     return (
         parse(b"event", event, (TEXT, BIGINT))
         + parse(b"offset", moves, (BIGINT, TEXT, BIGINT))
         + parse(b"question", question, (TEXT,))
+        + (b"" if other is None else parse(other.encode(), FURTHER, (TEXT,)))
         + SYNC
     )
 
@@ -157,10 +165,25 @@ class Case(check_connect.Case):
     slow: float = 0  # seconds after each byte of the answer to COMMIT
     limits: tuple[int, int] = (5000, 5000)
     count: int = 2
+    other: str | None = None  # the name of a second question
+    asks: tuple[str, ...] = ()  # the names to ask, in place of the usual steps
     commands: tuple[str, ...] = ()
     steps: int | None = None  # how many requests the server must get
     header_only: bool = False  # nothing after a wrong size may be asked for
     got: list[bytes] = field(default_factory=list)
+
+
+def steps_of(case: Case) -> tuple[str, ...]:
+    """
+    Lists the steps that the server answers.
+
+    Args:
+        case (Case): The run.
+
+    Returns:
+        tuple[str, ...]: Their names, in order.
+    """
+    return (*STEPS[:2], *case.asks) if case.asks else STEPS
 
 
 def stages(says: dict[str, bytes]) -> Iterator[tuple[int, str]]:
@@ -231,6 +254,15 @@ def cases() -> list[Case]:
              says={"question": BOUND + row(None) + done("SELECT 1") + READY}, count=0),
         Case("fewer rows than it says", "unexpected",
              says={"question": BOUND + row(0) + done("SELECT 2") + READY}, steps=3),
+        # Which question: only the ones of the list, by their names.
+        Case("two questions, in any order", "offset 1000; offset 0; offset 0; offset 1000",
+             asks=("second", "question", "question", "second"), other="second", count=0, steps=7),
+        Case("a name that no question has", "offset 0; no question", asks=("question", "nobody"),
+             count=0, steps=3),
+        Case("the name of a command", "no question", asks=("event",), count=0, steps=2),
+        Case("the start of a name", "no question", asks=("quest",), count=0, steps=2),
+        Case("a question with an empty name", "not open: not prepared", other="", sockets=0,
+             steps=0),
         # Messages that are none.
         Case("a size below 4", "size 3 of 65536 in 90", header_only=True,
              says={"question": b"Z" + struct.pack(">i", 3) + right["question"]}),
@@ -327,6 +359,23 @@ def hold(case: Case, step: str) -> None:
     time.sleep(case.late.get(step, 0))
 
 
+def answers_of(case: Case) -> dict[str, bytes]:
+    """
+    Writes what the server answers in each step of a case.
+
+    Args:
+        case (Case): The run.
+
+    Returns:
+        dict[str, bytes]: The bytes, by the name of their step.
+    """
+    said = answers(0, case.count)
+    if case.other:
+        said["prepare"] = PARSED + said["prepare"]
+        said[case.other] = BOUND + row(1000) + done("SELECT 1") + READY
+    return said | case.says
+
+
 def talk(client: socket.socket, case: Case) -> None:
     """
     Answers each step, until the client leaves or the server has to.
@@ -335,9 +384,9 @@ def talk(client: socket.socket, case: Case) -> None:
         client (socket.socket): The connection.
         case (Case): The run. It keeps each request.
     """
-    said = answers(0, case.count) | case.says
+    said = answers_of(case)
     left = case.cut if case.cut is not None else sys.maxsize
-    for step in STEPS:
+    for step in steps_of(case):
         request = read_request(client, step == "enter")
         if not request or left == 0:
             return
@@ -348,7 +397,7 @@ def talk(client: socket.socket, case: Case) -> None:
         if step == case.silent:
             client.recv(1)
             return
-        answer = said[step][:left]
+        answer = said.get(step, b"")[:left]
         left -= len(answer)
         size = 1 if case.slow and step == "commit" else len(answer) or 1
         for at in range(0, len(answer), size):
@@ -414,7 +463,10 @@ def command(program: str, port: int, case: Case, folder: Path) -> list[str]:
         list[str]: The words of the command.
     """
     numbers = (port, *case.limits, 0, case.count, case.times)
-    plain = [program, *map(str, numbers), *case.commands]
+    questions = ["", "", "", " ".join(case.asks)] if case.asks or case.other is not None else []
+    if case.other is not None:
+        questions.append(case.other)
+    plain = [program, *map(str, numbers), *case.commands, *questions]
     if case.times > 1:
         return ["prlimit", f"--nofile={check_connect.FEW_DESCRIPTORS}", *plain]
     inject = [f"--inject={case.inject}"] if case.inject else []
@@ -438,7 +490,7 @@ def check_waits(case: Case, calls: list[str]) -> None:
             sent += 1
             # BEGIN, the commands and COMMIT are the fourth, the fifth and the sixth. Then comes the
             # question again, and the goodbye.
-            should = 4 <= sent <= 6 or '"X\\0\\0\\0\\4"' in call
+            should = (not case.asks and 4 <= sent <= 6) or '"X\\0\\0\\0\\4"' in call
             if deaf != should:
                 case.problems.append(f"it waited for the wrong descriptors before {call[:40]}")
 
@@ -453,6 +505,9 @@ def check_sent(case: Case) -> None:
     wanted = requests(0, case.count)
     if case.count == 0:
         wanted = [*wanted[:3], wanted[-1]]
+    if case.asks:
+        asked = [run(name.encode(), b"quakes") + SYNC for name in case.asks]
+        wanted = [wanted[0], prepared(other=case.other), *asked, wanted[-1]]
     if case.times == 1 and case.got != wanted[: len(case.got)]:
         case.problems.append(f"it sent {case.got}")
     if case.steps is not None and len(case.got) != case.steps:

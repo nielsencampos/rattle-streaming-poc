@@ -11,8 +11,6 @@ use session::{Command, Login, Preparing, Statement, ask, asks_only, begin, enter
 ghost { use Rattle.pg_client.specs.Connection as rules };
 ghost { from Rattle.std.specs.System.Io use Own };
 
-/// The name of the question among the commands that are prepared.
-const QUESTION: [u8; 8] = *b"question";
 /// How long the goodbye may take, in milliseconds.
 const GOODBYE_MS: u32 = 1_000;
 
@@ -20,11 +18,13 @@ const GOODBYE_MS: u32 = 1_000;
 ///
 /// It has no `Drop`, no `Copy` and no `Clone`, so the compiler refuses a program that forgets one,
 /// which would leave the descriptor open, and one that uses or closes it twice.
-pub struct Connection {
+pub struct Connection<'a> {
     /// The socket, which closes only once.
     socket: Socket,
     /// The largest message.
     limit: u32,
+    /// The questions that were prepared: the only ones that `read` may ask.
+    questions: &'a [Statement<'a>],
 }
 
 /// Who enters, and where.
@@ -46,9 +46,9 @@ pub struct Who<'a> {
 }
 
 /// How a transaction ended.
-pub enum Save {
+pub enum Save<'a> {
     /// PostgreSQL said that it is saved. If the connection is still good, it is here.
-    Saved { connection: Option<Connection> },
+    Saved { connection: Option<Connection<'a>> },
     /// It is not saved. The connection is closed.
     NotSaved { why: Cause },
     /// COMMIT may have gone out, and nobody knows. The connection is closed. Another one may still
@@ -76,12 +76,12 @@ fn deaf(line: Line) -> Line
     }
 }
 
-/// What to send to enter, and to prepare the commands and the question.
+/// What to send to enter, and to prepare the commands and the questions.
 ///
 /// Args:
 ///     who: The user, the database, the program and the password.
 ///     statements: The commands.
-///     question: The question. Its name is not used.
+///     questions: The questions.
 ///
 /// Returns:
 ///     The first message, where the preparing starts, and the bytes that prepare everything.
@@ -90,14 +90,14 @@ fn deaf(line: Line) -> Line
 ///     The first of these.
 ///     Who: If a name does not fit in the first message.
 ///     BadPassword: If this client cannot use the password.
-///     NotAQuestion: If the question does not start with SELECT.
-///     NotPrepared: If a command, or the question, may not be prepared.
+///     NotAQuestion: If a question does not start with SELECT.
+///     NotPrepared: If a command, or a question, may not be prepared.
 fn plan(
     who: &Who,
     statements: &[Statement],
-    question: Statement,
+    questions: &[Statement],
 ) -> Result<(Vec<u8>, Preparing, Vec<u8>), Cause>
-    ensures { result ≡ rules.plan who.now statements.now question }
+    ensures { result ≡ rules.plan who.now statements.now questions.now }
 {
     let mut startup = Vec::new();
     if let Err(why) = write_startup(
@@ -112,15 +112,13 @@ fn plan(
     if !usable(who.password) {
         return Err(Cause::BadPassword);
     }
-    if !asks_only(question.sql) {
-        return Err(Cause::NotAQuestion);
-    }
     let mut all = statements.to_vec();
-    all.push(Statement {
-        name: &QUESTION,
-        sql: question.sql,
-        types: question.types,
-    });
+    for &question in questions {
+        if !asks_only(question.sql) {
+            return Err(Cause::NotAQuestion);
+        }
+        all.push(question);
+    }
     match prepare(&all) {
         Ok((preparing, commands)) => Ok((startup, preparing, commands)),
         Err(why) => Err(Cause::NotPrepared { why }),
@@ -193,6 +191,7 @@ fn step(
 ///     startup: The first message.
 ///     preparing: Where the preparing starts.
 ///     commands: The bytes that prepare everything.
+///     questions: The questions, which the connection keeps.
 ///
 /// Returns:
 ///     The connection, ready to use.
@@ -208,7 +207,7 @@ fn step(
 #[partial]
 #[never_panics]
 #[unconfined]
-fn go_in(
+fn go_in<'a>(
     port: u16,
     signals: u32,
     limit_ms: u32,
@@ -217,14 +216,15 @@ fn go_in(
     startup: Vec<u8>,
     preparing: Preparing,
     commands: Vec<u8>,
-) -> Result<Connection, Cause>
+    questions: &'a [Statement<'a>],
+) -> Result<Connection<'a>, Cause>
     requires { 0 < port }
     always io {
         Own (rules.GoingIn port signals limit_ms limit login (startup, preparing, commands) io.old)
             io.log
     }
     ensures io {
-        rules.WentIn port signals limit_ms limit login (startup, preparing, commands)
+        rules.WentIn port signals limit_ms limit login (startup, preparing, commands) questions
             io.old io.new result
     }
 {
@@ -248,10 +248,14 @@ fn go_in(
         Talk::Prepare { preparing },
         commands,
     )?;
-    Ok(Connection { socket, limit })
+    Ok(Connection {
+        socket,
+        limit,
+        questions,
+    })
 }
 
-/// Opens a connection, enters, and prepares the commands and the question.
+/// Opens a connection, enters, and prepares the commands and the questions.
 ///
 /// Args:
 ///     port: The port, on this computer, and not 0.
@@ -260,15 +264,16 @@ fn go_in(
 ///     limit: The largest message.
 ///     who: Who enters, and where.
 ///     statements: The commands that `save` will use.
-///     question: The only one that `read` may ask. Its name is not used: it is always `question`,
-///         so no statement may have that name.
+///     questions: The only ones that `read` may ask, by their names. There may be none.
 ///
 /// Returns:
 ///     The connection, ready to use and with no transaction open. If `who` has a password, the
 ///     server signed before any command was sent.
 ///
 /// Raises:
-///     Who, BadPassword, NotAQuestion, NotPrepared, NoRandom: Before anything is opened.
+///     Who, BadPassword, NotAQuestion, NotPrepared, NoRandom: Before anything is opened. An empty
+///         name is `NotPrepared`, and one question that does not start with SELECT is enough for
+///         `NotAQuestion`.
 ///     Line: If the connection did not open or broke, if the time passed, if a signal came, or if
 ///         Linux refused a call.
 ///     Itself: If the socket connected to itself.
@@ -291,41 +296,64 @@ fn go_in(
 ///     what the client sent it.
 ///
 /// Not checked:
-///     That no statement has the name `question`.
+///     That the names are all different, among the statements and the questions together.
+///     PostgreSQL refuses the second command with the same name, with `42P05`, and then the
+///     connection does not open. That is only tested.
 #[partial]
 #[never_panics]
 #[unconfined]
-pub fn open(
+pub fn open<'a>(
     port: u16,
     signals: u32,
     limit_ms: u32,
     limit: u32,
     who: &Who,
     statements: &[Statement],
-    question: Statement,
-) -> Result<Connection, Cause>
+    questions: &'a [Statement<'a>],
+) -> Result<Connection<'a>, Cause>
     requires { 0 < port }
     always io {
         Own (rules.Opening port signals limit_ms limit who.now
-            (rules.plan who.now statements.now question) io.old) io.log
+            (rules.plan who.now statements.now questions.now) io.old) io.log
     }
     ensures io {
         rules.Opened port signals limit_ms limit who.now
-            (rules.plan who.now statements.now question) io.old io.new result
+            (rules.plan who.now statements.now questions.now) questions io.old io.new result
     }
 {
-    let (startup, preparing, commands) = plan(who, statements, question)?;
+    let (startup, preparing, commands) = plan(who, statements, questions)?;
     let nonce = draw(who.password)?;
     let login = login_with(who.password, &nonce);
     go_in(
-        port, signals, limit_ms, limit, login, startup, preparing, commands,
+        port, signals, limit_ms, limit, login, startup, preparing, commands, questions,
     )
 }
 
-/// Asks the question of `open`, outside a transaction.
+/// Finds a question by its name.
+///
+/// Args:
+///     questions: The questions.
+///     name: The name.
+///
+/// Returns:
+///     The first question with exactly this name, or `None` if there is none.
+fn find<'a>(questions: &'a [Statement<'a>], name: &[u8]) -> Option<Statement<'a>>
+    ensures { result ≡ rules.find name.now questions.now }
+{
+    for &question in questions {
+        if *question.name == *name {
+            return Some(question);
+        }
+    }
+    None
+}
+
+/// Asks one of the questions of `open`, outside a transaction.
 ///
 /// Args:
 ///     connection: The connection.
+///     name: The name of the question. It is looked for only among the questions of `open`, and
+///         never among its statements.
 ///     values: One for each `$` of the question.
 ///     limit_ms: How long it may take.
 ///
@@ -334,6 +362,7 @@ pub fn open(
 ///     that came.
 ///
 /// Raises:
+///     NoQuestion: If no question has this name, also if a statement has it. Nothing was sent.
 ///     Values: If they do not fit in a message. Nothing was sent.
 ///     Line: If the connection broke, if the time passed, if a signal came, or if Linux refused a
 ///         call.
@@ -346,16 +375,25 @@ pub fn open(
 #[partial]
 #[never_panics]
 #[unconfined]
-pub fn read(
-    connection: Connection,
+pub fn read<'a>(
+    connection: Connection<'a>,
+    name: &[u8],
     values: &[Value],
     limit_ms: u32,
-) -> Result<(Vec<Row>, Connection), Cause>
-    always io { Own (rules.Asking connection values.now limit_ms io.old) io.log }
-    ensures io { rules.Asked connection values.now limit_ms io.old io.new result }
+) -> Result<(Vec<Row>, Connection<'a>), Cause>
+    always io { Own (rules.Asking connection name.now values.now limit_ms io.old) io.log }
+    ensures io { rules.Asked connection name.now values.now limit_ms io.old io.new result }
 {
-    let Connection { socket, limit } = connection;
-    let (reading, opening) = match ask(&QUESTION, values) {
+    let Connection {
+        socket,
+        limit,
+        questions,
+    } = connection;
+    let Some(question) = find(questions, name) else {
+        line::close(socket);
+        return Err(Cause::NoQuestion);
+    };
+    let (reading, opening) = match ask(question.name, values) {
         Ok(asked) => asked,
         Err(why) => {
             line::close(socket);
@@ -367,7 +405,14 @@ pub fn read(
         rows: Vec::new(),
     };
     match converse_in(socket.line(), limit_ms, limit, first, opening) {
-        Outcome::Rows { rows } => Ok((rows, Connection { socket, limit })),
+        Outcome::Rows { rows } => Ok((
+            rows,
+            Connection {
+                socket,
+                limit,
+                questions,
+            },
+        )),
         outcome => {
             line::close(socket);
             Err(reason_in(outcome))
@@ -410,11 +455,15 @@ pub fn read(
 #[partial]
 #[never_panics]
 #[unconfined]
-pub fn save(connection: Connection, commands: &[Command], limit_ms: u32) -> Save
+pub fn save<'a>(connection: Connection<'a>, commands: &[Command], limit_ms: u32) -> Save<'a>
     always io { Own (rules.Saving connection commands limit_ms io.old) io.log }
     ensures io { rules.Finished connection commands limit_ms io.old io.new result }
 {
-    let Connection { socket, limit } = connection;
+    let Connection {
+        socket,
+        limit,
+        questions,
+    } = connection;
     let (saving, opening) = begin(commands);
     match converse_in(
         deaf(socket.line()),
@@ -426,7 +475,11 @@ pub fn save(connection: Connection, commands: &[Command], limit_ms: u32) -> Save
         Outcome::Saved { reuse } => {
             if reuse {
                 return Save::Saved {
-                    connection: Some(Connection { socket, limit }),
+                    connection: Some(Connection {
+                        socket,
+                        limit,
+                        questions,
+                    }),
                 };
             }
             line::close(socket);
@@ -473,7 +526,11 @@ pub fn close(connection: Connection)
     always io { Own (rules.Closing connection io.old) io.log }
     ensures io { rules.Closed connection io.old io.new }
 {
-    let Connection { socket, limit: _ } = connection;
+    let Connection {
+        socket,
+        limit: _,
+        questions: _,
+    } = connection;
     let mut goodbye = Vec::new();
     write_terminate(&mut goodbye);
     if let Ok(deadline) = deadline_in(GOODBYE_MS) {

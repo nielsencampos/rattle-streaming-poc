@@ -4,6 +4,7 @@ pub mod Digits
 pub mod Facts
 pub mod Order
 pub mod Parts
+pub mod Place
 pub mod Settings
 pub mod Settling
 pub mod Taking

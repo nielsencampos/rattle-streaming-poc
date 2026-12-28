@@ -349,7 +349,7 @@ def test_where_the_program_in_rattle_comes_from(built: tuple[str, Path], tmp_pat
         "tremor.rattle.revision": pins["COMMIT"],
         "tremor.compiler.sha256": pins["COMPILER_SHA256"],
         "tremor.program.sha256": inside,
-        "tremor.proofs": "https://github.com/nielsencampos/rattle-streaming-poc/pull/129",
+        "tremor.proofs": "https://github.com/nielsencampos/rattle-streaming-poc/pull/151",
     }
     changed = [*git, "diff", "--stat", "--exit-code", revision, "--", "rattle"]
     seen = subprocess.run(changed, capture_output=True, text=True, check=False)

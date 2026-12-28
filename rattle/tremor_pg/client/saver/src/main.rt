@@ -22,6 +22,10 @@ use telling::told_broken;
 const TOPIC: [u8; 6] = *b"quakes";
 /// The largest message.
 const LIMIT: u32 = 65_536;
+/// The usual question: the offset.
+const OFFSET: &str = "select next from progress where topic = $1";
+/// The other question: the offset, and 1,000 more, so that nobody takes one answer for the other.
+const FURTHER: &[u8] = b"select next + 1000 from progress where topic = $1";
 /// The numbers of the types TEXT and BIGINT.
 const TEXT: u32 = 25;
 const BIGINT: u32 = 20;
@@ -96,6 +100,7 @@ fn told(why: Cause) -> String {
         Cause::BadPassword => format!("bad password"),
         Cause::NoRandom => format!("no random bytes"),
         Cause::NotAQuestion => format!("not a question"),
+        Cause::NoQuestion => format!("no question"),
         Cause::NotPrepared { why: _ } => format!("not prepared"),
         Cause::Values { why: _ } => format!("wrong values"),
         Cause::Rows { command, count } => format!("command {command} changed {count} rows"),
@@ -142,19 +147,30 @@ fn told_offset(rows: &[Row]) -> String {
     format!("{} rows", rows.len())
 }
 
-/// Asks for the offset.
+/// Asks one question about the topic.
 ///
 /// Args:
 ///     connection: The connection.
+///     name: The name of the question.
 ///     limit_ms: How long it may take, in milliseconds.
 ///     said: The words for the output, which get what happened.
 ///
 /// Returns:
 ///     The connection, or `None` if it did not work, since it is closed then.
-fn ask(connection: Connection, limit_ms: u32, said: &mut String) -> Option<Connection>
+fn ask<'a>(
+    connection: Connection<'a>,
+    name: &[u8],
+    limit_ms: u32,
+    said: &mut String,
+) -> Option<Connection<'a>>
     always io { ⊤ }
 {
-    match read(connection, &[Value::Bytes { bytes: &TOPIC }], limit_ms) {
+    match read(
+        connection,
+        name,
+        &[Value::Bytes { bytes: &TOPIC }],
+        limit_ms,
+    ) {
         Ok((rows, connection)) => {
             said.push_str(&told_offset(&rows));
             Some(connection)
@@ -176,7 +192,7 @@ fn ask(connection: Connection, limit_ms: u32, said: &mut String) -> Option<Conne
 ///
 /// Returns:
 ///     How the transaction ended.
-fn store(connection: Connection, limit_ms: u32, first: i64, count: u32) -> Save
+fn store<'a>(connection: Connection<'a>, limit_ms: u32, first: i64, count: u32) -> Save<'a>
     always io { ⊤ }
 {
     let mut names: Vec<String> = Vec::new();
@@ -233,7 +249,7 @@ fn store_once(connection: Connection, limit_ms: u32, first: i64, count: u32, sai
             connection: Some(connection),
         } => {
             said.push_str("; saved; ");
-            if let Some(connection) = ask(connection, limit_ms, said) {
+            if let Some(connection) = ask(connection, b"question", limit_ms, said) {
                 close(connection);
             }
         }
@@ -243,23 +259,52 @@ fn store_once(connection: Connection, limit_ms: u32, first: i64, count: u32, sai
     }
 }
 
+/// Lists the questions of the arguments.
+///
+/// Args:
+///     question: The SQL that asks for the offset.
+///     other: The name of the other question, or `None` to have only one.
+///
+/// Returns:
+///     The questions, with the one of the offset first.
+fn listed<'a>(question: &'a str, other: Option<&'a str>) -> Vec<Statement<'a>> {
+    let mut questions = Vec::new();
+    questions.push(Statement {
+        name: b"question",
+        sql: question.as_bytes(),
+        types: &[TEXT],
+    });
+    if let Some(name) = other {
+        questions.push(Statement {
+            name: name.as_bytes(),
+            sql: FURTHER,
+            types: &[TEXT],
+        });
+    }
+    questions
+}
+
 /// Opens a connection with the commands of the arguments.
 ///
 /// Args:
 ///     port: The port of PostgreSQL, which is not 0.
 ///     signals: The descriptor of the signals.
+///     questions: The questions.
 ///
 /// Returns:
 ///     The connection.
 ///
 /// Raises:
 ///     The `Cause` that `open` of the client gives.
-fn enter(port: u16, signals: u32) -> Result<Connection, Cause>
+fn enter<'a>(
+    port: u16,
+    signals: u32,
+    questions: &'a [Statement<'a>],
+) -> Result<Connection<'a>, Cause>
     requires { 0 < port }
     always io { ⊤ }
 {
     let event = text_or(7, "INSERT INTO event VALUES ($1, $2)");
-    let question = text_or(8, "select next from progress where topic = $1");
     let moves = text_or(
         9,
         "update progress set next = $1 where topic = $2 and next = $3",
@@ -283,16 +328,43 @@ fn enter(port: u16, signals: u32) -> Result<Connection, Cause>
             types: &[BIGINT, TEXT, BIGINT],
         },
     ];
-    let asked = Statement {
-        name: b"",
-        sql: question.as_bytes(),
-        types: &[TEXT],
-    };
-    open(port, signals, argument(2), LIMIT, &who, &statements, asked)
+    open(
+        port,
+        signals,
+        argument(2),
+        LIMIT,
+        &who,
+        &statements,
+        questions,
+    )
 }
 
-/// Goes through all the steps once: opens, asks for the offset, and saves a batch if it is asked
-/// to.
+/// Asks the questions whose names are in an argument, one after the other.
+///
+/// Args:
+///     connection: The connection.
+///     said: The words for the output, which get what happened.
+///
+/// Returns:
+///     The connection, or `None` if one did not work, since it is closed then.
+fn ask_all<'a>(connection: Connection<'a>, said: &mut String) -> Option<Connection<'a>>
+    always io { ⊤ }
+{
+    let names = text_or(10, "question");
+    let mut ready = connection;
+    for name in names.split(' ') {
+        if !said.is_empty() {
+            said.push_str("; ");
+        }
+        match ask(ready, name.as_bytes(), argument(2), said) {
+            Some(connection) => ready = connection,
+            None => return None,
+        }
+    }
+    Some(ready)
+}
+
+/// Goes through all the steps once: opens, asks the questions, and saves a batch if it is asked to.
 ///
 /// Args:
 ///     port: The port of PostgreSQL, which is not 0.
@@ -305,10 +377,13 @@ fn once(port: u16, signals: u32) -> String
     always io { ⊤ }
 {
     let mut said = String::new();
-    match enter(port, signals) {
+    let question = text_or(8, OFFSET);
+    let other = std::env::args().nth(11);
+    let questions = listed(&question, other.as_deref());
+    match enter(port, signals, &questions) {
         Ok(connection) => {
             let count = argument(5);
-            if let Some(connection) = ask(connection, argument(2), &mut said) {
+            if let Some(connection) = ask_all(connection, &mut said) {
                 if count == 0 {
                     close(connection);
                     return said;
@@ -343,12 +418,15 @@ fn go_on(port: u16, signals: u32, end: i64, count: u32) -> String
     requires { 0 < port }
     always io { ⊤ }
 {
-    let mut connection = match enter(port, signals) {
+    let question = text_or(8, OFFSET);
+    let questions = listed(&question, None);
+    let mut connection = match enter(port, signals, &questions) {
         Ok(connection) => connection,
         Err(why) => return format!("not open: {}", told(why)),
     };
     loop {
-        let (rows, ready) = match read(connection, &[Value::Bytes { bytes: &TOPIC }], argument(2)) {
+        let values = [Value::Bytes { bytes: &TOPIC }];
+        let (rows, ready) = match read(connection, b"question", &values, argument(2)) {
             Ok(answer) => answer,
             Err(why) => return told(why),
         };
@@ -427,6 +505,8 @@ fn run(signals: &Signals) -> u8
 /// Takes a port, the limits to open and read and to save, in milliseconds, the first number, how
 /// many events, how many times, and perhaps other commands for the events, the question and the
 /// offset. With 0 times, it saves batches of so many events until the offset gets to that number.
+/// After them may come the names of the questions to ask, in order, with a space between two, and
+/// then the name of another question to prepare. Without them, it has and asks only `question`.
 ///
 /// The password is in the variable `SAVER_PASSWORD`, since anybody on the computer can read the
 /// arguments. Without the variable there is none, and an empty one is refused. The user is in

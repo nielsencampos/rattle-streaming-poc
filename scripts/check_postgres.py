@@ -91,7 +91,8 @@ def program(
             first (int): The offset where the batch starts.
             count (int): How many events it has.
             *more (str): The SQL to use in place of the usual one: the event, the question and the
-                offset, in this order.
+                offset, in this order. An empty text leaves the usual one. Then the names of the
+                questions to ask, with a space between two, and the name of one more to prepare.
             times (int): How many times it connects, one after the other.
             save_ms (int): The time to save, in milliseconds.
 
@@ -409,6 +410,57 @@ def refused(admin: Admin, run: Program) -> Iterator[tuple[str, object, object]]:
     yield "what stayed after the questions", state(admin), (2503, 2503)
 
 
+def chosen(admin: Admin, run: Program) -> Iterator[tuple[str, object, object]]:
+    """
+    Chooses among two questions by their names, and gives names that must not work.
+
+    Args:
+        admin (Admin): The connection to PostgreSQL.
+        run (Program): What runs the program.
+
+    Yields:
+        tuple[str, object, object]: What each case is about, what it found and what it wanted.
+    """
+    usual = ("", "", "")
+    here, more = "offset 2503", "offset 3503"
+    yield (
+        "two questions, in any order and again",
+        run(0, 0, *usual, "second question question second second", "second"),
+        "; ".join((more, here, here, more, more)),
+    )
+    yield (
+        "a name that no question has",
+        run(0, 0, *usual, "second nobody", "second"),
+        f"{more}; no question",
+    )
+    for name in ("event", "offset"):
+        yield (
+            f"the name of a command: {name}",
+            run(0, 0, *usual, f"question {name}", "second"),
+            f"{here}; no question",
+        )
+        yield (
+            f"a question with the name of a command: {name}",
+            run(0, 0, *usual, "question", name),
+            "not open: ERROR 42P05",
+        )
+    yield (
+        "two questions with the same name",
+        run(0, 0, *usual, "question", "question"),
+        "not open: ERROR 42P05",
+    )
+    yield "a question with no name", run(0, 0, *usual, "question", ""), "not open: not prepared"
+    yield "what stayed after the names", state(admin), (2503, 2503)
+    yield "    and no connection was left", waits(admin, NOBODY), True
+    yield (
+        "a batch after both, and the offset again",
+        run(2503, 1, *usual, "second question", "second"),
+        f"{more}; {here}; saved; offset 2504",
+    )
+    admin.execute("delete from event where n = 2503")
+    admin.execute("update progress set next = 2503")
+
+
 def cut(admin: Admin, run: Program, address: str) -> Iterator[tuple[str, object, object]]:
     """
     Lets the time end with the transaction open: the client closes, and PostgreSQL undoes it.
@@ -645,7 +697,8 @@ def main() -> int:
             run = program(path, port)
             parts = (right_entries(admin, path, port), refused_entries(admin, path, port, name),
                      unsigned(admin, path, port),
-                     plain(admin, run), refused(admin, run), cut(admin, run, address),
+                     plain(admin, run), refused(admin, run), chosen(admin, run),
+                     cut(admin, run, address),
                      unknown(admin, run), gap(admin, run),
                      same_key(admin, run, address), by_index(admin, path, port))  # fmt: skip
             for part in parts:
