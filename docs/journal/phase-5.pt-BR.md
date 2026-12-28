@@ -1687,3 +1687,23 @@ Isso não se repetiu em 30 medidas, 10 delas com os outros grupos ao mesmo tempo
 **Visto falhar:** dez mudanças, uma de cada vez: `restart: always`, `restart: no`, um `shell` em volta do programa, o usuário `root`, uma senha na imagem, uma rede própria, o tópico que não é entregue, uma imagem sem digest, outra versão do Go no `go.mod`, e o programa saindo com código 1.
 
 **Não conferido:** um computador que reinicia de verdade, outra arquitetura além de `amd64`, e a imagem com limites de CPU e de memória, que são do ensaio.
+
+## A imagem do consumer em Python
+
+28/12/2026, no mesmo lugar. Ela segue a forma da de Go, e nada em `python/src/` mudou.
+
+- **O que há nela:** o Python 3.15.3 sobre o Debian, os pacotes do `uv.lock` sem as ferramentas de desenvolvimento, e o código do consumer e do producer, porque o primeiro usa a mensagem e as configurações do segundo. Ela roda como `nobody`, que não pode escrever na pasta do programa.
+- **O tamanho:** 68,1 MB comprimida, e 283 MB no disco. Os pacotes têm 73 MB. Ela não usa o Alpine porque o `confluent-kafka` não tem nada pronto para ele.
+- **O código é copiado, e não instalado.** Instalar o projeto traria o `hatchling` e o que ele precisa, e o `uv.lock` não fixa as versões deles.
+- **O `uv` só constrói.** Ele vem de uma imagem própria, também com digest, e não vai para a final. O programa inicia sem nada na frente, então o sinal do `docker stop` chega direto nele.
+
+**O teste é o de Go,** com um nome a mais na lista. O consumer em Python passa por tudo na primeira vez: 3.000 records, `docker stop`, uma senha errada, `kill -9` no meio de uma parte, e nenhuma senha dentro. Aqui, leva 37 segundos. O teste mudou em dois lugares:
+
+- **Uma linha que só tira arquivos pode ter um `*`.** A lista ao lado do `Dockerfile` deixa de fora o `__pycache__` que o Python faz ao lado do código. As linhas que deixam algo entrar continuam sem poder.
+- **A versão do Python** tem de ser a do `.python-version`.
+
+Antes disso, o `compare_consumers.py` rodou a imagem e o `uv run consume` nos seus dois tópicos, e os dois deixaram o mesmo.
+
+**Visto falhar:** 13 mudanças, uma de cada vez. Na lista: o `.env`, o `.git`, tudo de `python/`, e nenhuma primeira linha que recusa tudo. Na imagem: outra versão do Python, nenhum digest, um `shell` em volta do programa, o usuário `root`, uma senha, e nenhum código do producer. E `restart: always`, `restart: no`, e o programa saindo com código 1.
+
+**Não conferido:** o mesmo que na de Go. Além disso, a construção aqui usou a rede da máquina, por um proxy. A normal está no CI.

@@ -1,6 +1,8 @@
-# Only what the image needs, so no .env and no .git can ever go in.
+# Docker gets nothing of the project but these, so .env and .git never go in.
 *
-!pyproject.toml
-!uv.lock
-!src/tremor_consumer/**/*.py
-!src/tremor_producer/**/*.py
+!python/pyproject.toml
+!python/uv.lock
+!python/src/tremor_consumer
+!python/src/tremor_producer
+# What Python leaves beside the code, on the machine that builds the image.
+**/__pycache__

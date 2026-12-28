@@ -21,7 +21,7 @@ The address is always `127.0.0.1`, the database is `tremor` and the partition is
 
 ### In a container
 
-The one in Go also has an image. From the root of the project, with Kafka and PostgreSQL running and `.env` ready, these commands build and start it, show its log, and stop it:
+The ones in Go and in Python also have an image: `consume-go` and `consume-python`. From the root of the project, with Kafka and PostgreSQL running and `.env` ready, these commands build and start the one in Go, show its log, and stop it. For the one in Python, only the name changes:
 
 ```bash
 docker compose --env-file .env -f docker/docker-compose.yml up --detach --build consume-go

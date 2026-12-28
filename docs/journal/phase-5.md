@@ -1687,3 +1687,23 @@ It did not happen again in 30 measurements, 10 of them with the other groups at 
 **Seen failing:** ten changes, one at a time: `restart: always`, `restart: no`, a shell around the program, the user `root`, a password in the image, a network of its own, the topic not handed over, an image with no digest, another version of Go in `go.mod`, and the program leaving with code 1.
 
 **Not checked:** a computer that really starts again, another architecture than `amd64`, and the image with limits of CPU and memory, which are of the rehearsal.
+
+## The image of the consumer in Python
+
+2026-12-28, in the same place. It has the form of the one of Go, and nothing in `python/src/` changed.
+
+- **What is in it:** Python 3.15.3 on Debian, the packages of `uv.lock` with no development tools, and the code of the consumer and of the producer, since the first one uses the message and the settings of the second. It runs as `nobody`, which cannot write in the folder of the program.
+- **Its size:** 68.1 MB compressed, and 283 MB on the disk. The packages have 73 MB. It is not Alpine because `confluent-kafka` has nothing ready for it.
+- **The code is copied, and not installed.** To install the project would bring `hatchling` and what it needs, and `uv.lock` does not fix the versions of these.
+- **`uv` only builds.** It comes from an image of its own, with a digest too, and does not go to the final one. The program starts with nothing in front of it, so the signal of `docker stop` goes straight to it.
+
+**The test is the one of Go,** with one more name in the list. The consumer in Python passes all of it the first time: 3,000 records, `docker stop`, a wrong password, `kill -9` in the middle of a part, and no password inside. Here it takes 37 seconds. The test changed in two places:
+
+- **A line that only takes files away may have a `*`.** The list beside the `Dockerfile` leaves out the `__pycache__` that Python makes beside the code. The lines that let something in still may not.
+- **The version of Python** has to be the one of `.python-version`.
+
+Before that, `compare_consumers.py` ran the image and `uv run consume` in its two topics, and both left the same.
+
+**Seen failing:** 13 changes, one at a time. In the list: `.env`, `.git`, everything of `python/`, and no first line that refuses all. In the image: another version of Python, no digest, a shell around the program, the user `root`, a password, and no code of the producer. And `restart: always`, `restart: no`, and the program leaving with code 1.
+
+**Not checked:** the same as in the one of Go. Also, the build ran here with the network of the machine, through a proxy. The normal one is in the CI.
