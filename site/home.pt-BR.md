@@ -20,7 +20,7 @@ O que foi tentado, o que travou, como foi resolvido e quanto tempo levou.
 - [Fase 2](../docs/journal/phase-2.pt-BR.md): as mensagens do Kafka, provadas em Rattle e testadas com um broker real, e os dois pontos cegos das provas que a revisão achou.
 - [Fase 3](../docs/journal/phase-3.pt-BR.md): o cliente Kafka, provado em Rattle e testado com um Kafka real que para, morre e volta, o que a revisão conseguiu fazer a prova aceitar, e o defeito que os testes acharam no nosso producer.
 - [Fase 4](../docs/journal/phase-4.pt-BR.md): o cliente PostgreSQL, provado em Rattle, a entrada com senha, só em um servidor que assina, as mortes no meio de lotes com um PostgreSQL real, e o que fazer quando ninguém sabe se um lote foi salvo.
-- [Fase 5](../docs/journal/phase-5.pt-BR.md): o consumer de terremotos, em andamento. O de Rattle está escrito, com o caminho do offset provado, e os de Python e Go deixam as mesmas tabelas. As [imagens](../docs/consumer.pt-BR.md#em-um-contêiner) são públicas. Falta um ensaio com o catálogo inteiro.
+- [Fase 5](../docs/journal/phase-5.pt-BR.md): o consumer de terremotos, em Rattle, com o caminho do offset provado, e outros dois, em Python e em Go, para conferi-lo. Os três leram os 4.937.093 eventos do catálogo inteiro da USGS e deixaram as mesmas tabelas, sem perder nem repetir nenhum. As [imagens](../docs/consumer.pt-BR.md#em-um-contêiner) deles são públicas.
 
 ## O que é
 
@@ -28,7 +28,7 @@ A USGS publica os terremotos do mundo todo. Um producer, em Python, lê esses da
 
 ## Em que ponto está
 
-As Fases 0 a 4 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas. A Fase 5, o consumer de terremotos, está em andamento.
+As Fases 0 a 5 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas. A próxima é a Fase 6, a dos servidores MCP.
 
 | Fase | O que traz | Situação |
 |---|---|---|
@@ -37,7 +37,7 @@ As Fases 0 a 4 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas
 | 2 | As mensagens do Kafka, em Rattle | Pronta |
 | 3 | Cliente Kafka, em Rattle | Pronta |
 | 4 | Cliente PostgreSQL, em Rattle | Pronta |
-| 5 | Consumer de terremotos, em Rattle, conferido por outros em Python e em Go | Em andamento |
+| 5 | Consumer de terremotos, em Rattle, conferido por outros em Python e em Go | Pronta |
 | 6 | Servidores MCP, para perguntar sobre os terremotos | Não começou |
 | 7 | Relatório e revisão final | Só este site |
 
@@ -74,7 +74,7 @@ As Fases 0 a 4 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas
 
 - Que essas respostas são as que o Kafka mandou. Um Kafka real foi parado, morto e limitado, e o cliente foi morto 689 vezes em uma execução: nada se perdeu, se repetiu ou saiu de ordem.
 - Que o PostgreSQL guarda o que confirmou e desfaz uma transação cuja conexão fechou antes do `COMMIT`. Em uma execução com um PostgreSQL real, o cliente foi morto ou avisado para sair mais de 600 vezes, e o servidor caiu 12 vezes: nada se perdeu nem se repetiu.
-- O resto do consumer: o SQL, o log, as esperas, e o que acontece quando ele é morto, ou quando os servidores dele são mortos, parados ou congelados. Outros dois consumers, em Python e em Go, deixam as mesmas tabelas.
+- O resto do consumer: o SQL, o log, as esperas, e o que acontece quando ele é morto, ou quando os servidores dele são mortos, parados ou congelados. Outros dois consumers, em Python e em Go, deixam as mesmas tabelas, também com o catálogo inteiro da USGS.
 - O producer, que é em Python. A primeira execução real dele publicou 1.812 terremotos no Kafka.
 - Que um decodificador mantém a mesma pilha e não reserva memória antes das suas conferências, com quantos itens forem. Testes com um milhão de itens mostram isso, e o código usa laços, sem recursão.
 - O que os valores do Kafka querem dizer, como um offset −1 com erro. As especificações dizem quais bytes vêm, não o que o Kafka quer dizer com eles.

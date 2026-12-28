@@ -312,7 +312,7 @@ README.md                where to start
 | The program of the consumer in Go | Go | 5 | Tested with a real Kafka and a real PostgreSQL, also stopped and killed |
 | The images of the three consumers | Docker | 5 | Tested in real containers, also stopped and killed. The CI tests the public one in Rattle, and only the machine that has the compiler builds it |
 | An image with the compiler, to repeat the proofs | Docker | 5 | All the proofs ran in it, from zero. The CI does not build it |
-| The comparison of what the consumers leave | Python | 5 | The three leave the same. Also tested with wrong ones |
+| The comparison of what the consumers leave | Python | 5 | The three leave the same, also with the whole catalog of the USGS. Also tested with wrong ones |
 | The other two consumers, which check it | Python and Go | 5 | Ready |
 | MCP servers | Rattle, Go and Python | 6 | Planned |
 

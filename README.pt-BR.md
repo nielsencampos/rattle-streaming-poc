@@ -44,7 +44,7 @@ As linhas cheias já funcionam. As pontilhadas ainda vão chegar. O consumer é 
 | 2 | As mensagens do Kafka, em Rattle | ✅ Pronta, [diário](docs/journal/phase-2.pt-BR.md) |
 | 3 | O cliente Kafka, em Rattle | ✅ Pronta, [diário](docs/journal/phase-3.pt-BR.md) |
 | 4 | O cliente PostgreSQL, em Rattle | ✅ Pronta, [diário](docs/journal/phase-4.pt-BR.md) |
-| 5 | O consumer de terremotos, em Rattle, conferido por outros em Python e em Go | 🚧 Em andamento, [diário](docs/journal/phase-5.pt-BR.md) |
+| 5 | O consumer de terremotos, em Rattle, conferido por outros em Python e em Go | ✅ Pronta, [diário](docs/journal/phase-5.pt-BR.md) |
 | 6 | Os servidores MCP, para assistentes de IA | ⏳ A fazer |
 | 7 | Relatório final e entrega | ⏳ A fazer |
 
@@ -97,7 +97,7 @@ A Fase 5 escreveu o programa que junta os dois clientes: ele confere cada terrem
 - Cada tentativa recebe os próximos records, em ordem, e o offset que a tentativa anterior deixou.
 - No início, o primeiro record só é tido como já salvo se for o último que o banco tem: o mesmo offset, o mesmo horário e a mesma chave.
 
-Três linhas que juntam essas partes ficam fora do alcance da prova, e só os testes veem um erro ali. O que vai para o log e quando, as esperas no início e como o programa termina são só testados, e o SQL também. O programa foi morto, e um Kafka real e um PostgreSQL real foram mortos, parados e congelados: nada se perdeu nem se repetiu. Os consumers em Python e em Go, escritos à parte a partir dos mesmos textos, menos um comando SQL que os três dividem, deixaram as mesmas tabelas com os mesmos tópicos. A fase segue aberta: ainda não há as imagens nem o ensaio com o catálogo inteiro. O [diário](docs/journal/phase-5.pt-BR.md) conta tudo.
+Três linhas que juntam essas partes ficam fora do alcance da prova, e só os testes veem um erro ali. O que vai para o log e quando, as esperas no início e como o programa termina são só testados, e o SQL também. O programa foi morto, e um Kafka real e um PostgreSQL real foram mortos, parados e congelados: nada se perdeu nem se repetiu. Os consumers em Python e em Go, escritos à parte a partir dos mesmos textos, menos um comando SQL que os três dividem, deixaram as mesmas tabelas com os mesmos tópicos. Com os 4.937.093 eventos do catálogo inteiro da USGS foi igual, sem perder nem repetir nenhum. O [diário](docs/journal/phase-5.pt-BR.md) conta tudo.
 
 ## Quando ninguém sabe se foi salvo
 
@@ -121,7 +121,7 @@ uv run --env-file ../.env consume                  # the consumer in Python, unt
 uv run --env-file ../.env show-messages --last 5   # what is in the topic
 ```
 
-Esse consumer é o de Python, que não tem prova. A [página do consumer](docs/consumer.pt-BR.md#configuração) diz como iniciar o de Go e o de Rattle, que precisa do compilador do Rattle. Só um roda de cada vez.
+Esse consumer é o de Python, que não tem prova. A [página do consumer](docs/consumer.pt-BR.md#configuração) diz como iniciar o de Go e o de Rattle, e as [imagens](docs/consumer.pt-BR.md#em-um-contêiner) dos três. Só para construir o de Rattle é preciso o compilador: a imagem pública roda sem ele. Só um roda de cada vez.
 
 Para recomeçar do zero, `docker compose --env-file .env -f docker/docker-compose.yml down --volumes` **apaga tudo** no Kafka e no PostgreSQL. Também é a saída se a primeira execução falhou ou para usar senhas novas.
 

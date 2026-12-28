@@ -1891,3 +1891,21 @@ O mesmo resultado, com um esforço muito diferente. As linhas são contadas como
 **Não é uma comparação de linguagens.** Python e Go usam clientes prontos, e o de Rattle tem os seus, escritos do zero. Uma boa parte da diferença é isso. O que o esforço compra está nas partes provadas, e os diários dizem quais são.
 
 **Não verificado:** o atraso entre o Kafka e a tabela, porque aqui a hora no Kafka é inventada. Isso precisa do producer rodando ao vivo.
+
+## O fim da fase
+
+28/12/2026. A fase foi de 25/12/2026 até este dia. O que o plano pediu, e onde está:
+
+| Pedido | Entregue |
+|---|---|
+| O consumer em Rattle, como um serviço que sempre exige a senha | `rattle/consumer`, com o caminho do offset provado |
+| Os consumers em Python e em Go, para conferi-lo | Os três deixam as mesmas tabelas, também com o catálogo inteiro |
+| Um teste de queda | O programa e os servidores mortos, parados e congelados: nada perdido nem repetido |
+| Um record sem hora, e quantos eventos por segundo | Os dois acima, nesta página |
+| O ensaio da Fase 7 | [Passou](#o-ensaio-da-fase-7-com-o-catálogo-inteiro). A Fase 7 usa o catálogo inteiro |
+
+**A auditoria do fim da fase não achou nenhum defeito nos programas,** e achou duas frases antigas no README: uma dizia que faltavam as imagens e o ensaio, e a outra que o consumer em Rattle só roda onde está o compilador. As duas estão corrigidas. Ela leu o que mudou desde a leitura de antes das imagens, e o centro do consumer em Python. Ela não leu o projeto inteiro de novo.
+
+**Um teste falhou uma vez no CI, e a causa não está provada.** No `TestKafkaGoesAway`, de Go, o Kafka não voltou depois de ser morto. A segunda execução passou. O Docker ainda pode listar um contêiner como ativo por até uns 160 ms depois do fim dele, e o Compose poderia então deixá-lo como está. Mas 101 mortes seguidas de um início, aqui, nunca falharam, então nada foi mudado. Se a falha voltar, é por aí que se começa.
+
+**Fica para a Fase 7:** as [três perguntas](#perguntas-para-a-fase-7) do ensaio, e as medidas finais.

@@ -44,7 +44,7 @@ Solid lines work today. Dotted ones are still to come. The consumer is all in Ra
 | 2 | The messages of Kafka, in Rattle | ✅ Done, [journal](docs/journal/phase-2.md) |
 | 3 | The Kafka client, in Rattle | ✅ Done, [journal](docs/journal/phase-3.md) |
 | 4 | The PostgreSQL client, in Rattle | ✅ Done, [journal](docs/journal/phase-4.md) |
-| 5 | The earthquake consumer, in Rattle, checked by others in Python and Go | 🚧 In progress, [journal](docs/journal/phase-5.md) |
+| 5 | The earthquake consumer, in Rattle, checked by others in Python and Go | ✅ Done, [journal](docs/journal/phase-5.md) |
 | 6 | The MCP servers, for AI assistants | ⏳ To do |
 | 7 | Final report and delivery | ⏳ To do |
 
@@ -97,7 +97,7 @@ Phase 5 wrote the program that joins the two clients: it checks each earthquake,
 - Each try gets the next records, in order, and the offset that the try before it left.
 - At the start, the first record is only taken as already saved if it is the last one that the database has: the same offset, time and key.
 
-Three lines that join these pieces are out of reach of the proof, and only the tests see a mistake there. What goes to the log and when, the waits at the start and how the program ends are only tested, and so is the SQL. The program was killed, and a real Kafka and a real PostgreSQL were killed, stopped and frozen: nothing was lost or repeated. The consumers in Python and in Go, written apart from the same texts, but for one SQL command that the three share, left the same tables with the same topics. The phase is still open: the images and a rehearsal with the whole catalog are missing. The [journal](docs/journal/phase-5.md) tells it all.
+Three lines that join these pieces are out of reach of the proof, and only the tests see a mistake there. What goes to the log and when, the waits at the start and how the program ends are only tested, and so is the SQL. The program was killed, and a real Kafka and a real PostgreSQL were killed, stopped and frozen: nothing was lost or repeated. The consumers in Python and in Go, written apart from the same texts, but for one SQL command that the three share, left the same tables with the same topics. So did the 4,937,093 events of the whole catalog of the USGS, with none lost or repeated. The [journal](docs/journal/phase-5.md) tells it all.
 
 ## When nobody knows if it was saved
 
@@ -121,7 +121,7 @@ uv run --env-file ../.env consume                  # the consumer in Python, unt
 uv run --env-file ../.env show-messages --last 5   # what is in the topic
 ```
 
-This consumer is the one in Python, which has no proof. The [page of the consumer](docs/consumer.md#settings) says how to start the one in Go and the one in Rattle, which needs the Rattle compiler. Only one runs at a time.
+This consumer is the one in Python, which has no proof. The [page of the consumer](docs/consumer.md#settings) says how to start the one in Go and the one in Rattle, and the [images](docs/consumer.md#in-a-container) of the three. Only to build the one in Rattle takes its compiler: its public image runs without it. Only one runs at a time.
 
 To start again from nothing, `docker compose --env-file .env -f docker/docker-compose.yml down --volumes` **deletes everything** in Kafka and PostgreSQL. It is also the way out if the first start failed, or to use new passwords.
 
