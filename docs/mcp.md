@@ -140,7 +140,7 @@ What is wrong with the request itself, and not with a value, is an error of the 
 | Code | When |
 |---|---|
 | `-32601` | A method that the server does not have |
-| `-32602` | A tool that does not exist, or `arguments` that is not an object |
+| `-32602` | A tool that does not exist, `arguments` that is not an object, or a request of `2026-07-28` with no `io.modelcontextprotocol/clientCapabilities` in its `_meta` |
 | `-32022` | A version of the protocol that the server does not speak, in the form of `2026-07-28` |
 
 **Answers may come in another order.** The `id` says which request each one belongs to.

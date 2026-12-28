@@ -1,0 +1,476 @@
+{
+ "about": "Lines written by hand, that no official MCP client writes, and what tremor_mcp decides for each one: before `initialize`, after it, or both. The order of the errors is the one of ADR 70.",
+ "examples": [
+  {
+   "name": "Each method of 2026-07-28, which is the same before and after an `initialize`",
+   "started": [
+    false,
+    true
+   ],
+   "lines": [
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"server/discover\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+     "decision": "discover 7 2026-07-28"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+     "decision": "list 7 2026-07-28"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"cursor\":5}}",
+     "decision": "list 7 2026-07-28"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "call 7 2026-07-28 t {}"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{},\"io.modelcontextprotocol/clientInfo\":5},\"name\":\"t\"}}",
+     "decision": "call 7 2026-07-28 t {}"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+     "decision": "refuse 7 no method"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"initialize\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"protocolVersion\":\"2025-11-25\"}}",
+     "decision": "refuse 7 no method"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/drop\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+     "decision": "refuse 7 no method"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"Tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+     "decision": "refuse 7 no method"
+    }
+   ]
+  },
+  {
+   "name": "Each method of 2025-11-25, after `initialize`",
+   "started": [
+    true
+   ],
+   "lines": [
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\"}",
+     "decision": "list 7 2025-11-25"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\",\"params\":null}",
+     "decision": "list 7 2025-11-25"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\",\"params\":{\"_meta\":null}}",
+     "decision": "list 7 2025-11-25"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2025-11-25\"}}}",
+     "decision": "list 7 2025-11-25"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":null}}}",
+     "decision": "list 7 2025-11-25"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"t\"}}",
+     "decision": "call 7 2025-11-25 t {}"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\",\"params\":[]}",
+     "decision": "refuse 7 params"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\"}",
+     "decision": "refuse 7 params"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"server/discover\"}",
+     "decision": "refuse 7 no method"
+    }
+   ]
+  },
+  {
+   "name": "Methods of 2025-11-25 that need an `initialize` before them",
+   "started": [
+    false
+   ],
+   "lines": [
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\"}",
+     "decision": "refuse 7 not started"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"t\"}}",
+     "decision": "refuse 7 not started"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":5}",
+     "decision": "refuse 7 not started"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2025-11-25\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+     "decision": "refuse 7 not started"
+    }
+   ]
+  },
+  {
+   "name": "What 2025-11-25 answers before and after its start. A bad `initialize` starts nothing",
+   "started": [
+    false,
+    true
+   ],
+   "lines": [
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}",
+     "decision": "ping 7 2025-11-25"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\",\"params\":[]}",
+     "decision": "refuse 7 params"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/drop\"}",
+     "decision": "refuse 7 no method"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"server/discover\",\"params\":{}}",
+     "decision": "refuse 7 no method"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"initialize\"}",
+     "decision": "refuse 7 params"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"initialize\",\"params\":{}}",
+     "decision": "refuse 7 params"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"initialize\",\"params\":[]}",
+     "decision": "refuse 7 params"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"initialize\",\"params\":{\"protocolVersion\":null}}",
+     "decision": "refuse 7 params"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"initialize\",\"params\":{\"protocolVersion\":5}}",
+     "decision": "refuse 7 params"
+    }
+   ]
+  },
+  {
+   "name": "Arguments that are missing or `null` are no arguments, and only an object is good",
+   "started": [
+    false,
+    true
+   ],
+   "lines": [
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\",\"arguments\":null}}",
+     "decision": "call 7 2026-07-28 t {}"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\",\"arguments\":{}}}",
+     "decision": "call 7 2026-07-28 t {}"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\",\"arguments\":{\"a\":2.0,\"a\":null,\"é\":[{}]}}}",
+     "decision": "call 7 2026-07-28 t {\"a\":2.0,\"a\":null,\"é\":[{}]}"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\",\"arguments\":1,\"arguments\":{\"b\":1e2}}}",
+     "decision": "call 7 2026-07-28 t {\"b\":1e2}"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\",\"arguments\":[]}}",
+     "decision": "refuse 7 params"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\",\"arguments\":\"{}\"}}",
+     "decision": "refuse 7 params"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\",\"arguments\":false}}",
+     "decision": "refuse 7 params"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\",\"arguments\":0}}",
+     "decision": "refuse 7 params"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+     "decision": "refuse 7 params"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":null}}",
+     "decision": "refuse 7 params"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":5}}",
+     "decision": "refuse 7 params"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"\"}}",
+     "decision": "call 7 2026-07-28  {}"
+    }
+   ]
+  },
+  {
+   "name": "A version that the server does not speak, and then what is wrong in `_meta`",
+   "started": [
+    false,
+    true
+   ],
+   "lines": [
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2020-01-01\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+     "decision": "refuse 7 version 2020-01-01"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2025-06-18\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+     "decision": "refuse 7 version 2025-06-18"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/drop\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2020-01-01\"}}}",
+     "decision": "refuse 7 version 2020-01-01"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"initialize\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2020-01-01\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+     "decision": "refuse 7 version 2020-01-01"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+     "decision": "refuse 7 version "
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":5,\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+     "decision": "refuse 7 meta"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\",\"params\":{\"_meta\":[]}}",
+     "decision": "refuse 7 meta"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\",\"params\":{\"_meta\":5}}",
+     "decision": "refuse 7 meta"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"}}}",
+     "decision": "refuse 7 meta"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":null}}}",
+     "decision": "refuse 7 meta"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":[]}}}",
+     "decision": "refuse 7 meta"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/drop\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"}}}",
+     "decision": "refuse 7 meta"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"},\"name\":\"t\"}}",
+     "decision": "refuse 7 meta"
+    }
+   ]
+  },
+  {
+   "name": "An `id` that is a text or a whole number of any size, and what is no `id`",
+   "started": [
+    false,
+    true
+   ],
+   "lines": [
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":\"a\\\"\\u00e9\",\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "call \"a\\\"é\" 2026-07-28 t {}"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":\"\",\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "call \"\" 2026-07-28 t {}"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":\"7\",\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "call \"7\" 2026-07-28 t {}"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "call 0 2026-07-28 t {}"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":-3,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "call -3 2026-07-28 t {}"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":-0,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "call -0 2026-07-28 t {}"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":9223372036854775808,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "call 9223372036854775808 2026-07-28 t {}"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":1000000000000000000000000000000,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "call 1000000000000000000000000000000 2026-07-28 t {}"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":1.5,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":1.0,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":1e2,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":1E2,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":true,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":[],\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":{},\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":[7],\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"},\"id\":8}",
+     "decision": "call 8 2026-07-28 t {}"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"},\"id\":null}",
+     "decision": "silence"
+    }
+   ]
+  },
+  {
+   "name": "Notifications, which never get an answer, whatever they ask for",
+   "started": [
+    false,
+    true
+   ],
+   "lines": [
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2020-01-01\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"method\":\"nothing\"}",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"method\":5}",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-11-25\"}}",
+     "decision": "silence"
+    }
+   ]
+  },
+  {
+   "name": "What is not a request of JSON-RPC 2.0, which gets an error only with an `id` and a method",
+   "started": [
+    false,
+    true
+   ],
+   "lines": [
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":5}",
+     "decision": "refuse 7 request"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":[\"ping\"]}",
+     "decision": "refuse 7 request"
+    },
+    {
+     "line": "{\"id\":7,\"method\":\"ping\"}",
+     "decision": "refuse 7 request"
+    },
+    {
+     "line": "{\"jsonrpc\":\"1.0\",\"id\":7,\"method\":\"ping\"}",
+     "decision": "refuse 7 request"
+    },
+    {
+     "line": "{\"jsonrpc\":2.0,\"id\":7,\"method\":\"ping\"}",
+     "decision": "refuse 7 request"
+    },
+    {
+     "line": "{\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2020-01-01\",\"io.modelcontextprotocol/clientCapabilities\":{}},\"name\":\"t\"}}",
+     "decision": "refuse 7 request"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":null}",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7}",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{}}",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"Method\":\"ping\"}",
+     "decision": "silence"
+    },
+    {
+     "line": "",
+     "decision": "silence"
+    },
+    {
+     "line": "{oops",
+     "decision": "silence"
+    },
+    {
+     "line": "5",
+     "decision": "silence"
+    },
+    {
+     "line": "{}",
+     "decision": "silence"
+    },
+    {
+     "line": "null",
+     "decision": "silence"
+    },
+    {
+     "line": "[{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"},{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}]",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}",
+     "decision": "silence"
+    },
+    {
+     "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{},\"a\":NaN},\"name\":\"t\"}}",
+     "decision": "silence"
+    }
+   ]
+  }
+ ]
+}

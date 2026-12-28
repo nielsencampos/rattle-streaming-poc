@@ -1,0 +1,14 @@
+-- The invariants of the loops of `tremor_mcp`.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.json.specs.Written use All, is_digit
+from Rattle.tremor_mcp.crate.given use message-only_digits-given
+
+-- The bytes that are left decide, since the ones before are digits.
+abbrev pub message-only_digits {𝓁} : message-only_digits-given {𝓁, _}
+message-only_digits = record {
+  loop-byte = λ now.
+      (All is_digit now.byte-iterator → All is_digit now.bytes.now)
+      × (All is_digit now.bytes.now → All is_digit now.byte-iterator);
+}

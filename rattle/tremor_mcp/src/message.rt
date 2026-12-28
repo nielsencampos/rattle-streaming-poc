@@ -1,0 +1,248 @@
+//! What a message has: its names, its `id`, its version and its method.
+
+use crate::{Reason, Version};
+use json::{Kind, Part};
+
+ghost { use Rattle.tremor_mcp.specs.Protocol as protocol };
+ghost { use Rattle.json.specs.Value as values };
+ghost { use Rattle.json.specs.Written as digits };
+
+/// Whether two texts are the same.
+///
+/// Args:
+///     one: A text.
+///     other: Another one.
+///
+/// Returns:
+///     True if they have the same bytes.
+pub(crate) fn is_same(one: &str, other: &str) -> bool
+    ensures yes { result ≡ true → one.now ≡ other.now }
+    ensures no { result ≡ false → one.now ≢ other.now }
+{
+    one.as_bytes() == other.as_bytes()
+}
+
+/// Looks for a name of an object.
+///
+/// Args:
+///     value: The object. Any other value has no names.
+///     name: The name.
+///
+/// Returns:
+///     Its value, the last one if it comes twice, or `None` if it is missing or `null`.
+pub(crate) fn given<'a>(value: Part<'a>, name: &str) -> Option<Part<'a>>
+    ensures { result ≡ protocol.given name.now value }
+{
+    let found = value.find(name)?;
+    match found.kind() {
+        Kind::Null => None,
+        _ => Some(found),
+    }
+}
+
+/// Looks for a name inside something that may be missing.
+///
+/// Args:
+///     value: The object, or `None`.
+///     name: The name.
+///
+/// Returns:
+///     The value, as in `given`, or `None` if there is no object.
+pub(crate) fn inside<'a>(value: Option<Part<'a>>, name: &str) -> Option<Part<'a>>
+    ensures { result ≡ protocol.inside name.now value }
+{
+    given(value?, name)
+}
+
+/// The text of a value.
+///
+/// Args:
+///     value: The value, or `None`.
+///
+/// Returns:
+///     The text, with no escape, or `None` if it is anything else.
+pub(crate) fn text_of<'a>(value: Option<Part<'a>>) -> Option<&'a str>
+    ensures {
+        elim result [
+          | None ↦ protocol.IsText value → ⊥
+          | Some means ↦ value ≡ Some (values.text means.now)
+        ]
+    }
+{
+    match value?.kind() {
+        Kind::Text(means) => Some(means),
+        _ => None,
+    }
+}
+
+/// Whether a value is this text.
+///
+/// Args:
+///     value: The value, or `None`.
+///     means: The text.
+///
+/// Returns:
+///     True if it is a text, and this one.
+pub(crate) fn is_text(value: Option<Part<'_>>, means: &str) -> bool
+    ensures yes { result ≡ true → value ≡ Some (values.text means.now) }
+    ensures no { result ≡ false → value ≢ Some (values.text means.now) }
+{
+    match text_of(value) {
+        Some(found) => is_same(found, means),
+        None => false,
+    }
+}
+
+/// Whether a value is an object.
+///
+/// Args:
+///     value: The value, or `None`.
+///
+/// Returns:
+///     True if it is one. `None` is not.
+fn is_object(value: Option<Part<'_>>) -> bool
+    ensures yes { result ≡ true → protocol.IsObject value }
+    ensures no { result ≡ false → protocol.IsObject value → ⊥ }
+{
+    match value {
+        Some(part) => matches!(part.kind(), Kind::Object),
+        None => false,
+    }
+}
+
+/// Whether a value is an object or is missing.
+///
+/// Args:
+///     value: The value, or `None`.
+///
+/// Returns:
+///     True if it is one or the other.
+pub(crate) fn may_be_object(value: Option<Part<'_>>) -> bool
+    ensures yes { result ≡ true → protocol.MayBeObject value }
+    ensures no { result ≡ false → protocol.MayBeObject value → ⊥ }
+{
+    value.is_none() || is_object(value)
+}
+
+/// Whether a value may be the `id` of a request.
+///
+/// Args:
+///     value: The value.
+///
+/// Returns:
+///     True if it is a text, or a number written only with digits, after a minus sign or not.
+pub(crate) fn is_id(value: Part<'_>) -> bool
+    ensures yes { result ≡ true → protocol.IsId value }
+    ensures no { result ≡ false → protocol.IsId value → ⊥ }
+{
+    match value.kind() {
+        Kind::Text(_) => true,
+        Kind::Number([b'-', digits @ ..] | digits) => only_digits(digits),
+        _ => false,
+    }
+}
+
+/// Whether some bytes are only digits.
+///
+/// Args:
+///     bytes: The bytes.
+///
+/// Returns:
+///     True if each one is from `0` to `9`, also if there is none.
+fn only_digits(bytes: &[u8]) -> bool
+    ensures yes { result ≡ true → digits.All digits.is_digit bytes.now }
+    ensures no { result ≡ false → digits.All digits.is_digit bytes.now → ⊥ }
+{
+    for byte in bytes {
+        if !byte.is_ascii_digit() {
+            return false;
+        }
+    }
+    true
+}
+
+/// The version of a request.
+///
+/// Args:
+///     message: The request.
+///
+/// Returns:
+///     The version, which is the old one if the request does not say any.
+///
+/// Raises:
+///     `OtherVersion` with the version that the request asks for, if the server does not speak it.
+///     `BadMeta` if `_meta` or the version has the wrong type, or if the capabilities that the new
+///     version needs are not an object.
+pub(crate) fn version_of(message: Part<'_>) -> Result<Version, Reason>
+    ensures {
+        elim result [
+          | Ok version ↦ protocol.Speaks message version
+          | Err types.Reason.BadMeta ↦ protocol.BadMeta message
+          | Err (types.Reason.OtherVersion requested) ↦ protocol.AsksOther message requested
+          | Err _ ↦ ⊥
+        ]
+    }
+{
+    let meta = inside(given(message, "params"), "_meta");
+    if !may_be_object(meta) {
+        return Err(Reason::BadMeta);
+    }
+    let asked = inside(meta, "io.modelcontextprotocol/protocolVersion");
+    if asked.is_none() {
+        return Ok(Version::Old);
+    }
+    let Some(version) = text_of(asked) else {
+        return Err(Reason::BadMeta);
+    };
+    if is_same(version, "2025-11-25") {
+        return Ok(Version::Old);
+    }
+    if !is_same(version, "2026-07-28") {
+        return Err(Reason::OtherVersion(String::from(version)));
+    }
+    if !is_object(inside(meta, "io.modelcontextprotocol/clientCapabilities")) {
+        return Err(Reason::BadMeta);
+    }
+    Ok(Version::New)
+}
+
+/// Whether a version has a method.
+///
+/// Args:
+///     version: The version.
+///     method: The method.
+///
+/// Returns:
+///     True if it does.
+pub(crate) fn has_method(version: Version, method: &str) -> bool
+    ensures yes { result ≡ true → protocol.Has version method.now }
+    ensures no { result ≡ false → protocol.Has version method.now → ⊥ }
+{
+    if is_same(method, "tools/list") || is_same(method, "tools/call") {
+        return true;
+    }
+    match version {
+        Version::New => is_same(method, "server/discover"),
+        Version::Old => is_same(method, "initialize") || is_same(method, "ping"),
+    }
+}
+
+/// Whether a request may come now.
+///
+/// Args:
+///     started: Whether the conversation started.
+///     version: The version of the request.
+///     method: Its method.
+///
+/// Returns:
+///     False only for a request of the old version that comes before `initialize`, and is neither
+///     that one nor `ping`.
+pub(crate) fn may_ask(started: bool, version: Version, method: &str) -> bool
+    ensures yes { result ≡ true → protocol.MayAsk started version method.now }
+    ensures no { result ≡ false → protocol.MayAsk started version method.now → ⊥ }
+{
+    if started || matches!(version, Version::New) {
+        return true;
+    }
+    is_same(method, "initialize") || is_same(method, "ping")
+}

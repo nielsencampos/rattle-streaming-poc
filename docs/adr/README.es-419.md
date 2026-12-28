@@ -75,3 +75,4 @@ Un ADR (registro de decisión de arquitectura) es una nota corta sobre una decis
 | 67 | [Una conexión tiene varias preguntas, elegidas por su nombre](0067-many-questions-by-their-names.es-419.md) |
 | 68 | [Rattle lee JSON sin límite de profundidad](0068-json-has-no-limit-of-depth.es-419.md) |
 | 69 | [El JSON se escribe a partir de valores siempre buenos](0069-json-is-written-from-values.es-419.md) |
+| 70 | [Qué error de MCP viene primero, en Rattle](0070-which-error-comes-first.es-419.md) |

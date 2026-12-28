@@ -1,0 +1,6 @@
+-- What `tremor_mcp` claims: `Words` has the texts of the protocol, and `Protocol` says what each
+-- line asks for. `Lemmas` proves that a line is only one case.
+
+pub mod Lemmas
+pub mod Protocol
+pub mod Words

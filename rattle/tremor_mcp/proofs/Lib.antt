@@ -1,0 +1,31 @@
+-- The proofs of `tremor_mcp`. The default tactic answers the other goals.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+from Rattle.core.specs.Lemmas.Auto use auto, with_lists
+from Rattle.tremor_mcp.crate.needs use
+    impl-Conversation-decide-returns-clause-no_message-goal,
+    impl-Conversation-decide-returns-clause-only-goal
+from Rattle.tremor_mcp.specs.Lemmas.Cases use one_case
+from Rattle.tremor_mcp.specs.Protocol use Row
+from std.Path use subst, ◌≡◌
+
+pub ruleset default_tactic = (auto, with_lists)
+
+-- What was read is the message of the line, so the table has one decision for both.
+pub impl-Conversation-decide-returns-clause-only {𝓁} :
+    impl-Conversation-decide-returns-clause-only-goal {𝓁}
+impl-Conversation-decide-returns-clause-only known message other line row =
+    let read = known.read-json.ensures.only message line in
+    let same : known.in-Some.field-0 ≡ message = grind_qf only (read, known.in-Some.is) in
+    let judged : Row known.args.self.old known.in-Some.field-0 known.judge-decision.result =
+        grind_qf in
+    one_case known.args.self.old message known.judge-decision.result other
+      (subst (λ message. Row known.args.self.old message known.judge-decision.result) same judged)
+      row
+
+-- What was read is a message.
+pub impl-Conversation-decide-returns-clause-no_message {𝓁} :
+    impl-Conversation-decide-returns-clause-no_message-goal {𝓁}
+impl-Conversation-decide-returns-clause-no_message known none =
+    absurd (none known.in-Some.field-0 (known.read-json.ensures.found _ known.in-Some.is))

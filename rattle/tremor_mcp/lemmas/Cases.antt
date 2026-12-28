@@ -1,0 +1,289 @@
+-- A line is only one case of the table: two decisions of the same message are the same one.
+
+from Prim.Native.Nat use ℕ
+from Rattle.json.specs.Value use Value, bool, list, null, number, object, text
+from Rattle.tremor_mcp.specs.Protocol use
+    AsksOther, BadMeta, Good, Has, HasId, Known, MayAsk, MayBeObject, Request, Row, Speaks, Takes,
+    arguments, given, inside, meta, params
+from Rattle.tremor_mcp.specs.Words use
+    ARGUMENTS, CALL, DISCOVER, ID, INITIALIZE, LIST, METHOD, NAME, PING
+from Rattle.tremor_mcp.types use Answer, Decision, Reason, Version
+from RattleGenerated.Prelude use None, Option, Some
+from std.Bool use Bool
+from std.List use List
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- What the last step gives, by the method.
+abbrev Final : (message id : Value) → Version → (method : List ℕ) → Decision → Type 0
+Final message id version method decision =
+    ((method ≡ DISCOVER) × (decision ≡ Decision.Reply id Answer.Discover))
+    ⊎ (((method ≡ INITIALIZE) × (decision ≡ Decision.Reply id Answer.Initialize))
+      ⊎ (((method ≡ PING) × (decision ≡ Decision.Reply id Answer.Ping))
+        ⊎ (((method ≡ LIST) × (decision ≡ Decision.Reply id (Answer.Tools version)))
+          ⊎ ((name : List ℕ)
+            × (method ≡ CALL) × (inside NAME (params message) ≡ Some (text name))
+            × (decision ≡ Decision.Ask (record {
+                  id = id;
+                  version = version;
+                  name = name;
+                  arguments = arguments (inside ARGUMENTS (params message));
+                }))))))
+
+-- The steps, from the last one to the first: what each one refuses, or else the next step.
+abbrev Taken : (message id : Value) → Version → (method : List ℕ) → Decision → Type 0
+Taken message id version method decision =
+    ((decision ≡ Decision.Refuse id Reason.BadParams) × ¬ (Takes message method))
+    ⊎ (Takes message method × Final message id version method decision)
+
+abbrev Allowed : (started : Bool) (message id : Value) → Version → (method : List ℕ) → Decision
+    → Type 0
+Allowed started message id version method decision =
+    ((decision ≡ Decision.Refuse id Reason.NotStarted) × ¬ (MayAsk started version method))
+    ⊎ (MayAsk started version method × Taken message id version method decision)
+
+abbrev Found : (started : Bool) (message id : Value) → Version → (method : List ℕ) → Decision
+    → Type 0
+Found started message id version method decision =
+    ((decision ≡ Decision.Refuse id Reason.NoMethod) × ¬ (Has version method))
+    ⊎ (Has version method × Allowed started message id version method decision)
+
+abbrev Spoken : (started : Bool) (message id : Value) (method : List ℕ) → Decision → Type 0
+Spoken started message id method decision =
+    ((requested : List ℕ)
+      × (decision ≡ Decision.Refuse id (Reason.OtherVersion requested))
+      × AsksOther message requested)
+    ⊎ (((decision ≡ Decision.Refuse id Reason.BadMeta) × BadMeta message)
+      ⊎ ((version : Version)
+        × Speaks message version × Found started message id version method decision))
+
+abbrev Heard : (started : Bool) (message id : Value) → Decision → Type 0
+Heard started message id decision =
+    ((decision ≡ Decision.Refuse id Reason.NotRequest)
+      × ((method : List ℕ) → ¬ (Request message id method)))
+    ⊎ ((method : List ℕ)
+      × Request message id method × Spoken started message id method decision)
+
+abbrev Steps : (started : Bool) (message : Value) → Decision → Type 0
+Steps started message decision =
+    ((decision ≡ Decision.Silence)
+      × (((id : Value) → ¬ (HasId message id)) ⊎ (given METHOD message ≡ None)))
+    ⊎ ((id : Value)
+      × HasId message id × (given METHOD message ≢ None) × Heard started message id decision)
+
+-- ---- Each row has its steps
+
+-- A message with this method has one.
+has_one : {message : Value} {method : List ℕ} → given METHOD message ≡ Some (text method)
+    → given METHOD message ≢ None
+has_one is none = absurd (grind_qf only (is, none))
+
+-- A good request, after its first step.
+heard : (started : Bool) {message id : Value} {method : List ℕ} {decision : Decision}
+    → Request message id method → Spoken started message id method decision
+    → Steps started message decision
+heard _ {message = message} {method = method} request rest =
+    inr (_, request.has_id, has_one {message = message} request.has_method,
+      inr (method, request, rest))
+
+-- The same, after its method.
+known_steps : (started : Bool) {message id : Value} {version : Version} {method : List ℕ}
+    {decision : Decision} → Known message id version method
+    → Allowed started message id version method decision → Steps started message decision
+known_steps started {version = version} known rest =
+    heard started known.request (inr (inr (version, known.speaks, inr (known.has, rest))))
+
+-- The same, after all of them.
+good_steps : (started : Bool) {message id : Value} {version : Version} {method : List ℕ}
+    {decision : Decision} → Good started message id version method
+    → Final message id version method decision → Steps started message decision
+good_steps started good rest =
+    known_steps started good.known (inr (good.may_ask, inr (good.takes, rest)))
+
+pub steps : (started : Bool) (message : Value) (decision : Decision)
+    → Row started message decision → Steps started message decision
+steps _ _ Decision.Silence row = inl (refl, row)
+steps _ _ (Decision.Refuse id Reason.NotRequest) (has_id, some, none) =
+    inr (id, has_id, some, inl (refl, none))
+steps started _ (Decision.Refuse _ (Reason.OtherVersion requested)) (_, request, other) =
+    heard started request (inl (requested, refl, other))
+steps started _ (Decision.Refuse _ Reason.BadMeta) (_, request, bad) =
+    heard started request (inr (inl (refl, bad)))
+steps started _ (Decision.Refuse _ Reason.NoMethod) (_, version, request, speaks, none) =
+    heard started request (inr (inr (version, speaks, inl (refl, none))))
+steps started _ (Decision.Refuse _ Reason.NotStarted) (_, _, known, not_yet) =
+    known_steps started known (inl (refl, not_yet))
+steps started _ (Decision.Refuse _ Reason.BadParams) (_, _, known, may, bad) =
+    known_steps started known (inr (may, inl (refl, bad)))
+steps started _ (Decision.Reply _ Answer.Discover) good =
+    good_steps started good (inl (refl, refl))
+steps started _ (Decision.Reply _ Answer.Initialize) good =
+    good_steps started good (inr (inl (refl, refl)))
+steps started _ (Decision.Reply _ Answer.Ping) good =
+    good_steps started good (inr (inr (inl (refl, refl))))
+steps started _ (Decision.Reply _ (Answer.Tools _)) good =
+    good_steps started good (inr (inr (inr (inl (refl, refl)))))
+steps started message (Decision.Ask call) (good, name, same) =
+    good_steps started good (inr (inr (inr (inr (call.name, refl, name, ask same)))))
+  where
+    ask : {value : Value} → call.arguments ≡ value
+        → Decision.Ask call
+          ≡ Decision.Ask (record {
+              id = call.id;
+              version = call.version;
+              name = call.name;
+              arguments = value;
+            })
+    ask same = ap (λ value. Decision.Ask (record call { arguments = value })) same
+
+-- ---- The same steps give the same decision
+
+final_one : (message id : Value) (version : Version) (method : List ℕ) (one other : Decision)
+    → Final message id version method one → Final message id version method other → one ≡ other
+final_one _ _ _ _ _ _ first second = grind_qf
+
+taken_one : (message id : Value) (version : Version) (method : List ℕ) (one other : Decision)
+    → Taken message id version method one → Taken message id version method other → one ≡ other
+taken_one _ _ _ _ _ _ (inl (is, _)) (inl (same, _)) = is ∙ sym same
+taken_one _ _ _ _ _ _ (inl (_, bad)) (inr (good, _)) = absurd (bad good)
+taken_one _ _ _ _ _ _ (inr (good, _)) (inl (_, bad)) = absurd (bad good)
+taken_one message id version method one other (inr (_, first)) (inr (_, second)) =
+    final_one message id version method one other first second
+
+allowed_one : (started : Bool) (message id : Value) (version : Version) (method : List ℕ)
+    (one other : Decision) → Allowed started message id version method one
+    → Allowed started message id version method other → one ≡ other
+allowed_one _ _ _ _ _ _ _ (inl (is, _)) (inl (same, _)) = is ∙ sym same
+allowed_one _ _ _ _ _ _ _ (inl (_, bad)) (inr (good, _)) = absurd (bad good)
+allowed_one _ _ _ _ _ _ _ (inr (good, _)) (inl (_, bad)) = absurd (bad good)
+allowed_one _ message id version method one other (inr (_, first)) (inr (_, second)) =
+    taken_one message id version method one other first second
+
+found_one : (started : Bool) (message id : Value) (version : Version) (method : List ℕ)
+    (one other : Decision) → Found started message id version method one
+    → Found started message id version method other → one ≡ other
+found_one _ _ _ _ _ _ _ (inl (is, _)) (inl (same, _)) = is ∙ sym same
+found_one _ _ _ _ _ _ _ (inl (_, bad)) (inr (good, _)) = absurd (bad good)
+found_one _ _ _ _ _ _ _ (inr (good, _)) (inl (_, bad)) = absurd (bad good)
+found_one started message id version method one other (inr (_, first)) (inr (_, second)) =
+    allowed_one started message id version method one other first second
+
+-- Only an object has something inside.
+from_inside : (name : List ℕ) (found : Option Value) (value : Value)
+    → inside name found ≡ Some value → MayBeObject found
+from_inside _ None _ _ = inl refl
+from_inside _ (Some (object _)) _ _ = inr (_, refl)
+from_inside _ (Some null) _ is = absurd (grind_qf only (is))
+from_inside _ (Some (bool _)) _ is = absurd (grind_qf only (is))
+from_inside _ (Some (number _)) _ is = absurd (grind_qf only (is))
+from_inside _ (Some (text _)) _ is = absurd (grind_qf only (is))
+from_inside _ (Some (list _)) _ is = absurd (grind_qf only (is))
+
+-- A version that the server speaks is no other one, and its `_meta` is good.
+not_other : (message : Value) (version : Version) (requested : List ℕ) → Speaks message version
+    → ¬ (AsksOther message requested)
+not_other _ Version.New _ (is, _) (same, new, _) = new (grind_qf only (is, same))
+not_other _ Version.Old _ (_, inl none) (same, _, _) = absurd (grind_qf only (none, same))
+not_other _ Version.Old _ (_, inr is) (same, _, old) = old (grind_qf only (is, same))
+
+not_bad : (message : Value) (version : Version) → Speaks message version → ¬ (BadMeta message)
+not_bad message Version.New (is, _) (inl bad) = bad (from_inside _ (meta message) _ is)
+not_bad _ Version.New (is, _) (inr (inl (_, bad))) = bad (_, is)
+not_bad _ Version.New (_, good) (inr (inr (_, bad))) = bad good
+not_bad _ Version.Old (good, _) (inl bad) = bad good
+not_bad _ Version.Old (_, inl none) (inr (inl (some, _))) = some none
+not_bad _ Version.Old (_, inr is) (inr (inl (_, bad))) = bad (_, is)
+not_bad _ Version.Old (_, inl none) (inr (inr (is, _))) = absurd (grind_qf only (none, is))
+not_bad _ Version.Old (_, inr old) (inr (inr (new, _))) = absurd (grind_qf only (old, new))
+
+-- What asks for another version has a good `_meta`.
+other_not_bad : (message : Value) (requested : List ℕ) → AsksOther message requested
+    → ¬ (BadMeta message)
+other_not_bad message _ (is, _, _) (inl bad) = bad (from_inside _ (meta message) _ is)
+other_not_bad _ _ (is, _, _) (inr (inl (_, bad))) = bad (_, is)
+other_not_bad _ _ (is, new, _) (inr (inr (same, _))) = new (grind_qf only (is, same))
+
+-- A request is of one version.
+version_one : (message : Value) (one other : Version) → Speaks message one → Speaks message other
+    → one ≡ other
+version_one _ Version.New Version.New _ _ = refl
+version_one _ Version.Old Version.Old _ _ = refl
+version_one _ Version.New Version.Old (new, _) (_, inl none) =
+    absurd (grind_qf only (new, none))
+version_one _ Version.New Version.Old (new, _) (_, inr old) = absurd (grind_qf only (new, old))
+version_one _ Version.Old Version.New (_, inl none) (new, _) =
+    absurd (grind_qf only (new, none))
+version_one _ Version.Old Version.New (_, inr old) (new, _) = absurd (grind_qf only (new, old))
+
+spoken_one : (started : Bool) (message id : Value) (method : List ℕ) (one other : Decision)
+    → Spoken started message id method one → Spoken started message id method other → one ≡ other
+spoken_one _ _ _ _ _ _ (inl (_, is, asks)) (inl (_, same, asks_too)) =
+    grind_qf only (is, same, asks.0, asks_too.0)
+spoken_one _ message _ _ _ _ (inl (requested, _, asks)) (inr (inl (_, bad))) =
+    absurd (other_not_bad message requested asks bad)
+spoken_one _ message _ _ _ _ (inl (requested, _, asks)) (inr (inr (version, speaks, _))) =
+    absurd (not_other message version requested speaks asks)
+spoken_one _ message _ _ _ _ (inr (inl (_, bad))) (inl (requested, _, asks)) =
+    absurd (other_not_bad message requested asks bad)
+spoken_one _ _ _ _ _ _ (inr (inl (is, _))) (inr (inl (same, _))) = is ∙ sym same
+spoken_one _ message _ _ _ _ (inr (inl (_, bad))) (inr (inr (version, speaks, _))) =
+    absurd (not_bad message version speaks bad)
+spoken_one _ message _ _ _ _ (inr (inr (version, speaks, _))) (inl (requested, _, asks)) =
+    absurd (not_other message version requested speaks asks)
+spoken_one _ message _ _ _ _ (inr (inr (version, speaks, _))) (inr (inl (_, bad))) =
+    absurd (not_bad message version speaks bad)
+spoken_one started message id method one other (inr (inr (version, speaks, first)))
+  (inr (inr (version_too, speaks_too, second))) =
+    found_one started message id version method one other first
+      (subst (λ version. Found started message id version method other)
+          (version_one message version_too version speaks_too speaks) second)
+
+-- A message has one method.
+method_one : (message : Value) (one other : List ℕ) → given METHOD message ≡ Some (text one)
+    → given METHOD message ≡ Some (text other) → one ≡ other
+method_one _ _ _ is same = grind_qf only (is, same)
+
+heard_one : (started : Bool) (message id : Value) (one other : Decision)
+    → Heard started message id one → Heard started message id other → one ≡ other
+heard_one _ _ _ _ _ (inl (is, _)) (inl (same, _)) = is ∙ sym same
+heard_one _ _ _ _ _ (inl (_, none)) (inr (method, request, _)) = absurd (none method request)
+heard_one _ _ _ _ _ (inr (method, request, _)) (inl (_, none)) = absurd (none method request)
+heard_one started message id one other (inr (method, request, first))
+  (inr (method_too, request_too, second)) =
+    spoken_one started message id method one other first
+      (subst (λ method. Spoken started message id method other)
+          (method_one message method_too method request_too.has_method request.has_method) second)
+
+-- A message has one `id`.
+id_one : (message one other : Value) → given ID message ≡ Some one → given ID message ≡ Some other
+    → one ≡ other
+id_one _ _ _ is same = grind_qf only (is, same)
+
+steps_one : (started : Bool) (message : Value) (one other : Decision) → Steps started message one
+    → Steps started message other → one ≡ other
+steps_one _ _ _ _ (inl (is, _)) (inl (same, _)) = is ∙ sym same
+steps_one _ _ _ _ (inl (_, inl no_id)) (inr (id, has_id, _, _)) = absurd (no_id id has_id)
+steps_one _ _ _ _ (inl (_, inr none)) (inr (_, _, some, _)) = absurd (some none)
+steps_one _ _ _ _ (inr (id, has_id, _, _)) (inl (_, inl no_id)) = absurd (no_id id has_id)
+steps_one _ _ _ _ (inr (_, _, some, _)) (inl (_, inr none)) = absurd (some none)
+steps_one started message one other (inr (id, has_id, _, first))
+  (inr (id_too, has_too, _, second)) =
+    heard_one started message id one other first
+      (subst (λ id. Heard started message id other)
+          (id_one message id_too id has_too.0 has_id.0) second)
+
+-- Two decisions that the table lets a message have are the same one.
+pub one_case : (started : Bool) (message : Value) (one other : Decision) → Row started message one
+    → Row started message other → one ≡ other
+one_case started message one other first second =
+    steps_one started message one other (steps started message one first)
+      (steps started message other second)
+
+-- ---- What this says of a notification
+
+-- A message with no `id`, whatever else it has, has no answer.
+pub notification : (started : Bool) (message : Value) (decision : Decision)
+    → given ID message ≡ None → Row started message decision → decision ≡ Decision.Silence
+notification started message decision none row =
+    one_case started message decision Decision.Silence row
+      (inl (λ _ has_id. absurd (grind_qf only (none, has_id.0))))

@@ -1,0 +1,18 @@
+"""MCP: what each line of an assistant asks for. It knows nothing of the tools, and does no IO."""
+
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "tremor_mcp",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//json",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "tremor_mcp_test",
+    size = "small",
+    crate = ":tremor_mcp",
+)

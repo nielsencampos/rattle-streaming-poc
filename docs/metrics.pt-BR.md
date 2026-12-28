@@ -38,5 +38,6 @@ Quanto cada módulo de `rattle/` levou para ser escrito e provado. Cada pull req
 | `consumer` | 5 | 3.771, e 2.503 de testes | 997 | 2.482 | 11 s | umas 116, e 177 quebras de propósito |
 | Fase 5, no total | 5 | 4.938, e 7.010 de testes | 1.744 | 4.445 | 7 min 42 s com caches vazios, com 12 processos, e com as Fases 2 a 4 | umas 157, e 311 quebras de propósito |
 | `json` | 6 | 1.316, e 1.708 de testes | 792 | 4.295 | 9 s | umas 100, e 103 quebras de propósito |
+| `tremor_mcp` | 6 | 556, e 2.767 de testes | 300 | 334 | 3 s | umas 9, e 54 quebras de propósito |
 
 Até a Fase 4, `line` era uma parte de `client`, então a linha da Fase 3 conta os dois, como eram no fim dela. As tentativas que `line` levou naquela época estão nas de `client`. A linha da primeira parte da Fase 4 também conta `line`, e 4 quebras de propósito que estão nas de `client`. A linha da Fase 4 conta tudo das duas partes, e cada quebra de propósito uma vez só, mesmo quando ela está nas linhas de dois módulos. A linha da Fase 5 é a soma dos seus três módulos: o que a fase mudou nos mais antigos está nas linhas deles.

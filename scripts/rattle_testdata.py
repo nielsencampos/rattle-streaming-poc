@@ -10,7 +10,8 @@ Python goes to `event` too, in `src/utf8.rt`. The settings of the consumers beco
 `consumer`, in `src/environments.rt`, and so do the sentences of docs/consumer.md, in `src/page.rt`:
 a sentence of the page with no example here is an error. The lines of JSON become tests of `json`,
 in `src/examples.rt`, and the tools of the MCP servers go next to it, as they are and as Python
-writes them. A test in Python fails if a copy is not what this script writes. In `python/`:
+writes them. What the MCP clients write becomes tests of `tremor_mcp`, in `src/examples.rt`. A test
+in Python fails if a copy is not what this script writes. In `python/`:
 
     uv run python ../scripts/rattle_testdata.py
 """
@@ -53,6 +54,9 @@ JSON_TARGET: Final[Path] = ROOT / "rattle" / "json" / "src" / "examples.rt"
 TOOLS: Final[Path] = ROOT / "testdata" / "mcp-v1" / "tools.json"
 TOOLS_TARGET: Final[Path] = JSON_TARGET.with_name("tools.json")
 WRITTEN_TARGET: Final[Path] = JSON_TARGET.with_name("tools-written.json")
+MCP_REQUESTS: Final[Path] = ROOT / "testdata" / "mcp-requests.json"
+MCP_LINES: Final[Path] = ROOT / "testdata" / "mcp-lines.json"
+MCP_TARGET: Final[Path] = ROOT / "rattle" / "tremor_mcp" / "src" / "examples.rt"
 WIDTH: Final[int] = 100
 
 HEADER: Final[
@@ -870,9 +874,118 @@ def generate_written(tools: Path = TOOLS) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n"
 
 
+MCP_HEADER: Final[
+    str
+] = """//! What the official MCP clients of Python and Go write, and lines written by hand that they
+//! do not: each conversation and each group is a test of `decide`.
+//! `scripts/rattle_testdata.py` writes this file from `testdata/mcp-requests.json` and
+//! `testdata/mcp-lines.json`. Do not edit it: run the script.
+
+use crate::Conversation;
+use crate::tests::{decides, stays};
+"""
+
+# What the library answers by itself, as the tests of `tremor_mcp` write it.
+MCP_ANSWERS: Final[dict[str, str]] = {
+    "initialize": "initialize",
+    "ping": "ping",
+    "server/discover": "discover",
+    "tools/list": "list",
+}
+
+
+def mcp_decision(message: dict[str, Any], version: str) -> str:
+    """
+    Say what a message of a client asks for, as the tests of `tremor_mcp` write it. Every message
+    that was captured is a good one.
+
+    Args:
+        message (dict[str, Any]): The message.
+        version (str): The version of its conversation.
+
+    Returns:
+        str: The decision.
+    """
+    if "id" not in message:
+        return "silence"
+    asks = f"{json.dumps(message['id'])} {version}"
+    if message["method"] != "tools/call":
+        return f"{MCP_ANSWERS[message['method']]} {asks}"
+    params = message["params"]
+    arguments = json.dumps(params["arguments"], ensure_ascii=False, separators=(",", ":"))
+    return f"call {asks} {params['name']} {arguments}"
+
+
+def mcp_test(place: int, one: dict[str, Any]) -> str:
+    """
+    Write the Rattle test of one conversation, with the bytes of each line and of its decision.
+
+    Args:
+        place (int): Its place in the file, for the names.
+        one (dict[str, Any]): The conversation.
+
+    Returns:
+        str: The constants and the test.
+    """
+    what = f"The client in {one['client'].title()}, in {one['version']}"
+    parts, calls = [], []
+    for number, line in enumerate(one["lines"], 1):
+        name = f"{place}_{number}"
+        wanted = mcp_decision(json.loads(line), one["version"])
+        parts.append(array(f"LINE_{name}", f"{what}: line {number}.", line.encode()))
+        parts.append(array(f"DECISION_{name}", f"{what}: line {number}, decided.", wanted.encode()))
+        calls.append(f"    decides(&mut conversation, &LINE_{name}, &DECISION_{name});\n")
+    body = "    let mut conversation = Conversation::new();\n" + "".join(calls)
+    parts.append(f"/// {what}.\n#[test]\n#[partial]\nfn conversation_{place}() {{\n{body}}}\n")
+    return "\n".join(parts)
+
+
+def mcp_group(place: int, one: dict[str, Any]) -> str:
+    """
+    Write the Rattle test of a group of lines written by hand, with the bytes of each one and of its
+    decision.
+
+    Args:
+        place (int): Its place in the file, for the names.
+        one (dict[str, Any]): The group, which says if it is for before `initialize`, after it, or
+            both.
+
+    Returns:
+        str: The constants and the test.
+    """
+    parts, calls = [], []
+    for number, line in enumerate(one["lines"], 1):
+        name, what = f"{place}_{number}", f"By hand, {place}: line {number}"
+        parts.append(array(f"HAND_{name}", f"{what}.", line["line"].encode()))
+        parts.append(array(f"WANTED_{name}", f"{what}, decided.", line["decision"].encode()))
+        for started in one["started"]:
+            calls.append(f"    stays({str(started).lower()}, &HAND_{name}, &WANTED_{name});\n")
+    doc, body = comment("///", f"{one['name']}."), "".join(calls)
+    parts.append(f"{doc}\n#[test]\n#[partial]\nfn by_hand_{place}() {{\n{body}}}\n")
+    return "\n".join(parts)
+
+
+def generate_mcp(requests: Path = MCP_REQUESTS, lines: Path = MCP_LINES) -> str:
+    """
+    Write the Rattle tests of what the MCP clients write, and of the lines that they do not.
+
+    Args:
+        requests (Path): The JSON file of the clients.
+        lines (Path): The JSON file of the lines written by hand.
+
+    Returns:
+        str: The text of `examples.rt`.
+    """
+    listed = json.loads(requests.read_text(encoding="utf-8"))["conversations"]
+    groups = json.loads(lines.read_text(encoding="utf-8"))["examples"]
+    captured = (mcp_test(*one) for one in enumerate(listed, 1))
+    by_hand = (mcp_group(*one) for one in enumerate(groups, 1))
+    return "\n".join((MCP_HEADER, *captured, *by_hand))
+
+
 def main() -> int:
     """
-    Write the fifteen files. The login goes to two libraries: the tests of each one read their own.
+    Write the sixteen files. The login goes to two libraries: the tests of each one read their own.
 
     Returns:
         int: 0.
@@ -893,6 +1006,7 @@ def main() -> int:
         JSON_TARGET: generate_json(),
         TOOLS_TARGET: TOOLS.read_text(encoding="utf-8"),
         WRITTEN_TARGET: generate_written(),
+        MCP_TARGET: generate_mcp(),
     }
     for path, text in files.items():
         path.write_text(text, encoding="utf-8")

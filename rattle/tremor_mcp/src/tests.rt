@@ -1,0 +1,147 @@
+//! What the tests of `examples.rt` share, and what the lines of `testdata/` cannot show: a line
+//! that is not in UTF-8, one with its line break, and how a conversation starts.
+
+use super::*;
+
+/// Puts the text of a version after a space.
+///
+/// Args:
+///     out: Where it goes.
+///     version: The version.
+#[partial]
+fn put_version(out: &mut String, version: Version) {
+    out.push_str(match version {
+        Version::Old => " 2025-11-25",
+        Version::New => " 2026-07-28",
+    });
+}
+
+/// Puts a value after a space, as JSON.
+///
+/// Args:
+///     out: Where it goes.
+///     value: The value.
+#[partial]
+fn put_value(out: &mut String, value: &Json) {
+    out.push(' ');
+    out.push_str(std::str::from_utf8(value.write().as_slice()).unwrap());
+}
+
+/// Writes the reason of a refusal in one word or two.
+///
+/// Args:
+///     out: Where it goes, after a space.
+///     reason: The reason.
+#[partial]
+fn put_reason(out: &mut String, reason: &Reason) {
+    out.push_str(match reason {
+        Reason::NotRequest => " request",
+        Reason::OtherVersion(_) => " version ",
+        Reason::BadMeta => " meta",
+        Reason::NoMethod => " no method",
+        Reason::NotStarted => " not started",
+        Reason::BadParams => " params",
+    });
+    if let Reason::OtherVersion(requested) = reason {
+        out.push_str(requested.as_str());
+    }
+}
+
+/// Writes a decision in one line, as `scripts/rattle_testdata.py` does.
+///
+/// Args:
+///     decision: The decision.
+///
+/// Returns:
+///     What it is, the `id`, the version, and the rest of it, with spaces between them.
+#[partial]
+fn shown(decision: &Decision) -> String {
+    let mut out = String::new();
+    match decision {
+        Decision::Silence => out.push_str("silence"),
+        Decision::Refuse(id, reason) => {
+            out.push_str("refuse");
+            put_value(&mut out, id);
+            put_reason(&mut out, reason);
+        }
+        Decision::Reply(id, answer) => {
+            let (word, version) = match answer {
+                Answer::Discover => ("discover", Version::New),
+                Answer::Initialize => ("initialize", Version::Old),
+                Answer::Ping => ("ping", Version::Old),
+                Answer::Tools(version) => ("list", *version),
+            };
+            out.push_str(word);
+            put_value(&mut out, id);
+            put_version(&mut out, version);
+        }
+        Decision::Ask(call) => {
+            out.push_str("call");
+            put_value(&mut out, &call.id);
+            put_version(&mut out, call.version);
+            out.push(' ');
+            out.push_str(call.name());
+            put_value(&mut out, &call.arguments().copy());
+        }
+    }
+    out
+}
+
+/// Checks the decision of a line.
+///
+/// Args:
+///     conversation: The conversation so far.
+///     line: The line.
+///     wanted: The decision, as `shown` writes it.
+#[partial]
+pub(crate) fn decides(conversation: &mut Conversation, line: &[u8], wanted: &[u8]) {
+    let decision = conversation.decide(line);
+    assert!(shown(&decision).as_bytes() == wanted);
+}
+
+/// Checks the decision of a line, and that it does not start a conversation nor end it.
+///
+/// Args:
+///     started: Whether the conversation started before it.
+///     line: The line.
+///     wanted: The decision, as `shown` writes it.
+#[partial]
+pub(crate) fn stays(started: bool, line: &[u8], wanted: &[u8]) {
+    let mut conversation = Conversation { started };
+    decides(&mut conversation, line, wanted);
+    assert!(conversation.started == started);
+}
+
+/// Any version in a good `initialize` starts the conversation, and a second one is good too.
+#[test]
+#[partial]
+fn a_good_initialize_starts() {
+    let mut conversation = Conversation::new();
+    assert!(!conversation.started);
+    for version in ["2025-11-25", "2020-01-01", "2026-07-28"] {
+        let mut line = String::from(r#"{"jsonrpc":"2.0","id":7,"method":"initialize","params":"#);
+        line.push_str(r#"{"protocolVersion":""#);
+        line.push_str(version);
+        line.push_str(r#""}}"#);
+        for one in [&mut conversation, &mut Conversation::new()] {
+            decides(one, line.as_bytes(), b"initialize 7 2025-11-25");
+            assert!(one.started);
+        }
+    }
+}
+
+/// A line that is not in UTF-8 gets nothing, also when all the rest of it is good.
+#[test]
+#[partial]
+fn a_line_that_is_not_utf8() {
+    let line = b"{\"jsonrpc\":\"2.0\",\"id\":\"\xff\",\"method\":\"ping\"}";
+    decides(&mut Conversation::new(), line, b"silence");
+}
+
+/// A line may end with its line break, and may have spaces.
+#[test]
+#[partial]
+fn a_line_with_its_line_break() {
+    let line = b" { \"jsonrpc\" : \"2.0\" , \"id\" : 7 , \"method\" : \"ping\" } \r\n";
+    decides(&mut Conversation::new(), line, b"ping 7 2025-11-25");
+}

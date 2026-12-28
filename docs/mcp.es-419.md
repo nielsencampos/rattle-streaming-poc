@@ -140,7 +140,7 @@ Lo que está mal en el propio pedido, y no en un valor, es un error del protocol
 | Código | Cuándo |
 |---|---|
 | `-32601` | Un método que el servidor no tiene |
-| `-32602` | Una tool que no existe, o `arguments` que no es un objeto |
+| `-32602` | Una tool que no existe, `arguments` que no es un objeto, o un pedido de `2026-07-28` sin `io.modelcontextprotocol/clientCapabilities` en su `_meta` |
 | `-32022` | Una versión del protocolo que el servidor no habla, en la forma de `2026-07-28` |
 
 **Las respuestas pueden venir en otro orden.** El `id` dice de qué pedido es cada una.
