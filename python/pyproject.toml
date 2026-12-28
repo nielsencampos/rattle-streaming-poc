@@ -24,6 +24,13 @@ dev = [
     "pytest-cov==7.1.0",
     "ruff==0.17.8",
 ]
+notebook = [
+    "jupyterlab==4.7.0",
+    "matplotlib==3.11.2",
+    "nbclient==0.11.0",
+    "pandas==3.1.2",
+    "pyarrow==27.0.0",
+]
 
 [build-system]
 requires = ["hatchling==1.33.0"] # exact: uv.lock does not cover it

@@ -243,6 +243,7 @@ go/                      el consumer en Go, que verifica el de Rattle
   internal/              sus partes: leer, verificar, guardar y el log
 measurements/            números en bruto y registros de lo que se midió
   phase-5/               la velocidad de los consumers
+notebooks/               mira los resultados de nuevo, con pandas
 python/                  el producer, y el consumer que verifica el de Rattle
   migrations/            las tablas, un paso a la vez
   src/                   los dos programas

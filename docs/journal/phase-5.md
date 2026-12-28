@@ -1818,3 +1818,13 @@ Before that, `compare_consumers.py` ran the image and `uv run consume` in its tw
 **Checked:** 15,182 real events, everything before 1944, in 25 seconds for all of it. The three saved 11,983 and refused 3,199, with equal tables, and the count of each log is the one of its tables. A test sends one consumer to a port where nobody is, and the program says what is missing.
 
 **Not checked:** the whole catalog, the mini PC, and the bytes written to disk, which this container cannot count. A load this small does not say which one is faster.
+
+## A notebook looks at the rehearsal again
+
+2026-12-28, in a container in the cloud. The maintainer asked for another look at the tables of the rehearsal, in the way that they know from data work: first the shape of each table, and then the rows of the same business key side by side. [notebooks/rehearsal.ipynb](../../notebooks/rehearsal.ipynb) does it with pandas, and also gives the losses and the times. It only reads. Its packages are in a group of their own, so the programs and the images do not have them.
+
+**With 97,246 real events** it found the same as the program: no difference in the four tables, and no lost record. With tables that a test changed on purpose, it counts what is missing.
+
+**What it showed:** the results of the program give the wait before the last part, and that is not always the wait for records that never come. The last answer of Kafka may have more than one part, and in the one in Rattle the 5 seconds were one part earlier. The notebook gives the longest wait of all. It is in the total time of the three, up to 5 seconds, which matters in a run of 20 seconds and not in one of 20 minutes.
+
+**Not checked:** the memory and the time that it needs for the 4,937,093 events.

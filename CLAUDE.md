@@ -38,8 +38,8 @@ In `python/`, with [uv](https://docs.astral.sh/uv/):
 ```bash
 uv sync                                                          # install, exactly as in uv.lock
 uv run playwright install --only-shell chromium                  # the browser of the tests, once
-uv run ruff check --config pyproject.toml . ../scripts           # lint (add --fix to correct)
-uv run ruff format --config pyproject.toml . ../scripts          # format (CI adds --check)
+uv run ruff check --config pyproject.toml . ../scripts ../notebooks           # lint (add --fix to correct)
+uv run ruff format --config pyproject.toml . ../scripts ../notebooks          # format (CI adds --check)
 uv run mypy                                                      # types, strict
 uv run pytest --cov                                              # tests, needs Docker, Go and a browser, fails under 95%
 uv run codespell --toml pyproject.toml ..                        # spelling of everything in English
@@ -59,6 +59,7 @@ uv run python ../scripts/compare_consumers.py --consumer python='uv run consume'
 uv run python ../scripts/capture_feed.py                         # another week of the USGS for it, only on purpose: it changes testdata/feed-week.json
 uv run python ../scripts/capture_catalog.py --until 2026-12-28    # the whole catalog of the USGS, for the rehearsal, once: it goes to .cache/catalog/
 uv run --env-file ../.env python ../scripts/rehearse.py ../.cache/catalog/catalog-2026-12-28.jsonl.gz --keep    # the rehearsal of Phase 7, with the public images and nothing else running; it leaves its own PostgreSQL there; needs Docker
+uv run --group notebook jupyter lab ../notebooks/rehearsal.ipynb    # its tables and times again, with pandas; it only reads
 ../scripts/languagetool.sh --background                          # needs Java 17+, downloads once
 uv run python ../scripts/check_text.py                           # grammar in the three languages
 ```

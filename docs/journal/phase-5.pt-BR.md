@@ -1818,3 +1818,13 @@ Antes disso, o `compare_consumers.py` rodou a imagem e o `uv run consume` nos se
 **Verificado:** 15.182 eventos reais, tudo antes de 1944, em 25 segundos ao todo. Os três salvaram 11.983 e recusaram 3.199, com tabelas iguais, e a contagem de cada log é a das suas tabelas. Um teste manda um consumer para uma porta onde não há ninguém, e o programa diz o que falta.
 
 **Não verificado:** o catálogo inteiro, o mini PC, e os bytes gravados em disco, que este contêiner não consegue contar. Uma carga tão pequena não diz qual é o mais rápido.
+
+## Um notebook olha para o ensaio de novo
+
+28/12/2026, em um contêiner na nuvem. O mantenedor pediu outro olhar para as tabelas do ensaio, do jeito que conhece do trabalho com dados: primeiro o formato de cada tabela, e depois as linhas lado a lado pela chave de negócio. O [notebooks/rehearsal.ipynb](../../notebooks/rehearsal.ipynb) faz isso com pandas, e também dá as perdas e os tempos. Ele só lê. Os pacotes dele ficam em um grupo próprio, então os programas e as imagens não os têm.
+
+**Com 97.246 eventos reais,** ele achou o mesmo que o programa: nenhuma diferença nas quatro tabelas, e nenhum registro perdido. Com tabelas que um teste mudou de propósito, ele conta o que falta.
+
+**O que ele mostrou:** os resultados do programa dão a espera antes da última parte, e essa nem sempre é a espera por registros que nunca vêm. A última resposta do Kafka pode ter mais de uma parte, e no de Rattle os 5 segundos ficaram uma parte antes. O notebook dá a maior espera de todas. Ela está no tempo total dos três, até 5 segundos, o que importa em uma rodada de 20 segundos e não em uma de 20 minutos.
+
+**Não verificado:** a memória e o tempo de que ele precisa para os 4.937.093 eventos.
