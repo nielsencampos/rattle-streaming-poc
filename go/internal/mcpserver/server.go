@@ -19,6 +19,8 @@ import (
 
 const (
 	largestAnswer = 1 << 20 // bytes
+	// lastLimit is how long the answers may take to go out after the end of the input.
+	lastLimit = 5 * time.Second
 
 	tooLarge = refusal("the answer is too large: ask for fewer with limit")
 	noEvent  = "there is no event with this event_id"
@@ -32,7 +34,8 @@ type Server struct {
 	Output io.WriteCloser
 }
 
-// Run answers until the input ends or the signal comes.
+// Run answers until the input ends or the signal comes. If nobody reads the answers that are left
+// when the input ends, it leaves without them.
 //
 // Args:
 //
@@ -48,23 +51,34 @@ func (s *Server) Run(ctx context.Context) int {
 		return 1
 	}
 	s.Log.Info("started: waiting for questions")
+	inputEnds, endInput := context.WithCancel(context.Background())
+	defer endInput()
 	ended := make(chan struct{})
 	go func() {
 		defer close(ended)
 		// Its error says only how the conversation ended, which is the end for us too.
 		_ = server.Run(context.Background(),
-			&mcp.IOTransport{Reader: newLines(s.Input), Writer: s.Output})
+			&mcp.IOTransport{Reader: newLines(s.Input, endInput), Writer: s.Output})
 	}()
-	select {
-	case <-ctx.Done():
-		// At once: the library would wait for the questions, and for who reads the answers. The
-		// end of the program closes the rest, and nothing is lost: the server only reads.
-		s.Log.Info("stopped: a signal asked for it")
-	case <-ended:
-		asked.close()
-		s.Log.Info("stopped: the input ended")
+	var late <-chan time.Time
+	for over := inputEnds.Done(); ; {
+		select {
+		case <-ctx.Done():
+			// At once: the library would wait for the questions, and for who reads the answers.
+			// The end of the program closes the rest, and nothing is lost: the server only reads.
+			s.Log.Info("stopped: a signal asked for it")
+			return 0
+		case <-over:
+			over, late = nil, time.After(lastLimit)
+		case <-late:
+			s.Log.Info("stopped: the input ended")
+			return 0
+		case <-ended:
+			asked.close()
+			s.Log.Info("stopped: the input ended")
+			return 0
+		}
 	}
-	return 0
 }
 
 // prepare reads the settings and the contract.

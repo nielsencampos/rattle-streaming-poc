@@ -145,6 +145,8 @@ O que está errado no próprio pedido, e não em um valor, é um erro do protoco
 
 **As respostas podem vir em outra ordem.** O `id` diz de qual pedido é cada uma.
 
+**Quando ninguém lê as respostas** depois do fim da entrada, o servidor sai com o código 0. O de Go faz isso 5 segundos depois do fim. Os de Rattle e Python fazem isso depois de 5 segundos seguidos sem lugar para o próximo pedaço. Assim, um servidor esquecido não segura uma das 5 conexões.
+
 **O que pode ser diferente em cada servidor,** porque vem da biblioteca de cada linguagem, ou do jeito como o servidor é feito:
 
 - O nome do servidor e a sua versão, a ordem das chaves, e os campos sobre cache e sobre o que o servidor anuncia além das tools.

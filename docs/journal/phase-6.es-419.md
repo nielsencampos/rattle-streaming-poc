@@ -392,3 +392,17 @@ La copia sin cambios fue aceptada en cada ronda. Los 13 de la segunda línea son
 **Para la revisión general:** el servidor en Python todavía funcionaba después de 20 segundos en dos casos: con la entrada abierta y nadie que lea su salida, y con la salida llena después del fin de la entrada. El de Rattle sale en el momento en el primer caso, y después de 5 segundos en el segundo. Cuando la terminal se cierra, el de Python escribe `broke: ExceptionGroup`.
 
 **No verificado:** un asistente de verdad. Todavía no hay una imagen pública de este servidor, y el CI no tiene el compilador de Rattle, así que no lo prueba ni lo ejecuta.
+
+## La revisión general
+
+29/12/2026. La `ponytail-audit` leyó lo que esta fase trajo, antes de las imágenes. No encontró datos perdidos, secretos ni SQL armado con texto. Unos pull requests pequeños corrigen lo que encontró.
+
+### Los servidores en Go y Python que no salían
+
+**El de Go también tenía el defecto.** Con la salida llena y nadie que la leyera, todavía funcionaba 20 segundos después del fin de la entrada, como el de Python. Solo sabíamos de este: `scripts/check_mcp.py` se hizo para el servidor en Rattle, y nadie lo había ejecutado con los otros dos. Cinco servidores dejados así retuvieron las 5 conexiones de `tremor_mcp`, y el sexto respondió `the database did not answer`.
+
+**Ahora salen,** como dice el [contrato](../mcp.es-419.md#el-protocolo). El de Python también sale de inmediato si quien leía se fue y la entrada está abierta. Él mismo escribe sus respuestas, en pedazos, y mira el fin de la entrada mientras espera, ya que la biblioteca puede quedarse trabada antes de leer hasta allí. En Go, un límite de 5 segundos comienza en el fin de la entrada.
+
+**Probado:** una salida llena, un lector que se fue y miles de líneas incorrectas cuyas respuestas nadie lee. `broke: BrokenPipeError` ya no aparece.
+
+**Se deja como está:** `broke: ExceptionGroup`, cuando se cierra la terminal del de Python. Es solo una línea del log, y el servidor sale.

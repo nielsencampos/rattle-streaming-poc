@@ -21,6 +21,8 @@ const longestLine = 64 << 10
 type lines struct {
 	input *bufio.Reader
 	left  []byte
+	// ended tells that the input is over. It may be called again.
+	ended func()
 }
 
 // newLines makes the reader.
@@ -28,12 +30,13 @@ type lines struct {
 // Args:
 //
 //	input: Where the lines come from.
+//	ended: What to call at the end of the input. It may be called again.
 //
 // Returns:
 //
 //	The reader.
-func newLines(input io.Reader) *lines {
-	return &lines{input: bufio.NewReaderSize(input, longestLine)}
+func newLines(input io.Reader, ended func()) *lines {
+	return &lines{input: bufio.NewReaderSize(input, longestLine), ended: ended}
 }
 
 // Read gives what is left of a good line, or looks for the next one.
@@ -53,6 +56,9 @@ func newLines(input io.Reader) *lines {
 func (l *lines) Read(out []byte) (int, error) {
 	for len(l.left) == 0 {
 		line, err := l.next()
+		if err != nil {
+			l.ended()
+		}
 		if isGood(line) {
 			l.left = line
 		} else if err != nil {

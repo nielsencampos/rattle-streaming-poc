@@ -261,6 +261,26 @@ func TestTheSignalWhenNobodyReads(t *testing.T) {
 	server.want(t, "INFO started", "INFO stopped: a signal asked for it")
 }
 
+// TestTheEndWhenNobodyReads leaves some seconds after the end of the input, in the middle of an
+// answer that has no room.
+func TestTheEndWhenNobodyReads(t *testing.T) {
+	t.Parallel()
+	server := start(t, 1)
+	server.send(t, 1, "tools/list", "")
+	_, err := io.ReadFull(server.output, make([]byte, 1))
+	servers.Must(t, err)
+	servers.Must(t, server.input.Close())
+	select {
+	case code := <-server.ended:
+		if code != 0 {
+			t.Errorf("code %d", code)
+		}
+	case <-time.After(lastLimit + 5*time.Second):
+		t.Fatal("it still runs")
+	}
+	server.want(t, "INFO started", "INFO stopped: the input ended")
+}
+
 // asking makes what answers a question about one event, with no protocol around it.
 //
 // Args:

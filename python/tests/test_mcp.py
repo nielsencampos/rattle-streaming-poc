@@ -5,11 +5,15 @@ Tests of the MCP server in Python, by parts. test_compare_mcp.py runs the whole 
 import io
 import json
 import logging
+import os
 import signal
+import subprocess
 import sys
 from collections.abc import Awaitable, Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from socket import create_server
-from typing import Any
+from typing import Any, NoReturn
 
 import anyio
 import psycopg
@@ -18,6 +22,7 @@ from mcp import types
 from mcp.shared.exceptions import MCPError
 
 import tremor_mcp.main as module
+import tremor_mcp.output as writing
 from conftest import Stack
 from doc_files import ENGLISH, ROOT, TRANSLATIONS, translate
 from test_mcp_contract import CASES, FOLDER
@@ -25,9 +30,18 @@ from tremor_consumer.log import Log
 from tremor_mcp.check import CONTRACT, Question, Refused, ask
 from tremor_mcp.database import NO_ANSWER, TOO_LONG, Database, Failed
 from tremor_mcp.main import LONGEST_LINE, NO_EVENT, TOO_LARGE, GoodLines, Tools, main
+from tremor_mcp.output import LAST_WAITS, Output
 
 GOOD = next(one for one in CASES if one["tool"] == "get_earthquake" and "answer" in one)
 FRESH = Question("data_freshness", [])
+# More answers than a pipe has room for.
+LISTS = b"".join(
+    b'{"jsonrpc":"2.0","id":%d,"method":"tools/list","params":{"_meta":{'
+    b'"io.modelcontextprotocol/protocolVersion":"2026-07-28",'
+    b'"io.modelcontextprotocol/clientInfo":{"name":"test","version":"1"},'
+    b'"io.modelcontextprotocol/clientCapabilities":{}}}}\n' % number
+    for number in range(40)
+)
 
 type Lines = list[tuple[str, str]]
 
@@ -455,9 +469,121 @@ def test_the_lines(end: bytes) -> None:
     assert found == ["one\n", *good, f"{longest.decode()}\n", "\n", "é\n", f"last{end.decode()}"]
 
 
+class Left(Exception):
+    """The program would have left."""
+
+
+def leave() -> NoReturn:
+    """
+    Take the place of the end of the program.
+
+    Returns:
+        NoReturn: Never.
+
+    Raises:
+        Left: Always.
+    """
+    raise Left
+
+
+def test_an_answer_larger_than_the_pipe() -> None:
+    """It goes out whole when somebody reads slowly, also after the end of the input."""
+    reader, writer = os.pipe()
+    text = "é" * 100_000 + "\n"
+
+    with ThreadPoolExecutor() as pool, open(reader, encoding="utf-8") as file:
+        done = pool.submit(Output(writer, lambda: True, leave).write, text)
+        assert file.readline() == text
+        done.result()
+
+    os.close(writer)
+
+
+def test_nobody_reads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    With a full pipe it waits while the input is open, and only a few times after its end.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Makes each wait short.
+    """
+    monkeypatch.setattr(writing, "WAIT_MS", 1)
+    reader, writer = os.pipe()
+    asked = iter([False] * 20 + [True] * LAST_WAITS)
+
+    with pytest.raises(Left):
+        Output(writer, lambda: next(asked), leave).write("x" * 100_000)
+
+    assert list(asked) == []
+    os.close(reader)
+
+    with pytest.raises(Left):
+        Output(writer, lambda: False, leave).write("x")
+
+    os.close(writer)
+
+
+def test_the_end_that_nobody_read_yet() -> None:
+    """The end of the input is seen with lines still in the pipe, and when it was read."""
+    reader, writer = os.pipe()
+
+    with open(reader, "rb") as source:
+        lines = GoodLines(source)
+        os.write(writer, b"one\n")
+        assert not lines.is_over()
+        os.close(writer)
+        assert lines.is_over()
+
+    with open(os.devnull, "rb") as source:
+        lines = GoodLines(source)
+        assert not lines.is_over()
+        assert lines.readline() == ""
+        assert lines.is_over()
+
+
+@pytest.mark.parametrize("is_reader_gone", [True, False])
+def test_the_program_leaves_when_nobody_reads(is_reader_gone: bool) -> None:
+    """
+    It leaves by itself, with 0, if its reader is gone and the input is open, or if its output is
+    full when the input ends.
+
+    Args:
+        is_reader_gone (bool): Which of the two.
+    """
+    reader, writer = os.pipe()
+    command = [sys.executable, "-c", "from tremor_mcp.main import main; raise SystemExit(main())"]
+    variables = os.environ | {"POSTGRES_MCP_PASSWORD": "x"}
+
+    with subprocess.Popen(
+        command, stdin=subprocess.PIPE, stdout=writer, stderr=subprocess.PIPE, env=variables
+    ) as program:
+        assert program.stdin and program.stderr
+        os.close(writer)
+        program.stdin.write(LISTS)
+        program.stdin.flush()
+        os.read(reader, 1)  # it is writing
+
+        if is_reader_gone:
+            os.close(reader)
+        else:
+            program.stdin.close()
+
+        try:
+            assert program.wait(20) == 0
+        finally:
+            program.kill()
+
+        assert program.stderr.read().endswith(b"INFO stopped: the input ended\n")
+
+    if not is_reader_gone:
+        os.close(reader)
+
+
 @pytest.mark.parametrize("password", ["", "x"])
 def test_the_program(
-    password: str, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+    password: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
 ) -> None:
     """
     With no password it leaves with 1. With one it lists the tools with no PostgreSQL, and leaves
@@ -465,27 +591,22 @@ def test_the_program(
 
     Args:
         password (str): The password.
+        tmp_path (Path): Where the input and the output are.
         monkeypatch (pytest.MonkeyPatch): Gives the settings and the input.
         capfd (pytest.CaptureFixture[str]): What it writes.
     """
-    prefix = "io.modelcontextprotocol/"
-    meta = {
-        f"{prefix}protocolVersion": "2026-07-28",
-        f"{prefix}clientInfo": {"name": "test", "version": "1"},
-        f"{prefix}clientCapabilities": {},
-    }
-    request = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"_meta": meta}}
-    given = io.TextIOWrapper(io.BytesIO(json.dumps(request).encode() + b"\n"))
-    written = io.TextIOWrapper(io.BytesIO())
+    given, written = tmp_path / "input", tmp_path / "output"
+    given.write_bytes(LISTS.splitlines(keepends=True)[0])
     monkeypatch.setenv("POSTGRES_MCP_PASSWORD", password)
     monkeypatch.setenv("TREMOR_POSTGRES_PORT", "1")
-    monkeypatch.setattr(sys, "stdin", given)
-    monkeypatch.setattr(sys, "stdout", written)
     monkeypatch.setattr(logging, "disable", lambda _: None)
     monkeypatch.setattr(Log, "catch_the_rest", lambda _: None)
     monkeypatch.setattr(signal, "signal", lambda *_: None)
 
-    assert main() == (0 if password else 1)
+    with given.open() as source, written.open("w") as target:
+        monkeypatch.setattr(sys, "stdin", source)
+        monkeypatch.setattr(sys, "stdout", target)
+        assert main() == (0 if password else 1)
 
     lines = [line.split(" ", 1)[1] for line in capfd.readouterr().err.splitlines()]
 
@@ -493,7 +614,7 @@ def test_the_program(
         assert lines == ["ERROR stopped: POSTGRES_MCP_PASSWORD is missing or empty"]
         return
 
-    answer = json.loads(written.buffer.getvalue())
+    answer = json.loads(written.read_bytes())
     announced = json.loads((FOLDER / "tools.json").read_bytes())
     assert answer["result"]["tools"] == announced["tools"]
     assert lines == ["INFO started: waiting for questions", "INFO stopped: the input ended"]
