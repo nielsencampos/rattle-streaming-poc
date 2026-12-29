@@ -128,7 +128,7 @@ services:
   # The consumer in Rattle, the same way. Its image is only built where the compiler is, by a command of
   # its own:
   #
-  #   scripts/build_rattle_image.sh
+  #   scripts/build_rattle_image.sh consume-rattle
   #   docker compose --env-file .env -f docker/docker-compose.yml up -d consume-rattle
   consume-rattle:
     build:
@@ -168,6 +168,20 @@ services:
     image: tremor-mcp-python:phase-6
     profiles: [mcp-python]
     # The servers only go to 127.0.0.1.
+    network_mode: host
+    environment:
+      POSTGRES_MCP_PASSWORD: ${POSTGRES_MCP_PASSWORD:?set it in .env}
+      TREMOR_POSTGRES_PORT: ${TREMOR_POSTGRES_PORT:-5432}
+
+  # The one in Rattle. As the one of the consumer, its image has a command of its own:
+  #
+  #   scripts/build_rattle_image.sh mcp-rattle
+  mcp-rattle:
+    build:
+      context: ..
+      dockerfile: docker/mcp-rattle.Dockerfile
+    image: tremor-mcp-rattle:phase-6
+    profiles: [mcp-rattle]
     network_mode: host
     environment:
       POSTGRES_MCP_PASSWORD: ${POSTGRES_MCP_PASSWORD:?set it in .env}

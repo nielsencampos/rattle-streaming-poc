@@ -34,15 +34,26 @@ from rehearse import IMAGES
 
 # The services of Compose, one for each image. A new one goes through every test of its kind.
 CONSUMERS = ["consume-go", "consume-python", "consume-rattle"]
-MCP_SERVERS = ["mcp-go", "mcp-python"]
+MCP_SERVERS = ["mcp-go", "mcp-python", "mcp-rattle"]
 consumers = pytest.mark.parametrize("built", CONSUMERS, indirect=True)
 mcp_servers = pytest.mark.parametrize("built", MCP_SERVERS, indirect=True)
 # What only the machine that has the compiler of Rattle has, as rattle/MODULE.bazel says.
 COMPILER = ROOT / "rattle" / "local.bazelrc"
-# The public image in Rattle, for the machines with no compiler. It changes when rattle/ does.
-PUBLISHED = IMAGES["rattle"]
-# The folders of rattle/ that the consumer does not use: they change with no new image.
-NOT_IN_THE_IMAGE = ["json", "mcp", "tremor_mcp"]
+# The public images in Rattle, for the machines with no compiler. They change when rattle/ does.
+PUBLISHED = {
+    "consume-rattle": IMAGES["rattle"],
+    "mcp-rattle": "ghcr.io/nielsencampos/tremor-mcp-rattle:phase6-pre-rehearsal",
+}
+# The package of Bazel and the name of the program in each one.
+PROGRAMS = {
+    "consume-rattle": ("consumer/program", "consume"),
+    "mcp-rattle": ("mcp/program", "mcp_server"),
+}
+# The folders of rattle/ that each program does not use: they change with no new image.
+NOT_IN_THE_IMAGE = {
+    "consume-rattle": ["json", "mcp", "tremor_mcp"],
+    "mcp-rattle": ["consumer", "event", "tremor_kafka"],
+}
 EXAMPLE = ROOT / ".env.example"
 # How long a consumer with nothing to do may take to leave. Docker kills it after 10 seconds.
 QUICK_S = 5
@@ -119,7 +130,7 @@ def built(
 ) -> Iterator[tuple[str, Path]]:
     """
     Build the image of a service, with a name of its own: the one of the project stays as it is.
-    The one in Rattle has a command for that. Where there is no compiler, it is the public one.
+    The ones in Rattle have a command for that. With no compiler, they are the public ones.
 
     Args:
         request (pytest.FixtureRequest): Has the name of the service.
@@ -130,7 +141,7 @@ def built(
 
     Raises:
         RuntimeError: As in `docker`, also if the image does not build.
-        CalledProcessError: If the command of the one in Rattle fails.
+        CalledProcessError: If the command of the ones in Rattle fails.
     """
     service = str(request.param)
     image = f"tremor-test-{service}:{os.getpid()}"
@@ -138,13 +149,15 @@ def built(
     file.write_text(json.dumps({"services": {service: {"image": image}}}))
     files = ["-f", str(COMPOSE), "-f", str(file)]
 
-    if service != "consume-rattle":
+    if service not in PUBLISHED:
         docker("compose", "--env-file", str(EXAMPLE), *files, "build", service)
     elif COMPILER.exists():
-        subprocess.run([ROOT / "scripts" / "build_rattle_image.sh", *files[2:]], check=True)
+        subprocess.run(
+            [ROOT / "scripts" / "build_rattle_image.sh", service, *files[2:]], check=True
+        )
     else:
-        docker("pull", "--quiet", PUBLISHED)
-        docker("tag", PUBLISHED, image)
+        docker("pull", "--quiet", PUBLISHED[service])
+        docker("tag", PUBLISHED[service], image)
 
     yield service, file
     docker("image", "rm", image)
@@ -350,7 +363,9 @@ def modules_of(program: bytes) -> list[tuple[str, str]]:
     return [(name.decode(), version.decode()) for name, version in found]
 
 
-@pytest.mark.parametrize("built", ["consume-go", "consume-rattle", "mcp-go"], indirect=True)
+@pytest.mark.parametrize(
+    "built", ["consume-go", "consume-rattle", "mcp-go", "mcp-rattle"], indirect=True
+)
 def test_licenses(built: tuple[str, Path], tmp_path: Path) -> None:
     """
     The images with only a program also have the licenses of the code of others that is in it: Go
@@ -365,13 +380,13 @@ def test_licenses(built: tuple[str, Path], tmp_path: Path) -> None:
     image = json.loads(file.read_text())["services"][service]["image"]
     id = docker("create", image).strip()
     docker("cp", f"{id}:/licenses", str(tmp_path))
-    program = "mcp-server" if service == "mcp-go" else "consume"
+    program = "mcp-server" if service in MCP_SERVERS else "consume"
     docker("cp", f"{id}:/{program}", str(tmp_path / program))
     docker("rm", id)
     licenses = tmp_path / "licenses"
     found = {str(path.relative_to(licenses)) for path in licenses.rglob("*")}
 
-    if service != "consume-rattle":
+    if service not in PUBLISHED:
         # Go writes them in each program. `go.mod` has the ones of both.
         modules = modules_of((tmp_path / program).read_bytes())
         assert modules
@@ -383,12 +398,12 @@ def test_licenses(built: tuple[str, Path], tmp_path: Path) -> None:
     assert expected - found == set()
 
 
-@pytest.mark.parametrize("built", ["consume-rattle"], indirect=True)
+@pytest.mark.parametrize("built", PUBLISHED, indirect=True)
 def test_where_the_program_in_rattle_comes_from(built: tuple[str, Path], tmp_path: Path) -> None:
     """
     The labels have the program that is inside, the commit and the compiler that `check_rattle.sh`
     pins, and a commit of this project with the same `rattle/` as here, but for the folders that the
-    consumer does not use. If the image was built here, that commit is the last one, and the program
+    program does not use. If the image was built here, that commit is the last one, and the program
     is the one that Bazel made.
 
     Args:
@@ -398,9 +413,11 @@ def test_where_the_program_in_rattle_comes_from(built: tuple[str, Path], tmp_pat
     service, file = built
     image = json.loads(file.read_text())["services"][service]["image"]
     id = docker("create", image).strip()
-    docker("cp", f"{id}:/consume", str(tmp_path / "consume"))
+    package, program = PROGRAMS[service]
+    # Only the name inside the image has a hyphen.
+    docker("cp", f"{id}:/{program.replace('_', '-')}", str(tmp_path / program))
     docker("rm", id)
-    inside = hashlib.sha256((tmp_path / "consume").read_bytes()).hexdigest()
+    inside = hashlib.sha256((tmp_path / program).read_bytes()).hexdigest()
     script = (ROOT / "scripts" / "check_rattle.sh").read_text()
     pins = dict(re.findall(r"^(COMMIT|COMPILER_SHA256)=(\w+)$", script, re.MULTILINE))
     labels = json.loads(docker("image", "inspect", image))[0]["Config"]["Labels"]
@@ -415,12 +432,12 @@ def test_where_the_program_in_rattle_comes_from(built: tuple[str, Path], tmp_pat
         "tremor.program.sha256": inside,
         "tremor.proofs": "https://github.com/nielsencampos/rattle-streaming-poc/pull/168",
     }
-    paths = ["rattle", *(f":(exclude)rattle/{folder}" for folder in NOT_IN_THE_IMAGE)]
+    paths = ["rattle", *(f":(exclude)rattle/{folder}" for folder in NOT_IN_THE_IMAGE[service])]
     changed = [*git, "diff", "--stat", "--exit-code", revision, "--", *paths]
     seen = subprocess.run(changed, capture_output=True, text=True, check=False)
     assert seen.returncode == 0, f"rattle/ is not the one of the image: {seen.stdout}{seen.stderr}"
     if COMPILER.exists():
-        made = ROOT / "rattle" / "bazel-bin" / "consumer" / "program" / "consume"
+        made = ROOT / "rattle" / "bazel-bin" / package / program
         assert inside == hashlib.sha256(made.read_bytes()).hexdigest()
         head = subprocess.run(
             [*git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True
@@ -428,13 +445,17 @@ def test_where_the_program_in_rattle_comes_from(built: tuple[str, Path], tmp_pat
         assert revision == head.stdout.strip()
 
 
-def test_the_consumer_does_not_use_what_is_left_out() -> None:
+@pytest.mark.parametrize("service", PROGRAMS)
+def test_the_program_does_not_use_what_is_left_out(service: str) -> None:
     """
-    No folder of `NOT_IN_THE_IMAGE` is in the ones that the consumer is built from. Bazel knows, but
+    No folder of `NOT_IN_THE_IMAGE` is in the ones that the program is built from. Bazel knows, but
     it needs the compiler, so this follows each `//folder` of the files of Bazel, starting at the
     program. It takes every one of a file, also the ones of other targets: too many, never too few.
+
+    Args:
+        service (str): The service of the program.
     """
-    found, left = set(), ["consumer/program"]
+    found, left = set(), [PROGRAMS[service][0]]
     while left:
         folder = left.pop()
         if folder in found or folder == "visibility":
@@ -443,9 +464,9 @@ def test_the_consumer_does_not_use_what_is_left_out() -> None:
         text = (ROOT / "rattle" / folder / "BUILD.bazel").read_text()
         left += re.findall(r'"//([^":]+)', text)
 
-    # Both clients and what they share, so the search did follow them.
-    assert {"line", "tremor_kafka/client", "tremor_pg/client", "wire"} <= found
-    assert not {folder.split("/")[0] for folder in found} & set(NOT_IN_THE_IMAGE)
+    # The client that both have and what it uses, so the search did follow them.
+    assert {"line", "tremor_pg/client", "tremor_pg/codec", "wire"} <= found
+    assert not {folder.split("/")[0] for folder in found} & set(NOT_IN_THE_IMAGE[service])
 
 
 def test_what_it_is_made_of() -> None:

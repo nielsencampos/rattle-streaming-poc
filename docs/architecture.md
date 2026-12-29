@@ -229,6 +229,7 @@ docker/                  Kafka, PostgreSQL and the images, on this machine only
   docker-compose.yml     the images, the ports and the topic
   mcp-go.Dockerfile      the image of the MCP server in Go
   mcp-python.Dockerfile  the image of the MCP server in Python
+  mcp-rattle.Dockerfile  the image of the MCP server in Rattle
   postgres/              creates the three users of the database
   rattle-compiler.Dockerfile the compiler of Rattle, to repeat the proofs
   rattle-compiler.sh     runs the proofs, inside that image
@@ -265,7 +266,7 @@ rattle/                  what is proved
   wire/                  integers and bytes, never past the end
 scripts/                 the checks and the captures
   build_compiler_image.sh the image with the compiler
-  build_rattle_image.sh  the image of the consumer in Rattle
+  build_rattle_image.sh  the two images in Rattle
   check_docs.py          links, languages, and this tree
   check_go.sh            all the checks of Go
   check_rattle.sh        all the proofs, with the compiler
@@ -320,7 +321,7 @@ README.md                where to start
 | What the consumer in Go saves in PostgreSQL, in parts | Go | 5 | Tested with a real PostgreSQL |
 | The program of the consumer in Go | Go | 5 | Tested with a real Kafka and a real PostgreSQL, also stopped and killed |
 | The images of the three consumers | Docker | 5 | Tested in real containers, also stopped and killed. The CI tests the public one in Rattle, and only the machine that has the compiler builds it |
-| The images of the MCP servers in Go and Python | Docker | 6 | Equal to the contract, in a real container. The one in Rattle is still to come |
+| The images of the three MCP servers | Docker | 6 | Equal to the contract, in a real container. The CI tests the public one in Rattle, as the one of its consumer |
 | An image with the compiler, to repeat the proofs | Docker | 5 | All the proofs ran in it, from zero. The CI does not build it |
 | The comparison of what the consumers leave | Python | 5 | The three leave the same, also with the whole catalog of the USGS. Also tested with wrong ones |
 | The other two consumers, which check it | Python and Go | 5 | Ready |

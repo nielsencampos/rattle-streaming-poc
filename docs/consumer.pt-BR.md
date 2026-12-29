@@ -32,7 +32,7 @@ docker compose --env-file .env -f docker/docker-compose.yml stop consume-go
 A imagem do de Rattle tem um comando próprio, porque o programa vem do compilador, e não do Docker. Ele só funciona no computador que tem o compilador, sem mudança fora do Git e com o programa já feito. O log e a parada são como acima, com `consume-rattle`:
 
 ```bash
-scripts/build_rattle_image.sh
+scripts/build_rattle_image.sh consume-rattle
 docker compose --env-file .env -f docker/docker-compose.yml up --detach consume-rattle
 ```
 

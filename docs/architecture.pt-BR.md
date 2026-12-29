@@ -229,6 +229,7 @@ docker/                  Kafka, PostgreSQL e as imagens, só nesta máquina
   docker-compose.yml     as imagens, as portas e o tópico
   mcp-go.Dockerfile      a imagem do servidor MCP em Go
   mcp-python.Dockerfile  a imagem do servidor MCP em Python
+  mcp-rattle.Dockerfile  a imagem do servidor MCP em Rattle
   postgres/              cria os três usuários do banco
   rattle-compiler.Dockerfile o compilador do Rattle, para repetir as provas
   rattle-compiler.sh     roda as provas, dentro dessa imagem
@@ -265,7 +266,7 @@ rattle/                  o que é provado
   wire/                  inteiros e bytes, nunca além do fim
 scripts/                 as verificações e as capturas
   build_compiler_image.sh a imagem com o compilador
-  build_rattle_image.sh  a imagem do consumer em Rattle
+  build_rattle_image.sh  as duas imagens em Rattle
   check_docs.py          os links, os idiomas e esta árvore
   check_go.sh            todas as verificações do Go
   check_rattle.sh        todas as provas, com o compilador
@@ -320,7 +321,7 @@ README.md                por onde começar
 | O que o consumer em Go salva no PostgreSQL, em partes | Go | 5 | Testado com um PostgreSQL real |
 | O programa do consumer em Go | Go | 5 | Testado com um Kafka e um PostgreSQL reais, também parados e mortos |
 | As imagens dos três consumers | Docker | 5 | Testadas em contêineres reais, também parados e mortos. O CI testa a pública do consumer em Rattle, e só a máquina que tem o compilador a constrói |
-| As imagens dos servidores MCP em Go e Python | Docker | 6 | Iguais ao contrato, em um contêiner real. A do servidor em Rattle ainda falta |
+| As imagens dos três servidores MCP | Docker | 6 | Iguais ao contrato, em um contêiner real. O CI testa a pública do servidor em Rattle, como a do consumer |
 | Uma imagem com o compilador, para repetir as provas | Docker | 5 | Todas as provas rodaram nela, do zero. O CI não a constrói |
 | A comparação do que os consumers deixam | Python | 5 | O resultado dos três é igual, também com o catálogo inteiro da USGS. Também testada com outros errados |
 | Os outros dois consumers, que o conferem | Python e Go | 5 | Prontos |

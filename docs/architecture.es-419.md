@@ -229,6 +229,7 @@ docker/                  Kafka, PostgreSQL y las imágenes, solo en esta máquin
   docker-compose.yml     las imágenes, los puertos y el tópico
   mcp-go.Dockerfile      la imagen del servidor MCP en Go
   mcp-python.Dockerfile  la imagen del servidor MCP en Python
+  mcp-rattle.Dockerfile  la imagen del servidor MCP en Rattle
   postgres/              crea los tres usuarios de la base de datos
   rattle-compiler.Dockerfile el compilador de Rattle, para repetir las pruebas formales
   rattle-compiler.sh     corre las pruebas formales, dentro de esa imagen
@@ -265,7 +266,7 @@ rattle/                  lo que tiene prueba formal
   wire/                  enteros y bytes, nunca más allá del final
 scripts/                 las verificaciones y las capturas
   build_compiler_image.sh la imagen con el compilador
-  build_rattle_image.sh  la imagen del consumer en Rattle
+  build_rattle_image.sh  las dos imágenes en Rattle
   check_docs.py          los enlaces, los idiomas y este árbol
   check_go.sh            todas las verificaciones de Go
   check_rattle.sh        todas las pruebas formales, con el compilador
@@ -320,7 +321,7 @@ README.md                por dónde empezar
 | Lo que el consumer en Go guarda en PostgreSQL, en partes | Go | 5 | Probado con un PostgreSQL real |
 | El programa del consumer en Go | Go | 5 | Probado con un Kafka y un PostgreSQL reales, también detenidos y muertos |
 | Las imágenes de los tres consumers | Docker | 5 | Probadas en contenedores reales, también detenidos y muertos. El CI prueba la pública del consumer en Rattle, y solo la máquina que tiene el compilador la construye |
-| Las imágenes de los servidores MCP en Go y Python | Docker | 6 | Iguales al contrato, en un contenedor real. La del servidor en Rattle todavía falta |
+| Las imágenes de los tres servidores MCP | Docker | 6 | Iguales al contrato, en un contenedor real. El CI prueba la pública del servidor en Rattle, como la de su consumer |
 | Una imagen con el compilador, para repetir las pruebas formales | Docker | 5 | Todas las pruebas formales corrieron en ella, desde cero. El CI no la construye |
 | La comparación de lo que dejan los consumers | Python | 5 | Los tres dejan lo mismo, también con el catálogo completo del USGS. También puesta a prueba con otros equivocados |
 | Los otros dos consumers, que lo verifican | Python y Go | 5 | Listos |

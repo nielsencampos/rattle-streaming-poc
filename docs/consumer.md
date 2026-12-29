@@ -32,7 +32,7 @@ docker compose --env-file .env -f docker/docker-compose.yml stop consume-go
 The image of the one in Rattle has a command of its own, since the program comes from the compiler and not from Docker. It only works on the computer that has the compiler, with everything committed and the program already made. The log and the end are as above, with `consume-rattle`:
 
 ```bash
-scripts/build_rattle_image.sh
+scripts/build_rattle_image.sh consume-rattle
 docker compose --env-file .env -f docker/docker-compose.yml up --detach consume-rattle
 ```
 

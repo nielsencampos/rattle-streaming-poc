@@ -228,7 +228,7 @@ O PostgreSQL precisa estar rodando aqui também.
 
 ## Iniciar o de Rattle
 
-Ele é construído em `rattle/`, na máquina que tem o compilador. Ainda não há uma imagem pública dele:
+Ele é construído em `rattle/`, na máquina que tem o compilador. As outras máquinas usam a [imagem](#iniciar-em-um-contêiner) dele. Para construir:
 
 ```bash
 bazel build //mcp/program:mcp_server
@@ -252,10 +252,17 @@ O PostgreSQL precisa estar rodando aqui também.
 
 ## Iniciar em um contêiner
 
-Os de Go e Python também têm uma imagem: `mcp-go` e `mcp-python`. Ela é construída uma vez, na raiz do projeto. Para o de Python, só o nome muda:
+Os três também têm uma imagem: `mcp-go`, `mcp-python` e `mcp-rattle`. Ela é construída uma vez, na raiz do projeto. Para o de Python, só o nome muda:
 
 ```bash
 docker compose --env-file .env -f docker/docker-compose.yml build mcp-go
+```
+
+A do servidor em Rattle tem um comando próprio, na máquina que tem o compilador, como a [do consumer](consumer.pt-BR.md#em-um-contêiner). Quem não o tem baixa a pública, e dá a ela o nome que o Compose procura:
+
+```bash
+docker pull ghcr.io/nielsencampos/tremor-mcp-rattle:phase6-pre-rehearsal
+docker tag ghcr.io/nielsencampos/tremor-mcp-rattle:phase6-pre-rehearsal tremor-mcp-rattle:phase-6
 ```
 
 O Compose pega a senha no `.env`, e o assistente inicia um contêiner novo de cada vez:

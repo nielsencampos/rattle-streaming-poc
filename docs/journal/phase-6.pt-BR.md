@@ -445,3 +445,9 @@ As migrações também falhavam com uma `TREMOR_POSTGRES_PORT` vazia, que conta 
 - **Se o comando for morto,** nenhum contêiner fica para trás segurando uma das 5 conexões.
 
 As imagens ainda não são públicas. A do servidor em Rattle, e as novas dos consumers em Go e Python, são o próximo passo.
+
+## A imagem do servidor em Rattle
+
+2026-12-29. O `scripts/build_rattle_image.sh` agora constrói as duas imagens em Rattle, e recebe o nome de uma. As provas não rodaram de novo: `rattle/` é igual, arquivo por arquivo, ao do commit `e05271d`, em que tudo foi provado do zero. A etiqueta da imagem tem o [pull request](https://github.com/nielsencampos/rattle-streaming-poc/pull/168) com essa saída.
+
+O CI baixa a imagem, compara o servidor com o contrato, e falha se uma pasta de `rattle/` que ele usa mudou depois do commit da etiqueta.
