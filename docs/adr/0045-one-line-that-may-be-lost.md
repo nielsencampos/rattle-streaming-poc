@@ -43,7 +43,7 @@ A line has five parts, in this order: the time, a space, the level, a space and 
 - **Each byte of the text** from 32 to 126 goes as it is, except the backslash, 92. Any other byte, and the backslash too, becomes four characters: `\x` and its two digits in hexadecimal, with small letters. So a line break is `\x0a`, a backslash is `\x5c` and `é` is `\xc3\xa9`.
 - **With no text,** the line still has the space after the level.
 
-So the longest line has 2,085 bytes. `testdata/log-lines.json` has examples, each with the time, the level, the bytes of the text and the line. The tests in Rattle and in Python use this file, and the consumer in Go will use it too.
+So the longest line has 2,085 bytes. `testdata/log-lines.json` has examples, each with the time, the level, the bytes of the text and the line. The tests in Rattle, Python and Go use this file.
 
 ### The way out
 

@@ -20,9 +20,9 @@
 //! A line of the log comes from a type that has no place for a value, a password, an answer or a
 //! text of PostgreSQL. From outside it has only numbers, and the five letters of an error.
 //!
-//! Not proved: that `contract/` is the contract, what is in `tools.json`, what PostgreSQL does with
-//! the SQL, which line of the log goes out and when, the exit code, how long a wait takes, and that
-//! the program ends. Those are tested.
+//! Not proved: that the settings are the ones of the environment, that `contract/` is the contract,
+//! what is in `tools.json`, what PostgreSQL does with the SQL, which line of the log goes out and
+//! when, the exit code, how long a wait takes, and that the program ends. Those are tested.
 
 #![targets("x86_64-linux")]
 #![total]

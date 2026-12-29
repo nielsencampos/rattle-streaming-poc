@@ -26,7 +26,9 @@ pub struct Report<'a> {
 ///     The severity, the code and the text.
 ///
 /// Raises:
-///     Unterminated: If a field, or the report, has no zero byte at its end.
+///     Wire: If the bytes end where the next field, or the zero byte that ends the report, should
+///         be.
+///     Unterminated: If the text of a field has no zero byte at its end, or if there are no bytes.
 ///     Missing: If one of the three is not there, with its letter. The severity is looked at first,
 ///         and then the code.
 pub(crate) fn read_report<'a>(input: &mut &'a [u8]) -> Result<Report<'a>, Why>

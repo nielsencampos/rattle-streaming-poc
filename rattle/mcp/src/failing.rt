@@ -1,5 +1,6 @@
 //! What an error of PostgreSQL means: for the assistant, one sentence of `docs/mcp.md`, and for the
-//! log, a reason that has nothing that the server wrote but its code, if it looks like one.
+//! log, a reason that has nothing that the server wrote but its code, if it looks like one, and the
+//! size of a message.
 
 use crate::sentences::Sentence;
 use pg_client::{Broken, Cause, Row, passes};

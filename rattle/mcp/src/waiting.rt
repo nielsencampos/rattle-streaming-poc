@@ -1,4 +1,5 @@
-//! The waits, the input and the output, with no wait that a signal does not end.
+//! The waits, the input and the output, with no wait that a signal does not end, but for
+//! the one of a terminal that nobody reads: it may say that it has room, and then hold the write.
 
 use crate::feeding::Feed;
 use std::io::{self, Errno};
@@ -284,7 +285,8 @@ pub(crate) fn next_line(signals: u32, feed: &mut Feed) -> Result<Vec<u8>, End>
 ///     After any error, only the first bytes went out, or none.
 ///
 /// Not proved:
-///     Which error it gives, and how long it waits.
+///     Which error it gives, and how long it waits. A terminal that nobody reads may hold it with
+///     no end.
 #[partial]
 #[never_panics]
 #[unconfined]

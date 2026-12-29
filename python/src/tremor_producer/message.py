@@ -15,6 +15,9 @@ HAS_DEPTH: Final[int] = 0b10
 # Version, flags, updated, time, latitude, longitude, depth and magnitude. ">" is big-endian.
 HEAD: Final[struct.Struct] = struct.Struct(">BBqqiiih")
 MAX_STRING: Final[int] = 2**15 - 1
+# The Kafka library takes up to 1,000,000 bytes, counting the key, of up to MAX_STRING, and about 36
+# bytes around them. So 967,197 always fit, and this leaves room if a new version adds some.
+MAX_MESSAGE: Final[int] = 900_000
 
 
 class MessageError(ValueError):
@@ -82,7 +85,8 @@ def encode(event: Event) -> bytes:
         bytes: The message.
 
     Raises:
-        MessageError: If a number or a string does not fit its field.
+        MessageError: If a number or a string does not fit its field, or if the message is larger
+            than what goes to Kafka.
     """
     flags: int = (HAS_MAGNITUDE if event.magnitude is not None else 0) | (
         HAS_DEPTH if event.depth is not None else 0
@@ -110,7 +114,7 @@ def encode(event: Event) -> bytes:
         event.network,
     )
 
-    return b"".join(
+    message: bytes = b"".join(
         [
             head,
             encode_string(event.event_id),
@@ -119,6 +123,11 @@ def encode(event: Event) -> bytes:
             *map(encode_string, strings),
         ]
     )
+
+    if len(message) > MAX_MESSAGE:
+        raise MessageError(f"the message has {len(message)} bytes, more than {MAX_MESSAGE}")
+
+    return message
 
 
 class Reader:

@@ -55,4 +55,4 @@ Zero in 120 is a good sign, and not a proof. By its code and in tests, the libra
 - After a mark, the offset in the database is the one after the last record, and not after the mark. The next start reads the mark again.
 - An outage is told once for each kind of error, and again every 30 seconds.
 - Closing the library may take 2 seconds with a Kafka that does not answer. The program waits only half a second, to stay within the 10 of `docker stop`.
-- Not tested: a quota, a wrong CRC, a power cut, and Docker starting the program again. There is no image yet.
+- Not tested: a quota, a wrong CRC and a power cut. Docker starting the program again is tested, with the image that came later.

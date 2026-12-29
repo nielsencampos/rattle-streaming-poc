@@ -422,3 +422,14 @@ Ahora el error tiene el estado del contenedor, que dice si terminó o se quedó 
 **La memoria en el ensayo.** `rehearse_mcp.py` solo veía los procesos que él iniciaba, así que, con un servidor en un contenedor, habría medido el comando `docker`. Ahora le da una etiqueta al contenedor, lo encuentra y lee la memoria del programa que está adentro. El servidor en Go, en un contenedor y fuera de él, pasó el ensayo completo con las filas del contrato, y usó la misma memoria, unos 13,9 MB, en los dos.
 
 **Sockets.** Un asistente hecho con Node le da al servidor sockets, y no pipes, como entrada y salida. `check_mcp.py` tiene tres casos nuevos para eso: la entrada termina, termina con la salida llena, y el lector se va con la salida llena. Los tres servidores pasan, el de Rattle en el mini PC.
+
+### La segunda lectura
+
+2026-12-29. Con las correcciones de la primera en su lugar, el proyecto entero se leyó de nuevo, también todas las decisiones y las partes de la Fase 5 que no habían cambiado. Ningún evento se pierde, cambia o es reemplazado por uno más viejo, y ningún código incumple una decisión. Dos defectos estaban en el producer, los dos con datos que nunca se vio que el USGS enviara:
+
+- **Un número con un exponente más allá de lo que tiene `Decimal`,** como `1e9999999999999999999`, terminaba el programa, otra vez en cada inicio mientras el evento estuviera en el feed. Un entero de 5.000 dígitos rechazaba el feed entero. Ahora solo el evento que lo tiene queda fuera.
+- **Un evento cuyo mensaje tiene más de 1 MB,** lo que pide unos 100.000 ID, hacía lo mismo, porque la biblioteca de Kafka lo rechaza. Ahora el producer deja fuera un mensaje de más de 900.000 bytes.
+
+Las migraciones también fallaban con una `TREMOR_POSTGRES_PORT` vacía, que cuenta como ausente en todo lo demás.
+
+**El resto es texto:** cinco decisiones tenían frases que envejecieron, y comentarios en Rattle decían un poco más que la prueba formal, o el error equivocado. Uno de ellos está en el cliente PostgreSQL, así que el consumer tiene una imagen nueva, `phase-6.1`, con el mismo programa adentro, byte a byte. Un límite no estaba escrito: con una terminal como salida, y nadie que la lea, los servidores en Python y Rattle no salieron en 12 segundos después del fin de la entrada, y el de Rattle ni siquiera después de un `SIGTERM`. Linux dice que hay lugar, y después retiene la escritura. El de Go salió en 5 segundos. Los asistentes usan pipes o sockets, así que el código queda como está.

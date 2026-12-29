@@ -43,7 +43,7 @@ Uma linha tem cinco partes, nesta ordem: a hora, um espaço, o nível, um espaç
 - **Cada byte do texto** de 32 a 126 vai como é, menos a barra invertida, 92. Qualquer outro byte, e também a barra invertida, vira quatro caracteres: `\x` e os seus dois dígitos em hexadecimal, com letras minúsculas. Assim, uma quebra de linha é `\x0a`, uma barra invertida é `\x5c` e `é` é `\xc3\xa9`.
 - **Sem texto,** a linha ainda tem o espaço depois do nível.
 
-Então a linha mais longa tem 2.085 bytes. `testdata/log-lines.json` tem exemplos, cada um com a hora, o nível, os bytes do texto e a linha. Os testes em Rattle e em Python usam esse arquivo, e o consumer em Go também vai usar.
+Então a linha mais longa tem 2.085 bytes. `testdata/log-lines.json` tem exemplos, cada um com a hora, o nível, os bytes do texto e a linha. Os testes em Rattle, Python e Go usam esse arquivo.
 
 ### A saída
 

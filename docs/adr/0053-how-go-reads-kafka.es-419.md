@@ -55,4 +55,4 @@ Cero de 120 es una buena señal, y no una prueba. Por su código y en pruebas, l
 - Después de una marca, el offset en la base de datos es el que sigue al último record, y no a la marca. El próximo inicio lee la marca otra vez.
 - Una caída se cuenta una vez para cada tipo de error, y otra vez cada 30 segundos.
 - Cerrar la biblioteca puede tardar 2 segundos con un Kafka que no responde. El programa solo espera medio segundo, para quedar dentro de los 10 de `docker stop`.
-- Sin probar: una cuota, un CRC incorrecto, un corte de energía y Docker iniciando el programa otra vez. Todavía no hay imagen.
+- Sin probar: una cuota, un CRC incorrecto y un corte de energía. Docker iniciando el programa otra vez está probado, con la imagen que vino después.

@@ -30,7 +30,7 @@ Programs that only sleep or leave were tried with Docker 29.10.2, once each, wit
 
 `restart: on-failure`. The program leaves with code 0 after SIGTERM, and also when it stops for good: a wrong password, a configuration that is refused, an unknown version, another log. The last line of its log says which one it was, as an error. Any other code means that it did not choose to leave: it was killed, or it broke.
 
-**The image** is made by a `Dockerfile` of this repository, with the program that was compiled and proved outside GitHub ([decision 8](0008-proofs-run-outside-github.md)). In Phase 5, it is only used on the computer where it was made. It runs on the network of the computer, since the clients only connect to `127.0.0.1`. The configuration comes in environment variables, with no password in the image.
+**The image** is made by a `Dockerfile` of this repository, with the program that was compiled and proved outside GitHub ([decision 8](0008-proofs-run-outside-github.md)). At first, it was only used on the computer where it was made, and before the end of Phase 5 it became [public](../consumer.md). It runs on the network of the computer, since the clients only connect to `127.0.0.1`. The configuration comes in environment variables, with no password in the image.
 
 ## Consequences
 

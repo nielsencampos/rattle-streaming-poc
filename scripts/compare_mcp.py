@@ -41,7 +41,8 @@ CASES: list[dict[str, Any]] = json.loads((FOLDER / "cases.json").read_bytes())["
 NEW, OLD = "2026-07-28", "2025-11-25"
 PORT = "TREMOR_POSTGRES_PORT"
 PASSWORD = "POSTGRES_MCP_PASSWORD"
-# An answer may take 25 seconds: 10 for the first one, 5 for a connection and 10 for the second.
+# An answer may take 30 seconds: twice, 5 for a connection and 10 for the answer. No step here takes
+# more than 25, since the slowest one has a connection open.
 LONGEST_LINE = 400
 ANSWER_LIMIT_S, LEAVE_LIMIT_S = 30.0, 10.0
 NO_ANSWER = "the database did not answer: try again in a moment"

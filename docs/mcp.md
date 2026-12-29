@@ -145,7 +145,7 @@ What is wrong with the request itself, and not with a value, is an error of the 
 
 **Answers may come in another order.** The `id` says which request each one belongs to.
 
-**When nobody reads the answers** after the end of the input, the server leaves with code 0. The one in Go does it 5 seconds after the end. The ones in Rattle and Python do it after 5 seconds in a row with no room for the next piece. So a server that was left behind does not keep one of the 5 connections.
+**When nobody reads the answers** after the end of the input, the server leaves with code 0. The one in Go does it 5 seconds after the end. The ones in Rattle and Python do it after 5 seconds in a row with no room for the next piece. So a server that was left behind does not keep one of the 5 connections. If the output is a terminal, and not a pipe or a socket as in an assistant, the ones in Rattle and Python may never leave, and the one in Rattle not even with a `SIGTERM`.
 
 **What may be different in each server,** since it comes from the library of each language, or from how the server is made:
 
