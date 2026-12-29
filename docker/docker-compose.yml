@@ -94,7 +94,7 @@ services:
     build:
       context: ..
       dockerfile: docker/consumer-go.Dockerfile
-    image: tremor-consumer-go:phase-5
+    image: tremor-consumer-go:phase-6
     profiles: [consume-go]
     # The consumers only go to 127.0.0.1.
     network_mode: host
@@ -113,7 +113,7 @@ services:
     build:
       context: ..
       dockerfile: docker/consumer-python.Dockerfile
-    image: tremor-consumer-python:phase-5
+    image: tremor-consumer-python:phase-6
     profiles: [consume-python]
     # The consumers only go to 127.0.0.1.
     network_mode: host
@@ -134,7 +134,7 @@ services:
     build:
       context: ..
       dockerfile: docker/consumer-rattle.Dockerfile
-    image: tremor-consumer-rattle:phase-5
+    image: tremor-consumer-rattle:phase-6
     profiles: [consume-rattle]
     network_mode: host
     restart: on-failure
@@ -142,6 +142,35 @@ services:
       POSTGRES_CONSUMER_PASSWORD: ${POSTGRES_CONSUMER_PASSWORD:?set it in .env}
       TREMOR_TOPIC: ${TREMOR_TOPIC:-earthquakes}
       TREMOR_KAFKA_PORT: ${TREMOR_KAFKA_PORT:-9092}
+      TREMOR_POSTGRES_PORT: ${TREMOR_POSTGRES_PORT:-5432}
+
+  # The MCP server in Go. An assistant starts it with `run`, and not `up`, since the two talk through
+  # its standard input and output (docs/mcp.md). This only builds it:
+  #
+  #   docker compose --env-file .env -f docker/docker-compose.yml build mcp-go
+  mcp-go:
+    build:
+      context: ..
+      dockerfile: docker/mcp-go.Dockerfile
+    image: tremor-mcp-go:phase-6
+    profiles: [mcp-go]
+    # The servers only go to 127.0.0.1.
+    network_mode: host
+    environment:
+      POSTGRES_MCP_PASSWORD: ${POSTGRES_MCP_PASSWORD:?set it in .env}
+      TREMOR_POSTGRES_PORT: ${TREMOR_POSTGRES_PORT:-5432}
+
+  # The MCP server in Python, the same way.
+  mcp-python:
+    build:
+      context: ..
+      dockerfile: docker/mcp-python.Dockerfile
+    image: tremor-mcp-python:phase-6
+    profiles: [mcp-python]
+    # The servers only go to 127.0.0.1.
+    network_mode: host
+    environment:
+      POSTGRES_MCP_PASSWORD: ${POSTGRES_MCP_PASSWORD:?set it in .env}
       TREMOR_POSTGRES_PORT: ${TREMOR_POSTGRES_PORT:-5432}
 
 volumes:

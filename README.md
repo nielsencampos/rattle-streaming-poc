@@ -30,7 +30,7 @@ A proof of concept: Kafka and PostgreSQL clients written in [Rattle](https://git
 ```mermaid
 flowchart LR
     usgs["USGS feeds"] --> producer["Producer<br/>Python"] --> kafka[("Kafka")]
-    kafka --> consumer["Consumer<br/>Rattle"] --> postgres[("PostgreSQL")]
+    kafka --> consumer["Consumers<br/>Rattle, Go and Python"] --> postgres[("PostgreSQL")]
     postgres --> mcp["MCP servers<br/>Rattle, Go and Python"] --> assistant["AI assistant"]
 ```
 

@@ -249,3 +249,29 @@ O assistente o inicia como o de Go:
 ```
 
 O PostgreSQL precisa estar rodando aqui também.
+
+## Iniciar em um contêiner
+
+Os de Go e Python também têm uma imagem: `mcp-go` e `mcp-python`. Ela é construída uma vez, na raiz do projeto. Para o de Python, só o nome muda:
+
+```bash
+docker compose --env-file .env -f docker/docker-compose.yml build mcp-go
+```
+
+O Compose pega a senha no `.env`, e o assistente inicia um contêiner novo de cada vez:
+
+```json
+{
+  "mcpServers": {
+    "earthquakes": {
+      "command": "docker",
+      "args": [
+        "compose", "--progress=quiet", "--env-file", "PROJECT/.env",
+        "-f", "PROJECT/docker/docker-compose.yml", "run", "--rm", "--no-TTY", "mcp-go"
+      ]
+    }
+  }
+}
+```
+
+O contêiner some quando o assistente fecha o servidor, e também se os dois forem mortos. O Compose verifica as configurações antes do servidor, então uma senha vazia ou uma porta errada dá as frases dele, e não as da [tabela](#configuração-e-log). Depois de um `SIGTERM`, o Compose sai com o código 130, e o fim do log pode não aparecer.

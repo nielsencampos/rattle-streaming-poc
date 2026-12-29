@@ -27,7 +27,7 @@ flowchart LR
     usgs["Feeds del USGS"]
     producer["Producer<br/>Python"]
     kafka[("Kafka 4.4.0<br/>tópico earthquakes")]
-    consumer["Consumer<br/>Rattle"]
+    consumer["Consumers<br/>Rattle, Python y Go"]
     others["Consumers que lo verifican<br/>Python y Go"]
     postgres[("PostgreSQL 19.0<br/>base de datos tremor")]
     mcp["Servidores MCP<br/>Rattle, Python y Go"]
@@ -227,6 +227,8 @@ docker/                  Kafka, PostgreSQL y las imágenes, solo en esta máquin
   consumer-python.Dockerfile la imagen del consumer en Python
   consumer-rattle.Dockerfile la imagen del consumer en Rattle
   docker-compose.yml     las imágenes, los puertos y el tópico
+  mcp-go.Dockerfile      la imagen del servidor MCP en Go
+  mcp-python.Dockerfile  la imagen del servidor MCP en Python
   postgres/              crea los tres usuarios de la base de datos
   rattle-compiler.Dockerfile el compilador de Rattle, para repetir las pruebas formales
   rattle-compiler.sh     corre las pruebas formales, dentro de esa imagen
@@ -318,6 +320,7 @@ README.md                por dónde empezar
 | Lo que el consumer en Go guarda en PostgreSQL, en partes | Go | 5 | Probado con un PostgreSQL real |
 | El programa del consumer en Go | Go | 5 | Probado con un Kafka y un PostgreSQL reales, también detenidos y muertos |
 | Las imágenes de los tres consumers | Docker | 5 | Probadas en contenedores reales, también detenidos y muertos. El CI prueba la pública del consumer en Rattle, y solo la máquina que tiene el compilador la construye |
+| Las imágenes de los servidores MCP en Go y Python | Docker | 6 | Iguales al contrato, en un contenedor real. La del servidor en Rattle todavía falta |
 | Una imagen con el compilador, para repetir las pruebas formales | Docker | 5 | Todas las pruebas formales corrieron en ella, desde cero. El CI no la construye |
 | La comparación de lo que dejan los consumers | Python | 5 | Los tres dejan lo mismo, también con el catálogo completo del USGS. También puesta a prueba con otros equivocados |
 | Los otros dos consumers, que lo verifican | Python y Go | 5 | Listos |

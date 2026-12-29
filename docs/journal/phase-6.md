@@ -433,3 +433,15 @@ Now the error has the state of the container, which says if it ended or had no m
 The migrations also failed with an empty `TREMOR_POSTGRES_PORT`, which counts as missing everywhere else.
 
 **The rest is text:** five decisions had sentences that got old, and comments in Rattle said a little more than the proof does, or named the wrong error. One of them is in the PostgreSQL client, so the consumer has a new image, `phase-6.1`, with the same program inside, byte by byte. One limit was not written: with a terminal as the output, and nobody to read it, the servers in Python and Rattle did not leave in 12 seconds after the end of the input, and the one in Rattle not even after a `SIGTERM`. Linux says that there is room, and then keeps the program waiting. The one in Go left in 5 seconds. Assistants use pipes or sockets, so the code stays as it is.
+
+## The images of the servers in Go and Python
+
+2026-12-29. Each one has its `Dockerfile`, as the ones of the consumers. An assistant starts it with `docker compose run`, which takes the password from `.env`, also with its quotes.
+
+**Tested,** in a container in the cloud:
+
+- **With `docker run`,** both are equal to the whole contract: the answers, the log, and how they leave.
+- **With Compose,** all the answers are equal too. Five results are not, the same in both servers, and they are of Compose: it refuses an empty password and a wrong port by itself, and after a `SIGTERM` it leaves with code 130, before the end of the log. The [contract](../mcp.md#start-one-in-a-container) says so.
+- **If the command is killed,** no container stays behind to hold one of the 5 connections.
+
+The images are not public yet. The one in Rattle, and the new ones of the consumers in Go and Python, come next.

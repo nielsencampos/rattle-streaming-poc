@@ -1,0 +1,6 @@
+# Docker gets nothing of the project but these, so .env and .git never go in.
+*
+!go/go.mod
+!go/go.sum
+!go/cmd
+!go/internal

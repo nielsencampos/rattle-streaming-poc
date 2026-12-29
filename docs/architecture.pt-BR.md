@@ -27,7 +27,7 @@ flowchart LR
     usgs["Feeds da USGS"]
     producer["Producer<br/>Python"]
     kafka[("Kafka 4.4.0<br/>tópico earthquakes")]
-    consumer["Consumer<br/>Rattle"]
+    consumer["Consumers<br/>Rattle, Python e Go"]
     others["Consumers que o conferem<br/>Python e Go"]
     postgres[("PostgreSQL 19.0<br/>banco tremor")]
     mcp["Servidores MCP<br/>Rattle, Python e Go"]
@@ -227,6 +227,8 @@ docker/                  Kafka, PostgreSQL e as imagens, só nesta máquina
   consumer-python.Dockerfile a imagem do consumer em Python
   consumer-rattle.Dockerfile a imagem do consumer em Rattle
   docker-compose.yml     as imagens, as portas e o tópico
+  mcp-go.Dockerfile      a imagem do servidor MCP em Go
+  mcp-python.Dockerfile  a imagem do servidor MCP em Python
   postgres/              cria os três usuários do banco
   rattle-compiler.Dockerfile o compilador do Rattle, para repetir as provas
   rattle-compiler.sh     roda as provas, dentro dessa imagem
@@ -318,6 +320,7 @@ README.md                por onde começar
 | O que o consumer em Go salva no PostgreSQL, em partes | Go | 5 | Testado com um PostgreSQL real |
 | O programa do consumer em Go | Go | 5 | Testado com um Kafka e um PostgreSQL reais, também parados e mortos |
 | As imagens dos três consumers | Docker | 5 | Testadas em contêineres reais, também parados e mortos. O CI testa a pública do consumer em Rattle, e só a máquina que tem o compilador a constrói |
+| As imagens dos servidores MCP em Go e Python | Docker | 6 | Iguais ao contrato, em um contêiner real. A do servidor em Rattle ainda falta |
 | Uma imagem com o compilador, para repetir as provas | Docker | 5 | Todas as provas rodaram nela, do zero. O CI não a constrói |
 | A comparação do que os consumers deixam | Python | 5 | O resultado dos três é igual, também com o catálogo inteiro da USGS. Também testada com outros errados |
 | Os outros dois consumers, que o conferem | Python e Go | 5 | Prontos |

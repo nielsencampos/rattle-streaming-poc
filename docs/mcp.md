@@ -249,3 +249,29 @@ The assistant starts it as the one in Go:
 ```
 
 PostgreSQL has to be running here too.
+
+## Start one in a container
+
+The ones in Go and Python also have an image: `mcp-go` and `mcp-python`. It is built once, from the root of the project. For the one in Python, only the name changes:
+
+```bash
+docker compose --env-file .env -f docker/docker-compose.yml build mcp-go
+```
+
+Compose takes the password from `.env`, and the assistant starts a new container each time:
+
+```json
+{
+  "mcpServers": {
+    "earthquakes": {
+      "command": "docker",
+      "args": [
+        "compose", "--progress=quiet", "--env-file", "PROJECT/.env",
+        "-f", "PROJECT/docker/docker-compose.yml", "run", "--rm", "--no-TTY", "mcp-go"
+      ]
+    }
+  }
+}
+```
+
+The container goes away when the assistant closes the server, and also if both are killed. Compose checks the settings before the server, so an empty password or a wrong port gives its sentences, and not the ones of the [table](#settings-and-log). After a `SIGTERM`, Compose leaves with code 130, and the end of the log may not come out.

@@ -2,15 +2,17 @@
 Test Images
 
 The image of each consumer does what decision 44 asks for, in a real container that Compose starts
-with the settings of `docker/docker-compose.yml`. The servers are real too, and each test has its
-own.
+with the settings of `docker/docker-compose.yml`. The images of the MCP servers answer as
+`docs/mcp.md` says. Kafka and PostgreSQL are real too, and each test has its own.
 """
 
 import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
+import sys
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -19,6 +21,7 @@ from typing import Any
 
 import pytest
 
+import compare_mcp
 from check_consumer import END, texts, until
 from check_outages import Place
 from check_postgres import logs, waits
@@ -29,8 +32,11 @@ from doc_files import ROOT
 from real_kafka import COMPOSE, broker, docker
 from rehearse import IMAGES
 
-# The services of Compose, one for each image. A new one goes through every test.
-SERVICES = ["consume-go", "consume-python", "consume-rattle"]
+# The services of Compose, one for each image. A new one goes through every test of its kind.
+CONSUMERS = ["consume-go", "consume-python", "consume-rattle"]
+MCP_SERVERS = ["mcp-go", "mcp-python"]
+consumers = pytest.mark.parametrize("built", CONSUMERS, indirect=True)
+mcp_servers = pytest.mark.parametrize("built", MCP_SERVERS, indirect=True)
 # What only the machine that has the compiler of Rattle has, as rattle/MODULE.bazel says.
 COMPILER = ROOT / "rattle" / "local.bazelrc"
 # The public image in Rattle, for the machines with no compiler. It changes when rattle/ does.
@@ -107,7 +113,7 @@ class Container:
         return Program(nobody, logs(self.id).splitlines(keepends=True))
 
 
-@pytest.fixture(scope="module", params=SERVICES)
+@pytest.fixture(scope="module", params=[*CONSUMERS, *MCP_SERVERS])
 def built(
     request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
 ) -> Iterator[tuple[str, Path]]:
@@ -175,6 +181,7 @@ def container(built: tuple[str, Path], tmp_path: Path) -> Iterator[Container]:
             docker(*compose, "rm", "--force", "--stop", service)
 
 
+@consumers
 def test_it_saves_and_stops(container: Container) -> None:
     """
     It saves a whole topic, with no rights on the machine. `docker stop` ends it at once, with code
@@ -203,6 +210,7 @@ def test_it_saves_and_stops(container: Container) -> None:
     assert place.wrong_log() == []
 
 
+@consumers
 def test_a_wrong_password(container: Container) -> None:
     """
     It tries a wrong password once, and leaves with code 0, so Docker does not start it again.
@@ -223,6 +231,7 @@ def test_a_wrong_password(container: Container) -> None:
     assert logs(place.postgres).count(REFUSED_ENTRY) == 1
 
 
+@consumers
 def test_killed(container: Container) -> None:
     """
     The program dies in the middle of a part. Docker starts it again, and it goes on from where the
@@ -259,6 +268,57 @@ def test_killed(container: Container) -> None:
     assert place.wrong_log() == []
 
 
+@mcp_servers
+def test_the_answers_of_a_server(
+    built: tuple[str, Path], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    The server is equal to the contract, in its answers, its log and how it leaves. It starts with
+    `docker run`, which passes everything on: Compose checks the settings by itself, and after a
+    signal it leaves before the server.
+
+    Args:
+        built (tuple[str, Path]): The service, and the file with its image.
+        monkeypatch (pytest.MonkeyPatch): Gives the command line.
+        capsys (pytest.CaptureFixture[str]): What the comparison prints.
+    """
+    service, file = built
+    image = json.loads(file.read_text())["services"][service]["image"]
+    settings = [f"--env={name}" for name in (compare_mcp.PASSWORD, compare_mcp.PORT)]
+    command = shlex.join(["docker", "run", "--rm", "-i", "--network=host", *settings, image])
+    monkeypatch.setattr(sys, "argv", ["compare", "--server", f"server={command}"])
+    code = compare_mcp.main()
+
+    assert capsys.readouterr().out == "server and what is expected: equal\n"
+    assert code == 0
+
+
+@mcp_servers
+def test_an_assistant_that_dies(built: tuple[str, Path]) -> None:
+    """
+    With the command of `docs/mcp.md`, the server answers, and has no rights on the machine. If the
+    assistant and that command are killed, no container stays behind.
+
+    Args:
+        built (tuple[str, Path]): The service, and the file with its image.
+    """
+    service, file = built
+    project = f"tremor-image-{service}-{os.getpid()}"
+    files = ["--env-file", str(EXAMPLE), "-f", str(COMPOSE), "-f", str(file)]
+    run = ["docker", "compose", "-p", project, *files, "run", "--rm", "--no-TTY", service]
+    mine = ["ps", "--all", "--quiet", "--filter", f"label=com.docker.compose.project={project}"]
+    with postgres(f"image-{service}") as (variables, _):
+        with compare_mcp.started(shlex.join(run), variables) as server:
+            server.greet()
+            [id] = docker(*mine).split()
+            pid = docker("inspect", "--format={{.State.Pid}}", id).strip()
+            status = Path(f"/proc/{pid}/status").read_text()
+        # `started` killed the command at its end.
+        assert until(lambda: docker(*mine) == "")
+    users = re.search(r"^Uid:\t(\d+)\t(\d+)\t(\d+)\t(\d+)$", status, re.MULTILINE)
+    assert users is not None and "0" not in users.groups()
+
+
 def test_no_password_inside(built: tuple[str, Path]) -> None:
     """
     Neither the image nor its history has a password, or the name of the variable of one.
@@ -290,7 +350,7 @@ def modules_of(program: bytes) -> list[tuple[str, str]]:
     return [(name.decode(), version.decode()) for name, version in found]
 
 
-@pytest.mark.parametrize("built", ["consume-go", "consume-rattle"], indirect=True)
+@pytest.mark.parametrize("built", ["consume-go", "consume-rattle", "mcp-go"], indirect=True)
 def test_licenses(built: tuple[str, Path], tmp_path: Path) -> None:
     """
     The images with only a program also have the licenses of the code of others that is in it: Go
@@ -305,14 +365,15 @@ def test_licenses(built: tuple[str, Path], tmp_path: Path) -> None:
     image = json.loads(file.read_text())["services"][service]["image"]
     id = docker("create", image).strip()
     docker("cp", f"{id}:/licenses", str(tmp_path))
-    docker("cp", f"{id}:/consume", str(tmp_path / "consume"))
+    program = "mcp-server" if service == "mcp-go" else "consume"
+    docker("cp", f"{id}:/{program}", str(tmp_path / program))
     docker("rm", id)
     licenses = tmp_path / "licenses"
     found = {str(path.relative_to(licenses)) for path in licenses.rglob("*")}
 
-    if service == "consume-go":
-        # Go writes them in each program. `go.mod` also has the ones of the MCP server.
-        modules = modules_of((tmp_path / "consume").read_bytes())
+    if service != "consume-rattle":
+        # Go writes them in each program. `go.mod` has the ones of both.
+        modules = modules_of((tmp_path / program).read_bytes())
         assert modules
         expected = {f"go/pkg/mod/{name}@{version}/LICENSE" for name, version in modules}
         expected |= {"usr/local/go/LICENSE"}
@@ -403,8 +464,9 @@ def test_what_it_is_made_of() -> None:
     python = (ROOT / "python" / ".python-version").read_text().strip()
 
     assert version is not None
-    assert f"FROM golang:{version[1]}-" in files["consumer-go.Dockerfile"]
-    assert f"FROM python:{python}-" in files["consumer-python.Dockerfile"]
+    for program in ("consumer", "mcp"):
+        assert f"FROM golang:{version[1]}-" in files[f"{program}-go.Dockerfile"]
+        assert f"FROM python:{python}-" in files[f"{program}-python.Dockerfile"]
 
     for base in set(bases) - {"scratch", *stages}:
         assert re.fullmatch(r"[\w/]+:[\w.-]+@sha256:[0-9a-f]{64}", base)
