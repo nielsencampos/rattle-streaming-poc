@@ -395,7 +395,7 @@ La copia sin cambios fue aceptada en cada ronda. Los 13 de la segunda línea son
 
 ## La revisión general
 
-29/12/2026. `ponytail-audit` leyó lo que esta fase trajo, antes de las imágenes. No encontró datos perdidos, secretos ni SQL armado con texto. Pull requests pequeños corrigen lo que encontró.
+29/12/2026. La `ponytail-audit` leyó lo que esta fase trajo, antes de las imágenes. No encontró datos perdidos, secretos ni SQL armado con texto. Unos pull requests pequeños corrigen lo que encontró.
 
 ### Los servidores en Go y Python que no salían
 

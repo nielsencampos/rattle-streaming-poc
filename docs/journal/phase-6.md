@@ -403,6 +403,6 @@ The copy with no change was accepted in each round. The 13 that only stopped fit
 
 **Now they leave,** as the [contract](../mcp.md#the-protocol) says. The one in Python also leaves at once if its reader is gone and the input is open. It writes its answers by itself, in pieces, and looks at the end of the input while it waits, since the library may be stuck before it reads that far. In Go, a limit of 5 seconds starts at the end of the input.
 
-**Tested:** a full output, a reader that is gone, and thousands of wrong lines whose answers nobody reads. `broke: BrokenPipeError` does not come any more.
+**Tested:** a full output, a reader that is gone, and thousands of wrong lines whose answers nobody reads. `broke: BrokenPipeError` is gone.
 
 **Left as it is:** `broke: ExceptionGroup`, when the terminal of the one in Python closes. It is only a line of the log, and the server leaves.
