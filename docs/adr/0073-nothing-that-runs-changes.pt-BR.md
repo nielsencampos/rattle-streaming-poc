@@ -17,7 +17,7 @@ Mas o plano ainda pedia código novo: um comando para as nove execuções, um no
 
 ## Decisão
 
-**A segunda.** Código, testes e imagens ficam como estão na `v0.4.0`. Se uma revisão achar um defeito neles, ele vai para o diário e para o mantenedor, e não é corrigido. Fora dos textos, só duas coisas podem mudar: o número da versão, em `pyproject.toml` e `uv.lock`, e as palavras em que o LanguageTool erra, em `scripts/text_check.toml`.
+**A segunda.** Código, testes e imagens ficam como estão na `v0.4.0`. Se uma revisão achar um defeito neles, ele vai para o diário e para o mantenedor, e não é corrigido. Fora dos textos, só duas coisas podem mudar: o número da versão, em `pyproject.toml` e `uv.lock`, e as palavras em que o LanguageTool erra, em `scripts/text_check.toml`. Desde 29/12/2026, o menu do site também pode mudar, por decisão do mantenedor, para que o relatório e o artigo tenham um lugar nele.
 
 **As nove execuções usam um só PostgreSQL,** com um banco e nove `schemas`, para que o SQL possa comparar as suas linhas. Também usam um só Kafka, com o tópico preenchido uma vez. O `scripts/rehearse.py` faz um ciclo, sempre na mesma ordem, e cria um PostgreSQL novo a cada vez. Então um programa curto, fora do repositório, usa as funções dele como estão, e o relatório mostra o seu texto.
 
@@ -31,7 +31,7 @@ Mas o plano ainda pedia código novo: um comando para as nove execuções, um no
 
 - Os números são das mesmas imagens que qualquer pessoa pode baixar.
 - Só a primeira das nove execuções, `go_1`, tem um PostgreSQL novo. Nos dois ensaios, a primeira execução em um PostgreSQL novo escreveu o dobro no disco. Com um PostgreSQL novo em cada ciclo, cada programa teria sido o primeiro uma vez. O relatório mostra os três números de cada programa, com este aviso.
-- Se só o `go_1` escrever o dobro, isso aponta para o PostgreSQL novo, ou para como as suas gravações são contadas, e não para o programa. Não diz a causa.
+- Se só o `go_1` escrever o dobro, isso aponta para o PostgreSQL novo, ou para como as suas gravações são contadas, e não para o programa. Não diz a causa. **Respondido em 29/12/2026:** está principalmente na conta ([diário](../journal/phase-7.pt-BR.md#as-nove-execuções)).
 - Os defeitos que a Fase 6 [deixou como estão](../journal/phase-6.pt-BR.md#o-fim-da-fase) continuam lá.
 - Ninguém confere as tabelas com a API da USGS, e ninguém sabe quanto do tempo é leitura e decodificação. O relatório diz as duas coisas.
 - A demora maior de um lote do Rattle, uma [pergunta da Fase 5](../journal/phase-5.pt-BR.md#perguntas-para-a-fase-7), fica com uma suspeita e nenhuma medida.

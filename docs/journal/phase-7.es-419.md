@@ -115,3 +115,26 @@ El responsable eligió a quién agradecer y le pidió las palabras al asistente.
 **Una sospecha nueva sobre ese doble, sin verificar:** las ejecuciones siguientes pueden escribir lo mismo, y Linux puede contar una parte fuera del contenedor, porque PostgreSQL se reinicia antes de cada una. Las nueve ejecuciones también van a guardar los bytes que escribió el disco entero, para separar una cosa de la otra. PostgreSQL también se reinicia antes de la primera, así que esto solo no lo explica.
 
 **Lo que tiene que hacer el programa corto,** porque `rehearse.py` solo lo hace cuando corre solo: mantener a Kafka lejos de los procesadores del consumer, dejar PostgreSQL ahí al final, quitar los contenedores después de un SIGTERM, y rechazar una carpeta que ya tiene resultados. También tiene que dar a cada ejecución su propio nombre de esquema, porque `rehearse.py` siempre usa `_1`, y contar cada escritura en el disco una sola vez.
+
+## Las nueve ejecuciones
+
+29/12/2026, en la mini PC. El asistente escribió el programa corto, lo probó con una carga pequeña y lo inició. El responsable del proyecto siguió las ejecuciones en la pantalla. El [informe final](../poc-report.es-419.md) tiene todos los números.
+
+**Lo que muestra.** Los tres dejaron las mismas tablas en las nueve ejecuciones, sin perder ni repetir nada. En promedio, Go tardó 18 min 10 s, Python 18 min 34 s y Rattle 19 min 36 s. El orden de las ejecuciones no importó.
+
+**La pregunta del doble, respondida en parte.** Docker dice otra vez que la primera ejecución escribió el doble. El propio disco dice que todas escribieron casi lo mismo, de 7,3 a 8,4 GB. Entonces la mayor parte del doble estaba en la cuenta. Por qué Docker no ve el resto no se sabe.
+
+**Las ideas que cayeron.** Cada una vino del responsable del proyecto o del asistente, mirando las ejecuciones, y los números no coincidieron:
+
+- **Go y Python estaban empatados.** Con los tres ciclos, Go estuvo siempre adelante.
+- **Go no tiene lotes lentos al comienzo.** El responsable del proyecto los vio en `go_3`.
+- **La limpieza automática de PostgreSQL causa esos lotes lentos.** También trabajó en las ejecuciones que no los tuvieron.
+- **El comienzo es más rápido por la caché.** Los registros rechazados lo explican mejor: el 67% está en el primer quinto del catálogo. Nadie lo probó por separado.
+
+**Errores del asistente.** Dijo que las tablas de una ejecución ocupan cerca de 1 GB, y ocupan 1,77 GB con los índices. Contó 250 eventos por día, a partir del feed de un solo día, y el catálogo tiene unos 385 para cada día de 2026. Los dos se corrigieron antes del informe. Las decisiones [29](../adr/0029-one-command-per-row-in-groups.es-419.md), [40](../adr/0040-a-large-response-is-saved-in-parts.es-419.md) y [62](../adr/0062-general-plans-for-the-consumers.es-419.md) se quedan con los 250 del día en que se tomaron, y 385 no las cambiaría.
+
+**Lo que encontraron las revisiones del informe.** `ponytail-review` hizo de nuevo todas las cuentas a partir de los archivos en bruto, y `ponytail-audit` comparó el informe con el resto del proyecto. Ningún defecto nuevo en el código. Pero algunas frases decían más que los números: que una ejecución de cada uno basta para ver el 8%, que los decimales eran el único sospechoso de la demora al guardar, cuando el propio consumer en Rattle también trabaja más ahí, y que casi todos los registros rechazados están al comienzo. El informe ahora dice lo que se sabe.
+
+**Lo que decidió el responsable del proyecto después de leer la lista.** El plan ya no dice que el informe está por llegar, ni que la primera ejecución escribió el doble. Y el informe tiene su propio lugar en el menú del sitio, y no en "Más". Es una excepción al congelamiento ([decisión 73](../adr/0073-nothing-that-runs-changes.es-419.md)), solo para el menú.
+
+**No verificado:** cuánto de la demora de Rattle al guardar viene de PostgreSQL y cuánto del consumer, la lectura y la decodificación por separado, y por qué Rattle usa menos red. Los dos primeros piden código nuevo, que está congelado.

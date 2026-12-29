@@ -484,7 +484,7 @@ O CI baixa a imagem, compara o servidor com o contrato, e falha se uma pasta de 
 | Tempo de um lote: metade leva até, e 99 em 100 até | 241 e 257 ms | 220 e 246 ms | 229 e 251 ms |
 | O lote mais lento | 336 ms | 633 ms | 1.280 ms |
 
-**Corrigido em 29/12/2026:** os bytes gravados no disco estão cerca de três vezes maiores do que o real, porque cada gravação foi contada nas três camadas do disco. As proporções entre as execuções estão certas ([diário](phase-7.pt-BR.md#o-que-as-revisões-acharam)).
+**Corrigido em 29/12/2026:** os bytes gravados no disco estão cerca de três vezes maiores do que o real, porque cada gravação foi contada nas três camadas do disco. As proporções entre as execuções são as que o Docker dá, e o dobro do primeiro a rodar provavelmente também é um erro de conta, como foi, em sua maior parte, nas nove execuções da Fase 7 ([diário](phase-7.pt-BR.md#as-nove-execuções)).
 
 - **O limite ainda é o PostgreSQL,** e os tempos totais ficaram ainda mais próximos: 5% entre o primeiro e o último, contra 9% na Fase 5.
 - **Quem escreve o dobro no disco é o primeiro a rodar, e não o Go.** Isso responde a uma [pergunta da Fase 5](phase-5.pt-BR.md#perguntas-para-a-fase-7). Lá, o Go foi o primeiro e escreveu 24,0 GB. Agora foi o Rattle, com 23,5, e o Go escreveu 11,4. O excesso segue durante a execução inteira. A causa ainda não se conhece.

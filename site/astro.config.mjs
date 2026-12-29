@@ -21,7 +21,7 @@ const group = (en, pt, es) => ({ label: en, translations: { 'pt-BR': pt, es } })
 
 // The pages of docs/ that have a place of their own in the menu. One that no longer exists fails the
 // build. Any other page goes to "More", so a new one shows up by itself.
-const placed = ['why', 'kafka-on-vinyl', 'plan', 'architecture', 'data-model', 'message-format', 'consumer', 'mcp'];
+const placed = ['why', 'kafka-on-vinyl', 'poc-report', 'plan', 'architecture', 'data-model', 'message-format', 'consumer', 'mcp'];
 const others = readdirSync(join(import.meta.dirname, 'src/content/docs'))
   .filter((file) => file.endsWith('.md') && file !== 'index.md')
   .map((file) => file.replace(/\.md$/, ''))
@@ -46,6 +46,7 @@ export default defineConfig({
         'why',
         'kafka-on-vinyl',
         { ...group('Journal', 'Diário', 'Diario'), items: [{ autogenerate: { directory: 'journal' } }] },
+        'poc-report',
         { slug: 'plan', ...group('Plan', 'Plano', 'Plan') },
         'architecture',
         { ...group('Data and message', 'Dados e mensagem', 'Datos y mensaje'), items: ['data-model', 'message-format', 'consumer', 'mcp'] },

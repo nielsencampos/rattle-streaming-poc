@@ -263,12 +263,14 @@ docs/                    os textos, cada um em três idiomas
   message-format.md      a mensagem, byte a byte, e o que é recusado
   metrics.md             o tamanho e o custo das provas
   plan.md                as fases, e o que vem depois
+  poc-report.md          o relatório final
 go/                      o que confere os programas em Rattle, em Go
   cmd/                   o consumer, o servidor MCP e um cliente para uma captura
   internal/              as partes: ler, conferir, salvar, responder e o log
 measurements/            números brutos e logs do que foi medido
   phase-5/               a velocidade dos consumers
   phase-6/               o ensaio, com os servidores MCP
+  phase-7/               as nove execuções dos três consumers
 notebooks/               olha para os resultados de novo, com pandas
 python/                  o producer, e o que confere os programas em Rattle
   migrations/            as tabelas, um passo de cada vez

@@ -36,6 +36,6 @@ Each `save` has a limit of 8 seconds. With the second of the goodbye, that is st
 
 - With the index, 1,000 events took from 0.21 to 0.26 s in the same container. The program in Rattle was measured later, in the [journal of Phase 5](../journal/phase-5.md).
 - A response is no longer all or nothing. Each part is, and that is what [decision 5](0005-the-offset-lives-with-the-data.md) asks for.
-- More transactions cost more writes to the disk. With about 250 events a day, that changes nothing. The comparison of Phase 7 uses the same parts in the three consumers.
+- More transactions cost more writes to the disk. With about 250 events a day, that changes nothing. The comparison of Phase 7 uses the same limit of 1,000 records for a part in the three consumers.
 - To be proved: that every record of a part is in its commands, saved or refused, and that the last command is the offset, with exactly 1 row.
 - [Decision 59](0059-the-eight-seconds-are-of-the-whole-try.md) corrects the limit: the 8 seconds are of the whole try, with the new connection and the reading of the offset, and not only of `save`.
