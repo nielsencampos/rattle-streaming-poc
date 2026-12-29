@@ -1,4 +1,4 @@
-"""The MCP server of the earthquakes: what each tool takes, asks and says. It does no IO."""
+"""The MCP server of the earthquakes: its tools, and the program that serves them."""
 
 load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 

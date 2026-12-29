@@ -1,0 +1,140 @@
+//! The lines of the input. What Linux gives may end in the middle of a line, or have many of them.
+
+use core::mem;
+
+ghost { use Rattle.mcp.specs.Feeding as rules };
+ghost { from native.List use drop };
+
+/// The byte that ends a line.
+const BREAK: u8 = 10;
+/// The most bytes of a line, without that one: with it, a line has at most 64 KiB.
+const LONGEST: usize = 65_535;
+
+/// What came and was not handed over yet. It never keeps more than one piece of the input and one
+/// line, however long the line is.
+#[derive(Drop)]
+pub(crate) struct Feed {
+    /// The last piece that came,
+    piece: Vec<u8>,
+    /// and how many of its bytes were already looked at.
+    at: usize,
+    /// The start of the line that did not end yet.
+    begun: Vec<u8>,
+    /// That line is already too long, so the rest of it is skipped.
+    skips: bool,
+    /// The input ended.
+    pub(crate) over: bool,
+}
+
+impl Feed {
+    /// Starts with nothing.
+    ///
+    /// Returns:
+    ///     A feed of an input that has no byte yet.
+    pub(crate) fn new() -> Feed
+        ensures starts { rules.Stands result [] [] }
+        ensures goes_on { result.over ≡ false }
+    {
+        Feed {
+            piece: Vec::new(),
+            at: 0,
+            begun: Vec::new(),
+            skips: false,
+            over: false,
+        }
+    }
+
+    /// Takes the next piece of the input, once `next` found no line in the one before.
+    ///
+    /// Args:
+    ///     piece: The bytes.
+    pub(crate) fn add(&mut self, piece: &[u8])
+        requires over { self.old.over ≡ false }
+        requires all { rules.rest self.old ≡ [] }
+        ensures {
+            (seen : _) (input : _)
+            → rules.Stands self.old seen input
+            → rules.Stands self.new seen (input ++ piece.now)
+        }
+        ensures goes_on { self.new.over ≡ false }
+    {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(piece);
+        self.piece = bytes;
+        self.at = 0;
+    }
+
+    /// Notes that the input ended.
+    pub(crate) fn end(&mut self)
+        ensures {
+            (seen : _) (input : _)
+            → rules.Stands self.old seen input → rules.Stands self.new seen input
+        }
+        ensures over { self.new.over ≡ true }
+    {
+        self.over = true;
+    }
+
+    /// Hands over the next line. One of more than 64 KiB is skipped, with no word about it.
+    ///
+    /// Returns:
+    ///     The line, without the byte that ends it, or `None` if none is whole. After the end of
+    ///     the input, what is left is a line too, even with nothing in it.
+    pub(crate) fn next(&mut self) -> Option<Vec<u8>>
+        ensures some {
+            (seen : _) (input : _) (line : _)
+            → rules.Stands self.old seen input → result ≡ Some line
+            → rules.Stands self.new (seen ++ [ line ]) input
+        }
+        ensures none {
+            (seen : _) (input : _)
+            → rules.Stands self.old seen input → result ≡ None → rules.Stands self.new seen input
+        }
+        ensures all { result ≡ None → rules.rest self.new ≡ [] }
+        ensures over { self.new.over ≡ self.old.over }
+    {
+        while self.at < self.piece.len() {
+            let byte = self.piece[self.at];
+            self.at += 1;
+            if byte != BREAK {
+                self.grow(byte);
+            } else if self.skips {
+                self.skips = false;
+            } else {
+                return Some(mem::take(&mut self.begun));
+            }
+        }
+        if self.over && !self.skips {
+            self.skips = true;
+            return Some(mem::take(&mut self.begun));
+        }
+        None
+    }
+
+    /// Adds a byte to the line that did not end yet, or gives the line up if it has no room.
+    ///
+    /// Args:
+    ///     byte: The byte.
+    fn grow(&mut self, byte: u8)
+        ensures line { rules.begun self.new ≡ rules.longer (rules.begun self.old) byte }
+        ensures rest { rules.rest self.new ≡ rules.rest self.old }
+        ensures over { self.new.over ≡ self.old.over }
+        ensures place {
+            (self.new.at ≡ self.old.at) × (self.new.piece ≡ self.old.piece)
+        }
+        ensures empty {
+            (self.old.skips ≡ true → self.old.begun ≡ [])
+            → self.new.skips ≡ true → self.new.begun ≡ []
+        }
+    {
+        if self.skips {
+            return;
+        }
+        if self.begun.len() < LONGEST {
+            self.begun.push(byte);
+        } else {
+            self.begun = Vec::new();
+            self.skips = true;
+        }
+    }
+}

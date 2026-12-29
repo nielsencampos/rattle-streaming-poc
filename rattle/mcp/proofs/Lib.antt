@@ -2,6 +2,50 @@
 
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Feeding
+pub mod Running
+pub mod Serving
+pub mod Trying
+pub mod Waiting
+
+pub from Rattle.mcp.crate.proofs.Feeding use
+    feeding-impl-Feed-add-returns, feeding-impl-Feed-next-loop-self-preserved,
+    feeding-impl-Feed-next-returns-else-skips-clause-some,
+    feeding-impl-Feed-next-returns-then-not-skips-clause-some
+pub from Rattle.mcp.crate.proofs.Waiting use
+    telling-impl-Teller-tell-io-returns, telling-impl-Teller-tell-io-returns-then-not-write,
+    telling-impl-Teller-tell-io-write-2-always, telling-impl-Teller-tell-io-write-always,
+    waiting-is_ready-io-poll-requires, waiting-is_ready-poll-requires-clause-buffer_1_form,
+    waiting-next_line-io-pieces-init, waiting-next_line-io-pieces-preserved,
+    waiting-next_line-io-read_piece-always, waiting-next_line-io-returns-in-Refused,
+    waiting-next_line-io-returns-in-Signal, waiting-next_line-io-wait_for-always,
+    waiting-put-io-is_ready-always, waiting-put-io-pieces-init, waiting-put-io-pieces-preserved,
+    waiting-put-io-pieces-preserved-2, waiting-put-io-returns-in-Refused,
+    waiting-put-io-returns-in-Signal, waiting-put-io-returns-then-count-eq0,
+    waiting-put-io-returns-then-idle-ge5, waiting-put-io-returns-then-not-passes,
+    waiting-put-io-wait_for-always, waiting-put-io-write-always, waiting-read_piece-io-read-always,
+    waiting-read_piece-io-returns, waiting-wait_for-io-poll-answer-requires,
+    waiting-wait_for-poll-answer-requires-clause-buffer_1_form
+pub from Rattle.mcp.crate.proofs.Trying use
+    trying-inquire-io-returns, trying-inquire-io-tell-always, trying-inquire-io-try_once-always,
+    trying-try_once-io-read-always, trying-try_once-io-returns, trying-try_once-io-returns-in-Err
+pub from Rattle.mcp.crate.proofs.Serving use
+    serving-consult-io-inquire-outcome-always, serving-consult-io-returns,
+    serving-consult-io-returns-then-is_cut, serving-consult-io-tell-always,
+    serving-consult-io-time_now-always, serving-consult-io-why-always,
+    serving-converse-io-handle-given-always, serving-converse-io-lines-init,
+    serving-converse-io-lines-preserved, serving-converse-io-next_line-always,
+    serving-converse-io-put-always, serving-converse-io-returns-in-Err,
+    serving-converse-io-returns-in-Err-2, serving-converse-io-returns-in-Err-3,
+    serving-handle-io-consult-always, serving-handle-io-returns,
+    serving-handle-io-returns-else-named, serving-handle-io-returns-in_default,
+    serving-handle-io-tell-always, serving-serve-io-close-always, serving-serve-io-returns,
+    serving-serve-io-tell-always, serving-serve-io-tell-in-Input-always
+pub from Rattle.mcp.crate.proofs.Running use
+    running-listen-io-returns, running-listen-io-returns-then-input-ne,
+    running-listen-io-watch-input-always, running-run-io-listen-leaving-always,
+    running-run-io-returns, running-run-io-returns-else-listen, running-run-io-returns-in-Err,
+    running-run-io-serve-always, running-run-io-tell-2-always, running-run-io-tell-always
 from Prim.Native.Nat use ℕ, ◌^◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
 from Rattle.json.specs.Value use Value, text as text_value

@@ -1,22 +1,28 @@
-//! The MCP server of the earthquakes, without its connection, its input and its output: what each
-//! tool takes, what it asks, and what the server says. The contract is `docs/mcp.md`.
+//! The MCP server of the earthquakes. The contract is `docs/mcp.md`, and `run` is the whole
+//! program: `program/` only gives it the environment.
 //!
 //! `ask` takes the arguments of a call, and gives a question or a sentence. A question is one of
 //! eight, whose SQL is the one of the contract, and its values go apart. `explain` and `reply` say
 //! what an error and an answer of PostgreSQL mean. `say` writes a line of the log. `settings` reads
-//! the environment, and `announced` has what the assistant reads about the server.
+//! the environment, and `announced` has what the assistant reads about the server. None of these
+//! does any IO. `feeding` cuts the input in lines, `waiting` has the waits, `trying` asks
+//! PostgreSQL, and `serving` answers one line after the other.
 //!
 //! `specs/` has the tables of the contract, and does not say how the program works. The proofs say
 //! that each value is good only as its table says, that the sentence is the one of the first
-//! problem, and that each line of the log has its text. `specs/Reading.antt` is not a claim: it is
-//! how the program reads a number, for the proofs. `lemmas/Outcomes.antt` says that what a tool
-//! gets has only one outcome, and that each value fits the type that its query waits for.
+//! problem, and that each line of the log has its text. `specs/Running.antt` and
+//! `specs/Serving.antt` are about all the system calls of the process: which line each question
+//! comes from, that it goes at most twice, what goes out, and that each connection closes once.
+//! `specs/Reading.antt` is not a claim: it is how the program reads a number, for the proofs.
+//! `lemmas/Outcomes.antt` says that what a tool gets has only one outcome, and that each value fits
+//! the type that its query waits for.
 //!
 //! A line of the log comes from a type that has no place for a value, a password, an answer or a
 //! text of PostgreSQL. From outside it has only numbers, and the five letters of an error.
 //!
-//! Not proved: that `contract/` is the contract, what is in `tools.json`, and what PostgreSQL does
-//! with the SQL. Tests compare the files, and ask with each case of the contract.
+//! Not proved: that `contract/` is the contract, what is in `tools.json`, what PostgreSQL does with
+//! the SQL, which line of the log goes out and when, the exit code, how long a wait takes, and that
+//! the program ends. Those are tested.
 
 #![targets("x86_64-linux")]
 #![total]
@@ -25,21 +31,28 @@ mod announced;
 mod asking;
 mod decimals;
 mod failing;
+mod feeding;
 mod lines;
 mod queries;
+mod running;
 mod sentences;
+mod serving;
 mod settings;
 #[cfg(test)]
 mod tests;
+mod telling;
 mod times;
 mod tools;
+mod trying;
 mod values;
+mod waiting;
 
 pub use announced::announced;
 pub use asking::{Question, ask};
 pub use failing::{Failure, Reply, Why, explain, reply};
 pub use lines::{Line, say};
 pub use queries::{Query, questions};
+pub use running::run;
 pub use sentences::Sentence;
 pub use settings::{Found, Settings, Wrong, settings};
 pub use tools::{Argument, Tool};

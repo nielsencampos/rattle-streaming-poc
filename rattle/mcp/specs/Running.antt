@@ -1,0 +1,49 @@
+-- The whole program: a start that talks to nobody, and then the server at work (`Serving`).
+
+from Rattle.mcp.specs.Calls use Only, is_quiet
+from Rattle.mcp.specs.Serving use Served, Serving
+from Rattle.mcp.specs.Settings use settings
+from Rattle.mcp.types use
+    settings-Found as Found, settings-Settings as Settings, trying-Database as Database
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.tremor_mcp.types use Server
+from RattleGenerated.Prelude use Ok
+from RattleGuarantees.Calls use is_named
+from std.Bool use Bool, ◌||◌
+from std.List use List
+from std.Path use ◌≡◌
+
+-- The calls of the start: they ask about the descriptors, and make the ones that end the waits. If
+-- Linux refuses the signals, their descriptor closes. Or they are quiet.
+abbrev pub is_start : Exchange → Bool
+is_start call =
+    let name = call.request.name in
+    is_quiet call
+    || (is_named "fcntl_getfd" name
+      || (is_named "signalfd4" name
+        || (is_named "rt_sigprocmask_block" name
+          || (is_named "close" name
+            || (is_named "epoll_create1" name || is_named "epoll_ctl_add" name)))))
+
+abbrev pub Starting : (before now : List Exchange) → Type 0
+Starting = Only is_start
+
+-- The database is the one of the settings.
+abbrev pub IsOf : Found → Database → Type 0
+IsOf found database =
+    (it : Settings) × (settings found ≡ Ok it) × (database.port ≡ it.port)
+    × (database.password.now ≡ it.password)
+
+-- The program at any moment.
+pub data Running (found : Found) (before now : List Exchange) : Type 0 where
+  starts : Starting before now → Running found before now
+  serves : (one : List Exchange) (server : Server) (database : Database)
+      → Starting before one → IsOf found database → Serving server database one now
+      → Running found before now
+
+-- The program at its end. After the server there is no other call.
+pub data Ran (found : Found) (before after : List Exchange) : Type 0 where
+  only_starts : Starting before after → Ran found before after
+  served : (one : List Exchange) (server : Server) (database : Database)
+      → Starting before one → IsOf found database → Served server database one after
+      → Ran found before after

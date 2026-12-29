@@ -1,0 +1,80 @@
+-- The calls of a question: one try, and the second one.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Trying {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.mcp.crate.needs {𝓁} as needs
+from Rattle.mcp.specs.Trying use
+    Has, Tried, asked, asks, not_open, outcome_of, left_of, rests, tries_again, twice
+from Rattle.mcp.specs.Asking use sent
+from Rattle.mcp.specs.Queries use name
+from RattleGenerated.Prelude use Some
+from RattleStatements.Proofs.OwnCalls use own_steps
+from std.List use map
+from std.Logic use inl, inr
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+pub trying-try_once-io-returns-in-Err : needs.trying-try_once-io-returns-in-Err-goal
+trying-try_once-io-returns-in-Err known =
+    record {
+      plain = tt;
+      io = not_open _ known.in-None.is (rw known.in-Err.is at known.enter.ensures.io);
+    }
+
+pub trying-try_once-io-read-always : needs.trying-try_once-io-read-always-goal
+trying-try_once-io-read-always known =
+    let has : Has known.args.database known.args.link known.io.old known.match-link.io
+          known.match-link.connection =
+        elim known.match-link.branch [
+          inl way ↦ inl (way.in-Some.is ∙ ap Some (sym way.connection-is), sym way.io-is)
+        | inr way ↦
+            inr (way.in-None.is, rw (way.connection-is, way.io-is)
+              (rw way.in-Ok.is at way.enter.ensures.io))
+        ] in
+    let named : known.name.result.now ≡ name known.args.question.now.query = grind in
+    let valued : known.deref.result.now ≡ map sent known.args.question.now.values = grind in
+    own_steps λ now asking. asks _ _ has (rw (named, valued) at asking)
+
+pub trying-try_once-io-returns : needs.trying-try_once-io-returns-goal
+trying-try_once-io-returns known =
+    let has : Has known.args.database known.args.link known.io.old known.match-link.io
+          known.match-link.connection =
+        elim known.match-link.branch [
+          inl way ↦ inl (way.in-Some.is ∙ ap Some (sym way.connection-is), sym way.io-is)
+        | inr way ↦
+            inr (way.in-None.is, rw (way.connection-is, way.io-is)
+              (rw way.in-Ok.is at way.enter.ensures.io))
+        ] in
+    let named : known.name.result.now ≡ name known.args.question.now.query = grind in
+    let valued : known.deref.result.now ≡ map sent known.args.question.now.values = grind in
+    let done = rw (named, valued) at known.read.ensures.io in
+    let ends : Tried known.args.database known.args.question.now known.args.link known.io.old
+          known.read.io (outcome_of known.read.result) (left_of known.read.result) =
+        asked _ _ _ has done in
+    record {
+      plain = tt;
+      io = elim known.match-read.branch [
+          inl way ↦ rw way.value-2-is (rw way.in-Ok-read.is at ends)
+        | inr way ↦ rw way.value-2-is (rw way.in-Err-read.is at ends)
+        ];
+    }
+
+pub trying-inquire-io-tell-always : needs.trying-inquire-io-tell-always-goal
+trying-inquire-io-tell-always known =
+    let falls = sym known.again.ensures.value ∙ known.if-not-again.is in
+    own_steps λ now quiet. rests _ _ _ known.try_once-outcome.ensures.io falls quiet
+
+pub trying-inquire-io-try_once-always : needs.trying-inquire-io-try_once-always-goal
+trying-inquire-io-try_once-always known =
+    let falls = sym known.again.ensures.value ∙ known.if-not-again.is in
+    own_steps λ now trying.
+      tries_again _ _ _ _ known.try_once-outcome.ensures.io falls known.tell.ensures.io trying
+
+pub trying-inquire-io-returns : needs.trying-inquire-io-returns-goal
+trying-inquire-io-returns known =
+    let falls = sym known.again.ensures.value ∙ known.if-not-again.is in
+    record {
+      plain = tt;
+      io = twice _ _ _ _ known.try_once-outcome.ensures.io falls known.tell.ensures.io
+        known.try_once.ensures.io;
+    }

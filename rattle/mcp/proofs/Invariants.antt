@@ -2,17 +2,25 @@
 
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌*◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌≤◌
 from Rattle.log.specs.Calendar use before_month
 from Rattle.mcp.crate.given use
-    asking-impl-Question-sent-given, asking-take_all-given, decimals-cut-given, times-seconds-given,
-    tools-impl-Tool-takes_all-given, tools-impl-Tool-takes_name-given, values-has_no_zero-given
+    asking-impl-Question-sent-given, asking-take_all-given, decimals-cut-given,
+    feeding-impl-Feed-next-given, serving-converse-given, serving-converse-io-given,
+    times-seconds-given, tools-impl-Tool-takes_all-given, tools-impl-Tool-takes_name-given,
+    values-has_no_zero-given, waiting-next_line-given, waiting-next_line-io-given,
+    waiting-put-given, waiting-put-io-given
 from Rattle.mcp.specs.Asking use AllGo, OneStops, sent
+from Rattle.mcp.specs.Calls use Puts
+from Rattle.mcp.specs.Feeding use Stands
+from Rattle.mcp.specs.Hearing use Heard
+from Rattle.mcp.specs.Serving use Conversed
 from Rattle.mcp.types use sentences-Sentence as Sentence, values-Held as Held
 from Rattle.mcp.specs.Reading use cut
 from Rattle.mcp.specs.Times use years_until
 from Rattle.mcp.specs.Tools use all_known, has_name, takes
 from Rattle.json.specs.Written use All
+from RattleGenerated.Prelude use ⊤
 from native.Bool use eqb
 from std.Bool use not
 from native.List use drop, length, take
@@ -78,4 +86,49 @@ asking-take_all = record {
         → AllGo now.came now.arguments.now (now.all ++ held))
       × ((why : Sentence) → OneStops now.came now.argument-iterator why
         → OneStops now.came now.arguments.now why);
+}
+
+-- What was looked at changed nothing: the feed still stands where it stood.
+abbrev pub feeding-impl-Feed-next {𝓁} : feeding-impl-Feed-next-given {𝓁, _}
+feeding-impl-Feed-next = record {
+  loop-self = λ now.
+    (now.self.old.over ≡ now.args.self.old.over)
+    × ((seen : List (List ℕ)) (input : List ℕ)
+      → Stands now.args.self.old seen input → Stands now.self.old seen input);
+  loop-self-measure = λ now. length now.self.piece - now.self.at;
+}
+
+-- The feed has all that was read.
+abbrev pub waiting-next_line {𝓁} : waiting-next_line-given {𝓁, _}
+waiting-next_line = record { pieces = λ now. ⊤; }
+
+abbrev pub waiting-next_line-io {𝓁} : waiting-next_line-io-given {𝓁, _}
+waiting-next_line-io = record {
+  pieces = λ now.
+    (more : List ℕ)
+    × Heard now.args.feed.old.over now.io.old now.io.now more now.feed.old.over
+    × ((seen : List (List ℕ)) (input : List ℕ)
+      → Stands now.args.feed.old seen input → Stands now.feed.old seen (input ++ more));
+}
+
+-- What is left are the last bytes.
+abbrev pub waiting-put {𝓁} : waiting-put-given {𝓁, _}
+waiting-put = record { pieces = λ now. ⊤; }
+
+abbrev pub waiting-put-io {𝓁} : waiting-put-io-given {𝓁, _}
+waiting-put-io = record {
+  pieces = λ now. Puts now.args.bytes.now now.io.old now.io.now now.left.now;
+}
+
+-- Every line that the feed handed over was handled.
+abbrev pub serving-converse {𝓁} : serving-converse-given {𝓁, _}
+serving-converse = record { lines = λ now. ⊤; }
+
+abbrev pub serving-converse-io {𝓁} : serving-converse-io-given {𝓁, _}
+serving-converse-io = record {
+  lines = λ now.
+    (input : List ℕ) × (seen : List (List ℕ))
+    × Conversed now.place.server.now now.place.database now.io.old now.io.now now.feed.over input
+        seen now.conversation now.link
+    × Stands now.feed seen input;
 }

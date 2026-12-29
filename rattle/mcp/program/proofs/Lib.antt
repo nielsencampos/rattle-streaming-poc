@@ -1,0 +1,12 @@
+-- The proofs of `mcp_server`: what `run` says from any moment, said from the start of the process.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Guarantee
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.mcp_server.crate.needs use main-returns-goal
+from Rattle.std.specs.Lemmas.Claims use only_own
+
+pub main-returns {𝓁} : main-returns-goal {𝓁}
+main-returns known log ends =
+    rw (only_own ends) (record { plain = tt; io = (_, known.run.ensures.io) })

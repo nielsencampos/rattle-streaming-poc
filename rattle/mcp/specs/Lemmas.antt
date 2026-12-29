@@ -1,5 +1,8 @@
 -- The lemmas that other crates may import.
 
+pub mod Calls
 pub mod Decimals
+pub mod Feeding
+pub mod Moving
 pub mod Outcomes
 pub mod Times

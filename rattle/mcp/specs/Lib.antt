@@ -1,14 +1,20 @@
 -- What `mcp` claims.
 
 pub mod Asking
+pub mod Calls
 pub mod Decimals
 pub mod Failing
+pub mod Feeding
+pub mod Hearing
 pub mod Lemmas
 pub mod Lines
 pub mod Queries
 pub mod Reading
+pub mod Running
 pub mod Sentences
+pub mod Serving
 pub mod Settings
 pub mod Times
 pub mod Tools
+pub mod Trying
 pub mod Values

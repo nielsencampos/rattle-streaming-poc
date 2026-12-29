@@ -1,0 +1,233 @@
+-- The server at work (docs/mcp.md): which line of the input each question comes from, what goes out
+-- for each line, and that the connection closes once.
+--
+-- The claim is about all the system calls, at any moment, also in the middle of a call. A question
+-- goes to PostgreSQL only for a line that came in the input, that MCP takes as a good call, of a
+-- tool that exists, with arguments that follow the rules. It is the question of those arguments,
+-- and goes at most twice.
+
+from Prim.Native.Nat use ℕ
+from Rattle.json.specs.Written use IsLine
+from Rattle.mcp.specs.Asking use Asks, Refuses
+from Rattle.mcp.specs.Calls use Puts, Quiet
+from Rattle.mcp.specs.Failing use IsStrange, sentence_of
+from Rattle.mcp.specs.Feeding use lines
+from Rattle.mcp.specs.Hearing use Heard
+from Rattle.mcp.specs.Sentences use words
+from Rattle.mcp.specs.Tools use tool_name
+from Rattle.mcp.specs.Trying use Inquired, Inquiring
+from Rattle.mcp.types use
+    asking-Question as Question, sentences-Sentence as Sentence, tools-Tool as Tool,
+    trying-Database as Database, trying-Outcome as Outcome, waiting-End as End
+from Rattle.line.types use line-Broken as Broken
+from Rattle.pg_client.specs.Connection use Closed, Closing
+from Rattle.pg_client.types use cause-Cause as Cause, connection-Connection as Connection
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.tremor_mcp.specs.Answers use Answers, IsAnswer, IsCalled, IsPlainError, code
+from Rattle.tremor_mcp.specs.Protocol use Row, starts
+from Rattle.tremor_mcp.specs.Words use ERROR, RESULT
+from Rattle.tremor_mcp.types use Call, Decision, Reason, Server
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌, ◌⊎◌
+from std.Path use ◌≡◌
+
+-- ---- One line
+
+-- What a line asks for, by the table of `tremor_mcp`. If it has a JSON value, that value has this
+-- row of the table. If it has none, it asks for nothing.
+abbrev pub Means : (line : List ℕ) → (started : Bool) → Decision → Type 0
+Means line started decision =
+    ((message : _) → IsLine message line → Row started message decision)
+    × (((message : _) → ¬ (IsLine message line)) → decision ≡ Decision.Silence)
+
+-- The question of a line, and the only way to have one: a good call, of a tool that exists, with
+-- good arguments.
+abbrev pub Wants : (line : List ℕ) → (started : Bool) → Call → Question → Type 0
+Wants line started call question =
+    Means line started (Decision.Ask call)
+    × ((tool : Tool) × (tool_name tool ≡ call.name) × Asks tool call.arguments question)
+
+-- ---- What goes out
+
+-- The text of the answer to a question, and whether it is an error of the tool. A good one is the
+-- text that PostgreSQL gave, byte by byte.
+abbrev pub Said : Outcome → (text : List ℕ) → (is_error : Bool) → Type 0
+Said (Outcome.Rows rows) text is_error =
+    ((rows ≡ [ [ Some text ] ]) × (is_error ≡ false))
+    ⊎ (((rows ≡ []) × (text ≡ words Sentence.NoEvent) × (is_error ≡ true))
+      ⊎ (IsStrange rows × (text ≡ words Sentence.AnError) × (is_error ≡ true)))
+Said (Outcome.NotOpen why) text is_error = (text ≡ words (sentence_of why)) × (is_error ≡ true)
+Said (Outcome.NotAnswered why) text is_error =
+    (text ≡ words (sentence_of why)) × (is_error ≡ true)
+
+-- One line, with its break, that answers a call with this text.
+abbrev pub Tells : Server → Call → (text : List ℕ) → (is_error : Bool) → (out : List ℕ) → Type 0
+Tells server call text is_error out =
+    (line : List ℕ) × (out ≡ line ++ [ 10 ])
+    × ((value : _) × (inside : _) × IsLine value line × IsAnswer call.id RESULT inside value
+      × IsCalled call.version server text is_error inside)
+
+-- One line, with its break, that says that there is no such tool.
+abbrev pub TellsNoTool : Call → (out : List ℕ) → Type 0
+TellsNoTool call out =
+    (line : List ℕ) × (out ≡ line ++ [ 10 ])
+    × ((value : _) × (inside : _) × IsLine value line × IsAnswer call.id ERROR inside value
+      × IsPlainError (code Reason.BadParams) inside)
+
+-- What a line gets with no question to PostgreSQL: nothing, the answer of the protocol, the error
+-- of a tool that does not exist, or the sentence of what is wrong with a value.
+abbrev pub Alone : Server → Decision → (out : Option (List ℕ)) → Type 0
+Alone _ Decision.Silence out = out ≡ None
+Alone server (Decision.Ask call) out =
+    (given : List ℕ) × (out ≡ Some given)
+    × ((((tool : Tool) → tool_name tool ≢ call.name) × TellsNoTool call given)
+      ⊎ ((tool : Tool) × (why : Sentence) × (tool_name tool ≡ call.name)
+        × Refuses tool call.arguments why × Tells server call (words why) true given))
+Alone server decision out =
+    (line : List ℕ) × (out ≡ Some (line ++ [ 10 ]))
+    × ((value : _) × IsLine value line × Answers decision server value)
+
+-- ---- A question
+
+-- The wait of a question was cut, because it was time to leave.
+abbrev pub is_cut : Outcome → Bool
+is_cut (Outcome.NotOpen (Cause.Line Broken.Signal)) = true
+is_cut (Outcome.NotAnswered (Cause.Line Broken.Signal)) = true
+is_cut _ = false
+
+-- What became of a question. It may have no answer, but only if the server leaves.
+pub data Consulted (server : Server) (database : Database) (call : Call) (question : Question)
+    (link : Option Connection) (before after : List Exchange)
+    : Result (Option (List ℕ)) End → (left : Option Connection) → Type 0 where
+  cut : (one : List Exchange) (outcome : Outcome) (left : Option Connection) (end : End)
+      → Inquired database question link before one outcome left
+      → is_cut outcome ≡ true → Quiet one after
+      → Consulted server database call question link before after (Err end) left
+  answered : (one : List Exchange) (outcome : Outcome) (left : Option Connection)
+      (text : List ℕ) (is_error : Bool) (out : List ℕ)
+      → Inquired database question link before one outcome left
+      → Quiet one after → Said outcome text is_error → Tells server call text is_error out
+      → Consulted server database call question link before after (Ok (Some out)) left
+
+-- The same at any moment.
+pub data Consulting (database : Database) (question : Question) (link : Option Connection)
+    (before now : List Exchange) : Type 0 where
+  inquires : Inquiring database question link before now
+      → Consulting database question link before now
+  rests : (one : List Exchange) (outcome : Outcome) (left : Option Connection)
+      → Inquired database question link before one outcome left
+      → Quiet one now → Consulting database question link before now
+
+-- What became of a line. `started` is whether an `initialize` came before it, and `starts` is the
+-- same after it.
+pub data Handled (server : Server) (database : Database) (line : List ℕ) (started : Bool)
+    : (after : Bool) → (link : Option Connection) → (before now : List Exchange)
+    → Result (Option (List ℕ)) End → (left : Option Connection) → Type 0 where
+  alone : (decision : Decision) (link : Option Connection) (before now : List Exchange)
+      (out : Option (List ℕ))
+      → Means line started decision → Quiet before now → Alone server decision out
+      → Handled server database line started (starts started decision) link before now (Ok out) link
+  asks : (call : Call) (question : Question) (link left : Option Connection)
+      (before one now : List Exchange) (out : Result (Option (List ℕ)) End)
+      → Wants line started call question → Quiet before one
+      → Consulted server database call question link one now out left
+      → Handled server database line started started link before now out left
+
+-- The same at any moment.
+pub data Handling (database : Database) (line : List ℕ) (started : Bool)
+    (link : Option Connection) (before now : List Exchange) : Type 0 where
+  waits : Quiet before now → Handling database line started link before now
+  asks : (call : Call) (question : Question) (one : List Exchange)
+      → Wants line started call question → Quiet before one
+      → Consulting database question link one now
+      → Handling database line started link before now
+
+-- ---- All the lines
+
+-- The next line of the input, after the ones that were already handled.
+abbrev pub Next : (over : Bool) → (input : List ℕ) → (seen : List (List ℕ)) → (line : List ℕ)
+    → Type 0
+Next over input seen line = (rest : List (List ℕ)) × (lines over input ≡ seen ++ (line ∷ rest))
+
+-- So far: which bytes came in and whether the input is over, which lines were handled, whether the
+-- conversation started, and the connection. Each line is the next one of the input, and what goes
+-- out for it goes whole before the next one is handled.
+pub data Conversed (server : Server) (database : Database) (before : List Exchange)
+    : (now : List Exchange) → (over : Bool) → (input : List ℕ) → (seen : List (List ℕ))
+    → (started : Bool) → (link : Option Connection) → Type 0 where
+  begins : Conversed server database before before false [] [] false None
+  hears : (one now : List Exchange) (over still : Bool) (input more : List ℕ)
+      (seen : List (List ℕ)) (started : Bool) (link : Option Connection)
+      → Conversed server database before one over input seen started link
+      → Heard over one now more still
+      → Conversed server database before now still (input ++ more) seen started link
+  silent : (one now : List Exchange) (over : Bool) (input : List ℕ) (seen : List (List ℕ))
+      (started after : Bool) (link left : Option Connection) (line : List ℕ)
+      → Conversed server database before one over input seen started link
+      → Next over input seen line
+      → Handled server database line started after link one now (Ok None) left
+      → Conversed server database before now over input (seen ++ [ line ]) after left
+  answers : (one two now : List Exchange) (over : Bool) (input : List ℕ) (seen : List (List ℕ))
+      (started after : Bool) (link left : Option Connection) (line out : List ℕ)
+      → Conversed server database before one over input seen started link
+      → Next over input seen line
+      → Handled server database line started after link one two (Ok (Some out)) left
+      → Puts out two now []
+      → Conversed server database before now over input (seen ++ [ line ]) after left
+
+-- The last thing before the end: after the lines, in the middle of a question, or in the middle of
+-- an answer.
+pub data Stopped (server : Server) (database : Database) (before now : List Exchange)
+    (link : Option Connection) : Type 0 where
+  after_lines : (over : Bool) (input : List ℕ) (seen : List (List ℕ)) (started : Bool)
+      → Conversed server database before now over input seen started link
+      → Stopped server database before now link
+  unanswered : (one : List Exchange) (over : Bool) (input : List ℕ) (seen : List (List ℕ))
+      (started after : Bool) (had : Option Connection) (line : List ℕ) (end : End)
+      → Conversed server database before one over input seen started had
+      → Next over input seen line
+      → Handled server database line started after had one now (Err end) link
+      → Stopped server database before now link
+  unread : (one two : List Exchange) (over : Bool) (input : List ℕ) (seen : List (List ℕ))
+      (started after : Bool) (had : Option Connection) (line out left : List ℕ)
+      → Conversed server database before one over input seen started had
+      → Next over input seen line
+      → Handled server database line started after had one two (Ok (Some out)) link
+      → Puts out two now left
+      → Stopped server database before now link
+
+-- The conversation at any moment.
+pub data Conversing (server : Server) (database : Database) (before now : List Exchange)
+    : Type 0 where
+  so_far : (link : Option Connection) → Stopped server database before now link
+      → Conversing server database before now
+  handles : (one : List Exchange) (over : Bool) (input : List ℕ) (seen : List (List ℕ))
+      (started : Bool) (link : Option Connection) (line : List ℕ)
+      → Conversed server database before one over input seen started link
+      → Next over input seen line
+      → Handling database line started link one now
+      → Conversing server database before now
+
+-- ---- The end
+
+-- All of it: the conversation, the last line of the log, and one goodbye if there is a connection.
+pub data Served (server : Server) (database : Database) (before after : List Exchange)
+    : Type 0 where
+  without : (one : List Exchange) → Stopped server database before one None → Quiet one after
+      → Served server database before after
+  closes : (one two : List Exchange) (it : Connection)
+      → Stopped server database before one (Some it) → Quiet one two → Closed it two after
+      → Served server database before after
+
+-- The same at any moment.
+pub data Serving (server : Server) (database : Database) (before now : List Exchange)
+    : Type 0 where
+  converses : Conversing server database before now → Serving server database before now
+  rests : (one : List Exchange) (link : Option Connection)
+      → Stopped server database before one link → Quiet one now
+      → Serving server database before now
+  closes : (one two : List Exchange) (it : Connection)
+      → Stopped server database before one (Some it) → Quiet one two → Closing it two now
+      → Serving server database before now

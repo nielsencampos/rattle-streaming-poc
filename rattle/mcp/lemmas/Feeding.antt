@@ -1,0 +1,101 @@
+-- How the lines of the input go on, piece after piece.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
+from Rattle.mcp.specs.Feeding use
+    Stands, begun, cut, ended, kept, lines, longer, rest
+from Rattle.mcp.types use feeding-Feed as Feed
+from RattleGenerated.Prelude use Option, Some
+from native.Bool use eqb
+from native.List use drop, get_elem?, length, lengths
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- One piece and then another are the two together.
+pub cut_on : (lines : List (List ℕ)) (line : Option (List ℕ)) (one other : List ℕ)
+    → cut lines line (one ++ other) ≡ cut (cut lines line one).0 (cut lines line one).1 other
+cut_on _ _ [] _ = refl
+cut_on lines line (byte ∷ rest) other =
+    go (eqb byte 10) (cut_on (lines ++ kept line) (Some []) rest other)
+      (cut_on lines (longer line byte) rest other)
+  where
+    go : (is_break : Bool) {one two : List (List ℕ) × Option (List ℕ)}
+        {next more : List (List ℕ) × Option (List ℕ)}
+        → next ≡ cut one.0 one.1 other → more ≡ cut two.0 two.1 other
+        → cond is_break next more ≡ cut (cond is_break one two).0 (cond is_break one two).1 other
+    go true is _ = is
+    go false _ is = is
+
+-- The lines that are there never change: others only come after them.
+abbrev pub Adds : (lines : List (List ℕ)) → List (List ℕ) × Option (List ℕ) → Type 0
+Adds lines after = (more : List (List ℕ)) × (after.0 ≡ lines ++ more)
+
+pub cut_adds : (lines : List (List ℕ)) (line : Option (List ℕ)) (bytes : List ℕ)
+    → Adds lines (cut lines line bytes)
+cut_adds lines _ [] = ([], sym (append-nil lines))
+cut_adds lines line (byte ∷ rest) =
+    go (eqb byte 10) (cut_adds (lines ++ kept line) (Some []) rest)
+      (cut_adds lines (longer line byte) rest)
+  where
+    go : (is_break : Bool) {one two : List (List ℕ) × Option (List ℕ)}
+        → Adds (lines ++ kept line) one → Adds lines two → Adds lines (cond is_break one two)
+    go true (more, is) _ = (kept line ++ more, is ∙ append_assoc lines (kept line) more)
+    go false _ adds = adds
+
+-- The byte at a place is the first one of what is left from there on.
+pub drop_next : (bytes : List ℕ) (at byte : ℕ) → get_elem? bytes at ≡ Some byte
+    → drop at bytes ≡ byte ∷ drop (suc at) bytes
+drop_next [] _ _ is = absurd (grind only (is))
+drop_next (_ ∷ rest) zero _ is = grind only (is)
+drop_next (_ ∷ rest) (suc at) byte is = drop_next rest at byte is
+
+-- A feed that changed, but that gives the same lines, stands in the same input.
+pub same_place : {old new : Feed} {seen now : List (List ℕ)} {input : List ℕ}
+    → new.over ≡ old.over
+    → cut now (begun new) (rest new) ≡ cut seen (begun old) (rest old)
+    → (new.skips ≡ true → new.begun ≡ [])
+    → Stands old seen input → Stands new now input
+same_place over is empty stands = record {
+  total = rw (over, is) stands.total;
+  so_far = λ goes_on. is ∙ stands.so_far (sym over ∙ goes_on);
+  empty = empty;
+}
+
+-- After the end, what was left is the last line, and nothing comes after it.
+pub last_line : {old new : Feed} {seen : List (List ℕ)} {line input : List ℕ}
+    → old.over ≡ true → rest old ≡ [] → begun old ≡ Some line
+    → new.over ≡ true → rest new ≡ [] → new.skips ≡ true → new.begun ≡ []
+    → Stands old seen input → Stands new (seen ++ [ line ]) input
+last_line {old} {new} {seen} {line} {input} over none whole still nothing skips empty stands =
+    record {
+      total =
+        rw (nothing, still, skips)
+          (append-nil (seen ++ [ line ]) ∙ rw (over, none, whole) at stands.total);
+      so_far = λ goes_on. absurd (grind only (still, goes_on));
+      empty = λ _. empty;
+    }
+
+-- Past the last byte, nothing is left.
+pub drop_past : (bytes : List ℕ) (at : ℕ) → length bytes ≤ at → drop at bytes ≡ []
+drop_past [] zero _ = refl
+drop_past [] (suc _) _ = refl
+drop_past (_ ∷ _) zero past = absurd (grind only (past, lengths))
+drop_past (_ ∷ rest) (suc at) past = drop_past rest at (grind only (past, lengths))
+
+-- The line that a feed just handed over is the next one of the input.
+pub is_next : {feed : Feed} {seen : List (List ℕ)} {line input : List ℕ}
+    → Stands feed (seen ++ [ line ]) input
+    → (more : List (List ℕ)) × (lines feed.over input ≡ seen ++ (line ∷ more))
+is_next {feed} {seen} {line} stands =
+    let (more, is) = cut_adds (seen ++ [ line ]) (begun feed) (rest feed) in
+    go feed.over more is (sym stands.total)
+  where
+    go : (over : Bool) {all : List (List ℕ)} {after : List (List ℕ) × Option (List ℕ)}
+        (more : List (List ℕ)) → after.0 ≡ (seen ++ [ line ]) ++ more → all ≡ ended over after
+        → (more : List (List ℕ)) × (all ≡ seen ++ (line ∷ more))
+    go true {after = after} more is same =
+        (more ++ kept after.1,
+          same ∙ ap (λ one. one ++ kept after.1) is
+          ∙ append_assoc (seen ++ [ line ]) more (kept after.1)
+          ∙ append_assoc seen [ line ] (more ++ kept after.1))
+    go false more is same = (more, same ∙ is ∙ append_assoc seen [ line ] more)

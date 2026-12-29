@@ -1,0 +1,53 @@
+//! What the server says in the log, and how many lines found no room (ADR 45). The code of
+//! `consumer` cannot come here, since it brings Kafka with it, so `Teller` is almost its copy.
+
+use crate::lines::{Line, say};
+
+ghost { use Rattle.mcp.specs.Calls as calls };
+ghost { from Rattle.std.specs.System.Io use Own };
+
+/// Who writes the log. It counts the lines that found no room.
+#[derive(Drop)]
+pub(crate) struct Teller {
+    /// How many lines were lost since the last one that says so.
+    lost: u64,
+}
+
+impl Teller {
+    /// Starts with no line lost.
+    ///
+    /// Returns:
+    ///     A teller whose count is 0.
+    pub(crate) fn new() -> Teller {
+        Teller { lost: 0 }
+    }
+
+    /// Writes a line, or counts it as lost. If others were lost before, one line says how many
+    /// first, and if that one does not go out, this one is not tried.
+    ///
+    /// Args:
+    ///     line: What happened.
+    ///
+    /// System calls:
+    ///     The ones of `log::write`, which never waits for who reads the log.
+    ///
+    /// Not proved:
+    ///     Which line it writes, and what the count is.
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    pub(crate) fn tell(&mut self, line: Line)
+        always io { Own (calls.Quiet io.old) io.log }
+        ensures io { calls.Quiet io.old io.new }
+    {
+        if self.lost > 0 {
+            let (level, text) = say(Line::LinesLost(self.lost));
+            if !log::write(level, &text) {
+                self.lost = self.lost.saturating_add(1);
+                return;
+            }
+        }
+        let (level, text) = say(line);
+        self.lost = if log::write(level, &text) { 0 } else { 1 };
+    }
+}

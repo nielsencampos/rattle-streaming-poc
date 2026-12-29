@@ -1,0 +1,164 @@
+//! The program: what it needs from Linux and from its environment, and then the conversation.
+
+use crate::announced::announced;
+use crate::lines::Line;
+use crate::serving::{Place, serve};
+use crate::settings::{Found, settings};
+use crate::telling::Teller;
+use crate::trying::Database;
+use crate::waiting::Leaving;
+use std::mem::ManuallyDrop;
+use std::os::fd::AsRawFd;
+use std::os::linux;
+use std::signal::{Signal, Signals};
+
+ghost { use Rattle.mcp.specs.Running as rules };
+ghost { from Rattle.std.specs.System.Io use Own };
+
+/// The descriptors that a program is born with.
+const INPUT: u32 = 0;
+const OUTPUT: u32 = 1;
+const STANDARD_ERROR: u32 = 2;
+/// Asks for the flags of a descriptor. Linux refuses it if there is no such descriptor.
+const F_GETFD: u32 = 1;
+/// The epoll descriptor does not go to other programs.
+const EPOLL_CLOEXEC: u32 = 0x8_0000;
+const EPOLL_CTL_ADD: u32 = 1;
+/// The first two bytes of what epoll waits for: that there is something to read,
+const EPOLLIN: [u8; 2] = [1, 0];
+/// or that nobody writes any more. Epoll says by itself when a terminal hangs up.
+const EPOLLRDHUP: [u8; 2] = [0, 0x20];
+/// What Linux says of a file, which epoll cannot watch.
+const EPERM: isize = -1;
+
+/// Whether Linux knows the three descriptors. If one is missing, the next one that opens would get
+/// its number, and an answer or a line of the log would go there.
+///
+/// Returns:
+///     True if it knows all of them.
+///
+/// Not proved:
+///     What it gives.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn has_descriptors() -> bool
+    always io { Own (rules.Starting io.old) io.log }
+    ensures io { rules.Starting io.old io.new }
+{
+    linux::fcntl_getfd(INPUT, F_GETFD) >= 0
+        && linux::fcntl_getfd(OUTPUT, F_GETFD) >= 0
+        && linux::fcntl_getfd(STANDARD_ERROR, F_GETFD) >= 0
+}
+
+/// Puts one more descriptor in an epoll one.
+///
+/// Args:
+///     any: The epoll descriptor.
+///     descriptor: The other one.
+///     events: What to wait for.
+///
+/// Returns:
+///     What Linux says: a negative number if it refuses.
+///
+/// Not proved:
+///     What it gives.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn watch(any: u32, descriptor: u32, events: [u8; 2]) -> isize
+    always io { Own (rules.Starting io.old) io.log }
+    ensures io { rules.Starting io.old io.new }
+{
+    let event: [u8; 12] = [events[0], events[1], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    linux::epoll_ctl_add(any, EPOLL_CTL_ADD, descriptor, Some(&event))
+}
+
+/// Makes the descriptors that end every wait. They stay open until the program ends. A file has no
+/// writer to lose, so the end of one is seen only by who reads it.
+///
+/// Returns:
+///     The descriptors, or `None` if Linux refuses one of them.
+///
+/// Not proved:
+///     That they are ready when they say, and what it gives.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn listen() -> Option<Leaving>
+    always io { Own (rules.Starting io.old) io.log }
+    ensures io { rules.Starting io.old io.new }
+{
+    let signals = match Signals::new(&[Signal::Interrupt, Signal::Terminate]) {
+        Ok(signals) => ManuallyDrop::new(signals),
+        Err(_error) => return None,
+    };
+    let signals = signals.as_raw_fd();
+    let any = linux::epoll_create1(EPOLL_CLOEXEC);
+    if signals < 0 || any < 0 {
+        return None;
+    }
+    let (signals, any) = (signals as u32, any as u32);
+    if watch(any, signals, EPOLLIN) < 0 {
+        return None;
+    }
+    let input = watch(any, INPUT, EPOLLRDHUP);
+    if input < 0 && input != EPERM {
+        return None;
+    }
+    Some(Leaving { signals, any })
+}
+
+/// Runs the server, from the start of the process to its end.
+///
+/// Args:
+///     found: The environment.
+///
+/// Returns:
+///     0: A signal came, the input ended, or nobody reads the output.
+///     1: A setting is wrong, and the log says which. Or there is no line at all: one of the
+///         descriptors 0, 1 and 2 is closed, Linux refused a wait or a descriptor, or the file of
+///         the contract in the program is wrong.
+///
+/// Raises:
+///     Nothing.
+///
+/// Not proved:
+///     The number, the lines of the log, and that it ends.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn run(found: Found) -> u8
+    always io { Own (rules.Running found io.old) io.log }
+    ensures io { rules.Ran found io.old io.new }
+{
+    if !has_descriptors() {
+        return 1;
+    }
+    let Some(server) = announced() else {
+        return 1;
+    };
+    let Some(leaving) = listen() else {
+        return 1;
+    };
+    let mut teller = Teller::new();
+    let settings = match settings(found) {
+        Ok(settings) => settings,
+        Err(wrong) => {
+            teller.tell(Line::Stopped(wrong));
+            return 1;
+        }
+    };
+    let database = Database {
+        port: settings.port,
+        leaving: leaving.any,
+        password: &settings.password,
+    };
+    let place = Place {
+        server: &server,
+        database,
+        leaving,
+    };
+    teller.tell(Line::Started);
+    serve(place, &mut teller)
+}

@@ -1,0 +1,13 @@
+-- What the process does, from its first system call. `Running` and `Ran` are in
+-- `mcp/specs/Running.antt`: a question goes to PostgreSQL only for a good line of the input.
+
+from Rattle.mcp.specs.Running use Ran, Running
+from Rattle.mcp.types use settings-Found as Found
+from Rattle.std.specs.System.Io use Exchange
+from std.List use List, []
+
+abbrev pub AtAnyMoment : List Exchange → Type 0
+AtAnyMoment calls = (found : Found) × Running found [] calls
+
+abbrev pub AtTheEnd : List Exchange → Type 0
+AtTheEnd calls = (found : Found) × Ran found [] calls

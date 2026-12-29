@@ -30,7 +30,7 @@ flowchart LR
     consumer["Consumer<br/>Rattle"]
     others["Consumers that check it<br/>Python and Go"]
     postgres[("PostgreSQL 19.0<br/>database tremor")]
-    mcp["MCP servers<br/>Python and Go, with Rattle planned"]
+    mcp["MCP servers<br/>Rattle, Python and Go"]
     migrations["Migrations<br/>Alembic"]
 
     usgs --> producer --> kafka --> consumer --> postgres
@@ -256,7 +256,7 @@ rattle/                  what is proved
   json/                  reads and writes JSON, for the MCP server
   line/                  the socket of both clients, with a time limit
   log/                   the log lines
-  mcp/                   what each tool of the MCP server takes, asks and says
+  mcp/                   the MCP server: tools, questions, input, output and program
   tremor_kafka/          the Kafka client: messages, CRC32C and the loop
   tremor_mcp/            reads the lines of an AI assistant and writes the answers
   tremor_pg/             the PostgreSQL client: messages, password and session
@@ -322,11 +322,11 @@ README.md                where to start
 | The comparison of what the consumers leave | Python | 5 | The three leave the same, also with the whole catalog of the USGS. Also tested with wrong ones |
 | The other two consumers, which check it | Python and Go | 5 | Ready |
 | The MCP server in Python | Python | 6 | Tested with a real PostgreSQL, also with the connection cut and silent |
-| The comparison of the MCP servers | Python | 6 | The ones in Python and Go answer as the contract says. Also tested with wrong ones |
+| The comparison of the MCP servers | Python | 6 | The three answer as the contract says. Also tested with wrong ones |
 | The MCP server in Go | Go | 6 | Tested with a real PostgreSQL, also with the connection cut and silent |
 | Reading JSON, for the MCP server in Rattle | Rattle | 6 | Proved, with its texts always in UTF-8, and tested with shared examples, with the JSON of Python and with a million lists, one inside the other |
 | The protocol of MCP, for the server in Rattle: what each line asks for, and the answer | Rattle | 6 | Proved, and tested with the lines of the official clients, the answers of our servers in Python and Go, and the official models |
 | What each tool of the MCP server in Rattle takes, asks and says, with no IO | Rattle | 6 | Proved, and tested with the cases, the settings and the sentences of the contract |
-| The MCP server in Rattle | Rattle | 6 | Planned |
+| The MCP server in Rattle | Rattle | 6 | Proved, for the whole program: a question goes to PostgreSQL only for a good line of the input. Tested with a real PostgreSQL, with the signals, and with an input and an output that end or get stuck |
 
 The reasons for each choice are in the [decisions](adr/README.md), and the order of the work is in the [plan](plan.md).

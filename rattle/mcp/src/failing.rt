@@ -182,11 +182,9 @@ fn sentence_of(cause: &Cause) -> Sentence
             why: Broken::Defect { .. } | Broken::Descriptor,
         } => Sentence::AnError,
         Cause::Line { why: _ } | Cause::Itself => Sentence::NoAnswer,
-        Cause::Size {
-            kind,
-            size: _,
-            limit: _,
-        } if *kind == ROW => Sentence::TooLarge,
+        Cause::Size { kind, size, limit } if *kind == ROW && *size > *limit => {
+            Sentence::TooLarge
+        }
         Cause::Server { problem } => {
             if problem.code[..] == b"57014"[..] {
                 Sentence::TookTooLong

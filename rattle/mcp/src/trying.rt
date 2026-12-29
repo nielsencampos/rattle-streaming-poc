@@ -1,0 +1,173 @@
+//! One question to PostgreSQL: with the connection that is there, or with a new one, and once more
+//! if the connection fell (ADR 66).
+
+use crate::asking::Question;
+use crate::failing::explain;
+use crate::lines::Line;
+use crate::queries::questions;
+use crate::telling::Teller;
+use pg_client::{Cause, Connection, Row, Who, open, read};
+
+ghost { use Rattle.mcp.specs.Trying as rules };
+ghost { from Rattle.std.specs.System.Io use Own };
+
+/// The user of the servers, and the name that PostgreSQL shows.
+const USER: &[u8] = b"tremor_mcp";
+const DATABASE: &[u8] = b"tremor";
+/// How long a connection may take to open, and an answer to come, in milliseconds.
+const OPEN_MS: u32 = 5_000;
+const ANSWER_MS: u32 = 10_000;
+/// The largest message of PostgreSQL. The one of a row with one value has 10 bytes before it: 4 of
+/// the size, 2 of how many values there are, and 4 of the size of the value. The rest is 1 MiB.
+const LIMIT: u32 = 1_048_586;
+
+/// How to get to PostgreSQL.
+#[derive(Clone, Copy)]
+pub struct Database<'a> {
+    /// The port on this computer.
+    pub port: u16,
+    /// A descriptor that ends every wait when it is ready.
+    pub leaving: u32,
+    /// The password of the user.
+    pub password: &'a [u8],
+}
+
+/// How a question ended.
+#[derive(Drop)]
+pub enum Outcome {
+    /// PostgreSQL answered with these rows.
+    Rows(Vec<Row>),
+    /// No connection opened, so nothing was asked.
+    NotOpen(Cause),
+    /// It was asked, and no answer came.
+    NotAnswered(Cause),
+}
+
+/// Opens a connection and prepares the questions of the contract, and no other.
+///
+/// Args:
+///     database: How to get there, with a port that is not 0.
+///
+/// Returns:
+///     The connection.
+///
+/// Raises:
+///     The causes of `open` of the client. Then nothing is left open.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn enter(database: Database) -> Result<Connection<'static>, Cause>
+    requires { 0 < database.port }
+    always io { Own (rules.Entering database io.old) io.log }
+    ensures io { rules.Entered database io.old io.new result }
+{
+    let who = Who {
+        user: USER,
+        database: DATABASE,
+        application: USER,
+        whole_tables: true,
+        password: Some(database.password),
+    };
+    open(
+        database.port,
+        database.leaving,
+        OPEN_MS,
+        LIMIT,
+        &who,
+        &[],
+        questions(),
+    )
+}
+
+/// Asks once.
+///
+/// Args:
+///     database: How to get to PostgreSQL, with a port that is not 0.
+///     question: The question.
+///     link: The connection that is there, if there is one.
+///
+/// Returns:
+///     How it ended, and the connection, which is there only after an answer. After any error it is
+///     closed, once.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn try_once(
+    database: Database,
+    question: &Question,
+    link: Option<Connection<'static>>,
+) -> (Outcome, Option<Connection<'static>>)
+    requires { 0 < database.port }
+    always io { Own (rules.Trying database question.now link io.old) io.log }
+    ensures io { rules.Tried database question.now link io.old io.new result.0 result.1 }
+{
+    let connection = match link {
+        Some(connection) => connection,
+        None => match enter(database) {
+            Ok(connection) => connection,
+            Err(cause) => return (Outcome::NotOpen(cause), None),
+        },
+    };
+    match read(
+        connection,
+        question.query.name(),
+        &question.sent(),
+        ANSWER_MS,
+    ) {
+        Ok((rows, connection)) => (Outcome::Rows(rows), Some(connection)),
+        Err(cause) => (Outcome::NotAnswered(cause), None),
+    }
+}
+
+/// Whether to ask again: only if the connection fell after the question went out.
+///
+/// Args:
+///     outcome: How the first try ended.
+///
+/// Returns:
+///     True if so. A connection that did not open is not tried again.
+fn again(outcome: &Outcome) -> bool
+    ensures { result ≡ rules.again outcome.now }
+{
+    match outcome {
+        Outcome::NotAnswered(cause) => explain(cause).fell,
+        _ => false,
+    }
+}
+
+/// Asks, and once more if the connection fell. The second time is in a new connection.
+///
+/// Args:
+///     database: How to get to PostgreSQL, with a port that is not 0.
+///     question: The question.
+///     link: The connection that the question before left, if there is one.
+///     teller: Who writes the log. It says that the server asks again.
+///
+/// Returns:
+///     How the last try ended, and the connection for the next question.
+///
+/// Time:
+///     Up to 5 seconds to open a connection, and up to 10 for an answer, in each of the two tries.
+///
+/// Not proved:
+///     Which line it writes, and that it ends.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub(crate) fn inquire(
+    database: Database,
+    question: &Question,
+    link: Option<Connection<'static>>,
+    teller: &mut Teller,
+) -> (Outcome, Option<Connection<'static>>)
+    requires { 0 < database.port }
+    always io { Own (rules.Inquiring database question.now link io.old) io.log }
+    ensures io { rules.Inquired database question.now link io.old io.new result.0 result.1 }
+{
+    let (outcome, left) = try_once(database, question, link);
+    if !again(&outcome) {
+        return (outcome, left);
+    }
+    teller.tell(Line::AskingAgain);
+    try_once(database, question, left)
+}

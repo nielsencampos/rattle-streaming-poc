@@ -10,7 +10,7 @@ Cuánto llevó escribir y probar cada módulo de `rattle/`. Cada pull request qu
 - **Especificación:** las líneas de `specs/`, las definiciones que usan los contratos.
 - **Prueba:** las líneas de `proofs/` y `lemmas/`.
 - **Líneas** contadas por `wc -l`, así que los comentarios y las líneas en blanco también cuentan.
-- **Los programas auxiliares,** que solo usan las pruebas, cuentan como líneas de prueba del módulo al que sirven, y sus demostraciones como las de él. `consumer/program` es el propio consumer, así que cuenta como programa.
+- **Los programas auxiliares,** que solo usan las pruebas, cuentan como líneas de prueba del módulo al que sirven, y sus demostraciones como las de él. `consumer/program` y `mcp/program` son el propio consumer y el propio servidor MCP, así que cuentan como programa.
 - **Totales:** las líneas con el total son del final de cada fase, y no cambian después. La línea de un módulo es de ahora, así que la suma de los módulos no da los totales.
 - **Build:** el tiempo de `bazel build` del módulo en la mini PC, con la biblioteca estándar ya en la caché de Bazel. Con la caché vacía, la biblioteca suma unos 5 min 40 s al primer build.
 - **Intentos:** las ejecuciones de `bazel run //PAQUETE:NOMBRE.dev` y `bazel build` hasta que el build pasó.
@@ -39,6 +39,6 @@ Cuánto llevó escribir y probar cada módulo de `rattle/`. Cada pull request qu
 | Fase 5, en total | 5 | 4.938, y 7.010 de pruebas | 1.744 | 4.445 | 7 min 42 s con cachés vacíos, con 12 procesos, y con las Fases 2 a 4 | unos 157, y 311 roturas a propósito |
 | `json` | 6 | 1.316, y 1.708 de pruebas | 792 | 4.295 | 9 s | unos 100, y 103 roturas a propósito |
 | `tremor_mcp` | 6 | 934, y 2.854 de pruebas | 584 | 391 | 6 s | unos 20, y 96 roturas a propósito |
-| `mcp` | 6 | 2.061, y 445 de pruebas | 804 | 867 | 8 s | unos 47, y 62 roturas a propósito |
+| `mcp` | 6 | 3.276, y 491 de pruebas | 1.368 | 2.145 | 10 s | unos 111, y 110 roturas a propósito |
 
 Hasta la Fase 4, `line` era una parte de `client`, así que la línea de la Fase 3 cuenta los dos, como eran al final de ella. Los intentos que `line` necesitó entonces están en los de `client`. La línea de la Fase 4a también cuenta `line`, y 4 roturas a propósito que están en las de `client`. La línea de la Fase 4 cuenta todo de las dos partes, y cada rotura a propósito una sola vez, aunque esté en las líneas de dos módulos. La línea de la Fase 5 es la suma de sus tres módulos: lo que la fase cambió en los más antiguos está en las líneas de ellos.
