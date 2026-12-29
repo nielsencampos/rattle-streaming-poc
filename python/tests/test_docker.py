@@ -3,6 +3,7 @@ Tests of `docker/docker-compose.yml`: what is running is what the plan asks for.
 """
 
 import json
+import os
 import re
 
 import psycopg
@@ -46,6 +47,27 @@ def test_images_and_ports(stack: Stack) -> None:
     for service in services.values():
         assert re.fullmatch(r"[\w/]+:[\w.-]+@sha256:[0-9a-f]{64}", service["image"])
         assert {port["host_ip"] for port in service.get("ports", [])} <= {"127.0.0.1"}
+
+
+def test_a_kafka_that_does_not_start(stack: Stack) -> None:
+    """
+    The error of the tests has the words of Kafka, whose log is gone after it.
+
+    Args:
+        stack (Stack): The containers, only for their variables.
+    """
+    # The port of the controller, which Kafka refuses to listen on twice.
+    wrong = {"COMPOSE_PROJECT_NAME": f"tremor-wrong-{os.getpid()}", "TREMOR_KAFKA_PORT": "9093"}
+    broken = Stack(stack.environment | wrong)
+
+    try:
+        with pytest.raises(AssertionError) as caught:
+            broken.compose("up", "--detach", "--wait", "kafka")
+    finally:
+        broken.compose("down", "--volumes", "--timeout", "1")
+
+    assert "Exited (1)" in str(caught.value)
+    assert "Each listener must have a different port" in str(caught.value)
 
 
 def test_topic(stack: Stack) -> None:
