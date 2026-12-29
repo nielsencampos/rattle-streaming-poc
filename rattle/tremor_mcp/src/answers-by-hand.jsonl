@@ -1,0 +1,550 @@
+{"name":"é \"\\\n\t\u0001 🌋 </a>","version":"","instructions":"é \"\\\n\t\u0001 🌋 </a>","tools":[]}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"result":{"supportedVersions":["2026-07-28","2025-11-25"],"capabilities":{"tools":{}},"instructions":"é \"\\\n\t\u0001 🌋 </a>","ttlMs":0,"cacheScope":"private","resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"result":{"supportedVersions":["2026-07-28","2025-11-25"],"capabilities":{"tools":{}},"instructions":"é \"\\\n\t\u0001 🌋 </a>","ttlMs":0,"cacheScope":"private","resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"result":{"tools":[],"ttlMs":0,"cacheScope":"private","resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"result":{"tools":[],"ttlMs":0,"cacheScope":"private","resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"cursor":5}}
+{"jsonrpc":"2.0","id":7,"result":{"tools":[],"ttlMs":0,"cacheScope":"private","resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"cursor":5}}
+{"jsonrpc":"2.0","id":7,"result":{"tools":[],"ttlMs":0,"cacheScope":"private","resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":5},"name":"t"}}
+{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":5},"name":"t"}}
+{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"ping","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"this version has no such method"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"ping","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"this version has no such method"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"initialize","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"protocolVersion":"2025-11-25"}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"this version has no such method"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"initialize","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"protocolVersion":"2025-11-25"}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"this version has no such method"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/drop","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"this version has no such method"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/drop","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"this version has no such method"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"Tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"this version has no such method"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"Tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"this version has no such method"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list"}
+{"jsonrpc":"2.0","id":7,"result":{"tools":[]}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":null}
+{"jsonrpc":"2.0","id":7,"result":{"tools":[]}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":null}}
+{"jsonrpc":"2.0","id":7,"result":{"tools":[]}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2025-11-25"}}}
+{"jsonrpc":"2.0","id":7,"result":{"tools":[]}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":null}}}
+{"jsonrpc":"2.0","id":7,"result":{"tools":[]}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"t"}}
+{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"isError":true}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":[]}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call"}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"server/discover"}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"this version has no such method"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list"}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"initialize has to come first"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"t"}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"initialize has to come first"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":5}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"initialize has to come first"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2025-11-25","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"initialize has to come first"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"ping"}
+{"jsonrpc":"2.0","id":7,"result":{}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"ping"}
+{"jsonrpc":"2.0","id":7,"result":{}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"ping","params":[]}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"ping","params":[]}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/drop"}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"this version has no such method"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/drop"}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"this version has no such method"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"server/discover","params":{}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"this version has no such method"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"server/discover","params":{}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"this version has no such method"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"initialize"}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"initialize"}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"initialize","params":{}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"initialize","params":{}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"initialize","params":[]}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"initialize","params":[]}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"initialize","params":{"protocolVersion":null}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"initialize","params":{"protocolVersion":null}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"initialize","params":{"protocolVersion":5}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"initialize","params":{"protocolVersion":5}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t","arguments":null}}
+{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t","arguments":null}}
+{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t","arguments":{}}}
+{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t","arguments":{}}}
+{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t","arguments":{"a":2.0,"a":null,"é":[{}]}}}
+{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t","arguments":{"a":2.0,"a":null,"é":[{}]}}}
+{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t","arguments":1,"arguments":{"b":1e2}}}
+{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t","arguments":1,"arguments":{"b":1e2}}}
+{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t","arguments":[]}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t","arguments":[]}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t","arguments":"{}"}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t","arguments":"{}"}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t","arguments":false}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t","arguments":false}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t","arguments":0}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t","arguments":0}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":null}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":null}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":5}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":5}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"params is not what this method takes"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":""}}
+{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":""}}
+{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2020-01-01","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32022,"message":"the server does not speak this version of the protocol","data":{"supported":["2026-07-28","2025-11-25"],"requested":"2020-01-01"}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2020-01-01","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32022,"message":"the server does not speak this version of the protocol","data":{"supported":["2026-07-28","2025-11-25"],"requested":"2020-01-01"}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2025-06-18","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32022,"message":"the server does not speak this version of the protocol","data":{"supported":["2026-07-28","2025-11-25"],"requested":"2025-06-18"}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2025-06-18","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32022,"message":"the server does not speak this version of the protocol","data":{"supported":["2026-07-28","2025-11-25"],"requested":"2025-06-18"}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/drop","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2020-01-01"}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32022,"message":"the server does not speak this version of the protocol","data":{"supported":["2026-07-28","2025-11-25"],"requested":"2020-01-01"}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/drop","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2020-01-01"}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32022,"message":"the server does not speak this version of the protocol","data":{"supported":["2026-07-28","2025-11-25"],"requested":"2020-01-01"}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"initialize","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2020-01-01","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32022,"message":"the server does not speak this version of the protocol","data":{"supported":["2026-07-28","2025-11-25"],"requested":"2020-01-01"}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"initialize","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2020-01-01","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32022,"message":"the server does not speak this version of the protocol","data":{"supported":["2026-07-28","2025-11-25"],"requested":"2020-01-01"}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32022,"message":"the server does not speak this version of the protocol","data":{"supported":["2026-07-28","2025-11-25"],"requested":""}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32022,"message":"the server does not speak this version of the protocol","data":{"supported":["2026-07-28","2025-11-25"],"requested":""}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":5,"io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"_meta is wrong, or has no capabilities of the client"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":5,"io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"_meta is wrong, or has no capabilities of the client"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":[]}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"_meta is wrong, or has no capabilities of the client"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":[]}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"_meta is wrong, or has no capabilities of the client"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"ping","params":{"_meta":5}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"_meta is wrong, or has no capabilities of the client"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"ping","params":{"_meta":5}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"_meta is wrong, or has no capabilities of the client"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"_meta is wrong, or has no capabilities of the client"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"_meta is wrong, or has no capabilities of the client"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":null}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"_meta is wrong, or has no capabilities of the client"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":null}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"_meta is wrong, or has no capabilities of the client"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":[]}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"_meta is wrong, or has no capabilities of the client"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":[]}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"_meta is wrong, or has no capabilities of the client"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/drop","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"_meta is wrong, or has no capabilities of the client"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/drop","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"_meta is wrong, or has no capabilities of the client"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"},"name":"t"}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"_meta is wrong, or has no capabilities of the client"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"},"name":"t"}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"_meta is wrong, or has no capabilities of the client"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":"a\"\u00e9","method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":"a\"é","result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":"a\"\u00e9","method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":"a\"é","result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":"","method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":"","result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":"","method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":"","result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":"7","method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":"7","result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":"7","method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":"7","result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":0,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":0,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":0,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":0,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":-3,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":-3,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":-3,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":-3,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":-0,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":-0,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":-0,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":-0,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":9223372036854775808,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":9223372036854775808,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":9223372036854775808,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":9223372036854775808,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":1000000000000000000000000000000,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":1000000000000000000000000000000,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":1000000000000000000000000000000,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":1000000000000000000000000000000,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":null,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":null,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":1.5,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":1.5,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":1.0,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":1.0,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":1e2,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":1e2,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":1E2,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":1E2,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":true,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":true,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":[],"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":[],"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":{},"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":{},"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":[7],"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":[7],"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"},"id":8}
+{"jsonrpc":"2.0","id":8,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"},"id":8}
+{"jsonrpc":"2.0","id":8,"result":{"content":[{"type":"text","text":"é \"\\\n\t\u0001 🌋 </a>"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"é \"\\\n\t\u0001 🌋 </a>","version":""}}}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"},"id":null}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"},"id":null}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2020-01-01","io.modelcontextprotocol/clientCapabilities":{}}}}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2020-01-01","io.modelcontextprotocol/clientCapabilities":{}}}}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","method":"nothing"}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","method":"nothing"}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","method":5}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","method":5}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2025-11-25"}}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2025-11-25"}}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":5}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"this is not a request of JSON-RPC 2.0"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":5}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"this is not a request of JSON-RPC 2.0"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":["ping"]}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"this is not a request of JSON-RPC 2.0"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":["ping"]}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"this is not a request of JSON-RPC 2.0"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"id":7,"method":"ping"}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"this is not a request of JSON-RPC 2.0"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"id":7,"method":"ping"}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"this is not a request of JSON-RPC 2.0"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"1.0","id":7,"method":"ping"}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"this is not a request of JSON-RPC 2.0"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"1.0","id":7,"method":"ping"}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"this is not a request of JSON-RPC 2.0"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":2.0,"id":7,"method":"ping"}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"this is not a request of JSON-RPC 2.0"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":2.0,"id":7,"method":"ping"}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"this is not a request of JSON-RPC 2.0"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2020-01-01","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"this is not a request of JSON-RPC 2.0"}}
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2020-01-01","io.modelcontextprotocol/clientCapabilities":{}},"name":"t"}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"this is not a request of JSON-RPC 2.0"}}
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":null}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":null}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"result":{}}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"result":{}}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"Method":"ping"}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"Method":"ping"}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{oops
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{oops
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+5
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+5
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+null
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+null
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+[{"jsonrpc":"2.0","id":7,"method":"ping"},{"jsonrpc":"2.0","id":7,"method":"ping"}]
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+[{"jsonrpc":"2.0","id":7,"method":"ping"},{"jsonrpc":"2.0","id":7,"method":"ping"}]
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"ping"}{"jsonrpc":"2.0","id":7,"method":"ping"}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"ping"}{"jsonrpc":"2.0","id":7,"method":"ping"}
+
+{"started":false,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":false,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"a":NaN},"name":"t"}}
+
+{"started":true,"text":"é \"\\\n\t\u0001 🌋 </a>","is_error":true,"exists":true}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"a":NaN},"name":"t"}}
+

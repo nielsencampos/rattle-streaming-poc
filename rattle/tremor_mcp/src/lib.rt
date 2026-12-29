@@ -5,12 +5,16 @@
 //! the table of the cases, for the versions 2026-07-28 and 2025-11-25, and the proofs say that each
 //! line gets the decision of its row, and that no line has two.
 //!
-//! It knows nothing about the tools, not even their names, and does no IO: who uses it cuts the
-//! input in lines, limits their size, and asks what the tools need.
+//! `answer` writes what goes back, for a decision and for a call. `specs/Answers.antt` says what is
+//! in it.
+//!
+//! It knows nothing about the tools, not even their names, and does no IO: who uses it says what
+//! the server is, cuts the input in lines, limits their size, and asks what the tools need.
 
 #![targets("x86_64-linux")]
 #![total]
 
+mod answer;
 #[cfg(test)]
 mod examples;
 mod message;
@@ -78,6 +82,19 @@ pub struct Call {
     name: String,
     /// The arguments, an object.
     arguments: Json,
+}
+
+/// What the server says of itself. All of it comes from who uses the library.
+#[derive(Drop)]
+pub struct Server {
+    /// Its name, for programs.
+    name: String,
+    /// Its version, which is not the one of the protocol.
+    version: String,
+    /// What the assistant should know before it asks.
+    instructions: String,
+    /// The tools, a list.
+    tools: Json,
 }
 
 /// What a line asks for.

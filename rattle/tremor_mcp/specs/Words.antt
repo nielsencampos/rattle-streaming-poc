@@ -79,3 +79,99 @@ NAME = [ 110, 97, 109, 101 ]
 -- `arguments`.
 abbrev pub ARGUMENTS : List ℕ
 ARGUMENTS = [ 97, 114, 103, 117, 109, 101, 110, 116, 115 ]
+
+-- ---- The words of the answers
+
+-- `result`.
+abbrev pub RESULT : List ℕ
+RESULT = [ 114, 101, 115, 117, 108, 116 ]
+
+-- `error`.
+abbrev pub ERROR : List ℕ
+ERROR = [ 101, 114, 114, 111, 114 ]
+
+-- `code`.
+abbrev pub CODE : List ℕ
+CODE = [ 99, 111, 100, 101 ]
+
+-- `message`.
+abbrev pub MESSAGE : List ℕ
+MESSAGE = [ 109, 101, 115, 115, 97, 103, 101 ]
+
+-- `data`.
+abbrev pub DATA : List ℕ
+DATA = [ 100, 97, 116, 97 ]
+
+-- `supported`.
+abbrev pub SUPPORTED : List ℕ
+SUPPORTED = [ 115, 117, 112, 112, 111, 114, 116, 101, 100 ]
+
+-- `requested`.
+abbrev pub REQUESTED : List ℕ
+REQUESTED = [ 114, 101, 113, 117, 101, 115, 116, 101, 100 ]
+
+-- `resultType`.
+abbrev pub RESULT_TYPE : List ℕ
+RESULT_TYPE = [ 114, 101, 115, 117, 108, 116, 84, 121, 112, 101 ]
+
+-- `complete`.
+abbrev pub COMPLETE : List ℕ
+COMPLETE = [ 99, 111, 109, 112, 108, 101, 116, 101 ]
+
+-- `ttlMs`.
+abbrev pub TTL : List ℕ
+TTL = [ 116, 116, 108, 77, 115 ]
+
+-- `cacheScope`.
+abbrev pub SCOPE : List ℕ
+SCOPE = [ 99, 97, 99, 104, 101, 83, 99, 111, 112, 101 ]
+
+-- `private`.
+abbrev pub PRIVATE : List ℕ
+PRIVATE = [ 112, 114, 105, 118, 97, 116, 101 ]
+
+-- `io.modelcontextprotocol/serverInfo`.
+abbrev pub SERVER_INFO : List ℕ
+SERVER_INFO = [ 105, 111, 46, 109, 111, 100, 101, 108, 99, 111, 110, 116, 101, 120, 116, 112, 114,
+    111, 116, 111, 99, 111, 108, 47, 115, 101, 114, 118, 101, 114, 73, 110, 102, 111 ]
+
+-- `serverInfo`.
+abbrev pub SERVER_INFO_OLD : List ℕ
+SERVER_INFO_OLD = [ 115, 101, 114, 118, 101, 114, 73, 110, 102, 111 ]
+
+-- `version`.
+abbrev pub NUMBER : List ℕ
+NUMBER = [ 118, 101, 114, 115, 105, 111, 110 ]
+
+-- `supportedVersions`.
+abbrev pub SUPPORTED_VERSIONS : List ℕ
+SUPPORTED_VERSIONS =
+    [ 115, 117, 112, 112, 111, 114, 116, 101, 100, 86, 101, 114, 115, 105, 111, 110, 115 ]
+
+-- `capabilities`.
+abbrev pub CAN : List ℕ
+CAN = [ 99, 97, 112, 97, 98, 105, 108, 105, 116, 105, 101, 115 ]
+
+-- `tools`.
+abbrev pub TOOLS : List ℕ
+TOOLS = [ 116, 111, 111, 108, 115 ]
+
+-- `instructions`.
+abbrev pub INSTRUCTIONS : List ℕ
+INSTRUCTIONS = [ 105, 110, 115, 116, 114, 117, 99, 116, 105, 111, 110, 115 ]
+
+-- `content`.
+abbrev pub CONTENT : List ℕ
+CONTENT = [ 99, 111, 110, 116, 101, 110, 116 ]
+
+-- `type`.
+abbrev pub TYPE : List ℕ
+TYPE = [ 116, 121, 112, 101 ]
+
+-- `text`.
+abbrev pub TEXT : List ℕ
+TEXT = [ 116, 101, 120, 116 ]
+
+-- `isError`.
+abbrev pub IS_ERROR : List ℕ
+IS_ERROR = [ 105, 115, 69, 114, 114, 111, 114 ]

@@ -174,12 +174,12 @@ class Server:
             self.process.stdin.write(line + b"\n")
             self.process.stdin.flush()
 
-    def wait(self, number: int) -> dict[str, Any]:
+    def wait(self, number: int | str) -> dict[str, Any]:
         """
         Waits for the answer of a request. The ones of others are left out.
 
         Args:
-            number (int): Its `id`.
+            number (int | str): Its `id`.
 
         Returns:
             dict[str, Any]: The answer.

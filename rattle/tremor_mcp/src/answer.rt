@@ -1,0 +1,361 @@
+//! What goes back to the assistant: the line of each answer.
+
+use crate::{Answer, Call, Decision, Reason, Server, Version};
+use json::Json;
+
+ghost { use Rattle.tremor_mcp.specs.Answers as answers };
+ghost { use Rattle.tremor_mcp.specs.Words as words };
+ghost { use Rattle.json.specs.Value as values };
+ghost { use Rattle.json.specs.Written as written };
+ghost { from native.Bool use leb };
+
+impl Server {
+    /// Says what the server is.
+    ///
+    /// Args:
+    ///     name: Its name, for programs.
+    ///     version: Its version, which is not the one of the protocol.
+    ///     instructions: What the assistant should know before it asks.
+    ///     tools: The tools, a list of objects as MCP says. Nothing here checks it.
+    ///
+    /// Returns:
+    ///     The server, with all of this as it came.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn new(name: &str, version: &str, instructions: &str, tools: Json) -> Server
+        ensures name { result.name ≡ name.now }
+        ensures version { result.version ≡ version.now }
+        ensures instructions { result.instructions ≡ instructions.now }
+        ensures tools { result.tools ≡ tools }
+    {
+        Server {
+            name: String::from(name),
+            version: String::from(version),
+            instructions: String::from(instructions),
+            tools,
+        }
+    }
+}
+
+impl Decision {
+    /// Writes the answer that the library gives by itself.
+    ///
+    /// Args:
+    ///     server: What the server is.
+    ///
+    /// Returns:
+    ///     The line, or `None` for `Silence`, which has no answer, and for `Ask`, whose answer is
+    ///     up to the tool. The line is JSON, has the `id` of the request, and has no byte below 32,
+    ///     so no line break: who sends it adds the one at its end. It has the result of the
+    ///     request, or an error with the code of its reason, as `specs/Answers.antt` says.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn answer(&self, server: &Server) -> Option<Vec<u8>>
+        ensures {
+            elim result [
+              | None ↦ (self.now ≡ types.Decision.Silence)
+                ⊎ ((call : _) × (self.now ≡ types.Decision.Ask call))
+              | Some line ↦ (value : _) × written.IsLine value line
+                × answers.Answers self.now server.now value
+            ]
+        }
+        ensures clear { elim result [ None ↦ ⊤ | Some line ↦ written.All (leb 32) line ] }
+    {
+        let value = match self {
+            Decision::Silence => return None,
+            Decision::Ask(_) => return None,
+            Decision::Refuse(id, reason) => envelope(id, "error", error_of(reason)),
+            Decision::Reply(id, answer) => envelope(id, "result", result_of(*answer, server)),
+        };
+        Some(value.write())
+    }
+}
+
+impl Call {
+    /// Writes the answer of the tool.
+    ///
+    /// Args:
+    ///     server: What the server is.
+    ///     text: What the tool says.
+    ///     is_error: Whether it is an error of the tool, and not a good answer.
+    ///
+    /// Returns:
+    ///     The line. It is JSON, has the `id` of the call, and has no byte below 32, so no line
+    ///     break: who sends it adds the one at its end. Who reads it finds `text` with the same
+    ///     bytes, and `isError` only if `is_error` is true.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn answer(&self, server: &Server, text: &str, is_error: bool) -> Vec<u8>
+        ensures line {
+            (value : _) × (inside : _) × written.IsLine value result
+              × answers.IsAnswer self.now.id words.RESULT inside value
+              × answers.IsCalled self.now.version server.now text.now is_error inside
+        }
+        ensures clear { written.All (leb 32) result }
+    {
+        envelope(
+            &self.id,
+            "result",
+            called(self.version, server, text, is_error),
+        )
+        .write()
+    }
+
+    /// Writes the answer to a call of a tool that does not exist.
+    ///
+    /// Returns:
+    ///     The line, an error of the protocol with the code `-32602` and the `id` of the call. It
+    ///     is JSON, and has no byte below 32, so no line break: who sends it adds the one at its
+    ///     end.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn no_such_tool(&self) -> Vec<u8>
+        ensures line {
+            (value : _) × (inside : _) × written.IsLine value result
+              × answers.IsAnswer self.now.id words.ERROR inside value
+              × answers.IsPlainError (answers.code types.Reason.BadParams) inside
+        }
+        ensures clear { written.All (leb 32) result }
+    {
+        envelope(&self.id, "error", error(-32602, "there is no such tool")).write()
+    }
+}
+
+/// Puts a result or an error in the answer to a request.
+///
+/// Args:
+///     id: The `id` of the request.
+///     kind: `result` or `error`.
+///     inside: The result, or the error.
+///
+/// Returns:
+///     The answer.
+fn envelope(id: &Json, kind: &str, inside: Json) -> Json
+    requires { (kind.now ≡ words.RESULT) ⊎ (kind.now ≡ words.ERROR) }
+    ensures { answers.IsAnswer id.now kind.now inside result }
+{
+    Json::object(vec![
+        ("jsonrpc", Json::text("2.0")),
+        ("id", id.whole().copy()),
+        (kind, inside),
+    ])
+}
+
+/// Makes an error with no data.
+///
+/// Args:
+///     code: Its code.
+///     message: What it says to a person.
+///
+/// Returns:
+///     The error.
+fn error(code: i64, message: &str) -> Json
+    ensures { answers.IsPlainError code result }
+{
+    Json::object(vec![("code", Json::integer(code)), ("message", Json::text(message))])
+}
+
+/// Makes the error of a reason. The words never have anything of the request.
+///
+/// Args:
+///     reason: The reason.
+///
+/// Returns:
+///     The error.
+fn error_of(reason: &Reason) -> Json
+    ensures { answers.IsErrorOf reason.now result }
+{
+    match reason {
+        Reason::NotRequest => error(-32600, "this is not a request of JSON-RPC 2.0"),
+        Reason::OtherVersion(requested) => other_version(requested.as_str()),
+        Reason::BadMeta => error(
+            -32602,
+            "_meta is wrong, or has no capabilities of the client",
+        ),
+        Reason::NoMethod => error(-32601, "this version has no such method"),
+        Reason::NotStarted => error(-32600, "initialize has to come first"),
+        Reason::BadParams => error(-32602, "params is not what this method takes"),
+    }
+}
+
+/// Makes the error of a version that the server does not speak.
+///
+/// Args:
+///     requested: The version.
+///
+/// Returns:
+///     The error, with the versions that the server speaks.
+fn other_version(requested: &str) -> Json
+    ensures { answers.IsVersionError requested.now result }
+{
+    let data = vec![("supported", versions()), ("requested", Json::text(requested))];
+    Json::object(vec![
+        ("code", Json::integer(-32022)),
+        ("message", Json::text("the server does not speak this version of the protocol")),
+        ("data", Json::object(data)),
+    ])
+}
+
+/// The versions that the server speaks.
+///
+/// Returns:
+///     A list, the new one first.
+fn versions() -> Json
+    ensures { result ≡ answers.versions }
+{
+    Json::list(vec![Json::text("2026-07-28"), Json::text("2025-11-25")])
+}
+
+/// Makes the result of what the library answers by itself.
+///
+/// Args:
+///     answer: The request.
+///     server: What the server is.
+///
+/// Returns:
+///     The result.
+fn result_of(answer: Answer, server: &Server) -> Json
+    ensures { answers.IsResultOf answer server.now result }
+{
+    match answer {
+        Answer::Discover => discovered(server),
+        Answer::Initialize => initialized(server),
+        Answer::Ping => Json::object(Vec::new()),
+        Answer::Tools(version) => listed(version, server),
+    }
+}
+
+/// Says the name of the server and its version.
+///
+/// Args:
+///     server: What the server is.
+///
+/// Returns:
+///     An object with both.
+fn info(server: &Server) -> Json
+    ensures { answers.IsServer server.now result }
+{
+    Json::object(vec![
+        ("name", Json::text(server.name.as_str())),
+        ("version", Json::text(server.version.as_str())),
+    ])
+}
+
+/// Says what the server has: only tools.
+///
+/// Returns:
+///     The capabilities.
+fn capabilities() -> Json
+    ensures { answers.HasTools result }
+{
+    Json::object(vec![("tools", Json::object(Vec::new()))])
+}
+
+/// Makes the `_meta` of a result of the new version.
+///
+/// Args:
+///     server: What the server is.
+///
+/// Returns:
+///     An object that says who the server is.
+fn about(server: &Server) -> Json
+    ensures {
+        (inside : _) × (values.names result ≡ [ words.SERVER_INFO ])
+          × (values.find words.SERVER_INFO result ≡ Some inside)
+          × answers.IsServer server.now inside
+    }
+{
+    Json::object(vec![("io.modelcontextprotocol/serverInfo", info(server))])
+}
+
+/// Makes the result of `server/discover`.
+///
+/// Args:
+///     server: What the server is.
+///
+/// Returns:
+///     The result.
+fn discovered(server: &Server) -> Json
+    ensures { answers.IsDiscovered server.now result }
+{
+    Json::object(vec![
+        ("supportedVersions", versions()),
+        ("capabilities", capabilities()),
+        ("instructions", Json::text(server.instructions.as_str())),
+        ("ttlMs", Json::integer(0)),
+        ("cacheScope", Json::text("private")),
+        ("resultType", Json::text("complete")),
+        ("_meta", about(server)),
+    ])
+}
+
+/// Makes the result of `initialize`.
+///
+/// Args:
+///     server: What the server is.
+///
+/// Returns:
+///     The result.
+fn initialized(server: &Server) -> Json
+    ensures { answers.IsInitialized server.now result }
+{
+    Json::object(vec![
+        ("protocolVersion", Json::text("2025-11-25")),
+        ("capabilities", capabilities()),
+        ("serverInfo", info(server)),
+        ("instructions", Json::text(server.instructions.as_str())),
+    ])
+}
+
+/// Makes the result of `tools/list`.
+///
+/// Args:
+///     version: The version of the request.
+///     server: What the server is.
+///
+/// Returns:
+///     The result.
+fn listed(version: Version, server: &Server) -> Json
+    ensures { answers.IsListed version server.now result }
+{
+    let tools = server.tools.whole().copy();
+    match version {
+        Version::Old => Json::object(vec![("tools", tools)]),
+        Version::New => Json::object(vec![
+            ("tools", tools),
+            ("ttlMs", Json::integer(0)),
+            ("cacheScope", Json::text("private")),
+            ("resultType", Json::text("complete")),
+            ("_meta", about(server)),
+        ]),
+    }
+}
+
+/// Makes the result of `tools/call`.
+///
+/// Args:
+///     version: The version of the request.
+///     server: What the server is.
+///     text: What the tool says.
+///     is_error: Whether it is an error of the tool.
+///
+/// Returns:
+///     The result.
+fn called(version: Version, server: &Server, text: &str, is_error: bool) -> Json
+    ensures { answers.IsCalled version server.now text.now is_error result }
+{
+    let content = Json::object(vec![("type", Json::text("text")), ("text", Json::text(text))]);
+    let mut members = vec![("content", Json::list(vec![content]))];
+    if is_error {
+        members.push(("isError", Json::bool(true)));
+    }
+    if let Version::New = version {
+        members.push(("resultType", Json::text("complete")));
+        members.push(("_meta", about(server)));
+    }
+    Json::object(members)
+}
