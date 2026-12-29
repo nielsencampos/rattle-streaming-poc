@@ -406,3 +406,9 @@ La copia sin cambios fue aceptada en cada ronda. Los 13 de la segunda línea son
 **Probado:** una salida llena, un lector que se fue y miles de líneas incorrectas cuyas respuestas nadie lee. `broke: BrokenPipeError` ya no aparece.
 
 **Se deja como está:** `broke: ExceptionGroup`, cuando se cierra la terminal del de Python. Es solo una línea del log, y el servidor sale.
+
+### Un Kafka que no arrancó, y no dejó rastro
+
+En el CI del servidor en Rattle, `test_a_wrong_client_is_refused`, del cliente de Kafka, [falló una vez](https://github.com/nielsencampos/rattle-streaming-poc/actions/runs/52443071788/attempts/1): uno de sus servidores no respondió en 90 segundos. La segunda ejecución pasó. **La causa no se conoce,** ya que la prueba borra el contenedor, y el log se fue con él.
+
+Ahora el error tiene el estado del contenedor, que dice si terminó o se quedó sin memoria, y las últimas 60 líneas de su log. Esto no corrige la falla: deja que la próxima diga qué fue. Un puerto que otro programa tomó ya está descartado, al menos para los servidores que tienen una red propia, como estos: Docker lo rechaza de inmediato, con otro error. El CI inicia cuatro de ellos al mismo tiempo, y una computadora con demasiado trabajo todavía es solo una sospecha.

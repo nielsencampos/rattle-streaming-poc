@@ -406,3 +406,9 @@ The copy with no change was accepted in each round. The 13 that only stopped fit
 **Tested:** a full output, a reader that is gone, and thousands of wrong lines whose answers nobody reads. `broke: BrokenPipeError` is gone.
 
 **Left as it is:** `broke: ExceptionGroup`, when the terminal of the one in Python closes. It is only a line of the log, and the server leaves.
+
+### A Kafka that did not start, and left no trace
+
+In the CI of the server in Rattle, `test_a_wrong_client_is_refused`, of the Kafka client, [failed once](https://github.com/nielsencampos/rattle-streaming-poc/actions/runs/52443071788/attempts/1): one of its brokers did not answer in 90 seconds. The second run passed. **The cause is not known,** since the test deletes the container, and the log went with it.
+
+Now the error has the state of the container, which says if it ended or had no memory, and the last 60 lines of its log. This does not fix the failure: it lets the next one say what it was. A port that somebody else took is already out, at least for the brokers that have a network of their own, as these: Docker refuses it at once, with another error. The CI starts four of them at the same time, and a computer with too much to do is still only a suspicion.
