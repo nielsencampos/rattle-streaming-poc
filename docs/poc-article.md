@@ -146,17 +146,17 @@ No layer caught everything, and each one caught something that another had let t
 
 | The mistake | Who caught it | What would have happened |
 |---|---|---|
-| Programs that said "saved" with no answer from the database, planted on purpose | The proof | Lost earthquakes, with a log that says that all is well |
+| Programs that said "saved" when the database had not confirmed it, planted on purpose | The proof | Lost earthquakes, with a log that says that all is well |
 | A signal to stop was only seen after a whole delivery | A test. The proof had accepted it, since the contract said nothing of it | Docker could kill the program in the middle of its work |
 | A program that forgets the offset from one delivery to the next | The review between sessions. The proof and all the tests had accepted it | Nothing lost, but a useless new connection, and a proof that promised less than it seemed |
-| The client stopped for good when Kafka said, for a moment, that it had no brokers | An extra run that nobody had asked for. The proof was right, and the rule was wrong | A short outage would stop the consumer until somebody started it |
+| The client stopped for good when a fake Kafka said, for a moment, that it had no brokers | An extra run that nobody had asked for. The proof was right, and the rule was wrong | A short outage could stop the consumer until somebody started it |
 | The library for Kafka in Python could end the consumer after an outage | Me. The AI had approved it, and advised a quick way around it. The evidence went to the authors of the library [15, 16, 17] | The same, with the cause still hidden |
 | The database read the whole table for each event | The session of Go, in its own code. The one in Python had the same defect | Each part slower than the last |
 | Python and Go could skip records in silence, if a saved row was wrong. Rattle stopped | The review, by comparing the three | Lost earthquakes, with no warning. Now the table refuses that row |
 
 ### 5.2 The numbers
 
-Each consumer read the same 4,937,093 real events, everything that the USGS had from 1728 to 2026-12-27, three times. **The nine runs left the same tables:** 4,762,990 events saved and 174,103 refused, each for the same reason, with none lost or repeated.
+Each consumer read the same 4,937,093 real events, everything that the USGS had from 1568 to 2026-12-27, three times. **The nine runs left the same tables:** 4,762,990 events saved and 174,103 refused, each for the same reason, with none lost or repeated.
 
 ![Total time of each of the nine runs. The three of Go took from 17 min 57 s to 18 min 20 s, the three of Python from 18 min 27 s to 18 min 43 s, and the three of Rattle from 19 min 29 s to 19 min 41 s. The groups do not mix.](images/nine-runs.png)
 
@@ -188,7 +188,7 @@ The consumers show their differences in what they spend:
 
 The one of Rattle has only the program, with no system inside, and the other two also have what their base images bring. In my opinion, that makes it easier to audit and to maintain. The other side is that almost all the code in it is ours.
 
-**What would it cost?** For the earthquakes of every day, Kafka, PostgreSQL and the heaviest of the consumers need about 700 MB of memory together, by what we saw in the runs. So they would fit in a machine of about 15 dollars a month, such as a t3.small of AWS: US$ 0.0209 an hour, in N. Virginia, without disk, traffic and taxes, as [its page](https://aws.amazon.com/ec2/instance-types/t3/) said on 2026-12-29. It is an estimate: nothing ran there.
+**What would it cost?** For the earthquakes of every day, Kafka, PostgreSQL and the heaviest of the consumers need about 700 MB of memory together, by what we saw on the screen during the runs, which was not kept. So they would fit in a machine of about 15 dollars a month, such as a t3.small of AWS: US$ 0.0209 an hour, in N. Virginia, without disk, traffic and taxes, as [its page](https://aws.amazon.com/ec2/instance-types/t3/) said on 2026-12-29. It is an estimate: nothing ran there.
 
 **The guesses.** Before any run, we wrote them down. Mine was that Rattle would beat Go, and I lost. The AI said that Go and Rattle would be close, with Python a little behind, and lost too: Python came before Rattle. It was right about one thing: PostgreSQL was the limit.
 
@@ -199,13 +199,13 @@ The [final report](poc-report.md) has every number, and what was not measured.
 If the three were cars:
 
 - **Go is the Ferrari.** It is the fastest, and also the one that burns the least: 43 seconds of processor for 4.9 million events. I did not want to say it, but Go is really impressive.
-- **Python is the Mercedes.** It is comfortable, everybody knows how to drive it, and it arrives with the others. Just do not look at the bill: 711 seconds, 16 times the Ferrari. It also runs hot: 81 °C in the processor, against 69 of the other two.
+- **Python is the Mercedes.** It is comfortable, everybody knows how to drive it, and it arrives with the others. Just do not look at the bill: 711 seconds, almost 17 times the Ferrari. It also runs hot: 81 °C in the processor, against 69 of the other two.
 - **Rattle is the Lamborghini.** It is just out of the factory, it is the lightest of the three, it has an engine of its own, and it is the only one that comes with an engineer's report: the proof. It is also the most regular: its three runs are within 1%, and its peak of memory was the same in all of them, to the last kilobyte.
 - **PostgreSQL is the gas station, and it has only one pump.** Everybody has to stop there, and that is why they arrive almost together.
 
 Two more cars deserve a word. **Java is the McLaren,** with many glories in the past, and it is in this race too: Kafka runs on Java, so it delivers the earthquakes to the other three. And **Rust is the Bugatti,** which watched from the stands: we have no version in Rust, so there is no number for it here. But it would have to stop at the same pits.
 
-**Nobody loses this race on the track. They lose it in the pits.** With Go, 4% of the processor time is of the consumer, and 96% is of PostgreSQL. You could change the Ferrari for a rocket and gain almost nothing. And a faster database? For 385 events a day, that would be an F1 pit stop for a chariot race.
+**Nobody loses this race on the track. They lose it in the pits.** With Go, of the processor time of the two together, 4% is of the consumer, and 96% is of PostgreSQL. You could change the Ferrari for a rocket and gain almost nothing. And a faster database? For 385 events a day, that would be an F1 pit stop for a chariot race.
 
 And here is the surprise: outside the pits, the Lamborghini is the one that takes the least. All that is not saving takes 5 seconds, against 8 of the Ferrari and 62 of the Mercedes. It loses the whole race at the pump. We found the suspects during the race, but the FIA did not let us touch the car: the code was frozen.
 
@@ -233,7 +233,7 @@ And the tests did not go away. In the whole project:
 
 So there are almost two lines of tests for each line of a program. The tests in Rattle also have the examples, such as the bytes of a real Kafka, and the ones in Python also test the checks themselves. All these numbers count comments and blank lines.
 
-Checking the proofs again is fast: seconds for each library, once the standard library is ready. What takes long is the first step. The compiler had to be built from source: it took 5 h 42 min in a container in the cloud, and 3 h 42 min on the mini PC. Now an image has it ready, and anyone can repeat all our proofs with one command: on the mini PC, it took about 8 minutes and a half.
+Checking the proofs again is fast: seconds for each library, once the standard library is ready. What takes long is the first step. The compiler had to be built from source: it took 5 h 42 min in a container in the cloud, and 3 h 42 min on the mini PC. Now an image has it ready, and anyone can repeat all our proofs with one command: on the mini PC, they take about 9 minutes.
 
 The proofs did not replace the tests or the reviews. They changed what those had to look for: less "is this line right?", and more "does the contract say what we want?".
 
@@ -245,7 +245,7 @@ The proofs did not replace the tests or the reviews. They changed what those had
 
 **The power went out,** in the middle of a measurement. No commit was lost, and only that run had to be made again.
 
-**The hiccup of the Ferrari.** During the second run of Go, I was looking at the graph of the network, and saw a gap of a few pixels. I asked. The log had it, to the second: three batches in a row took about 325 ms, and not 220. It was a third of a second in 18 minutes, and it was in PostgreSQL. The cause is not known. The AI hired me as the race steward.
+**The hiccup of the Ferrari.** During the second run of Go, I was looking at the graph of the network, and saw a gap of a few pixels. I asked. The log had it, to the second: three batches in a row took about 325 ms, and not 220. It was a third of a second in 18 minutes, and it was in the saving. The cause is not known. The AI hired me as the race steward.
 
 ![The network of the mini PC during the second run of Go, in btop. The band is full from end to end, except for a gap one line wide, which an arrow points to.](images/hiccup.png)
 

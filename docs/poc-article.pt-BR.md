@@ -146,17 +146,17 @@ Nenhuma camada pegou tudo, e cada uma pegou algo que outra tinha deixado passar:
 
 | O erro | Quem pegou | O que teria acontecido |
 |---|---|---|
-| Programas que diziam "gravado" sem resposta do banco, plantados de propósito | A prova | Terremotos perdidos, com um log que diz que está tudo bem |
+| Programas que diziam "gravado" sem o banco ter confirmado, plantados de propósito | A prova | Terremotos perdidos, com um log que diz que está tudo bem |
 | Um sinal para parar só era visto depois de uma entrega inteira | Um teste. A prova tinha aceitado, já que o contrato não dizia nada sobre isso | O Docker poderia matar o programa no meio do trabalho |
 | Um programa que esquece o offset de uma entrega para a outra | A revisão entre sessões. A prova e todos os testes tinham aceitado | Nada perdido, mas uma conexão nova inútil, e uma prova que prometia menos do que parecia |
-| O cliente parava de vez quando o Kafka dizia, por um momento, que não tinha brokers | Uma execução extra que ninguém tinha pedido. A prova estava certa, e a regra estava errada | Uma queda curta pararia o consumer até alguém iniciá-lo |
+| O cliente parava de vez quando um Kafka falso dizia, por um momento, que não tinha brokers | Uma execução extra que ninguém tinha pedido. A prova estava certa, e a regra estava errada | Uma queda curta poderia parar o consumer até alguém iniciá-lo |
 | A biblioteca de Kafka em Python podia encerrar o consumer depois de uma queda | Eu. A IA tinha aprovado, e aconselhado um jeito rápido de contornar. As evidências foram para os autores da biblioteca [15, 16, 17] | O mesmo, com a causa ainda escondida |
 | O banco lia a tabela inteira para cada evento | A sessão do Go, no próprio código. O de Python tinha o mesmo defeito | Cada parte mais lenta que a anterior |
 | O Python e o Go podiam pular registros em silêncio, se uma linha gravada estivesse errada. O Rattle parava | A revisão, comparando os três | Terremotos perdidos, sem aviso. Agora a tabela recusa essa linha |
 
 ### 5.2 Os números
 
-Cada consumer leu os mesmos 4.937.093 eventos reais, tudo o que a USGS tinha de 1728 até 27/12/2026, três vezes. **As nove execuções deixaram as mesmas tabelas:** 4.762.990 eventos gravados e 174.103 recusados, cada um pelo mesmo motivo, sem perder nem repetir nenhum.
+Cada consumer leu os mesmos 4.937.093 eventos reais, tudo o que a USGS tinha de 1568 até 27/12/2026, três vezes. **As nove execuções deixaram as mesmas tabelas:** 4.762.990 eventos gravados e 174.103 recusados, cada um pelo mesmo motivo, sem perder nem repetir nenhum.
 
 ![Tempo total de cada uma das nove execuções. As três do Go levaram de 17 min 57 s a 18 min 20 s, as três do Python de 18 min 27 s a 18 min 43 s, e as três do Rattle de 19 min 29 s a 19 min 41 s. Os grupos não se misturam.](images/nine-runs.png)
 
@@ -188,7 +188,7 @@ Os consumers mostram as diferenças no que gastam:
 
 A de Rattle tem só o programa, sem nenhum sistema dentro, e as outras duas também têm o que as imagens de base trazem. Na minha opinião, isso a deixa mais fácil de auditar e de manter. O outro lado é que quase todo o código dentro dela é nosso.
 
-**Quanto custaria?** Para os terremotos de todo dia, o Kafka, o PostgreSQL e o mais pesado dos consumers precisam de cerca de 700 MB de memória juntos, pelo que vimos nas execuções. Então caberiam em uma máquina de cerca de 15 dólares por mês, como uma t3.small da AWS: US$ 0,0209 por hora, no Norte da Virgínia, sem disco, tráfego e impostos, como dizia [a página dela](https://aws.amazon.com/ec2/instance-types/t3/) em 29/12/2026. É uma estimativa: nada rodou lá.
+**Quanto custaria?** Para os terremotos de todo dia, o Kafka, o PostgreSQL e o mais pesado dos consumers precisam de cerca de 700 MB de memória juntos, pelo que vimos na tela durante as execuções, e que não foi guardado. Então caberiam em uma máquina de cerca de 15 dólares por mês, como uma t3.small da AWS: US$ 0,0209 por hora, no Norte da Virgínia, sem disco, tráfego e impostos, como dizia [a página dela](https://aws.amazon.com/ec2/instance-types/t3/) em 29/12/2026. É uma estimativa: nada rodou lá.
 
 **Os palpites.** Antes de qualquer execução, nós os escrevemos. O meu era que o Rattle venceria o Go, e perdi. A IA disse que o Go e o Rattle ficariam próximos, com o Python um pouco atrás, e também perdeu: o Python chegou antes do Rattle. Ela acertou uma coisa: o PostgreSQL era o limite.
 
@@ -199,13 +199,13 @@ O [relatório final](poc-report.pt-BR.md) tem todos os números, e o que não fo
 Se os três fossem carros:
 
 - **O Go é a Ferrari.** É o mais rápido, e também o que gasta menos: 43 segundos de processador para 4,9 milhões de eventos. Eu não queria falar, não, mas o Go é realmente impressionante.
-- **O Python é a Mercedes.** É confortável, todo mundo sabe dirigir, e chega ao lado dos outros. Só não olhe a conta: 711 segundos, 16 vezes a Ferrari. Também esquenta: 81 °C no processador, contra 69 dos outros dois.
+- **O Python é a Mercedes.** É confortável, todo mundo sabe dirigir, e chega ao lado dos outros. Só não olhe a conta: 711 segundos, quase 17 vezes a Ferrari. Também esquenta: 81 °C no processador, contra 69 dos outros dois.
 - **O Rattle é a Lamborghini.** Acabou de sair da fábrica, é o mais leve dos três, tem motor próprio, e é o único que vem com laudo de engenheiro: a prova. É também o mais regular: as três execuções dele ficam dentro de 1%, e o pico de memória foi o mesmo em todas, até o último kilobyte.
 - **O PostgreSQL é o posto de gasolina, e só tem uma bomba.** Todo mundo tem de parar lá, e é por isso que chegam quase juntos.
 
 Mais dois carros merecem uma palavra. **O Java é a McLaren,** com muitas glórias no passado, e também está nesta corrida: o Kafka roda em Java, então é ele quem entrega os terremotos aos outros três. E **o Rust é a Bugatti,** que assistiu da arquibancada: não temos versão em Rust, então não há número para ele aqui. Mas ela teria de parar nos mesmos boxes.
 
-**Ninguém perde esta corrida na pista. Perde nos boxes.** Com o Go, 4% do tempo de processador é do consumer, e 96% é do PostgreSQL. Você poderia trocar a Ferrari por um foguete e não ganhar quase nada. E um banco mais rápido? Para 385 eventos por dia, seria um pit stop de F1 em uma corrida de bigas.
+**Ninguém perde esta corrida na pista. Perde nos boxes.** Com o Go, do tempo de processador dos dois juntos, 4% é do consumer, e 96% é do PostgreSQL. Você poderia trocar a Ferrari por um foguete e não ganhar quase nada. E um banco mais rápido? Para 385 eventos por dia, seria um pit stop de F1 em uma corrida de bigas.
 
 E aqui está a surpresa: fora dos boxes, a Lamborghini é a que leva menos tempo. Tudo o que não é gravação leva 5 segundos, contra 8 da Ferrari e 62 da Mercedes. Ela perde a corrida inteira na bomba. Encontramos os suspeitos durante a corrida, mas a FIA não nos deixou mexer no carro: o código estava congelado.
 
@@ -233,7 +233,7 @@ E os testes não foram embora. No projeto inteiro:
 
 Então há quase duas linhas de testes para cada linha de programa. Os testes em Rattle também têm os exemplos, como os bytes de um Kafka real, e os de Python também testam as próprias conferências. Todos esses números contam comentários e linhas em branco.
 
-Conferir as provas de novo é rápido: segundos para cada biblioteca, depois que a biblioteca padrão está pronta. O que demora é o primeiro passo. O compilador teve de ser construído a partir do código: levou 5 h 42 min em um contêiner na nuvem, e 3 h 42 min no mini PC. Agora uma imagem já o traz pronto, e qualquer pessoa pode repetir todas as nossas provas com um comando: no mini PC, levou cerca de 8 minutos e meio.
+Conferir as provas de novo é rápido: segundos para cada biblioteca, depois que a biblioteca padrão está pronta. O que demora é o primeiro passo. O compilador teve de ser construído a partir do código: levou 5 h 42 min em um contêiner na nuvem, e 3 h 42 min no mini PC. Agora uma imagem já o traz pronto, e qualquer pessoa pode repetir todas as nossas provas com um comando: no mini PC, elas levam cerca de 9 minutos.
 
 As provas não substituíram os testes nem as revisões. Elas mudaram o que estes tinham de procurar: menos "esta linha está certa?", e mais "o contrato diz o que queremos?".
 
@@ -245,7 +245,7 @@ As provas não substituíram os testes nem as revisões. Elas mudaram o que este
 
 **A luz acabou,** no meio de uma medição. Nenhum commit se perdeu, e só aquela execução teve de ser refeita.
 
-**O soluço da Ferrari.** Durante a segunda execução do Go, eu estava olhando o gráfico da rede, e vi um buraco de poucos pontinhos. Perguntei. O log tinha a resposta, no segundo exato: três lotes seguidos levaram cerca de 325 ms, e não 220. Foi um terço de segundo em 18 minutos, e foi no PostgreSQL. A causa não é conhecida. A IA me contratou como fiscal de corrida.
+**O soluço da Ferrari.** Durante a segunda execução do Go, eu estava olhando o gráfico da rede, e vi um buraco de poucos pontinhos. Perguntei. O log tinha a resposta, no segundo exato: três lotes seguidos levaram cerca de 325 ms, e não 220. Foi um terço de segundo em 18 minutos, e foi na gravação. A causa não é conhecida. A IA me contratou como fiscal de corrida.
 
 ![A rede do mini PC durante a segunda execução do Go, no btop. A faixa é cheia de ponta a ponta, fora um buraco da largura de uma linha, para o qual uma seta aponta.](images/hiccup.png)
 

@@ -158,6 +158,8 @@ El responsable eligió a quién agradecer y le pidió las palabras al asistente.
 
 **Pequeñas diferencias entre el notebook y el informe.** En la red, el notebook da de 1 a 2 bytes menos por registro en algunas ejecuciones, porque empieza y termina la cuenta en otras lecturas.
 
+**Lo que encontraron las revisiones de este cambio.** El responsable del proyecto pidió las dos solo sobre lo que se entregó aquí, y no sobre todo el proyecto de nuevo. `ponytail-review` rehizo las cuentas a partir de los archivos en bruto, y dibujó los mismos gráficos, byte por byte. Los promedios estaban bien, y algunas frases no. El catálogo empieza en 1568, y no en 1728, que es el evento más antiguo que se guardó: el diario de la Fase 5 tenía el mismo error, y se corrigió. El tiempo para repetir las pruebas formales era de antes de la Fase 6. El cliente sin brokers se vio con un Kafka falso, y el texto no lo decía. `ponytail-audit` comparó las traducciones, y encontró lugares donde "con tests" o "con prueba formal" había cambiado.
+
 **Queda como está, con el código congelado:**
 
 - Lo que la Fase 6 [no corrigió](phase-6.es-419.md#el-final-de-la-fase), y los bytes que `rehearse.py` cuenta tres veces.

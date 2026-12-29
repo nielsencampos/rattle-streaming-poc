@@ -158,6 +158,8 @@ The maintainer chose who to thank, and asked the assistant for the words. They c
 
 **Small differences between the notebook and the report.** For the network, the notebook gives 1 to 2 bytes less for each record in some runs, since it starts and ends the count at other readings.
 
+**What the reviews of this change found.** The maintainer asked for both only over what was delivered here, and not over the whole project again. `ponytail-review` did the sums again from the raw files, and drew the same charts, byte by byte. The averages were right, and some sentences were not. The catalog starts in 1568, and not in 1728, which is the oldest event that was saved: the journal of Phase 5 had the same mistake, and is corrected. The time to repeat the proofs was from before Phase 6. The client with no brokers was seen with a fake Kafka, and the text did not say so. `ponytail-audit` compared the translations, and found places where "tested" or "proved" had changed.
+
 **Left as it is, with the code frozen:**
 
 - What Phase 6 [did not correct](phase-6.md#the-end-of-the-phase), and the bytes that `rehearse.py` counts three times.
