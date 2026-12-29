@@ -28,7 +28,7 @@ pub struct Settings {
 }
 
 /// The first variable that is wrong. It never has its value.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy)]
 pub enum Wrong {
     /// There is no password.
     NoPassword,

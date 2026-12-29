@@ -14,7 +14,7 @@ const INTEGER: u32 = 23;
 const TEXT: u32 = 25;
 
 /// A question of the contract. There is no other.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy)]
 pub enum Query {
     /// Of `data_freshness`.
     DataFreshness,
@@ -48,7 +48,7 @@ impl Query {
     /// The name of the question, for `pg_client::read`.
     ///
     /// Returns:
-    ///     The name, which is one of `QUESTIONS`.
+    ///     The name, which `questions` has too.
     ///
     /// Raises:
     ///     Nothing.
@@ -122,7 +122,8 @@ const QUESTIONS: [Statement<'static>; 8] = [
 ///     Nothing.
 ///
 /// Not proved:
-///     That the SQL is the one of the contract, byte by byte. A test compares the files.
+///     That the SQL is the one of the contract, byte by byte, and that each name has its own. Tests
+///     compare the files, and the name of each one.
 pub fn questions() -> &'static [Statement<'static>]
     ensures select { connection.all_ask result.now ≡ true }
     ensures there {

@@ -340,6 +340,8 @@ El orden de los nombres tampoco cuenta.
 
 Todos fueron rechazados, y la copia sin defecto fue aceptada en cada ronda. Los 6 son una evidencia más débil, así que cinco de ellos se rompieron otra vez de otra manera, y ahí una meta no se probó. El otro es una consulta que espera un tipo equivocado, que el lema nuevo rechazó. 6 más tuvieron el mismo error en el código y en la tabla, como `limit` hasta 1000: la prueba aceptó los 6, como se esperaba, y los tests rechazaron los 6.
 
+**La revisión encontró un hueco más.** Con el SQL de dos consultas intercambiado, la prueba y los tests aceptaban el programa, porque una prueba no sabe qué texto es el correcto para cada nombre. Ahora un test compara el SQL de cada nombre con su archivo, y lo rechaza.
+
 **Con tests:** los 107 casos del contrato, las configuraciones que también usan los consumers, y todas las frases de la página. `scripts/rattle_testdata.py` hace las copias, y un test en Python falla si una copia es vieja. El SQL y `tools.json` están dentro del programa, y un test los compara con el contrato, byte por byte.
 
 **Una copia pequeña del código del consumer.** Las reglas de la contraseña, del puerto y de las palabras de cada código de PostgreSQL son las de `rattle/consumer`, que no se puede usar aquí sin traer también Kafka, y que no cambia en este paso, porque eso pediría otra imagen pública. Los mismos ejemplos verifican los dos. El calendario de `log` se copió de la misma manera, dos funciones cortas, y se probó con la regla de `log`. **Para la revisión general:** decidir si se juntan.

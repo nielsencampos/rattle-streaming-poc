@@ -106,6 +106,51 @@ fn a_tool_that_does_not_exist() {
     assert!(Tool::named("").is_none());
 }
 
+/// Each question has the SQL of the file with its name, which the proofs do not say.
+#[test]
+#[partial]
+fn each_question_has_its_sql() {
+    let files: [(&[u8], &str); 8] = [
+        (
+            b"data_freshness",
+            include_str!("contract/queries/data_freshness.sql"),
+        ),
+        (
+            b"earthquake_counts_by_day",
+            include_str!("contract/queries/earthquake_counts_by_day.sql"),
+        ),
+        (
+            b"earthquake_counts_by_magnitude",
+            include_str!("contract/queries/earthquake_counts_by_magnitude.sql"),
+        ),
+        (
+            b"earthquake_revisions",
+            include_str!("contract/queries/earthquake_revisions.sql"),
+        ),
+        (
+            b"get_earthquake",
+            include_str!("contract/queries/get_earthquake.sql"),
+        ),
+        (
+            b"largest_earthquakes",
+            include_str!("contract/queries/largest_earthquakes.sql"),
+        ),
+        (
+            b"list_rejected_events",
+            include_str!("contract/queries/list_rejected_events.sql"),
+        ),
+        (
+            b"search_earthquakes",
+            include_str!("contract/queries/search_earthquakes.sql"),
+        ),
+    ];
+    let asked = questions();
+    assert!(asked.len() == files.len());
+    for (name, sql) in files {
+        assert!(asked.iter().any(|one| *one.name == *name && *one.sql == *sql.as_bytes()));
+    }
+}
+
 /// A variable as a test writes it.
 ///
 /// Args:

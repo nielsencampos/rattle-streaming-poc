@@ -1235,8 +1235,7 @@ def generate_mcp_settings(examples: Path = SETTINGS) -> str:
     """
     Write the settings that the MCP servers share with the consumers, for a test of `mcp`: the
     password and the port of PostgreSQL. Each case has two lines: the variables, and `uses` with the
-    list of the password and the port, or `stopped:` and the
-    sentence.
+    list of the password and the port, or `stopped:` and the sentence.
 
     Args:
         examples (Path): The JSON file. The cases with a variable of Kafka stay out.

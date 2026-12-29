@@ -340,6 +340,8 @@ The order of the names does not count either.
 
 All were refused, and the copy with no change was accepted in each round. The 6 are weaker evidence, so five of them were broken again in another way, and then a goal was not proved. The other one is a query that waits for a wrong type, which the new lemma refused. 6 more had the same mistake in the code and in the table, such as `limit` up to 1000: the proof accepted the 6, as expected, and the tests refused the 6.
 
+**The review found one more hole.** With the SQL of two queries swapped, the proof and the tests accepted the program, since a proof does not know which text is right for each name. Now a test compares the SQL of each name with its file, and refuses it.
+
 **Tested:** the 107 cases of the contract, the settings that the consumers also use, and every sentence of the page. `scripts/rattle_testdata.py` copies them, and a test in Python fails if a copy is old. The SQL and `tools.json` are inside the program, and a test compares them byte by byte with the contract.
 
 **A small copy of the consumer's code.** The rules of the password, of the port and of the words of each PostgreSQL code are the ones of `rattle/consumer`, which cannot be used here without bringing Kafka too, and which does not change in this step, since that would ask for another public image. The same examples test the two. The calendar of `log` was copied in the same way, two short functions, and proved against the rule of `log`. **For the general review:** decide whether to join them.
