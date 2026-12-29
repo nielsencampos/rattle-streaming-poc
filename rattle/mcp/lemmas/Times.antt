@@ -1,0 +1,58 @@
+-- The text of a time that exists is read back as the same time, and nothing else is.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.log.specs.Calendar use month_days
+from Rattle.mcp.specs.Reading use guess, pair
+from Rattle.mcp.specs.Times use Exists, IsTime, day_text, moment_text, years_until
+from Rattle.mcp.types use times-Moment as Moment
+from RattleGenerated.Prelude use Some
+from std.List use List
+from std.Logic use inl, inr
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+-- Two digits that were written.
+pair_back : (n : ℕ) → n < 100 → pair (48 + n / 10) (48 + n % 10) ≡ n
+pair_back n small = omega
+
+-- Four of them.
+four_back : (n : ℕ) → n < 10000
+    → pair (48 + n / 100 / 10) (48 + n / 100 % 10) * 100
+      + pair (48 + n % 100 / 10) (48 + n % 100 % 10) ≡ n
+four_back n small = omega
+
+-- A month has at most 31 days.
+pub at_most_31 : (year month : ℕ) → month_days year month ≤ 31
+at_most_31 year month = grind
+
+-- A moment is read back.
+moment_back : (it : Moment) → Exists it → guess (moment_text it) ≡ Some it
+moment_back it real =
+    let year = four_back it.year (omega only (real.1)) in
+    let month = pair_back it.month (omega only (real.3)) in
+    let day = pair_back it.day (omega only (real.5, at_most_31 it.year it.month)) in
+    let hour = pair_back it.hour (omega only (real.6)) in
+    let minute = pair_back it.minute (omega only (real.7)) in
+    let second = pair_back it.second (omega only (real.8)) in
+    rw (year, month, day, hour, minute, second) refl
+
+-- So is a day.
+day_back : (it : Moment) → Exists it → it.hour ≡ 0 → it.minute ≡ 0 → it.second ≡ 0
+    → guess (day_text it) ≡ Some it
+day_back it real no_hour no_minute no_second =
+    let year = four_back it.year (omega only (real.1)) in
+    let month = pair_back it.month (omega only (real.3)) in
+    let day = pair_back it.day (omega only (real.5, at_most_31 it.year it.month)) in
+    rw (year, month, day) (grind only (no_hour, no_minute, no_second))
+
+-- The program guesses every time.
+pub guessed : (text : List ℕ) (it : Moment) → IsTime text it → guess text ≡ Some it
+guessed text it (real, inl whole) = ap guess whole ∙ moment_back it real
+guessed text it (real, inr (day, no_hour, no_minute, no_second)) =
+    ap guess day ∙ day_back it real no_hour no_minute no_second
+
+-- ---- The seconds
+
+-- What the program takes for the days of the years.
+pub years_are : (year : ℕ) → years_until year ≡ year * 365 + year / 4 - year / 100 + year / 400
+years_are zero = refl
+years_are (suc year) = grind (years_are year)

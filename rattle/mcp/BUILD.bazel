@@ -1,0 +1,26 @@
+"""The MCP server of the earthquakes: what each tool takes, asks and says. It does no IO."""
+
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "mcp",
+    # The list of the questions lives as long as the program, and has a type of another crate.
+    const_eval = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//json",
+        "//line",
+        "//log",
+        "//tremor_mcp",
+        "//tremor_pg/client:pg_client",
+        "//tremor_pg/codec:pg_codec",
+        "//tremor_pg/session",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "mcp_test",
+    size = "small",
+    crate = ":mcp",
+)

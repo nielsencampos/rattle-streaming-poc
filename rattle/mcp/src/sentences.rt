@@ -1,0 +1,159 @@
+//! What the assistant gets when there is no answer: the sentences of `docs/mcp.md`. None of them
+//! has what came in, since a sentence is made only of what `Sentence` holds.
+
+use crate::tools::{Argument, Tool};
+
+ghost { use Rattle.mcp.specs.Sentences as rules };
+ghost { use Rattle.mcp.specs.Tools as tools };
+ghost { from std.List use ◌++◌ };
+
+/// Why the assistant gets no answer.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Sentence {
+    /// A name that the tool does not have.
+    Unknown(Tool),
+    /// The argument does not follow its rule.
+    MustBe(Argument),
+    /// There is no such argument, and it has no default.
+    IsMissing(Argument),
+    /// `start` or `end` is missing, to count by day.
+    PeriodNeeded,
+    /// `start` is `end`, or comes after it.
+    StartNotBefore,
+    /// More than 366 days, to count by day.
+    PeriodTooLong,
+    /// The latitudes are the other way round.
+    Latitudes,
+    /// The longitudes are the other way round.
+    Longitudes,
+    /// The magnitudes are the other way round.
+    Magnitudes,
+    /// PostgreSQL has no event with this `event_id`.
+    NoEvent,
+    /// PostgreSQL did not answer.
+    NoAnswer,
+    /// PostgreSQL stopped the question at its limit of time.
+    TookTooLong,
+    /// The answer has more than 1 MiB.
+    TooLarge,
+    /// Any other error.
+    AnError,
+}
+
+/// What a tool takes, in words.
+///
+/// Args:
+///     tool: The tool.
+///
+/// Returns:
+///     The names of its arguments, in the order of `tools.json`.
+fn listed(tool: Tool) -> &'static str
+    ensures { result.now ≡ rules.listed (tools.takes tool) }
+{
+    match tool {
+        Tool::DataFreshness => "none",
+        Tool::EarthquakeCounts => "only by, start and end",
+        Tool::EarthquakeRevisions => "only event_id and limit",
+        Tool::GetEarthquake => "only event_id",
+        Tool::LargestEarthquakes => "only days and limit",
+        Tool::ListRejectedEvents => "only limit",
+        Tool::SearchEarthquakes => {
+            "only start, end, min_latitude, max_latitude, min_longitude, max_longitude, \
+             min_magnitude, max_magnitude and limit"
+        }
+    }
+}
+
+/// The rule of an argument, in words.
+///
+/// Args:
+///     argument: The argument.
+///
+/// Returns:
+///     What comes after `must be`.
+fn must(argument: Argument) -> &'static str
+    ensures { result.now ≡ rules.must argument }
+{
+    match argument {
+        Argument::Start | Argument::End => {
+            "a time in UTC, such as 2026-12-28 or 2026-12-28T15:04:05Z"
+        }
+        Argument::MinLatitude | Argument::MaxLatitude => {
+            "a text with a number from -90 to 90, with at most 6 decimal places, such as \"-23.5\""
+        }
+        Argument::MinLongitude | Argument::MaxLongitude => {
+            "a text with a number from -180 to 180, with at most 6 decimal places, such as \
+             \"-122.5\""
+        }
+        Argument::MinMagnitude | Argument::MaxMagnitude => {
+            "a text with a number from -3 to 10, with at most 2 decimal places, such as \"4.5\""
+        }
+        Argument::Days => "a whole number from 1 to 150000",
+        Argument::EventId => "a text from 1 to 255 bytes, with no character zero",
+        Argument::By => "day or magnitude",
+        Argument::Limit => "a whole number from 1 to 100",
+    }
+}
+
+/// Puts three texts together.
+///
+/// Args:
+///     first: The first one.
+///     second: What goes after it.
+///     third: The last one.
+///
+/// Returns:
+///     All of it.
+fn joined(first: &str, second: &str, third: &str) -> String
+    ensures { result ≡ first.now ++ (second.now ++ third.now) }
+{
+    let mut out = String::from(first);
+    out.push_str(second);
+    out.push_str(third);
+    out
+}
+
+impl Sentence {
+    /// The sentence in words.
+    ///
+    /// Returns:
+    ///     The text of `docs/mcp.md`.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn text(self) -> String
+        ensures { result ≡ rules.words self }
+    {
+        let whole = match self {
+            Sentence::Unknown(tool) => {
+                let start = joined("unknown argument: ", tool.name(), " takes ");
+                return joined(start.as_str(), listed(tool), "");
+            }
+            Sentence::MustBe(argument) => {
+                return joined(argument.name(), " must be ", must(argument));
+            }
+            Sentence::IsMissing(argument) => return joined(argument.name(), " is missing", ""),
+            Sentence::PeriodNeeded => "start and end are needed to count by day",
+            Sentence::StartNotBefore => "start must be before end",
+            Sentence::PeriodTooLong => {
+                "start and end must have at most 366 days between them to count by day"
+            }
+            Sentence::Latitudes => "min_latitude must not be above max_latitude",
+            Sentence::Longitudes => {
+                "min_longitude must not be above max_longitude: for a box that crosses 180 \
+                 degrees, search twice"
+            }
+            Sentence::Magnitudes => "min_magnitude must not be above max_magnitude",
+            Sentence::NoEvent => "there is no event with this event_id",
+            Sentence::NoAnswer => "the database did not answer: try again in a moment",
+            Sentence::TookTooLong => {
+                "the question took more than 5 seconds: ask for less, such as a shorter period"
+            }
+            Sentence::TooLarge => "the answer is too large: ask for fewer with limit",
+            Sentence::AnError => {
+                "the database gave an error: the log of the server says which one"
+            }
+        };
+        String::from(whole)
+    }
+}

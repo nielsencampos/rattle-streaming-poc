@@ -1,0 +1,91 @@
+-- What an error of PostgreSQL means (docs/mcp.md, "When PostgreSQL fails"): one sentence for the
+-- assistant, and a reason for the log.
+
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Text.Utf8 use IsUtf8
+from Rattle.line.types use line-Broken as Broken
+from Rattle.mcp.types use
+    failing-Failure as Failure, failing-Why as Why, sentences-Sentence as Sentence
+from Rattle.pg_client.types use cause-Cause as Cause
+from Rattle.pg_codec.specs.Tag use same
+from Rattle.session.specs.Rules use passes
+from RattleGenerated.Prelude use Option, Some
+from native.Bool use eqb, leb
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌
+from text.TextBytes use bytes
+
+-- ---- For the log
+
+-- Capital letters and digits, as in every code of PostgreSQL.
+abbrev pub in_a_code : ℕ → Bool
+in_a_code byte = (leb 48 byte && leb byte 57) || (leb 65 byte && leb byte 90)
+
+-- A code that the log may have: 5 characters, and only those.
+abbrev pub code : List ℕ → Why
+code (a ∷ (b ∷ (c ∷ (d ∷ (e ∷ []))))) =
+    cond (in_a_code a && (in_a_code b && (in_a_code c && (in_a_code d && in_a_code e))))
+      (Why.Code [ a, b, c, d, e ]) Why.NoCode
+code _ = Why.NoCode
+
+abbrev pub broken : Broken → Why
+broken Broken.Signal = Why.Signal
+broken Broken.TimedOut = Why.TimedOut
+broken Broken.Closed = Why.Closed
+broken (Broken.Lost errno) = Why.Linux errno
+broken (Broken.Defect errno) = Why.Linux errno
+broken Broken.Descriptor = Why.Descriptor
+
+-- Of what the server wrote, only the code goes on.
+abbrev pub why_of : Cause → Why
+why_of (Cause.Line why) = broken why
+why_of Cause.Itself = Why.Itself
+why_of (Cause.Size _ size _) = Why.Size size
+why_of (Cause.Unreadable _) = Why.Unreadable
+why_of (Cause.Server problem) = code problem.code
+why_of (Cause.Password _) = Why.OtherLogin
+why_of (Cause.Exchange _) = Why.Login
+why_of Cause.Unproven = Why.Unproven
+why_of Cause.BadPassword = Why.BadPassword
+why_of Cause.NoRandom = Why.NoRandom
+why_of (Cause.Who _) = Why.NotSent
+why_of Cause.NotAQuestion = Why.NotSent
+why_of Cause.NoQuestion = Why.NotSent
+why_of (Cause.NotPrepared _) = Why.NotSent
+why_of (Cause.Values _) = Why.NotSent
+why_of _ = Why.Unexpected
+
+-- ---- For the assistant
+
+-- 57014 is PostgreSQL's limit of time. `passes` is the list of ADR 30, of the errors that pass by
+-- themselves. 68 is the letter `D`, of a row: only a row that is too large is an answer that is.
+abbrev pub sentence_of : Cause → Sentence
+sentence_of (Cause.Line (Broken.Defect _)) = Sentence.AnError
+sentence_of (Cause.Line Broken.Descriptor) = Sentence.AnError
+sentence_of (Cause.Line _) = Sentence.NoAnswer
+sentence_of Cause.Itself = Sentence.NoAnswer
+sentence_of (Cause.Size kind _ _) = cond (eqb kind 68) Sentence.TooLarge Sentence.AnError
+sentence_of (Cause.Server problem) =
+    cond (same problem.code (bytes "57014")) Sentence.TookTooLong
+      (cond (passes problem.code) Sentence.NoAnswer Sentence.AnError)
+sentence_of _ = Sentence.AnError
+
+-- ---- For the program
+
+-- The connection fell. PostgreSQL keeps it open after an `ERROR`, and ends it after anything worse.
+abbrev pub fell : Cause → Bool
+fell (Cause.Line Broken.TimedOut) = true
+fell (Cause.Line Broken.Closed) = true
+fell (Cause.Line (Broken.Lost _)) = true
+fell (Cause.Server problem) = passes problem.code && not (same problem.severity (bytes "ERROR"))
+fell _ = false
+
+abbrev pub explain : Cause → Failure
+explain cause =
+    record { why = why_of cause; sentence = sentence_of cause; fell = fell cause }
+
+-- What no query of the contract gives: neither nothing, nor one text.
+abbrev pub IsStrange : List (List (Option (List ℕ))) → Type 0
+IsStrange rows =
+    (rows ≢ []) × ((text : List ℕ) → IsUtf8 text → rows ≢ [ [ Some text ] ])

@@ -1,0 +1,57 @@
+-- What a time is (docs/mcp.md): a day, `2026-12-28`, or a moment, `2026-12-28T15:04:05Z`, always in
+-- UTC. Nothing here reads a text: it says how a time is written, and a text is a time if it is one
+-- written like that.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.log.specs.Calendar use before_month, month_days, year_days
+from Rattle.mcp.types use times-Moment as Moment
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- ---- How it is written
+
+-- Two digits, and four.
+abbrev pub two : ℕ → List ℕ
+two number = [ 48 + number / 10, 48 + number % 10 ]
+
+abbrev pub four : ℕ → List ℕ
+four number = two (number / 100) ++ two (number % 100)
+
+-- `YYYY-MM-DD`.
+abbrev pub day_text : Moment → List ℕ
+day_text it = four it.year ++ 45 ∷ (two it.month ++ 45 ∷ two it.day)
+
+-- `YYYY-MM-DDThh:mm:ssZ`, which is also what goes to PostgreSQL.
+abbrev pub moment_text : Moment → List ℕ
+moment_text it =
+    day_text it ++ 84 ∷ (two it.hour ++ 58 ∷ (two it.minute ++ 58 ∷ (two it.second ++ [ 90 ])))
+
+-- ---- Which ones exist
+
+-- A day of the calendar, from the year 1 to 9999, and an hour of it. No minute has a second 60.
+abbrev pub Exists : Moment → Type 0
+Exists it =
+    (1 ≤ it.year) × (it.year ≤ 9999) × (1 ≤ it.month) × (it.month ≤ 12)
+    × (1 ≤ it.day) × (it.day ≤ month_days it.year it.month)
+    × (it.hour < 24) × (it.minute < 60) × (it.second < 60)
+
+-- A text is this time. A day is its first moment.
+abbrev pub IsTime : List ℕ → Moment → Type 0
+IsTime text it =
+    Exists it
+    × ((text ≡ moment_text it)
+      ⊎ ((text ≡ day_text it) × (it.hour ≡ 0) × (it.minute ≡ 0) × (it.second ≡ 0)))
+
+-- ---- Which one comes first
+
+-- The days of the years from 1 to this one.
+abbrev pub years_until : ℕ → ℕ
+years_until zero = 0
+years_until (suc year) = years_until year + year_days (suc year)
+
+-- The seconds of a time since the first moment of the year 1. Every day has 86,400.
+abbrev pub seconds : Moment → ℕ
+seconds it =
+    (years_until (it.year - 1) + before_month it.year (it.month - 1) + (it.day - 1)) * 86400
+    + it.hour * 3600 + it.minute * 60 + it.second

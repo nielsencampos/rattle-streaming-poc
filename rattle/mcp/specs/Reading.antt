@@ -1,0 +1,81 @@
+-- How the program reads the texts of times and of numbers. `lemmas/` proves that it finds exactly
+-- what `Times` and `Decimals` say, so nobody has to believe this file.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌^◌
+from Rattle.mcp.types use times-Moment as Moment
+from Rattle.pg_codec.specs.Tag use number
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIntegers.Integer use negative, pos, ℤ
+from native.Bool use eqb, leb, ltb
+from native.List use length
+from std.Bool use Bool, cond, ◌&&◌
+from std.List use List, [], ◌∷◌
+
+-- ---- Times
+
+-- The number of two digits.
+abbrev pub pair : (tens ones : ℕ) → ℕ
+pair tens ones = (tens - 48) * 10 + (ones - 48)
+
+-- The numbers at the places of a day or of a moment.
+abbrev pub guess : List ℕ → Option Moment
+guess (a ∷ b ∷ c ∷ d ∷ _ ∷ e ∷ f ∷ _ ∷ g ∷ h ∷ []) =
+    Some (record {
+      year = pair a b * 100 + pair c d; month = pair e f; day = pair g h;
+      hour = 0; minute = 0; second = 0 })
+guess (a ∷ b ∷ c ∷ d ∷ _ ∷ e ∷ f ∷ _ ∷ g ∷ h ∷ _ ∷ i ∷ j ∷ _ ∷ k ∷ l ∷ _ ∷ m ∷ n ∷ _ ∷ []) =
+    Some (record {
+      year = pair a b * 100 + pair c d; month = pair e f; day = pair g h;
+      hour = pair i j; minute = pair k l; second = pair m n })
+guess _ = None
+
+-- ---- Numbers
+
+-- What is before the first point, and the rest.
+abbrev pub cut : List ℕ → List ℕ × List ℕ
+cut [] = ([], [])
+cut (byte ∷ rest) =
+    cond (eqb byte 46) ([], byte ∷ rest) (byte ∷ (cut rest).0, (cut rest).1)
+
+-- The digits after the point, as if there were `places` of them.
+abbrev pub fraction : (places : ℕ) → List ℕ → Option ℕ
+fraction _ [] = Some 0
+fraction places (_ ∷ digits) =
+    cond (ltb places (length digits)) None
+      (elim (number digits) [
+          None ↦ None
+        | Some value ↦ Some (value * 10 ^ (places - length digits))
+        ])
+
+-- Whether there is a zero in front.
+abbrev pub zero_in_front : List ℕ → Bool
+zero_in_front [] = ltb 1 0
+zero_in_front (first ∷ rest) = ltb 1 (length (first ∷ rest)) && eqb first 48
+
+-- The parts, put together.
+abbrev pub joined : (places : ℕ) → Option ℕ → Option ℕ → Option ℕ
+joined _ None _ = None
+joined places (Some units) parts =
+    cond (leb 1000 units) None
+      (elim parts [ None ↦ None | Some after ↦ Some (units * 10 ^ places + after) ])
+
+-- A number with no sign, below 1,000.
+abbrev pub size : (places : ℕ) → List ℕ → Option ℕ
+size places text =
+    cond (zero_in_front (cut text).0) None
+      (joined places (number (cut text).0) (fraction places (cut text).1))
+
+-- A number below 0, or not.
+abbrev pub below_zero : Option ℕ → Option ℤ
+below_zero None = None
+below_zero (Some count) = Some (negative count)
+
+abbrev pub above_zero : Option ℕ → Option ℤ
+above_zero None = None
+above_zero (Some count) = Some (pos count)
+
+-- A number, with its sign.
+abbrev pub decimal : (places : ℕ) → List ℕ → Option ℤ
+decimal places [] = above_zero (size places [])
+decimal places (first ∷ rest) =
+    cond (eqb first 45) (below_zero (size places rest)) (above_zero (size places (first ∷ rest)))

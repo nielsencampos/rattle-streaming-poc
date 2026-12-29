@@ -1,0 +1,281 @@
+//! What an error of PostgreSQL means: for the assistant, one sentence of `docs/mcp.md`, and for the
+//! log, a reason that has nothing that the server wrote but its code, if it looks like one.
+
+use crate::sentences::Sentence;
+use pg_client::{Broken, Cause, Row, passes};
+
+ghost { use Rattle.mcp.specs.Failing as rules };
+ghost { from RattleGenerated.Prelude use Option };
+
+/// The letter of the message that has a row of an answer.
+const ROW: u8 = b'D';
+
+/// Why there is no answer. It has no place for a password, a value, an answer or a text of
+/// PostgreSQL, so no line of the log can have them.
+#[derive(Clone, Copy)]
+pub enum Why {
+    /// PostgreSQL gave this error: 5 capital letters or digits.
+    Code([u8; 5]),
+    /// PostgreSQL gave an error with a code that is not like that.
+    NoCode,
+    /// A signal came.
+    Signal,
+    /// The time passed.
+    TimedOut,
+    /// The other side closed the connection.
+    Closed,
+    /// Linux gave an error with this number.
+    Linux(u32),
+    /// A file descriptor is not valid.
+    Descriptor,
+    /// Linux connected the socket to itself.
+    Itself,
+    /// A message says that it has so many bytes.
+    Size(u32),
+    /// A message cannot be read.
+    Unreadable,
+    /// PostgreSQL asks for the password in another way.
+    OtherLogin,
+    /// Its side of the login is wrong.
+    Login,
+    /// It did not prove that it knows the password.
+    Unproven,
+    /// A message, or an answer, that does not belong where it came.
+    Unexpected,
+    /// The password cannot be used.
+    BadPassword,
+    /// Linux gave no random bytes.
+    NoRandom,
+    /// The program asked for something that the client refuses, which is a defect of ours.
+    NotSent,
+}
+
+/// What to do about an error of PostgreSQL.
+#[derive(Clone, Copy)]
+pub struct Failure {
+    /// The reason, for the log.
+    pub why: Why,
+    /// What the assistant gets.
+    pub sentence: Sentence,
+    /// The connection fell while it was asked, so another one may answer.
+    pub fell: bool,
+}
+
+/// What PostgreSQL gave for a question.
+#[derive(Clone, Copy)]
+pub enum Reply<'a> {
+    /// The text of the answer.
+    Text(&'a str),
+    /// No row, which means that there is no such event.
+    Nothing,
+    /// Anything else, which no query of the contract gives.
+    Strange,
+}
+
+/// The code of an error, if it may go to the log.
+///
+/// Args:
+///     text: The code that the server wrote.
+///
+/// Returns:
+///     The code, or `NoCode` if it is not 5 capital letters or digits.
+fn code_of(text: &[u8]) -> Why
+    ensures { result ≡ rules.code text.now }
+{
+    let [a, b, c, d, e] = *text else {
+        return Why::NoCode;
+    };
+    if in_a_code(a) && in_a_code(b) && in_a_code(c) && in_a_code(d) && in_a_code(e) {
+        Why::Code([a, b, c, d, e])
+    } else {
+        Why::NoCode
+    }
+}
+
+/// Whether a code of PostgreSQL may have this byte.
+///
+/// Args:
+///     byte: The byte.
+///
+/// Returns:
+///     True only for a capital letter or a digit.
+fn in_a_code(byte: u8) -> bool
+    ensures { result ≡ rules.in_a_code byte }
+{
+    match byte {
+        b'0'..=b'9' | b'A'..=b'Z' => true,
+        _ => false,
+    }
+}
+
+/// Why a connection broke.
+///
+/// Args:
+///     why: What the client says.
+///
+/// Returns:
+///     The same, for the log.
+fn broken(why: Broken) -> Why
+    ensures { result ≡ rules.broken why }
+{
+    match why {
+        Broken::Signal => Why::Signal,
+        Broken::TimedOut => Why::TimedOut,
+        Broken::Closed => Why::Closed,
+        Broken::Lost { errno } | Broken::Defect { errno } => Why::Linux(errno),
+        Broken::Descriptor => Why::Descriptor,
+    }
+}
+
+/// The reason for the log.
+///
+/// Args:
+///     cause: What the client says.
+///
+/// Returns:
+///     The reason.
+fn why_of(cause: &Cause) -> Why
+    ensures { result ≡ rules.why_of cause.now }
+{
+    match cause {
+        Cause::Line { why } => broken(*why),
+        Cause::Itself => Why::Itself,
+        Cause::Size {
+            kind: _,
+            size,
+            limit: _,
+        } => Why::Size(*size),
+        Cause::Unreadable { error: _ } => Why::Unreadable,
+        Cause::Server { problem } => code_of(&problem.code),
+        Cause::Password { code: _ } => Why::OtherLogin,
+        Cause::Exchange { problem: _ } => Why::Login,
+        Cause::Unproven => Why::Unproven,
+        Cause::BadPassword => Why::BadPassword,
+        Cause::NoRandom => Why::NoRandom,
+        Cause::Who { why: _ }
+        | Cause::NotAQuestion
+        | Cause::NoQuestion
+        | Cause::NotPrepared { why: _ }
+        | Cause::Values { why: _ } => Why::NotSent,
+        Cause::Unexpected
+        | Cause::Rows {
+            command: _,
+            count: _,
+        }
+        | Cause::Unwritten { command: _, why: _ }
+        | Cause::RolledBack => Why::Unexpected,
+    }
+}
+
+/// The sentence for the assistant.
+///
+/// Args:
+///     cause: What the client says.
+///
+/// Returns:
+///     The sentence.
+fn sentence_of(cause: &Cause) -> Sentence
+    ensures { result ≡ rules.sentence_of cause.now }
+{
+    match cause {
+        Cause::Line {
+            why: Broken::Defect { .. } | Broken::Descriptor,
+        } => Sentence::AnError,
+        Cause::Line { why: _ } | Cause::Itself => Sentence::NoAnswer,
+        Cause::Size {
+            kind,
+            size: _,
+            limit: _,
+        } if *kind == ROW => Sentence::TooLarge,
+        Cause::Server { problem } => {
+            if problem.code[..] == b"57014"[..] {
+                Sentence::TookTooLong
+            } else if passes(&problem.code) {
+                Sentence::NoAnswer
+            } else {
+                Sentence::AnError
+            }
+        }
+        _ => Sentence::AnError,
+    }
+}
+
+/// Whether the connection fell by itself while it was asked.
+///
+/// Args:
+///     cause: What the client says.
+///
+/// Returns:
+///     True if it broke or took too long, or if PostgreSQL ended it with an error that passes.
+fn fell(cause: &Cause) -> bool
+    ensures { result ≡ rules.fell cause.now }
+{
+    match cause {
+        Cause::Line {
+            why: Broken::TimedOut | Broken::Closed | Broken::Lost { .. },
+        } => true,
+        Cause::Server { problem } => {
+            passes(&problem.code) && problem.severity[..] != b"ERROR"[..]
+        }
+        _ => false,
+    }
+}
+
+/// Explains an error of the client of PostgreSQL.
+///
+/// Args:
+///     cause: The error.
+///
+/// Returns:
+///     The reason for the log, the sentence for the assistant, and whether the connection fell, so
+///     that asking again in another one may work. That counts only for an error of a question: one
+///     of a connection that does not open is never tried again. After a signal it says that there
+///     was no answer, and who calls it looks at the signal first.
+///
+/// Raises:
+///     Nothing.
+pub fn explain(cause: &Cause) -> Failure
+    ensures { result ≡ rules.explain cause.now }
+{
+    Failure {
+        why: why_of(cause),
+        sentence: sentence_of(cause),
+        fell: fell(cause),
+    }
+}
+
+/// Finds the text of an answer.
+///
+/// Args:
+///     rows: The rows that PostgreSQL gave.
+///
+/// Returns:
+///     The text, if there is one row with one value in UTF-8. `Nothing` if there is no row, and
+///     `Strange` for anything else.
+///
+/// Raises:
+///     Nothing.
+pub fn reply(rows: &[Row]) -> Reply<'_>
+    ensures {
+        elim result [
+          | types.failing-Reply.Text text ↦ rows.now ≡ [ [ Some text.now ] ]
+          | types.failing-Reply.Nothing ↦ rows.now ≡ []
+          | types.failing-Reply.Strange ↦ rules.IsStrange rows.now
+        ]
+    }
+{
+    let [row] = rows else {
+        return if rows.is_empty() {
+            Reply::Nothing
+        } else {
+            Reply::Strange
+        };
+    };
+    let [Some(bytes)] = row.as_slice() else {
+        return Reply::Strange;
+    };
+    match std::str::from_utf8(bytes) {
+        Ok(text) => Reply::Text(text),
+        Err(_) => Reply::Strange,
+    }
+}

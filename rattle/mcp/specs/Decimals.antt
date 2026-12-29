@@ -1,0 +1,49 @@
+-- What a decimal number of the contract is (docs/mcp.md): a text such as `-23.5`, with no plus
+-- sign, no exponent and no zero in front. Nothing here reads a text: it says how a number is
+-- written.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
+from Rattle.pg_codec.specs.Tag use number
+from RattleGenerated.Prelude use Some
+from RattleIntegers.Integer use negative, pos, ℤ
+from native.List use length
+from std.Bool use Bool, cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌
+
+-- `0`, or digits that do not start with `0`.
+abbrev pub NoZeroInFront : List ℕ → Type 0
+NoZeroInFront digits =
+    (digits ≡ [ 48 ]) ⊎ ((first : ℕ) × (rest : List ℕ) × (digits ≡ first ∷ rest) × (first ≢ 48))
+
+-- The value of the digits after the point, of which there may be none.
+abbrev pub IsFraction : List ℕ → ℕ → Type 0
+IsFraction digits value =
+    ((digits ≡ []) × (value ≡ 0)) ⊎ (number digits ≡ Some value)
+
+-- The point goes only before digits.
+abbrev pub pointed : List ℕ → List ℕ
+pointed [] = []
+pointed (first ∷ rest) = 46 ∷ (first ∷ rest)
+
+-- The sign, only before a number below 0. `-0` is also 0.
+abbrev pub sign : Bool → List ℕ
+sign below = cond below [ 45 ] []
+
+abbrev pub signed : Bool → ℕ → ℤ
+signed below size = cond below (negative size) (pos size)
+
+-- A text is this number, with at most so many decimal places. `size` counts the smallest of them:
+-- with 6 places, `-23.5` is 23,500,000 below 0.
+pub record IsDecimal (places : ℕ) (text : List ℕ) (below : Bool) (size : ℕ) : Type 0 where
+  pub whole : List ℕ
+  pub fraction : List ℕ
+  pub units : ℕ
+  pub parts : ℕ
+  pub written : text ≡ sign below ++ (whole ++ pointed fraction)
+  pub no_zero : NoZeroInFront whole
+  pub whole_is : number whole ≡ Some units
+  pub short : length fraction ≤ places
+  pub fraction_is : IsFraction fraction parts
+  pub adds_up : size ≡ units * 10 ^ places + parts * 10 ^ (places - length fraction)

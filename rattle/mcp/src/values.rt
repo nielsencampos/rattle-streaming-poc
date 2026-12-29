@@ -1,0 +1,245 @@
+//! What each argument may be, and what goes to PostgreSQL for it.
+
+use crate::decimals;
+use crate::sentences::Sentence;
+use crate::times;
+use crate::tools::Argument;
+use json::{Kind, Part};
+use pg_codec::number;
+
+ghost { use Rattle.json.specs.Value as values };
+ghost { use Rattle.json.specs.Written as written };
+ghost { use Rattle.mcp.specs.Values as rules };
+
+/// A good value, or that there is none.
+#[derive(Drop)]
+pub enum Held {
+    /// Nothing came, and nothing is the limit.
+    Missing,
+    /// A whole number.
+    Whole(i32),
+    /// A text.
+    Text(Vec<u8>),
+    /// A time, `YYYY-MM-DDThh:mm:ssZ`.
+    Time {
+        /// The text.
+        text: Vec<u8>,
+        /// Its seconds since the first moment of the year 1.
+        seconds: u64,
+    },
+    /// A decimal number.
+    Decimal {
+        /// The text.
+        text: Vec<u8>,
+        /// How many of its smallest places it has: 6 for a degree, and 2 for a magnitude.
+        size: i64,
+    },
+}
+
+/// The text of a value.
+///
+/// Args:
+///     value: The value.
+///
+/// Returns:
+///     Its bytes, or `None` if it is not a text.
+fn text_of(value: Part<'_>) -> Option<&[u8]>
+    ensures some { (text : _) → result ≡ Some text → value ≡ values.text text.now }
+    ensures none { result ≡ None → (text : _) → value ≢ values.text text }
+{
+    match value.kind() {
+        Kind::Text(text) => Some(text.as_bytes()),
+        _ => None,
+    }
+}
+
+/// Reads a time.
+///
+/// Args:
+///     value: What came.
+///
+/// Returns:
+///     The time, or `None` if it is not one.
+fn moment(value: Part<'_>) -> Option<Held>
+    ensures good { (held : _) → result ≡ Some held → rules.IsMoment value held }
+    ensures bad { result ≡ None → (held : _) → rules.IsMoment value held → ⊥ }
+{
+    let it = times::read(text_of(value)?)?;
+    Some(Held::Time {
+        text: times::write(it).to_vec(),
+        seconds: times::seconds(it),
+    })
+}
+
+/// Reads a decimal number.
+///
+/// Args:
+///     value: What came.
+///     places: How many decimal places it may have, up to 6.
+///     low: How far below 0 it may go, up to 180.
+///     high: The largest one, up to 180.
+///
+/// Returns:
+///     The number, or `None` if it is not one.
+fn decimal(value: Part<'_>, places: usize, low: u32, high: u32) -> Option<Held>
+    requires places { places ≤ 6 }
+    requires low { low ≤ 180 }
+    requires high { high ≤ 180 }
+    ensures good { (held : _) → result ≡ Some held → rules.IsNumber places low high value held }
+    ensures bad { result ≡ None → (held : _) → rules.IsNumber places low high value held → ⊥ }
+{
+    let text = text_of(value)?;
+    let size = decimals::read(text, places)?;
+    let one = decimals::power(places) as i64;
+    if size < -(low as i64 * one) || size > high as i64 * one {
+        return None;
+    }
+    Some(Held::Decimal {
+        text: text.to_vec(),
+        size,
+    })
+}
+
+/// Reads a whole number.
+///
+/// Args:
+///     value: What came.
+///     most: The largest one.
+///
+/// Returns:
+///     The number, or `None` if it is not a JSON number with only digits, from 1 to `most`.
+fn whole(value: Part<'_>, most: u32) -> Option<Held>
+    requires { most < 2 ^ 31 }
+    ensures good { (held : _) → result ≡ Some held → rules.IsWhole most value held }
+    ensures bad { result ≡ None → (held : _) → rules.IsWhole most value held → ⊥ }
+{
+    let Kind::Number(digits) = value.kind() else {
+        return None;
+    };
+    let count = number(digits)?;
+    if count < 1 || count > most as u64 {
+        return None;
+    }
+    Some(Held::Whole(count as i32))
+}
+
+/// Whether a text has no byte 0.
+///
+/// Args:
+///     text: The text.
+///
+/// Returns:
+///     True only if it has none.
+fn has_no_zero(text: &[u8]) -> bool
+    ensures yes { result ≡ true → written.All (λ byte. not (eqb byte 0)) text.now }
+    ensures no { result ≡ false → written.All (λ byte. not (eqb byte 0)) text.now → ⊥ }
+{
+    for &byte in text {
+        if byte == 0 {
+            return false;
+        }
+    }
+    true
+}
+
+/// Reads the ID of an event.
+///
+/// Args:
+///     value: What came.
+///
+/// Returns:
+///     The ID, or `None` if it is not a text from 1 to 255 bytes with no byte 0.
+fn event_id(value: Part<'_>) -> Option<Held>
+    ensures good { (held : _) → result ≡ Some held → rules.IsId value held }
+    ensures bad { result ≡ None → (held : _) → rules.IsId value held → ⊥ }
+{
+    let text = text_of(value)?;
+    if text.len() >= 1 && text.len() <= 255 && has_no_zero(text) {
+        Some(Held::Text(text.to_vec()))
+    } else {
+        None
+    }
+}
+
+/// Reads how to count.
+///
+/// Args:
+///     value: What came.
+///
+/// Returns:
+///     The same text, or `None` if it is neither `day` nor `magnitude`.
+fn day_or_magnitude(value: Part<'_>) -> Option<Held>
+    ensures good { (held : _) → result ≡ Some held → rules.IsBy value held }
+    ensures bad { result ≡ None → (held : _) → rules.IsBy value held → ⊥ }
+{
+    let text = text_of(value)?;
+    if *text == b"day"[..] || *text == b"magnitude"[..] {
+        Some(Held::Text(text.to_vec()))
+    } else {
+        None
+    }
+}
+
+/// Reads the value of an argument.
+///
+/// Args:
+///     argument: The argument.
+///     value: What came.
+///
+/// Returns:
+///     The value, or `None` if it does not follow the rule of the argument.
+fn check(argument: Argument, value: Part<'_>) -> Option<Held>
+    ensures good { (held : _) → result ≡ Some held → rules.Is argument value held }
+    ensures bad { result ≡ None → (held : _) → rules.Is argument value held → ⊥ }
+{
+    match argument {
+        Argument::Start | Argument::End => moment(value),
+        Argument::MinLatitude | Argument::MaxLatitude => decimal(value, 6, 90, 90),
+        Argument::MinLongitude | Argument::MaxLongitude => decimal(value, 6, 180, 180),
+        Argument::MinMagnitude | Argument::MaxMagnitude => decimal(value, 2, 3, 10),
+        Argument::Days => whole(value, 150_000),
+        Argument::EventId => event_id(value),
+        Argument::By => day_or_magnitude(value),
+        Argument::Limit => whole(value, 100),
+    }
+}
+
+/// What goes for an argument that is missing.
+///
+/// Args:
+///     argument: The argument.
+///
+/// Returns:
+///     Its default, or `None` if it has to be there.
+fn otherwise(argument: Argument) -> Option<Held>
+    ensures { result ≡ rules.otherwise argument }
+{
+    match argument {
+        Argument::Days => Some(Held::Whole(7)),
+        Argument::Limit => Some(Held::Whole(20)),
+        Argument::EventId | Argument::By => None,
+        _ => Some(Held::Missing),
+    }
+}
+
+/// Checks one argument.
+///
+/// Args:
+///     argument: The argument.
+///     found: What came for it, or `None` if nothing did.
+///
+/// Returns:
+///     What goes to PostgreSQL.
+///
+/// Raises:
+///     IsMissing: If nothing came and it has no default.
+///     MustBe: If what came does not follow its rule.
+pub(crate) fn take(argument: Argument, found: Option<Part<'_>>) -> Result<Held, Sentence>
+    ensures good { (held : _) → result ≡ Ok held → rules.Goes argument found held }
+    ensures bad { (why : _) → result ≡ Err why → rules.Stops argument found why }
+{
+    match found {
+        Some(value) => check(argument, value).ok_or(Sentence::MustBe(argument)),
+        None => otherwise(argument).ok_or(Sentence::IsMissing(argument)),
+    }
+}

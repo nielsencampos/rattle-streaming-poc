@@ -1,0 +1,29 @@
+-- The questions that may go to PostgreSQL.
+
+from Prim.Native.Nat use ℕ
+from Rattle.mcp.types use queries-Query as Query
+from std.List use List, [], ◌∷◌
+from text.TextBytes use bytes
+
+-- The name of each one, which is the one of its file in testdata/mcp-v1/queries/.
+abbrev pub name : Query → List ℕ
+name Query.DataFreshness = bytes "data_freshness"
+name Query.CountsByDay = bytes "earthquake_counts_by_day"
+name Query.CountsByMagnitude = bytes "earthquake_counts_by_magnitude"
+name Query.EarthquakeRevisions = bytes "earthquake_revisions"
+name Query.GetEarthquake = bytes "get_earthquake"
+name Query.LargestEarthquakes = bytes "largest_earthquakes"
+name Query.ListRejectedEvents = bytes "list_rejected_events"
+name Query.SearchEarthquakes = bytes "search_earthquakes"
+
+-- The types of its values, from `$1` on, by their numbers in PostgreSQL: 25 is `text`, and 23 is
+-- `integer`.
+abbrev pub types : Query → List ℕ
+types Query.DataFreshness = []
+types Query.CountsByDay = [ 25, 25 ]
+types Query.CountsByMagnitude = [ 25, 25 ]
+types Query.EarthquakeRevisions = [ 25, 23 ]
+types Query.GetEarthquake = [ 25 ]
+types Query.LargestEarthquakes = [ 23, 23 ]
+types Query.ListRejectedEvents = [ 23 ]
+types Query.SearchEarthquakes = [ 25, 25, 25, 25, 25, 25, 25, 25, 23 ]

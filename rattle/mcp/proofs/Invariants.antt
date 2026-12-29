@@ -1,0 +1,81 @@
+-- The invariants of the loops of `mcp`.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌*◌, ◌≤◌
+from Rattle.log.specs.Calendar use before_month
+from Rattle.mcp.crate.given use
+    asking-impl-Question-sent-given, asking-take_all-given, decimals-cut-given, times-seconds-given,
+    tools-impl-Tool-takes_all-given, tools-impl-Tool-takes_name-given, values-has_no_zero-given
+from Rattle.mcp.specs.Asking use AllGo, OneStops, sent
+from Rattle.mcp.types use sentences-Sentence as Sentence, values-Held as Held
+from Rattle.mcp.specs.Reading use cut
+from Rattle.mcp.specs.Times use years_until
+from Rattle.mcp.specs.Tools use all_known, has_name, takes
+from Rattle.json.specs.Written use All
+from native.Bool use eqb
+from std.Bool use not
+from native.List use drop, length, take
+from std.List use List, map, ◌++◌
+from std.Path use ◌≡◌
+
+-- What was passed goes before the point, and the rest is still to cut.
+abbrev pub decimals-cut {𝓁} : decimals-cut-given {𝓁, _}
+decimals-cut = record {
+  loop-at = λ now.
+    (now.at ≤ length now.text.now)
+    × (cut now.text.now
+      ≡ (take now.at now.text.now ++ (cut (drop now.at now.text.now)).0,
+        (cut (drop now.at now.text.now)).1));
+  loop-at-measure = λ now. length now.text - now.at;
+}
+
+-- The days of the months that passed.
+abbrev pub times-seconds {𝓁} : times-seconds-given {𝓁, _}
+times-seconds = record {
+  loop-month = λ now.
+    (now.days ≡ years_until (now.it.year - 1) + before_month now.it.year (now.month - 1))
+    × (now.days ≤ 3660000 + 31 * now.month);
+}
+
+-- No argument before has the name.
+abbrev pub tools-impl-Tool-takes_name {𝓁} : tools-impl-Tool-takes_name-given {𝓁, _}
+tools-impl-Tool-takes_name = record {
+  loop-argument = λ now.
+    has_name now.name.now (takes now.self) ≡ has_name now.name.now now.argument-iterator;
+}
+
+-- The names before are known.
+abbrev pub tools-impl-Tool-takes_all {𝓁} : tools-impl-Tool-takes_all-given {𝓁, _}
+tools-impl-Tool-takes_all = record {
+  loop-name = λ now.
+    all_known now.self (map (λ name. name.now) now.names.now)
+    ≡ all_known now.self (map (λ name. name.now) now.name-iterator);
+}
+
+-- The bytes that are left decide.
+abbrev pub values-has_no_zero {𝓁} : values-has_no_zero-given {𝓁, _}
+values-has_no_zero = record {
+  loop-byte = λ now.
+      (All (λ byte. not (eqb byte 0)) now.byte-iterator
+        → All (λ byte. not (eqb byte 0)) now.text.now)
+      × (All (λ byte. not (eqb byte 0)) now.text.now
+        → All (λ byte. not (eqb byte 0)) now.byte-iterator);
+}
+
+-- The ones before are there, in order.
+abbrev pub asking-impl-Question-sent {𝓁} : asking-impl-Question-sent-given {𝓁, _}
+asking-impl-Question-sent = record {
+  loop-held = λ now.
+    map sent now.self.now.values ≡ now.out ++ map sent now.held-iterator;
+}
+
+-- What comes for the arguments that are left goes after what was taken.
+abbrev pub asking-take_all {𝓁} : asking-take_all-given {𝓁, _}
+asking-take_all = record {
+  loop-argument = λ now.
+      ((held : List Held) → AllGo now.came now.argument-iterator held
+        → AllGo now.came now.arguments.now (now.all ++ held))
+      × ((why : Sentence) → OneStops now.came now.argument-iterator why
+        → OneStops now.came now.arguments.now why);
+}

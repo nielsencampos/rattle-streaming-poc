@@ -1,0 +1,58 @@
+{"password":"made-up","port":null}
+uses ["made-up",5432]
+{"password":" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~","port":null}
+uses [" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~",5432]
+{"password":" ","port":null}
+uses [" ",5432]
+{"password":null,"port":null}
+stopped: POSTGRES_MCP_PASSWORD is missing or empty
+{"password":"","port":null}
+stopped: POSTGRES_MCP_PASSWORD is missing or empty
+{"password":"senhã","port":null}
+stopped: POSTGRES_MCP_PASSWORD has a character that is not printable ASCII
+{"password":"made-up\n","port":null}
+stopped: POSTGRES_MCP_PASSWORD has a character that is not printable ASCII
+{"password":"made\tup","port":null}
+stopped: POSTGRES_MCP_PASSWORD has a character that is not printable ASCII
+{"password":"made-up","port":null}
+stopped: POSTGRES_MCP_PASSWORD has a character that is not printable ASCII
+{"password":"made-up\u001f","port":null}
+stopped: POSTGRES_MCP_PASSWORD has a character that is not printable ASCII
+{"password":"made-up","port":""}
+uses ["made-up",5432]
+{"password":"made-up","port":"1"}
+uses ["made-up",1]
+{"password":"made-up","port":"65535"}
+uses ["made-up",65535]
+{"password":"made-up","port":"09092"}
+uses ["made-up",9092]
+{"password":"made-up","port":"0"}
+stopped: TREMOR_POSTGRES_PORT is not a port
+{"password":"made-up","port":"00000"}
+stopped: TREMOR_POSTGRES_PORT is not a port
+{"password":"made-up","port":"65536"}
+stopped: TREMOR_POSTGRES_PORT is not a port
+{"password":"made-up","port":"009092"}
+stopped: TREMOR_POSTGRES_PORT is not a port
+{"password":"made-up","port":"000009092"}
+stopped: TREMOR_POSTGRES_PORT is not a port
+{"password":"made-up","port":"99999999999999999999"}
+stopped: TREMOR_POSTGRES_PORT is not a port
+{"password":"made-up","port":"-9092"}
+stopped: TREMOR_POSTGRES_PORT is not a port
+{"password":"made-up","port":"+9092"}
+stopped: TREMOR_POSTGRES_PORT is not a port
+{"password":"made-up","port":"9092 "}
+stopped: TREMOR_POSTGRES_PORT is not a port
+{"password":"made-up","port":"9092\n"}
+stopped: TREMOR_POSTGRES_PORT is not a port
+{"password":"made-up","port":"9092.0"}
+stopped: TREMOR_POSTGRES_PORT is not a port
+{"password":"made-up","port":"9_092"}
+stopped: TREMOR_POSTGRES_PORT is not a port
+{"password":"made-up","port":"0x2384"}
+stopped: TREMOR_POSTGRES_PORT is not a port
+{"password":"made-up","port":"kafka"}
+stopped: TREMOR_POSTGRES_PORT is not a port
+{"password":"made-up","port":"١٢"}
+stopped: TREMOR_POSTGRES_PORT is not a port

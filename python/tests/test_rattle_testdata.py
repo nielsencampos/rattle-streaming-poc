@@ -32,12 +32,14 @@ from rattle_testdata import (
     POSTGRES,
     POSTGRES_HEADER,
     POSTGRES_TARGET,
+    QUERIES,
     RECORDS,
     RECORDS_TARGET,
     ROOT,
     SCRAM,
     SCRAM_HEADER,
     SCRAM_TARGET,
+    SERVER,
     SESSION,
     SESSION_HEADER,
     SESSION_TARGET,
@@ -53,10 +55,13 @@ from rattle_testdata import (
     comment,
     generate,
     generate_answers,
+    generate_cases,
     generate_json,
     generate_lemmas,
     generate_log_lines,
     generate_mcp,
+    generate_mcp_page,
+    generate_mcp_settings,
     generate_messages,
     generate_page,
     generate_records,
@@ -198,6 +203,18 @@ def test_the_tests_of_the_protocol_are_the_examples() -> None:
         assert target.read_text(encoding="utf-8") == generate_answers(*exchanges)
 
 
+def test_the_copies_of_the_server_are_up_to_date() -> None:
+    """The contract of the server in Rattle, and what its tests read, are what the script writes."""
+    assert (SERVER / "cases.txt").read_text(encoding="utf-8") == generate_cases()
+    assert (SERVER / "settings.txt").read_text(encoding="utf-8") == generate_mcp_settings()
+    assert (SERVER / "page.txt").read_text(encoding="utf-8") == generate_mcp_page()
+    copy = SERVER / "contract"
+    queries = {f"queries/{one.name}" for one in QUERIES.iterdir()}
+    assert {str(one.relative_to(copy)) for one in copy.rglob("*.*")} == {TOOLS.name, *queries}
+    for name in (TOOLS.name, *queries):
+        assert (copy / name).read_bytes() == (TOOLS.parent / name).read_bytes(), name
+
+
 def test_the_last_bytes_of_utf8() -> None:
     """The rows for `event` say what Unicode does: no surrogate, and nothing above U+10FFFF."""
     assert last_bytes(b"") == b"\x00\x80"
@@ -272,7 +289,9 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     protocol = tmp_path / "rattle" / "examples_mcp.rt"
     captured = tmp_path / "rattle" / "answers-captured.jsonl"
     by_hand = tmp_path / "rattle" / "answers-by-hand.jsonl"
-    target.parent.mkdir()
+    server = tmp_path / "rattle" / "mcp"
+    (server / "contract" / "queries").mkdir(parents=True)
+    monkeypatch.setattr("rattle_testdata.SERVER", server)
     monkeypatch.setattr("rattle_testdata.MESSAGE_TARGET", messages)
     monkeypatch.setattr("rattle_testdata.UTF8_TARGET", utf8)
     monkeypatch.setattr("rattle_testdata.RECORDS_TARGET", records)
@@ -311,3 +330,7 @@ def test_main_writes_the_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert protocol.read_text(encoding="utf-8") == generate_mcp()
     assert captured.read_text(encoding="utf-8") == generate_answers(*mcp_captured())
     assert by_hand.read_text(encoding="utf-8") == generate_answers(*mcp_by_hand())
+    assert (server / "cases.txt").read_text(encoding="utf-8") == generate_cases()
+    assert (server / "settings.txt").read_text(encoding="utf-8") == generate_mcp_settings()
+    assert (server / "page.txt").read_text(encoding="utf-8") == generate_mcp_page()
+    assert len(list((server / "contract" / "queries").iterdir())) == len(list(QUERIES.iterdir()))

@@ -1,0 +1,321 @@
+search_earthquakes
+{}
+asks search_earthquakes [null,null,null,null,null,null,null,null,20]
+search_earthquakes
+{"start":null,"limit":null}
+asks search_earthquakes [null,null,null,null,null,null,null,null,20]
+search_earthquakes
+{"limit":2}
+asks search_earthquakes [null,null,null,null,null,null,null,null,2]
+search_earthquakes
+{"limit":1}
+asks search_earthquakes [null,null,null,null,null,null,null,null,1]
+search_earthquakes
+{"limit":11}
+asks search_earthquakes [null,null,null,null,null,null,null,null,11]
+search_earthquakes
+{"limit":10}
+asks search_earthquakes [null,null,null,null,null,null,null,null,10]
+search_earthquakes
+{"start":"2026-01-10","end":"2026-01-11"}
+asks search_earthquakes ["2026-01-10T00:00:00Z","2026-01-11T00:00:00Z",null,null,null,null,null,null,20]
+search_earthquakes
+{"start":"2026-01-10T12:00:00Z","end":"2026-01-11T00:00:01Z"}
+asks search_earthquakes ["2026-01-10T12:00:00Z","2026-01-11T00:00:01Z",null,null,null,null,null,null,20]
+search_earthquakes
+{"min_latitude":"-90","max_latitude":"0","min_longitude":"-180","max_longitude":"180.000000"}
+asks search_earthquakes [null,null,"-90","0","-180","180.000000",null,null,20]
+search_earthquakes
+{"min_magnitude":"-0.99","max_magnitude":"2.5"}
+asks search_earthquakes [null,null,null,null,null,null,"-0.99","2.5",20]
+search_earthquakes
+{"start":"1900-01-01","end":"1900-01-02"}
+asks search_earthquakes ["1900-01-01T00:00:00Z","1900-01-02T00:00:00Z",null,null,null,null,null,null,20]
+search_earthquakes
+{"start":"2024-02-29","end":"2024-03-01"}
+asks search_earthquakes ["2024-02-29T00:00:00Z","2024-03-01T00:00:00Z",null,null,null,null,null,null,20]
+search_earthquakes
+{"start":"2026-02-29"}
+refuses start must be a time in UTC, such as 2026-12-28 or 2026-12-28T15:04:05Z
+search_earthquakes
+{"end":"1900-02-29"}
+refuses end must be a time in UTC, such as 2026-12-28 or 2026-12-28T15:04:05Z
+search_earthquakes
+{"start":"0000-01-01"}
+refuses start must be a time in UTC, such as 2026-12-28 or 2026-12-28T15:04:05Z
+search_earthquakes
+{"start":"2026-01-01T24:00:00Z"}
+refuses start must be a time in UTC, such as 2026-12-28 or 2026-12-28T15:04:05Z
+search_earthquakes
+{"start":"2026-01-01T23:59:60Z"}
+refuses start must be a time in UTC, such as 2026-12-28 or 2026-12-28T15:04:05Z
+search_earthquakes
+{"start":"2026-01-01T00:00:00+03:00"}
+refuses start must be a time in UTC, such as 2026-12-28 or 2026-12-28T15:04:05Z
+search_earthquakes
+{"start":"2026-01-01T00:00:00"}
+refuses start must be a time in UTC, such as 2026-12-28 or 2026-12-28T15:04:05Z
+search_earthquakes
+{"start":"2026-01-01T00:00:00.5Z"}
+refuses start must be a time in UTC, such as 2026-12-28 or 2026-12-28T15:04:05Z
+search_earthquakes
+{"start":20260101}
+refuses start must be a time in UTC, such as 2026-12-28 or 2026-12-28T15:04:05Z
+search_earthquakes
+{"start":"２０２６-01-01"}
+refuses start must be a time in UTC, such as 2026-12-28 or 2026-12-28T15:04:05Z
+search_earthquakes
+{"start":"2026-01-01'; DROP TABLE earthquakes; --"}
+refuses start must be a time in UTC, such as 2026-12-28 or 2026-12-28T15:04:05Z
+search_earthquakes
+{"start":"2026-01-01\n"}
+refuses start must be a time in UTC, such as 2026-12-28 or 2026-12-28T15:04:05Z
+search_earthquakes
+{"min_latitude":"90.000001"}
+refuses min_latitude must be a text with a number from -90 to 90, with at most 6 decimal places, such as "-23.5"
+search_earthquakes
+{"max_latitude":"-90.5"}
+refuses max_latitude must be a text with a number from -90 to 90, with at most 6 decimal places, such as "-23.5"
+search_earthquakes
+{"min_latitude":"1.0000000"}
+refuses min_latitude must be a text with a number from -90 to 90, with at most 6 decimal places, such as "-23.5"
+search_earthquakes
+{"min_longitude":"181"}
+refuses min_longitude must be a text with a number from -180 to 180, with at most 6 decimal places, such as "-122.5"
+search_earthquakes
+{"max_longitude":"1e2"}
+refuses max_longitude must be a text with a number from -180 to 180, with at most 6 decimal places, such as "-122.5"
+search_earthquakes
+{"max_longitude":"+10"}
+refuses max_longitude must be a text with a number from -180 to 180, with at most 6 decimal places, such as "-122.5"
+search_earthquakes
+{"min_magnitude":4.5}
+refuses min_magnitude must be a text with a number from -3 to 10, with at most 2 decimal places, such as "4.5"
+search_earthquakes
+{"min_magnitude":"-3.01"}
+refuses min_magnitude must be a text with a number from -3 to 10, with at most 2 decimal places, such as "4.5"
+search_earthquakes
+{"max_magnitude":"5.123"}
+refuses max_magnitude must be a text with a number from -3 to 10, with at most 2 decimal places, such as "4.5"
+search_earthquakes
+{"max_magnitude":"05"}
+refuses max_magnitude must be a text with a number from -3 to 10, with at most 2 decimal places, such as "4.5"
+search_earthquakes
+{"max_magnitude":"5."}
+refuses max_magnitude must be a text with a number from -3 to 10, with at most 2 decimal places, such as "4.5"
+search_earthquakes
+{"max_magnitude":".5"}
+refuses max_magnitude must be a text with a number from -3 to 10, with at most 2 decimal places, such as "4.5"
+search_earthquakes
+{"max_magnitude":""}
+refuses max_magnitude must be a text with a number from -3 to 10, with at most 2 decimal places, such as "4.5"
+search_earthquakes
+{"max_magnitude":"NaN"}
+refuses max_magnitude must be a text with a number from -3 to 10, with at most 2 decimal places, such as "4.5"
+search_earthquakes
+{"limit":0}
+refuses limit must be a whole number from 1 to 100
+search_earthquakes
+{"limit":101}
+refuses limit must be a whole number from 1 to 100
+search_earthquakes
+{"limit":-1}
+refuses limit must be a whole number from 1 to 100
+search_earthquakes
+{"limit":"20"}
+refuses limit must be a whole number from 1 to 100
+search_earthquakes
+{"limit":true}
+refuses limit must be a whole number from 1 to 100
+search_earthquakes
+{"limit":1000000000000000000000000000000}
+refuses limit must be a whole number from 1 to 100
+search_earthquakes
+{"limit":2.5}
+refuses limit must be a whole number from 1 to 100
+search_earthquakes
+{"limit":[1]}
+refuses limit must be a whole number from 1 to 100
+search_earthquakes
+{"limit": 20.0}
+refuses limit must be a whole number from 1 to 100
+search_earthquakes
+{"limit": 2e1}
+refuses limit must be a whole number from 1 to 100
+search_earthquakes
+{"limit": 1, "limit": 0}
+refuses limit must be a whole number from 1 to 100
+search_earthquakes
+{"start":"2026-01-01","end":"2026-01-01"}
+refuses start must be before end
+search_earthquakes
+{"min_latitude":"10","max_latitude":"9.999999"}
+refuses min_latitude must not be above max_latitude
+search_earthquakes
+{"min_longitude":"170","max_longitude":"-170"}
+refuses min_longitude must not be above max_longitude: for a box that crosses 180 degrees, search twice
+search_earthquakes
+{"min_magnitude":"5","max_magnitude":"4.99"}
+refuses min_magnitude must not be above max_magnitude
+search_earthquakes
+{"region":"Chile"}
+refuses unknown argument: search_earthquakes takes only start, end, min_latitude, max_latitude, min_longitude, max_longitude, min_magnitude, max_magnitude and limit
+search_earthquakes
+{"Limit":5}
+refuses unknown argument: search_earthquakes takes only start, end, min_latitude, max_latitude, min_longitude, max_longitude, min_magnitude, max_magnitude and limit
+search_earthquakes
+{"limit":0,"place":"Chile"}
+refuses unknown argument: search_earthquakes takes only start, end, min_latitude, max_latitude, min_longitude, max_longitude, min_magnitude, max_magnitude and limit
+search_earthquakes
+{"limit":0,"start":"yesterday"}
+refuses start must be a time in UTC, such as 2026-12-28 or 2026-12-28T15:04:05Z
+search_earthquakes
+{"start":"2026-01-02","end":"2026-01-01","limit":0}
+refuses limit must be a whole number from 1 to 100
+largest_earthquakes
+{"days":150000}
+asks largest_earthquakes [150000,20]
+largest_earthquakes
+{"days":150000,"limit":1}
+asks largest_earthquakes [150000,1]
+largest_earthquakes
+{"days":150000,"limit":3}
+asks largest_earthquakes [150000,3]
+largest_earthquakes
+{"days":1}
+asks largest_earthquakes [1,20]
+largest_earthquakes
+{}
+asks largest_earthquakes [7,20]
+largest_earthquakes
+{"days":0}
+refuses days must be a whole number from 1 to 150000
+largest_earthquakes
+{"days":150001}
+refuses days must be a whole number from 1 to 150000
+largest_earthquakes
+{"days":"7"}
+refuses days must be a whole number from 1 to 150000
+largest_earthquakes
+{"limit":0,"days":0}
+refuses days must be a whole number from 1 to 150000
+largest_earthquakes
+{"start":"2026-01-01"}
+refuses unknown argument: largest_earthquakes takes only days and limit
+get_earthquake
+{"event_id":"us_quotes"}
+asks get_earthquake ["us_quotes"]
+get_earthquake
+{"event_id":"us_unicode"}
+asks get_earthquake ["us_unicode"]
+get_earthquake
+{"event_id":"us_nulls"}
+asks get_earthquake ["us_nulls"]
+get_earthquake
+{"event_id":"us_old"}
+asks get_earthquake ["us_old"]
+get_earthquake
+{"event_id":"us_blast"}
+asks get_earthquake ["us_blast"]
+get_earthquake
+{"event_id":"us_control"}
+asks get_earthquake ["us_control"]
+get_earthquake
+{"event_id":"us_none"}
+asks get_earthquake ["us_none"]
+get_earthquake
+{"event_id":"' OR '1'='1"}
+asks get_earthquake ["' OR '1'='1"]
+get_earthquake
+{"event_id":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééx"}
+asks get_earthquake ["éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééx"]
+get_earthquake
+{}
+refuses event_id is missing
+get_earthquake
+{"event_id":null}
+refuses event_id is missing
+get_earthquake
+{"event_id":""}
+refuses event_id must be a text from 1 to 255 bytes, with no character zero
+get_earthquake
+{"event_id":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}
+refuses event_id must be a text from 1 to 255 bytes, with no character zero
+get_earthquake
+{"event_id":"us\u0000"}
+refuses event_id must be a text from 1 to 255 bytes, with no character zero
+get_earthquake
+{"event_id":7}
+refuses event_id must be a text from 1 to 255 bytes, with no character zero
+earthquake_revisions
+{"event_id":"us_quotes"}
+asks earthquake_revisions ["us_quotes",20]
+earthquake_revisions
+{"event_id":"us_quotes","limit":1}
+asks earthquake_revisions ["us_quotes",1]
+earthquake_revisions
+{"event_id":"us_none"}
+asks earthquake_revisions ["us_none",20]
+earthquake_revisions
+{"limit":0}
+refuses event_id is missing
+earthquake_revisions
+{"event_id":"us_quotes","limit":101}
+refuses limit must be a whole number from 1 to 100
+earthquake_counts
+{"by":"day","start":"2026-01-01","end":"2026-02-01"}
+asks earthquake_counts_by_day ["2026-01-01T00:00:00Z","2026-02-01T00:00:00Z"]
+earthquake_counts
+{"by":"day","start":"2026-01-10","end":"2026-01-11"}
+asks earthquake_counts_by_day ["2026-01-10T00:00:00Z","2026-01-11T00:00:00Z"]
+earthquake_counts
+{"by":"magnitude","start":"2026-01-10","end":"2026-01-11"}
+asks earthquake_counts_by_magnitude ["2026-01-10T00:00:00Z","2026-01-11T00:00:00Z"]
+earthquake_counts
+{"by":"day","start":"2024-01-01","end":"2025-01-01"}
+asks earthquake_counts_by_day ["2024-01-01T00:00:00Z","2025-01-01T00:00:00Z"]
+earthquake_counts
+{"by":"magnitude"}
+asks earthquake_counts_by_magnitude [null,null]
+earthquake_counts
+{"by":"magnitude","start":"2026-01-10"}
+asks earthquake_counts_by_magnitude ["2026-01-10T00:00:00Z",null]
+earthquake_counts
+{"by":"magnitude","start":"1800-01-01","end":"1900-01-01"}
+asks earthquake_counts_by_magnitude ["1800-01-01T00:00:00Z","1900-01-01T00:00:00Z"]
+earthquake_counts
+{"start":"2026-01-01"}
+refuses by is missing
+earthquake_counts
+{"by":"week"}
+refuses by must be day or magnitude
+earthquake_counts
+{"by":"Day"}
+refuses by must be day or magnitude
+earthquake_counts
+{"by":"day","start":"2026-01-01"}
+refuses start and end are needed to count by day
+earthquake_counts
+{"by":"day"}
+refuses start and end are needed to count by day
+earthquake_counts
+{"by":"day","start":"2024-01-01","end":"2025-01-01T00:00:01Z"}
+refuses start and end must have at most 366 days between them to count by day
+earthquake_counts
+{"by":"day","start":"2026-01-02","end":"2026-01-01"}
+refuses start must be before end
+list_rejected_events
+{}
+asks list_rejected_events [20]
+list_rejected_events
+{"limit":1}
+asks list_rejected_events [1]
+list_rejected_events
+{"limit":1000}
+refuses limit must be a whole number from 1 to 100
+data_freshness
+{}
+asks data_freshness []
+data_freshness
+{"limit":1}
+refuses unknown argument: data_freshness takes none

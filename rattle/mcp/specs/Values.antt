@@ -1,0 +1,97 @@
+-- What each argument may be, and what goes to PostgreSQL for it: the table of docs/mcp.md, in "What
+-- each tool takes". It says when a value is good, and nothing here is the program.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌^◌, ◌≤◌
+from Rattle.json.specs.Value use Value, number, text as text_value
+from Rattle.json.specs.Written use All
+from Rattle.mcp.specs.Decimals use IsDecimal, signed
+from Rattle.mcp.specs.Times use IsTime, moment_text, seconds
+from Rattle.mcp.types use
+    sentences-Sentence as Sentence, times-Moment as Moment, tools-Argument as Argument,
+    values-Held as Held
+from Rattle.pg_codec.specs.Tag use number as number_of
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIntegers.Integer use pos
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, not
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+from text.TextBytes use bytes
+
+-- ---- The rules
+
+-- A time. PostgreSQL gets it with its hour.
+abbrev pub IsMoment : Value → Held → Type 0
+IsMoment value held =
+    (written : List ℕ) × (it : Moment)
+    × (value ≡ text_value written) × IsTime written it
+    × (held ≡ Held.Time (moment_text it) (seconds it))
+
+-- A text with a number from `low` below 0 to `high`, with at most so many decimal places.
+-- PostgreSQL gets the text as it came.
+abbrev pub IsNumber : (places low high : ℕ) → Value → Held → Type 0
+IsNumber places low high value held =
+    (written : List ℕ) × (below : Bool) × (size : ℕ)
+    × (value ≡ text_value written) × IsDecimal places written below size
+    × (size ≤ cond below low high * 10 ^ places)
+    × (held ≡ Held.Decimal written (signed below size))
+
+-- A JSON number with only digits, from 1 to `most`.
+abbrev pub IsWhole : (most : ℕ) → Value → Held → Type 0
+IsWhole most value held =
+    (digits : List ℕ) × (count : ℕ)
+    × (value ≡ number digits) × (number_of digits ≡ Some count) × (1 ≤ count) × (count ≤ most)
+    × (held ≡ Held.Whole (pos count))
+
+-- A text from 1 to 255 bytes, with no byte 0.
+abbrev pub IsId : Value → Held → Type 0
+IsId value held =
+    (written : List ℕ)
+    × (value ≡ text_value written) × (1 ≤ length written) × (length written ≤ 255)
+    × All (λ byte. not (eqb byte 0)) written × (held ≡ Held.Text written)
+
+-- `day` or `magnitude`.
+abbrev pub IsBy : Value → Held → Type 0
+IsBy value held =
+    (written : List ℕ)
+    × (value ≡ text_value written) × ((written ≡ bytes "day") ⊎ (written ≡ bytes "magnitude"))
+    × (held ≡ Held.Text written)
+
+-- ---- The table
+
+-- What each argument may be.
+abbrev pub Is : Argument → Value → Held → Type 0
+Is Argument.Start = IsMoment
+Is Argument.End = IsMoment
+Is Argument.MinLatitude = IsNumber 6 90 90
+Is Argument.MaxLatitude = IsNumber 6 90 90
+Is Argument.MinLongitude = IsNumber 6 180 180
+Is Argument.MaxLongitude = IsNumber 6 180 180
+Is Argument.MinMagnitude = IsNumber 2 3 10
+Is Argument.MaxMagnitude = IsNumber 2 3 10
+Is Argument.Days = IsWhole 150000
+Is Argument.EventId = IsId
+Is Argument.By = IsBy
+Is Argument.Limit = IsWhole 100
+
+-- What goes if it is missing. `None` is an error.
+abbrev pub otherwise : Argument → Option Held
+otherwise Argument.Days = Some (Held.Whole (pos 7))
+otherwise Argument.EventId = None
+otherwise Argument.By = None
+otherwise Argument.Limit = Some (Held.Whole (pos 20))
+otherwise _ = Some Held.Missing
+
+-- An argument, which may be missing, is good, and this is what goes for it.
+abbrev pub Goes : Argument → Option Value → Held → Type 0
+Goes argument None held = otherwise argument ≡ Some held
+Goes argument (Some value) held = Is argument value held
+
+-- It is not, and this is the sentence.
+abbrev pub Stops : Argument → Option Value → Sentence → Type 0
+Stops argument None sentence =
+    (otherwise argument ≡ None) × (sentence ≡ Sentence.IsMissing argument)
+Stops argument (Some value) sentence =
+    ((held : Held) → ¬ (Is argument value held)) × (sentence ≡ Sentence.MustBe argument)

@@ -1,0 +1,136 @@
+//! All the SQL that goes to PostgreSQL: the queries of the contract, byte by byte. It is fixed, and
+//! what the assistant sends is only in the values.
+//!
+//! What PostgreSQL does with it is not proved, and neither is that each value goes to the right
+//! `$`.
+
+use session::Statement;
+
+ghost { use Rattle.mcp.specs.Queries as rules };
+ghost { use Rattle.pg_client.specs.Connection as connection };
+
+/// The numbers of the types of PostgreSQL.
+const INTEGER: u32 = 23;
+const TEXT: u32 = 25;
+
+/// A question of the contract. There is no other.
+#[derive(Clone, Copy)]
+pub enum Query {
+    /// Of `data_freshness`.
+    DataFreshness,
+    /// Of `earthquake_counts`, by day.
+    CountsByDay,
+    /// Of `earthquake_counts`, by magnitude.
+    CountsByMagnitude,
+    /// Of `earthquake_revisions`.
+    EarthquakeRevisions,
+    /// Of `get_earthquake`.
+    GetEarthquake,
+    /// Of `largest_earthquakes`.
+    LargestEarthquakes,
+    /// Of `list_rejected_events`.
+    ListRejectedEvents,
+    /// Of `search_earthquakes`.
+    SearchEarthquakes,
+}
+
+/// The names of the questions, which are the ones of the files of `contract/queries/`.
+const DATA_FRESHNESS: &[u8] = b"data_freshness";
+const COUNTS_BY_DAY: &[u8] = b"earthquake_counts_by_day";
+const COUNTS_BY_MAGNITUDE: &[u8] = b"earthquake_counts_by_magnitude";
+const EARTHQUAKE_REVISIONS: &[u8] = b"earthquake_revisions";
+const GET_EARTHQUAKE: &[u8] = b"get_earthquake";
+const LARGEST_EARTHQUAKES: &[u8] = b"largest_earthquakes";
+const LIST_REJECTED_EVENTS: &[u8] = b"list_rejected_events";
+const SEARCH_EARTHQUAKES: &[u8] = b"search_earthquakes";
+
+impl Query {
+    /// The name of the question, for `pg_client::read`.
+    ///
+    /// Returns:
+    ///     The name, which `questions` has too.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn name(self) -> &'static [u8]
+        ensures { result.now ≡ rules.name self }
+    {
+        match self {
+            Query::DataFreshness => DATA_FRESHNESS,
+            Query::CountsByDay => COUNTS_BY_DAY,
+            Query::CountsByMagnitude => COUNTS_BY_MAGNITUDE,
+            Query::EarthquakeRevisions => EARTHQUAKE_REVISIONS,
+            Query::GetEarthquake => GET_EARTHQUAKE,
+            Query::LargestEarthquakes => LARGEST_EARTHQUAKES,
+            Query::ListRejectedEvents => LIST_REJECTED_EVENTS,
+            Query::SearchEarthquakes => SEARCH_EARTHQUAKES,
+        }
+    }
+}
+
+/// The questions, each one with its SQL as it is in the contract.
+const QUESTIONS: [Statement<'static>; 8] = [
+    Statement {
+        name: DATA_FRESHNESS,
+        sql: include_str!("contract/queries/data_freshness.sql").as_bytes(),
+        types: &[],
+    },
+    Statement {
+        name: COUNTS_BY_DAY,
+        sql: include_str!("contract/queries/earthquake_counts_by_day.sql").as_bytes(),
+        types: &[TEXT, TEXT],
+    },
+    Statement {
+        name: COUNTS_BY_MAGNITUDE,
+        sql: include_str!("contract/queries/earthquake_counts_by_magnitude.sql").as_bytes(),
+        types: &[TEXT, TEXT],
+    },
+    Statement {
+        name: EARTHQUAKE_REVISIONS,
+        sql: include_str!("contract/queries/earthquake_revisions.sql").as_bytes(),
+        types: &[TEXT, INTEGER],
+    },
+    Statement {
+        name: GET_EARTHQUAKE,
+        sql: include_str!("contract/queries/get_earthquake.sql").as_bytes(),
+        types: &[TEXT],
+    },
+    Statement {
+        name: LARGEST_EARTHQUAKES,
+        sql: include_str!("contract/queries/largest_earthquakes.sql").as_bytes(),
+        types: &[INTEGER, INTEGER],
+    },
+    Statement {
+        name: LIST_REJECTED_EVENTS,
+        sql: include_str!("contract/queries/list_rejected_events.sql").as_bytes(),
+        types: &[INTEGER],
+    },
+    Statement {
+        name: SEARCH_EARTHQUAKES,
+        sql: include_str!("contract/queries/search_earthquakes.sql").as_bytes(),
+        types: &[TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, INTEGER],
+    },
+];
+
+/// The questions to prepare when the connection opens, and the only ones that it may ask.
+///
+/// Returns:
+///     The eight. Each one starts with SELECT, so `pg_client::open` takes them, and each `Query`
+///     finds its own by its name, with the type of each value.
+///
+/// Raises:
+///     Nothing.
+///
+/// Not proved:
+///     That the SQL is the one of the contract, byte by byte, and that each name has its own. Tests
+///     compare the files, and the name of each one.
+pub fn questions() -> &'static [Statement<'static>]
+    ensures select { connection.all_ask result.now ≡ true }
+    ensures there {
+        (query : _)
+        → (one : _) × (connection.find (rules.name query) result.now ≡ Some one)
+          × (one.types.now ≡ rules.types query)
+    }
+{
+    &QUESTIONS
+}

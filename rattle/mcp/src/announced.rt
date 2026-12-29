@@ -1,0 +1,29 @@
+//! What the server announces: the instructions and the tools of `contract/tools.json`.
+
+use json::Kind;
+use tremor_mcp::Server;
+
+/// The name of the server, and the version of the contract.
+const NAME: &str = "tremor-rattle";
+const VERSION: &str = "1";
+
+/// Reads what the server announces from the file of the contract, which is inside the program.
+///
+/// Returns:
+///     What `tremor_mcp` needs to answer with it. `None` if the file is not JSON, or has no text
+///     `instructions` or no `tools`, which only a wrong file in the program gives.
+///
+/// Raises:
+///     Nothing.
+///
+/// Not proved:
+///     That the file is good, and what of it goes where. Both are tested.
+pub fn announced() -> Option<Server> {
+    let file = json::read(include_str!("contract/tools.json").as_bytes())?;
+    let whole = file.whole();
+    let Kind::Text(instructions) = whole.find("instructions")?.kind() else {
+        return None;
+    };
+    let tools = whole.find("tools")?.copy();
+    Some(Server::new(NAME, VERSION, instructions, tools))
+}

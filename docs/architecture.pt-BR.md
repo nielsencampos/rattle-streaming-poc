@@ -256,6 +256,7 @@ rattle/                  o que é provado
   json/                  lê e escreve JSON, para o servidor MCP
   line/                  o socket dos dois clientes, com limite de tempo
   log/                   as linhas de log
+  mcp/                   o que cada ferramenta do servidor MCP recebe, pergunta e diz
   tremor_kafka/          o cliente Kafka: mensagens, CRC32C e o laço
   tremor_mcp/            lê as linhas de um assistente de IA e escreve as respostas
   tremor_pg/             o cliente PostgreSQL: mensagens, senha e sessão
@@ -325,6 +326,7 @@ README.md                por onde começar
 | O servidor MCP em Go | Go | 6 | Testado com um PostgreSQL de verdade, também com a conexão cortada e muda |
 | A leitura de JSON, para o servidor MCP em Rattle | Rattle | 6 | Provada, com os textos sempre em UTF-8, e testada com exemplos compartilhados, com o JSON do Python e com um milhão de listas, uma dentro da outra |
 | O protocolo MCP, para o servidor em Rattle: o que cada linha pede, e a resposta | Rattle | 6 | Provado, e testado com as linhas dos clientes oficiais, as respostas dos nossos servidores em Python e Go, e os modelos oficiais |
+| O que cada ferramenta do servidor MCP em Rattle recebe, pergunta e diz, sem IO | Rattle | 6 | Provado, e testado com os casos, as configurações e as frases do contrato |
 | O servidor MCP em Rattle | Rattle | 6 | Planejado |
 
 Os motivos de cada escolha estão nas [decisões](adr/README.pt-BR.md), e a ordem do trabalho está no [plano](plan.pt-BR.md).

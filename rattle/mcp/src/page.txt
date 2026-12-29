@@ -1,0 +1,12 @@
+INFO started: waiting for questions
+INFO answered: largest_earthquakes, 45 ms
+WARNING refused: largest_earthquakes, limit must be a whole number from 1 to 100
+WARNING connection lost: asking again
+ERROR failed: largest_earthquakes, PostgreSQL 28P01: the password is wrong
+INFO stopped: the input ended
+INFO stopped: a signal asked for it
+ERROR stopped: POSTGRES_MCP_PASSWORD is missing or empty
+the database did not answer: try again in a moment
+the question took more than 5 seconds: ask for less, such as a shorter period
+the answer is too large: ask for fewer with limit
+the database gave an error: the log of the server says which one
