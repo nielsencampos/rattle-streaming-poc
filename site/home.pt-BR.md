@@ -21,7 +21,7 @@ O que foi tentado, o que travou, como foi resolvido e quanto tempo levou.
 - [Fase 3](../docs/journal/phase-3.pt-BR.md): o cliente Kafka, provado em Rattle e testado com um Kafka real que para, morre e volta, o que a revisão conseguiu fazer a prova aceitar, e o defeito que os testes acharam no nosso producer.
 - [Fase 4](../docs/journal/phase-4.pt-BR.md): o cliente PostgreSQL, provado em Rattle, a entrada com senha, só em um servidor que assina, as mortes no meio de lotes com um PostgreSQL real, e o que fazer quando ninguém sabe se um lote foi salvo.
 - [Fase 5](../docs/journal/phase-5.pt-BR.md): o consumer de terremotos, em Rattle, com o caminho do offset provado, e outros dois, em Python e em Go, para conferi-lo. Os três leram os 4.937.093 eventos do catálogo inteiro da USGS e deixaram as mesmas tabelas, sem perder nem repetir nenhum. As [imagens](../docs/consumer.pt-BR.md#em-um-contêiner) deles são públicas.
-- [Fase 6](../docs/journal/phase-6.pt-BR.md): os servidores MCP, em Rattle, Go e Python, em andamento. Os três funcionam e dão as mesmas respostas. Ainda faltam as imagens deles e o ensaio.
+- [Fase 6](../docs/journal/phase-6.pt-BR.md): os servidores MCP, em Rattle, Go e Python, em andamento. Os três dão as mesmas respostas, e certas, com o catálogo inteiro da USGS, e um assistente de IA os usou. As [imagens](../docs/mcp.pt-BR.md#iniciar-em-um-contêiner) deles são públicas. Só falta a última auditoria.
 
 ## O que é
 
@@ -71,11 +71,17 @@ As Fases 0 a 5 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas
 - Só uma resposta do PostgreSQL muda o offset, ou a contagem do que está salvo, e o cliente Kafka ouve esse número, e nenhum outro.
 - Cada tentativa recebe os próximos records, em ordem, e o offset que a tentativa anterior deixou.
 
+**Provado:** o que o servidor MCP pergunta, em [`rattle/mcp`](../rattle/mcp), seja o que for que o assistente mandar. Ele tem o seu próprio leitor e escritor de JSON, em [`rattle/json`](../rattle/json).
+
+- O que vai ao PostgreSQL é uma entre oito perguntas escritas no programa, todas começando com `SELECT`, e só para uma chamada boa de uma ferramenta que existe. Os valores vão separados do SQL.
+- As respostas saem na ordem dos pedidos, e o texto de uma resposta boa é o que o PostgreSQL deu, byte a byte. Nunca entra em pânico.
+
 **Testado, mas não provado:**
 
 - Que essas respostas são as que o Kafka mandou. Um Kafka real foi parado, morto e limitado, e o cliente foi morto 689 vezes em uma execução: nada se perdeu, se repetiu ou saiu de ordem.
 - Que o PostgreSQL guarda o que confirmou e desfaz uma transação cuja conexão fechou antes do `COMMIT`. Em uma execução com um PostgreSQL real, o cliente foi morto ou avisado para sair mais de 600 vezes, e o servidor caiu 12 vezes: nada se perdeu nem se repetiu.
 - O resto do consumer: o SQL, o log, as esperas, e o que acontece quando ele é morto, ou quando os servidores dele são mortos, parados ou congelados. Outros dois consumers, em Python e em Go, deixam as mesmas tabelas, também com o catálogo inteiro da USGS.
+- O resto do servidor MCP: que o SQL pergunta a coisa certa, os tempos, o log e como ele termina. Outros dois, em Python e em Go, dão as mesmas respostas.
 - O producer, que é em Python. A primeira execução real dele publicou 1.812 terremotos no Kafka.
 - Que um decodificador mantém a mesma pilha e não reserva memória antes das suas conferências, com quantos itens forem. Testes com um milhão de itens mostram isso, e o código usa laços, sem recursão.
 - O que os valores do Kafka querem dizer, como um offset −1 com erro. As especificações dizem quais bytes vêm, não o que o Kafka quer dizer com eles.

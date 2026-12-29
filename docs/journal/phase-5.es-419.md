@@ -1821,7 +1821,7 @@ Antes de eso, `compare_consumers.py` ejecutó la imagen y `uv run consume` en su
 
 ## Un notebook mira el ensayo de nuevo
 
-28/12/2026, en un contenedor en la nube. El mantenedor pidió otra mirada a las tablas del ensayo, de la forma que conoce del trabajo con datos: primero la forma de cada tabla, y después las filas lado a lado por su clave de negocio. [notebooks/rehearsal.ipynb](../../notebooks/rehearsal.ipynb) lo hace con pandas, y también da las pérdidas y los tiempos. Solo lee. Sus paquetes están en un grupo propio, así que los programas y las imágenes no los tienen.
+28/12/2026, en un contenedor en la nube. El mantenedor pidió otra mirada a las tablas del ensayo, de la forma que conoce del trabajo con datos: primero la forma de cada tabla, y después las filas lado a lado por su clave de negocio. [notebooks/rehearsal-phase-5.ipynb](../../notebooks/rehearsal-phase-5.ipynb) lo hace con pandas, y también da las pérdidas y los tiempos. Solo lee. Sus paquetes están en un grupo propio, así que los programas y las imágenes no los tienen.
 
 **Con 97.246 eventos reales,** encontró lo mismo que el programa: ninguna diferencia en las cuatro tablas, y ningún registro perdido. Con tablas que una prueba cambió a propósito, cuenta lo que falta.
 
@@ -1835,7 +1835,7 @@ Antes de eso, `compare_consumers.py` ejecutó la imagen y `uv run consume` en su
 
 ### Lo que muestra
 
-**Los tres dejaron las mismas tablas y no perdieron nada.** Leyeron los mismos 4.937.093 eventos reales, todo lo que el USGS tenía desde 1728 hasta el 27/12/2026. Dos programas lo dicen, cada uno a su manera: `rehearse.py`, dentro de PostgreSQL, y el [notebook](../../notebooks/rehearsal.ipynb), con pandas.
+**Los tres dejaron las mismas tablas y no perdieron nada.** Leyeron los mismos 4.937.093 eventos reales, todo lo que el USGS tenía desde 1728 hasta el 27/12/2026. Dos programas lo dicen, cada uno a su manera: `rehearse.py`, dentro de PostgreSQL, y el [notebook](../../notebooks/rehearsal-phase-5.ipynb), con pandas.
 
 |  | Go | Python | Rattle |
 |---|---|---|---|

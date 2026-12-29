@@ -89,7 +89,7 @@ def notebook(folder: Path) -> list[list[str]]:
         [
             *("uv", "run", "--locked", "--group", "notebook", "jupyter", "nbconvert", "--execute"),
             *("--to", "notebook", "--output-dir", str(folder), "--output", "done.ipynb"),
-            str(ROOT / "notebooks" / "rehearsal.ipynb"),
+            str(ROOT / "notebooks" / "rehearsal-phase-6.ipynb"),
         ],
         cwd=ROOT / "python",
         env=os.environ | {"REHEARSAL": str(folder / "out")},

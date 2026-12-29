@@ -24,10 +24,10 @@ Quanto cada módulo de `rattle/` levou para ser escrito e provado. Cada pull req
 | `crc32c` | 2 | 87, e 55 de testes | 48 | 196 | 3 s | umas 20, e 11 quebras de propósito |
 | `codec` | 2 | 2.494, e 1.957 de testes | 1.389 | 2.500 | 17 s | umas 165, e 73 quebras de propósito |
 | Fase 2, no total | 2 | 2.406, e 2.041 de testes | 1.517 | 2.809 | 5 min 56 s com caches vazios, com 4 processos | umas 200, e 95 quebras de propósito |
-| `client` | 3 | 2.692, e 1.210 de testes | 1.189 | 2.896 | 13 s | umas 168, e 195 quebras de propósito |
+| `client` | 3 | 2.693, e 1.210 de testes | 1.190 | 2.896 | 13 s | umas 168, e 195 quebras de propósito |
 | Fase 3, no total | 3 | 2.538, e 968 de testes | 1.670 | 4.979 | 6 min 21 s com caches vazios, com 4 processos, e com a Fase 2 | umas 160, e 182 quebras de propósito |
 | `line` | 4 | 848, e 30 de testes | 533 | 2.163 | 4 s | 3, e 6 quebras de propósito |
-| `pg_codec` | 4 | 1.102, e 721 de testes | 653 | 513 | 7 s | umas 27, e 24 quebras de propósito |
+| `pg_codec` | 4 | 1.104, e 721 de testes | 653 | 513 | 7 s | umas 27, e 24 quebras de propósito |
 | `session` | 4 | 1.154, e 1.094 de testes | 500 | 1.500 | 9 s | umas 34, e 40 quebras de propósito |
 | `pg_client` | 4 | 1.194, e 529 de testes | 650 | 1.606 | 5 s | umas 50, e 61 quebras de propósito |
 | Fase 4, primeira parte, no total | 4 | 2.813, e 1.695 de testes | 2.110 | 4.972 | 7 min 24 s com caches vazios, com 4 processos, e com as Fases 2 e 3 | umas 70, e 72 quebras de propósito |
@@ -39,6 +39,7 @@ Quanto cada módulo de `rattle/` levou para ser escrito e provado. Cada pull req
 | Fase 5, no total | 5 | 4.938, e 7.010 de testes | 1.744 | 4.445 | 7 min 42 s com caches vazios, com 12 processos, e com as Fases 2 a 4 | umas 157, e 311 quebras de propósito |
 | `json` | 6 | 1.316, e 1.708 de testes | 792 | 4.295 | 9 s | umas 100, e 103 quebras de propósito |
 | `tremor_mcp` | 6 | 934, e 2.854 de testes | 584 | 391 | 6 s | umas 20, e 96 quebras de propósito |
-| `mcp` | 6 | 3.276, e 491 de testes | 1.368 | 2.145 | 10 s | umas 111, e 110 quebras de propósito |
+| `mcp` | 6 | 3.281, e 491 de testes | 1.368 | 2.145 | 10 s | umas 111, e 110 quebras de propósito |
+| Fase 6, no total | 6 | 5.531, e 5.053 de testes | 2.744 | 6.831 | 8 min 52 s depois de um `bazel clean`, com 12 processos, e com as Fases 2 a 5 | umas 231, e 309 quebras de propósito |
 
-Até a Fase 4, `line` era uma parte de `client`, então a linha da Fase 3 conta os dois, como eram no fim dela. As tentativas que `line` levou naquela época estão nas de `client`. A linha da primeira parte da Fase 4 também conta `line`, e 4 quebras de propósito que estão nas de `client`. A linha da Fase 4 conta tudo das duas partes, e cada quebra de propósito uma vez só, mesmo quando ela está nas linhas de dois módulos. A linha da Fase 5 é a soma dos seus três módulos: o que a fase mudou nos mais antigos está nas linhas deles.
+Até a Fase 4, `line` era uma parte de `client`, então a linha da Fase 3 conta os dois, como eram no fim dela. As tentativas que `line` levou naquela época estão nas de `client`. A linha da primeira parte da Fase 4 também conta `line`, e 4 quebras de propósito que estão nas de `client`. A linha da Fase 4 conta tudo das duas partes, e cada quebra de propósito uma vez só, mesmo quando ela está nas linhas de dois módulos. As linhas das Fases 5 e 6 são a soma dos três módulos de cada uma: o que uma fase mudou nos mais antigos está nas linhas deles.

@@ -1,0 +1,38 @@
+{
+ "machine": {
+  "processor": "AMD Ryzen 5 7430U with Radeon Graphics",
+  "threads": 12,
+  "memory_kib": 64196732,
+  "kernel": "7.0.0-56-generic",
+  "docker": "29.10.2",
+  "load_before": 0.35546875
+ },
+ "postgres": "19.0",
+ "schema": "rattle_1",
+ "rows": {
+  "consumer_offsets": 1,
+  "earthquake_revisions": 4762990,
+  "earthquakes": 4762990,
+  "rejected_events": 174103
+ },
+ "commands": {
+  "rattle": "docker run --rm --interactive --network=host --env=POSTGRES_MCP_PASSWORD --env=TREMOR_POSTGRES_PORT ghcr.io/nielsencampos/tremor-mcp-rattle:phase6-pre-rehearsal",
+  "python": "docker run --rm --interactive --network=host --env=POSTGRES_MCP_PASSWORD --env=TREMOR_POSTGRES_PORT ghcr.io/nielsencampos/tremor-mcp-python:phase6-pre-rehearsal",
+  "go": "docker run --rm --interactive --network=host --env=POSTGRES_MCP_PASSWORD --env=TREMOR_POSTGRES_PORT ghcr.io/nielsencampos/tremor-mcp-go:phase6-pre-rehearsal"
+ },
+ "memory_kib": {
+  "rattle": {
+   "2026-07-28": 1020,
+   "2025-11-25": 1024
+  },
+  "python": {
+   "2026-07-28": 97156,
+   "2025-11-25": 97428
+  },
+  "go": {
+   "2026-07-28": 14908,
+   "2025-11-25": 14688
+  }
+ },
+ "wrong": []
+}

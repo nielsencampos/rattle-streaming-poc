@@ -210,6 +210,29 @@ flowchart LR
 
 El [modelo de datos](data-model.es-419.md) describe cada tabla, columna y permiso.
 
+## El servidor MCP
+
+El programa que inicia un asistente de IA para preguntar sobre los terremotos. Son tres, en Rattle, Python y Go, con las mismas siete herramientas y el mismo SQL. Cada uno lee líneas de su entrada estándar, y escribe las respuestas en su salida estándar.
+
+```mermaid
+flowchart TD
+    line["Llega una línea"]
+    kind{"¿Qué pide?"}
+    protocol["Responder, sin la base de datos"]
+    values{"¿Cada valor está<br/>dentro de sus límites?"}
+    wrong["Decir qué está mal"]
+    ask["Una de las ocho consultas<br/>del contrato, con los<br/>valores separados del SQL"]
+    answer["Entregar el texto que<br/>escribió PostgreSQL"]
+
+    line --> kind
+    kind -->|"el protocolo, o<br/>la lista de herramientas"| protocol
+    kind -->|"una herramienta"| values
+    values -->|"no"| wrong
+    values -->|"sí"| ask --> answer
+```
+
+PostgreSQL escribe el texto de la respuesta, así que los tres dan los mismos bytes ([64](adr/0064-postgresql-writes-the-answer.es-419.md)). Si la conexión se cae, una pregunta se repite una vez ([66](adr/0066-a-question-is-repeated-once.es-419.md)). El de Rattle tiene su propio lector y escritor de JSON y su propio protocolo, y está probado que una pregunta solo va a PostgreSQL por una línea buena de la entrada. Los de Python y de Go usan la biblioteca oficial de cada lenguaje. La [página de los servidores](mcp.es-419.md) tiene las herramientas, los errores y cómo iniciar uno.
+
 ## El árbol del proyecto
 
 Todas las carpetas de los dos primeros niveles, y los archivos que más importan. `scripts/check_docs.py` falla si falta una carpeta aquí, o si algo de aquí no existe.
@@ -247,6 +270,7 @@ go/                      lo que verifica los programas en Rattle, en Go
   internal/              sus partes: leer, verificar, guardar, responder y el log
 measurements/            números en bruto y registros de lo que se midió
   phase-5/               la velocidad de los consumers
+  phase-6/               el ensayo, con los servidores MCP
 notebooks/               mira los resultados de nuevo, con pandas
 python/                  el producer, y lo que verifica los programas en Rattle
   migrations/            las tablas, un paso a la vez
@@ -328,7 +352,7 @@ README.md                por dónde empezar
 | El servidor MCP en Python | Python | 6 | Probado con un PostgreSQL real, también con la conexión cortada y muda |
 | La comparación de los servidores MCP | Python | 6 | Los tres responden como dice el contrato. También probada con equivocados |
 | El servidor MCP en Go | Go | 6 | Probado con un PostgreSQL real, también con la conexión cortada y muda |
-| La lectura de JSON, para el servidor MCP en Rattle | Rattle | 6 | Probada, con los textos siempre en UTF-8, y verificada con ejemplos compartidos, con el JSON de Python y con un millón de listas, una dentro de otra |
+| La lectura y la escritura de JSON, para el servidor MCP en Rattle | Rattle | 6 | Probadas, con los textos siempre en UTF-8, y verificadas con ejemplos compartidos, con el JSON de Python y con un millón de listas, una dentro de otra |
 | El protocolo MCP, para el servidor en Rattle: lo que pide cada línea, y la respuesta | Rattle | 6 | Probado, y verificado con las líneas de los clientes oficiales, las respuestas de nuestros servidores en Python y Go, y los modelos oficiales |
 | Qué recibe, pregunta y dice cada herramienta del servidor MCP en Rattle, sin IO | Rattle | 6 | Probado, y verificado con los casos, las configuraciones y las frases del contrato |
 | El servidor MCP en Rattle | Rattle | 6 | Probado, en el programa entero: una pregunta solo va a PostgreSQL por una línea buena de la entrada. Verificado con un PostgreSQL real, con las señales, y con una entrada y una salida que terminan o se traban |

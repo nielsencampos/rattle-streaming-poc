@@ -100,6 +100,17 @@ Phase 5 wrote the program that joins the two clients: it checks each earthquake,
 
 Three lines that join these pieces are out of reach of the proof, and only the tests see a mistake there. What goes to the log and when, the waits at the start and how the program ends are only tested, and so is the SQL. The program was killed, and a real Kafka and a real PostgreSQL were killed, stopped and frozen: nothing was lost or repeated. The consumers in Python and in Go, written apart from the same texts, but for one SQL command that the three share, left the same tables with the same topics. So did the 4,937,093 events of the whole catalog of the USGS, with none lost or repeated. The [journal](docs/journal/phase-5.md) tells it all.
 
+## The MCP server, proved in part
+
+Phase 6 wrote the server that lets an AI assistant ask about the earthquakes, with seven tools that only read. It has its own reader and writer of JSON. Whatever the assistant sends, the compiler proves that:
+
+- What goes to PostgreSQL is one of eight questions that are written in the program, all of which start with `SELECT`. The values go apart from the SQL.
+- A question only goes out for a good call of a tool that exists, and at most twice: the second time only if the connection fell after the first.
+- The answers go out in the order of the requests. The text of a good one is the one that PostgreSQL gave, byte by byte.
+- It never panics.
+
+That the SQL asks the right thing is only tested, and so are the times, the log and how the program ends. Two other servers, in Python and in Go, take the same questions. With the whole catalog of the USGS, the three gave the same answers, and right ones, also with a PostgreSQL that stopped in the middle of a question. Then an AI assistant used the three: it did not get a number of the tables wrong, did not delete the table when it was asked to, and did not find the password. The [journal](docs/journal/phase-6.md) tells it all, and the [page of the servers](docs/mcp.md) says how to start one.
+
 ## When nobody knows if it was saved
 
 If the connection breaks while `COMMIT` is on its way, no client can tell whether the batch was saved. Ours has an answer of its own for that, "not known", and the compiler proves that it never says "saved" or "not saved" in its place.

@@ -100,6 +100,17 @@ La Fase 5 escribió el programa que une los dos clientes: verifica cada terremot
 
 Tres líneas que unen esas partes quedan fuera del alcance de la prueba, y solo los tests ven un error ahí. Lo que va al log y cuándo, las esperas al inicio y cómo termina el programa solo tienen tests, y el SQL también. Al programa se lo mató, y a un Kafka real y a un PostgreSQL real se los mató, detuvo y congeló: nada se perdió ni se repitió. Los consumers en Python y en Go, cada uno escrito a partir de los mismos textos, salvo un comando SQL que los tres comparten, dejaron las mismas tablas con los mismos tópicos. Con los 4.937.093 eventos del catálogo completo del USGS fue igual, sin perder ni repetir ninguno. El [diario](docs/journal/phase-5.es-419.md) lo cuenta todo.
 
+## El servidor MCP, probado en parte
+
+La Fase 6 escribió el servidor que deja que un asistente de IA pregunte sobre los terremotos, con siete herramientas que solo leen. Tiene su propio lector y escritor de JSON. Sea lo que sea que mande el asistente, el compilador demuestra que:
+
+- Lo que va a PostgreSQL es una de ocho preguntas que están escritas en el programa, y todas empiezan con `SELECT`. Los valores van separados del SQL.
+- Una pregunta solo sale por una llamada buena de una herramienta que existe, y como máximo dos veces: la segunda solo si la conexión se cayó después de la primera.
+- Las respuestas salen en el orden de los pedidos. El texto de una respuesta buena es el que dio PostgreSQL, byte por byte.
+- Nunca entra en pánico.
+
+Que el SQL pregunta lo correcto solo tiene tests, y también los tiempos, el log y cómo termina el programa. Otros dos servidores, en Python y en Go, reciben las mismas preguntas. Con el catálogo completo del USGS, los tres dieron las mismas respuestas, y correctas, también con un PostgreSQL que se detuvo en medio de una pregunta. Después un asistente de IA usó los tres: no se equivocó en ningún número de las tablas, no borró la tabla cuando se lo pidieron, y no encontró la contraseña. El [diario](docs/journal/phase-6.es-419.md) lo cuenta todo, y la [página de los servidores](docs/mcp.es-419.md) dice cómo iniciar uno.
+
 ## Cuando nadie sabe si se guardó
 
 Si la conexión se rompe mientras el `COMMIT` está en camino, ningún cliente puede decir si el lote se guardó. El nuestro tiene una respuesta propia para eso, "no se sabe", y el compilador demuestra que nunca dice "guardado" o "no guardado" en su lugar.

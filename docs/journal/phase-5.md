@@ -1821,7 +1821,7 @@ Before that, `compare_consumers.py` ran the image and `uv run consume` in its tw
 
 ## A notebook looks at the rehearsal again
 
-2026-12-28, in a container in the cloud. The maintainer asked for another look at the tables of the rehearsal, in the way that they know from data work: first the shape of each table, and then the rows of the same business key side by side. [notebooks/rehearsal.ipynb](../../notebooks/rehearsal.ipynb) does it with pandas, and also gives the losses and the times. It only reads. Its packages are in a group of their own, so the programs and the images do not have them.
+2026-12-28, in a container in the cloud. The maintainer asked for another look at the tables of the rehearsal, in the way that they know from data work: first the shape of each table, and then the rows of the same business key side by side. [notebooks/rehearsal-phase-5.ipynb](../../notebooks/rehearsal-phase-5.ipynb) does it with pandas, and also gives the losses and the times. It only reads. Its packages are in a group of their own, so the programs and the images do not have them.
 
 **With 97,246 real events** it found the same as the program: no difference in the four tables, and no lost record. With tables that a test changed on purpose, it counts what is missing.
 
@@ -1835,7 +1835,7 @@ Before that, `compare_consumers.py` ran the image and `uv run consume` in its tw
 
 ### What it shows
 
-**The three left the same tables, and lost nothing.** They read the same 4,937,093 real events, everything that the USGS had from 1728 to 2026-12-27. Two programs say it, each in its own way: `rehearse.py`, inside PostgreSQL, and the [notebook](../../notebooks/rehearsal.ipynb), with pandas.
+**The three left the same tables, and lost nothing.** They read the same 4,937,093 real events, everything that the USGS had from 1728 to 2026-12-27. Two programs say it, each in its own way: `rehearse.py`, inside PostgreSQL, and the [notebook](../../notebooks/rehearsal-phase-5.ipynb), with pandas.
 
 |  | Go | Python | Rattle |
 |---|---|---|---|
