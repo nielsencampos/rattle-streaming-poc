@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](mcp.pt-BR.md) · [Español (Latinoamérica)](mcp.es-419.md)
 
-An AI assistant asks questions about the earthquakes, and a server answers them from PostgreSQL, and never changes anything. There will be three servers, in Rattle, Python and Go, and this page is the contract between them. The ones in [Python](#start-the-one-in-python) and [Go](#start-the-one-in-go) are ready. For the one in Rattle, the [plan](plan.md#the-order-of-phase-6) says when it comes.
+An AI assistant asks questions about the earthquakes, and a server answers them from PostgreSQL, and never changes anything. There are three servers, in [Rattle](#start-the-one-in-rattle), [Python](#start-the-one-in-python) and [Go](#start-the-one-in-go), and this page is the contract between them.
 
 The examples are in `testdata/mcp-v1/`:
 
@@ -145,11 +145,13 @@ What is wrong with the request itself, and not with a value, is an error of the 
 
 **Answers may come in another order.** The `id` says which request each one belongs to.
 
-**What may be different in each server,** since it comes from the library of each language:
+**What may be different in each server,** since it comes from the library of each language, or from how the server is made:
 
 - The name of the server and its version, the order of the keys, and the fields about cache and about what the server announces beyond the tools.
 - The words of an error of the protocol. Only its code is the same.
 - What happens with a line that is not JSON or not UTF-8, several requests in one line, a request before `initialize`, and a line of more than 64 KiB. No server may send anything to PostgreSQL because of them, nor stop answering good requests for more than that. The one in Go skips these lines in silence, but gives an error to a request before `initialize`.
+- What happens when a table is missing. The one in Rattle prepares all its questions when it connects, so any question gives the error, also one that does not use that table. In the ones in Python and Go, only the questions that use it do.
+- What happens to the requests that came just before the end of the input. The one in Rattle does not ask PostgreSQL anything after the end, but if the input is a file it answers everything ([decision 72](adr/0072-when-the-mcp-server-in-rattle-leaves.md)).
 
 ## Settings and log
 
@@ -167,14 +169,17 @@ The standard output belongs to the protocol, so the log goes to the standard err
 | Level | Sentence | When |
 |---|---|---|
 | `INFO` | `started: waiting for questions` | The settings are good |
-| `INFO` | `answered: TOOL, MS ms` | PostgreSQL answered, also that an event does not exist. The time includes the wait for other questions |
+| `INFO` | `answered: TOOL, MS ms` | PostgreSQL answered, also that an event does not exist. The time includes the wait for other questions. In the one in Rattle, which answers one line at a time, it starts when the server takes the line |
 | `WARNING` | `refused: TOOL, SENTENCE` | A wrong value, or an answer that is too large. The sentence is the one that the assistant got |
 | `WARNING` | `connection lost: asking again` | Before the only repetition |
+| `WARNING` | `LINES log lines lost` | Only in Rattle. Lines that found no room, counted as in the [consumers](consumer.md#lines-that-were-lost) |
 | `ERROR` | `failed: TOOL, PostgreSQL CODE: WHY` | A question that failed. `CODE` and `WHY` are as in the [consumers](consumer.md#why-it-stopped) |
 | `INFO` | `stopped: the input ended` | The assistant closed it. The code of the program is 0 |
 | `INFO` | `stopped: a signal asked for it` | SIGTERM or SIGINT. The code is 0 |
 | `ERROR` | `stopped: WHY` | A wrong setting, with the [sentence of the consumers](consumer.md#why-it-stopped) and the name of the variable. The code is 1 |
 | `ERROR` | `broke: KIND at PLACE` | An error that nobody expected, as in the [consumers](consumer.md#why-it-stopped). In a question, the assistant gets the code `-32603`, and the server goes on |
+
+The one in Rattle never sends `-32603` nor writes `broke`: it is proved that it does not panic. It leaves with code 1, and no line, if its standard input, output or error is closed when it starts, or if Linux refuses what it needs to listen to the signals and to the end of the input ([decision 72](adr/0072-when-the-mcp-server-in-rattle-leaves.md)).
 
 No line has the password, a value that the assistant sent, or an answer.
 
@@ -211,6 +216,30 @@ The program reads only environment variables, so `sh` gives it the ones of `.env
     "earthquakes": {
       "command": "sh",
       "args": ["-c", "set -a; . 'PROJECT/.env'; exec 'PROJECT/.cache/mcp-server-go'"]
+    }
+  }
+}
+```
+
+PostgreSQL has to be running here too.
+
+## Start the one in Rattle
+
+It is built in `rattle/`, on the machine that has the compiler. There is no public image of it yet:
+
+```bash
+bazel build //mcp/program:mcp_server
+cp -f bazel-bin/mcp/program/mcp_server ../.cache/mcp-server-rattle
+```
+
+The assistant starts it as the one in Go:
+
+```json
+{
+  "mcpServers": {
+    "earthquakes": {
+      "command": "sh",
+      "args": ["-c", "set -a; . 'PROJECT/.env'; exec 'PROJECT/.cache/mcp-server-rattle'"]
     }
   }
 }

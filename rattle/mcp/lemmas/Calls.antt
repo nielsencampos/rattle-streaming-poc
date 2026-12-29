@@ -1,0 +1,86 @@
+-- The calls that are quiet, one after the other.
+
+from Prim.Native.Nat use ℕ
+from Rattle.line.specs.Line use TimeRead, clock
+from Rattle.line.types use line-Broken as Broken
+from Rattle.log.specs.Output use Writing, Wrote, asked, no_room, put_out, timed, tried
+from Rattle.log.types use text-Level as Level
+from Rattle.mcp.specs.Calls use Only, Quiet, is_quiet
+from Rattle.mcp.specs.Running use Starting, is_start
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends
+from Rattle.std.specs.System.Signals use Subscribes, not_blocked, not_opened, too_late
+from Rattle.std.types use signal-Signal as Signal
+from RattleDenotation.Platform use SystemRequest
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleLanguage.Options use all
+from std.Bool use Bool, true, ◌&&◌
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- None at all.
+pub none_yet : {test : Exchange → Bool} {now : List Exchange} → Only test now now
+none_yet {now} = ([], append-nil now, refl)
+
+-- Two lists of them are one.
+both : {test : Exchange → Bool} (one other : List Exchange) → all test one ≡ true
+    → all test other ≡ true → all test (one ++ other) ≡ true
+both [] _ _ right = right
+both {test} (call ∷ rest) other left right = grind only (left, right, both {test = test} rest other)
+
+pub and_then : {test : Exchange → Bool} {one two three : List Exchange}
+    → Only test one two → Only test two three → Only test one three
+and_then {test} {one} (first, to_two, good) (second, to_three, fine) =
+    (first ++ second,
+      sym (append_assoc one first second) ∙ ap (λ now. now ++ second) to_two ∙ to_three,
+      both {test = test} first second good fine)
+
+-- One call.
+pub once : {test : Exchange → Bool} {asked : SystemRequest} {before now : List Exchange}
+    → (it : Appends asked before now) → test it.call ≡ true → Only test before now
+once it good = ([ it.call ], it.is_next, rw good refl)
+
+-- ---- The clock and the log
+
+pub ticks : (of : ℕ → ℕ) {before now : List Exchange} (found : Result ℕ Broken)
+    → TimeRead of before now found → Quiet before now
+ticks _ (Ok _) read = once read.0 (rw read.0.is_call.0 refl)
+ticks _ (Err _) read = once read.0 (rw read.0.is_call.0 refl)
+
+pub telling : {level : Level} {text : List ℕ} {before now : List Exchange}
+    → Writing level text before now → Quiet before now
+telling (timed it) = once it (rw it.is_call.0 refl)
+telling (asked one two) =
+    and_then (once one (rw one.is_call.0 refl)) (once two (rw two.is_call.0 refl))
+telling (put_out one two _ three) =
+    and_then (once one (rw one.is_call.0 refl))
+      (and_then (once two (rw two.is_call.0 refl)) (once three (rw three.is_call.0 refl)))
+
+pub told : {level : Level} {text : List ℕ} {before now : List Exchange} {went : Bool}
+    → Wrote level text before now went → Quiet before now
+told (no_room one two _) =
+    and_then (once one (rw one.is_call.0 refl)) (once two (rw two.is_call.0 refl))
+told (tried one two _ three _ _) =
+    and_then (once one (rw one.is_call.0 refl))
+      (and_then (once two (rw two.is_call.0 refl)) (once three (rw three.is_call.0 refl)))
+
+-- ---- The start
+
+-- What is quiet may be in the start too.
+pub at_start : {before now : List Exchange} → Quiet before now → Starting before now
+at_start (calls, is, good) = (calls, is, all_start calls good)
+  where
+    all_start : (calls : List Exchange) → all is_quiet calls ≡ true → all is_start calls ≡ true
+    all_start [] _ = refl
+    all_start (call ∷ rest) good = grind only (good, all_start rest)
+
+-- The signals are heard, or Linux refuses them.
+pub subscribed : {signals : List Signal} {before now : List Exchange} (made : Result ℕ ℕ)
+    → Subscribes signals before now made → Starting before now
+subscribed (Ok _) (_, one, two) =
+    and_then (once one.0 (rw one.0.is_call.0 refl)) (once two.0 (rw two.0.is_call.0 refl))
+subscribed (Err _) (too_late is _) = rw is none_yet
+subscribed (Err _) (not_opened it) = once it.0 (rw it.0.is_call.0 refl)
+subscribed (Err _) (not_blocked (_, _, (_, one, two), three)) =
+    and_then (once one.0 (rw one.0.is_call.0 refl))
+      (and_then (once two.0 (rw two.0.is_call.0 refl)) (once three (rw three.is_call.0 refl)))

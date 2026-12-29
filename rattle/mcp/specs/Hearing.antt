@@ -1,0 +1,30 @@
+-- How the input comes in: which calls read it, and which bytes and which end they gave.
+
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Numbers.Bits use little_endian
+from Rattle.mcp.specs.Calls use Quiet
+from Rattle.std.specs.System.Io use Exchange, Reads, bytes_read, count_of
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- What `poll` gets for one descriptor.
+abbrev pub entry : (descriptor events : ℕ) → List ℕ
+entry descriptor events = little_endian 4 descriptor ++ [ events, 0, 0, 0 ]
+
+-- One read of the standard input, which is the descriptor 0. The input is over only after a read
+-- that gave no byte.
+pub data Hears (before now : List Exchange) : (more : List ℕ) → (over : Bool) → Type 0 where
+  more_came : (it : Reads 0 4096 before now) → Hears before now (bytes_read it.call) false
+  ends : (it : Reads 0 4096 before now) → count_of it.call ≡ 0 → Hears before now [] true
+
+-- Any number of them, with waits between, and all the bytes that they gave. `was` says whether the
+-- input was over before.
+pub data Heard (was : Bool) (before : List Exchange)
+    : (now : List Exchange) → (more : List ℕ) → (over : Bool) → Type 0 where
+  begins : Heard was before before [] was
+  waits : (one now : List Exchange) (more : List ℕ) (over : Bool)
+      → Heard was before one more over → Quiet one now → Heard was before now more over
+  reads : (one now : List Exchange) (more next : List ℕ) (over : Bool)
+      → Heard was before one more false → Hears one now next over
+      → Heard was before now (more ++ next) over

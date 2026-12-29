@@ -119,6 +119,9 @@ cd ../python && uv run python ../scripts/check_consumer.py ../rattle/bazel-bin/c
 cd ../python && uv run python ../scripts/check_outages.py ../rattle/bazel-bin/consumer/program/consume    # the program and its servers, killed, stopped and frozen; needs Docker
 cd ../python && uv run python ../scripts/check_stops.py ../rattle/bazel-bin/consumer/program/consume    # why it stops, two at once, a full log and long waits; needs Docker
 cd ../python && uv run python ../scripts/measure_consumer.py ../rattle/bazel-bin/consumer/program/consume    # its speed and its memory, alone, in 4 minutes; needs Docker
+bazel build //mcp/program:mcp_server                    # the MCP server, for the next lines and for an assistant (docs/mcp.md)
+cd ../python && uv run python ../scripts/check_mcp.py ../rattle/bazel-bin/mcp/program/mcp_server    # its input, its output, its ends and its memory; needs Docker
+cd ../python && uv run python ../scripts/compare_mcp.py --server rattle=../rattle/bazel-bin/mcp/program/mcp_server    # what it answers, compared with the contract; needs Docker
 bazel build //log/teller                                # a program that writes log lines, for the next line
 python3 ../scripts/check_log.py bazel-bin/log/teller/teller    # with a full pipe, a closed one and a full disk; needs strace
 ../scripts/check_rattle.sh                              # proves everything, prints the summary for the PR

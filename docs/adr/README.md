@@ -77,3 +77,4 @@ An ADR (architecture decision record) is a short note about one decision: the co
 | 69 | [JSON is written from values that are always good](0069-json-is-written-from-values.md) |
 | 70 | [Which error of MCP comes first, in Rattle](0070-which-error-comes-first.md) |
 | 71 | [The answers of MCP are specified by what a reader finds](0071-an-answer-is-what-a-reader-finds.md) |
+| 72 | [When the MCP server in Rattle leaves](0072-when-the-mcp-server-in-rattle-leaves.md) |

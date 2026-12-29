@@ -30,7 +30,7 @@ flowchart LR
     consumer["Consumer<br/>Rattle"]
     others["Consumers que o conferem<br/>Python e Go"]
     postgres[("PostgreSQL 19.0<br/>banco tremor")]
-    mcp["Servidores MCP<br/>Python e Go, com Rattle planejado"]
+    mcp["Servidores MCP<br/>Rattle, Python e Go"]
     migrations["Migrations<br/>Alembic"]
 
     usgs --> producer --> kafka --> consumer --> postgres
@@ -256,7 +256,7 @@ rattle/                  o que é provado
   json/                  lê e escreve JSON, para o servidor MCP
   line/                  o socket dos dois clientes, com limite de tempo
   log/                   as linhas de log
-  mcp/                   o que cada ferramenta do servidor MCP recebe, pergunta e diz
+  mcp/                   o servidor MCP: ferramentas, perguntas, entrada, saída e programa
   tremor_kafka/          o cliente Kafka: mensagens, CRC32C e o laço
   tremor_mcp/            lê as linhas de um assistente de IA e escreve as respostas
   tremor_pg/             o cliente PostgreSQL: mensagens, senha e sessão
@@ -322,11 +322,11 @@ README.md                por onde começar
 | A comparação do que os consumers deixam | Python | 5 | O resultado dos três é igual, também com o catálogo inteiro da USGS. Também testada com outros errados |
 | Os outros dois consumers, que o conferem | Python e Go | 5 | Prontos |
 | O servidor MCP em Python | Python | 6 | Testado com um PostgreSQL de verdade, também com a conexão cortada e muda |
-| A comparação dos servidores MCP | Python | 6 | Os de Python e Go respondem como o contrato diz. Também testada com errados |
+| A comparação dos servidores MCP | Python | 6 | Os três respondem como o contrato diz. Também testada com errados |
 | O servidor MCP em Go | Go | 6 | Testado com um PostgreSQL de verdade, também com a conexão cortada e muda |
 | A leitura de JSON, para o servidor MCP em Rattle | Rattle | 6 | Provada, com os textos sempre em UTF-8, e testada com exemplos compartilhados, com o JSON do Python e com um milhão de listas, uma dentro da outra |
 | O protocolo MCP, para o servidor em Rattle: o que cada linha pede, e a resposta | Rattle | 6 | Provado, e testado com as linhas dos clientes oficiais, as respostas dos nossos servidores em Python e Go, e os modelos oficiais |
 | O que cada ferramenta do servidor MCP em Rattle recebe, pergunta e diz, sem IO | Rattle | 6 | Provado, e testado com os casos, as configurações e as frases do contrato |
-| O servidor MCP em Rattle | Rattle | 6 | Planejado |
+| O servidor MCP em Rattle | Rattle | 6 | Provado, no programa inteiro: uma pergunta só vai ao PostgreSQL se veio de uma linha boa da entrada. Testado com um PostgreSQL de verdade, com os sinais, e com uma entrada e uma saída que terminam ou travam |
 
 Os motivos de cada escolha estão nas [decisões](adr/README.pt-BR.md), e a ordem do trabalho está no [plano](plan.pt-BR.md).

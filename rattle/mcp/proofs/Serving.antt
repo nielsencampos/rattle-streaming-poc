@@ -1,0 +1,332 @@
+-- The calls of the conversation, line after line.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Serving {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.mcp.crate.needs {𝓁} as needs
+from Prim.Native.Nat use ℕ
+from Rattle.json.specs.Written use IsLine
+from Rattle.mcp.specs.Calls use Quiet
+from Rattle.mcp.specs.Feeding use Stands
+from Rattle.mcp.specs.Hearing use Heard
+from RattleStatements.Proofs.OwnCalls use own_steps
+from Rattle.mcp.specs.Lemmas.Calls use and_then, none_yet, ticks
+from Rattle.mcp.specs.Lemmas.Feeding use is_next
+from Rattle.mcp.specs.Serving use
+    Alone, Conversed, Means, Next, Served, Serving, Stopped, after_lines, alone, answered, answers,
+    asks, begins, closes, converses, cut, handles, hears, inquires, leaves, rests, silent, so_far,
+    unanswered, unread, waits, without
+from Rattle.mcp.types use
+    feeding-Feed as Feed, tools-Tool as Tool, trying-Database as Database, waiting-End as End
+from Rattle.pg_client.types use connection-Connection as Connection
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.tremor_mcp.specs.Protocol use Row
+from Rattle.tremor_mcp.types use Decision, Server
+from Rattle.tremor_mcp.specs.Answers use Answers
+from RattleGenerated.Prelude use None, Ok, Option, Result, Some, ⊤
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev no_tool : {found : Option Tool} {tool : Tool} → found ≡ None → found ≡ Some tool → ⊥
+no_tool {tool = tool} none some =
+    subst (λ (found : Option Tool). elim found [ None ↦ ⊤ | Some _ ↦ ⊥ ]) (sym none ∙ some) tt
+
+-- ---- A question
+
+pub serving-consult-io-why-always : needs.serving-consult-io-why-always-goal
+serving-consult-io-why-always known =
+    own_steps λ now quiet. waits (and_then known.is_ready.ensures.io quiet)
+
+pub serving-consult-io-returns-then-is_ready : needs.serving-consult-io-returns-then-is_ready-goal
+serving-consult-io-returns-then-is_ready known =
+    record { plain = tt; io = leaves _ (and_then known.is_ready.ensures.io known.why.ensures.io); }
+
+pub serving-consult-io-inquire-outcome-always
+    : needs.serving-consult-io-inquire-outcome-always-goal
+serving-consult-io-inquire-outcome-always known =
+    own_steps λ now inquiring. inquires _ known.is_ready.ensures.io inquiring
+
+pub serving-consult-io-why-then-is_cut-always
+    : needs.serving-consult-io-why-then-is_cut-always-goal
+serving-consult-io-why-then-is_cut-always known =
+    own_steps λ now quiet.
+      rests _ _ _ _ known.is_ready.ensures.io known.inquire-outcome.ensures.io quiet
+
+pub serving-consult-io-returns-then-is_cut : needs.serving-consult-io-returns-then-is_cut-goal
+serving-consult-io-returns-then-is_cut known =
+    record {
+      plain = tt;
+      io = cut _ _ _ _ _ known.is_ready.ensures.io known.inquire-outcome.ensures.io
+        (sym known.is_cut.ensures.value ∙ known.if-is_cut.is) known.why-then-is_cut.ensures.io;
+    }
+
+pub serving-consult-io-time_now-always : needs.serving-consult-io-time_now-always-goal
+serving-consult-io-time_now-always known =
+    own_steps λ now quiet.
+      rests _ _ _ _ known.is_ready.ensures.io known.inquire-outcome.ensures.io quiet
+
+pub serving-consult-io-tell-always : needs.serving-consult-io-tell-always-goal
+serving-consult-io-tell-always known =
+    own_steps λ now quiet.
+      rests _ _ _ _ known.is_ready.ensures.io known.inquire-outcome.ensures.io
+        (and_then known.time_now.ensures.io quiet)
+
+pub serving-consult-io-returns : needs.serving-consult-io-returns-goal
+serving-consult-io-returns known =
+    let tells = rw (known.as_str.ensures.value) at known.answer-answer.ensures.line in
+    record {
+      plain = tt;
+      io = answered _ _ _ _ _ _ _ known.is_ready.ensures.io known.inquire-outcome.ensures.io
+        (and_then known.time_now.ensures.io known.tell.ensures.io) known.said-text.ensures.value
+        (_, known.whole.ensures.value, tells);
+    }
+
+-- ---- A line
+
+-- What `decide` said of the line.
+meant : {line : List ℕ} {started : Bool} {decision found : Decision}
+    → ((message : _) → IsLine message line → Row started message decision)
+    → (((message : _) → ¬ (IsLine message line)) → decision ≡ Decision.Silence)
+    → decision ≡ found → Means line started found
+meant {line} {started} row none is = subst (Means line started) is (row, none)
+
+-- An answer of the protocol, with its break.
+replied : {decision : Decision} {server : Server} {line out : List ℕ}
+    → (value : _) × IsLine value line × Answers decision server value → out ≡ line ++ [ 10 ]
+    → Alone server decision (Some out)
+replied {decision = Decision.Silence} (_, _, none) _ = elim none [ ]
+replied {decision = Decision.Ask _} (_, _, none) _ = elim none [ ]
+replied {decision = Decision.Refuse _ _} it is = (_, ap Some is, it)
+replied {decision = Decision.Reply _ _} it is = (_, ap Some is, it)
+
+abbrev is_ask : Decision → Bool
+is_ask (Decision.Ask _) = true
+is_ask _ = false
+
+-- A decision that has no answer, and is no question, is silence.
+silence : {decision : Decision} {server : Server} → is_ask decision ≡ false
+    → (decision ≡ Decision.Silence) ⊎ ((call : _) × (decision ≡ Decision.Ask call))
+    → Alone server decision None
+silence _ (inl is) = rw is refl
+silence {decision} not_one (inr (_, is)) =
+    let wrong = sym not_one ∙ ap is_ask is in
+    elim (subst (λ (asks : Bool). elim asks [ true ↦ ⊥ | false ↦ ⊤ ]) wrong tt) [ ]
+
+pub serving-handle-io-returns-in_default : needs.serving-handle-io-returns-in_default-goal
+serving-handle-io-returns-in_default known =
+    let means = meant known.decide-decision.ensures.row known.decide-decision.ensures.no_message
+          refl in
+    let no_ask : is_ask known.decide-decision.result ≡ false =
+        elim known.in_default.is [
+          inl it ↦ rw it.is refl
+        | inr (inl it) ↦ rw it.is refl
+        | inr (inr it) ↦ rw it.is refl
+        ] in
+    elim known.match-answer.branch [
+      inl way ↦
+        record {
+          plain = tt;
+          io = rw (known.decide-decision.ensures.next, way.answer-is) (alone _ _ _ _ _ means
+            known.time_now-since.ensures.io
+            (replied (rw way.in-Some.is at known.answer.ensures.value) way.whole.ensures.value));
+        }
+    | inr way ↦
+        let none = rw way.in-None.is at known.answer.ensures.value in
+        record {
+          plain = tt;
+          io = rw (known.decide-decision.ensures.next, way.answer-is) (alone _ _ _ _ _ means
+            known.time_now-since.ensures.io (silence no_ask none));
+        }
+    ]
+
+pub serving-handle-io-returns-else-named : needs.serving-handle-io-returns-else-named-goal
+serving-handle-io-returns-else-named known =
+    let means = meant known.decide-decision.ensures.row known.decide-decision.ensures.no_message
+          known.in-Ask.is in
+    record {
+      plain = tt;
+      io = rw (known.decide-decision.ensures.next, known.in-Ask.is)
+        (alone _ _ _ _ _ means known.time_now-since.ensures.io
+          (_, refl, inl (λ tool is. no_tool known.in-None-named.is
+              (known.named-tool.ensures.only tool (is ∙ sym (known.name.ensures.value))),
+            (_, known.whole-else-named.ensures.value,
+            known.no_such_tool.ensures.line))));
+    }
+
+pub serving-handle-io-consult-always : needs.serving-handle-io-consult-always-goal
+serving-handle-io-consult-always known =
+    let means = meant known.decide-decision.ensures.row known.decide-decision.ensures.no_message
+          known.in-Ask.is in
+    let called = known.named-tool.ensures.found _ known.in-Some-named.is
+          ∙ known.name.ensures.value in
+    let good = rw (known.arguments.ensures.value) at (known.ask.ensures.good _ known.in-Ok.is) in
+    own_steps λ now consulting.
+      asks _ _ _ (means, (_, called, good)) known.time_now-since.ensures.io consulting
+
+pub serving-handle-io-tell-always : needs.serving-handle-io-tell-always-goal
+serving-handle-io-tell-always known =
+    own_steps λ now quiet. waits (and_then known.time_now-since.ensures.io quiet)
+
+pub serving-handle-io-returns : needs.serving-handle-io-returns-goal
+serving-handle-io-returns known =
+    let means = meant known.decide-decision.ensures.row known.decide-decision.ensures.no_message
+          known.in-Ask.is in
+    let called = known.named-tool.ensures.found _ known.in-Some-named.is
+          ∙ known.name.ensures.value in
+    elim known.match-ask.branch [
+      inl way ↦
+        let good = rw (known.arguments.ensures.value) at (known.ask.ensures.good _ way.in-Ok.is) in
+        record {
+          plain = tt;
+          io = rw (way.value-is, way.io-is, known.decide-decision.ensures.next, known.in-Ask.is)
+            (asks _ _ _ _ _ _ _ _ (means, (_, called, good))
+              known.time_now-since.ensures.io way.consult.ensures.io);
+        }
+    | inr way ↦
+        let refuses = rw (known.arguments.ensures.value)
+              at (known.ask.ensures.bad _ way.in-Err.is) in
+        let tells = rw (way.as_str.ensures.value, way.text.ensures.value)
+              at way.answer-answer.ensures.line in
+        record {
+          plain = tt;
+          io = rw (way.value-is, way.io-is, known.decide-decision.ensures.next, known.in-Ask.is)
+            (alone _ _ _ _ _ means (and_then known.time_now-since.ensures.io way.tell.ensures.io)
+              (_, refl, inr (_, _, called, refuses, (_, way.whole-in-Err.ensures.value, tells))));
+        }
+    ]
+
+-- ---- All the lines
+
+-- A line came, and it is the next one.
+abbrev Came : Server → Database → (before now : List Exchange) → Feed → (line : List ℕ)
+    → (started : Bool) → Option Connection → Type 0
+Came server database before now feed line started link =
+    (input : List ℕ) × (seen : List (List ℕ))
+    × Conversed server database before now feed.over input seen started link
+    × Next feed.over input seen line
+    × Stands feed (seen ++ [ line ]) input
+
+came : {server : Server} {database : Database} {before one now : List Exchange} {old new : Feed}
+    {result : Result (List ℕ) End} {line lent : List ℕ} {started : Bool}
+    {link : Option Connection}
+    → (input : List ℕ) × (seen : List (List ℕ))
+      × Conversed server database before one old.over input seen started link
+      × Stands old seen input
+    → (more : List ℕ) × Heard old.over one now more new.over
+      × ((seen : List (List ℕ)) (input : List ℕ) (line : List ℕ) → Stands old seen input
+        → result ≡ Ok line → Stands new (seen ++ [ line ]) (input ++ more))
+    → result ≡ Ok line → lent ≡ line
+    → Came server database before now new lent started link
+came {server} {database} {before} {now = now} {new = new} {line} {started = started} {link = link}
+    (input, seen, so, stood) (more, heard, goes) is lends =
+    let stands = goes seen input line stood is in
+    subst (λ line. Came server database before now new line started link) (sym lends)
+      (_, _, hears _ _ _ _ _ _ _ _ _ so heard, is_next stands, stands)
+
+pub serving-converse-io-lines-init : needs.serving-converse-io-lines-init-goal
+serving-converse-io-lines-init known =
+    ([], [], rw (known.new-conversation.ensures.value, known.new-feed.ensures.goes_on) begins,
+      known.new-feed.ensures.starts)
+
+pub serving-converse-io-next_line-always : needs.serving-converse-io-next_line-always-goal
+serving-converse-io-next_line-always known =
+    let (_, _, so, _) = known.lines.invariant in
+    own_steps λ now (_, _, heard).
+      so_far _ (after_lines _ _ _ _ (hears _ _ _ _ _ _ _ _ _ so heard))
+
+pub serving-converse-io-returns-in-Err : needs.serving-converse-io-returns-in-Err-goal
+serving-converse-io-returns-in-Err known =
+    let (_, _, so, _) = known.lines.invariant in
+    record {
+      plain = tt;
+      io = after_lines _ _ _ _ (hears _ _ _ _ _ _ _ _ _ so known.next_line.ensures.io.1);
+    }
+
+pub serving-converse-io-handle-given-always : needs.serving-converse-io-handle-given-always-goal
+serving-converse-io-handle-given-always known =
+    let (_, _, so, next, _) = came known.lines.invariant known.next_line.ensures.io known.in-Ok.is
+          known.deref.ensures.value in
+    own_steps λ now handling. handles _ _ _ _ _ _ _ so next handling
+
+pub serving-converse-io-put-always : needs.serving-converse-io-put-always-goal
+serving-converse-io-put-always known =
+    let (_, _, so, next, _) = came known.lines.invariant known.next_line.ensures.io known.in-Ok.is
+          known.deref.ensures.value in
+    let same : known.handle-given.result.0 ≡ Ok (Some known.deref-in-Some.result.now) = grind in
+    let handled = rw same at known.handle-given.ensures.io in
+    own_steps λ now (_, puts). so_far _ (unread _ _ _ _ _ _ _ _ _ _ _ so next handled puts)
+
+pub serving-converse-io-returns-in-Err-2 : needs.serving-converse-io-returns-in-Err-2-goal
+serving-converse-io-returns-in-Err-2 known =
+    let (_, _, so, next, _) = came known.lines.invariant known.next_line.ensures.io known.in-Ok.is
+          known.deref.ensures.value in
+    let same : known.handle-given.result.0 ≡ Ok (Some known.deref-in-Some.result.now) = grind in
+    let handled = rw same at known.handle-given.ensures.io in
+    let puts = rw known.in-Err-put.is at known.put.ensures.io in
+    record { plain = tt; io = unread _ _ _ _ _ _ _ _ _ _ _ so next handled puts.1; }
+
+pub serving-converse-io-returns-in-Err-3 : needs.serving-converse-io-returns-in-Err-3-goal
+serving-converse-io-returns-in-Err-3 known =
+    let (_, _, so, next, _) = came known.lines.invariant known.next_line.ensures.io known.in-Ok.is
+          known.deref.ensures.value in
+    let handled = rw known.in-Err-given.is at known.handle-given.ensures.io in
+    record { plain = tt; io = unanswered _ _ _ _ _ _ _ _ _ so next handled; }
+
+pub serving-converse-io-lines-preserved : needs.serving-converse-io-lines-preserved-goal
+serving-converse-io-lines-preserved known =
+    let (_, _, so, next, stands) = came known.lines.invariant known.next_line.ensures.io
+          known.in-Ok.is known.deref.ensures.value in
+    elim known.match-given-in-Ok.branch [
+      inl way ↦
+        let same : known.handle-given.result.0 ≡ Ok (Some way.deref-in-Some.result.now) = grind in
+        let handled = rw same at known.handle-given.ensures.io in
+        let puts = rw way.in-Ok-put.is at way.put.ensures.io in
+        (_, _, rw way.io-is (answers _ _ _ _ _ _ _ _ _ _ _ _ so next handled puts), stands)
+    | inr way ↦
+        let same : known.handle-given.result.0 ≡ Ok None = grind in
+        let handled = rw same at known.handle-given.ensures.io in
+        (_, _, rw way.io-is (silent _ _ _ _ _ _ _ _ _ _ so next handled), stands)
+    ]
+
+-- ---- The end
+
+pub serving-serve-io-tell-always : needs.serving-serve-io-tell-always-goal
+serving-serve-io-tell-always known =
+    own_steps λ now quiet. rests _ _ known.converse-end.ensures.io quiet
+
+pub serving-serve-io-tell-in-Input-always : needs.serving-serve-io-tell-in-Input-always-goal
+serving-serve-io-tell-in-Input-always known =
+    own_steps λ now quiet. rests _ _ known.converse-end.ensures.io quiet
+
+pub serving-serve-io-close-always : needs.serving-serve-io-close-always-goal
+serving-serve-io-close-always known =
+    let quiet : Quiet known.converse-end.io known.match-end.io =
+        elim known.match-end.branch [
+          inl way ↦ rw way.io-is way.tell.ensures.io
+        | inr (inl way) ↦ rw way.io-is way.tell-in-Input.ensures.io
+        | inr (inr way) ↦ rw way.io-is none_yet
+        ] in
+    let stopped = rw known.in-Some.is at known.converse-end.ensures.io in
+    own_steps λ now closing. Serving.closes _ _ _ stopped quiet closing
+
+pub serving-serve-io-returns : needs.serving-serve-io-returns-goal
+serving-serve-io-returns known =
+    let quiet : Quiet known.converse-end.io known.match-end.io =
+        elim known.match-end.branch [
+          inl way ↦ rw way.io-is way.tell.ensures.io
+        | inr (inl way) ↦ rw way.io-is way.tell-in-Input.ensures.io
+        | inr (inr way) ↦ rw way.io-is none_yet
+        ] in
+    elim known.after-match-link.branch [
+      inl way ↦
+        let stopped = rw way.in-Some.is at known.converse-end.ensures.io in
+        record {
+          plain = tt;
+          io = rw way.io-is (Served.closes _ _ _ stopped quiet way.close.ensures.io);
+        }
+    | inr way ↦
+        let stopped = rw way.in-None.is at known.converse-end.ensures.io in
+        record { plain = tt; io = rw way.io-is (without _ stopped quiet); }
+    ]

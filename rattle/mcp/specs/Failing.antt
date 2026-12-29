@@ -10,7 +10,7 @@ from Rattle.pg_client.types use cause-Cause as Cause
 from Rattle.pg_codec.specs.Tag use same
 from Rattle.session.specs.Rules use passes
 from RattleGenerated.Prelude use Option, Some
-from native.Bool use eqb, leb
+from native.Bool use eqb, leb, ltb
 from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Logic use ◌≢◌
@@ -59,13 +59,15 @@ why_of _ = Why.Unexpected
 -- ---- For the assistant
 
 -- 57014 is PostgreSQL's limit of time. `passes` is the list of ADR 30, of the errors that pass by
--- themselves. 68 is the letter `D`, of a row: only a row that is too large is an answer that is.
+-- themselves. 68 is the letter `D`, of a row: only a row above the limit is an answer that is too
+-- large. The client gives the same error for a size below 4, which no message has.
 abbrev pub sentence_of : Cause → Sentence
 sentence_of (Cause.Line (Broken.Defect _)) = Sentence.AnError
 sentence_of (Cause.Line Broken.Descriptor) = Sentence.AnError
 sentence_of (Cause.Line _) = Sentence.NoAnswer
 sentence_of Cause.Itself = Sentence.NoAnswer
-sentence_of (Cause.Size kind _ _) = cond (eqb kind 68) Sentence.TooLarge Sentence.AnError
+sentence_of (Cause.Size kind size limit) =
+    cond (eqb kind 68 && ltb limit size) Sentence.TooLarge Sentence.AnError
 sentence_of (Cause.Server problem) =
     cond (same problem.code (bytes "57014")) Sentence.TookTooLong
       (cond (passes problem.code) Sentence.NoAnswer Sentence.AnError)

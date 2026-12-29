@@ -499,6 +499,8 @@ def outages(
             relay.open = False
             ask("it fell, and does not open")
             relay.open = True
+            # A server may prepare all its questions when it connects, and the lock would stop that.
+            ask("it opens before the lock")
             with owner.transaction():
                 owner.execute("LOCK TABLE earthquakes")
                 ask("a question of more than 5 seconds")
@@ -529,6 +531,7 @@ def outages(
         ("it falls twice", f"error: {NO_ANSWER}", [AGAIN, FELL]),
         ("it is there again", answer, [ANSWERED]),
         ("it fell, and does not open", f"error: {NO_ANSWER}", [AGAIN, FELL]),
+        ("it opens before the lock", answer, [ANSWERED]),
         ("a question of more than 5 seconds", f"error: {TOO_LONG}", [f"{failed} 57014: WHY"]),
         ("a table is missing", f"error: {AN_ERROR}", [f"{failed} 42P01: WHY"]),
         (

@@ -1,0 +1,309 @@
+-- The calls of the waits, of the input, of the output and of the log.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Waiting {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.mcp.crate.needs {𝓁} as needs
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.mcp.specs.Calls use Puts, Quiet, begins, waits, writes
+from Rattle.mcp.specs.Feeding use Stands
+from Rattle.mcp.specs.Hearing use Hears, ends, more_came, reads
+from Rattle.mcp.specs.Hearing use begins as nothing_yet, waits as waits_more
+from Rattle.mcp.specs.Lemmas.Calls use and_then, none_yet, once, told, telling
+from Rattle.mcp.specs.Lemmas.Moving use
+    count_is, count_none, heard_more, heard_on, nothing_read, put_some
+from Rattle.std.specs.Lemmas.Io use take-drop
+from Rattle.std.specs.System.Io use Exchange, bytes_read, count_of
+from Rattle.std.types use io-Errno as Errno
+from RattleSpecs.SystemCalls use next_entry, no_entries
+from RattleStatements.Proofs.OwnCalls use own_steps
+from native.List use drop, take
+from std.Bool use true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- An error of Linux, by its number.
+abbrev errno : ℕ → Errno
+errno number = record { field-0 = number; }
+
+-- ---- The log
+
+pub telling-impl-Teller-tell-io-write-always : needs.telling-impl-Teller-tell-io-write-always-goal
+telling-impl-Teller-tell-io-write-always known = own_steps λ now writing. telling writing
+
+pub telling-impl-Teller-tell-io-returns-then-not-write
+    : needs.telling-impl-Teller-tell-io-returns-then-not-write-goal
+telling-impl-Teller-tell-io-returns-then-not-write known =
+    record { plain = tt; io = told known.write.ensures.io; }
+
+-- The line that says how many were lost, or none.
+pub telling-impl-Teller-tell-io-write-2-always
+    : needs.telling-impl-Teller-tell-io-write-2-always-goal
+telling-impl-Teller-tell-io-write-2-always known =
+    let before : Quiet known.io.old known.if-lost-gt0.io =
+        elim known.if-lost-gt0.branch [
+          inl way ↦ rw way.io-is (told way.write.ensures.io)
+        | inr way ↦ rw way.io-is none_yet
+        ] in
+    own_steps λ now writing. and_then before (telling writing)
+
+pub telling-impl-Teller-tell-io-returns : needs.telling-impl-Teller-tell-io-returns-goal
+telling-impl-Teller-tell-io-returns known =
+    let before : Quiet known.io.old known.if-lost-gt0.io =
+        elim known.if-lost-gt0.branch [
+          inl way ↦ rw way.io-is (told way.write.ensures.io)
+        | inr way ↦ rw way.io-is none_yet
+        ] in
+    record { plain = tt; io = and_then before (told known.write-2.ensures.io); }
+
+-- ---- The waits
+
+pub waiting-is_ready-poll-requires-clause-buffer_1_form
+    : needs.waiting-is_ready-poll-requires-clause-buffer_1_form-goal
+waiting-is_ready-poll-requires-clause-buffer_1_form known =
+    rw known.entry-asked.ensures.value (next_entry no_entries)
+
+pub waiting-is_ready-io-poll-requires : needs.waiting-is_ready-io-poll-requires-goal
+waiting-is_ready-io-poll-requires known =
+    record {
+      plain = record {
+        buffer_1_not_empty = omega;
+        buffer_1 = known.entry-asked.range-length;
+        buffer_1_form = rw known.entry-asked.ensures.value (next_entry no_entries);
+      };
+      io = tt;
+    }
+
+pub waiting-wait_for-poll-answer-requires-clause-buffer_1_form
+    : needs.waiting-wait_for-poll-answer-requires-clause-buffer_1_form-goal
+waiting-wait_for-poll-answer-requires-clause-buffer_1_form known =
+    rw known.entries-asked.ensures.value (next_entry (next_entry no_entries))
+
+pub waiting-wait_for-io-poll-answer-requires
+    : needs.waiting-wait_for-io-poll-answer-requires-goal
+waiting-wait_for-io-poll-answer-requires known =
+    record {
+      plain = record {
+        buffer_1_not_empty = omega;
+        buffer_1 = known.entries-asked.range-length;
+        buffer_1_form = rw known.entries-asked.ensures.value (next_entry (next_entry no_entries));
+      };
+      io = tt;
+    }
+
+-- ---- The input
+
+pub waiting-read_piece-io-read-always : needs.waiting-read_piece-io-read-always-goal
+unfolding native.List.replicate
+waiting-read_piece-io-read-always known = own_steps λ now reading. (_, _, more_came reading)
+
+pub waiting-read_piece-io-returns : needs.waiting-read_piece-io-returns-goal
+unfolding native.List.replicate
+waiting-read_piece-io-returns known =
+    let (it, starts, answer) = known.read.ensures.io in
+    let feed = known.args.feed in
+    let ended : count_of it.call ≡ 0
+          → ((seen : List (List ℕ)) (input : List ℕ)
+            → Stands feed.old seen input → Stands feed.new seen input)
+          → feed.new.over ≡ true
+          → (more : List ℕ) × Hears known.io.old known.read.io more feed.new.over
+            × ((seen : List (List ℕ)) (input : List ℕ)
+              → Stands feed.old seen input → Stands feed.new seen (input ++ more)) =
+        λ none goes over.
+          ([], rw over (ends it none),
+            λ seen input stood. rw (append-nil input) (goes seen input stood)) in
+    elim known.match-read.branch [
+      inl way ↦
+        let count = count_is errno it.call _ _ answer way.in-Ok.is in
+        elim way.if-count-eq0.branch [
+          inl one ↦
+            record {
+              plain = tt;
+              io = ended (count ∙ one.if-count-eq0.is) one.end.ensures.value one.end.ensures.over;
+            }
+        | inr one ↦
+            let same : one.split_at.result.0.now ≡ bytes_read it.call =
+                one.split_at.ensures.front
+                ∙ ap (λ count. take count known.borrow-read.new) (sym count) ∙ starts in
+            record {
+              plain = tt;
+              io = (one.split_at.result.0.now,
+                rw (one.add.ensures.goes_on, same) (more_came it), one.add.ensures.value);
+            }
+        ]
+    | inr way ↦
+        let none = count_none errno it.call _ _ answer way.in-Err.is in
+        elim way.if-not-passes.branch [
+          inl one ↦
+            record {
+              plain = tt;
+              io = ended none one.end-then-not-passes.ensures.value
+                one.end-then-not-passes.ensures.over;
+            }
+        | inr one ↦
+            record {
+              plain = tt;
+              io = (bytes_read it.call,
+                rw (one.end-feed, known.requires.plain.over) (more_came it),
+                λ seen input stood.
+                  rw (nothing_read it.call none, append-nil input, one.end-feed) stood);
+            }
+        ]
+    ]
+
+pub waiting-next_line-io-pieces-init : needs.waiting-next_line-io-pieces-init-goal
+waiting-next_line-io-pieces-init known =
+    ([], nothing_yet, λ seen input stands. rw (append-nil input) stands)
+
+pub waiting-next_line-io-wait_for-always : needs.waiting-next_line-io-wait_for-always-goal
+waiting-next_line-io-wait_for-always known =
+    let (_, heard, _) = known.pieces.invariant in
+    own_steps λ now quiet. (_, _, waits_more _ _ _ _ heard quiet)
+
+pub waiting-next_line-io-returns-in-Signal : needs.waiting-next_line-io-returns-in-Signal-goal
+waiting-next_line-io-returns-in-Signal known =
+    let (_, heard, _) = known.pieces.invariant in
+    let over = known.next.ensures.over in
+    record {
+      plain = tt;
+      io = (_, heard_on heard (ap (λ feed. feed.over) known.end-feed ∙ over)
+          known.wait_for.ensures.io,
+        λ _ _ _ _ never. absurd (grind only (never)));
+    }
+
+pub waiting-next_line-io-returns-in-Refused : needs.waiting-next_line-io-returns-in-Refused-goal
+waiting-next_line-io-returns-in-Refused known =
+    let (_, heard, _) = known.pieces.invariant in
+    let over = known.next.ensures.over in
+    record {
+      plain = tt;
+      io = (_, heard_on heard (ap (λ feed. feed.over) known.end-feed ∙ over)
+          known.wait_for.ensures.io,
+        λ _ _ _ _ never. absurd (grind only (never)));
+    }
+
+pub waiting-next_line-io-read_piece-always : needs.waiting-next_line-io-read_piece-always-goal
+waiting-next_line-io-read_piece-always known =
+    let (_, heard, _) = known.pieces.invariant in
+    let is_open = sym known.next.ensures.over ∙ known.if-over.is in
+    own_steps λ now (_, _, hears). (_, _, heard_more heard is_open known.wait_for.ensures.io hears)
+
+pub waiting-next_line-io-pieces-preserved : needs.waiting-next_line-io-pieces-preserved-goal
+waiting-next_line-io-pieces-preserved known =
+    let (more, heard, stands) = known.pieces.invariant in
+    let over = known.next.ensures.over in
+    let quiet = known.wait_for.ensures.io in
+    let still
+          : (seen : List (List ℕ)) (input : List ℕ) → Stands known.args.feed.old seen input
+          → Stands known.borrow-next.new seen (input ++ more) = λ seen input stood.
+        known.next.ensures.none seen _ (stands seen input stood) known.in-None.is in
+    elim known.match-wait_for.branch [
+      inl way ↦
+        rw (way.feed-is, way.io-is)
+          (more, heard_on heard over quiet, still)
+    | inr way ↦
+        let (next, hears, goes) = way.read_piece.ensures.io in
+        let is_open = sym known.next.ensures.over ∙ known.if-over.is in
+        rw (way.feed-is, way.io-is)
+          (more ++ next, heard_more heard is_open quiet hears,
+            λ seen input stood.
+              subst (Stands way.borrow-read_piece.new seen) (append_assoc input more next)
+                (goes seen (input ++ more) (still seen input stood)))
+    ]
+
+-- ---- The output
+
+pub waiting-put-io-pieces-init : needs.waiting-put-io-pieces-init-goal
+waiting-put-io-pieces-init known = begins
+
+pub waiting-put-io-wait_for-always : needs.waiting-put-io-wait_for-always-goal
+waiting-put-io-wait_for-always known =
+    own_steps λ now quiet. (_, waits _ _ _ known.pieces.invariant quiet)
+
+pub waiting-put-io-returns-in-Signal : needs.waiting-put-io-returns-in-Signal-goal
+waiting-put-io-returns-in-Signal known =
+    record { plain = tt; io = (_, waits _ _ _ known.pieces.invariant known.wait_for.ensures.io); }
+
+pub waiting-put-io-returns-in-Refused : needs.waiting-put-io-returns-in-Refused-goal
+waiting-put-io-returns-in-Refused known =
+    record { plain = tt; io = (_, waits _ _ _ known.pieces.invariant known.wait_for.ensures.io); }
+
+pub waiting-put-io-is_ready-always : needs.waiting-put-io-is_ready-always-goal
+waiting-put-io-is_ready-always known =
+    let before = waits _ _ _ known.pieces.invariant known.wait_for.ensures.io in
+    own_steps λ now quiet. (_, waits _ _ _ before quiet)
+
+pub waiting-put-io-returns-then-idle-ge5 : needs.waiting-put-io-returns-then-idle-ge5-goal
+waiting-put-io-returns-then-idle-ge5 known =
+    let before = waits _ _ _ known.pieces.invariant known.wait_for.ensures.io in
+    let quiet : Quiet known.wait_for.io known.after-if-over.io =
+        elim known.after-if-over.branch [
+          inl way ↦ rw way.io-is (elim way.after-if-over-in-Nothing.branch [
+              inl one ↦ rw one.io-is none_yet
+            | inr one ↦ rw one.io-is one.is_ready.ensures.io
+            ])
+        | inr way ↦ rw way.io-is way.is_ready.ensures.io
+        ] in
+    record { plain = tt; io = (_, waits _ _ _ before quiet); }
+
+pub waiting-put-io-pieces-preserved : needs.waiting-put-io-pieces-preserved-goal
+waiting-put-io-pieces-preserved known =
+    let before = waits _ _ _ known.pieces.invariant known.wait_for.ensures.io in
+    let quiet : Quiet known.wait_for.io known.after-if-over.io =
+        elim known.after-if-over.branch [
+          inl way ↦ rw way.io-is (elim way.after-if-over-in-Nothing.branch [
+              inl one ↦ rw one.io-is none_yet
+            | inr one ↦ rw one.io-is one.is_ready.ensures.io
+            ])
+        | inr way ↦ rw way.io-is way.is_ready.ensures.io
+        ] in
+    waits _ _ _ before quiet
+
+pub waiting-put-io-write-always : needs.waiting-put-io-write-always-goal
+waiting-put-io-write-always known =
+    let left = known.pieces.left.now in
+    let split : left ≡ known.split_at.result.0.now ++ drop known.min-size.result left =
+        rw known.split_at.ensures.front (sym (take-drop known.min-size.result left)) in
+    own_steps λ now writing.
+      (_, put_some known.pieces.invariant known.wait_for.ensures.io split writing)
+
+pub waiting-put-io-returns-then-count-eq0 : needs.waiting-put-io-returns-then-count-eq0-goal
+waiting-put-io-returns-then-count-eq0 known =
+    let left = known.pieces.left.now in
+    let split : left ≡ known.split_at.result.0.now ++ drop known.min-size.result left =
+        rw known.split_at.ensures.front (sym (take-drop known.min-size.result left)) in
+    record {
+      plain = tt;
+      io = (_, put_some known.pieces.invariant known.wait_for.ensures.io split
+        known.write.ensures.io.0);
+    }
+
+pub waiting-put-io-returns-then-not-passes : needs.waiting-put-io-returns-then-not-passes-goal
+waiting-put-io-returns-then-not-passes known =
+    let left = known.pieces.left.now in
+    let split : left ≡ known.split_at.result.0.now ++ drop known.min-size.result left =
+        rw known.split_at.ensures.front (sym (take-drop known.min-size.result left)) in
+    record {
+      plain = tt;
+      io = (_, put_some known.pieces.invariant known.wait_for.ensures.io split
+        known.write.ensures.io.0);
+    }
+
+pub waiting-put-io-pieces-preserved-2 : needs.waiting-put-io-pieces-preserved-2-goal
+waiting-put-io-pieces-preserved-2 known =
+    let left = known.pieces.left.now in
+    let split : left ≡ known.split_at.result.0.now ++ drop known.min-size.result left =
+        rw known.split_at.ensures.front (sym (take-drop known.min-size.result left)) in
+    let (it, answer) = known.write.ensures.io in
+    let puts = put_some known.pieces.invariant known.wait_for.ensures.io split it in
+    elim known.match-write.branch [
+      inl way ↦
+        let count = count_is errno it.call _ _ answer way.in-Ok.is in
+        rw way.left-is
+          (rw way.split_at-left.ensures.rest (rw count at puts))
+    | inr way ↦
+        let count = count_none errno it.call _ _ answer way.in-Err.is in
+        rw way.left-is (rw count at puts)
+    ]

@@ -1,0 +1,334 @@
+//! The waits, the input and the output, with no wait that a signal does not end.
+
+use crate::feeding::Feed;
+use std::io::{self, Errno};
+use std::os::linux;
+
+ghost { use Rattle.mcp.specs.Calls as calls };
+ghost { use Rattle.mcp.specs.Feeding as feeding };
+ghost { use Rattle.mcp.specs.Hearing as rules };
+ghost { from Rattle.std.specs.System.Io use Own };
+
+const INPUT: u32 = 0;
+const OUTPUT: u32 = 1;
+/// What `poll` waits for: something to read,
+const POLLIN: u8 = 1;
+/// or room to write.
+const POLLOUT: u8 = 4;
+/// A wait with no end: -1 for Linux.
+const FOREVER: u32 = u32::MAX;
+/// How long one wait for room takes, in milliseconds. After it, the end of the input is looked at.
+const ROOM_MS: u32 = 1_000;
+/// How many of those waits in a row, after the end of the input, make the server give up.
+const PATIENCE: u32 = 5;
+/// The most bytes of one read, and of one write. A pipe that has room has room for so many.
+const PIECE: usize = 4_096;
+const EINTR: i32 = 4;
+const EAGAIN: u16 = 11;
+
+/// The descriptors that say that it is time to leave.
+#[derive(Clone, Copy)]
+pub struct Leaving {
+    /// The one of the signals.
+    pub signals: u32,
+    /// One that is ready when a signal came, and also when nobody can write in the input any more.
+    pub any: u32,
+}
+
+/// Why the server leaves.
+#[derive(Clone, Copy)]
+pub(crate) enum End {
+    /// A signal came.
+    Signal,
+    /// The input ended, or nobody reads the output.
+    Input,
+    /// Linux refused a wait.
+    Refused,
+}
+
+/// How a wait ended.
+#[derive(Clone, Copy)]
+enum Woke {
+    /// A signal came. If there was something else too, this is what it says.
+    Signal,
+    /// The other descriptor has news, also if it is an error.
+    Ready,
+    /// The time passed, or something interrupted the wait.
+    Nothing,
+    /// Linux refused it.
+    Refused,
+}
+
+/// What `poll` gets for one descriptor.
+///
+/// Args:
+///     descriptor: The descriptor.
+///     events: What to wait for.
+///
+/// Returns:
+///     The 8 bytes of the entry, with no answer yet.
+fn entry(descriptor: u32, events: u8) -> [u8; 8]
+    ensures { result ≡ rules.entry descriptor events }
+{
+    let [a, b, c, d] = descriptor.to_le_bytes();
+    [a, b, c, d, events, 0, 0, 0]
+}
+
+/// What `poll` gets for the signals and for one more descriptor.
+///
+/// Args:
+///     signals: The descriptor of the signals, to be read.
+///     descriptor: The other one.
+///     events: What to wait for in it.
+///
+/// Returns:
+///     The 16 bytes of the two entries, in this order.
+fn entries(signals: u32, descriptor: u32, events: u8) -> [u8; 16]
+    ensures { result ≡ rules.entry signals 1 ++ rules.entry descriptor events }
+{
+    let [a, b, c, d, e, f, g, h] = entry(signals, POLLIN);
+    let [i, j, k, l, m, n, o, p] = entry(descriptor, events);
+    [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p]
+}
+
+/// Whether a descriptor has something to read, or an error. It does not wait.
+///
+/// Args:
+///     descriptor: The descriptor.
+///
+/// Returns:
+///     True if so. An error of `poll` counts as no.
+///
+/// Not proved:
+///     What it gives.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub(crate) fn is_ready(descriptor: u32) -> bool
+    always io { Own (calls.Quiet io.old) io.log }
+    ensures io { calls.Quiet io.old io.new }
+{
+    let mut asked = entry(descriptor, POLLIN);
+    linux::poll(&mut asked, 1, 0) > 0
+}
+
+/// Waits for a descriptor or a signal.
+///
+/// Args:
+///     signals: The descriptor of the signals.
+///     descriptor: The other one.
+///     events: What to wait for in it.
+///     wait_ms: How long to wait, in milliseconds, or `FOREVER`.
+///
+/// Returns:
+///     How the wait ended.
+///
+/// Not proved:
+///     What it gives, and how long it waits.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn wait_for(signals: u32, descriptor: u32, events: u8, wait_ms: u32) -> Woke
+    always io { Own (calls.Quiet io.old) io.log }
+    ensures io { calls.Quiet io.old io.new }
+{
+    let mut asked = entries(signals, descriptor, events);
+    let answer = linux::poll(&mut asked, 2, wait_ms);
+    if answer < 0 {
+        return if answer == -(EINTR as isize) {
+            Woke::Nothing
+        } else {
+            Woke::Refused
+        };
+    }
+    if answer == 0 {
+        Woke::Nothing
+    } else if asked[6] != 0 || asked[7] != 0 {
+        Woke::Signal
+    } else {
+        Woke::Ready
+    }
+}
+
+/// Why it is time to leave, when `any` of `Leaving` is ready. A signal wins.
+///
+/// Args:
+///     leaving: The descriptors.
+///
+/// Returns:
+///     The reason.
+///
+/// Not proved:
+///     What it gives.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub(crate) fn why(leaving: Leaving) -> End
+    always io { Own (calls.Quiet io.old) io.log }
+    ensures io { calls.Quiet io.old io.new }
+{
+    if is_ready(leaving.signals) {
+        End::Signal
+    } else {
+        End::Input
+    }
+}
+
+/// Whether an error of a read or of a write passes at once.
+///
+/// Args:
+///     error: The error.
+///
+/// Returns:
+///     True only for EINTR and EAGAIN.
+fn passes(error: Errno) -> bool {
+    error.0 == EINTR as u16 || error.0 == EAGAIN
+}
+
+/// Reads one piece of the input. An error that does not pass ends the input, as when a terminal
+/// closes.
+///
+/// Args:
+///     feed: Where the bytes go, or the note that the input ended.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn read_piece(feed: &mut Feed)
+    requires over { feed.old.over ≡ false }
+    requires all { feeding.rest feed.old ≡ [] }
+    always io { Own (λ now. (input : _) × (over : _) × rules.Hears io.old now input over) io.log }
+    ensures io {
+        (more : _) × rules.Hears io.old io.new more feed.new.over
+        × ((seen : _) (input : _) → feeding.Stands feed.old seen input
+          → feeding.Stands feed.new seen (input ++ more))
+    }
+{
+    let mut buffer = [0; PIECE];
+    match io::read(INPUT, &mut buffer) {
+        Ok(count) => {
+            if count == 0 {
+                feed.end();
+            } else {
+                feed.add(buffer.split_at(count).0);
+            }
+        }
+        Err(error) => {
+            if !passes(error) {
+                feed.end();
+            }
+        }
+    }
+}
+
+/// Waits for the next line of the input.
+///
+/// Args:
+///     signals: The descriptor of the signals.
+///     feed: What came so far.
+///
+/// Returns:
+///     The line. After the end of the input, what was left is the last one.
+///
+/// Raises:
+///     Signal: If one came. The lines that already came are handed over first.
+///     Input: If the input ended, and all of its lines were handed over.
+///     Refused: If Linux refused the wait.
+///
+/// Not proved:
+///     Which error it gives.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub(crate) fn next_line(signals: u32, feed: &mut Feed) -> Result<Vec<u8>, End>
+    always io {
+        Own (λ now. (input : _) × (over : _) × rules.Heard feed.old.over io.old now input over)
+            io.log
+    }
+    ensures io {
+        (more : _) × rules.Heard feed.old.over io.old io.new more feed.new.over
+        × ((seen : _) (input : _) (line : _) → feeding.Stands feed.old seen input
+          → result ≡ Ok line → feeding.Stands feed.new (seen ++ [ line ]) (input ++ more))
+    }
+{
+    'pieces: loop {
+        if let Some(line) = feed.next() {
+            return Ok(line);
+        }
+        if feed.over {
+            return Err(End::Input);
+        }
+        match wait_for(signals, INPUT, POLLIN, FOREVER) {
+            Woke::Signal => return Err(End::Signal),
+            Woke::Refused => return Err(End::Refused),
+            Woke::Nothing => {}
+            Woke::Ready => read_piece(feed),
+        }
+    }
+}
+
+/// Writes all the bytes on the output. It waits for who reads, however long that takes, while the
+/// input is open. After the end of the input it waits for 5 seconds with no room, and gives up.
+///
+/// Args:
+///     leaving: The descriptors that say that it is time to leave.
+///     over: Whether the input was read to its end.
+///     bytes: The bytes.
+///
+/// Returns:
+///     Nothing, once all the bytes went out.
+///
+/// Raises:
+///     Signal: If one came while there was something to write.
+///     Input: If nobody reads, or if there was no room for that long after the end of the input.
+///     Refused: If Linux refused the wait.
+///     After any error, only the first bytes went out, or none.
+///
+/// Not proved:
+///     Which error it gives, and how long it waits.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub(crate) fn put(leaving: Leaving, over: bool, bytes: &[u8]) -> Result<(), End>
+    always io { Own (λ now. (left : _) × calls.Puts bytes.now io.old now left) io.log }
+    ensures io {
+        elim result [
+          | Ok _ ↦ calls.Puts bytes.now io.old io.new []
+          | Err _ ↦ (left : _) × calls.Puts bytes.now io.old io.new left
+        ]
+    }
+{
+    let mut left = bytes;
+    let mut idle: u32 = 0;
+    'pieces: while left.len() > 0 {
+        match wait_for(leaving.signals, OUTPUT, POLLOUT, ROOM_MS) {
+            Woke::Signal => return Err(End::Signal),
+            Woke::Refused => return Err(End::Refused),
+            Woke::Nothing => {
+                if over || is_ready(leaving.any) {
+                    idle = idle.saturating_add(1);
+                }
+                if idle >= PATIENCE {
+                    return Err(End::Input);
+                }
+                continue 'pieces;
+            }
+            Woke::Ready => {}
+        }
+        let size = left.len().min(PIECE);
+        match io::write(OUTPUT, left.split_at(size).0) {
+            Ok(count) => {
+                if count == 0 {
+                    return Err(End::Input);
+                }
+                left = left.split_at(count).1;
+                idle = 0;
+            }
+            Err(error) => {
+                if !passes(error) {
+                    return Err(End::Input);
+                }
+            }
+        }
+    }
+    Ok(())
+}

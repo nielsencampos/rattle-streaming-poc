@@ -1,0 +1,47 @@
+-- The system calls that have nothing for PostgreSQL and nothing from it: the waits, the clocks and
+-- the log. And the ones that move the bytes of the input and of the output.
+
+from Prim.Native.Nat use ℕ
+from Rattle.std.specs.System.Io use Exchange, Writes, count_of
+from RattleGuarantees.Calls use is_named
+from RattleLanguage.Options use all
+from native.Bool use eqb
+from native.List use drop
+from std.Bool use Bool, false, true, ◌&&◌, ◌||◌
+from std.List use List, ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- ---- The quiet ones
+
+-- The standard error is the descriptor 2.
+abbrev pub is_to_log : (arguments : List ℕ) → Bool
+is_to_log (file ∷ _) = eqb file 2
+is_to_log _ = false
+
+-- `poll` and `clock_gettime` move no bytes. A call that only writes in the log is quiet too.
+abbrev pub is_quiet : Exchange → Bool
+is_quiet call =
+    is_named "poll" call.request.name
+    || (is_named "clock_gettime" call.request.name
+      || (is_named "write" call.request.name && is_to_log call.request.arguments))
+
+-- Between two moments there were only calls like this.
+abbrev pub Only : (Exchange → Bool) → (before now : List Exchange) → Type 0
+Only test before now =
+    (calls : List Exchange) × (before ++ calls ≡ now) × (all test calls ≡ true)
+
+abbrev pub Quiet : (before now : List Exchange) → Type 0
+Quiet = Only is_quiet
+
+-- ---- The output
+
+-- The bytes that go out on the standard output, which is the descriptor 1: the first ones that are
+-- left each time, and nothing else. `left` is what is still to go.
+pub data Puts (bytes : List ℕ) (before : List Exchange) : (now left : _) → Type 0 where
+  begins : Puts bytes before before bytes
+  waits : (one now : List Exchange) (left : List ℕ)
+      → Puts bytes before one left → Quiet one now → Puts bytes before now left
+  writes : (one now : List Exchange) (piece others : List ℕ)
+      → Puts bytes before one (piece ++ others)
+      → (it : Writes 1 piece one now)
+      → Puts bytes before now (drop (count_of it.call) (piece ++ others))

@@ -1,0 +1,56 @@
+-- The lines of the input: the bytes between one line break and the next. After the end of the
+-- input, what is left is a line too. One of more than 64 KiB, with its break, counts as none
+-- (docs/mcp.md).
+
+from Prim.Native.Nat use ℕ
+from Rattle.mcp.types use feeding-Feed as Feed
+from RattleGenerated.Prelude use None, Option, Some
+from native.Bool use eqb, ltb
+from native.List use drop, length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- ---- The contract
+
+-- A line with one more byte. `None` is one that is already too long.
+abbrev pub longer : Option (List ℕ) → (byte : ℕ) → Option (List ℕ)
+longer None _ = None
+longer (Some line) byte = cond (ltb (length line) 65535) (Some (line ++ [ byte ])) None
+
+-- The line, if it is not too long.
+abbrev pub kept : Option (List ℕ) → List (List ℕ)
+kept None = []
+kept (Some line) = [ line ]
+
+-- Byte by byte: the lines so far, and the one that did not end yet. 10 is the line break.
+abbrev pub cut : (lines : List (List ℕ)) → (line : Option (List ℕ)) → (bytes : List ℕ)
+    → List (List ℕ) × Option (List ℕ)
+cut lines line [] = (lines, line)
+cut lines line (byte ∷ rest) =
+    cond (eqb byte 10) (cut (lines ++ kept line) (Some []) rest)
+      (cut lines (longer line byte) rest)
+
+-- At the end, the last one counts even with no break.
+abbrev pub ended : (over : Bool) → List (List ℕ) × Option (List ℕ) → List (List ℕ)
+ended over (lines, line) = cond over (lines ++ kept line) lines
+
+-- All the lines of the input so far.
+abbrev pub lines : (over : Bool) → (input : List ℕ) → List (List ℕ)
+lines over input = ended over (cut [] (Some []) input)
+
+-- ---- The program
+
+-- What a feed has of the line that did not end yet, and what it did not look at.
+abbrev pub begun : Feed → Option (List ℕ)
+begun feed = cond feed.skips None (Some feed.begun)
+
+abbrev pub rest : Feed → List ℕ
+rest feed = drop feed.at feed.piece
+
+-- A feed that handed over these lines, of an input with these bytes. What it has gives all the
+-- others.
+pub record Stands (feed : Feed) (seen : List (List ℕ)) (input : List ℕ) : Type 0 where
+  pub total : ended feed.over (cut seen (begun feed) (rest feed)) ≡ lines feed.over input
+  pub so_far : feed.over ≡ false → cut seen (begun feed) (rest feed) ≡ cut [] (Some []) input
+  pub empty : feed.skips ≡ true → feed.begun ≡ []

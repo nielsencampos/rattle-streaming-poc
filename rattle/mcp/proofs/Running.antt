@@ -1,0 +1,85 @@
+-- The calls of the whole program: the start, and then the server.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Running {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.mcp.crate.needs {𝓁} as needs
+from RattleStatements.Proofs.OwnCalls use own_steps
+from Rattle.mcp.specs.Lemmas.Calls use and_then, at_start, once, subscribed
+from Rattle.mcp.specs.Running use IsOf, only_starts, served, serves, starts
+from std.Path use ap, refl, sym, ◌∙◌
+
+pub running-listen-io-watch-input-always : needs.running-listen-io-watch-input-always-goal
+running-listen-io-watch-input-always known =
+    let opened = and_then (subscribed _ known.new.ensures.io)
+          (once known.epoll_create1-any.ensures.io.0
+            (rw known.epoll_create1-any.ensures.io.0.is_call.0 refl)) in
+    own_steps λ now starting. and_then opened (and_then known.watch.ensures.io starting)
+
+pub running-listen-io-returns-then-input-ne : needs.running-listen-io-returns-then-input-ne-goal
+running-listen-io-returns-then-input-ne known =
+    let opened = and_then (subscribed _ known.new.ensures.io)
+          (once known.epoll_create1-any.ensures.io.0
+            (rw known.epoll_create1-any.ensures.io.0.is_call.0 refl)) in
+    record {
+      plain = tt;
+      io = and_then opened (and_then known.watch.ensures.io known.watch-input.ensures.io);
+    }
+
+pub running-listen-io-returns : needs.running-listen-io-returns-goal
+running-listen-io-returns known =
+    let opened = and_then (subscribed _ known.new.ensures.io)
+          (once known.epoll_create1-any.ensures.io.0
+            (rw known.epoll_create1-any.ensures.io.0.is_call.0 refl)) in
+    record {
+      plain = tt;
+      io = and_then opened (and_then known.watch.ensures.io known.watch-input.ensures.io);
+    }
+
+pub running-run-io-listen-leaving-always : needs.running-run-io-listen-leaving-always-goal
+running-run-io-listen-leaving-always known =
+    own_steps λ now starting. starts (and_then known.has_descriptors.ensures.io starting)
+
+pub running-run-io-returns-else-listen : needs.running-run-io-returns-else-listen-goal
+running-run-io-returns-else-listen known =
+    record {
+      plain = tt;
+      io = only_starts (and_then known.has_descriptors.ensures.io known.listen-leaving.ensures.io);
+    }
+
+pub running-run-io-tell-always : needs.running-run-io-tell-always-goal
+running-run-io-tell-always known =
+    own_steps λ now quiet.
+      starts (and_then known.has_descriptors.ensures.io
+        (and_then known.listen-leaving.ensures.io (at_start quiet)))
+
+pub running-run-io-returns-in-Err : needs.running-run-io-returns-in-Err-goal
+running-run-io-returns-in-Err known =
+    record {
+      plain = tt;
+      io = only_starts (and_then known.has_descriptors.ensures.io
+        (and_then known.listen-leaving.ensures.io (at_start known.tell.ensures.io)));
+    }
+
+pub running-run-io-tell-2-always : needs.running-run-io-tell-2-always-goal
+running-run-io-tell-2-always known =
+    own_steps λ now quiet.
+      starts (and_then known.has_descriptors.ensures.io
+        (and_then known.listen-leaving.ensures.io (at_start quiet)))
+
+pub running-run-io-serve-always : needs.running-run-io-serve-always-goal
+running-run-io-serve-always known =
+    let started = and_then known.has_descriptors.ensures.io
+          (and_then known.listen-leaving.ensures.io (at_start known.tell-2.ensures.io)) in
+    let is = sym known.settings.ensures.value ∙ known.in-Ok.is in
+    own_steps λ now serving. serves _ _ _ started (_, is, refl, known.deref.ensures.value) serving
+
+pub running-run-io-returns : needs.running-run-io-returns-goal
+running-run-io-returns known =
+    let started = and_then known.has_descriptors.ensures.io
+          (and_then known.listen-leaving.ensures.io (at_start known.tell-2.ensures.io)) in
+    let is = sym known.settings.ensures.value ∙ known.in-Ok.is in
+    record {
+      plain = tt;
+      io = served _ _ _ started (_, is, refl, known.deref.ensures.value) known.serve.ensures.io;
+    }

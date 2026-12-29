@@ -77,3 +77,4 @@ Um ADR (registro de decisão de arquitetura) é uma nota curta sobre uma decisã
 | 69 | [O JSON é escrito a partir de valores sempre bons](0069-json-is-written-from-values.pt-BR.md) |
 | 70 | [Qual erro do MCP vem primeiro, em Rattle](0070-which-error-comes-first.pt-BR.md) |
 | 71 | [As respostas do MCP são especificadas pelo que quem lê encontra](0071-an-answer-is-what-a-reader-finds.pt-BR.md) |
+| 72 | [Quando o servidor MCP em Rattle sai](0072-when-the-mcp-server-in-rattle-leaves.pt-BR.md) |

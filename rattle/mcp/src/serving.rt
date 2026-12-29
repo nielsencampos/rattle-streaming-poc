@@ -1,0 +1,304 @@
+//! The conversation: one line of the input after the other, each one answered before the next.
+
+use crate::asking::{Question, ask};
+use crate::failing::{Failure, Reply, Why, explain, reply};
+use crate::feeding::Feed;
+use crate::lines::Line;
+use crate::sentences::Sentence;
+use crate::telling::Teller;
+use crate::tools::Tool;
+use crate::trying::{Database, Outcome, inquire};
+use crate::waiting::{End, Leaving, is_ready, next_line, put, why};
+use line::read_clock;
+use pg_client::{Connection, close};
+use tremor_mcp::{Call, Conversation, Decision, Server};
+
+ghost { use Rattle.mcp.specs.Calls as calls };
+ghost { use Rattle.mcp.specs.Serving as rules };
+ghost { from Rattle.std.specs.System.Io use Own };
+ghost { from std.List use map };
+
+/// The byte that ends a line.
+const BREAK: u8 = 10;
+
+/// What a server is, from its start to its end.
+#[derive(Clone, Copy)]
+pub(crate) struct Place<'a> {
+    /// What it announces.
+    pub(crate) server: &'a Server,
+    /// How to get to PostgreSQL.
+    pub(crate) database: Database<'a>,
+    /// The descriptors that say that it is time to leave.
+    pub(crate) leaving: Leaving,
+}
+
+/// What time it is, for the lines that say how long an answer took.
+///
+/// Returns:
+///     The milliseconds of a clock that never goes back, or 0 if Linux refuses it.
+///
+/// Not proved:
+///     What it gives.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn time_now() -> u64
+    always io { Own (calls.Quiet io.old) io.log }
+    ensures io { calls.Quiet io.old io.new }
+{
+    read_clock().unwrap_or(0)
+}
+
+/// Adds the byte that ends a line.
+///
+/// Args:
+///     line: The line, which has no such byte.
+///
+/// Returns:
+///     What goes out.
+fn whole(line: Vec<u8>) -> Vec<u8>
+    ensures { result ≡ line ++ [ 10 ] }
+{
+    let mut out = line;
+    out.push(BREAK);
+    out
+}
+
+/// What the assistant and the log get, once PostgreSQL was asked.
+///
+/// Args:
+///     tool: The tool.
+///     outcome: How the question ended.
+///     ms: How long it took.
+///
+/// Returns:
+///     The text, whether it is an error of the tool, and the line of the log.
+///
+/// Not proved:
+///     The line of the log.
+fn said(tool: Tool, outcome: &Outcome, ms: u64) -> (String, bool, Line)
+    ensures { rules.Said outcome.now result.0 result.1 }
+{
+    let failure = match outcome {
+        Outcome::Rows(rows) => match reply(rows) {
+            Reply::Text(text) => return (String::from(text), false, Line::Answered { tool, ms }),
+            Reply::Nothing => {
+                return (Sentence::NoEvent.text(), true, Line::Answered { tool, ms });
+            }
+            Reply::Strange => Failure {
+                why: Why::Unexpected,
+                sentence: Sentence::AnError,
+                fell: false,
+            },
+        },
+        Outcome::NotOpen(cause) | Outcome::NotAnswered(cause) => explain(cause),
+    };
+    let sentence = failure.sentence;
+    let line = match sentence {
+        Sentence::TooLarge => Line::Refused { tool, sentence },
+        _ => Line::Failed {
+            tool,
+            why: failure.why,
+        },
+    };
+    (sentence.text(), true, line)
+}
+
+/// Whether a question ended because it is time to leave.
+///
+/// Args:
+///     outcome: How it ended.
+///
+/// Returns:
+///     True only if the descriptor of `Database` was ready.
+fn is_cut(outcome: &Outcome) -> bool
+    ensures { result ≡ rules.is_cut outcome.now }
+{
+    match outcome {
+        Outcome::NotOpen(cause) | Outcome::NotAnswered(cause) => {
+            matches!(explain(cause).why, Why::Signal)
+        }
+        Outcome::Rows(_) => false,
+    }
+}
+
+/// Asks PostgreSQL what a call wants, and writes the answer.
+///
+/// Args:
+///     place: What the server is, with a port that is not 0.
+///     call: The call.
+///     tool: Its tool.
+///     question: What its arguments ask.
+///     link: The connection, if there is one.
+///     teller: Who writes the log.
+///     since: When the line came, by `time_now`.
+///
+/// Returns:
+///     What goes out, or why the server leaves with no answer; and the connection.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn consult(
+    place: Place,
+    call: &Call,
+    tool: Tool,
+    question: &Question,
+    link: Option<Connection<'static>>,
+    teller: &mut Teller,
+    since: u64,
+) -> (Result<Option<Vec<u8>>, End>, Option<Connection<'static>>)
+    requires { 0 < place.database.port }
+    always io { Own (rules.Consulting place.database question.now link io.old) io.log }
+    ensures io {
+        rules.Consulted place.server.now place.database call.now question.now link io.old io.new
+            result.0 result.1
+    }
+{
+    if is_ready(place.leaving.any) {
+        return (Err(why(place.leaving)), link);
+    }
+    let (outcome, left) = inquire(place.database, question, link, teller);
+    if is_cut(&outcome) {
+        return (Err(why(place.leaving)), left);
+    }
+    let ms = time_now().saturating_sub(since);
+    let (text, is_error, line) = said(tool, &outcome, ms);
+    teller.tell(line);
+    let answer = call.answer(place.server, text.as_str(), is_error);
+    (Ok(Some(whole(answer))), left)
+}
+
+/// Finds what goes out for one line. PostgreSQL is asked only if the line is a good call of a tool,
+/// with good arguments.
+///
+/// Args:
+///     place: What the server is, with a port that is not 0.
+///     conversation: Whether the conversation started.
+///     line: The line, without its break.
+///     link: The connection, if there is one.
+///     teller: Who writes the log.
+///
+/// Returns:
+///     What goes out, with its line break, or `None` if the line gets no answer. Or why the server
+///     leaves with no answer, which only a question to PostgreSQL gives. And the connection.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn handle(
+    place: Place,
+    conversation: &mut Conversation,
+    line: &[u8],
+    link: Option<Connection<'static>>,
+    teller: &mut Teller,
+) -> (Result<Option<Vec<u8>>, End>, Option<Connection<'static>>)
+    requires { 0 < place.database.port }
+    always io {
+        Own (rules.Handling place.database line.now conversation.old link io.old) io.log
+    }
+    ensures io {
+        rules.Handled place.server.now place.database line.now conversation.old conversation.new
+            link io.old io.new result.0 result.1
+    }
+{
+    let since = time_now();
+    let decision = conversation.decide(line);
+    let call = match &decision {
+        Decision::Ask(call) => call,
+        _ => {
+            let answer = match decision.answer(place.server) {
+                Some(line) => Some(whole(line)),
+                None => None,
+            };
+            return (Ok(answer), link);
+        }
+    };
+    let Some(tool) = Tool::named(call.name()) else {
+        return (Ok(Some(whole(call.no_such_tool()))), link);
+    };
+    match ask(tool, call.arguments()) {
+        Ok(question) => consult(place, call, tool, &question, link, teller, since),
+        Err(sentence) => {
+            teller.tell(Line::Refused { tool, sentence });
+            let answer = call.answer(place.server, sentence.text().as_str(), true);
+            (Ok(Some(whole(answer))), link)
+        }
+    }
+}
+
+/// Answers one line after the other, until something ends it.
+///
+/// Args:
+///     place: What the server is, with a port that is not 0.
+///     teller: Who writes the log.
+///
+/// Returns:
+///     Why it ended, and the connection, if there is one.
+///
+/// Not proved:
+///     Which end it gives, and that it ends.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn converse(place: Place, teller: &mut Teller) -> (End, Option<Connection<'static>>)
+    requires { 0 < place.database.port }
+    always io { Own (rules.Conversing place.server.now place.database io.old) io.log }
+    ensures io { rules.Stopped place.server.now place.database io.old io.new result.1 }
+{
+    let mut conversation = Conversation::new();
+    let mut feed = Feed::new();
+    let mut link: Option<Connection<'static>> = None;
+    'lines: loop {
+        let line = match next_line(place.leaving.signals, &mut feed) {
+            Ok(line) => line,
+            Err(end) => return (end, link),
+        };
+        let (given, left) = handle(place, &mut conversation, &line, link, teller);
+        link = left;
+        match given {
+            Ok(Some(answer)) => {
+                if let Err(end) = put(place.leaving, feed.over, &answer) {
+                    return (end, link);
+                }
+            }
+            Ok(None) => {}
+            Err(end) => return (end, link),
+        }
+    }
+}
+
+/// Serves until something ends it. It says why in the log, and closes the connection.
+///
+/// Args:
+///     place: What the server is, with a port that is not 0.
+///     teller: Who writes the log.
+///
+/// Returns:
+///     0, or 1 if Linux refused a wait, which no line says.
+///
+/// Not proved:
+///     The number, the last line, and that it ends.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub(crate) fn serve(place: Place, teller: &mut Teller) -> u8
+    requires { 0 < place.database.port }
+    always io { Own (rules.Serving place.server.now place.database io.old) io.log }
+    ensures io { rules.Served place.server.now place.database io.old io.new }
+{
+    let (end, link) = converse(place, teller);
+    let code = match end {
+        End::Signal => {
+            teller.tell(Line::Signal);
+            0
+        }
+        End::Input => {
+            teller.tell(Line::InputEnded);
+            0
+        }
+        End::Refused => 1,
+    };
+    if let Some(connection) = link {
+        close(connection);
+    }
+    code
+}

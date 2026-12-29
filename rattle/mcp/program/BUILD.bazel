@@ -1,0 +1,11 @@
+"""The MCP server: it answers an assistant about the earthquakes, until something ends it."""
+
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "mcp_server",
+    deps = [
+        "//mcp",
+        "@rattle//library/std",
+    ],
+)

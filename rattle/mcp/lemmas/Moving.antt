@@ -1,0 +1,67 @@
+-- The bytes of the input and of the output, one call after the other.
+
+from Prim.Native.Nat use ℕ
+from Rattle.mcp.specs.Calls use Puts, Quiet, waits, writes
+from Rattle.mcp.specs.Hearing use Heard, Hears, reads
+from Rattle.mcp.specs.Hearing use waits as waits_more
+from Rattle.std.specs.System.Io use Exchange, Writes, bytes_read, count_of, decode
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from native.List use drop
+from std.Bool use Bool, false
+from std.List use List, [], ◌++◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- What a call moved is what it said.
+moved : {E : Type 0} (failed : ℕ → E) (answer : ℤ) (count : ℕ)
+    → decode {A = Result ℕ E} Ok (λ number. Err (failed number)) answer ≡ Ok count
+    → elim answer [ pos count ↦ count | _ ↦ 0 ] ≡ count
+moved _ (pos _) _ is = grind only (is)
+moved _ (negsuc _) _ is = absurd (grind only (is))
+
+none_moved : {E : Type 0} (failed : ℕ → E) (answer : ℤ) (why : E)
+    → decode {A = Result ℕ E} Ok (λ number. Err (failed number)) answer ≡ Err why
+    → elim answer as (λ _. ℕ) [ pos count ↦ count | _ ↦ 0 ] ≡ 0
+none_moved _ (pos _) _ is = absurd (grind only (is))
+none_moved _ (negsuc _) _ _ = refl
+
+pub count_is : {E : Type 0} (failed : ℕ → E) (call : Exchange) (found : Result ℕ E) (count : ℕ)
+    → found ≡ decode Ok (λ number. Err (failed number)) call.result → found ≡ Ok count
+    → count_of call ≡ count
+count_is failed call _ count said is = moved failed call.result count (sym said ∙ is)
+
+pub count_none : {E : Type 0} (failed : ℕ → E) (call : Exchange) (found : Result ℕ E) (why : E)
+    → found ≡ decode Ok (λ number. Err (failed number)) call.result → found ≡ Err why
+    → count_of call ≡ 0
+count_none failed call _ why said is = none_moved failed call.result why (sym said ∙ is)
+
+-- ---- The input
+
+-- A wait.
+pub heard_on : {was over still : Bool} {before one now : List Exchange} {more : List ℕ}
+    → Heard was before one more over → still ≡ over → Quiet one now
+    → Heard was before now more still
+heard_on {was} {before} {now} {more} heard same quiet =
+    subst (Heard was before now more) (sym same) (waits_more _ _ _ _ heard quiet)
+
+-- A wait and then a read, while the input is open.
+pub heard_more : {was over still : Bool} {before one two now : List Exchange}
+    {more next : List ℕ}
+    → Heard was before one more over → over ≡ false → Quiet one two → Hears two now next still
+    → Heard was before now (more ++ next) still
+heard_more heard open_yet quiet hears =
+    reads _ _ _ _ _ (heard_on heard (sym open_yet) quiet) hears
+
+-- ---- The output
+
+-- A wait and then a write of the first bytes that are left.
+pub put_some : {bytes left piece others : List ℕ} {before one two now : List Exchange}
+    → Puts bytes before one left → Quiet one two → left ≡ piece ++ others
+    → (it : Writes 1 piece two now) → Puts bytes before now (drop (count_of it.call) left)
+put_some {bytes} {before} {two} {now} puts quiet split it =
+    subst (λ left. Puts bytes before now (drop (count_of it.call) left)) (sym split)
+      (writes _ _ _ _ (subst (Puts bytes before two) split (waits _ _ _ puts quiet)) it)
+
+-- A call that moved nothing gave no byte.
+pub nothing_read : (call : Exchange) → count_of call ≡ 0 → bytes_read call ≡ []
+nothing_read call none = rw none refl

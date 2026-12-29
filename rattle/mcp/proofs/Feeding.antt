@@ -1,0 +1,99 @@
+-- The lines of the input: a feed always stands where the input says.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Feeding ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, ℕ, ◌+◌
+from native.Bool use eqb
+from native.List use drop, get_elem?
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.mcp.crate.needs use
+    feeding-impl-Feed-add-returns-goal, feeding-impl-Feed-next-returns-else-skips-clause-some-goal,
+    feeding-impl-Feed-next-loop-self-preserved-goal,
+    feeding-impl-Feed-next-returns-then-not-skips-clause-some-goal
+from Rattle.mcp.specs.Feeding use begun, cut, ended, rest
+from Rattle.mcp.specs.Lemmas.Feeding use cut_on, drop_next, drop_past, last_line, same_place
+from RattleGenerated.Prelude use Some
+from std.Bool use false, true
+from std.List use [], append-nil, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- A new piece goes after all that came.
+pub feeding-impl-Feed-add-returns {𝓁} : feeding-impl-Feed-add-returns-goal {𝓁}
+feeding-impl-Feed-add-returns known seen input stands =
+    let old = known.args.self.old in
+    let there : (seen, begun old) ≡ cut [] (Some []) input =
+        ap (cut seen (begun old)) (sym known.requires.all) ∙ stands.so_far known.requires.over in
+    let goes : cut seen (begun old) known.args.piece.now
+          ≡ cut [] (Some []) (input ++ known.args.piece.now) =
+        ap (λ one. cut one.0 one.1 known.args.piece.now) there
+        ∙ sym (cut_on [] (Some []) input known.args.piece.now) in
+    let same : known.borrow-extend_from_slice.new ≡ known.args.piece.now =
+        grind (auto) in
+    let all = ap (cut seen (begun old)) same ∙ goes in
+    rw known.end-self (record {
+      total = ap (ended old.over) all;
+      so_far = λ _. all;
+      empty = stands.empty;
+    })
+
+-- One more byte: it goes in the line, or it ends one that was too long.
+pub feeding-impl-Feed-next-loop-self-preserved {𝓁}
+    : feeding-impl-Feed-next-loop-self-preserved-goal {𝓁}
+feeding-impl-Feed-next-loop-self-preserved known =
+    let self = known.loop-self.self in
+    let byte = known.element-value.value in
+    let first : rest self ≡ byte ∷ drop (self.at + 1) self.piece =
+        let next : self.at + 1 ≡ suc self.at = omega in
+        rw next (drop_next self.piece self.at byte
+          (ap (λ one. get_elem? one self.at) (grind) ∙ known.element-value.is)) in
+    elim known.if-byte-ne10.branch [
+      inl way ↦
+        (grind, λ seen input stands.
+          let now = known.loop-self.invariant.1 seen input stands in
+          let no_break : eqb byte 10 ≡ false = grind only (way.if-byte-ne10.is) in
+          rw (way.self-piece-is, way.self-at-is, way.self-begun-is, way.self-skips-is,
+            way.self-over-is)
+            (same_place way.grow.ensures.over
+              (rw (first, no_break, way.grow.ensures.line, way.grow.ensures.rest) refl)
+              (way.grow.ensures.empty now.empty) now))
+    | inr way ↦
+        (grind, λ seen input stands.
+          let now = known.loop-self.invariant.1 seen input stands in
+          let a_break : eqb byte 10 ≡ true = grind only (way.if-byte-ne10.is) in
+          let empty = now.empty way.if-skips.is in
+          rw (way.self-piece-is, way.self-at-is, way.self-begun-is, way.self-skips-is,
+            way.self-over-is)
+            (same_place refl
+              (rw (first, a_break, way.if-skips.is, empty, append-nil seen) refl) (λ _. empty)
+              now))
+    ]
+
+-- A line that ended with its break,
+pub feeding-impl-Feed-next-returns-else-skips-clause-some {𝓁}
+    : feeding-impl-Feed-next-returns-else-skips-clause-some-goal {𝓁}
+feeding-impl-Feed-next-returns-else-skips-clause-some known seen input line stands is =
+    let now = known.loop-self.invariant.1 seen input stands in
+    let self = known.loop-self.self in
+    let first : rest self ≡ 10 ∷ drop (self.at + 1) self.piece =
+        let next : self.at + 1 ≡ suc self.at = omega in
+        rw next (drop_next self.piece self.at 10
+          (ap (λ one. get_elem? one self.at) (grind) ∙ known.element-value.is
+            ∙ ap Some known.if-byte-ne10.is)) in
+    let whole : self.begun ≡ line = grind in
+    let left : known.borrow-take.new ≡ [] = grind in
+    rw known.end-self (same_place refl
+      (rw (left, known.if-skips.is, first, whole) refl) (λ _. left) now)
+
+-- or with the input.
+pub feeding-impl-Feed-next-returns-then-not-skips-clause-some {𝓁}
+    : feeding-impl-Feed-next-returns-then-not-skips-clause-some-goal {𝓁}
+feeding-impl-Feed-next-returns-then-not-skips-clause-some known seen input line stands is =
+    let now = known.loop-self.invariant.1 seen input stands in
+    let self = known.loop-self.self in
+    let none : rest self ≡ [] =
+        drop_past self.piece self.at
+          (grind only (known.loop-self-test.is, known.len.ensures.value)) in
+    let whole : begun self ≡ Some line = grind in
+    let left : known.borrow-take-then-not-skips.new ≡ [] = grind in
+    rw known.end-self (last_line known.if-over.is none whole known.if-over.is none refl left now)

@@ -1,0 +1,38 @@
+//! The MCP server in Rattle. Its tools, its settings and the lines of its log are in
+//! `docs/mcp.md`.
+
+#![targets("x86_64-linux")]
+
+ghost { from Rattle.std.specs.System.Io use Own, all_calls };
+
+use mcp::{Found, run};
+use std::env::var_bytes;
+
+/// Reads the environment.
+///
+/// Returns:
+///     The two variables of the server, each one as it is there.
+#[never_panics]
+fn found() -> Found<'static> {
+    Found {
+        password: var_bytes(b"POSTGRES_MCP_PASSWORD"),
+        port: var_bytes(b"TREMOR_POSTGRES_PORT"),
+    }
+}
+
+/// Runs the server. The clauses are about every system call of the process, from the first one.
+///
+/// Returns:
+///     0: A signal came, the input ended, or nobody reads the output.
+///     1: The server could not start or go on. The log says why, or has no line (docs/mcp.md).
+///
+/// Not proved:
+///     What the two codes mean. That is tested.
+#[partial]
+#[never_panics]
+fn main() -> u8
+    always io { Own specs.AtAnyMoment io.log }
+    ensures io { specs.AtTheEnd (all_calls io.log) }
+{
+    run(found())
+}

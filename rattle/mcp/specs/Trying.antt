@@ -1,0 +1,125 @@
+-- One question to PostgreSQL (docs/mcp.md, "When PostgreSQL fails"): which connection it goes in,
+-- and that it goes once more only if that connection fell.
+
+from Prim.Native.Nat use ℕ
+from Rattle.mcp.specs.Asking use sent
+from Rattle.mcp.specs.Calls use Quiet
+from Rattle.mcp.specs.Failing use fell
+from Rattle.mcp.specs.Queries use name, types
+from Rattle.mcp.types use
+    asking-Question as Question, queries-Query as Query, trying-Database as Database,
+    trying-Outcome as Outcome
+from Rattle.pg_client.specs.Connection use Asked, Asking, Opened, Opening, all_ask, find, plan
+from Rattle.pg_client.types use
+    cause-Cause as Cause, connection-Connection as Connection, connection-Who as Who
+from Rattle.session.types use preparing-Statement as Statement
+from Rattle.std.specs.System.Io use Exchange
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleOwnership.References use RefValue
+from std.Bool use Bool, false, true
+from std.List use List, [], map
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+from text.TextBytes use bytes
+
+-- ---- The connection
+
+-- The user of the servers, always with a password. `whole_tables` lets PostgreSQL plan as it wants,
+-- as in the servers in Python and Go: the consumers forbid it to read a table from end to end.
+abbrev pub who : Database → Who
+who database = record {
+  user = record { now = bytes "tremor_mcp" };
+  database = record { now = bytes "tremor" };
+  application = record { now = bytes "tremor_mcp" };
+  whole_tables = true;
+  password = Some database.password
+}
+
+-- The questions that a connection prepares: each one starts with SELECT, and each of the eight of
+-- the contract is there, with the types of its values.
+abbrev pub AreOurs : List Statement → Type 0
+AreOurs questions =
+    (all_ask questions ≡ true)
+    × ((query : Query)
+      → (one : Statement) × (find (name query) questions ≡ Some one)
+        × (one.types.now ≡ types query))
+
+-- A connection that opens, in 5 seconds and with no command but those questions, and how it ends.
+-- The largest message that it takes has 1 MiB and 10 bytes.
+abbrev pub Entering : Database → (before now : List Exchange) → Type 0
+Entering database before now =
+    (questions : RefValue (List Statement)) × AreOurs questions.now
+    × Opening database.port database.leaving 5000 1048586 (who database)
+        (plan (who database) [] questions.now) before now
+
+abbrev pub Entered : Database → (before after : List Exchange) → Result Connection Cause → Type 0
+Entered database before after result =
+    (questions : RefValue (List Statement)) × AreOurs questions.now
+    × Opened database.port database.leaving 5000 1048586 (who database)
+        (plan (who database) [] questions.now) questions before after result
+
+-- ---- One try
+
+-- The connection of a question: the one that is there, or else a new one.
+abbrev pub Has : Database → (link : Option Connection) → (before now : List Exchange)
+    → Connection → Type 0
+Has database link before now it =
+    ((link ≡ Some it) × (before ≡ now)) ⊎ ((link ≡ None) × Entered database before now (Ok it))
+
+abbrev pub outcome_of : Result (List (List (Option (List ℕ))) × Connection) Cause → Outcome
+outcome_of (Ok (rows, _)) = Outcome.Rows rows
+outcome_of (Err why) = Outcome.NotAnswered why
+
+-- Only an answer leaves a connection.
+abbrev pub left_of : Result (List (List (Option (List ℕ))) × Connection) Cause → Option Connection
+left_of (Ok (_, it)) = Some it
+left_of (Err _) = None
+
+-- What goes out is the name of the question and its values, and the answer has 10 seconds.
+pub data Tried (database : Database) (question : Question) (link : Option Connection)
+    (before after : List Exchange) : Outcome → (left : Option Connection) → Type 0 where
+  not_open : (why : Cause) → link ≡ None → Entered database before after (Err why)
+      → Tried database question link before after (Outcome.NotOpen why) None
+  asked : (one : List Exchange) (it : Connection)
+      (result : Result (List (List (Option (List ℕ))) × Connection) Cause)
+      → Has database link before one it
+      → Asked it (name question.query) (map sent question.values) 10000 one after result
+      → Tried database question link before after (outcome_of result) (left_of result)
+
+-- The same at any moment.
+pub data Trying (database : Database) (question : Question) (link : Option Connection)
+    (before now : List Exchange) : Type 0 where
+  opens : link ≡ None → Entering database before now → Trying database question link before now
+  asks : (one : List Exchange) (it : Connection) → Has database link before one it
+      → Asking it (name question.query) (map sent question.values) 10000 one now
+      → Trying database question link before now
+
+-- ---- All of it
+
+-- A question goes again if its connection fell. One that could not open is not tried again.
+abbrev pub again : Outcome → Bool
+again (Outcome.NotAnswered why) = fell why
+again _ = false
+
+-- One try, or two that ask exactly the same.
+pub data Inquired (database : Database) (question : Question) (link : Option Connection)
+    (before after : List Exchange) (outcome : Outcome) (left : Option Connection)
+    : Type 0 where
+  once : Tried database question link before after outcome left → again outcome ≡ false
+      → Inquired database question link before after outcome left
+  twice : (one two : List Exchange) (first : Outcome) (kept : Option Connection)
+      → Tried database question link before one first kept → again first ≡ true
+      → Quiet one two → Tried database question kept two after outcome left
+      → Inquired database question link before after outcome left
+
+-- The same at any moment.
+pub data Inquiring (database : Database) (question : Question) (link : Option Connection)
+    (before now : List Exchange) : Type 0 where
+  tries : Trying database question link before now → Inquiring database question link before now
+  rests : (one : List Exchange) (first : Outcome) (kept : Option Connection)
+      → Tried database question link before one first kept → again first ≡ true
+      → Quiet one now → Inquiring database question link before now
+  tries_again : (one two : List Exchange) (first : Outcome) (kept : Option Connection)
+      → Tried database question link before one first kept → again first ≡ true
+      → Quiet one two → Trying database question kept two now
+      → Inquiring database question link before now

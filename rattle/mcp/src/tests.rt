@@ -353,7 +353,8 @@ fn the_errors_of_postgresql() {
     );
 }
 
-/// The errors of the connection. Only a row that is too large is an answer that is.
+/// The errors of the connection. Only a row above the limit is an answer that is too large, and not
+/// one that says a size that no message has.
 #[test]
 #[partial]
 fn the_errors_of_the_connection() {
@@ -390,14 +391,16 @@ fn the_errors_of_the_connection() {
         false,
         b"connection: nobody listens at the port",
     );
-    let size = |kind| Cause::Size {
+    let size = |kind, size| Cause::Size {
         kind,
-        size: 2_000_000,
+        size,
         limit: 1_048_586,
     };
     let text = b"connection: a message says that it has 2000000 bytes";
-    means(size(b'D'), Sentence::TooLarge, false, text);
-    means(size(b'S'), other, false, text);
+    means(size(b'D', 2_000_000), Sentence::TooLarge, false, text);
+    means(size(b'S', 2_000_000), other, false, text);
+    let text = b"connection: a message says that it has 3 bytes";
+    means(size(b'D', 3), other, false, text);
 }
 
 /// The text of an answer is one row with one value in UTF-8.
@@ -442,4 +445,46 @@ fn what_it_announces() {
         .unwrap();
     let tools = file.whole().find("tools").unwrap();
     assert!(listed.copy().write() == tools.copy().write());
+}
+
+/// Gives a feed the whole input in one piece. In many pieces the lines are the same, by the proof.
+///
+/// Args:
+///     input: The input.
+///
+/// Returns:
+///     The length of each line that it handed over.
+#[partial]
+fn lengths(input: &[u8]) -> Vec<usize> {
+    let mut feed = feeding::Feed::new();
+    let mut found = Vec::new();
+    assert!(feed.next().is_none());
+    feed.add(input);
+    feed.end();
+    while let Some(line) = feed.next() {
+        found.push(line.len());
+    }
+    found
+}
+
+/// What is left at the end of the input is a line too, also with nothing in it.
+#[test]
+#[partial]
+fn the_lines_of_the_input() {
+    assert!(lengths(b"ab\n\nabc").as_slice() == [2, 0, 3]);
+    assert!(lengths(b"ab\n").as_slice() == [2, 0]);
+    assert!(lengths(b"").as_slice() == [0]);
+}
+
+/// A line has at most 64 KiB, with its break. A longer one is skipped, and the next one is good.
+#[test]
+#[partial]
+fn the_longest_line() {
+    let mut input = vec![b'a'; 65_535];
+    input.extend_from_slice(b"\nab");
+    assert!(lengths(&input).as_slice() == [65_535, 2]);
+    input.insert(0, b'a');
+    assert!(lengths(&input).as_slice() == [2]);
+    input.truncate(65_536);
+    assert!(lengths(&input).is_empty());
 }
