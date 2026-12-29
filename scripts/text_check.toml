@@ -25,7 +25,10 @@ all = [
     # The earthquakes and the MCP server.
     "USGS", "feeds", "MCP", "RPC", "SDK", "tool", "Tool", "tools", "Tools",
     # Who the maintainer thanks.
-    "Sérgio", "Sacani",
+    "Sérgio", "Sacani", "Kátia",
+    # The article: what it cites, its measurements and its jokes.
+    "IronFleet", "EverParse", "Narcissus", "Coq", "TLA", "vericoding", "Vibe", "vibe", "Coding", "coding", "POC", "Malecha", "Gustafson", "Confluent", "Summit", "Hardening", "Replication",
+    "Code", "commits", "brokers", "benchmark", "btop", "t3", "small", "US$", "pit", "Plot", "Modena", "xD", "ba", "dum", "tss", "lol",
     # The tools of the project.
     "Compose", "DevOps", "systemd", "GNOME", "Alpine", "Alembic", "SQLAlchemy", "uv", "codespell", "ruff", "Ruff", "mypy", "Pyright", "pytest",
     "docstring", "digest", "digests", "Hub", "stack", "skill", "skills",
@@ -35,7 +38,7 @@ all = [
     # The site: its generator and another one, the diagrams, what builds it and where it is published.
     "Starlight", "Docusaurus", "CodeQL", "Mermaid", "Node", "npm", "Pages", "Git", "merge", "job", "Playwright", "greenlets",
     # Versions and phases: "v3", "4b".
-    "v0", "v1", "v2", "v3", "v4", "v1.0", "4b", "SQLSTATE", "deadlock", "trigger",
+    "v0", "v1", "v2", "v3", "v4", "v1.0", "v0.5", "4b", "SQLSTATE", "deadlock", "trigger",
     # Kafka, on the page for people who do not know IT.
     "earliest", "latest", "lag",
 ]
@@ -44,6 +47,8 @@ en-US = [
 ]
 pt-BR = [
     "front", "end", "ER",
+    # Names and titles in English, in the article.
+    "Model", "Context", "Protocol", "Earthquake", "Hazards", "Program", "Correct", "by", "Toward",
 ]
 es-419 = [
     "códecs", "Códec", "ER", "i16", "i32", "i64",
@@ -58,6 +63,11 @@ en-US = [
     { text = "Id", rule = "EN_CONTRACTION_SPELLING" },
     # "Also the key of the message" has no comma.
     { text = "Also", rule = "SENT_START_CONJUNCTIVE_LINKING_ADVERB_COMMA" },
+    # The article keeps the voice of who wrote it.
+    { text = "First of all", rule = "FIRST_OF_ALL" },
+    { text = "lol", rule = "UPPERCASE_SENTENCE_START" },
+    # "I have already started a postgraduate course in astronomy" has no comma.
+    { text = "course", rule = "MISSING_COMMA_AFTER_INTRODUCTORY_PHRASE" },
 ]
 pt-BR = [
     # The language link at the top of each doc is a name.
@@ -67,6 +77,9 @@ pt-BR = [
     { text = "4.0", rule = "DECIMAL_COMMA" },
     # Milliseconds, and not a plural of "m".
     { text = "ms", rule = "PLURAL_IN_UNITS_OF_MEASURE" },
+    # The jokes of the article, and a title in English that it cites.
+    { text = "lol", rule = "INTERNET_ABBREVIATIONS" },
+    { text = "database management", rule = "GENERAL_GENDER_AGREEMENT_ERRORS" },
     # "o build" is masculine in the jargon.
     { text = "o build", rule = "ERRO_DE_CONCORDNCIA_DO_GÉNERO_MASCULINO_O" },
     { text = "O build", rule = "ERRO_DE_CONCORDNCIA_DO_GÉNERO_MASCULINO_O" },
@@ -78,6 +91,11 @@ es-419 = [
     { text = "ID", rule = "MAYUSCULAS_INICIO_FRASE" },
     # "nunca lee": the verb, and not the pronoun "le".
     { text = "lee", rule = "LEE_LE" },
+    # "Si sería igual": a question inside a sentence, and not a "yes".
+    { text = "Si", rule = "SI_AFIRMACION" },
+    # The jokes of the article.
+    { text = "! xD", rule = "CAPITALIZATION_AFTER_QUESTION_MARK" },
+    { text = "! lol", rule = "CAPITALIZATION_AFTER_QUESTION_MARK" },
 ]
 
 [disabled]
@@ -85,6 +103,8 @@ es-419 = [
 en-US = [
     # Lists whose items start with code, which reads as the same word each time.
     "ENGLISH_WORD_REPEAT_BEGINNING_RULE",
+    # Asks for "excellent" instead of "really good". Both are correct.
+    "EXTREME_ADJECTIVES",
 ]
 pt-BR = [
     # As above.

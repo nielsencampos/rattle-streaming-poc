@@ -2,8 +2,9 @@
 
 **English** · [Português (Brasil)](home.pt-BR.md) · [Español (Latinoamérica)](home.es-419.md)
 
-A laboratory to find out, still being built: a real stream of earthquakes, and programs that carry a proof of what they do.
+A laboratory to find out: a real stream of earthquakes, and programs that carry a proof of what they do.
 
+- [Read the article](../docs/poc-article.md), the story of the project
 - [Read the journal](../docs/journal/phase-0.md)
 - [Why this project](../docs/why.md)
 - [Kafka on a vinyl record](../docs/kafka-on-vinyl.md), for people who never worked in IT
@@ -22,7 +23,7 @@ What was tried, what got stuck, how it was solved and how long it took.
 - [Phase 4](../docs/journal/phase-4.md): the PostgreSQL client, proved in Rattle, the entry with a password, only in a server that signs, the kills in the middle of batches with a real PostgreSQL, and what to do when nobody knows if a batch was saved.
 - [Phase 5](../docs/journal/phase-5.md): the earthquake consumer, in Rattle, with the path of the offset proved, and two others, in Python and Go, to check it. The three read the 4,937,093 events of the whole catalog of the USGS and left the same tables, with none lost or repeated. Their [images](../docs/consumer.md#in-a-container) are public.
 - [Phase 6](../docs/journal/phase-6.md): the MCP servers, in Rattle, Go and Python. The three give the same answers, and right ones, with the whole catalog of the USGS, and an AI assistant used them. Their [images](../docs/mcp.md#start-one-in-a-container) are public.
-- [Phase 7](../docs/journal/phase-7.md), in progress: the site, notes for the report, and nine runs with the whole catalog. The three consumers left the same tables, and Rattle was the slowest and the lightest in memory. The [final report](../docs/poc-report.md) has it all.
+- [Phase 7](../docs/journal/phase-7.md): the site, the report, the article, and nine runs with the whole catalog. The three consumers left the same tables, and Rattle was the slowest and the lightest in memory. The [final report](../docs/poc-report.md) has all the numbers.
 
 ## What it is
 
@@ -30,7 +31,7 @@ The USGS publishes the earthquakes of the whole world. A producer, in Python, re
 
 ## Where it is now
 
-Phases 0 to 6 are done, and the [plan](../docs/plan.md) describes them all. Phase 7, the last one, is in progress: the measurements and the report are done, and an article is left.
+The project is complete: Phases 0 to 7 are done, and the [plan](../docs/plan.md) describes them all.
 
 | Phase | What it brings | State |
 |---|---|---|
@@ -41,7 +42,7 @@ Phases 0 to 6 are done, and the [plan](../docs/plan.md) describes them all. Phas
 | 4 | PostgreSQL client, in Rattle | Done |
 | 5 | Earthquake consumer, in Rattle, checked by others in Python and Go | Done |
 | 6 | MCP servers, to ask about the earthquakes, in Rattle, Go and Python | Done |
-| 7 | Measurements, report, article and final review | In progress |
+| 7 | Measurements, report, article and final review | Done |
 
 ## What is proved, and what is not
 

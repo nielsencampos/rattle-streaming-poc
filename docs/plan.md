@@ -2,8 +2,8 @@
 
 **English** · [Português (Brasil)](plan.pt-BR.md) · [Español (Latinoamérica)](plan.es-419.md)
 
-Status: **approved** by the maintainer on 2026-12-23. Phases 0 and 1 are done, in the release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), and Phases 2 to 6 are done too. Only Phase 7 is left.
-The final version will be `v0.5.0`, with the name `Yes, it was myyyyyyy waaaaaaay!`.
+Status: **approved** by the maintainer on 2026-12-23. Phases 0 and 1 are done, in the release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), and Phases 2 to 7 are done too. **The project is complete:** no other phase is planned.
+The final version is `v0.5.0`, with the name `Yes, it was myyyyyyy waaaaaaay!`.
 Every execution session reads this file before it starts.
 
 ## Rules for every phase
@@ -13,7 +13,7 @@ Every execution session reads this file before it starts.
 - No `latest`: images by tag and digest, packages by exact version, Rattle by commit.
 - No secret in the repository, no SQL built from strings, no FFI, no `proved = False`, no axioms, no hole (`?`) in a finished phase.
 - Before each pull request: ADRs, the phase's journal, proof metrics and `docs/architecture.md`, in en, pt-BR and es-419.
-- ADR numbers: 0001 to 0009 belong to Phase 0, 0010 to 0013 to Phase 1, 0014 to 0016 to Phase 2, 0017 to 0027 to Phase 3, 0028 to 0038 to Phase 4, 0039 to 0063 to Phase 5, 0064 to 0072 to Phase 6, and Phase 7 starts at 0073.
+- ADR numbers: 0001 to 0009 belong to Phase 0, 0010 to 0013 to Phase 1, 0014 to 0016 to Phase 2, 0017 to 0027 to Phase 3, 0028 to 0038 to Phase 4, 0039 to 0063 to Phase 5, 0064 to 0072 to Phase 6, and 0073 to Phase 7.
 - Checks: `bazel build` of all Rattle targets, ruff, mypy, pytest with coverage, codespell, LanguageTool.
 - The text checks come first: codespell and LanguageTool are the first thing that Phase 1 sets up, before any other code, and they also check the docs that already exist.
 - Two review skills, `ponytail-review` and `ponytail-audit`, live in `.claude/skills/`, adapted from Dummy User Manager to this stack. `ponytail-review` runs on each pull request before the maintainer reads it, and `ponytail-audit` runs at the end of each phase. In Phase 7, both run on each pull request. They only report. Phase 1 brings them, and Phase 2 adds what Rattle needs.
@@ -28,7 +28,7 @@ Every execution session reads this file before it starts.
 - [x] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, the exchange, integration test. A wrong password stops the client: it does not try again. Done on 2026-12-25 ([journal](journal/phase-4.md)).
 - [x] **5. Earthquake consumer** (Rattle). First, a small library for the [log lines](#decisions). Then the validator, which also refuses a text with the character zero (U+0000), since PostgreSQL does not accept it, transaction per batch, crash test, SQL queries, and a migration with the [times of arrival](#times-of-arrival). It runs as a service: it starts with one command, stays up, and on SIGTERM finishes the batch and leaves. It always requires the password of PostgreSQL: if it is missing or empty in the configuration, it stops with a clear error before it opens a connection. Two more tests: a record with no time, sent on purpose, since our producer always sends one, and how many events a second it saves in the real tables, with real earthquakes, to prepare the comparison of Phase 7. The consumers in Python and Go also come in this phase, to [check the one in Rattle](#three-consumers-that-check-each-other). The last step is a [rehearsal of Phase 7](#a-rehearsal-of-phase-7). Done on 2026-12-28 ([journal](journal/phase-5.md)).
 - [x] **6. MCP servers** (Rattle, Go and Python, read-only). Three servers with the same tools. The one in Rattle speaks through its standard input and output, and needs a JSON reader and writer of our own, with proofs and no recursion, and a PostgreSQL client that takes more than one question for each connection. To be proved: whatever the assistant sends, it only sends to PostgreSQL the queries that are written in it. Those in Go and Python use the official library of each language. The [order](#the-order-of-phase-6) says what comes when. The last step is a [rehearsal](#a-rehearsal-of-the-mcp-servers). Done on 2026-12-29 ([journal](journal/phase-6.md)).
-- [ ] **7. Delivery.** [Report and article](#the-final-report), speed of the three consumers side by side, READMEs, release notes, final review of the data catalog. Code, tests and images are frozen ([ADR 73](adr/0073-nothing-that-runs-changes.md)), and each pull request goes through both reviews, `ponytail-review` and `ponytail-audit`. The site came early, right after Phase 0 ([journal](journal/phase-7.md)).
+- [x] **7. Delivery.** [Report and article](#the-final-report), speed of the three consumers side by side, READMEs, release notes, final review of the data catalog. Code, tests and images are frozen ([ADR 73](adr/0073-nothing-that-runs-changes.md)), and each pull request goes through both reviews, `ponytail-review` and `ponytail-audit`. The site came early, right after Phase 0. Done on 2026-12-29 ([journal](journal/phase-7.md)).
 
 ## Findings of the recon
 
@@ -330,7 +330,7 @@ If the same version comes again, the row does not change: the first arrival is t
 
 ## Folders
 
-The [tree of the project](architecture.md#the-tree-of-the-project) has the folders of today. Still to come: `docs/poc-article.md`.
+The [tree of the project](architecture.md#the-tree-of-the-project) has all the folders.
 
 ## The final report
 

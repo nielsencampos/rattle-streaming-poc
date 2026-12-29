@@ -138,3 +138,29 @@ The maintainer chose who to thank, and asked the assistant for the words. They c
 **What the maintainer decided after reading the list.** The plan no longer says that the report is to come, nor that the first run wrote twice as much. And the report has its own place in the menu of the site, and not in "More". It is an exception to the freeze ([decision 73](../adr/0073-nothing-that-runs-changes.md)), only for the menu.
 
 **Not checked:** how much of the slower saving of Rattle comes from PostgreSQL and how much from the consumer, the reading and the decoding by themselves, and why Rattle uses less network. The first two need new code, which is frozen.
+
+## The article, and the end of the project
+
+2026-12-29. The phase, and with it the project, ends here. What the plan asked for, and where it is:
+
+| Asked | Delivered |
+|---|---|
+| The three consumers measured side by side | [Nine runs](#the-nine-runs), with the same tables in all of them |
+| A report | [The final report](../poc-report.md) |
+| An article | [The article](../poc-article.md), in the three languages |
+| READMEs and the site | They say that the project is complete, and lead to the article |
+| A final review of the data catalog | [Nothing to change](../data-model.md): no table or column is different since Phase 6, and the tests compare each one with its text |
+| Release notes | For the maintainer, who publishes `v0.5.0` |
+
+**Who wrote what in the article.** The abstract, sections 1, 2 and 7, and the "Plot twist!" are the maintainer's. The assistant wrote the rest, and read those parts again only to see whether everything connected. It found seven sentences to correct or to complete, and the maintainer accepted them all. Another assistant read the draft too, and three more changes came from it.
+
+**One more exception to the freeze.** The maintainer asked for a [notebook](../../notebooks/measurements-phase-7.ipynb) of the nine runs, more complete than the ones of the rehearsals. It only reads. It makes the tables and the charts again from the raw numbers, and the averages are the ones of the report. It also compares the nine tables outside PostgreSQL, with a number for each row, and looks for each offset of the topic. [Decision 73](../adr/0073-nothing-that-runs-changes.md) says so.
+
+**Small differences between the notebook and the report.** For the network, the notebook gives 1 to 2 bytes less for each record in some runs, since it starts and ends the count at other readings.
+
+**Left as it is, with the code frozen:**
+
+- What Phase 6 [did not correct](phase-6.md#the-end-of-the-phase), and the bytes that `rehearse.py` counts three times.
+- GitHub warns of a flaw in Pillow, a library that Matplotlib brings for the notebooks: a division in its `ImageMath` may end the program. There was no corrected version on this day. No program or image has Pillow, and nothing here uses `ImageMath`.
+
+**Not checked:** nothing was proved again in this phase, since `rattle/` did not change. The estimate of the price in the article was not tried on AWS.

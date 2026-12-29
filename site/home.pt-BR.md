@@ -2,8 +2,9 @@
 
 [English](home.md) · **Português (Brasil)** · [Español (Latinoamérica)](home.es-419.md)
 
-Um laboratório para descobrir, ainda em construção: um fluxo real de terremotos e programas que carregam uma prova do que fazem.
+Um laboratório para descobrir: um fluxo real de terremotos e programas que carregam uma prova do que fazem.
 
+- [Ler o artigo](../docs/poc-article.pt-BR.md), a história do projeto
 - [Ler o diário](../docs/journal/phase-0.pt-BR.md)
 - [Por que este projeto](../docs/why.pt-BR.md)
 - [Kafka em um disco de vinil](../docs/kafka-on-vinyl.pt-BR.md), para quem nunca trabalhou com TI
@@ -22,7 +23,7 @@ O que foi tentado, o que travou, como foi resolvido e quanto tempo levou.
 - [Fase 4](../docs/journal/phase-4.pt-BR.md): o cliente PostgreSQL, provado em Rattle, a entrada com senha, só em um servidor que assina, as mortes no meio de lotes com um PostgreSQL real, e o que fazer quando ninguém sabe se um lote foi salvo.
 - [Fase 5](../docs/journal/phase-5.pt-BR.md): o consumer de terremotos, em Rattle, com o caminho do offset provado, e outros dois, em Python e em Go, para conferi-lo. Os três leram os 4.937.093 eventos do catálogo inteiro da USGS e deixaram as mesmas tabelas, sem perder nem repetir nenhum. As [imagens](../docs/consumer.pt-BR.md#em-um-contêiner) deles são públicas.
 - [Fase 6](../docs/journal/phase-6.pt-BR.md): os servidores MCP, em Rattle, Go e Python. Os três dão as mesmas respostas, e certas, com o catálogo inteiro da USGS, e um assistente de IA os usou. As [imagens](../docs/mcp.pt-BR.md#iniciar-em-um-contêiner) deles são públicas.
-- [Fase 7](../docs/journal/phase-7.pt-BR.md), em andamento: o site, anotações para o relatório, e nove execuções com o catálogo inteiro. Os três consumers deixaram as mesmas tabelas, e o Rattle foi o mais lento e o mais leve na memória. O [relatório final](../docs/poc-report.pt-BR.md) tem tudo.
+- [Fase 7](../docs/journal/phase-7.pt-BR.md): o site, o relatório, o artigo, e nove execuções com o catálogo inteiro. Os três consumers deixaram as mesmas tabelas, e o Rattle foi o mais lento e o mais leve na memória. O [relatório final](../docs/poc-report.pt-BR.md) tem todos os números.
 
 ## O que é
 
@@ -30,7 +31,7 @@ A USGS publica os terremotos do mundo todo. Um producer, em Python, lê esses da
 
 ## Em que ponto está
 
-As Fases 0 a 6 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas. A Fase 7, a última, está em andamento: as medições e o relatório estão prontos, e falta um artigo.
+O projeto está completo: as Fases 0 a 7 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas.
 
 | Fase | O que traz | Situação |
 |---|---|---|
@@ -41,7 +42,7 @@ As Fases 0 a 6 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas
 | 4 | Cliente PostgreSQL, em Rattle | Pronta |
 | 5 | Consumer de terremotos, em Rattle, conferido por outros em Python e em Go | Pronta |
 | 6 | Servidores MCP, para perguntar sobre os terremotos, em Rattle, Go e Python | Pronta |
-| 7 | Medidas, relatório, artigo e revisão final | Em andamento |
+| 7 | Medidas, relatório, artigo e revisão final | Pronta |
 
 ## O que foi provado e o que não foi
 

@@ -2,7 +2,7 @@
 
 [English](poc-article.md) · **Português (Brasil)** · [Español (Latinoamérica)](poc-article.es-419.md)
 
-*Nielsen Mendes Campos · [github.com/nielsencampos](https://github.com/nielsencampos) · [linkedin.com/in/nielsenmendescampos](https://www.linkedin.com/in/nielsenmendescampos) · 29/12/2026*
+*Nielsen Mendes Campos · [github.com/nielsencampos](https://github.com/nielsencampos), [linkedin.com/in/nielsenmendescampos](https://www.linkedin.com/in/nielsenmendescampos) · 29/12/2026*
 
 ## Resumo
 
@@ -10,19 +10,19 @@
 
 Dá para confiar no código que uma IA escreve? O objetivo desta prova de conceito (POC) foi descobrir na prática, construindo uma solução com uma ferramenta de IA (Claude Code) em uma linguagem nova (Rattle), na qual a parte mais delicada do código tem de provar o que faz.
 
-### O que eu construí e como
+### O que construí e como
 
 O desafio foi construir uma solução de streaming cujo núcleo, o consumer, é escrito em Rattle, e compará-lo com outros dois, em Python e Go. Em Rattle, a parte mais delicada, o caminho do offset (o lugar onde o consumer parou de ler), não é só testada: é provada. Eu nunca editei um arquivo do código à mão: tudo foi pedido por prompts. A minha parte foi dar a direção, com a estratégia e o plano, tomar as decisões, e revisar e aprovar cada mudança.
 
 ### O que eu descobri
 
-Os três consumers leram o catálogo inteiro do USGS, 4.937.093 eventos reais, e deixaram as mesmas tabelas, sem perder nem repetir nenhum. Os três levaram quase o mesmo tempo, porque o banco de dados era o limite. O Go foi o mais rápido, e o Rattle usou menos memória. Nenhuma camada pegou sozinha todos os erros: as provas, os testes, as revisões e eu pegamos, cada um, algo que os outros tinham deixado passar.
+Os três consumers leram o catálogo inteiro do USGS, 4.937.093 eventos reais, e deixaram as mesmas tabelas, sem perder nem repetir nenhum. Os três levaram quase o mesmo tempo, porque o banco de dados era o limite. O Go foi o mais rápido, e o Rattle usou menos memória. Nenhuma camada pegou sozinha todos os erros: as provas, os testes, as revisões e eu pegamos, cada um, algo que os outros tinham deixado passar. O servidor MCP em Rattle também foi muito rápido de construir, e deu a um assistente de IA as mesmas respostas que os de Python e Go.
 
-Eu sei que algumas pessoas acham que usar IA é fazer tudo por vibe coding, mas isso exigiu muito de mim, muitas horas revisando e tentando entender teorias que eram novas para mim, e abriu a minha mente para o que é projetar, desenvolver e entregar com IA. Posso comparar com usar uma calculadora para achar a raiz quadrada de 2: algumas pessoas sabem calcular à mão, com o método conhecido, e outras só vão usar a calculadora, e tudo bem. Mas a comparação tem um limite. Uma calculadora dá a mesma resposta todas as vezes, e mesmo assim só mostra uma aproximação desse número. Uma IA pode simplesmente estar errada, e soar com a mesma certeza. Então quem a usa precisa de um jeito de conferir a resposta.
+Eu sei que algumas pessoas acham que usar IA é fazer tudo por vibe coding, mas isso exigiu muito de mim, muitas horas revisando e tentando entender teorias que eram novas para mim, e abriu a minha mente para o que é projetar, desenvolver e entregar com IA. Posso comparar com usar uma calculadora para achar a raiz quadrada de 2: algumas pessoas sabem calcular à mão, com o método conhecido, e outras só vão usar a calculadora, e tudo bem. Mas a comparação tem um limite. Uma calculadora dá sempre a mesma resposta, e mesmo assim só mostra uma aproximação desse número. Uma IA pode simplesmente estar errada, e soar com a mesma certeza. Então quem a usa precisa de um jeito de conferir a resposta.
 
 ### O que eu concluo
 
-- **Sobre o uso de ferramentas de IA:** é viável usar IA e conseguir resultados muito bons, que entregam o plano desenhado no começo do processo, embora testes de ponta a ponta, revisões e entendimento sejam realmente necessários ao longo do caminho.
+- **Sobre o uso de ferramentas de IA:** é viável usar IA e conseguir ótimos resultados, que entregam o plano desenhado no começo do processo, embora testes de ponta a ponta, revisões e entendimento sejam realmente necessários ao longo do caminho.
 - **Sobre o Rattle:** é uma ferramenta muito interessante. Os contratos dele se leem como matemática, e é neles que uma pessoa tem de se concentrar: é mais fácil conferir o que um contrato promete do que conferir cada linha do código. Se no futuro essa linguagem ficar estável e for muito usada pela comunidade, vai ser como qualquer outra linguagem de programação conhecida.
 - **Sobre a POC:** fiquei impressionado com o pouco que deu errado, e também encontrei algumas ideias para o futuro.
 
@@ -33,7 +33,7 @@ Eu sei que algumas pessoas acham que usar IA é fazer tudo por vibe coding, mas 
 
 **Palavras-chave:** verificação formal; Rattle; Apache Kafka; PostgreSQL; Model Context Protocol; terremotos
 
-## 1. Por que eu fiz isto
+## 1. Por que fiz isto
 
 #### O que me fez começar? Que pergunta eu queria responder?
 
@@ -86,11 +86,11 @@ flowchart LR
     postgres --> mcp["Servidor MCP<br/>Rattle, Go ou Python"] --> assistant["Assistente de IA"]
 ```
 
-1. O USGS [5] publica o terremoto, e o altera depois, por exemplo quando uma pessoa o revisa.
+1. O USGS [5] publica o terremoto, e o altera depois, por exemplo, quando uma pessoa o revisa.
 2. O producer, em Python, lê os feeds públicos, e envia ao Kafka cada versão que ainda não enviou. Cada mensagem tem um pequeno formato binário nosso, documentado byte a byte.
 3. O Kafka guarda as versões em ordem, em um tópico com uma só partição, e não apaga nenhuma delas.
 4. O consumer as lê em lotes e confere cada uma. Uma mensagem que quebra uma regra não é jogada fora: ela vai para uma tabela própria, com o motivo.
-5. O PostgreSQL grava o lote e o offset juntos, na mesma transação. O offset é o lugar onde o consumer parou de ler. Então, se algo morrer no meio, ou os dois foram gravados ou nenhum foi, e o consumer continua do lugar certo.
+5. O PostgreSQL grava o lote e o offset juntos, na mesma transação. O offset é o lugar onde o consumer parou de ler. Então, se algo morrer no meio, ou os dois foram gravados, ou nenhum foi, e o consumer continua do lugar certo.
 6. No fim, uma tabela tem a versão atual de cada terremoto, e outra tem o histórico dele.
 
 #### O que é igual nos três consumers, e o que é diferente?
@@ -111,7 +111,7 @@ Fiz as mesmas 8 perguntas por cada servidor. Todo número que o assistente tirou
 
 **O tempo.** Do primeiro commit até este texto, em 29/12/2026, passaram 151 horas, e 93 delas tiveram pelo menos um commit.
 
-**O caminho.** O trabalho foi dividido em fases, de 0 a 7, e cada fase em mudanças pequenas. Cada mudança teve o seu próprio branch e o seu próprio pull request, e só eu podia fazer o merge: foram 166, com o deste texto. Documentos curtos, 73 ao todo, dizem o que foi decidido, e por quê. Um diário conta o que foi tentado, o que foi medido e o que deu errado.
+**O caminho.** O trabalho foi separado em fases, de 0 a 7, e cada fase em mudanças pequenas. Cada mudança teve o seu próprio branch e o seu próprio pull request, e só eu podia fazer o merge: foram 166, com o deste texto. Documentos curtos, 73 ao todo, dizem o que foi decidido, e por quê. Um diário conta o que foi tentado, o que foi medido e o que deu errado.
 
 **As sessões.** Na fase dos consumers, várias sessões da IA trabalharam ao mesmo tempo: uma para o Rattle, uma para o Python e uma para o Go. Outra planejava o trabalho e revisava o que as outras faziam. Eu levava as respostas de uma para a outra.
 
@@ -128,7 +128,7 @@ Fiz as mesmas 8 perguntas por cada servidor. Todo número que o assistente tirou
 
 ### Plot twist! (Cuidado: pode conter humor! xD)
 
-Foi muito importante para mim entender o que foi feito em cada fase e em cada etapa, porque alguns conceitos eram novos para mim, e era a primeira vez na vida que eu construía uma biblioteca em uma linguagem novinha em folha. Para mim, foi como descobrir um planeta novo no Sistema Solar, e ter de aprender um jeito totalmente novo de documentá-lo e descrevê-lo.
+Foi muito importante para mim entender o que foi feito em cada fase e em cada etapa, porque alguns conceitos eram novos para mim, e era a primeira vez na vida que eu construía uma biblioteca em uma linguagem novinha em folha. Para mim, foi como descobrir um planeta novo no Sistema Solar, e ter de aprender, do zero, como documentá-lo e descrevê-lo.
 
 Esta quimera foi muito interessante: é uma cobra-coral (olhe as cores!) com um chocalho, e quando o chocalho balança, ele causa um terremoto (ba dum tss!). Eu planejei escrever o consumer em uma linguagem, e acabei com três ao mesmo tempo. Os outros dois eram só para comparação no começo, mas da Fase 5 em diante também ajudaram a encontrar problemas e bugs.
 
@@ -174,9 +174,9 @@ Os consumers mostram as diferenças no que gastam:
 
 ![Tempo de processador: Go 43 s, Python 711 s, Rattle 132 s. Pico de memória: Go 63 MiB, Python 128 MiB, Rattle 28 MiB.](images/processor-and-memory.png)
 
-**Quanto são esses 8% na vida real?** São 86 segundos em quase 5 milhões de eventos: 17 milionésimos de segundo para cada um. Em 2026, o catálogo tem cerca de 385 eventos por dia. Então o Rattle ficaria 7 milésimos de segundo atrás do Go, por dia, e precisaria de cerca de 35 anos para somar esses 86 segundos.
+**Quanto são esses 8% no dia a dia?** São 86 segundos em quase 5 milhões de eventos: 17 milionésimos de segundo para cada um. Em 2026, o catálogo tem cerca de 385 eventos por dia. Então o Rattle ficaria 7 milésimos de segundo atrás do Go, por dia, e precisaria de cerca de 35 anos para somar esses 86 segundos.
 
-**De onde eles vêm?** Da gravação, e só dela. Há dois suspeitos de tamanho parecido. Um é o PostgreSQL, que trabalha 76 s a mais com o Rattle: o nosso consumer envia inteiros, e o banco os transforma em decimais. Eu subestimei essa conversão. O outro é o próprio consumer, que usa mais processador que o de Go enquanto grava. Ninguém mediu quanto cada um pesa.
+**De onde eles vêm?** Da gravação, e só dela. Há dois suspeitos de tamanho parecido. Um é o PostgreSQL, que trabalha 76 s a mais com o Rattle: o nosso consumer envia inteiros, e o banco os transforma em decimais. Eu subestimei essa conversão. O outro é o próprio consumer, que usa mais processador que o de Go enquanto grava. Ninguém mediu o peso de cada um.
 
 **E o tamanho?** A imagem do consumer em Rattle é 56 vezes menor que a de Go, e quase 380 vezes menor que a de Python.
 
@@ -199,11 +199,11 @@ O [relatório final](poc-report.pt-BR.md) tem todos os números, e o que não fo
 Se os três fossem carros:
 
 - **O Go é a Ferrari.** É o mais rápido, e também o que gasta menos: 43 segundos de processador para 4,9 milhões de eventos. Eu não queria falar, não, mas o Go é realmente impressionante.
-- **O Python é a Mercedes.** É confortável, todo mundo sabe dirigir, e chega junto com os outros. Só não olhe a conta: 711 segundos, 16 vezes a Ferrari. Também esquenta: 81 °C no processador, contra 69 dos outros dois.
+- **O Python é a Mercedes.** É confortável, todo mundo sabe dirigir, e chega ao lado dos outros. Só não olhe a conta: 711 segundos, 16 vezes a Ferrari. Também esquenta: 81 °C no processador, contra 69 dos outros dois.
 - **O Rattle é a Lamborghini.** Acabou de sair da fábrica, é o mais leve dos três, tem motor próprio, e é o único que vem com laudo de engenheiro: a prova. É também o mais regular: as três execuções dele ficam dentro de 1%, e o pico de memória foi o mesmo em todas, até o último kilobyte.
 - **O PostgreSQL é o posto de gasolina, e só tem uma bomba.** Todo mundo tem de parar lá, e é por isso que chegam quase juntos.
 
-Mais dois carros merecem uma palavra. **O Java é a McLaren,** com muitas glórias no passado, e também está nesta corrida: o Kafka roda em Java, então é ele quem entrega os terremotos aos outros três. E **o Rust é o Bugatti,** que assistiu da arquibancada: não temos versão em Rust, então não há número para ele aqui. Mas ele teria de parar nos mesmos boxes.
+Mais dois carros merecem uma palavra. **O Java é a McLaren,** com muitas glórias no passado, e também está nesta corrida: o Kafka roda em Java, então é ele quem entrega os terremotos aos outros três. E **o Rust é a Bugatti,** que assistiu da arquibancada: não temos versão em Rust, então não há número para ele aqui. Mas ela teria de parar nos mesmos boxes.
 
 **Ninguém perde esta corrida na pista. Perde nos boxes.** Com o Go, 4% do tempo de processador é do consumer, e 96% é do PostgreSQL. Você poderia trocar a Ferrari por um foguete e não ganhar quase nada. E um banco mais rápido? Para 385 eventos por dia, seria um pit stop de F1 em uma corrida de bigas.
 
@@ -245,7 +245,7 @@ As provas não substituíram os testes nem as revisões. Elas mudaram o que este
 
 **A luz acabou,** no meio de uma medição. Nenhum commit se perdeu, e só aquela execução teve de ser refeita.
 
-**O soluço da Ferrari.** Durante a segunda execução do Go, eu estava olhando o gráfico da rede, e vi uma falha de poucos pixels. Perguntei. O log tinha a resposta, no segundo exato: três lotes seguidos levaram cerca de 325 ms, e não 220. Foi um terço de segundo em 18 minutos, e foi no PostgreSQL. A causa não é conhecida. A IA me contratou como fiscal de corrida.
+**O soluço da Ferrari.** Durante a segunda execução do Go, eu estava olhando o gráfico da rede, e vi uma falha de poucos pontos. Perguntei. O log tinha a resposta, no segundo exato: três lotes seguidos levaram cerca de 325 ms, e não 220. Foi um terço de segundo em 18 minutos, e foi no PostgreSQL. A causa não é conhecida. A IA me contratou como fiscal de corrida.
 
 ![A rede do mini PC durante a segunda execução do Go, no btop. A faixa é cheia de ponta a ponta, fora uma falha da largura de uma linha, para a qual uma seta aponta.](images/hiccup.png)
 
@@ -262,7 +262,7 @@ As provas não substituíram os testes nem as revisões. Elas mudaram o que este
 - O consumer inteiro. O caminho do offset é provado. O log, as esperas, e o que acontece quando ele ou os servidores morrem foram só testados.
 - A própria especificação. Uma prova diz que o código faz o que o contrato diz, e não que o contrato é o que queríamos. As pessoas ainda têm de lê-lo.
 - O que está fora do nosso código: a rede, o Kafka, o PostgreSQL e o Linux. Uma prova cobre o que o nosso código faz com o que eles respondem.
-- O compilador do Rattle. Ele vem sem nenhuma prova sobre si mesmo, e confiamos nele.
+- O compilador do Rattle. Ele vem sem nenhuma prova sobre ele próprio, e confiamos nele.
 - Tudo em Python e Go, que tem testes, e nenhuma prova.
 
 **Limites conhecidos:**
@@ -280,17 +280,17 @@ As provas não substituíram os testes nem as revisões. Elas mudaram o que este
 - Qual linguagem é mais rápida. São três programas, para uma tarefa, em um computador, com o PostgreSQL como limite. E as bibliotecas são diferentes: as de Python e Go servem a todo mundo, e as de Rattle fazem só o que este projeto precisa.
 - Quanto tempo ele aguentaria rodando. Cada execução levou menos de 20 minutos. Ninguém deixou um consumer trabalhando por dias.
 - Como uma pessoa sozinha faria. Ninguém escreveu o mesmo projeto à mão para comparar.
-- **Quem não olhou para isto:** nenhum especialista em segurança, infraestrutura ou provas formais revisou este trabalho, e este texto não passou por revisão por pares. Então ele não é para produção.
+- **Ninguém de fora revisou:** nenhum especialista em segurança, infraestrutura ou provas formais leu este trabalho, e este texto não passou por revisão por pares. Então ele não é para produção.
 
 ## 7. O que eu concluo (Nas minhas palavras)
 
-Vibe coding está longe do que eu fiz nesta POC: eu precisei conferir e observar cada artefato feito pelo agente de IA. Para mim, este é mesmo o futuro. Isto é só a minha opinião, e esta POC não a prova: acho que um dia não vai mais ser preciso entender completamente uma linguagem de programação. Mas, ao mesmo tempo, vamos precisar escrever os nossos planos e soluções cada vez melhor.
+Vibe coding está longe do que fiz nesta POC: eu precisei conferir e observar cada artefato feito pelo agente de IA. Para mim, este é mesmo o futuro. É só a minha opinião, e a POC não prova isso: acho que um dia não vai mais ser preciso entender completamente uma linguagem de programação. Mas, ao mesmo tempo, vamos precisar escrever os nossos planos e soluções cada vez melhor.
 
 Vibe coding é possível e viável? Claro que é. Mas vamos imaginar um cenário de quatro anos atrás. Um cliente pede a você um projeto ou um produto. Ele não conhece a linguagem de programação, nem sabe construir a arquitetura. Mas conhece o contexto do negócio e sabe como testar, e vai exigir de você provas e documentação. Então, você deixaria o destino de algo importante só com o que um agente entrega? Com a IA, agora nós somos esse cliente: podemos não conhecer a linguagem, mas ainda temos de saber o que pedir, como testar, e quais provas exigir. No fim, só estamos deixando de ser as pessoas que codificam para ser as pessoas que desenham o plano e o levam até o fim.
 
 A criatividade está no caminho entre imaginar um objetivo e conseguir torná-lo real no final.
 
-Estou muito feliz com os resultados desta POC. Durante a fase de planejamento, eu não esperava mesmo que desse certo. Para mim, o objetivo foi alcançado: a linguagem se mostra sustentável do ponto de vista de execução. Com certeza, a ideia precisa amadurecer: aqui é um pontapé inicial.
+Estou muito feliz com os resultados desta POC. Durante a fase de planejamento, eu não esperava mesmo que desse certo. Para mim, o objetivo foi alcançado: a linguagem deu conta de uma carga real. Com certeza, a ideia precisa amadurecer: aqui é um pontapé inicial.
 
 #### Eu respondi à pergunta da seção 1?
 
@@ -310,7 +310,7 @@ O único "NÃO" que vou gritar: nunca vou usá-lo em produção antes que a comu
 
 #### O que eu diria a quem está para começar?
 
-Defina os seus dogmas antes de começar. Gosto de pensar nisto como arquitetura de dados e de software na prática. Estes são todos os dogmas que usei nesta solução:
+Defina os seus dogmas antes de começar. Gosto de pensar nisto como arquitetura prática, de dados e de software. Estes são todos os dogmas que usei nesta solução:
 
 - Mantenha um diário que explique cada decisão, e um plano com marcos.
 - Não tenha medo de errar. Entenda os seus próprios limites, e procure ir além das suas próprias crenças.
@@ -343,7 +343,7 @@ O Claude Code escreveu o código e boa parte deste texto, como explicam as seç�
 
 ## Notebook
 
-Os gráficos deste texto vêm de um [notebook](../notebooks/measurements-phase-7.ipynb), feitos só com os números brutos das nove execuções. Qualquer pessoa pode rodá-lo de novo. Ele também tem o que não coube aqui: os lotes lentos, a rede, a temperatura, o disco, e as nove tabelas comparadas linha por linha.
+Os gráficos deste texto vêm de um [notebook](../notebooks/measurements-phase-7.ipynb), feitos só com os números brutos das nove execuções. Qualquer pessoa pode rodá-lo de novo. Ele também tem o que não coube aqui: os lotes lentos, a rede, a temperatura, o disco, e a comparação das nove tabelas, linha por linha.
 
 Um gráfico merece um lugar aqui. Os três começam mais rápidos, e eu perguntei por quê. O meu primeiro palpite foi o cache. Depois tive outra ideia: o começo do catálogo tem mais registros que os consumers recusam, e um recusado dá menos trabalho ao PostgreSQL. Olhe os dois picos depois do começo: eles estão nos mesmos lugares.
 

@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](poc-article.pt-BR.md) · [Español (Latinoamérica)](poc-article.es-419.md)
 
-*Nielsen Mendes Campos · [github.com/nielsencampos](https://github.com/nielsencampos) · [linkedin.com/in/nielsenmendescampos](https://www.linkedin.com/in/nielsenmendescampos) · 2026-12-29*
+*Nielsen Mendes Campos · [github.com/nielsencampos](https://github.com/nielsencampos), [linkedin.com/in/nielsenmendescampos](https://www.linkedin.com/in/nielsenmendescampos) · 2026-12-29*
 
 ## Abstract
 
@@ -16,7 +16,7 @@ The challenge was to build a streaming solution whose core, the consumer, is wri
 
 ### What I found
 
-The three consumers read the whole catalog of the USGS, 4,937,093 real events, and left the same tables, with none lost or repeated. The three took almost the same time, because the database was the limit. Go was the fastest, and Rattle used the least memory. No single layer caught every mistake: the proofs, the tests, the reviews and I each caught something that the others had let through.
+The three consumers read the whole catalog of the USGS, 4,937,093 real events, and left the same tables, with none lost or repeated. The three took almost the same time, because the database was the limit. Go was the fastest, and Rattle used the least memory. No single layer caught every mistake: the proofs, the tests, the reviews and I each caught something that the others had let through. The MCP server in Rattle was also really fast to build, and it gave an AI assistant the same answers as the ones in Python and Go.
 
 I know that some people think that using AI is some kind of vibe coding the entire thing, but it took a lot from me, many hours of reviewing and of trying to understand theories that were new to me, and it opened my mind to what it is to design, develop and deliver with AI. I can compare it to using a calculator to find the square root of 2: some people may know how to calculate it by hand, with the known method, and some will only use the calculator, and that's fine. But the comparison has a limit. A calculator gives the same answer every time, and even so it only shows an approximation of that number. An AI can simply be wrong, and sound just as sure. So whoever uses it needs a way to check the answer.
 
@@ -28,7 +28,7 @@ I know that some people think that using AI is some kind of vibe coding the enti
 
 ### Points of attention
 
-- This is not a scientific article, and it was not peer reviewed. It's only a way to communicate better with developers and with anyone interested in the community.
+- This is not a scientific article, and it was not peer-reviewed. It's only a way to communicate better with developers and with anyone interested in the community.
 - This repository is not intended for production. It has not had some of the checks and reviews that production needs, such as a security review, and the language itself, Rattle, is a research preview that is not meant for production either. Even so, the code can still be useful to whoever wants to learn from it.
 
 **Keywords:** formal verification; Rattle; Apache Kafka; PostgreSQL; Model Context Protocol; earthquakes
@@ -99,7 +99,7 @@ flowchart LR
 - **Different:** the one in Rattle uses only the standard library of the language. Its clients of Kafka and of PostgreSQL were written from zero, only with what this project needs, and have proofs. The ones in Python and Go use well-known libraries, and have only tests.
 - The small differences that we found between them, and kept, are written down.
 
-#### How an AI assistant asks about the earthquakes, through the MCP servers?
+#### How does an AI assistant ask about the earthquakes, through the MCP servers?
 
 With an MCP server [7], a small program that offers tools to an assistant. There are three, in Rattle, Go and Python, with the same seven tools: the largest earthquakes, how many there were, the history of one, what the consumer refused, and so on. They can only read. The assistant never sends SQL of its own: it picks a tool and gives the values, and only the questions written in the program go to the database. In the one in Rattle, that is proved.
 
@@ -128,7 +128,7 @@ I asked the same 8 questions through each server. Every number that the assistan
 
 ### Plot twist! (Caution: may contain humor! xD)
 
-It was really important to me to understand what was done in each phase and each stage, because some concepts were new to me, and it was the first time in my life that I was building a library in a brand new language. For me, it was like discovering a new planet in the Solar System, and having to learn a whole new way to document it and describe it.
+It was really important to me to understand what was done in each phase and each stage, because some concepts were new to me, and it was the first time in my life that I was building a library in a brand-new language. For me, it was like discovering a new planet in the Solar System, and having to learn a whole new way to document it and describe it.
 
 This chimera was really interesting: it's a coral snake (look at the colors!) with a rattle, and when the rattle shakes, it causes an earthquake (ba dum tss!). I planned to write the consumer in one language, and ended up with three at the same time. The other two were first meant only for comparison, but from Phase 5 on they also helped to find issues and bugs.
 
@@ -280,7 +280,7 @@ The proofs did not replace the tests or the reviews. They changed what those had
 - Which language is faster. These are three programs, for one task, on one computer, with PostgreSQL as the limit. And the libraries are different: the ones in Python and Go serve everybody, and the ones in Rattle do only what this project needs.
 - How long it would run. Each run took less than 20 minutes. Nobody left a consumer working for days.
 - How a person alone would do it. Nobody wrote the same project by hand to compare.
-- **Who did not look at it:** no specialist in security, infrastructure or formal proofs reviewed this work, and this text was not peer reviewed. So it is not for production.
+- **Nobody from outside reviewed it:** no specialist in security, infrastructure or formal proofs read this work, and this text was not peer-reviewed. So it is not for production.
 
 ## 7. What I conclude (My own words)
 
@@ -290,7 +290,7 @@ Is vibe coding possible and feasible? Of course it is. But let's picture a scena
 
 Creativity is in the path from imagining a particular goal to being able to make it real at the end.
 
-I am really happy with the results of this POC. During the planning phase, I wasn't really expecting it to succeed. For me, the goal was reached: the language proves sustainable from the point of view of execution. For sure, the idea has to mature: this is a kick-off.
+I am really happy with the results of this POC. During the planning phase, I wasn't really expecting it to succeed. For me, the goal was reached: the language held up in a real workload. For sure, the idea has to mature: this is a kick-off.
 
 #### Did I answer the question of section 1?
 

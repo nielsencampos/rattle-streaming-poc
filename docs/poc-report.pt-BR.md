@@ -4,7 +4,7 @@
 
 Dá para confiar no código que uma IA escreve? Este projeto tentou descobrir com uma tarefa real: terremotos que vêm do Kafka e vão para o PostgreSQL, sem perder nem repetir nenhum. Um assistente de IA escreveu o mesmo consumer três vezes, em Rattle, Go e Python. O de Rattle carrega uma prova. Esta página tem o que foi medido, o que cada conferência pegou, e o que ainda não se sabe.
 
-O assistente de IA escreveu este relatório, a partir dos números brutos e dos [diários](journal/phase-7.pt-BR.md). As conclusões do mantenedor vão estar em um artigo, com as palavras dele.
+O assistente de IA escreveu este relatório, a partir dos números brutos e dos [diários](journal/phase-7.pt-BR.md). As conclusões do mantenedor estão no [artigo](poc-article.pt-BR.md), com as palavras dele.
 
 ## A resposta curta
 

@@ -66,6 +66,7 @@ uv run python ../scripts/capture_catalog.py --until 2026-12-28    # the whole ca
 uv run --env-file ../.env python ../scripts/rehearse.py ../.cache/catalog/catalog-2026-12-28.jsonl.gz --keep --out /tmp/rehearsal    # the rehearsal of Phase 7, with the public images and nothing else running; it leaves its own PostgreSQL there; needs Docker
 uv run python ../scripts/rehearse_mcp.py CONTAINER --server python='uv run mcp-server' --out /tmp/rehearsal-mcp    # the rehearsal of Phase 6 with no AI, in the PostgreSQL that the one above left, which it stops and starts; one --server for each; nothing else running
 uv run --group notebook jupyter lab ../notebooks/rehearsal-phase-6.ipynb    # its tables and times again, with pandas; it only reads
+uv run --group notebook jupyter lab ../notebooks/measurements-phase-7.ipynb    # the same for the nine runs of Phase 7; with CHARTS=../docs/images before it, it saves the charts of the article
 ../scripts/languagetool.sh --background                          # needs Java 17+, downloads once
 uv run python ../scripts/check_text.py                           # grammar in the three languages
 ```
