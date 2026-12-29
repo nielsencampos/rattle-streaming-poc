@@ -152,8 +152,9 @@ What is wrong with the request itself, and not with a value, is an error of the 
 - The name of the server and its version, the order of the keys, and the fields about cache and about what the server announces beyond the tools.
 - The words of an error of the protocol. Only its code is the same.
 - What happens with a line that is not JSON or not UTF-8, several requests in one line, a request before `initialize`, and a line of more than 64 KiB. No server may send anything to PostgreSQL because of them, nor stop answering good requests for more than that. The one in Go skips these lines in silence, but gives an error to a request before `initialize`.
+- What happens with half of a pair of `\u` escapes, such as `\ud800` alone, which is no character. For the ones in Rattle and Python, the line is not JSON: the first gives no answer, and the second gives an error. The one in Go reads another character in its place, and goes on.
 - What happens when a table is missing. The one in Rattle prepares all its questions when it connects, so any question gives the error, also one that does not use that table. In the ones in Python and Go, only the questions that use it do.
-- What happens to the requests that came just before the end of the input. The one in Rattle does not ask PostgreSQL anything after the end, but if the input is a file it answers everything ([decision 72](adr/0072-when-the-mcp-server-in-rattle-leaves.md)).
+- What happens to the requests that came just before the end of the input. The one in Rattle does not ask PostgreSQL anything after the end, but if the input is a file it answers everything ([decision 72](adr/0072-when-the-mcp-server-in-rattle-leaves.md)). It gives the answers that are ready to who still reads them. The ones in Python and Go may leave without some of them, even so.
 
 ## Settings and log
 

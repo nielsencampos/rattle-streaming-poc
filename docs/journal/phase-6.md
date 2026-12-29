@@ -405,6 +405,8 @@ The copy with no change was accepted in each round. The 13 that only stopped fit
 
 **Tested:** a full output, a reader that is gone, and thousands of wrong lines whose answers nobody reads. `broke: BrokenPipeError` is gone.
 
+**Left as it is, the last answers:** nine questions about the tools came, the output was full, the input ended, and only then somebody read. The one in Rattle gave the nine answers. In three runs, the other two gave at most three, and sometimes none. The contract lets each server do as it does here, and an assistant that closed the input no longer waits for answers. So `scripts/check_mcp.py`, made for the one in Rattle, says `WRONG` in this case for the other two.
+
 **Left as it is:** `broke: ExceptionGroup`, when the terminal of the one in Python closes. It is only a line of the log, and the server leaves.
 
 ### A Kafka that did not start, and left no trace
@@ -419,4 +421,4 @@ Now the error has the state of the container, which says if it ended or had no m
 
 **The memory in the rehearsal.** `rehearse_mcp.py` only saw the processes that it started, so with a server in a container it would have measured the `docker` command. Now it gives the container a label, finds it and reads the memory of the program inside. The server in Go, in a container and out of it, passed the whole rehearsal with the rows of the contract, and used the same memory, about 13.9 MB, in both.
 
-**Sockets.** An assistant made with Node gives the server sockets, and not pipes, as its input and output. `check_mcp.py` has three new cases for that: the input ends, it ends with the output full, and the reader leaves with the output full. The servers in Python and Go pass. The one in Rattle has to run on the mini PC.
+**Sockets.** An assistant made with Node gives the server sockets, and not pipes, as its input and output. `check_mcp.py` has three new cases for that: the input ends, it ends with the output full, and the reader leaves with the output full. The three servers pass, the one in Rattle on the mini PC.

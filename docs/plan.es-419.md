@@ -330,7 +330,7 @@ Si la misma versión llega otra vez, la fila no cambia: vale la primera llegada.
 
 ## Carpetas
 
-El [árbol del proyecto](architecture.es-419.md#el-árbol-del-proyecto) tiene las carpetas de hoy. Todavía están por llegar: `rattle/tremor_mcp/`, `rattle/mcp/`, `measurements/phase-6/`, `measurements/phase-7/` y `docs/poc-report.md`.
+El [árbol del proyecto](architecture.es-419.md#el-árbol-del-proyecto) tiene las carpetas de hoy. Todavía están por llegar: `measurements/phase-6/`, `measurements/phase-7/` y `docs/poc-report.md`.
 
 ## El informe final
 

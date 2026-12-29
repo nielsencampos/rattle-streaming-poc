@@ -405,6 +405,8 @@ La copia sin cambios fue aceptada en cada ronda. Los 13 de la segunda línea son
 
 **Probado:** una salida llena, un lector que se fue y miles de líneas incorrectas cuyas respuestas nadie lee. `broke: BrokenPipeError` ya no aparece.
 
+**Quedaron como están, las últimas respuestas:** llegaron nueve preguntas sobre las tools, la salida estaba llena, la entrada terminó, y solo entonces alguien leyó. El de Rattle dio las nueve respuestas. En tres ejecuciones, los otros dos dieron como máximo tres, y a veces ninguna. El contrato deja que cada servidor haga lo suyo aquí, y un asistente que cerró la entrada ya no espera respuestas. Por eso `scripts/check_mcp.py`, hecho para el de Rattle, dice `WRONG` en este caso para los otros dos.
+
 **Se deja como está:** `broke: ExceptionGroup`, cuando se cierra la terminal del de Python. Es solo una línea del log, y el servidor sale.
 
 ### Un Kafka que no arrancó, y no dejó rastro
@@ -419,4 +421,4 @@ Ahora el error tiene el estado del contenedor, que dice si terminó o se quedó 
 
 **La memoria en el ensayo.** `rehearse_mcp.py` solo veía los procesos que él iniciaba, así que, con un servidor en un contenedor, habría medido el comando `docker`. Ahora le da una etiqueta al contenedor, lo encuentra y lee la memoria del programa que está adentro. El servidor en Go, en un contenedor y fuera de él, pasó el ensayo completo con las filas del contrato, y usó la misma memoria, unos 13,9 MB, en los dos.
 
-**Sockets.** Un asistente hecho con Node le da al servidor sockets, y no pipes, como entrada y salida. `check_mcp.py` tiene tres casos nuevos para eso: la entrada termina, termina con la salida llena, y el lector se va con la salida llena. Los servidores en Python y Go pasan. El de Rattle tiene que ejecutarse en el mini PC.
+**Sockets.** Un asistente hecho con Node le da al servidor sockets, y no pipes, como entrada y salida. `check_mcp.py` tiene tres casos nuevos para eso: la entrada termina, termina con la salida llena, y el lector se va con la salida llena. Los tres servidores pasan, el de Rattle en el mini PC.

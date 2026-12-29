@@ -405,6 +405,8 @@ A cópia sem mudança foi aceita em cada rodada. Os 13 da segunda linha são uma
 
 **Testado:** uma saída cheia, um leitor que foi embora e milhares de linhas erradas cujas respostas ninguém lê. O `broke: BrokenPipeError` não aparece mais.
 
+**Ficaram como estão, as últimas respostas:** chegaram nove perguntas sobre as tools, a saída estava cheia, a entrada terminou, e só então alguém leu. O de Rattle deu as nove respostas. Em três execuções, os outros dois deram no máximo três, e às vezes nenhuma. O contrato deixa cada servidor fazer do seu jeito aqui, e um assistente que fechou a entrada já não espera respostas. Por isso o `scripts/check_mcp.py`, feito para o de Rattle, diz `WRONG` nesse caso para os outros dois.
+
 **Deixado como está:** o `broke: ExceptionGroup`, quando o terminal do de Python fecha. É só uma linha do log, e o servidor sai.
 
 ### Um Kafka que não subiu, e não deixou rastro
@@ -419,4 +421,4 @@ Agora o erro tem o estado do contêiner, que diz se ele terminou ou ficou sem me
 
 **A memória no ensaio.** O `rehearse_mcp.py` só via os processos que ele iniciava, então, com um servidor em um contêiner, teria medido o comando `docker`. Agora ele dá uma etiqueta ao contêiner, o encontra e lê a memória do programa lá dentro. O servidor em Go, em um contêiner e fora dele, passou no ensaio inteiro com as linhas do contrato, e usou a mesma memória, cerca de 13,9 MB, nos dois.
 
-**Sockets.** Um assistente feito com Node dá ao servidor sockets, e não pipes, como entrada e saída. O `check_mcp.py` tem três casos novos para isso: a entrada termina, ela termina com a saída cheia, e o leitor vai embora com a saída cheia. Os servidores em Python e Go passam. O de Rattle precisa rodar no mini PC.
+**Sockets.** Um assistente feito com Node dá ao servidor sockets, e não pipes, como entrada e saída. O `check_mcp.py` tem três casos novos para isso: a entrada termina, ela termina com a saída cheia, e o leitor vai embora com a saída cheia. Os três servidores passam, o de Rattle no mini PC.

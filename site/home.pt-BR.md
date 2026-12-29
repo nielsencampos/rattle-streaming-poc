@@ -21,7 +21,7 @@ O que foi tentado, o que travou, como foi resolvido e quanto tempo levou.
 - [Fase 3](../docs/journal/phase-3.pt-BR.md): o cliente Kafka, provado em Rattle e testado com um Kafka real que para, morre e volta, o que a revisão conseguiu fazer a prova aceitar, e o defeito que os testes acharam no nosso producer.
 - [Fase 4](../docs/journal/phase-4.pt-BR.md): o cliente PostgreSQL, provado em Rattle, a entrada com senha, só em um servidor que assina, as mortes no meio de lotes com um PostgreSQL real, e o que fazer quando ninguém sabe se um lote foi salvo.
 - [Fase 5](../docs/journal/phase-5.pt-BR.md): o consumer de terremotos, em Rattle, com o caminho do offset provado, e outros dois, em Python e em Go, para conferi-lo. Os três leram os 4.937.093 eventos do catálogo inteiro da USGS e deixaram as mesmas tabelas, sem perder nem repetir nenhum. As [imagens](../docs/consumer.pt-BR.md#em-um-contêiner) deles são públicas.
-- [Fase 6](../docs/journal/phase-6.pt-BR.md): os servidores MCP, em andamento. Por enquanto, o contrato dos três, e os de Python e Go.
+- [Fase 6](../docs/journal/phase-6.pt-BR.md): os servidores MCP, em Rattle, Go e Python, em andamento. Os três funcionam e dão as mesmas respostas. Ainda faltam as imagens deles e o ensaio.
 
 ## O que é
 

@@ -330,7 +330,7 @@ If the same version comes again, the row does not change: the first arrival is t
 
 ## Folders
 
-The [tree of the project](architecture.md#the-tree-of-the-project) has the folders of today. Still to come: `rattle/tremor_mcp/`, `rattle/mcp/`, `measurements/phase-6/`, `measurements/phase-7/` and `docs/poc-report.md`.
+The [tree of the project](architecture.md#the-tree-of-the-project) has the folders of today. Still to come: `measurements/phase-6/`, `measurements/phase-7/` and `docs/poc-report.md`.
 
 ## The final report
 
