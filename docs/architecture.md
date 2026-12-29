@@ -210,6 +210,29 @@ flowchart LR
 
 The [data model](data-model.md) describes each table, column and permission.
 
+## The MCP server
+
+The program that an AI assistant starts, to ask about the earthquakes. There are three, in Rattle, Python and Go, with the same seven tools and the same SQL. Each one reads lines from its standard input, and writes the answers to its standard output.
+
+```mermaid
+flowchart TD
+    line["A line comes in"]
+    kind{"What does it ask for?"}
+    protocol["Answer, with no database"]
+    values{"Is each value<br/>within its limits?"}
+    wrong["Say what is wrong"]
+    ask["One of the eight queries<br/>of the contract, with the<br/>values apart from the SQL"]
+    answer["Hand over the text<br/>that PostgreSQL wrote"]
+
+    line --> kind
+    kind -->|"the protocol, or<br/>the list of tools"| protocol
+    kind -->|"a tool"| values
+    values -->|"no"| wrong
+    values -->|"yes"| ask --> answer
+```
+
+PostgreSQL writes the text of the answer, so the three give the same bytes ([64](adr/0064-postgresql-writes-the-answer.md)). If the connection falls, a question is repeated once ([66](adr/0066-a-question-is-repeated-once.md)). The one in Rattle has its own reader and writer of JSON and its own protocol, and it is proved that a question only goes to PostgreSQL for a good line of the input. Those in Python and Go use the official library of each language. The [page of the servers](mcp.md) has the tools, the errors and how to start one.
+
 ## The tree of the project
 
 Every folder of the first two levels, and the files that matter most. `scripts/check_docs.py` fails if a folder is missing here, or if something here does not exist.
@@ -247,6 +270,7 @@ go/                      what checks the programs in Rattle, in Go
   internal/              their parts: reading, checking, saving, answering and the log
 measurements/            raw numbers and logs of what was measured
   phase-5/               the speed of the consumers
+  phase-6/               the rehearsal, with the MCP servers
 notebooks/               looks at the results again, with pandas
 python/                  the producer, and what checks the programs in Rattle
   migrations/            the tables, one step at a time
@@ -328,7 +352,7 @@ README.md                where to start
 | The MCP server in Python | Python | 6 | Tested with a real PostgreSQL, also with the connection cut and silent |
 | The comparison of the MCP servers | Python | 6 | The three answer as the contract says. Also tested with wrong ones |
 | The MCP server in Go | Go | 6 | Tested with a real PostgreSQL, also with the connection cut and silent |
-| Reading JSON, for the MCP server in Rattle | Rattle | 6 | Proved, with its texts always in UTF-8, and tested with shared examples, with the JSON of Python and with a million lists, one inside the other |
+| Reading and writing JSON, for the MCP server in Rattle | Rattle | 6 | Proved, with its texts always in UTF-8, and tested with shared examples, with the JSON of Python and with a million lists, one inside the other |
 | The protocol of MCP, for the server in Rattle: what each line asks for, and the answer | Rattle | 6 | Proved, and tested with the lines of the official clients, the answers of our servers in Python and Go, and the official models |
 | What each tool of the MCP server in Rattle takes, asks and says, with no IO | Rattle | 6 | Proved, and tested with the cases, the settings and the sentences of the contract |
 | The MCP server in Rattle | Rattle | 6 | Proved, for the whole program: a question goes to PostgreSQL only for a good line of the input. Tested with a real PostgreSQL, with the signals, and with an input and an output that end or get stuck |

@@ -45,8 +45,10 @@ packages = ["src/tremor_consumer", "src/tremor_mcp", "src/tremor_producer"]
 
 [tool.codespell]
 # codespell only knows English. LanguageTool checks the other two languages.
-skip = "*/.git,*/.venv,*/.cache,*/.*_cache,*/uv.lock,*.geojson,*.pt-BR.md,*.es-419.md,*/text_check.toml,*/site/package-lock.json,*/site/node_modules,*/site/.astro,*/site/dist,*/site/public,*/site/src/content"
+skip = "*/.git,*/.venv,*/.cache,*/.*_cache,*/uv.lock,*.geojson,*.pt-BR.md,*.es-419.md,*/text_check.toml,*/site/package-lock.json,*/site/node_modules,*/site/.astro,*/site/dist,*/site/public,*/site/src/content,*/measurements/phase-6/rehearsal/answers.jsonl"
 check-hidden = true
+# The pictures of the notebooks are text too, and not words.
+ignore-regex = '"image/png": .*'
 # `alse` is `false` without its first letter, in the reader of JSON.
 ignore-words-list = "alse"
 

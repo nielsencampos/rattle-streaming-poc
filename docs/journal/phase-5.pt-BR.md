@@ -1821,7 +1821,7 @@ Antes disso, o `compare_consumers.py` rodou a imagem e o `uv run consume` nos se
 
 ## Um notebook olha para o ensaio de novo
 
-28/12/2026, em um contêiner na nuvem. O mantenedor pediu outro olhar para as tabelas do ensaio, do jeito que conhece do trabalho com dados: primeiro o formato de cada tabela, e depois as linhas lado a lado pela chave de negócio. O [notebooks/rehearsal.ipynb](../../notebooks/rehearsal.ipynb) faz isso com pandas, e também dá as perdas e os tempos. Ele só lê. Os pacotes dele ficam em um grupo próprio, então os programas e as imagens não os têm.
+28/12/2026, em um contêiner na nuvem. O mantenedor pediu outro olhar para as tabelas do ensaio, do jeito que conhece do trabalho com dados: primeiro o formato de cada tabela, e depois as linhas lado a lado pela chave de negócio. O [notebooks/rehearsal-phase-5.ipynb](../../notebooks/rehearsal-phase-5.ipynb) faz isso com pandas, e também dá as perdas e os tempos. Ele só lê. Os pacotes dele ficam em um grupo próprio, então os programas e as imagens não os têm.
 
 **Com 97.246 eventos reais,** ele achou o mesmo que o programa: nenhuma diferença nas quatro tabelas, e nenhum registro perdido. Com tabelas que um teste mudou de propósito, ele conta o que falta.
 
@@ -1835,7 +1835,7 @@ Antes disso, o `compare_consumers.py` rodou a imagem e o `uv run consume` nos se
 
 ### O que ele mostra
 
-**Os três deixaram as mesmas tabelas e não perderam nada.** Eles leram os mesmos 4.937.093 eventos reais, tudo o que a USGS tinha de 1728 até 27/12/2026. Dois programas dizem isso, cada um do seu jeito: o `rehearse.py`, dentro do PostgreSQL, e o [notebook](../../notebooks/rehearsal.ipynb), com pandas.
+**Os três deixaram as mesmas tabelas e não perderam nada.** Eles leram os mesmos 4.937.093 eventos reais, tudo o que a USGS tinha de 1728 até 27/12/2026. Dois programas dizem isso, cada um do seu jeito: o `rehearse.py`, dentro do PostgreSQL, e o [notebook](../../notebooks/rehearsal-phase-5.ipynb), com pandas.
 
 |  | Go | Python | Rattle |
 |---|---|---|---|

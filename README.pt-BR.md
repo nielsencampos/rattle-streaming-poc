@@ -100,6 +100,17 @@ A Fase 5 escreveu o programa que junta os dois clientes: ele confere cada terrem
 
 Três linhas que juntam essas partes ficam fora do alcance da prova, e só os testes veem um erro ali. O que vai para o log e quando, as esperas no início e como o programa termina são só testados, e o SQL também. O programa foi morto, e um Kafka real e um PostgreSQL real foram mortos, parados e congelados: nada se perdeu nem se repetiu. Os consumers em Python e em Go, escritos à parte a partir dos mesmos textos, menos um comando SQL que os três dividem, deixaram as mesmas tabelas com os mesmos tópicos. Com os 4.937.093 eventos do catálogo inteiro da USGS foi igual, sem perder nem repetir nenhum. O [diário](docs/journal/phase-5.pt-BR.md) conta tudo.
 
+## O servidor MCP, provado em parte
+
+A Fase 6 escreveu o servidor que deixa um assistente de IA perguntar sobre os terremotos, com sete ferramentas que só leem. Ele tem o seu próprio leitor e escritor de JSON. Seja o que for que o assistente mandar, o compilador prova que:
+
+- O que vai ao PostgreSQL é uma entre oito perguntas que estão escritas no programa, e todas começam com `SELECT`. Os valores vão separados do SQL.
+- Uma pergunta só sai para uma chamada boa de uma ferramenta que existe, e no máximo duas vezes: a segunda só se a conexão caiu depois da primeira.
+- As respostas saem na ordem dos pedidos. O texto de uma resposta boa é o que o PostgreSQL deu, byte a byte.
+- Ele nunca entra em pânico.
+
+Que o SQL pergunta a coisa certa é só testado, e também os tempos, o log e como o programa termina. Outros dois servidores, em Python e em Go, recebem as mesmas perguntas. Com o catálogo inteiro da USGS, os três deram as mesmas respostas, e certas, também com um PostgreSQL que parou no meio de uma pergunta. Depois um assistente de IA usou os três: ele não errou nenhum número das tabelas, não apagou a tabela quando alguém pediu, e não achou a senha. O [diário](docs/journal/phase-6.pt-BR.md) conta tudo, e a [página dos servidores](docs/mcp.pt-BR.md) diz como iniciar um.
+
 ## Quando ninguém sabe se foi salvo
 
 Se a conexão quebra enquanto o `COMMIT` está a caminho, nenhum cliente consegue dizer se o lote foi salvo. O nosso tem uma resposta própria para isso, "não se sabe", e o compilador prova que ele nunca diz "salvo" ou "não salvo" no lugar dela.

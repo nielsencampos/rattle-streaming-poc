@@ -1,0 +1,379 @@
+server,version,question,round,ms
+rattle,2026-07-28,a month,1,271.5
+rattle,2026-07-28,a month,2,127.1
+rattle,2026-07-28,a month,3,122.98
+rattle,2026-07-28,a year,1,144.66
+rattle,2026-07-28,a year,2,143.36
+rattle,2026-07-28,a year,3,144.46
+rattle,2026-07-28,"all, the newest",1,704.19
+rattle,2026-07-28,"all, the newest",2,699.86
+rattle,2026-07-28,"all, the newest",3,705.6
+rattle,2026-07-28,"a box, and magnitude 5 or more",1,326.67
+rattle,2026-07-28,"a box, and magnitude 5 or more",2,335.79
+rattle,2026-07-28,"a box, and magnitude 5 or more",3,323.5
+rattle,2026-07-28,magnitude 8 or more,1,382.73
+rattle,2026-07-28,magnitude 8 or more,2,390.79
+rattle,2026-07-28,magnitude 8 or more,3,391.12
+rattle,2026-07-28,nothing in the period,1,141.77
+rattle,2026-07-28,nothing in the period,2,139.3
+rattle,2026-07-28,nothing in the period,3,134.32
+rattle,2026-07-28,the largest of the week,1,128.75
+rattle,2026-07-28,the largest of the week,2,133.29
+rattle,2026-07-28,the largest of the week,3,124.39
+rattle,2026-07-28,the largest of a year,1,136.77
+rattle,2026-07-28,the largest of a year,2,136.99
+rattle,2026-07-28,the largest of a year,3,137.17
+rattle,2026-07-28,the largest of all,1,349.44
+rattle,2026-07-28,the largest of all,2,348.73
+rattle,2026-07-28,the largest of all,3,352.83
+rattle,2026-07-28,yesterday,1,129.54
+rattle,2026-07-28,yesterday,2,128.04
+rattle,2026-07-28,yesterday,3,132.1
+rattle,2026-07-28,each day of a year,1,155.37
+rattle,2026-07-28,each day of a year,2,154.8
+rattle,2026-07-28,each day of a year,3,152.9
+rattle,2026-07-28,magnitudes of a month,1,124.73
+rattle,2026-07-28,magnitudes of a month,2,124.29
+rattle,2026-07-28,magnitudes of a month,3,124.64
+rattle,2026-07-28,magnitudes of all,1,647.41
+rattle,2026-07-28,magnitudes of all,2,637.78
+rattle,2026-07-28,magnitudes of all,3,627.17
+rattle,2026-07-28,what was refused,1,45.11
+rattle,2026-07-28,what was refused,2,37.66
+rattle,2026-07-28,what was refused,3,37.86
+rattle,2026-07-28,how recent it is,1,198.12
+rattle,2026-07-28,how recent it is,2,191.05
+rattle,2026-07-28,how recent it is,3,189.23
+rattle,2026-07-28,"the newest, itself",1,0.68
+rattle,2026-07-28,"the newest, itself",2,0.41
+rattle,2026-07-28,"the newest, itself",3,0.36
+rattle,2026-07-28,"the newest, its versions",1,0.7
+rattle,2026-07-28,"the newest, its versions",2,0.49
+rattle,2026-07-28,"the newest, its versions",3,0.51
+rattle,2026-07-28,"one with many versions, itself",1,0.36
+rattle,2026-07-28,"one with many versions, itself",2,0.36
+rattle,2026-07-28,"one with many versions, itself",3,0.33
+rattle,2026-07-28,"one with many versions, its versions",1,0.46
+rattle,2026-07-28,"one with many versions, its versions",2,0.43
+rattle,2026-07-28,"one with many versions, its versions",3,0.42
+rattle,2026-07-28,"a replaced one, itself",1,0.29
+rattle,2026-07-28,"a replaced one, itself",2,0.25
+rattle,2026-07-28,"a replaced one, itself",3,0.24
+rattle,2026-07-28,"a replaced one, its versions",1,0.25
+rattle,2026-07-28,"a replaced one, its versions",2,0.25
+rattle,2026-07-28,"a replaced one, its versions",3,0.25
+rattle,2025-11-25,a month,1,146.33
+rattle,2025-11-25,a month,2,130.08
+rattle,2025-11-25,a month,3,139.74
+rattle,2025-11-25,a year,1,152.6
+rattle,2025-11-25,a year,2,150.04
+rattle,2025-11-25,a year,3,144.09
+rattle,2025-11-25,"all, the newest",1,733.06
+rattle,2025-11-25,"all, the newest",2,720.52
+rattle,2025-11-25,"all, the newest",3,724.83
+rattle,2025-11-25,"a box, and magnitude 5 or more",1,329.19
+rattle,2025-11-25,"a box, and magnitude 5 or more",2,342.77
+rattle,2025-11-25,"a box, and magnitude 5 or more",3,329.63
+rattle,2025-11-25,magnitude 8 or more,1,394.17
+rattle,2025-11-25,magnitude 8 or more,2,398.3
+rattle,2025-11-25,magnitude 8 or more,3,403.3
+rattle,2025-11-25,nothing in the period,1,140.83
+rattle,2025-11-25,nothing in the period,2,142.95
+rattle,2025-11-25,nothing in the period,3,151.69
+rattle,2025-11-25,the largest of the week,1,130.11
+rattle,2025-11-25,the largest of the week,2,132.67
+rattle,2025-11-25,the largest of the week,3,132.3
+rattle,2025-11-25,the largest of a year,1,140.21
+rattle,2025-11-25,the largest of a year,2,140.29
+rattle,2025-11-25,the largest of a year,3,143.39
+rattle,2025-11-25,the largest of all,1,374.42
+rattle,2025-11-25,the largest of all,2,373.26
+rattle,2025-11-25,the largest of all,3,381.93
+rattle,2025-11-25,yesterday,1,152.24
+rattle,2025-11-25,yesterday,2,144.59
+rattle,2025-11-25,yesterday,3,139.43
+rattle,2025-11-25,each day of a year,1,153.8
+rattle,2025-11-25,each day of a year,2,155.58
+rattle,2025-11-25,each day of a year,3,150.49
+rattle,2025-11-25,magnitudes of a month,1,136.91
+rattle,2025-11-25,magnitudes of a month,2,134.19
+rattle,2025-11-25,magnitudes of a month,3,130.55
+rattle,2025-11-25,magnitudes of all,1,649.0
+rattle,2025-11-25,magnitudes of all,2,655.36
+rattle,2025-11-25,magnitudes of all,3,645.46
+rattle,2025-11-25,what was refused,1,46.05
+rattle,2025-11-25,what was refused,2,38.52
+rattle,2025-11-25,what was refused,3,38.37
+rattle,2025-11-25,how recent it is,1,200.65
+rattle,2025-11-25,how recent it is,2,205.31
+rattle,2025-11-25,how recent it is,3,198.12
+rattle,2025-11-25,"the newest, itself",1,0.62
+rattle,2025-11-25,"the newest, itself",2,0.37
+rattle,2025-11-25,"the newest, itself",3,0.36
+rattle,2025-11-25,"the newest, its versions",1,0.68
+rattle,2025-11-25,"the newest, its versions",2,0.49
+rattle,2025-11-25,"the newest, its versions",3,0.47
+rattle,2025-11-25,"one with many versions, itself",1,0.35
+rattle,2025-11-25,"one with many versions, itself",2,0.33
+rattle,2025-11-25,"one with many versions, itself",3,0.34
+rattle,2025-11-25,"one with many versions, its versions",1,0.46
+rattle,2025-11-25,"one with many versions, its versions",2,0.42
+rattle,2025-11-25,"one with many versions, its versions",3,0.42
+rattle,2025-11-25,"a replaced one, itself",1,0.24
+rattle,2025-11-25,"a replaced one, itself",2,0.22
+rattle,2025-11-25,"a replaced one, itself",3,0.23
+rattle,2025-11-25,"a replaced one, its versions",1,0.26
+rattle,2025-11-25,"a replaced one, its versions",2,0.23
+rattle,2025-11-25,"a replaced one, its versions",3,0.22
+python,2026-07-28,a month,1,1390.88
+python,2026-07-28,a month,2,141.7
+python,2026-07-28,a month,3,142.06
+python,2026-07-28,a year,1,161.42
+python,2026-07-28,a year,2,152.55
+python,2026-07-28,a year,3,160.92
+python,2026-07-28,"all, the newest",1,747.62
+python,2026-07-28,"all, the newest",2,750.56
+python,2026-07-28,"all, the newest",3,752.67
+python,2026-07-28,"a box, and magnitude 5 or more",1,367.81
+python,2026-07-28,"a box, and magnitude 5 or more",2,359.54
+python,2026-07-28,"a box, and magnitude 5 or more",3,360.6
+python,2026-07-28,magnitude 8 or more,1,422.03
+python,2026-07-28,magnitude 8 or more,2,412.53
+python,2026-07-28,magnitude 8 or more,3,418.91
+python,2026-07-28,nothing in the period,1,148.45
+python,2026-07-28,nothing in the period,2,150.33
+python,2026-07-28,nothing in the period,3,148.22
+python,2026-07-28,the largest of the week,1,138.49
+python,2026-07-28,the largest of the week,2,139.98
+python,2026-07-28,the largest of the week,3,137.95
+python,2026-07-28,the largest of a year,1,173.29
+python,2026-07-28,the largest of a year,2,181.44
+python,2026-07-28,the largest of a year,3,152.67
+python,2026-07-28,the largest of all,1,380.28
+python,2026-07-28,the largest of all,2,360.93
+python,2026-07-28,the largest of all,3,381.22
+python,2026-07-28,yesterday,1,138.44
+python,2026-07-28,yesterday,2,133.07
+python,2026-07-28,yesterday,3,137.44
+python,2026-07-28,each day of a year,1,153.19
+python,2026-07-28,each day of a year,2,160.34
+python,2026-07-28,each day of a year,3,154.31
+python,2026-07-28,magnitudes of a month,1,139.03
+python,2026-07-28,magnitudes of a month,2,133.7
+python,2026-07-28,magnitudes of a month,3,148.28
+python,2026-07-28,magnitudes of all,1,658.05
+python,2026-07-28,magnitudes of all,2,654.78
+python,2026-07-28,magnitudes of all,3,664.88
+python,2026-07-28,what was refused,1,52.87
+python,2026-07-28,what was refused,2,41.11
+python,2026-07-28,what was refused,3,40.43
+python,2026-07-28,how recent it is,1,202.05
+python,2026-07-28,how recent it is,2,209.35
+python,2026-07-28,how recent it is,3,200.38
+python,2026-07-28,"the newest, itself",1,1.59
+python,2026-07-28,"the newest, itself",2,1.24
+python,2026-07-28,"the newest, itself",3,0.99
+python,2026-07-28,"the newest, its versions",1,1.37
+python,2026-07-28,"the newest, its versions",2,1.12
+python,2026-07-28,"the newest, its versions",3,1.16
+python,2026-07-28,"one with many versions, itself",1,1.08
+python,2026-07-28,"one with many versions, itself",2,1.03
+python,2026-07-28,"one with many versions, itself",3,0.99
+python,2026-07-28,"one with many versions, its versions",1,1.11
+python,2026-07-28,"one with many versions, its versions",2,1.17
+python,2026-07-28,"one with many versions, its versions",3,1.35
+python,2026-07-28,"a replaced one, itself",1,0.98
+python,2026-07-28,"a replaced one, itself",2,0.94
+python,2026-07-28,"a replaced one, itself",3,0.94
+python,2026-07-28,"a replaced one, its versions",1,1.04
+python,2026-07-28,"a replaced one, its versions",2,1.08
+python,2026-07-28,"a replaced one, its versions",3,1.0
+python,2025-11-25,a month,1,160.87
+python,2025-11-25,a month,2,135.91
+python,2025-11-25,a month,3,133.31
+python,2025-11-25,a year,1,155.11
+python,2025-11-25,a year,2,155.73
+python,2025-11-25,a year,3,154.25
+python,2025-11-25,"all, the newest",1,754.43
+python,2025-11-25,"all, the newest",2,759.03
+python,2025-11-25,"all, the newest",3,758.56
+python,2025-11-25,"a box, and magnitude 5 or more",1,349.42
+python,2025-11-25,"a box, and magnitude 5 or more",2,344.6
+python,2025-11-25,"a box, and magnitude 5 or more",3,338.02
+python,2025-11-25,magnitude 8 or more,1,405.63
+python,2025-11-25,magnitude 8 or more,2,413.96
+python,2025-11-25,magnitude 8 or more,3,408.72
+python,2025-11-25,nothing in the period,1,141.21
+python,2025-11-25,nothing in the period,2,151.05
+python,2025-11-25,nothing in the period,3,147.96
+python,2025-11-25,the largest of the week,1,138.32
+python,2025-11-25,the largest of the week,2,137.59
+python,2025-11-25,the largest of the week,3,138.7
+python,2025-11-25,the largest of a year,1,149.57
+python,2025-11-25,the largest of a year,2,135.86
+python,2025-11-25,the largest of a year,3,145.73
+python,2025-11-25,the largest of all,1,370.79
+python,2025-11-25,the largest of all,2,367.35
+python,2025-11-25,the largest of all,3,369.29
+python,2025-11-25,yesterday,1,130.74
+python,2025-11-25,yesterday,2,135.43
+python,2025-11-25,yesterday,3,138.48
+python,2025-11-25,each day of a year,1,151.82
+python,2025-11-25,each day of a year,2,155.64
+python,2025-11-25,each day of a year,3,151.58
+python,2025-11-25,magnitudes of a month,1,136.31
+python,2025-11-25,magnitudes of a month,2,133.39
+python,2025-11-25,magnitudes of a month,3,134.94
+python,2025-11-25,magnitudes of all,1,654.66
+python,2025-11-25,magnitudes of all,2,645.47
+python,2025-11-25,magnitudes of all,3,660.32
+python,2025-11-25,what was refused,1,47.84
+python,2025-11-25,what was refused,2,39.41
+python,2025-11-25,what was refused,3,39.41
+python,2025-11-25,how recent it is,1,213.44
+python,2025-11-25,how recent it is,2,204.42
+python,2025-11-25,how recent it is,3,202.02
+python,2025-11-25,"the newest, itself",1,1.49
+python,2025-11-25,"the newest, itself",2,0.95
+python,2025-11-25,"the newest, itself",3,0.87
+python,2025-11-25,"the newest, its versions",1,1.24
+python,2025-11-25,"the newest, its versions",2,1.01
+python,2025-11-25,"the newest, its versions",3,0.98
+python,2025-11-25,"one with many versions, itself",1,0.82
+python,2025-11-25,"one with many versions, itself",2,0.77
+python,2025-11-25,"one with many versions, itself",3,0.85
+python,2025-11-25,"one with many versions, its versions",1,0.94
+python,2025-11-25,"one with many versions, its versions",2,0.95
+python,2025-11-25,"one with many versions, its versions",3,1.05
+python,2025-11-25,"a replaced one, itself",1,0.76
+python,2025-11-25,"a replaced one, itself",2,0.7
+python,2025-11-25,"a replaced one, itself",3,0.7
+python,2025-11-25,"a replaced one, its versions",1,0.89
+python,2025-11-25,"a replaced one, its versions",2,1.03
+python,2025-11-25,"a replaced one, its versions",3,0.96
+go,2026-07-28,a month,1,272.02
+go,2026-07-28,a month,2,132.85
+go,2026-07-28,a month,3,140.55
+go,2026-07-28,a year,1,151.95
+go,2026-07-28,a year,2,150.37
+go,2026-07-28,a year,3,145.84
+go,2026-07-28,"all, the newest",1,721.68
+go,2026-07-28,"all, the newest",2,753.74
+go,2026-07-28,"all, the newest",3,750.43
+go,2026-07-28,"a box, and magnitude 5 or more",1,345.46
+go,2026-07-28,"a box, and magnitude 5 or more",2,345.75
+go,2026-07-28,"a box, and magnitude 5 or more",3,353.71
+go,2026-07-28,magnitude 8 or more,1,409.08
+go,2026-07-28,magnitude 8 or more,2,403.86
+go,2026-07-28,magnitude 8 or more,3,417.55
+go,2026-07-28,nothing in the period,1,144.6
+go,2026-07-28,nothing in the period,2,151.82
+go,2026-07-28,nothing in the period,3,148.94
+go,2026-07-28,the largest of the week,1,144.88
+go,2026-07-28,the largest of the week,2,140.4
+go,2026-07-28,the largest of the week,3,137.77
+go,2026-07-28,the largest of a year,1,140.07
+go,2026-07-28,the largest of a year,2,140.08
+go,2026-07-28,the largest of a year,3,132.47
+go,2026-07-28,the largest of all,1,355.63
+go,2026-07-28,the largest of all,2,355.67
+go,2026-07-28,the largest of all,3,365.56
+go,2026-07-28,yesterday,1,141.93
+go,2026-07-28,yesterday,2,135.06
+go,2026-07-28,yesterday,3,133.66
+go,2026-07-28,each day of a year,1,153.73
+go,2026-07-28,each day of a year,2,159.02
+go,2026-07-28,each day of a year,3,153.88
+go,2026-07-28,magnitudes of a month,1,136.08
+go,2026-07-28,magnitudes of a month,2,135.56
+go,2026-07-28,magnitudes of a month,3,133.9
+go,2026-07-28,magnitudes of all,1,672.22
+go,2026-07-28,magnitudes of all,2,664.02
+go,2026-07-28,magnitudes of all,3,640.79
+go,2026-07-28,what was refused,1,47.45
+go,2026-07-28,what was refused,2,38.47
+go,2026-07-28,what was refused,3,39.17
+go,2026-07-28,how recent it is,1,198.91
+go,2026-07-28,how recent it is,2,198.92
+go,2026-07-28,how recent it is,3,211.78
+go,2026-07-28,"the newest, itself",1,0.91
+go,2026-07-28,"the newest, itself",2,0.59
+go,2026-07-28,"the newest, itself",3,0.48
+go,2026-07-28,"the newest, its versions",1,0.88
+go,2026-07-28,"the newest, its versions",2,0.68
+go,2026-07-28,"the newest, its versions",3,0.63
+go,2026-07-28,"one with many versions, itself",1,0.47
+go,2026-07-28,"one with many versions, itself",2,0.48
+go,2026-07-28,"one with many versions, itself",3,0.42
+go,2026-07-28,"one with many versions, its versions",1,0.67
+go,2026-07-28,"one with many versions, its versions",2,0.67
+go,2026-07-28,"one with many versions, its versions",3,0.6
+go,2026-07-28,"a replaced one, itself",1,0.44
+go,2026-07-28,"a replaced one, itself",2,0.45
+go,2026-07-28,"a replaced one, itself",3,0.4
+go,2026-07-28,"a replaced one, its versions",1,0.57
+go,2026-07-28,"a replaced one, its versions",2,0.54
+go,2026-07-28,"a replaced one, its versions",3,0.53
+go,2025-11-25,a month,1,145.97
+go,2025-11-25,a month,2,134.46
+go,2025-11-25,a month,3,139.38
+go,2025-11-25,a year,1,162.14
+go,2025-11-25,a year,2,166.97
+go,2025-11-25,a year,3,158.07
+go,2025-11-25,"all, the newest",1,768.85
+go,2025-11-25,"all, the newest",2,768.76
+go,2025-11-25,"all, the newest",3,824.33
+go,2025-11-25,"a box, and magnitude 5 or more",1,365.48
+go,2025-11-25,"a box, and magnitude 5 or more",2,368.59
+go,2025-11-25,"a box, and magnitude 5 or more",3,363.1
+go,2025-11-25,magnitude 8 or more,1,434.11
+go,2025-11-25,magnitude 8 or more,2,432.15
+go,2025-11-25,magnitude 8 or more,3,441.32
+go,2025-11-25,nothing in the period,1,152.7
+go,2025-11-25,nothing in the period,2,150.49
+go,2025-11-25,nothing in the period,3,151.54
+go,2025-11-25,the largest of the week,1,141.99
+go,2025-11-25,the largest of the week,2,141.12
+go,2025-11-25,the largest of the week,3,142.7
+go,2025-11-25,the largest of a year,1,150.3
+go,2025-11-25,the largest of a year,2,143.41
+go,2025-11-25,the largest of a year,3,141.65
+go,2025-11-25,the largest of all,1,365.8
+go,2025-11-25,the largest of all,2,366.91
+go,2025-11-25,the largest of all,3,377.13
+go,2025-11-25,yesterday,1,130.78
+go,2025-11-25,yesterday,2,148.79
+go,2025-11-25,yesterday,3,137.85
+go,2025-11-25,each day of a year,1,157.43
+go,2025-11-25,each day of a year,2,158.39
+go,2025-11-25,each day of a year,3,155.88
+go,2025-11-25,magnitudes of a month,1,134.06
+go,2025-11-25,magnitudes of a month,2,135.58
+go,2025-11-25,magnitudes of a month,3,135.45
+go,2025-11-25,magnitudes of all,1,676.86
+go,2025-11-25,magnitudes of all,2,698.46
+go,2025-11-25,magnitudes of all,3,659.15
+go,2025-11-25,what was refused,1,54.61
+go,2025-11-25,what was refused,2,39.43
+go,2025-11-25,what was refused,3,38.84
+go,2025-11-25,how recent it is,1,217.14
+go,2025-11-25,how recent it is,2,199.89
+go,2025-11-25,how recent it is,3,205.47
+go,2025-11-25,"the newest, itself",1,0.92
+go,2025-11-25,"the newest, itself",2,0.53
+go,2025-11-25,"the newest, itself",3,0.49
+go,2025-11-25,"the newest, its versions",1,0.88
+go,2025-11-25,"the newest, its versions",2,0.65
+go,2025-11-25,"the newest, its versions",3,0.6
+go,2025-11-25,"one with many versions, itself",1,0.47
+go,2025-11-25,"one with many versions, itself",2,0.42
+go,2025-11-25,"one with many versions, itself",3,0.42
+go,2025-11-25,"one with many versions, its versions",1,0.6
+go,2025-11-25,"one with many versions, its versions",2,0.57
+go,2025-11-25,"one with many versions, its versions",3,0.58
+go,2025-11-25,"a replaced one, itself",1,0.43
+go,2025-11-25,"a replaced one, itself",2,0.42
+go,2025-11-25,"a replaced one, itself",3,0.39
+go,2025-11-25,"a replaced one, its versions",1,0.56
+go,2025-11-25,"a replaced one, its versions",2,0.54
+go,2025-11-25,"a replaced one, its versions",3,0.53
