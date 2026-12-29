@@ -14,9 +14,11 @@ import psycopg
 import pytest
 
 import rehearse_mcp
+from check_mcp import until
 from compare_consumers import postgres
-from compare_mcp import FOLDER, Failed
-from rehearse_mcp import Place, main, questions, read
+from compare_mcp import FOLDER, Failed, started
+from real_kafka import docker
+from rehearse_mcp import Place, Turn, main, memory, questions, read
 
 PYTHON = f"{sys.executable} -m tremor_mcp.main"
 # The server in Python, with some lies.
@@ -182,6 +184,28 @@ def test_the_port_of_the_other_rehearsal(monkeypatch: pytest.MonkeyPatch) -> Non
         place.find()
 
     assert (place.port, place.passwords) == ("1234", {"A": "b=c"})
+
+
+def test_the_memory_of_a_container(container: str) -> None:
+    """
+    It is the one of what runs inside, and not the one of the program that talks to Docker, which
+    is much larger than `cat`.
+
+    Args:
+        container (str): The PostgreSQL, only for its image, which is already here.
+    """
+    image = docker("inspect", "--format={{.Config.Image}}", container).strip()
+    command = f"docker run --rm --interactive --entrypoint=cat {image}"
+    turn = Turn("cat", command, Place("", ""))
+    mine = f"label={turn.label}"
+
+    with started(turn.labeled, {}) as server:
+        assert until(lambda: docker("ps", "--quiet", "--filter", mine))
+        pid = server.process.pid
+        assert 0 < memory(pid, turn.label) < 5_000 < memory(pid, "nobody")
+        assert server.leave("input") == 0
+
+    assert Turn("other", "uv run mcp-server", Place("", "")).labeled == "uv run mcp-server"
 
 
 @pytest.mark.parametrize("back", ["not JSON", -32602, '{"now":"2020-01-01T00:00:00.000Z"}'])

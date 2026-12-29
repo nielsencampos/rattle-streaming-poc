@@ -9,8 +9,8 @@ were.
 
 The questions, the answers and the numbers go to `measurements/phase-6/rehearsal/`, which has to be
 empty, and nobody edits them. The command of a server runs with no shell, in this folder, and has to
-start the program itself: the memory of one in a container is not seen. Nothing else may run on the
-machine. Needs Docker, on Linux. In `python/`:
+start the program itself, or be a `docker run`, whose memory is then the one of what runs in the
+container. Nothing else may run on the machine. Needs Docker, on Linux. In `python/`:
 
     uv run python ../scripts/rehearse_mcp.py CONTAINER --server python='uv run mcp-server'
 
@@ -23,6 +23,7 @@ import contextlib
 import csv
 import json
 import math
+import os
 import re
 import sys
 import time
@@ -454,17 +455,27 @@ class Place:
 # ---- One server
 
 
-def memory(session: int) -> int:
+def memory(session: int, label: str) -> int:
     """
-    Reads the most memory that a program of a session had. A server may be the child of another
-    program, such as uv.
+    Reads the most memory that a server had. It may be the child of another program, such as uv, or
+    run in a container, where the session only has the program that talks to Docker.
 
     Args:
         session (int): The number of the session, which is the one of its first process.
+        label (str): The label that its container has, if there is one.
 
     Returns:
-        int: The memory of the largest one, in KiB.
+        int: The memory of the largest program, in KiB.
+
+    Raises:
+        RuntimeError: As in `docker`.
+        OSError: As in `peak_memory`, for the first program of a container.
+        IndexError: The same.
     """
+    boxes = docker("ps", "--quiet", "--filter", f"label={label}").split()
+    if boxes:
+        first = docker("inspect", "--format={{.State.Pid}}", *boxes).split()
+        return max(peak_memory(int(one)) for one in first)
     found = [0]
     for one in Path("/proc").glob("[0-9]*"):
         with contextlib.suppress(OSError, IndexError):  # it may end meanwhile
@@ -484,6 +495,26 @@ class Turn:
     times: list[list[object]] = field(default_factory=list)
     memory_kib: dict[str, int] = field(default_factory=dict)
     wrong: list[str] = field(default_factory=list)
+
+    @property
+    def label(self) -> str:
+        """
+        Says how to find its containers.
+
+        Returns:
+            str: The label, which no other server has.
+        """
+        return f"tremor.rehearsal={os.getpid()}-{self.name}"
+
+    @property
+    def labeled(self) -> str:
+        """
+        Puts the label in the command, if it is a `docker run`.
+
+        Returns:
+            str: The command to run.
+        """
+        return re.sub(r"^docker run ", f"docker run --label={self.label} ", self.command)
 
     def compare(self, step: str, came: object, wanted: object) -> None:
         """
@@ -553,7 +584,7 @@ class Turn:
             Failed: If the server does not answer.
         """
         log = [STARTED]
-        with started(self.command, self.place.variables()) as server:
+        with started(self.labeled, self.place.variables()) as server:
             if version == OLD:
                 server.greet()
             for one in asked:
@@ -566,7 +597,7 @@ class Turn:
                 log.append(line)
             back = server.call(version, "delete_earthquakes")
             self.compare(f"{version}: no such tool", back, -32602)
-            self.memory_kib[version] = memory(server.process.pid)
+            self.memory_kib[version] = memory(server.process.pid, self.label)
             self.compare(f"{version}: the code", server.leave("input"), 0)
         self.compare_log(version, server, [*log, ENDED])
 
