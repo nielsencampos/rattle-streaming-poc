@@ -451,3 +451,18 @@ Las imágenes todavía no son públicas. La del servidor en Rattle, y las nuevas
 2026-12-29. `scripts/build_rattle_image.sh` ahora construye las dos imágenes en Rattle, y recibe el nombre de una. Las pruebas formales no corrieron de nuevo: `rattle/` es igual, archivo por archivo, al del commit `e05271d`, en el que todo se probó desde cero. La etiqueta de la imagen tiene el [pull request](https://github.com/nielsencampos/rattle-streaming-poc/pull/168) con esa salida.
 
 El CI descarga la imagen, compara el servidor con el contrato, y falla si una carpeta de `rattle/` que él usa cambió después del commit de la etiqueta.
+
+## Las seis imágenes son públicas
+
+2026-12-29. El mantenedor publicó los tres servidores y los tres consumers con una sola etiqueta, `phase6-pre-rehearsal`, para el ensayo de esta fase. La del consumer en Rattle es la misma de `phase-6.1`, con un nombre más. Las otras cinco se construyeron a partir del commit `7aede18`.
+
+| Imagen | SHA-256 |
+|---|---|
+| `tremor-consumer-rattle` | `sha256:f0e08f6b77cdddf08e027063e455e74f5b39456366ae363fc5e93afeb08c00c7` |
+| `tremor-consumer-python` | `sha256:86fe11f38db9a7f3a53629a4a6d6166ba31c46c509e65673ef3e20c8c3be5b71` |
+| `tremor-consumer-go` | `sha256:eb12331037733e068db5ea0ca5610000454717b14289168420db59c4590d322f` |
+| `tremor-mcp-rattle` | `sha256:fdb2b3032b6a60ef5db98a7bcf85ec9e779e1228b2d8208df53f65aaf3692339` |
+| `tremor-mcp-python` | `sha256:11b6de858165d8dc57d8b510ff1a7e3c73ad95008fe66bd5e46f094d4a254370` |
+| `tremor-mcp-go` | `sha256:57caeeb51427eb681e25f79035eb034a4b289062be1ab01759cbb7ba83526a10` |
+
+**Datos personales:** un contenedor en la nube descargó las seis sin login, y buscó en cada capa, etiqueta e historial la carpeta personal, el nombre de la computadora y el correo del mantenedor, claves de acceso de GitHub y contraseñas. No se encontró nada. El código en Python de las imágenes es igual al del proyecto.

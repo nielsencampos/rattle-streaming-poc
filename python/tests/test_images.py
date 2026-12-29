@@ -42,7 +42,8 @@ COMPILER = ROOT / "rattle" / "local.bazelrc"
 # The public images in Rattle, for the machines with no compiler. They change when rattle/ does.
 PUBLISHED = {
     "consume-rattle": IMAGES["rattle"],
-    "mcp-rattle": "ghcr.io/nielsencampos/tremor-mcp-rattle:phase6-pre-rehearsal",
+    "mcp-rattle": "ghcr.io/nielsencampos/tremor-mcp-rattle:phase6-pre-rehearsal"
+    "@sha256:fdb2b3032b6a60ef5db98a7bcf85ec9e779e1228b2d8208df53f65aaf3692339",
 }
 # The package of Bazel and the name of the program in each one.
 PROGRAMS = {

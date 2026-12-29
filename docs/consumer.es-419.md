@@ -41,8 +41,8 @@ Sus etiquetas dicen de dónde viene el programa: el commit de este proyecto y el
 Las tres también son públicas, en los [paquetes del proyecto](https://github.com/nielsencampos?tab=packages&repo_name=rattle-streaming-poc), para x86-64, y la [release](https://github.com/nielsencampos/rattle-streaming-poc/releases) de cada etiqueta tiene sus digests. Así, la de Rattle también corre en una computadora sin el compilador. El segundo comando le da el nombre que busca Compose:
 
 ```bash
-docker pull ghcr.io/nielsencampos/tremor-consumer-rattle:phase-6.1
-docker tag ghcr.io/nielsencampos/tremor-consumer-rattle:phase-6.1 tremor-consumer-rattle:phase-6
+docker pull ghcr.io/nielsencampos/tremor-consumer-rattle:phase6-pre-rehearsal
+docker tag ghcr.io/nielsencampos/tremor-consumer-rattle:phase6-pre-rehearsal tremor-consumer-rattle:phase-6
 docker compose --env-file .env -f docker/docker-compose.yml up --detach consume-rattle
 ```
 
