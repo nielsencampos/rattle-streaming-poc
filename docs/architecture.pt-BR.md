@@ -263,7 +263,7 @@ docs/                    os textos, cada um em três idiomas
   mcp.md                 as tools, as respostas e os erros dos servidores MCP
   message-format.md      a mensagem, byte a byte, e o que é recusado
   metrics.md             o tamanho e o custo das provas
-  plan.md                as fases, e o que vem depois
+  plan.md                as fases, e o que foi decidido
   poc-article.md         a história do projeto, contada pelo mantenedor
   poc-report.md          o relatório final
 go/                      o que confere os programas em Rattle, em Go

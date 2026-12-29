@@ -97,7 +97,7 @@ flowchart LR
 
 - **The same:** the messages, the tables, the rules to refuse a message and their order, the settings, the sentences of the log, and the most delicate command of the database. The same tests check what the three leave in the tables.
 - **Different:** the one in Rattle uses only the standard library of the language. Its clients of Kafka and of PostgreSQL were written from zero, only with what this project needs, and have proofs. The ones in Python and Go use well-known libraries, and have only tests.
-- The small differences that we found between them, and kept, are written down.
+- The small differences that we found between them, and kept, are written down, in [decision 61](adr/0061-what-the-program-carries-to-the-next-part.md) and in the [page of the consumer](consumer.md).
 
 #### How does an AI assistant ask about the earthquakes, through the MCP servers?
 

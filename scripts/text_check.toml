@@ -66,7 +66,7 @@ en-US = [
     # The article keeps the voice of who wrote it.
     { text = "First of all", rule = "FIRST_OF_ALL" },
     { text = "lol", rule = "UPPERCASE_SENTENCE_START" },
-    # "I have already started a postgraduate course in astronomy" has no comma.
+    # "Of course it is." has no comma.
     { text = "course", rule = "MISSING_COMMA_AFTER_INTRODUCTORY_PHRASE" },
 ]
 pt-BR = [
@@ -91,8 +91,6 @@ es-419 = [
     { text = "ID", rule = "MAYUSCULAS_INICIO_FRASE" },
     # "nunca lee": the verb, and not the pronoun "le".
     { text = "lee", rule = "LEE_LE" },
-    # "Si sería igual": a question inside a sentence, and not a "yes".
-    { text = "Si", rule = "SI_AFIRMACION" },
     # The jokes of the article.
     { text = "! xD", rule = "CAPITALIZATION_AFTER_QUESTION_MARK" },
     { text = "! lol", rule = "CAPITALIZATION_AFTER_QUESTION_MARK" },

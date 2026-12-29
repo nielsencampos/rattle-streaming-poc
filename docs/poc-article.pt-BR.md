@@ -16,7 +16,7 @@ O desafio foi construir uma solução de streaming cujo núcleo, o consumer, é 
 
 ### O que eu descobri
 
-Os três consumers leram o catálogo inteiro do USGS, 4.937.093 eventos reais, e deixaram as mesmas tabelas, sem perder nem repetir nenhum. Os três levaram quase o mesmo tempo, porque o banco de dados era o limite. O Go foi o mais rápido, e o Rattle usou menos memória. Nenhuma camada pegou sozinha todos os erros: as provas, os testes, as revisões e eu pegamos, cada um, algo que os outros tinham deixado passar. O servidor MCP em Rattle também foi muito rápido de construir, e deu a um assistente de IA as mesmas respostas que os de Python e Go.
+Os três consumers leram o catálogo inteiro da USGS, 4.937.093 eventos reais, e deixaram as mesmas tabelas, sem perder nem repetir nenhum. Os três levaram quase o mesmo tempo, porque o banco de dados era o limite. O Go foi o mais rápido, e o Rattle foi o que usou menos memória. Nenhuma camada pegou sozinha todos os erros: as provas, os testes, as revisões e eu pegamos, cada um, algo que os outros tinham deixado passar. O servidor MCP em Rattle também foi muito rápido de construir, e deu a um assistente de IA as mesmas respostas que os de Python e Go.
 
 Eu sei que algumas pessoas acham que usar IA é fazer tudo por vibe coding, mas isso exigiu muito de mim, muitas horas revisando e tentando entender teorias que eram novas para mim, e abriu a minha mente para o que é projetar, desenvolver e entregar com IA. Posso comparar com usar uma calculadora para achar a raiz quadrada de 2: algumas pessoas sabem calcular à mão, com o método conhecido, e outras só vão usar a calculadora, e tudo bem. Mas a comparação tem um limite. Uma calculadora dá sempre a mesma resposta, e mesmo assim só mostra uma aproximação desse número. Uma IA pode simplesmente estar errada, e soar com a mesma certeza. Então quem a usa precisa de um jeito de conferir a resposta.
 
@@ -43,7 +43,7 @@ Antes de tudo, eu tinha curiosidade sobre o que é vibe coding [14] na essência
 
 - Para produzir material "de especialista", decidi ir pela minha própria área em TI: Engenharia de Plataforma de Dados.
 - Escolhi o Rattle porque era uma linguagem de programação nova, lançada só seis dias antes do primeiro commit deste projeto, e era perfeita para a minha intenção de explorar um "Admirável Mundo Novo".
-- Então veio o primeiro marco: o que eu poderia usar sem sofrer, nem causar problemas legais a ninguém? Assim, desde o começo, a minha pesquisa foi sobre quais dados eu poderia usar, e qual era a coisa mais desafiadora que eu poderia construir: streaming, com Kafka. Depois de alguma pesquisa, encontrei o site do USGS, e vi que poderia usar os dados dele nesta POC.
+- Então veio o primeiro marco: o que eu poderia usar sem sofrer, nem causar problemas legais a ninguém? Assim, desde o começo, a minha pesquisa foi sobre quais dados eu poderia usar, e qual era a coisa mais desafiadora que eu poderia construir: streaming, com Kafka. Depois de alguma pesquisa, encontrei o site da USGS, e vi que poderia usar os dados dela nesta POC.
 
 #### O que eu esperava, antes de começar?
 
@@ -63,7 +63,7 @@ O Kafka [1, 2] recebe os terremotos e os guarda em ordem, e o PostgreSQL [3] os 
 
 O Rattle [4] é uma linguagem que põe o código, o contrato e a prova no mesmo lugar.
 
-Algumas decisões foram tomadas nos primeiros passos para o projeto não ficar mais longo do que o esperado. Por exemplo, o producer, que lê o USGS [5] e escreve no Kafka, foi feito em Python. O USGS envia JSON por HTTPS, então fazer isso em Rattle precisaria de TLS e de um leitor completo de JSON, os dois escritos do zero. Mais tarde, o servidor MCP também precisou de JSON, então escrevemos, sim, uma pequena biblioteca de JSON em Rattle, só com o que esse servidor usa.
+Algumas decisões foram tomadas nos primeiros passos para o projeto não ficar mais longo do que o esperado. Por exemplo, o producer, que lê a USGS [5] e escreve no Kafka, foi feito em Python. A USGS envia JSON por HTTPS, então fazer isso em Rattle precisaria de TLS e de um leitor completo de JSON, os dois escritos do zero. Mais tarde, o servidor MCP também precisou de JSON, então escrevemos, sim, uma pequena biblioteca de JSON em Rattle, só com o que esse servidor usa.
 
 #### Quem fez algo parecido?
 
@@ -77,7 +77,7 @@ Não encontrei um consumer de Kafka nem um cliente de PostgreSQL com provas, em 
 
 ## 3. O que foi construído
 
-O caminho de um terremoto, do USGS até a tabela, e depois até a resposta de um assistente de IA.
+O caminho de um terremoto, da USGS até a tabela, e depois até a resposta de um assistente de IA.
 
 ```mermaid
 flowchart LR
@@ -86,7 +86,7 @@ flowchart LR
     postgres --> mcp["Servidor MCP<br/>Rattle, Go ou Python"] --> assistant["Assistente de IA"]
 ```
 
-1. O USGS [5] publica o terremoto, e o altera depois, por exemplo, quando uma pessoa o revisa.
+1. A USGS [5] publica o terremoto, e o altera depois, por exemplo, quando uma pessoa o revisa.
 2. O producer, em Python, lê os feeds públicos, e envia ao Kafka cada versão que ainda não enviou. Cada mensagem tem um pequeno formato binário nosso, documentado byte a byte.
 3. O Kafka guarda as versões em ordem, em um tópico com uma só partição, e não apaga nenhuma delas.
 4. O consumer as lê em lotes e confere cada uma. Uma mensagem que quebra uma regra não é jogada fora: ela vai para uma tabela própria, com o motivo.
@@ -97,7 +97,7 @@ flowchart LR
 
 - **Igual:** as mensagens, as tabelas, as regras para recusar uma mensagem e a ordem delas, as configurações, as frases do log, e o comando mais delicado do banco. Os mesmos testes conferem o que os três deixam nas tabelas.
 - **Diferente:** o de Rattle usa só a biblioteca padrão da linguagem. Os clientes de Kafka e de PostgreSQL dele foram escritos do zero, só com o que este projeto precisa, e têm provas. Os de Python e Go usam bibliotecas conhecidas, e têm só testes.
-- As pequenas diferenças que encontramos entre eles, e mantivemos, estão anotadas.
+- As pequenas diferenças que encontramos entre eles, e mantivemos, estão anotadas, na [decisão 61](adr/0061-what-the-program-carries-to-the-next-part.pt-BR.md) e na [página do consumer](consumer.pt-BR.md).
 
 #### Como um assistente de IA pergunta sobre os terremotos, pelos servidores MCP?
 
@@ -124,7 +124,7 @@ Fiz as mesmas 8 perguntas por cada servidor. Todo número que o assistente tirou
 
 **As máquinas.** A primeira prova, uma pequena, foi feita em um contêiner na nuvem. Desde então, tudo em Rattle foi provado em um mini PC, com um Ryzen 5 7430U e 61 GiB de memória. As sessões do Python, do Go e do plano trabalharam em contêineres na nuvem. O GitHub testou cada mudança por conta própria, mas não podia rodar as provas.
 
-**As medições.** Os três consumers rodaram no mini PC, um de cada vez, com o catálogo inteiro do USGS. Primeiro vieram dois ensaios, com uma execução de cada um. Depois, as nove execuções finais: três de cada, com a ordem trocada, no mesmo PostgreSQL e com as mesmas imagens públicas. Antes delas, o código foi congelado. Se algo estivesse errado, era anotado, e não corrigido.
+**As medições.** Os três consumers rodaram no mini PC, um de cada vez, com o catálogo inteiro da USGS. Primeiro vieram dois ensaios, com uma execução de cada um. Depois, as nove execuções finais: três de cada, com a ordem trocada, no mesmo PostgreSQL e com as mesmas imagens públicas. Antes delas, o código foi congelado. Se algo estivesse errado, era anotado, e não corrigido.
 
 ### Plot twist! (Cuidado: pode conter humor! xD)
 
@@ -156,7 +156,7 @@ Nenhuma camada pegou tudo, e cada uma pegou algo que outra tinha deixado passar:
 
 ### 5.2 Os números
 
-Cada consumer leu os mesmos 4.937.093 eventos reais, tudo o que o USGS tinha de 1728 até 27/12/2026, três vezes. **As nove execuções deixaram as mesmas tabelas:** 4.762.990 eventos gravados e 174.103 recusados, cada um pelo mesmo motivo, sem perder nem repetir nenhum.
+Cada consumer leu os mesmos 4.937.093 eventos reais, tudo o que a USGS tinha de 1728 até 27/12/2026, três vezes. **As nove execuções deixaram as mesmas tabelas:** 4.762.990 eventos gravados e 174.103 recusados, cada um pelo mesmo motivo, sem perder nem repetir nenhum.
 
 ![Tempo total de cada uma das nove execuções. As três do Go levaram de 17 min 57 s a 18 min 20 s, as três do Python de 18 min 27 s a 18 min 43 s, e as três do Rattle de 19 min 29 s a 19 min 41 s. Os grupos não se misturam.](images/nine-runs.png)
 
@@ -245,9 +245,9 @@ As provas não substituíram os testes nem as revisões. Elas mudaram o que este
 
 **A luz acabou,** no meio de uma medição. Nenhum commit se perdeu, e só aquela execução teve de ser refeita.
 
-**O soluço da Ferrari.** Durante a segunda execução do Go, eu estava olhando o gráfico da rede, e vi uma falha de poucos pontos. Perguntei. O log tinha a resposta, no segundo exato: três lotes seguidos levaram cerca de 325 ms, e não 220. Foi um terço de segundo em 18 minutos, e foi no PostgreSQL. A causa não é conhecida. A IA me contratou como fiscal de corrida.
+**O soluço da Ferrari.** Durante a segunda execução do Go, eu estava olhando o gráfico da rede, e vi um buraco de poucos pontinhos. Perguntei. O log tinha a resposta, no segundo exato: três lotes seguidos levaram cerca de 325 ms, e não 220. Foi um terço de segundo em 18 minutos, e foi no PostgreSQL. A causa não é conhecida. A IA me contratou como fiscal de corrida.
 
-![A rede do mini PC durante a segunda execução do Go, no btop. A faixa é cheia de ponta a ponta, fora uma falha da largura de uma linha, para a qual uma seta aponta.](images/hiccup.png)
+![A rede do mini PC durante a segunda execução do Go, no btop. A faixa é cheia de ponta a ponta, fora um buraco da largura de uma linha, para o qual uma seta aponta.](images/hiccup.png)
 
 **Os 24 GB que eram 8.** Nos ensaios, o PostgreSQL parecia gravar até 24 GB no disco. O disco do mini PC tem três camadas, e o nosso script contava cada gravação uma vez em cada uma: 8 + 8 + 8. A revisão descobriu isso antes das execuções finais.
 
@@ -333,7 +333,7 @@ Então, vibe coding ou IA como ferramenta? Para mim, nesta POC, foi uma ferramen
 
 ## Agradecimentos
 
-Obrigado ao USGS, por manter os dados abertos a todos, e às pessoas que fazem o Kafka, o PostgreSQL e o Rattle.
+Obrigado à USGS, por manter os dados abertos a todos, e às pessoas que fazem o Kafka, o PostgreSQL e o Rattle.
 
 Obrigado ao Sérgio Sacani, do canal Space Today, cujo trabalho alimenta a minha curiosidade sobre ciência. Ele não participou deste projeto, mas aqui vai uma curiosidade: ele é geofísico de formação, o que é uma bela coincidência para um projeto sobre terremotos. Ele também foi meu professor: já comecei duas vezes uma pós-graduação em astronomia com ele, e não consegui terminar. Quem sabe na terceira eu consigo. lol
 

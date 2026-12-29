@@ -16,7 +16,7 @@ El desafío fue construir una solución de streaming cuyo núcleo, el consumer, 
 
 ### Lo que encontré
 
-Los tres consumers leyeron el catálogo completo del USGS, 4.937.093 eventos reales, y dejaron las mismas tablas, sin perder ni repetir ninguno. Los tres tardaron casi lo mismo, porque la base de datos era el límite. Go fue el más rápido, y Rattle usó menos memoria. Ninguna capa detectó sola todos los errores: las pruebas formales, los tests, las revisiones y yo detectamos, cada uno, algo que los demás habían dejado pasar. El servidor MCP en Rattle también fue muy rápido de construir, y le dio a un asistente de IA las mismas respuestas que los de Python y Go.
+Los tres consumers leyeron el catálogo completo del USGS, 4.937.093 eventos reales, y dejaron las mismas tablas, sin perder ni repetir ninguno. Los tres tardaron casi lo mismo, porque la base de datos era el límite. Go fue el más rápido, y Rattle fue el que menos memoria usó. Ninguna capa detectó sola todos los errores: las pruebas formales, los tests, las revisiones y yo detectamos, cada uno, algo que los demás habían dejado pasar. El servidor MCP en Rattle también fue muy rápido de construir, y le dio a un asistente de IA las mismas respuestas que los de Python y Go.
 
 Sé que algunas personas piensan que usar IA es hacerlo todo con vibe coding, pero esto exigió mucho de mí, muchas horas de revisar y de intentar entender teorías que eran nuevas para mí, y me abrió la mente a lo que es diseñar, desarrollar y entregar con IA. Puedo compararlo con usar una calculadora para hallar la raíz cuadrada de 2: algunas personas saben calcularla a mano, con el método conocido, y otras solo usarán la calculadora, y está bien. Pero la comparación tiene un límite. Una calculadora da la misma respuesta todas las veces, y aun así solo muestra una aproximación de ese número. Una IA puede simplemente equivocarse, y sonar igual de segura. Así que quien la usa necesita una manera de verificar la respuesta.
 
@@ -97,7 +97,7 @@ flowchart LR
 
 - **Igual:** los mensajes, las tablas, las reglas para rechazar un mensaje y su orden, la configuración, las frases del log, y el comando más delicado de la base. Los mismos tests verifican lo que los tres dejan en las tablas.
 - **Diferente:** el de Rattle usa solo la biblioteca estándar del lenguaje. Sus clientes de Kafka y de PostgreSQL se escribieron desde cero, solo con lo que este proyecto necesita, y tienen pruebas formales. Los de Python y Go usan bibliotecas conocidas, y solo tienen tests.
-- Las pequeñas diferencias que encontramos entre ellos, y que conservamos, están anotadas.
+- Las pequeñas diferencias que encontramos entre ellos, y que conservamos, están anotadas, en la [decisión 61](adr/0061-what-the-program-carries-to-the-next-part.es-419.md) y en la [página del consumer](consumer.es-419.md).
 
 #### ¿Cómo pregunta un asistente de IA sobre los terremotos, con los servidores MCP?
 
@@ -122,7 +122,7 @@ Hice las mismas 8 preguntas con cada servidor. Todos los números que el asisten
 - Una falla que solo aparecía a veces se cerraba con su causa, o con "causa desconocida".
 - Cada informe tenía que decir qué tiene prueba formal, qué tiene solo tests, y qué no se verificó.
 
-**Las máquinas.** La primera prueba formal, una pequeña, se hizo en un contenedor en la nube. Desde entonces, todo lo de Rattle se demostró en una mini PC, con un Ryzen 5 7430U y 61 GiB de memoria. Las sesiones de Python, de Go y del plan trabajaron en contenedores en la nube. GitHub verificó cada cambio por su cuenta, pero no podía ejecutar las pruebas formales.
+**Las máquinas.** La primera prueba formal, una pequeña, se hizo en un contenedor en la nube. Desde entonces, todo lo de Rattle se demostró en una mini PC, con un Ryzen 5 7430U y 61 GiB de memoria. Las sesiones de Python, de Go y del plan trabajaron en contenedores en la nube. GitHub ejecutó los tests de cada cambio por su cuenta, pero no podía ejecutar las pruebas formales.
 
 **Las mediciones.** Los tres consumers se ejecutaron en la mini PC, uno a la vez, con el catálogo completo del USGS. Primero hubo dos ensayos, con una ejecución de cada uno. Después, las nueve ejecuciones finales: tres de cada uno, con el orden cambiado, en el mismo PostgreSQL y con las mismas imágenes públicas. Antes de ellas, el código se congeló. Si algo estaba mal, se anotaba, y no se corregía.
 
@@ -148,7 +148,7 @@ Ninguna capa lo detectó todo, y cada una detectó algo que otra había dejado p
 |---|---|---|
 | Programas que decían "guardado" sin respuesta de la base, plantados a propósito | La prueba formal | Terremotos perdidos, con un log que dice que todo está bien |
 | Una señal de parar solo se veía después de una entrega completa | Un test. La prueba formal lo había aceptado, porque el contrato no decía nada de eso | Docker podría matar el programa en medio de su trabajo |
-| Un programa que olvida el offset de una entrega a la siguiente | La revisión entre sesiones. La prueba formal y todos los tests lo habían aceptado | Nada perdido, pero una conexión nueva inútil, y una prueba que prometía menos de lo que parecía |
+| Un programa que olvida el offset de una entrega a la siguiente | La revisión entre sesiones. La prueba formal y todos los tests lo habían aceptado | Nada perdido, pero una conexión nueva inútil, y una prueba formal que prometía menos de lo que parecía |
 | El cliente se detenía para siempre cuando Kafka decía, por un momento, que no tenía brokers | Una ejecución extra que nadie había pedido. La prueba formal estaba bien, y la regla estaba mal | Una caída corta detendría el consumer hasta que alguien lo iniciara |
 | La biblioteca de Kafka en Python podía terminar el consumer después de una caída | Yo. La IA la había aprobado, y aconsejado una manera rápida de esquivarlo. La evidencia fue a los autores de la biblioteca [15, 16, 17] | Lo mismo, con la causa todavía oculta |
 | La base leía la tabla completa para cada evento | La sesión de Go, en su propio código. El de Python tenía el mismo defecto | Cada parte más lenta que la anterior |
@@ -275,7 +275,7 @@ Las pruebas formales no reemplazaron a los tests ni a las revisiones. Cambiaron 
 
 **Lo que este experimento no puede decir:**
 
-- Si sería igual para otra persona. Es una persona, un proyecto y una herramienta de IA, en una semana.
+- Si otra persona llegaría al mismo resultado. Es una persona, un proyecto y una herramienta de IA, en una semana.
 - Si los tres consumers son independientes. La misma IA los escribió, y puede cometer el mismo error en los tres.
 - Qué lenguaje es más rápido. Son tres programas, para una tarea, en una computadora, con PostgreSQL como límite. Y las bibliotecas son diferentes: las de Python y Go sirven a todo el mundo, y las de Rattle hacen solo lo que este proyecto necesita.
 - Cuánto tiempo aguantaría en ejecución. Cada ejecución tardó menos de 20 minutos. Nadie dejó un consumer trabajando durante días.
