@@ -15,7 +15,8 @@ HAS_DEPTH: Final[int] = 0b10
 # Version, flags, updated, time, latitude, longitude, depth and magnitude. ">" is big-endian.
 HEAD: Final[struct.Struct] = struct.Struct(">BBqqiiih")
 MAX_STRING: Final[int] = 2**15 - 1
-# The Kafka library refuses a message of 1,000,000 bytes, counting the key and what goes around it.
+# The Kafka library takes up to 1,000,000 bytes, counting the key, of up to MAX_STRING, and about 36
+# bytes around them. So 967,197 always fit, and this leaves room if a new version adds some.
 MAX_MESSAGE: Final[int] = 900_000
 
 

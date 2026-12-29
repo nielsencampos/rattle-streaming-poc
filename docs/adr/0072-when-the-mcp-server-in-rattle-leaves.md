@@ -31,7 +31,7 @@ The assistant starts the server, and ends it by closing its input, or with a sig
 | The input ended | It waits up to 5 times, 1 second each. Each piece that goes out starts the count again. After it, it leaves with code 0 |
 | The reader is gone | It leaves at once, with code 0 and `stopped: the input ended` |
 
-So after the end of the input it never gets stuck forever: each piece waits 5 seconds at most, and the answers that are left are a fixed number of pieces. That is for pipes and sockets, which assistants use. A terminal that nobody reads may say that it has room, and then never let the server go on.
+So after the end of the input it never gets stuck forever: each piece waits 5 seconds at most, and the answers that are left are a fixed number of pieces. That is for pipes and sockets, which assistants use. A terminal that nobody reads may say that it has room, and then never let the server go on, not even to see a `SIGTERM`.
 
 **With no line in the log, it leaves with code 1** if the descriptor 0, 1 or 2 is closed when it starts. The next one that it opened would get that number, and an answer could go to PostgreSQL. It is the same if Linux refuses the signals or `epoll`, or if the contract inside the program is wrong.
 
