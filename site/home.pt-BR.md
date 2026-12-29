@@ -22,7 +22,7 @@ O que foi tentado, o que travou, como foi resolvido e quanto tempo levou.
 - [Fase 4](../docs/journal/phase-4.pt-BR.md): o cliente PostgreSQL, provado em Rattle, a entrada com senha, só em um servidor que assina, as mortes no meio de lotes com um PostgreSQL real, e o que fazer quando ninguém sabe se um lote foi salvo.
 - [Fase 5](../docs/journal/phase-5.pt-BR.md): o consumer de terremotos, em Rattle, com o caminho do offset provado, e outros dois, em Python e em Go, para conferi-lo. Os três leram os 4.937.093 eventos do catálogo inteiro da USGS e deixaram as mesmas tabelas, sem perder nem repetir nenhum. As [imagens](../docs/consumer.pt-BR.md#em-um-contêiner) deles são públicas.
 - [Fase 6](../docs/journal/phase-6.pt-BR.md): os servidores MCP, em Rattle, Go e Python. Os três dão as mesmas respostas, e certas, com o catálogo inteiro da USGS, e um assistente de IA os usou. As [imagens](../docs/mcp.pt-BR.md#iniciar-em-um-contêiner) deles são públicas.
-- [Fase 7](../docs/journal/phase-7.pt-BR.md), em andamento: o site, anotações para o relatório, e as medidas finais, que ainda vêm.
+- [Fase 7](../docs/journal/phase-7.pt-BR.md), em andamento: o site, anotações para o relatório, e nove execuções com o catálogo inteiro. Os três consumers deixaram as mesmas tabelas, e o Rattle foi o mais lento e o mais leve na memória. O [relatório final](../docs/poc-report.pt-BR.md) tem tudo.
 
 ## O que é
 
@@ -30,7 +30,7 @@ A USGS publica os terremotos do mundo todo. Um producer, em Python, lê esses da
 
 ## Em que ponto está
 
-As Fases 0 a 6 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas. A Fase 7, a última, está em andamento: as medidas finais, o relatório e um artigo.
+As Fases 0 a 6 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas. A Fase 7, a última, está em andamento: as medições e o relatório estão prontos, e falta um artigo.
 
 | Fase | O que traz | Situação |
 |---|---|---|

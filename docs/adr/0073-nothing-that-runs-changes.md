@@ -31,7 +31,7 @@ But the plan still asked for new code: one command for the nine runs, a notebook
 
 - The numbers are of the same images that anyone can download.
 - Only the first of the nine runs, `go_1`, has a new PostgreSQL. In both rehearsals, the first run in a new one wrote twice as much to the disk. With a new PostgreSQL in each cycle, each program would have been the first one once. The report shows the three numbers of each program, with this warning.
-- If only `go_1` writes twice as much, that points to the new PostgreSQL, or to how its writes are counted, and not to the program. It does not say the cause.
+- If only `go_1` writes twice as much, that points to the new PostgreSQL, or to how its writes are counted, and not to the program. It does not say the cause. **Answered on 2026-12-29:** most of it is in the counting ([journal](../journal/phase-7.md#the-nine-runs)).
 - The defects that Phase 6 [did not correct](../journal/phase-6.md#the-end-of-the-phase) are still there.
 - Nobody checks the tables against the API of the USGS, and nobody knows how much of the time is reading and decoding. The report says both.
 - Why a batch of Rattle takes longer, a [question of Phase 5](../journal/phase-5.md#questions-for-phase-7), stays with a suspicion and no measurement.

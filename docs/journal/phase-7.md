@@ -115,3 +115,24 @@ The maintainer chose who to thank, and asked the assistant for the words. They c
 **A new suspicion about that double, not tested:** the later runs may write as much, and Linux may count a part of it outside the container, since PostgreSQL starts again before each run. The nine runs will also keep the bytes that the whole disk wrote, to tell one thing from the other. PostgreSQL also starts again before the first run, so this alone does not explain it.
 
 **What the short program has to do,** since `rehearse.py` only does it when it runs alone: keep Kafka away from the processors of the consumer, leave PostgreSQL there at the end, take the containers away after a SIGTERM, and refuse a folder that already has results. It also has to give each run its own schema name, since `rehearse.py` always uses `_1`, and to count each write to the disk only once.
+
+## The nine runs
+
+2026-12-29, on the mini PC. The assistant wrote the short program, tried it with a small load, and started it. The maintainer followed the runs on the screen. The [final report](../poc-report.md) has all the numbers.
+
+**What it shows.** The three left the same tables in the nine runs, with nothing lost or repeated. On average, Go took 18 min 10 s, Python 18 min 34 s and Rattle 19 min 36 s. The order of the runs did not matter.
+
+**The question of the double, answered in part.** Docker says again that the first run wrote twice as much. The disk itself says that all of them wrote almost the same, from 7.3 to 8.4 GB. So most of the double was in the counting. Why Docker does not see the rest is not known.
+
+**The ideas that fell.** Each one came from the maintainer or from the assistant, looking at the runs, and the numbers did not agree:
+
+- **Go and Python were tied.** With the three cycles, Go was always ahead.
+- **Go has no slow batches at the start.** The maintainer saw them in `go_3`.
+- **The automatic cleaning of PostgreSQL makes those slow batches.** It also ran in the runs that did not have them.
+- **The start is faster because of the cache.** The refused records explain it better: 67% of them are in the first fifth of the catalog. Nobody tested it apart.
+
+**Mistakes of the assistant.** It said that the tables of one run take about 1 GB, and they take 1.77 GB with the indexes. It counted 250 events a day, from the feed of a single day, and the catalog has about 385 for each day of 2026. Both were corrected before the report. Decisions [29](../adr/0029-one-command-per-row-in-groups.md), [40](../adr/0040-a-large-response-is-saved-in-parts.md) and [62](../adr/0062-general-plans-for-the-consumers.md) keep the 250 of the day when they were taken, and 385 would not change them.
+
+**What the reviews of the report found.** `ponytail-review` did all the sums again from the raw files, and `ponytail-audit` compared the report with the rest of the project. No new defect in the code. But some sentences said more than the numbers: that one run of each is enough to see the 8%, that the decimals were the only suspect of the slower saving, when the consumer in Rattle itself also works more there, and that almost all the refused records are at the start. The report now says what is known.
+
+**Not checked:** how much of the slower saving of Rattle comes from PostgreSQL and how much from the consumer, the reading and the decoding by themselves, and why Rattle uses less network. The first two need new code, which is frozen.
