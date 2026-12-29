@@ -433,3 +433,15 @@ Ahora el error tiene el estado del contenedor, que dice si terminó o se quedó 
 Las migraciones también fallaban con una `TREMOR_POSTGRES_PORT` vacía, que cuenta como ausente en todo lo demás.
 
 **El resto es texto:** cinco decisiones tenían frases que envejecieron, y comentarios en Rattle decían un poco más que la prueba formal, o el error equivocado. Uno de ellos está en el cliente PostgreSQL, así que el consumer tiene una imagen nueva, `phase-6.1`, con el mismo programa adentro, byte a byte. Un límite no estaba escrito: con una terminal como salida, y nadie que la lea, los servidores en Python y Rattle no salieron en 12 segundos después del fin de la entrada, y el de Rattle ni siquiera después de un `SIGTERM`. Linux dice que hay lugar, y después retiene la escritura. El de Go salió en 5 segundos. Los asistentes usan pipes o sockets, así que el código queda como está.
+
+## Las imágenes de los servidores en Go y Python
+
+2026-12-29. Cada una tiene su `Dockerfile`, como las de los consumers. Un asistente la inicia con `docker compose run`, que toma la contraseña de `.env`, también con sus comillas.
+
+**Probado,** en un contenedor en la nube:
+
+- **Con `docker run`,** los dos son iguales al contrato entero: las respuestas, el log y cómo salen.
+- **Con Compose,** todas las respuestas también son iguales. Cinco resultados no lo son, los mismos en los dos servidores, y son de Compose: rechaza por su cuenta una contraseña vacía y un puerto equivocado, y después de un `SIGTERM` sale con el código 130, antes del final del log. El [contrato](../mcp.es-419.md#iniciarlo-en-un-contenedor) lo dice.
+- **Si matan el comando,** ningún contenedor queda atrás ocupando una de las 5 conexiones.
+
+Las imágenes todavía no son públicas. La del servidor en Rattle, y las nuevas de los consumers en Go y Python, vienen a continuación.

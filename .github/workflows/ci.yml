@@ -173,7 +173,8 @@ jobs:
       - name: See that the MCP servers still answer what testdata/ has
         run: uv run pytest tests/test_capture_answers.py::test_both_servers_answer_what_is_kept
 
-  # The images of the consumers, each one run in a real container. The one in Rattle is downloaded.
+  # The images of the consumers and of the MCP servers, each one run in a real container. The one of the
+  # consumer in Rattle is downloaded.
   images:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
