@@ -28,7 +28,7 @@ all = [
     "Sérgio", "Sacani", "Kátia",
     # The article: what it cites, its measurements and its jokes.
     "IronFleet", "EverParse", "Narcissus", "Coq", "TLA", "vericoding", "Vibe", "vibe", "Coding", "coding", "POC", "Malecha", "Gustafson", "Confluent", "Summit", "Hardening", "Replication",
-    "Code", "commits", "brokers", "benchmark", "btop", "t3", "small", "US$", "pit", "Plot", "Modena", "xD", "ba", "dum", "tss", "lol",
+    "Code", "commits", "brokers", "benchmark", "btop", "Pillow", "t3", "small", "US$", "pit", "Plot", "Modena", "xD", "ba", "dum", "tss", "lol",
     # The tools of the project.
     "Compose", "DevOps", "systemd", "GNOME", "Alpine", "Alembic", "SQLAlchemy", "uv", "codespell", "ruff", "Ruff", "mypy", "Pyright", "pytest",
     "docstring", "digest", "digests", "Hub", "stack", "skill", "skills",

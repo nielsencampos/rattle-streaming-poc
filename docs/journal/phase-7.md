@@ -139,7 +139,7 @@ The maintainer chose who to thank, and asked the assistant for the words. They c
 
 **Not checked:** how much of the slower saving of Rattle comes from PostgreSQL and how much from the consumer, the reading and the decoding by themselves, and why Rattle uses less network. The first two need new code, which is frozen.
 
-## The article, and the end of the project
+## The article and the end of the project
 
 2026-12-29. The phase, and with it the project, ends here. What the plan asked for, and where it is:
 

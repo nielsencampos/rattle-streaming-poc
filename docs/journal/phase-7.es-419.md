@@ -139,20 +139,20 @@ El responsable eligió a quién agradecer y le pidió las palabras al asistente.
 
 **No verificado:** cuánto de la demora de Rattle al guardar viene de PostgreSQL y cuánto del consumer, la lectura y la decodificación por separado, y por qué Rattle usa menos red. Los dos primeros piden código nuevo, que está congelado.
 
-## El artículo, y el fin del proyecto
+## El artículo y el fin del proyecto
 
 29/12/2026. La fase, y con ella el proyecto, termina aquí. Lo que pedía el plan, y dónde está:
 
 | Pedido | Entregado |
 |---|---|
-| Los tres consumers medidos lado a lado | [Nueve ejecuciones](#las-nueve-ejecuciones), con las mismas tablas en todas |
+| Los tres consumers, medidos uno al lado del otro | [Nueve ejecuciones](#las-nueve-ejecuciones), con las mismas tablas en todas |
 | Un informe | [El informe final](../poc-report.es-419.md) |
 | Un artículo | [El artículo](../poc-article.es-419.md), en los tres idiomas |
 | Los README y el sitio | Dicen que el proyecto está completo, y llevan al artículo |
 | Una revisión final del catálogo de datos | [Nada que cambiar](../data-model.es-419.md): ninguna tabla o columna cambió desde la Fase 6, y los tests comparan cada una con su texto |
 | Notas de la versión | Para el responsable del proyecto, que publica la `v0.5.0` |
 
-**Quién escribió qué en el artículo.** El resumen, las secciones 1, 2 y 7, y el "Plot twist!" son del responsable del proyecto. El asistente escribió el resto, y releyó esas partes solo para ver si todo se conectaba. Encontró siete frases para corregir o completar, y el responsable las aceptó todas. Otro asistente también leyó el borrador, y de él vinieron tres cambios más.
+**Quién escribió qué en el artículo.** El resumen, las secciones 1, 2 y 7, y la parte del "Plot twist" son del responsable del proyecto. El asistente escribió el resto, y releyó esas partes solo para ver si todo se conectaba. Encontró siete frases para corregir o completar, y el responsable las aceptó todas. Otro asistente también leyó el borrador, y de él vinieron tres cambios más.
 
 **Una excepción más al congelamiento.** El responsable del proyecto pidió un [notebook](../../notebooks/measurements-phase-7.ipynb) de las nueve ejecuciones, más completo que los de los ensayos. Solo lee. Rehace las tablas y los gráficos a partir de los números en bruto, y los promedios son los del informe. También compara las nueve tablas fuera de PostgreSQL, con un número para cada fila, y busca cada offset del tópico. La [decisión 73](../adr/0073-nothing-that-runs-changes.es-419.md) lo dice.
 

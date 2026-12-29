@@ -139,7 +139,7 @@ O mantenedor escolheu a quem agradecer e pediu as palavras ao assistente. Elas p
 
 **Não conferido:** quanto da demora do Rattle ao salvar vem do PostgreSQL e quanto vem do consumer, a leitura e a decodificação sozinhas, e por que o Rattle usa menos rede. Os dois primeiros pedem código novo, que está congelado.
 
-## O artigo, e o fim do projeto
+## O artigo e o fim do projeto
 
 29/12/2026. A fase, e com ela o projeto, termina aqui. O que o plano pedia, e onde está:
 
