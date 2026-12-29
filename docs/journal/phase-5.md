@@ -1861,6 +1861,8 @@ Only the times of the saving were left out of the comparison. No image and no pr
 | Time of a batch: half take up to, and 99 in 100 up to | 222 and 242 ms | 219 and 242 ms | 241 and 267 ms |
 | Between two batches, median | 1 ms | 12 ms | 1 ms |
 
+**Corrected on 2026-12-29:** the bytes written to disk are about three times too large, since each write was counted in the three layers of the disk. The 289 MB below are about 96. The proportions between the runs are right ([journal](phase-7.md#what-the-reviews-found)).
+
 - **PostgreSQL is the limit.** It used almost one whole core in the three runs, so the total times are close: 9% between the first and the last. The language shows in the processor and in the memory of the consumer.
 - **The time of a batch, in the log, is only the saving.** It does not have the time to decode and to check, which is where Python takes longer. To compare, use the records per second.
 - **The speed goes up and down at the same places in the three,** so most of that comes from the data. In the smaller rehearsal, a batch with many refused events was faster: a refused event goes to one small table, and a good one to two large ones.

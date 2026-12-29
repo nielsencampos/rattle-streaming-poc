@@ -2,7 +2,7 @@
 
 [English](phase-7.md) · [Português (Brasil)](phase-7.pt-BR.md) · **Español (Latinoamérica)**
 
-Qué se intentó, qué se trabó y cómo se resolvió. Esta fase todavía no está abierta: solo se adelantó el sitio, para que el diario se pueda leer mientras el trabajo avanza. Aquí también se guardan algunas notas para el informe final, mientras están frescas.
+Qué se intentó, qué se trabó y cómo se resolvió. El sitio se adelantó, para que el diario se pudiera leer mientras el trabajo avanzaba. Aquí también se guardaron algunas notas para el informe final, mientras estaban frescas. La fase en sí [empezó](#el-comienzo-de-la-fase) el 29/12/2026.
 
 ## El sitio
 
@@ -81,6 +81,37 @@ El responsable eligió a quién agradecer y le pidió las palabras al asistente.
 >
 > Este proyecto lee terremotos: la Tierra se mueve, alguien lo mide, y el número atraviesa el mundo hasta llegar a una tabla. Quien me enseñó a mirar este tipo de datos con curiosidad fue gente como él, que habla de volcanes en Marte, de agujeros negros y de inteligencia artificial como quien conversa en la mesa de casa.
 >
-> Ya intenté dos veces hacer el posgrado en astronomía con el propio Sérgio Sacani. Todavía no se dio, pero la curiosidad quedó, y una parte de ella está aquí.
+> Ya empecé dos veces el posgrado en astronomía con el propio Sérgio Sacani, y todavía no lo terminé. Pero la curiosidad quedó, y una parte de ella está aquí.
 >
 > Y al [U.S. Geological Survey](https://www.usgs.gov/) (USGS), la institución que me permitió probar Kafka. Mide los terremotos de todo el mundo y deja los números abiertos para cualquier persona, también para un laboratorio como este.
+
+## El comienzo de la fase
+
+29/12/2026, en el mini PC. El trabajo lo hace un asistente de IA, con el responsable del proyecto. Antes de cualquier cambio, leyó el plan, las decisiones y los diarios, y miró el estado real: nada abierto en GitHub, el CI en verde, y ninguna imagen, contenedor o volumen en Docker. Las seis imágenes públicas, de los tres consumers y de los tres servidores, están en el registro.
+
+**Lo que decidió el responsable del proyecto:**
+
+- **Nada de lo que corre cambia.** El código, las pruebas y las imágenes están congelados ([decisión 73](../adr/0073-nothing-that-runs-changes.es-419.md)).
+- **Un solo PostgreSQL, con una base de datos y nueve esquemas,** para que se puedan comparar las ejecuciones.
+- **Los servidores MCP no se miden de nuevo.** El informe muestra los resultados del ensayo de la Fase 6.
+- **El artículo es un archivo Markdown.** Se actualiza y se revisa en inglés, y solo se traduce después de eso.
+- **Las dos revisiones en cada pull request,** y no solo la auditoría al final.
+- **La última versión es la `v0.5.0`,** `Yes, it was myyyyyyy waaaaaaay!`.
+
+**Dónde el plan y el congelamiento no encajaban.** El plan pedía un comando para las nueve ejecuciones, un notebook con la API del USGS, la medición aparte de la lectura y la decodificación, y un artículo en LaTeX. Todo eso es código nuevo, así que salió del plan. Las nueve ejecuciones quedan, con un programa corto fuera del repositorio.
+
+**Lo que el asistente había propuesto, y el responsable cambió.** Había seguido el plan, con un PostgreSQL nuevo en cada ciclo y tres bases de datos al final. El responsable pidió una sola, para comparar. Lo que se pierde es que cada programa sería el primero una vez en un PostgreSQL nuevo. Ahora solo lo es `go_1`.
+
+**El agradecimiento, corregido.** Hasta este día, el borrador de arriba decía que el responsable había intentado dos veces hacer el posgrado en astronomía. Lo empezó dos veces, y no lo terminó. Ahora el borrador lo dice.
+
+**Todavía sin verificar:** el programa corto de las nueve ejecuciones no está escrito, y nada se probó formalmente de nuevo, porque `rattle/` no cambió.
+
+## Lo que encontraron las revisiones
+
+29/12/2026. `ponytail-review` y `ponytail-audit` leyeron el proyecto antes del primer pull request de la fase. No encontraron datos perdidos ni secretos a la vista. Los textos se corrigieron. Lo que está en el código solo queda escrito aquí, porque está congelado.
+
+**Los bytes escritos en el disco se contaron tres veces.** El disco del mini PC tiene tres capas: LVM, el cifrado y el propio disco. Linux cuenta cada escritura en cada una, y `scripts/rehearse.py` las suma todas. En los números en bruto de las seis ejecuciones, más de 99 de cada 100 valores se dividen exactamente por 3. Así que PostgreSQL escribió unos 8,0, 3,7 y 3,8 GB en la Fase 5, en el orden Go, Python y Rattle, y unos 7,8, 3,8 y 3,8 GB en la Fase 6, en el orden Rattle, Python y Go. El primero en correr sigue con el doble. Los archivos en bruto y los notebooks quedan con los números viejos, y nadie los edita.
+
+**Una sospecha nueva sobre ese doble, sin verificar:** las ejecuciones siguientes pueden escribir lo mismo, y Linux puede contar una parte fuera del contenedor, porque PostgreSQL se reinicia antes de cada una. Las nueve ejecuciones también van a guardar los bytes que escribió el disco entero, para separar una cosa de la otra. PostgreSQL también se reinicia antes de la primera, así que esto solo no lo explica.
+
+**Lo que tiene que hacer el programa corto,** porque `rehearse.py` solo lo hace cuando corre solo: mantener a Kafka lejos de los procesadores del consumer, dejar PostgreSQL ahí al final, quitar los contenedores después de un SIGTERM, y rechazar una carpeta que ya tiene resultados. También tiene que dar a cada ejecución su propio nombre de esquema, porque `rehearse.py` siempre usa `_1`, y contar cada escritura en el disco una sola vez.

@@ -78,3 +78,4 @@ Un ADR (registro de decisión de arquitectura) es una nota corta sobre una decis
 | 70 | [Qué error de MCP viene primero, en Rattle](0070-which-error-comes-first.es-419.md) |
 | 71 | [Las respuestas de MCP se especifican por lo que encuentra quien lee](0071-an-answer-is-what-a-reader-finds.es-419.md) |
 | 72 | [Cuándo sale el servidor MCP en Rattle](0072-when-the-mcp-server-in-rattle-leaves.es-419.md) |
+| 73 | [Nada de lo que corre cambia en la Fase 7](0073-nothing-that-runs-changes.es-419.md) |

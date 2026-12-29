@@ -22,6 +22,7 @@ What was tried, what got stuck, how it was solved and how long it took.
 - [Phase 4](../docs/journal/phase-4.md): the PostgreSQL client, proved in Rattle, the entry with a password, only in a server that signs, the kills in the middle of batches with a real PostgreSQL, and what to do when nobody knows if a batch was saved.
 - [Phase 5](../docs/journal/phase-5.md): the earthquake consumer, in Rattle, with the path of the offset proved, and two others, in Python and Go, to check it. The three read the 4,937,093 events of the whole catalog of the USGS and left the same tables, with none lost or repeated. Their [images](../docs/consumer.md#in-a-container) are public.
 - [Phase 6](../docs/journal/phase-6.md): the MCP servers, in Rattle, Go and Python. The three give the same answers, and right ones, with the whole catalog of the USGS, and an AI assistant used them. Their [images](../docs/mcp.md#start-one-in-a-container) are public.
+- [Phase 7](../docs/journal/phase-7.md), in progress: the site, notes for the report, and the final measurements to come.
 
 ## What it is
 
@@ -29,7 +30,7 @@ The USGS publishes the earthquakes of the whole world. A producer, in Python, re
 
 ## Where it is now
 
-Phases 0 to 6 are done, and the [plan](../docs/plan.md) describes them all. Only Phase 7 is left: the final measurements and the report.
+Phases 0 to 6 are done, and the [plan](../docs/plan.md) describes them all. Phase 7, the last one, is in progress: the final measurements, the report and an article.
 
 | Phase | What it brings | State |
 |---|---|---|
@@ -40,7 +41,7 @@ Phases 0 to 6 are done, and the [plan](../docs/plan.md) describes them all. Only
 | 4 | PostgreSQL client, in Rattle | Done |
 | 5 | Earthquake consumer, in Rattle, checked by others in Python and Go | Done |
 | 6 | MCP servers, to ask about the earthquakes, in Rattle, Go and Python | Done |
-| 7 | Report and final review | Only this site |
+| 7 | Measurements, report, article and final review | In progress |
 
 ## What is proved, and what is not
 

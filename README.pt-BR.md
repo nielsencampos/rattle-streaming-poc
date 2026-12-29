@@ -47,7 +47,7 @@ Tudo isto já funciona. O consumer é todo em Rattle, e os seus clientes Kafka e
 | 4 | O cliente PostgreSQL, em Rattle | ✅ Pronta, [diário](docs/journal/phase-4.pt-BR.md) |
 | 5 | O consumer de terremotos, em Rattle, conferido por outros em Python e em Go | ✅ Pronta, [diário](docs/journal/phase-5.pt-BR.md) |
 | 6 | Os servidores MCP, para assistentes de IA | ✅ Pronta, [diário](docs/journal/phase-6.pt-BR.md) |
-| 7 | Relatório final e entrega | ⏳ A fazer |
+| 7 | Relatório final e entrega | ⏳ Em andamento, [diário](docs/journal/phase-7.pt-BR.md) |
 
 ## A primeira prova
 
@@ -155,7 +155,7 @@ Se uma prova falhar, a mensagem diz onde está o log, mas o `--rm` apaga o cont�
 |---|---|
 | O motivo deste projeto | [A aposta](docs/why.pt-BR.md) |
 | O que é o Kafka, sem saber TI | [Kafka em um disco de vinil](docs/kafka-on-vinyl.pt-BR.md) |
-| O que aconteceu, com tempos e erros | Diário das fases [0](docs/journal/phase-0.pt-BR.md), [1](docs/journal/phase-1.pt-BR.md), [2](docs/journal/phase-2.pt-BR.md), [3](docs/journal/phase-3.pt-BR.md), [4](docs/journal/phase-4.pt-BR.md), [5](docs/journal/phase-5.pt-BR.md) e [6](docs/journal/phase-6.pt-BR.md) |
+| O que aconteceu, com tempos e erros | Diário das fases [0](docs/journal/phase-0.pt-BR.md), [1](docs/journal/phase-1.pt-BR.md), [2](docs/journal/phase-2.pt-BR.md), [3](docs/journal/phase-3.pt-BR.md), [4](docs/journal/phase-4.pt-BR.md), [5](docs/journal/phase-5.pt-BR.md), [6](docs/journal/phase-6.pt-BR.md) e [7](docs/journal/phase-7.pt-BR.md) |
 | Como perguntar a um assistente de IA sobre os terremotos | [Os servidores MCP](docs/mcp.pt-BR.md) |
 | O que vem depois | [Plano](docs/plan.pt-BR.md) |
 | Como as partes se encaixam | [Arquitetura](docs/architecture.pt-BR.md) |

@@ -1861,6 +1861,8 @@ Só as horas da gravação ficaram fora da comparação. Nenhuma imagem e nenhum
 | Tempo de um lote: metade leva até, e 99 em 100 até | 222 e 242 ms | 219 e 242 ms | 241 e 267 ms |
 | Entre dois lotes, mediana | 1 ms | 12 ms | 1 ms |
 
+**Corrigido em 29/12/2026:** os bytes gravados no disco estão cerca de três vezes maiores do que o real, porque cada gravação foi contada nas três camadas do disco. Os 289 MB abaixo são cerca de 96. As proporções entre as execuções estão certas ([diário](phase-7.pt-BR.md#o-que-as-revisões-acharam)).
+
 - **O limite é o PostgreSQL.** Ele usou quase um núcleo inteiro nas três execuções, então os tempos totais são próximos: 9% entre o primeiro e o último. A linguagem aparece no processador e na memória do consumer.
 - **O tempo de um lote, no log, é só o da gravação.** Ele não tem o tempo de decodificar e de conferir, que é onde o Python demora mais. Para comparar, use os registros por segundo.
 - **A velocidade sobe e desce nos mesmos lugares nos três,** então isso vem principalmente dos dados. No ensaio menor, um lote com muitos eventos recusados foi mais rápido: um evento recusado vai para uma tabela pequena, e um bom vai para duas grandes.

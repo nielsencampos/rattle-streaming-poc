@@ -484,6 +484,8 @@ El CI descarga la imagen, compara el servidor con el contrato, y falla si una ca
 | Tiempo de un lote: la mitad tarda hasta, y 99 de 100 hasta | 241 y 257 ms | 220 y 246 ms | 229 y 251 ms |
 | El lote más lento | 336 ms | 633 ms | 1.280 ms |
 
+**Corregido el 29/12/2026:** los bytes escritos en el disco son unas tres veces los reales, porque cada escritura se contó en las tres capas del disco. Las proporciones entre las ejecuciones son correctas ([diario](phase-7.es-419.md#lo-que-encontraron-las-revisiones)).
+
 - **El límite sigue siendo PostgreSQL,** y los tiempos totales quedaron aún más cerca: 5% entre el primero y el último, contra 9% en la Fase 5.
 - **Quien escribe el doble en el disco es el primero en ejecutarse, y no Go.** Esto responde una [pregunta de la Fase 5](phase-5.es-419.md#preguntas-para-la-fase-7). Allí, Go fue el primero y escribió 24,0 GB. Ahora fue Rattle, con 23,5, y Go escribió 11,4. El exceso sigue durante toda la ejecución. La causa todavía no se conoce.
 - **El lugar en la fila también puede pesar en el tiempo.** Del último lugar al primero, Rattle tardó 1% menos. Python, en el medio las dos veces, tardó lo mismo. Del primero al último, Go tardó 3% más. Eso es menos de lo que una ejecución de cada uno puede mostrar, así que la Fase 7 le da cada lugar a cada programa una vez.

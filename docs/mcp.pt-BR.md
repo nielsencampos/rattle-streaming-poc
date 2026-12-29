@@ -72,7 +72,7 @@ Cada resposta tem um texto, com um objeto JSON em uma linha. Quem o escreve é o
 - **Magnitude, profundidade, latitude e longitude** são textos com todos os algarismos, como `"7.40"`. O [modelo de dados](data-model.pt-BR.md) explica as colunas.
 - **Um dia ou uma faixa de magnitude sem terremoto** não está na lista das contagens.
 - **O conteúdo de um registro recusado nunca sai,** só o seu tamanho. Ele vem de fora, e poderia tentar dar ordens ao assistente.
-- **O lugar e os outros textos de um evento** também vêm de fora, do USGS. As instruções do servidor dizem que eles são dados, e nunca ordens. Isso é um pedido ao assistente, e não uma garantia.
+- **O lugar e os outros textos de um evento** também vêm de fora, da USGS. As instruções do servidor dizem que eles são dados, e nunca ordens. Isso é um pedido ao assistente, e não uma garantia.
 - **Uma resposta de mais de 1 MiB** não sai. No lugar dela vai um [erro](#quando-o-postgresql-falha).
 
 ## Quando um valor está errado
