@@ -1,0 +1,46 @@
+//! The MCP server of the earthquakes, without its connection, its input and its output: what each
+//! tool takes, what it asks, and what the server says. The contract is `docs/mcp.md`.
+//!
+//! `ask` takes the arguments of a call, and gives a question or a sentence. A question is one of
+//! eight, whose SQL is the one of the contract, and its values go apart. `explain` and `reply` say
+//! what an error and an answer of PostgreSQL mean. `say` writes a line of the log. `settings` reads
+//! the environment, and `announced` has what the assistant reads about the server.
+//!
+//! `specs/` has the tables of the contract, and does not say how the program works. The proofs say
+//! that each value is good only as its table says, that the sentence is the one of the first
+//! problem, and that each line of the log has its text. `specs/Reading.antt` is not a claim: it is
+//! how the program reads a number, for the proofs. `lemmas/Outcomes.antt` says that what a tool
+//! gets has only one outcome, and that each value fits the type that its query waits for.
+//!
+//! A line of the log comes from a type that has no place for a value, a password, an answer or a
+//! text of PostgreSQL. From outside it has only numbers, and the five letters of an error.
+//!
+//! Not proved: that `contract/` is the contract, what is in `tools.json`, and what PostgreSQL does
+//! with the SQL. Tests compare the files, and ask with each case of the contract.
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod announced;
+mod asking;
+mod decimals;
+mod failing;
+mod lines;
+mod queries;
+mod sentences;
+mod settings;
+#[cfg(test)]
+mod tests;
+mod times;
+mod tools;
+mod values;
+
+pub use announced::announced;
+pub use asking::{Question, ask};
+pub use failing::{Failure, Reply, Why, explain, reply};
+pub use lines::{Line, say};
+pub use queries::{Query, questions};
+pub use sentences::Sentence;
+pub use settings::{Found, Settings, Wrong, settings};
+pub use tools::{Argument, Tool};
+pub use values::Held;

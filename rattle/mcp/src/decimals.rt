@@ -1,0 +1,113 @@
+//! Decimal numbers in a text, such as `-23.5`.
+
+use pg_codec::number;
+
+ghost { use Rattle.mcp.specs.Decimals as rules };
+ghost { use Rattle.mcp.specs.Reading as reading };
+ghost { from RattleIntegers.Integer use ◌≤ℤ◌, ◌<ℤ◌ };
+
+/// Cuts a text at its first point.
+///
+/// Args:
+///     text: The text.
+///
+/// Returns:
+///     What is before the point, and the rest, which starts with the point or is empty.
+fn cut(text: &[u8]) -> (&[u8], &[u8])
+    ensures { (result.0.now, result.1.now) ≡ reading.cut text.now }
+{
+    let mut at = 0;
+    while at < text.len() && text[at] != b'.' {
+        at += 1;
+    }
+    text.split_at(at)
+}
+
+/// Ten times ten, so many times.
+///
+/// Args:
+///     times: How many, up to 6.
+///
+/// Returns:
+///     The power of 10.
+pub(crate) fn power(times: usize) -> u64
+    requires { times ≤ 6 }
+    ensures { result ≡ 10 ^ times }
+{
+    match times {
+        0 => 1,
+        1 => 10,
+        2 => 100,
+        3 => 1_000,
+        4 => 10_000,
+        5 => 100_000,
+        _ => 1_000_000,
+    }
+}
+
+/// Reads what comes after the whole part.
+///
+/// Args:
+///     rest: Nothing, or the point and the digits after it.
+///     places: How many digits there may be, up to 6.
+///
+/// Returns:
+///     The value of the digits, as if there were `places` of them, or `None` if it is anything
+///     else.
+fn read_fraction(rest: &[u8], places: usize) -> Option<u64>
+    requires { places ≤ 6 }
+    ensures { result ≡ reading.fraction places rest.now }
+    ensures small { (value : ℕ) → result ≡ Some value → value < 10 ^ 6 }
+{
+    let digits = match rest {
+        [] => return Some(0),
+        [_, digits @ ..] => digits,
+    };
+    if digits.len() > places {
+        return None;
+    }
+    Some(number(digits)? * power(places - digits.len()))
+}
+
+/// Reads a number with no sign.
+///
+/// Args:
+///     text: The text.
+///     places: How many decimal places it may have, up to 6.
+///
+/// Returns:
+///     The number, counted in the smallest place, or `None` if it is not one, or is 1,000 or more.
+fn read_size(text: &[u8], places: usize) -> Option<u64>
+    requires { places ≤ 6 }
+    ensures { result ≡ reading.size places text.now }
+    ensures small { (value : ℕ) → result ≡ Some value → value < 2 ^ 32 }
+{
+    let (whole, rest) = cut(text);
+    if whole.len() > 1 && whole[0] == b'0' {
+        return None;
+    }
+    let units = number(whole)?;
+    if units >= 1000 {
+        return None;
+    }
+    Some(units * power(places) + read_fraction(rest, places)?)
+}
+
+/// Reads a decimal number.
+///
+/// Args:
+///     text: The text.
+///     places: How many decimal places it may have, up to 6.
+///
+/// Returns:
+///     The number, counted in the smallest place, or `None` if it is not one, or is not between
+///     -1,000 and 1,000.
+pub(crate) fn read(text: &[u8], places: usize) -> Option<i64>
+    requires { places ≤ 6 }
+    ensures { result ≡ reading.decimal places text.now }
+{
+    match text {
+        [b'-', rest @ ..] => Some(-(read_size(rest, places)? as i64)),
+        _ => Some(read_size(text, places)? as i64),
+    }
+}

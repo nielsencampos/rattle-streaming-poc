@@ -1,0 +1,146 @@
+-- The proofs of `mcp`. The default tactic answers the other goals.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
+from Rattle.json.specs.Value use Value, text as text_value
+from Rattle.mcp.crate.needs use
+    asking-take_all-returns-clause-good-goal, decimals-cut-loop-at-preserved-goal,
+    decimals-cut-returns-goal, decimals-read_fraction-overflow_mul-result-goal,
+    decimals-read_fraction-returns-clause-small-goal, values-decimal-returns-clause-good-goal,
+    values-decimal-returns-in_err-size-clause-bad-goal,
+    values-decimal-returns-then-size-high-clause-bad-goal
+from Rattle.mcp.specs.Asking use AllGo
+from Rattle.mcp.specs.Decimals use signed
+from Rattle.mcp.specs.Lemmas.Decimals use
+    complete, cut_done, cut_next, few_units, from_inside, inside, number_below, smaller, sound
+from Rattle.mcp.specs.Lemmas.Times use at_most_31, years_are
+from Rattle.mcp.specs.Reading use decimal
+from Rattle.mcp.specs.Values use IsNumber
+from Rattle.mcp.types use values-Held as Held
+from RattleGenerated.Prelude use Some
+from RattleIntegers.Integer use neg_ℤ, pos, ◌*ℤ◌, ◌≤ℤ◌
+from RattleIntegers.Proofs.Integer use integers
+from native.List use get_elem?, length, take
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic =
+    (auto, with_elements, with_lists, append-nil, append_assoc, years_are, at_most_31)
+
+-- One more byte, and the end.
+pub decimals-cut-loop-at-preserved {𝓁} : decimals-cut-loop-at-preserved-goal {𝓁}
+decimals-cut-loop-at-preserved known =
+    (grind,
+      rw known.at.is
+        (cut_next known.args.text.now known.loop-at.at known.element-text.value
+          known.element-text.is known.if-text-ne46.is known.loop-at.invariant.1))
+
+pub decimals-cut-returns {𝓁} : decimals-cut-returns-goal {𝓁}
+decimals-cut-returns known =
+    let text = known.args.text.now in
+    let at = known.loop-at.at in
+    let stopped : (length text ≤ at) ⊎ (get_elem? text at ≡ Some 46) =
+        elim known.not-then-at-len.branch [
+          inl way ↦ inl (grind only (way.if-at-len.is, known.len.ensures.value))
+        | inr way ↦ inr (way.element-text.is ∙ ap Some way.if-text-ne46.is)
+        ] in
+    ap (λ one. (one, known.split_at.result.1.now)) known.split_at.ensures.front
+    ∙ ap (λ one. (take at text, one)) known.split_at.ensures.rest
+    ∙ sym (cut_done text at stopped known.loop-at.invariant.1)
+
+-- The fraction fits.
+pub decimals-read_fraction-overflow_mul-result {𝓁} :
+    decimals-read_fraction-overflow_mul-result-goal {𝓁}
+decimals-read_fraction-overflow_mul-result known =
+    let fits = smaller known.in_ok-number.field-0 (length known.middle-digits.result.now)
+      known.args.places
+      (number_below known.middle-digits.result.now known.in_ok-number.field-0
+        (sym known.number.ensures.value ∙ known.in_ok-number.is))
+      (omega) known.requires in
+    grind only (fits, known.power.ensures.value, known.len-2.ensures.value)
+
+pub decimals-read_fraction-returns-clause-small {𝓁} :
+    decimals-read_fraction-returns-clause-small-goal {𝓁}
+decimals-read_fraction-returns-clause-small known value is =
+    let fits = smaller known.in_ok-number.field-0 (length known.middle-digits.result.now)
+      known.args.places
+      (number_below known.middle-digits.result.now known.in_ok-number.field-0
+        (sym known.number.ensures.value ∙ known.in_ok-number.is))
+      (omega) known.requires in
+    grind only (is, fits, known.power.ensures.value, known.len-2.ensures.value)
+
+-- ---- A decimal number of the contract
+
+-- One that is in the table is read, and it is between the two ends.
+number_is_read : (places low high : ℕ) (value : Value) (held : Held) (text : List ℕ)
+    → low ≤ 180 → high ≤ 180 → value ≡ text_value text → IsNumber places low high value held
+    → (below : Bool) × (size : ℕ) × (decimal places text ≡ Some (signed below size))
+      × (neg_ℤ (pos low *ℤ pos (10 ^ places)) ≤ℤ signed below size)
+      × (signed below size ≤ℤ pos high *ℤ pos (10 ^ places))
+number_is_read places low high value held text few_low few_high is
+    (written, below, size, as_text, right, most, _) =
+    let same : written ≡ text = grind only (is, as_text) in
+    let units = few_units places written below size (cond below low high) right most
+      (either below) in
+    let ends = from_inside places low high below size most in
+    (below, size, ap (decimal places) (sym same) ∙ complete places written below size right units,
+      ends.0, ends.1)
+  where
+    either : (below : Bool) → cond below low high ≤ 180
+    either true = few_low
+    either false = few_high
+
+pub values-decimal-returns-in_err-size-clause-bad {𝓁} :
+    values-decimal-returns-in_err-size-clause-bad-goal {𝓁}
+values-decimal-returns-in_err-size-clause-bad known _ held is =
+    let a = known.args in
+    let read = number_is_read a.places a.low a.high a.value held known.in_ok-text.field-0.now
+      known.requires.low known.requires.high
+      (known.text_of-text.ensures.some _ known.in_ok-text.is) is in
+    grind only (read, known.read-size.ensures.value, known.in_err-size.is)
+
+pub values-decimal-returns-then-size-high-clause-bad {𝓁} :
+    values-decimal-returns-then-size-high-clause-bad-goal {𝓁}
+values-decimal-returns-then-size-high-clause-bad known _ held is =
+    let a = known.args in
+    let read = number_is_read a.places a.low a.high a.value held known.in_ok-text.field-0.now
+      known.requires.low known.requires.high
+      (known.text_of-text.ensures.some _ known.in_ok-text.is) is in
+    elim known.after-if-size-low-2.branch [
+      inl way ↦
+        grind only (read, known.read-size.ensures.value, known.in_ok-size.is, known.one.is,
+          known.power.ensures.value, way.if-size-low.is, integers)
+    | inr way ↦
+        grind only (read, known.read-size.ensures.value, known.in_ok-size.is, known.one.is,
+          known.power.ensures.value, way.if-size-high.is, integers)
+    ]
+
+pub values-decimal-returns-clause-good {𝓁} : values-decimal-returns-clause-good-goal {𝓁}
+values-decimal-returns-clause-good known held is =
+    let a = known.args in
+    let text = known.in_ok-text.field-0.now in
+    let (below, size, right, same) = sound a.places text known.in_ok-size.field-0
+      (sym known.read-size.ensures.value ∙ known.in_ok-size.is) in
+    let written = known.text_of-text.ensures.some _ known.in_ok-text.is in
+    let low : neg_ℤ (pos a.low *ℤ pos (10 ^ a.places)) ≤ℤ signed below size =
+        grind only (same, known.one.is, known.power.ensures.value, known.if-size-low.is) in
+    let high : signed below size ≤ℤ pos a.high *ℤ pos (10 ^ a.places) =
+        grind only (same, known.one.is, known.power.ensures.value, known.if-size-high.is) in
+    let copied : known.to_vec.result ≡ text = grind (auto, known.to_vec.ensures.value) in
+    (text, below, size, written, right, inside a.places a.low a.high below size low high,
+      grind only (is, same, copied))
+
+-- ---- All the values
+
+-- Nothing is left, so what was taken is all.
+pub asking-take_all-returns-clause-good {𝓁} : asking-take_all-returns-clause-good-goal {𝓁}
+asking-take_all-returns-clause-good known held is =
+    let none : known.loop-argument.argument-iterator ≡ [] = grind_qf in
+    let whole : AllGo known.args.came known.args.arguments.now (known.loop-argument.all ++ []) =
+        known.loop-argument.invariant.0 []
+          (subst (λ left. AllGo known.args.came left []) (sym none) refl) in
+    grind only (is, whole, append-nil known.loop-argument.all)

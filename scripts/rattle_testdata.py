@@ -11,8 +11,10 @@ Python goes to `event` too, in `src/utf8.rt`. The settings of the consumers beco
 a sentence of the page with no example here is an error. The lines of JSON become tests of `json`,
 in `src/examples.rt`, and the tools of the MCP servers go next to it, as they are and as Python
 writes them. What the MCP clients write becomes tests of `tremor_mcp`, in `src/examples.rt`, and
-what the library has to answer goes next to it, in two files. A test in Python fails if a copy is
-not what this script writes. In `python/`:
+what the library has to answer goes next to it, in two files. The contract of the MCP servers goes
+to `mcp` as it is, and its cases, its sentences and the settings that it shares with the consumers
+go next to it, in three files for its tests. A test in Python fails if a copy is not what this
+script writes. In `python/`:
 
     uv run python ../scripts/rattle_testdata.py
 """
@@ -62,6 +64,11 @@ MCP_TARGET: Final[Path] = ROOT / "rattle" / "tremor_mcp" / "src" / "examples.rt"
 MCP_CAPTURED: Final[Path] = ROOT / "testdata" / "mcp-answers.json"
 MCP_CAPTURED_TARGET: Final[Path] = MCP_TARGET.with_name("answers-captured.jsonl")
 MCP_HAND_TARGET: Final[Path] = MCP_TARGET.with_name("answers-by-hand.jsonl")
+# The MCP server: the files of the contract that the program has, and what its tests read.
+QUERIES: Final[Path] = TOOLS.with_name("queries")
+CASES: Final[Path] = TOOLS.with_name("cases.json")
+MCP_PAGE: Final[Path] = ROOT / "docs" / "mcp.md"
+SERVER: Final[Path] = ROOT / "rattle" / "mcp" / "src"
 WIDTH: Final[int] = 100
 
 HEADER: Final[
@@ -1203,9 +1210,94 @@ def generate_answers(server: dict[str, Any], exchanges: list[McpExchange]) -> st
     return "\n".join(lines) + "\n"
 
 
+def generate_cases(cases: Path = CASES) -> str:
+    """
+    Write the cases of the MCP servers for a test of `mcp`. Each one has three lines: the tool, its
+    arguments, and `asks`, the query and its values, or `refuses` and the sentence. That an event
+    does not exist is what PostgreSQL says, so there the server asks.
+
+    Args:
+        cases (Path): The JSON file.
+
+    Returns:
+        str: The text of the file.
+    """
+    lines = []
+    for one in json.loads(cases.read_text(encoding="utf-8"))["cases"]:
+        came = one["arguments_text"] if "arguments_text" in one else compact(one["arguments"])
+        asks = "query" in one
+        end = f"asks {one['query']} {compact(one['values'])}" if asks else f"refuses {one['error']}"
+        lines += [one["tool"], came, end]
+    return "\n".join(lines) + "\n"
+
+
+def generate_mcp_settings(examples: Path = SETTINGS) -> str:
+    """
+    Write the settings that the MCP servers share with the consumers, for a test of `mcp`: the
+    password and the port of PostgreSQL. Each case has two lines: the variables, and `uses` with the
+    list of the password and the port, or `stopped:` and the
+    sentence.
+
+    Args:
+        examples (Path): The JSON file. The cases with a variable of Kafka stay out.
+
+    Returns:
+        str: The text of the file.
+    """
+    lines = []
+    for one in json.loads(examples.read_text(encoding="utf-8"))["cases"]:
+        found = one["variables"]
+        if VARIABLES["topic"] in found or VARIABLES["kafka_port"] in found:
+            continue
+        both = [found.get(VARIABLES[name]) for name in ("password", "postgres_port")]
+        lines.append(compact({"password": both[0], "port": both[1]}))
+        if "error" in one:
+            lines.append("stopped: " + one["error"].replace("CONSUMER", "MCP"))
+        else:
+            used = one["settings"]
+            lines.append(f"uses {compact([used['password'], used['postgres_port']])}")
+    return "\n".join(lines) + "\n"
+
+
+# What the words in capitals of docs/mcp.md are in the test, and the only sentence that the server
+# in Rattle does not have.
+MCP_WORDS: Final[dict[str, str]] = {
+    "stopped: WHY": "stopped: POSTGRES_MCP_PASSWORD is missing or empty",
+    "SENTENCE": "limit must be a whole number from 1 to 100",
+    "TOOL": "largest_earthquakes",
+    "MS": "45",
+    "CODE": "28P01",
+    "WHY": "the password is wrong",
+}
+NOT_IN_RATTLE: Final[str] = "broke: "
+
+
+def generate_mcp_page(page: Path = MCP_PAGE) -> str:
+    """
+    Write the sentences of the page for a test of `mcp`: each line of the log after its level, and
+    then what the assistant gets when PostgreSQL fails. Both in the order of the page.
+
+    Args:
+        page (Path): docs/mcp.md.
+
+    Returns:
+        str: The text of the file.
+    """
+    text = page.read_text(encoding="utf-8")
+    lines = []
+    for level, said in re.findall(r"^\| `(INFO|WARNING|ERROR)` \| `(.+?)` \|", text, re.MULTILINE):
+        whole = said
+        for word, value in MCP_WORDS.items():
+            whole = whole.replace(word, value)
+        if not said.startswith(NOT_IN_RATTLE):
+            lines.append(f"{level} {whole}")
+    fails = text.split("\n## When PostgreSQL fails\n")[1].split("\n## ")[0]
+    return "\n".join([*lines, *re.findall(r"^\| `(.+?)` \|", fails, re.MULTILINE)]) + "\n"
+
+
 def main() -> int:
     """
-    Write the eighteen files. The login goes to two libraries: the tests of each one read their own.
+    Write all the files. The login goes to two libraries: the tests of each one read their own.
 
     Returns:
         int: 0.
@@ -1229,7 +1321,13 @@ def main() -> int:
         MCP_TARGET: generate_mcp(),
         MCP_CAPTURED_TARGET: generate_answers(*mcp_captured()),
         MCP_HAND_TARGET: generate_answers(*mcp_by_hand()),
+        SERVER / "cases.txt": generate_cases(),
+        SERVER / "settings.txt": generate_mcp_settings(),
+        SERVER / "page.txt": generate_mcp_page(),
+        SERVER / "contract" / TOOLS.name: TOOLS.read_text(encoding="utf-8"),
     }
+    for query in sorted(QUERIES.glob("*.sql")):
+        files[SERVER / "contract" / "queries" / query.name] = query.read_text(encoding="utf-8")
     for path, text in files.items():
         path.write_text(text, encoding="utf-8")
         print(path.relative_to(ROOT))

@@ -1,0 +1,270 @@
+//! From what the assistant sent for a tool to the question for PostgreSQL, or to the sentence of
+//! what is wrong. It does no IO.
+
+use crate::queries::Query;
+use crate::sentences::Sentence;
+use crate::tools::{Argument, Tool};
+use crate::values::{Held, take};
+use json::{Kind, Part};
+use pg_codec::Value;
+
+ghost { use Rattle.json.specs.Value as json_values };
+ghost { use Rattle.mcp.specs.Asking as rules };
+ghost { use Rattle.mcp.specs.Tools as tools };
+ghost { use Rattle.tremor_mcp.specs.Protocol as protocol };
+ghost { from std.List use map };
+
+/// The most seconds between the ends of a period, to count by day: 366 days.
+const LONGEST: u64 = 366 * 86400;
+
+/// A question for PostgreSQL.
+#[derive(Drop)]
+pub struct Question {
+    /// Which one.
+    pub query: Query,
+    /// Its values, from `$1` on.
+    pub values: Vec<Held>,
+}
+
+/// One value as the client of PostgreSQL takes it.
+///
+/// Args:
+///     held: The value.
+///
+/// Returns:
+///     NULL if there is none, a number as an `integer`, and any other as its text.
+fn sent(held: &Held) -> Value<'_>
+    ensures { result ≡ rules.sent held.now }
+{
+    match held {
+        Held::Missing => Value::Null,
+        Held::Whole(number) => Value::Int4 { value: *number },
+        Held::Text(text) => Value::Bytes { bytes: text },
+        Held::Time { text, seconds: _ } => Value::Bytes { bytes: text },
+        Held::Decimal { text, size: _ } => Value::Bytes { bytes: text },
+    }
+}
+
+impl Question {
+    /// Its values as the client of PostgreSQL takes them. They go apart from the SQL.
+    ///
+    /// Returns:
+    ///     One for each value, in the same order: NULL if there is none, a number as an `integer`,
+    ///     and any other as its text.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn sent(&self) -> Vec<Value<'_>>
+        ensures { result ≡ map rules.sent self.now.values }
+    {
+        let mut out = Vec::new();
+        for held in &self.values {
+            out.push(sent(held));
+        }
+        out
+    }
+}
+
+/// The value of a name.
+///
+/// Args:
+///     came: The object.
+///     name: The name.
+///
+/// Returns:
+///     The value, the last one if it comes twice, or `None` if it is missing or `null`.
+fn given<'a>(came: Part<'a>, name: &str) -> Option<Part<'a>>
+    ensures { result ≡ protocol.given name.now came }
+{
+    let found = came.find(name)?;
+    match found.kind() {
+        Kind::Null => None,
+        _ => Some(found),
+    }
+}
+
+/// Checks each value by itself.
+///
+/// Args:
+///     came: The object with the values.
+///     arguments: The arguments, in the order in which they are checked.
+///
+/// Returns:
+///     What goes for each argument, in the same order.
+///
+/// Raises:
+///     The sentence of the first one that is wrong.
+fn take_all(came: Part<'_>, arguments: &[Argument]) -> Result<Vec<Held>, Sentence>
+    ensures good { (held : _) → result ≡ Ok held → rules.AllGo came arguments.now held }
+    ensures bad { (why : _) → result ≡ Err why → rules.OneStops came arguments.now why }
+{
+    let mut all = Vec::new();
+    for &argument in arguments {
+        all.push(take(argument, given(came, argument.name()))?);
+    }
+    Ok(all)
+}
+
+/// Whether to count by day.
+///
+/// Args:
+///     by: The value of `by`.
+///
+/// Returns:
+///     True only for `day`.
+fn is_day(by: &Held) -> bool
+    ensures { result ≡ rules.is_day by.now }
+{
+    match by {
+        Held::Text(text) => text[..] == b"day"[..],
+        _ => false,
+    }
+}
+
+/// Compares the two ends of a period.
+///
+/// Args:
+///     by_day: Whether it is to count by day.
+///     start: The first moment.
+///     end: The first moment after it.
+///
+/// Returns:
+///     The sentence of what is wrong, or `None` if nothing is.
+fn period(by_day: bool, start: &Held, end: &Held) -> Option<Sentence>
+    ensures { result ≡ rules.period by_day start.now end.now }
+{
+    let (
+        Held::Time {
+            text: _,
+            seconds: from,
+        },
+        Held::Time {
+            text: _,
+            seconds: to,
+        },
+    ) = (start, end)
+    else {
+        return if by_day {
+            Some(Sentence::PeriodNeeded)
+        } else {
+            None
+        };
+    };
+    if *from >= *to {
+        Some(Sentence::StartNotBefore)
+    } else if by_day && *to - *from > LONGEST {
+        Some(Sentence::PeriodTooLong)
+    } else {
+        None
+    }
+}
+
+/// Compares the two ends of a range.
+///
+/// Args:
+///     sentence: What to say if they are the other way round.
+///     low: The smallest one.
+///     high: The largest one.
+///
+/// Returns:
+///     The sentence, or `None` if they are in order or one is missing.
+fn range(sentence: Sentence, low: &Held, high: &Held) -> Option<Sentence>
+    ensures { result ≡ rules.range sentence low.now high.now }
+{
+    match (low, high) {
+        (
+            Held::Decimal {
+                text: _,
+                size: from,
+            },
+            Held::Decimal { text: _, size: to },
+        ) if *from > *to => { Some(sentence) }
+        _ => None,
+    }
+}
+
+/// Looks for values that do not agree with each other.
+///
+/// Args:
+///     tool: The tool.
+///     held: Its values, each one good by itself.
+///
+/// Returns:
+///     The sentence of the first problem, or `None` if there is none.
+fn disagrees(tool: Tool, held: &[Held]) -> Option<Sentence>
+    ensures { result ≡ rules.disagrees tool held.now }
+{
+    match (tool, held) {
+        (Tool::EarthquakeCounts, [by, start, end]) => period(is_day(by), start, end),
+        (Tool::SearchEarthquakes, [start, end, south, north, west, east, least, most, ..]) => {
+            period(false, start, end)
+                .or(range(Sentence::Latitudes, south, north))
+                .or(range(Sentence::Longitudes, west, east))
+                .or(range(Sentence::Magnitudes, least, most))
+        }
+        _ => None,
+    }
+}
+
+/// Makes the question.
+///
+/// Args:
+///     tool: The tool.
+///     held: Its values, which are good.
+///
+/// Returns:
+///     The question. `by` says which one it is, and is not a value.
+fn question(tool: Tool, held: Vec<Held>) -> Question
+    ensures { result ≡ rules.question tool held }
+{
+    let mut values = held;
+    let query = match tool {
+        Tool::DataFreshness => Query::DataFreshness,
+        Tool::EarthquakeCounts => {
+            let by_day = values.len() > 0 && is_day(&values[0]);
+            if values.len() > 0 {
+                values.remove(0);
+            }
+            if by_day {
+                Query::CountsByDay
+            } else {
+                Query::CountsByMagnitude
+            }
+        }
+        Tool::EarthquakeRevisions => Query::EarthquakeRevisions,
+        Tool::GetEarthquake => Query::GetEarthquake,
+        Tool::LargestEarthquakes => Query::LargestEarthquakes,
+        Tool::ListRejectedEvents => Query::ListRejectedEvents,
+        Tool::SearchEarthquakes => Query::SearchEarthquakes,
+    };
+    Question { query, values }
+}
+
+/// Turns what the assistant sent into a question. Nothing goes to PostgreSQL here.
+///
+/// Args:
+///     tool: The tool.
+///     came: Its arguments, an object. A `null` in it counts as a missing value, and the last one
+///         counts if a name comes twice.
+///
+/// Returns:
+///     The question, with the values from `$1` on, each one good and the ones that were missing
+///     with their defaults.
+///
+/// Raises:
+///     The sentence of the first thing that is wrong: a name that the tool does not have, then each
+///     value in the order of `tools.json`, then the values that do not agree with each other. It
+///     never has what came in.
+pub fn ask(tool: Tool, came: Part<'_>) -> Result<Question, Sentence>
+    ensures good { (asked : _) → result ≡ Ok asked → rules.Asks tool came asked }
+    ensures bad { (why : _) → result ≡ Err why → rules.Refuses tool came why }
+{
+    if !tool.takes_all(&came.names()) {
+        return Err(Sentence::Unknown(tool));
+    }
+    let held = take_all(came, tool.takes())?;
+    match disagrees(tool, &held) {
+        Some(why) => Err(why),
+        None => Ok(question(tool, held)),
+    }
+}

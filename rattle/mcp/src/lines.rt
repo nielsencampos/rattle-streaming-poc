@@ -1,0 +1,229 @@
+//! The lines of the log, letter by letter as in `docs/mcp.md`.
+
+use crate::failing::Why;
+use crate::sentences::Sentence;
+use crate::settings::Wrong;
+use crate::tools::Tool;
+use log::Level;
+
+ghost { use Rattle.core.specs.Numbers.Decimal as digits };
+ghost { use Rattle.mcp.specs.Lines as rules };
+ghost { from std.List use ◌++◌ };
+
+/// Something that the server says. It has no place for a password, a value that the assistant sent,
+/// an answer or a text of PostgreSQL, so no line can have them.
+#[derive(Clone, Copy)]
+pub enum Line {
+    /// The settings are good.
+    Started,
+    /// PostgreSQL answered, after so many milliseconds.
+    Answered {
+        /// The tool.
+        tool: Tool,
+        /// The time.
+        ms: u64,
+    },
+    /// A wrong value, or an answer that is too large.
+    Refused {
+        /// The tool.
+        tool: Tool,
+        /// What the assistant got.
+        sentence: Sentence,
+    },
+    /// The connection fell, before the only repetition.
+    AskingAgain,
+    /// A question failed.
+    Failed {
+        /// The tool.
+        tool: Tool,
+        /// The reason.
+        why: Why,
+    },
+    /// The assistant closed the input.
+    InputEnded,
+    /// A signal asked for the end.
+    Signal,
+    /// A setting is wrong.
+    Stopped(Wrong),
+    /// So many lines found no room.
+    LinesLost(u64),
+}
+
+/// Adds a text.
+///
+/// Args:
+///     out: Where it goes, at its end. It keeps what it had.
+///     text: The text.
+fn add(out: &mut Vec<u8>, text: &str)
+    ensures { out.new ≡ out.old ++ text.now }
+{
+    out.extend_from_slice(text.as_bytes());
+}
+
+/// Adds a number in decimal, with no zeros at its start.
+///
+/// Args:
+///     out: Where the digits go, at its end. It keeps what it had.
+///     number: The number. 0 is one digit.
+fn add_number(out: &mut Vec<u8>, number: u64)
+    ensures { out.new ≡ out.old ++ digits.of_natural number }
+{
+    out.extend_from_slice(number.to_string().as_bytes());
+}
+
+/// What an error of PostgreSQL means, for the codes that a person may meet here.
+///
+/// Args:
+///     code: The code.
+///
+/// Returns:
+///     The meaning in words, and the same words for every other code.
+fn meaning(code: &[u8]) -> &'static str
+    ensures { result.now ≡ rules.meaning code.now }
+{
+    if *code == b"28P01"[..] {
+        "the password is wrong"
+    } else if *code == b"57P01"[..] {
+        "it was told to stop"
+    } else if *code == b"57P03"[..] {
+        "it is starting or stopping"
+    } else if *code == b"42P01"[..] {
+        "a table is missing"
+    } else if *code == b"42501"[..] {
+        "the user may not do this"
+    } else {
+        "it gave this error"
+    }
+}
+
+/// Adds a reason: `PostgreSQL CODE: WHY`.
+///
+/// Args:
+///     out: Where it goes, at its end. It keeps what it had.
+///     why: The reason.
+fn add_why(out: &mut Vec<u8>, why: Why)
+    ensures { out.new ≡ out.old ++ rules.reason why }
+{
+    if let Why::Code(code) = why {
+        add(out, "PostgreSQL ");
+        out.extend_from_slice(&code);
+        add(out, ": ");
+        add(out, meaning(&code));
+        return;
+    }
+    add(out, "PostgreSQL connection: ");
+    let text = match why {
+        Why::Code(_) | Why::NoCode => "it gave this error",
+        Why::Signal => "a signal came",
+        Why::TimedOut => "the time passed",
+        Why::Closed => "the other side closed the connection",
+        Why::Linux(errno) => {
+            add(out, "error ");
+            add_number(out, errno as u64);
+            " of Linux"
+        }
+        Why::Descriptor => "a file descriptor is not valid",
+        Why::Itself => "nobody listens at the port",
+        Why::Size(size) => {
+            add(out, "a message says that it has ");
+            add_number(out, size as u64);
+            " bytes"
+        }
+        Why::Unreadable => "a message cannot be read",
+        Why::OtherLogin => "it asks for the password in another way",
+        Why::Login => "its side of the login is wrong",
+        Why::Unproven => "it did not prove that it knows the password",
+        Why::Unexpected => "a message came where it does not belong",
+        Why::BadPassword => "the password cannot be used",
+        Why::NoRandom => "Linux gave no random bytes",
+        Why::NotSent => "the question cannot be sent",
+    };
+    add(out, text);
+}
+
+/// What a wrong variable is called.
+///
+/// Args:
+///     wrong: Which one, and why.
+///
+/// Returns:
+///     Its name and what is wrong with it, without its value.
+fn wrong_text(wrong: Wrong) -> &'static str
+    ensures { result.now ≡ rules.wrong wrong }
+{
+    match wrong {
+        Wrong::NoPassword => "POSTGRES_MCP_PASSWORD is missing or empty",
+        Wrong::Password => "POSTGRES_MCP_PASSWORD has a character that is not printable ASCII",
+        Wrong::Port => "TREMOR_POSTGRES_PORT is not a port",
+    }
+}
+
+/// Makes the text of a line.
+///
+/// Args:
+///     line: What happened.
+///
+/// Returns:
+///     The text.
+fn text_of(line: Line) -> Vec<u8>
+    ensures { result ≡ rules.words line }
+{
+    let mut out = Vec::new();
+    match line {
+        Line::Started => add(&mut out, "started: waiting for questions"),
+        Line::Answered { tool, ms } => {
+            add(&mut out, "answered: ");
+            add(&mut out, tool.name());
+            add(&mut out, ", ");
+            add_number(&mut out, ms);
+            add(&mut out, " ms");
+        }
+        Line::Refused { tool, sentence } => {
+            add(&mut out, "refused: ");
+            add(&mut out, tool.name());
+            add(&mut out, ", ");
+            add(&mut out, sentence.text().as_str());
+        }
+        Line::AskingAgain => add(&mut out, "connection lost: asking again"),
+        Line::Failed { tool, why } => {
+            add(&mut out, "failed: ");
+            add(&mut out, tool.name());
+            add(&mut out, ", ");
+            add_why(&mut out, why);
+        }
+        Line::InputEnded => add(&mut out, "stopped: the input ended"),
+        Line::Signal => add(&mut out, "stopped: a signal asked for it"),
+        Line::Stopped(wrong) => {
+            add(&mut out, "stopped: ");
+            add(&mut out, wrong_text(wrong));
+        }
+        Line::LinesLost(lines) => {
+            add_number(&mut out, lines);
+            add(&mut out, " log lines lost");
+        }
+    }
+    out
+}
+
+/// Makes one line of the log, for `log::write`. It does no IO.
+///
+/// Args:
+///     line: What happened.
+///
+/// Returns:
+///     Its level and its text, in the words of `docs/mcp.md`. Nothing that the assistant sent and
+///     nothing that PostgreSQL wrote is there, but for the code of an error, if it is 5 capital
+///     letters or digits.
+///
+/// Raises:
+///     Nothing.
+pub fn say(line: Line) -> (Level, Vec<u8>)
+    ensures { result ≡ (rules.level line, rules.words line) }
+{
+    let level = match line {
+        Line::Started | Line::Answered { .. } | Line::InputEnded | Line::Signal => Level::Info,
+        Line::Refused { .. } | Line::AskingAgain | Line::LinesLost(_) => Level::Warning,
+        Line::Failed { .. } | Line::Stopped(_) => Level::Error,
+    };
+    (level, text_of(line))
+}

@@ -1,0 +1,62 @@
+-- The sentences of docs/mcp.md that the assistant gets, as the contract writes them.
+
+from Prim.Native.Nat use ℕ
+from Rattle.mcp.specs.Tools use name, takes, tool_name
+from Rattle.mcp.types use sentences-Sentence as Sentence, tools-Argument as Argument
+from std.List use List, [], ◌++◌, ◌∷◌
+from text.TextBytes use bytes
+
+-- The names of some arguments: `A, B and C`.
+abbrev pub names : List Argument → List ℕ
+names [] = []
+names (one ∷ []) = name one
+names (one ∷ (last ∷ [])) = name one ++ (bytes " and " ++ name last)
+names (one ∷ (next ∷ (third ∷ rest))) = name one ++ (bytes ", " ++ names (next ∷ (third ∷ rest)))
+
+-- What a tool takes.
+abbrev pub listed : List Argument → List ℕ
+listed [] = bytes "none"
+listed (first ∷ rest) = bytes "only " ++ names (first ∷ rest)
+
+-- The rule of each argument, after `must be`.
+abbrev pub must : Argument → List ℕ
+must Argument.Start = bytes "a time in UTC, such as 2026-12-28 or 2026-12-28T15:04:05Z"
+must Argument.End = bytes "a time in UTC, such as 2026-12-28 or 2026-12-28T15:04:05Z"
+must Argument.MinLatitude =
+    bytes "a text with a number from -90 to 90, with at most 6 decimal places, such as \"-23.5\""
+must Argument.MaxLatitude =
+    bytes "a text with a number from -90 to 90, with at most 6 decimal places, such as \"-23.5\""
+must Argument.MinLongitude =
+    bytes "a text with a number from -180 to 180, with at most 6 decimal places, such as \"-122.5\""
+must Argument.MaxLongitude =
+    bytes "a text with a number from -180 to 180, with at most 6 decimal places, such as \"-122.5\""
+must Argument.MinMagnitude =
+    bytes "a text with a number from -3 to 10, with at most 2 decimal places, such as \"4.5\""
+must Argument.MaxMagnitude =
+    bytes "a text with a number from -3 to 10, with at most 2 decimal places, such as \"4.5\""
+must Argument.Days = bytes "a whole number from 1 to 150000"
+must Argument.EventId = bytes "a text from 1 to 255 bytes, with no character zero"
+must Argument.By = bytes "day or magnitude"
+must Argument.Limit = bytes "a whole number from 1 to 100"
+
+-- Each sentence.
+abbrev pub words : Sentence → List ℕ
+words (Sentence.Unknown tool) =
+    bytes "unknown argument: " ++ (tool_name tool ++ (bytes " takes " ++ listed (takes tool)))
+words (Sentence.MustBe argument) = name argument ++ (bytes " must be " ++ must argument)
+words (Sentence.IsMissing argument) = name argument ++ bytes " is missing"
+words Sentence.PeriodNeeded = bytes "start and end are needed to count by day"
+words Sentence.StartNotBefore = bytes "start must be before end"
+words Sentence.PeriodTooLong =
+    bytes "start and end must have at most 366 days between them to count by day"
+words Sentence.Latitudes = bytes "min_latitude must not be above max_latitude"
+words Sentence.Longitudes =
+    bytes "min_longitude must not be above max_longitude: "
+    ++ bytes "for a box that crosses 180 degrees, search twice"
+words Sentence.Magnitudes = bytes "min_magnitude must not be above max_magnitude"
+words Sentence.NoEvent = bytes "there is no event with this event_id"
+words Sentence.NoAnswer = bytes "the database did not answer: try again in a moment"
+words Sentence.TookTooLong =
+    bytes "the question took more than 5 seconds: ask for less, such as a shorter period"
+words Sentence.TooLarge = bytes "the answer is too large: ask for fewer with limit"
+words Sentence.AnError = bytes "the database gave an error: the log of the server says which one"

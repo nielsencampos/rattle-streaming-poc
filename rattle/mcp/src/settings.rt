@@ -1,0 +1,146 @@
+//! What the server reads from its environment, with the rules of `docs/mcp.md`.
+//!
+//! The password and the port follow the rules of the consumers. The code of `consumer` cannot come
+//! here, since it brings Kafka with it, so `given`, `password`, `port_of` and `port` are copies.
+//! The same examples, `testdata/settings-v1.json`, test the two.
+
+use pg_client::usable;
+use pg_codec::number;
+
+ghost { use Rattle.mcp.specs.Settings as rules };
+
+/// The variables as they are in the environment. Each one may be missing.
+#[derive(Clone, Copy)]
+pub struct Found<'a> {
+    /// `POSTGRES_MCP_PASSWORD`.
+    pub password: Option<&'a [u8]>,
+    /// `TREMOR_POSTGRES_PORT`.
+    pub port: Option<&'a [u8]>,
+}
+
+/// What the server uses.
+#[derive(Drop)]
+pub struct Settings {
+    /// The password of `tremor_mcp`.
+    pub password: Vec<u8>,
+    /// The port of PostgreSQL on this computer.
+    pub port: u16,
+}
+
+/// The first variable that is wrong. It never has its value.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Wrong {
+    /// There is no password.
+    NoPassword,
+    /// The password has a byte that is not printable ASCII.
+    Password,
+    /// `TREMOR_POSTGRES_PORT` is not a port.
+    Port,
+}
+
+/// The text of a variable.
+///
+/// Args:
+///     found: The variable as it is in the environment, or `None` if it is not there.
+///
+/// Returns:
+///     The text, which has at least one byte, or `None` if the variable is missing or empty.
+fn given(found: Option<&[u8]>) -> Option<&[u8]>
+    ensures { rules.given result ≡ rules.given found }
+    ensures { (text : _) → result ≡ Some text → 0 < length text.now }
+{
+    match found {
+        Some(text) => { if text.len() == 0 { None } else { Some(text) } }
+        None => None,
+    }
+}
+
+/// The password.
+///
+/// Args:
+///     found: The variable as it is in the environment, or `None` if it is not there.
+///
+/// Returns:
+///     The password, with at least one character.
+///
+/// Raises:
+///     NoPassword: If it is missing or empty.
+///     Password: If it has a character that is not printable ASCII.
+fn password(found: Option<&[u8]>) -> Result<Vec<u8>, Wrong>
+    ensures { result ≡ rules.password found }
+{
+    match given(found) {
+        Some(text) => {
+            if usable(Some(text)) {
+                Ok(text.to_vec())
+            } else {
+                Err(Wrong::Password)
+            }
+        }
+        None => Err(Wrong::NoPassword),
+    }
+}
+
+/// The port that a text says.
+///
+/// Args:
+///     text: The text.
+///
+/// Returns:
+///     The port, or `None` if the text is not a number from 1 to 65535 in at most 5 digits.
+fn port_of(text: &[u8]) -> Option<u16>
+    ensures { result ≡ rules.port_of text.now }
+{
+    if text.len() > 5 {
+        return None;
+    }
+    match number(text) {
+        Some(value) => {
+            if value >= 1 && value <= 65535 {
+                Some(value as u16)
+            } else {
+                None
+            }
+        }
+        None => None,
+    }
+}
+
+/// The port of a variable.
+///
+/// Args:
+///     found: The variable as it is in the environment, or `None` if it is not there.
+///     usual: The port to use if the variable is missing or empty.
+///
+/// Returns:
+///     The port, or `None` if the variable has something else.
+fn port(found: Option<&[u8]>, usual: u16) -> Option<u16>
+    ensures { result ≡ rules.port found usual }
+{
+    match given(found) {
+        Some(text) => port_of(text),
+        None => Some(usual),
+    }
+}
+
+/// Reads the settings of the server. It does no IO: who calls it reads the environment.
+///
+/// Args:
+///     found: Each variable as it is there, with any bytes. An empty one counts as missing.
+///
+/// Returns:
+///     The password, which has at least one character and only printable ASCII, and the port, from
+///     1 to 65535, or 5432.
+///
+/// Raises:
+///     Which variable is wrong, and never its value. They are looked at in the order of `Wrong`,
+///     and the first wrong one gives the error.
+pub fn settings(found: Found) -> Result<Settings, Wrong>
+    ensures { result ≡ rules.settings found }
+{
+    let password = password(found.password)?;
+    match port(found.port, 5432) {
+        Some(port) => Ok(Settings { password, port }),
+        None => Err(Wrong::Port),
+    }
+}

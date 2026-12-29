@@ -313,3 +313,39 @@ The order of the names does not count either.
 **A mistake in the work:** the first test asked for the tools as separate values, and `rattle/json` cannot take a list apart. The server will read them from a file, so now it hands over the whole list.
 
 **Not checked:** a real assistant. The library does not check that the tools are what MCP asks for.
+
+## What the MCP server in Rattle asks and says
+
+2026-12-28, on the mini PC. `rattle/mcp` has everything of the server that needs no IO: what each tool takes, which question goes to PostgreSQL with which values, what an error of PostgreSQL means, the lines of the log and the settings. The connection, the input and the output come in the next pull request.
+
+**The specification is the tables of the [contract](../mcp.md),** and does not say how the program reads. For example, a text is a time if it is a time of the calendar written in one of the two forms. The program does the opposite: it guesses the time from the digits, writes it again, and compares.
+
+**Proved:**
+
+- Each value is good only if the table says so, and what goes to PostgreSQL is what the table says. The sentence is the one of the first problem, in the order of the contract.
+- What a tool gets has only one outcome: always the same question, or always the same sentence. What is good is never refused.
+- A question is one of eight. Its values go apart from the SQL, are as many as the query waits for, and each one has its type. All the queries start with `SELECT`.
+- Each line of the log has its text and its level. A line is made from a type that has no place for a password, a value of the assistant, an answer or a text of PostgreSQL. Of an error, only the code goes on, and only if it is 5 capital letters or digits.
+- Nothing here panics, and everything ends.
+
+**What got stuck:** little. The default tactic proved almost everything. By hand came the decimal numbers, the loop that takes the values in order, and the lemmas about the only outcome. A list of values had no proof that it fits the types of its query, and only reading the code showed this, so it got a lemma of its own.
+
+**So the code was broken on purpose:**
+
+| | 55 programs, with the code or the table wrong |
+|---|---|
+| A goal was not proved | 49 |
+| The proof only stopped fitting the new text | 6 |
+| The code did not compile | 0 |
+
+All were refused, and the copy with no change was accepted in each round. The 6 are weaker evidence, so five of them were broken again in another way, and then a goal was not proved. The other one is a query that waits for a wrong type, which the new lemma refused. 6 more had the same mistake in the code and in the table, such as `limit` up to 1000: the proof accepted the 6, as expected, and the tests refused the 6.
+
+**Tested:** the 107 cases of the contract, the settings that the consumers also use, and every sentence of the page. `scripts/rattle_testdata.py` copies them, and a test in Python fails if a copy is old. The SQL and `tools.json` are inside the program, and a test compares them byte by byte with the contract.
+
+**A small copy of the consumer's code.** The rules of the password, of the port and of the words of each PostgreSQL code are the ones of `rattle/consumer`, which cannot be used here without bringing Kafka too, and which does not change in this step, since that would ask for another public image. The same examples test the two. The calendar of `log` was copied in the same way, two short functions, and proved against the rule of `log`. **For the general review:** decide whether to join them.
+
+**For the general review too:** when nobody reads its output, the server in Python writes `broke: BrokenPipeError` after `stopped: the input ended`. The one in Go does not.
+
+**Mistakes in the work:** the first round of broken programs took almost 8 minutes, since a new folder makes Bazel prove Rattle's whole standard library again. The next ones had 8 programs each, in the same folder.
+
+**Not checked:** a real PostgreSQL, which comes with the program. The CI has no compiler of Rattle, so it does not prove or test this folder, and only checks its copies and its comments.

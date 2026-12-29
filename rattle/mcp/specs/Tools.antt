@@ -1,0 +1,57 @@
+-- The tools of docs/mcp.md, their arguments and their names. A text here is the bytes of the text,
+-- as the contract writes it.
+
+from Prim.Native.Nat use ℕ
+from Rattle.json.specs.Value use same
+from Rattle.mcp.types use tools-Argument as Argument, tools-Tool as Tool
+from std.Bool use Bool, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from text.TextBytes use bytes
+
+-- The name of each tool.
+abbrev pub tool_name : Tool → List ℕ
+tool_name Tool.DataFreshness = bytes "data_freshness"
+tool_name Tool.EarthquakeCounts = bytes "earthquake_counts"
+tool_name Tool.EarthquakeRevisions = bytes "earthquake_revisions"
+tool_name Tool.GetEarthquake = bytes "get_earthquake"
+tool_name Tool.LargestEarthquakes = bytes "largest_earthquakes"
+tool_name Tool.ListRejectedEvents = bytes "list_rejected_events"
+tool_name Tool.SearchEarthquakes = bytes "search_earthquakes"
+
+-- And of each argument.
+abbrev pub name : Argument → List ℕ
+name Argument.Start = bytes "start"
+name Argument.End = bytes "end"
+name Argument.MinLatitude = bytes "min_latitude"
+name Argument.MaxLatitude = bytes "max_latitude"
+name Argument.MinLongitude = bytes "min_longitude"
+name Argument.MaxLongitude = bytes "max_longitude"
+name Argument.MinMagnitude = bytes "min_magnitude"
+name Argument.MaxMagnitude = bytes "max_magnitude"
+name Argument.Days = bytes "days"
+name Argument.EventId = bytes "event_id"
+name Argument.By = bytes "by"
+name Argument.Limit = bytes "limit"
+
+-- What each tool takes, in the order of `tools.json`.
+abbrev pub takes : Tool → List Argument
+takes Tool.DataFreshness = []
+takes Tool.EarthquakeCounts = [ Argument.By, Argument.Start, Argument.End ]
+takes Tool.EarthquakeRevisions = [ Argument.EventId, Argument.Limit ]
+takes Tool.GetEarthquake = [ Argument.EventId ]
+takes Tool.LargestEarthquakes = [ Argument.Days, Argument.Limit ]
+takes Tool.ListRejectedEvents = [ Argument.Limit ]
+takes Tool.SearchEarthquakes =
+    [ Argument.Start, Argument.End, Argument.MinLatitude, Argument.MaxLatitude,
+      Argument.MinLongitude, Argument.MaxLongitude, Argument.MinMagnitude, Argument.MaxMagnitude,
+      Argument.Limit ]
+
+-- Whether one of the arguments has this name.
+abbrev pub has_name : (text : List ℕ) → List Argument → Bool
+has_name _ [] = false
+has_name text (argument ∷ rest) = same (name argument) text || has_name text rest
+
+-- Whether a tool has all these names.
+abbrev pub all_known : Tool → List (List ℕ) → Bool
+all_known _ [] = true
+all_known tool (text ∷ rest) = has_name text (takes tool) && all_known tool rest

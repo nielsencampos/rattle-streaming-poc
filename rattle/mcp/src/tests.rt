@@ -1,0 +1,400 @@
+//! The cases of the contract, the settings, the sentences of the page, and what only PostgreSQL's
+//! client can bring here. `scripts/rattle_testdata.py` writes the files that they read.
+
+use super::*;
+use json::{Json, Kind, Part};
+use log::Level;
+use pg_client::{Broken, Cause, Problem, Row};
+
+/// Writes a question as `cases.txt` does.
+///
+/// Args:
+///     asked: The question.
+///
+/// Returns:
+///     `asks`, the name of the query, and its values as a list of JSON.
+#[partial]
+fn written(asked: &Question) -> Vec<u8> {
+    let mut values = Vec::new();
+    for held in &asked.values {
+        values.push(match held {
+            Held::Missing => Json::null(),
+            Held::Whole(number) => Json::integer(*number as i64),
+            Held::Text(text) | Held::Time { text, .. } | Held::Decimal { text, .. } => {
+                Json::text(std::str::from_utf8(text).unwrap())
+            }
+        });
+    }
+    let mut out = b"asks ".to_vec();
+    out.extend_from_slice(asked.query.name());
+    out.push(b' ');
+    out.extend_from_slice(&Json::list(values).write());
+    out
+}
+
+/// Every case of the contract asks its query with its values, or gives its sentence.
+#[test]
+#[partial]
+fn the_cases_of_the_contract() {
+    let mut lines = include_str!("cases.txt").split('\n');
+    let mut count: u32 = 0;
+    while let (Some(name), Some(came)) = (lines.next(), lines.next()) {
+        let came = json::read(came.as_bytes()).unwrap();
+        let out = match ask(Tool::named(name).unwrap(), came.whole()) {
+            Ok(asked) => written(&asked),
+            Err(why) => {
+                let mut out = b"refuses ".to_vec();
+                out.extend_from_slice(why.text().as_bytes());
+                out
+            }
+        };
+        assert!(out.as_slice() == lines.next().unwrap().as_bytes());
+        count = count.saturating_add(1);
+    }
+    assert!(count == 107);
+}
+
+/// Refuses some arguments of a tool with a sentence.
+///
+/// Args:
+///     tool: The tool.
+///     came: The arguments.
+///     why: The sentence that it has to give.
+#[partial]
+fn refuses(tool: Tool, came: &str, why: Sentence) {
+    let came = json::read(came.as_bytes()).unwrap();
+    let Err(found) = ask(tool, came.whole()) else {
+        panic!("it was asked");
+    };
+    assert!(found == why);
+}
+
+/// The last moment of 366 days is good to count by day, and one second more is not.
+#[test]
+#[partial]
+fn the_longest_period_by_day() {
+    let good = br#"{"by":"day","start":"2023-03-01","end":"2024-03-01T00:00:00Z"}"#;
+    assert!(ask(Tool::EarthquakeCounts, json::read(good).unwrap().whole()).is_ok());
+    let long = r#"{"by":"day","start":"2023-03-01","end":"2024-03-01T00:00:01Z"}"#;
+    refuses(Tool::EarthquakeCounts, long, Sentence::PeriodTooLong);
+}
+
+/// The first and the last moment of all are good, and they are in order.
+#[test]
+#[partial]
+fn the_ends_of_the_calendar() {
+    let all = br#"{"start":"0001-01-01","end":"9999-12-31T23:59:59Z"}"#;
+    assert!(ask(Tool::SearchEarthquakes, json::read(all).unwrap().whole()).is_ok());
+    let back = r#"{"start":"9999-12-31T23:59:59Z","end":"0001-01-01"}"#;
+    refuses(Tool::SearchEarthquakes, back, Sentence::StartNotBefore);
+}
+
+/// `-0` is 0, so it is not above it.
+#[test]
+#[partial]
+fn a_zero_with_a_sign() {
+    let same = br#"{"min_latitude":"0","max_latitude":"-0.0"}"#;
+    assert!(ask(Tool::SearchEarthquakes, json::read(same).unwrap().whole()).is_ok());
+}
+
+/// A name that is not of a tool is of none.
+#[test]
+#[partial]
+fn a_tool_that_does_not_exist() {
+    assert!(Tool::named("get_earthquakes").is_none());
+    assert!(Tool::named("Get_Earthquake").is_none());
+    assert!(Tool::named("").is_none());
+}
+
+/// A variable as a test writes it.
+///
+/// Args:
+///     found: The object with the variables.
+///     name: The name.
+///
+/// Returns:
+///     Its bytes, or `None` if it is missing.
+#[partial]
+fn variable<'a>(found: Part<'a>, name: &str) -> Option<&'a [u8]> {
+    match found.find(name).unwrap().kind() {
+        Kind::Text(text) => Some(text.as_bytes()),
+        _ => None,
+    }
+}
+
+/// The settings that the servers share with the consumers, with the same sentences.
+#[test]
+#[partial]
+fn the_settings() {
+    let mut lines = include_str!("settings.txt").split('\n');
+    let mut count: u32 = 0;
+    while let (Some(found), Some(end)) = (lines.next(), lines.next()) {
+        let found = json::read(found.as_bytes()).unwrap();
+        let (password, port) = (
+            variable(found.whole(), "password"),
+            variable(found.whole(), "port"),
+        );
+        let out = match settings(Found { password, port }) {
+            Ok(used) => {
+                let password = Json::text(std::str::from_utf8(&used.password).unwrap());
+                let mut out = b"uses ".to_vec();
+                let both = Json::list(vec![password, Json::integer(used.port as i64)]);
+                out.extend_from_slice(&both.write());
+                out
+            }
+            Err(wrong) => say(Line::Stopped(wrong)).1,
+        };
+        assert!(out.as_slice() == end.as_bytes());
+        count = count.saturating_add(1);
+    }
+    assert!(count > 0);
+}
+
+/// With the two wrong, the password gives the error.
+#[test]
+#[partial]
+fn the_password_comes_first() {
+    let found = Found {
+        password: Some(b"\xc3\xa3"),
+        port: Some(b"0"),
+    };
+    assert!(matches!(settings(found), Err(Wrong::Password)));
+}
+
+/// The lines of the log and the sentences of an error are the ones of `docs/mcp.md`.
+#[test]
+#[partial]
+fn the_sentences_of_the_page() {
+    let tool = Tool::LargestEarthquakes;
+    let sentence = Sentence::MustBe(Argument::Limit);
+    let why = Why::Code(*b"28P01");
+    let mut out = Vec::new();
+    for line in [
+        Line::Started,
+        Line::Answered { tool, ms: 45 },
+        Line::Refused { tool, sentence },
+        Line::AskingAgain,
+        Line::Failed { tool, why },
+        Line::InputEnded,
+        Line::Signal,
+        Line::Stopped(Wrong::NoPassword),
+    ] {
+        let (level, text) = say(line);
+        out.extend_from_slice(match level {
+            Level::Info => b"INFO ",
+            Level::Warning => b"WARNING ",
+            Level::Error => b"ERROR ",
+        });
+        out.extend_from_slice(&text);
+        out.push(b'\n');
+    }
+    for sentence in [
+        Sentence::NoAnswer,
+        Sentence::TookTooLong,
+        Sentence::TooLarge,
+        Sentence::AnError,
+    ] {
+        out.extend_from_slice(sentence.text().as_bytes());
+        out.push(b'\n');
+    }
+    assert!(out.as_slice() == include_str!("page.txt").as_bytes());
+}
+
+/// An error of PostgreSQL, with a text that must never go out.
+///
+/// Args:
+///     severity: How bad it is.
+///     code: Its code.
+///
+/// Returns:
+///     The error, as the client gives it.
+#[partial]
+fn error(severity: &[u8], code: &[u8]) -> Cause {
+    Cause::Server {
+        problem: Problem {
+            severity: severity.to_vec(),
+            code: code.to_vec(),
+            text: b"Key (password)=(made-up)".to_vec(),
+        },
+    }
+}
+
+/// Checks what an error means.
+///
+/// Args:
+///     cause: The error.
+///     sentence: What the assistant has to get.
+///     fell: Whether to ask again.
+///     text: What the log has to say after the name of the tool.
+#[partial]
+fn means(cause: Cause, sentence: Sentence, fell: bool, text: &[u8]) {
+    let failure = explain(&cause);
+    assert!(failure.sentence == sentence);
+    assert!(failure.fell == fell);
+    let line = Line::Failed {
+        tool: Tool::DataFreshness,
+        why: failure.why,
+    };
+    let mut whole = b"failed: data_freshness, PostgreSQL ".to_vec();
+    whole.extend_from_slice(text);
+    assert!(say(line).1 == whole);
+}
+
+/// The errors that PostgreSQL gives, and codes that try to say more than a code.
+#[test]
+#[partial]
+fn the_errors_of_postgresql() {
+    let none = Sentence::NoAnswer;
+    let other = Sentence::AnError;
+    means(
+        error(b"ERROR", b"57014"),
+        Sentence::TookTooLong,
+        false,
+        b"57014: it gave this error",
+    );
+    means(
+        error(b"FATAL", b"57P01"),
+        none,
+        true,
+        b"57P01: it was told to stop",
+    );
+    means(
+        error(b"FATAL", b"57P03"),
+        none,
+        true,
+        b"57P03: it is starting or stopping",
+    );
+    means(
+        error(b"FATAL", b"53300"),
+        none,
+        true,
+        b"53300: it gave this error",
+    );
+    means(
+        error(b"ERROR", b"53200"),
+        none,
+        false,
+        b"53200: it gave this error",
+    );
+    means(
+        error(b"FATAL", b"28P01"),
+        other,
+        false,
+        b"28P01: the password is wrong",
+    );
+    means(
+        error(b"ERROR", b"42P01"),
+        other,
+        false,
+        b"42P01: a table is missing",
+    );
+    means(
+        error(b"ERROR", b"42501"),
+        other,
+        false,
+        b"42501: the user may not do this",
+    );
+    means(
+        error(b"ERROR", b"made-up"),
+        other,
+        false,
+        b"connection: it gave this error",
+    );
+    means(
+        error(b"ERROR", b"42p01"),
+        other,
+        false,
+        b"connection: it gave this error",
+    );
+}
+
+/// The errors of the connection. Only a row that is too large is an answer that is.
+#[test]
+#[partial]
+fn the_errors_of_the_connection() {
+    let none = Sentence::NoAnswer;
+    let other = Sentence::AnError;
+    let line = |why| Cause::Line { why };
+    means(
+        line(Broken::TimedOut),
+        none,
+        true,
+        b"connection: the time passed",
+    );
+    means(
+        line(Broken::Closed),
+        none,
+        true,
+        b"connection: the other side closed the connection",
+    );
+    means(
+        line(Broken::Lost { errno: 111 }),
+        none,
+        true,
+        b"connection: error 111 of Linux",
+    );
+    means(
+        line(Broken::Defect { errno: 9 }),
+        other,
+        false,
+        b"connection: error 9 of Linux",
+    );
+    means(
+        Cause::Itself,
+        none,
+        false,
+        b"connection: nobody listens at the port",
+    );
+    let size = |kind| Cause::Size {
+        kind,
+        size: 2_000_000,
+        limit: 1_048_586,
+    };
+    let text = b"connection: a message says that it has 2000000 bytes";
+    means(size(b'D'), Sentence::TooLarge, false, text);
+    means(size(b'S'), other, false, text);
+}
+
+/// The text of an answer is one row with one value in UTF-8.
+#[test]
+#[partial]
+fn the_text_of_an_answer() {
+    let one = |bytes: &[u8]| -> Row { vec![Some(bytes.to_vec())] };
+    assert!(matches!(reply(&[one(b"{}")]), Reply::Text(text) if text.as_bytes() == b"{}"));
+    assert!(matches!(reply(&[]), Reply::Nothing));
+    assert!(matches!(reply(&[one(b"\xff")]), Reply::Strange));
+    assert!(matches!(reply(&[one(b"{}"), one(b"{}")]), Reply::Strange));
+    assert!(matches!(reply(&[vec![None]]), Reply::Strange));
+    assert!(matches!(reply(&[vec![]]), Reply::Strange));
+}
+
+/// The server announces the instructions and the tools of the contract.
+#[test]
+#[partial]
+fn what_it_announces() {
+    let server = announced().unwrap();
+    let mut conversation = tremor_mcp::Conversation::new();
+    let mut line = br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":"#.to_vec();
+    line.extend_from_slice(br#"{"protocolVersion":"2025-11-25"}}"#);
+    let first = json::read(&conversation.decide(&line).answer(&server).unwrap()).unwrap();
+    let file = json::read(include_str!("contract/tools.json").as_bytes()).unwrap();
+    let said = first
+        .whole()
+        .find("result")
+        .unwrap()
+        .find("instructions")
+        .unwrap();
+    let instructions = file.whole().find("instructions").unwrap();
+    assert!(said.copy().write() == instructions.copy().write());
+
+    let line = br#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#;
+    let second = json::read(&conversation.decide(line).answer(&server).unwrap()).unwrap();
+    let listed = second
+        .whole()
+        .find("result")
+        .unwrap()
+        .find("tools")
+        .unwrap();
+    let tools = file.whole().find("tools").unwrap();
+    assert!(listed.copy().write() == tools.copy().write());
+}

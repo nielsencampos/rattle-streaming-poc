@@ -1,0 +1,83 @@
+-- The lines of the log, as docs/mcp.md writes them. Where the contract says `CODE` and `WHY`, they
+-- are the ones of the consumer in Rattle (docs/consumer.md).
+
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Numbers.Decimal use of_natural
+from Rattle.log.types use text-Level as Level
+from Rattle.mcp.specs.Sentences use words as sentence_words
+from Rattle.mcp.specs.Tools use tool_name
+from Rattle.mcp.types use failing-Why as Why, lines-Line as Line, settings-Wrong as Wrong
+from Rattle.pg_codec.specs.Tag use same
+from std.Bool use cond
+from std.List use List, ◌++◌
+from text.TextBytes use bytes
+
+-- What a code of PostgreSQL means.
+abbrev pub meaning : List ℕ → List ℕ
+meaning code =
+    cond (same code (bytes "28P01")) (bytes "the password is wrong")
+      (cond (same code (bytes "57P01")) (bytes "it was told to stop")
+        (cond (same code (bytes "57P03")) (bytes "it is starting or stopping")
+          (cond (same code (bytes "42P01")) (bytes "a table is missing")
+            (cond (same code (bytes "42501")) (bytes "the user may not do this")
+              (bytes "it gave this error")))))
+
+-- The words when there is no code.
+abbrev pub why_words : Why → List ℕ
+why_words (Why.Code _) = bytes "it gave this error"
+why_words Why.NoCode = bytes "it gave this error"
+why_words Why.Signal = bytes "a signal came"
+why_words Why.TimedOut = bytes "the time passed"
+why_words Why.Closed = bytes "the other side closed the connection"
+why_words (Why.Linux errno) = bytes "error " ++ (of_natural errno ++ bytes " of Linux")
+why_words Why.Descriptor = bytes "a file descriptor is not valid"
+why_words Why.Itself = bytes "nobody listens at the port"
+why_words (Why.Size size) =
+    bytes "a message says that it has " ++ (of_natural size ++ bytes " bytes")
+why_words Why.Unreadable = bytes "a message cannot be read"
+why_words Why.OtherLogin = bytes "it asks for the password in another way"
+why_words Why.Login = bytes "its side of the login is wrong"
+why_words Why.Unproven = bytes "it did not prove that it knows the password"
+why_words Why.Unexpected = bytes "a message came where it does not belong"
+why_words Why.BadPassword = bytes "the password cannot be used"
+why_words Why.NoRandom = bytes "Linux gave no random bytes"
+why_words Why.NotSent = bytes "the question cannot be sent"
+
+-- `PostgreSQL CODE: WHY`.
+abbrev pub reason : Why → List ℕ
+reason (Why.Code code) = bytes "PostgreSQL " ++ (code ++ (bytes ": " ++ meaning code))
+reason why = bytes "PostgreSQL connection: " ++ why_words why
+
+-- A wrong setting.
+abbrev pub wrong : Wrong → List ℕ
+wrong Wrong.NoPassword = bytes "POSTGRES_MCP_PASSWORD is missing or empty"
+wrong Wrong.Password =
+    bytes "POSTGRES_MCP_PASSWORD has a character that is not printable ASCII"
+wrong Wrong.Port = bytes "TREMOR_POSTGRES_PORT is not a port"
+
+-- The text of each line.
+abbrev pub words : Line → List ℕ
+words Line.Started = bytes "started: waiting for questions"
+words (Line.Answered tool ms) =
+    bytes "answered: " ++ (tool_name tool ++ (bytes ", " ++ (of_natural ms ++ bytes " ms")))
+words (Line.Refused tool sentence) =
+    bytes "refused: " ++ (tool_name tool ++ (bytes ", " ++ sentence_words sentence))
+words Line.AskingAgain = bytes "connection lost: asking again"
+words (Line.Failed tool why) =
+    bytes "failed: " ++ (tool_name tool ++ (bytes ", " ++ reason why))
+words Line.InputEnded = bytes "stopped: the input ended"
+words Line.Signal = bytes "stopped: a signal asked for it"
+words (Line.Stopped setting) = bytes "stopped: " ++ wrong setting
+words (Line.LinesLost lines) = of_natural lines ++ bytes " log lines lost"
+
+-- And its level.
+abbrev pub level : Line → Level
+level Line.Started = Level.Info
+level (Line.Answered _ _) = Level.Info
+level (Line.Refused _ _) = Level.Warning
+level Line.AskingAgain = Level.Warning
+level (Line.Failed _ _) = Level.Error
+level Line.InputEnded = Level.Info
+level Line.Signal = Level.Info
+level (Line.Stopped _) = Level.Error
+level (Line.LinesLost _) = Level.Warning

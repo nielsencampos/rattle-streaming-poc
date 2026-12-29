@@ -1,0 +1,190 @@
+//! The tools, the arguments of each one, and the names that they have in the contract.
+
+ghost { use Rattle.mcp.specs.Tools as rules };
+ghost { from std.List use map };
+
+/// A tool of `docs/mcp.md`.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Tool {
+    /// `data_freshness`.
+    DataFreshness,
+    /// `earthquake_counts`.
+    EarthquakeCounts,
+    /// `earthquake_revisions`.
+    EarthquakeRevisions,
+    /// `get_earthquake`.
+    GetEarthquake,
+    /// `largest_earthquakes`.
+    LargestEarthquakes,
+    /// `list_rejected_events`.
+    ListRejectedEvents,
+    /// `search_earthquakes`.
+    SearchEarthquakes,
+}
+
+/// An argument of a tool. In two tools it follows the same rule.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Argument {
+    /// `start`.
+    Start,
+    /// `end`.
+    End,
+    /// `min_latitude`.
+    MinLatitude,
+    /// `max_latitude`.
+    MaxLatitude,
+    /// `min_longitude`.
+    MinLongitude,
+    /// `max_longitude`.
+    MaxLongitude,
+    /// `min_magnitude`.
+    MinMagnitude,
+    /// `max_magnitude`.
+    MaxMagnitude,
+    /// `days`.
+    Days,
+    /// `event_id`.
+    EventId,
+    /// `by`.
+    By,
+    /// `limit`.
+    Limit,
+}
+
+impl Tool {
+    /// The name of the tool, as the assistant writes it.
+    ///
+    /// Returns:
+    ///     The name.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn name(self) -> &'static str
+        ensures { result.now ≡ rules.tool_name self }
+    {
+        match self {
+            Tool::DataFreshness => "data_freshness",
+            Tool::EarthquakeCounts => "earthquake_counts",
+            Tool::EarthquakeRevisions => "earthquake_revisions",
+            Tool::GetEarthquake => "get_earthquake",
+            Tool::LargestEarthquakes => "largest_earthquakes",
+            Tool::ListRejectedEvents => "list_rejected_events",
+            Tool::SearchEarthquakes => "search_earthquakes",
+        }
+    }
+
+    /// Finds a tool by its name.
+    ///
+    /// Args:
+    ///     name: The name, exact also in the case of the letters.
+    ///
+    /// Returns:
+    ///     The tool, or `None` if none has this name.
+    ///
+    /// Raises:
+    ///     Nothing.
+    pub fn named(name: &str) -> Option<Tool>
+        ensures found { (tool : _) → result ≡ Some tool → rules.tool_name tool ≡ name.now }
+        ensures only { (tool : _) → rules.tool_name tool ≡ name.now → result ≡ Some tool }
+    {
+        match name {
+            "data_freshness" => Some(Tool::DataFreshness),
+            "earthquake_counts" => Some(Tool::EarthquakeCounts),
+            "earthquake_revisions" => Some(Tool::EarthquakeRevisions),
+            "get_earthquake" => Some(Tool::GetEarthquake),
+            "largest_earthquakes" => Some(Tool::LargestEarthquakes),
+            "list_rejected_events" => Some(Tool::ListRejectedEvents),
+            "search_earthquakes" => Some(Tool::SearchEarthquakes),
+            _ => None,
+        }
+    }
+
+    /// What the tool takes.
+    ///
+    /// Returns:
+    ///     Its arguments, in the order of `tools.json`.
+    pub(crate) fn takes(self) -> &'static [Argument]
+        ensures { result.now ≡ rules.takes self }
+    {
+        match self {
+            Tool::DataFreshness => &[],
+            Tool::EarthquakeCounts => &[Argument::By, Argument::Start, Argument::End],
+            Tool::EarthquakeRevisions => &[Argument::EventId, Argument::Limit],
+            Tool::GetEarthquake => &[Argument::EventId],
+            Tool::LargestEarthquakes => &[Argument::Days, Argument::Limit],
+            Tool::ListRejectedEvents => &[Argument::Limit],
+            Tool::SearchEarthquakes => &[
+                Argument::Start,
+                Argument::End,
+                Argument::MinLatitude,
+                Argument::MaxLatitude,
+                Argument::MinLongitude,
+                Argument::MaxLongitude,
+                Argument::MinMagnitude,
+                Argument::MaxMagnitude,
+                Argument::Limit,
+            ],
+        }
+    }
+
+    /// Whether the tool has an argument with this name.
+    ///
+    /// Args:
+    ///     name: The name.
+    ///
+    /// Returns:
+    ///     True only if it has.
+    fn takes_name(self, name: &str) -> bool
+        ensures { result ≡ rules.has_name name.now (rules.takes self) }
+    {
+        for argument in self.takes() {
+            if argument.name().as_bytes() == name.as_bytes() {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Whether the tool has all these names.
+    ///
+    /// Args:
+    ///     names: The names.
+    ///
+    /// Returns:
+    ///     True only if each one is of one of its arguments.
+    pub(crate) fn takes_all(self, names: &[&str]) -> bool
+        ensures { result ≡ rules.all_known self (map (λ name. name.now) names.now) }
+    {
+        for name in names {
+            if !self.takes_name(name) {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+impl Argument {
+    /// The name of the argument, as the assistant writes it.
+    ///
+    /// Returns:
+    ///     The name.
+    pub(crate) fn name(self) -> &'static str
+        ensures { result.now ≡ rules.name self }
+    {
+        match self {
+            Argument::Start => "start",
+            Argument::End => "end",
+            Argument::MinLatitude => "min_latitude",
+            Argument::MaxLatitude => "max_latitude",
+            Argument::MinLongitude => "min_longitude",
+            Argument::MaxLongitude => "max_longitude",
+            Argument::MinMagnitude => "min_magnitude",
+            Argument::MaxMagnitude => "max_magnitude",
+            Argument::Days => "days",
+            Argument::EventId => "event_id",
+            Argument::By => "by",
+            Argument::Limit => "limit",
+        }
+    }
+}

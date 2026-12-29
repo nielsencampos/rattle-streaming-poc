@@ -1,0 +1,134 @@
+-- From the arguments of a tool to the question that goes to PostgreSQL, or to the sentence of what
+-- is wrong (docs/mcp.md). Only the first problem gives the sentence:
+--
+--   1. a name that the tool does not have
+--   2. each value, in the order of `tools.json`
+--   3. the values that do not agree with each other, in the order of the contract
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌
+from Rattle.json.specs.Value use Value, names, same
+from Rattle.mcp.specs.Tools use all_known, name, takes
+from Rattle.mcp.specs.Values use Goes, Stops
+from Rattle.mcp.types use
+    asking-Question as Question, queries-Query as Query, sentences-Sentence as Sentence,
+    tools-Argument as Argument, tools-Tool as Tool, values-Held as Held
+from Rattle.pg_codec.types use request-Value as Sent
+from Rattle.tremor_mcp.specs.Protocol use given
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIntegers.Integer use ltb_ℤ
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+from text.TextBytes use bytes
+
+-- ---- Each value by itself
+
+-- All of them are good, and these are what goes for each one.
+abbrev pub AllGo : (came : Value) → List Argument → List Held → Type 0
+AllGo _ [] held = held ≡ []
+AllGo came (argument ∷ rest) held =
+    (first : Held) × (later : List Held)
+    × (held ≡ first ∷ later) × Goes argument (given (name argument) came) first
+    × AllGo came rest later
+
+-- One is not, the ones before it are, and this is its sentence.
+abbrev pub OneStops : (came : Value) → List Argument → Sentence → Type 0
+OneStops _ [] _ = ⊥
+OneStops came (argument ∷ rest) sentence =
+    Stops argument (given (name argument) came) sentence
+    ⊎ ((first : Held) × Goes argument (given (name argument) came) first
+      × OneStops came rest sentence)
+
+-- ---- The values together
+
+-- The first problem of the two.
+abbrev pub or_else : Option Sentence → Option Sentence → Option Sentence
+or_else (Some one) _ = Some one
+or_else None other = other
+
+-- Whether it counts by day.
+abbrev pub is_day : Held → Bool
+is_day (Held.Text text) = same text (bytes "day")
+is_day _ = false
+
+-- The two ends of a period.
+abbrev pub period : (by_day : Bool) → (start end : Held) → Option Sentence
+period by_day (Held.Time _ start) (Held.Time _ end) =
+    cond (ltb start end)
+      (cond by_day
+        (cond (ltb (366 * 86400) (end - start)) (Some Sentence.PeriodTooLong) None) None)
+      (Some Sentence.StartNotBefore)
+period by_day _ _ = cond by_day (Some Sentence.PeriodNeeded) None
+
+-- The smallest and the largest of a range.
+abbrev pub range : Sentence → (low high : Held) → Option Sentence
+range sentence (Held.Decimal _ low) (Held.Decimal _ high) =
+    cond (ltb_ℤ high low) (Some sentence) None
+range _ _ _ = None
+
+-- What does not agree, if there is anything.
+abbrev pub disagrees : Tool → List Held → Option Sentence
+disagrees Tool.EarthquakeCounts (by ∷ (start ∷ (end ∷ []))) = period (is_day by) start end
+disagrees Tool.SearchEarthquakes
+    (start ∷ (end ∷ (south ∷ (north ∷ (west ∷ (east ∷ (least ∷ (most ∷ _)))))))) =
+    or_else (period false start end)
+      (or_else (range Sentence.Latitudes south north)
+        (or_else (range Sentence.Longitudes west east) (range Sentence.Magnitudes least most)))
+disagrees _ _ = None
+
+-- ---- The question
+
+-- Each tool has one query, but `earthquake_counts` has two, and `by` says which one. The values go
+-- in the order of `tools.json`, without `by`.
+abbrev pub question : Tool → List Held → Question
+question Tool.DataFreshness held = record { query = Query.DataFreshness; values = held }
+question Tool.EarthquakeCounts (by ∷ rest) =
+    record { query = cond (is_day by) Query.CountsByDay Query.CountsByMagnitude; values = rest }
+question Tool.EarthquakeCounts [] = record { query = Query.CountsByMagnitude; values = [] }
+question Tool.EarthquakeRevisions held =
+    record { query = Query.EarthquakeRevisions; values = held }
+question Tool.GetEarthquake held = record { query = Query.GetEarthquake; values = held }
+question Tool.LargestEarthquakes held =
+    record { query = Query.LargestEarthquakes; values = held }
+question Tool.ListRejectedEvents held =
+    record { query = Query.ListRejectedEvents; values = held }
+question Tool.SearchEarthquakes held =
+    record { query = Query.SearchEarthquakes; values = held }
+
+-- A value as it goes to PostgreSQL.
+abbrev pub sent : Held → Sent
+sent Held.Missing = Sent.Null
+sent (Held.Whole number) = Sent.Int4 number
+sent (Held.Text text) = Sent.Bytes (record { now = text })
+sent (Held.Time text _) = Sent.Bytes (record { now = text })
+sent (Held.Decimal text _) = Sent.Bytes (record { now = text })
+
+-- Whether a value may go where PostgreSQL waits for a type: 23 is `integer`, and 25 is `text`.
+abbrev pub is_of : (type : ℕ) → Held → Bool
+is_of _ Held.Missing = true
+is_of type (Held.Whole _) = eqb type 23
+is_of type _ = eqb type 25
+
+-- One value for each type, and each one of its type.
+abbrev pub fits : (types : List ℕ) → List Held → Bool
+fits [] [] = true
+fits (type ∷ rest) (held ∷ more) = is_of type held && fits rest more
+fits _ _ = false
+
+-- What came is good, and this is what goes to PostgreSQL.
+abbrev pub Asks : Tool → (came : Value) → Question → Type 0
+Asks tool came asked =
+    (held : List Held)
+    × (all_known tool (names came) ≡ true) × AllGo came (takes tool) held
+    × (disagrees tool held ≡ None) × (asked ≡ question tool held)
+
+-- What came is wrong, and this is the sentence of the first problem.
+abbrev pub Refuses : Tool → (came : Value) → Sentence → Type 0
+Refuses tool came sentence =
+    ((all_known tool (names came) ≡ false) × (sentence ≡ Sentence.Unknown tool))
+    ⊎ (((all_known tool (names came) ≡ true) × OneStops came (takes tool) sentence)
+      ⊎ ((held : List Held)
+        × (all_known tool (names came) ≡ true) × AllGo came (takes tool) held
+        × (disagrees tool held ≡ Some sentence)))

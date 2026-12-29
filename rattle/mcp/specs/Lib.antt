@@ -1,0 +1,14 @@
+-- What `mcp` claims.
+
+pub mod Asking
+pub mod Decimals
+pub mod Failing
+pub mod Lemmas
+pub mod Lines
+pub mod Queries
+pub mod Reading
+pub mod Sentences
+pub mod Settings
+pub mod Times
+pub mod Tools
+pub mod Values

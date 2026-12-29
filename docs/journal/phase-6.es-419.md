@@ -313,3 +313,39 @@ El orden de los nombres tampoco cuenta.
 **Un error en el trabajo:** el primer test pedía las herramientas como valores separados, y `rattle/json` no sabe separar una lista. El servidor las leerá de un archivo, así que ahora entrega la lista completa.
 
 **No verificado:** un asistente de verdad. La biblioteca no revisa si las herramientas son lo que pide MCP.
+
+## Lo que el servidor MCP en Rattle pregunta y dice
+
+28/12/2026, en el mini PC. `rattle/mcp` tiene todo lo del servidor que no necesita IO: qué recibe cada herramienta, qué pregunta va a PostgreSQL y con qué valores, qué significa un error de PostgreSQL, las líneas del log y las configuraciones. La conexión, la entrada y la salida vienen en el próximo pull request.
+
+**La especificación son las tablas del [contrato](../mcp.es-419.md),** y no dice cómo lee el programa. Por ejemplo, un texto es un tiempo si es un tiempo del calendario escrito en una de las dos formas. El programa hace lo contrario: adivina el tiempo por los dígitos, lo escribe de nuevo y compara.
+
+**Probado:**
+
+- Cada valor es bueno solo si la tabla lo dice, y lo que va a PostgreSQL es lo que dice la tabla. La frase es la del primer problema, en el orden del contrato.
+- Lo que recibe una herramienta tiene un solo resultado: siempre la misma pregunta, o siempre la misma frase. Lo que es bueno nunca se rechaza.
+- Una pregunta es una de ocho. Sus valores van separados del SQL, son tantos como espera la consulta, y cada uno es del tipo correcto. Todas las consultas empiezan con `SELECT`.
+- Cada línea del log tiene su texto y su nivel. Una línea se hace de un tipo que no tiene lugar para una contraseña, un valor del asistente, una respuesta o un texto de PostgreSQL. De un error, solo sigue el código, y solo si tiene 5 letras mayúsculas o dígitos.
+- Nada aquí entra en pánico, y todo termina.
+
+**Lo que se trabó:** poco. La táctica estándar probó casi todo. A mano vinieron los números decimales, el bucle que toma los valores en orden, y los lemas sobre el resultado único. Una lista de valores no tenía prueba de que sirve para los tipos de su consulta, y solo la lectura del código lo mostró, así que recibió un lema propio.
+
+**Por eso el código se rompió a propósito:**
+
+| | 55 programas, con el código o la tabla mal |
+|---|---|
+| Una meta no se probó | 49 |
+| La prueba solo dejó de encajar en el texto nuevo | 6 |
+| El código no compiló | 0 |
+
+Todos fueron rechazados, y la copia sin defecto fue aceptada en cada ronda. Los 6 son una evidencia más débil, así que cinco de ellos se rompieron otra vez de otra manera, y ahí una meta no se probó. El otro es una consulta que espera un tipo equivocado, que el lema nuevo rechazó. 6 más tuvieron el mismo error en el código y en la tabla, como `limit` hasta 1000: la prueba aceptó los 6, como se esperaba, y los tests rechazaron los 6.
+
+**Con tests:** los 107 casos del contrato, las configuraciones que también usan los consumers, y todas las frases de la página. `scripts/rattle_testdata.py` hace las copias, y un test en Python falla si una copia es vieja. El SQL y `tools.json` están dentro del programa, y un test los compara con el contrato, byte por byte.
+
+**Una copia pequeña del código del consumer.** Las reglas de la contraseña, del puerto y de las palabras de cada código de PostgreSQL son las de `rattle/consumer`, que no se puede usar aquí sin traer también Kafka, y que no cambia en este paso, porque eso pediría otra imagen pública. Los mismos ejemplos verifican los dos. El calendario de `log` se copió de la misma manera, dos funciones cortas, y se probó con la regla de `log`. **Para la revisión general:** decidir si se juntan.
+
+**También para la revisión general:** cuando ya nadie lee su salida, el servidor en Python escribe `broke: BrokenPipeError` después de `stopped: the input ended`. El de Go no lo escribe.
+
+**Errores en el trabajo:** la primera ronda de programas rotos tomó casi 8 minutos, porque una carpeta nueva hace que Bazel pruebe otra vez toda la biblioteca estándar de Rattle. Las siguientes tuvieron 8 programas cada una, en la misma carpeta.
+
+**No verificado:** un PostgreSQL de verdad, que viene con el programa. El CI no tiene el compilador de Rattle, así que no prueba ni ejecuta esta carpeta, y solo revisa sus copias y sus comentarios.

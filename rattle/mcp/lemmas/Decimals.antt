@@ -1,0 +1,313 @@
+-- The program reads exactly the decimal numbers.
+
+from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.mcp.specs.Decimals use IsDecimal, IsFraction, NoZeroInFront, pointed, sign, signed
+from Rattle.mcp.specs.Reading use below_zero, cut, decimal, fraction, size, zero_in_front
+from Rattle.pg_codec.specs.Tag use digits_after, number
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIntegers.Proofs.Integer use integers
+from RattleIntegers.Integer use neg_ℤ, pos, ℤ, ◌*ℤ◌, ◌≤ℤ◌
+from native.Bool use eqb, leb, ltb
+from native.Nat use
+    le_of_mul-le-mul_right, mul-lt-mul_of_pos_right, one-le-pow, pow-add, pow-le-pow_right, zero-mul
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, take_next
+from native.List use drop, drop_of_length-le, get_elem?, length, lengths, take
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Digits
+
+-- So many digits are below that power of 10.
+below_power : (so_far : ℕ) (digits : List ℕ) (value : ℕ) → digits_after so_far digits ≡ Some value
+    → suc value ≤ suc so_far * 10 ^ length digits
+below_power so_far [] value is = grind
+below_power so_far (byte ∷ rest) value is =
+    let good : leb 48 byte && leb byte 57 ≡ true = grind only (is) in
+    let next : digits_after (so_far * 10 + (byte - 48)) rest ≡ Some value = grind only (is) in
+    let later = below_power (so_far * 10 + (byte - 48)) rest value next in
+    let small : suc (so_far * 10 + (byte - 48)) ≤ suc so_far * 10 = grind only (good) in
+    grind only (later, small)
+
+pub number_below : (digits : List ℕ) (value : ℕ) → number digits ≡ Some value
+    → value < 10 ^ length digits
+number_below [] value is = absurd (grind only (is))
+number_below (byte ∷ rest) value is = omega (below_power 0 (byte ∷ rest) value is)
+
+-- The digits after a point are worth less than one, which is `10 ^ places`.
+pub smaller : (value count places : ℕ) → value < 10 ^ count → count ≤ places → places ≤ 6
+    → value * 10 ^ (places - count) < 10 ^ 6
+smaller value count places below short few =
+    let more : 0 < 10 ^ (places - count) = one-le-pow (places - count) 10 omega in
+    let step : value * 10 ^ (places - count) < 10 ^ count * 10 ^ (places - count) =
+        mul-lt-mul_of_pos_right below more in
+    let whole : 10 ^ count * 10 ^ (places - count) ≡ 10 ^ places =
+        sym (pow-add 10 count (places - count)) ∙ ap (λ n. 10 ^ n) (omega only (short)) in
+    let most : 10 ^ places ≤ 10 ^ 6 = pow-le-pow_right (omega) few in
+    omega only (step, whole, most)
+
+pub fraction_below : (places : ℕ) (rest : List ℕ) (value : ℕ) → places ≤ 6
+    → fraction places rest ≡ Some value → value < 10 ^ 6
+fraction_below places [] value few is = grind
+fraction_below places (point ∷ digits) value few is =
+    go (ltb places (length digits)) (number digits) refl refl
+  where
+    go : (long : Bool) (read : Option ℕ) → ltb places (length digits) ≡ long
+        → number digits ≡ read → value < 10 ^ 6
+    go true _ long _ = absurd (grind only (is, long))
+    go false None long read = absurd (grind only (is, long, read))
+    go false (Some found) long read =
+        let same : found * 10 ^ (places - length digits) ≡ value = grind only (is, long, read) in
+        let short : length digits ≤ places = grind only (long) in
+        subst (λ n. n < 10 ^ 6) same
+          (smaller found (length digits) places (number_below digits found read) short few)
+
+-- ---- The point
+
+-- What starts with a digit is not cut there.
+cut_digits : (so_far : ℕ) (digits after : List ℕ) (value : ℕ)
+    → digits_after so_far digits ≡ Some value
+    → cut (digits ++ pointed after) ≡ (digits, pointed after)
+cut_digits so_far [] [] value is = refl
+cut_digits so_far [] (_ ∷ _) value is = refl
+cut_digits so_far (byte ∷ rest) after value is =
+    let good : leb 48 byte && leb byte 57 ≡ true = grind only (is) in
+    let next : digits_after (so_far * 10 + (byte - 48)) rest ≡ Some value = grind only (is) in
+    let later = cut_digits (so_far * 10 + (byte - 48)) rest after value next in
+    let other : eqb byte 46 ≡ false = grind only (good) in
+    rw (other, later) refl
+
+-- How far the loop of the program is: the bytes before `at` have no point.
+abbrev pub CutFrom : List ℕ → ℕ → Type 0
+CutFrom text at =
+    cut text ≡ (take at text ++ (cut (drop at text)).0, (cut (drop at text)).1)
+
+pub cut_next : (text : List ℕ) (at byte : ℕ) → get_elem? text at ≡ Some byte → byte ≢ 46
+    → CutFrom text at → CutFrom text (at + 1)
+cut_next text at byte is other so_far =
+    let front : take (at + 1) text ≡ take at text ++ [ byte ] = take_next text at is in
+    let back : drop at text ≡ byte ∷ drop (at + 1) text = drop_next text at is in
+    let not_point : eqb byte 46 ≡ false = grind only (other) in
+    let rest : cut (drop at text)
+        ≡ (byte ∷ (cut (drop (at + 1) text)).0, (cut (drop (at + 1) text)).1) =
+        ap cut back ∙ rw not_point refl in
+    so_far
+    ∙ ap (λ parts. (take at text ++ parts.0, parts.1)) rest
+    ∙ ap (λ one. (one, (cut (drop (at + 1) text)).1))
+        (sym (append_assoc (take at text) [ byte ] (cut (drop (at + 1) text)).0)
+          ∙ ap (λ one. one ++ (cut (drop (at + 1) text)).0) (sym front))
+
+pub cut_done : (text : List ℕ) (at : ℕ)
+    → (length text ≤ at) ⊎ (get_elem? text at ≡ Some 46)
+    → CutFrom text at → cut text ≡ (take at text, drop at text)
+cut_done text at (inl over) so_far =
+    let none : drop at text ≡ [] = drop_of_length-le text over in
+    so_far ∙ rw none (ap (λ one. (one, [])) (append-nil (take at text)))
+cut_done text at (inr point) so_far =
+    let back : drop at text ≡ 46 ∷ drop (at + 1) text = drop_next text at point in
+    so_far ∙ rw back (ap (λ one. (one, 46 ∷ drop (at + 1) text)) (append-nil (take at text)))
+
+cut_digits_of : (whole after : List ℕ) (units : ℕ) → number whole ≡ Some units
+    → cut (whole ++ pointed after) ≡ (whole, pointed after)
+cut_digits_of [] after units is = absurd (grind only (is))
+cut_digits_of (first ∷ rest) after units is = cut_digits 0 (first ∷ rest) after units is
+
+-- The two parts are the text, and the second one is empty or starts with a point.
+abbrev Parts : List ℕ → List ℕ × List ℕ → Type 0
+Parts text parts =
+    (text ≡ parts.0 ++ parts.1)
+    × ((parts.1 ≡ []) ⊎ ((rest : List ℕ) × (parts.1 ≡ 46 ∷ rest)))
+
+cut_step : (byte : ℕ) (rest : List ℕ) (is : Bool) → eqb byte 46 ≡ is → Parts rest (cut rest)
+    → Parts (byte ∷ rest) (cond is ([], byte ∷ rest) (byte ∷ (cut rest).0, (cut rest).1))
+cut_step byte rest true is _ =
+    let point : byte ≡ 46 = grind only (is) in
+    (refl, inr (rest, ap (λ one. one ∷ rest) point))
+cut_step byte rest false _ later = (ap (λ text. byte ∷ text) later.0, later.1)
+
+cut_whole : (text : List ℕ) → Parts text (cut text)
+cut_whole [] = (refl, inl refl)
+cut_whole (byte ∷ rest) = cut_step byte rest (eqb byte 46) refl (cut_whole rest)
+
+-- ---- What was read is a number
+
+-- With digits, `0` alone or no zero in front.
+no_zero : (whole : List ℕ) (units : ℕ) → number whole ≡ Some units → zero_in_front whole ≡ false
+    → NoZeroInFront whole
+no_zero [] units is _ = absurd (grind only (is))
+no_zero (first ∷ []) units is fine = go (eqb first 48) refl
+  where
+    go : (zeros : Bool) → eqb first 48 ≡ zeros → NoZeroInFront (first ∷ [])
+    go true zeros = inl (grind only (zeros))
+    go false zeros = inr (first, [], refl, grind only (zeros))
+no_zero (first ∷ (other ∷ rest)) units is fine =
+    inr (first, other ∷ rest, refl, grind only (fine, lengths))
+
+-- And back.
+fine_front : (whole : List ℕ) → NoZeroInFront whole → zero_in_front whole ≡ false
+fine_front whole (inl zeros) = rw zeros refl
+fine_front whole (inr (first, rest, is, other)) = rw is (grind only (other))
+
+-- The rest is the point and its digits, which may be none.
+abbrev After : (places : ℕ) (rest : List ℕ) (value : ℕ) → Type 0
+After places rest value =
+    (digits : List ℕ) × (parts : ℕ) × (rest ≡ pointed digits) × (length digits ≤ places)
+    × IsFraction digits parts × (value ≡ parts * 10 ^ (places - length digits))
+
+after_point : (places : ℕ) (digits : List ℕ) (value : ℕ)
+    → fraction places (46 ∷ digits) ≡ Some value → After places (46 ∷ digits) value
+after_point places [] value is = absurd (grind only (is, lengths))
+after_point places (first ∷ rest) value is =
+    go (ltb places (length (first ∷ rest))) (number (first ∷ rest)) refl refl
+  where
+    go : (long : Bool) (read : Option ℕ) → ltb places (length (first ∷ rest)) ≡ long
+        → number (first ∷ rest) ≡ read → After places (46 ∷ (first ∷ rest)) value
+    go true _ long _ = absurd (grind only (is, long))
+    go false None long read = absurd (grind only (is, long, read))
+    go false (Some found) long read =
+        (first ∷ rest, found, refl, grind only (long), inr read, grind only (is, long, read))
+
+after_any : (places : ℕ) (rest : List ℕ) (value : ℕ)
+    → ((rest ≡ []) ⊎ ((digits : List ℕ) × (rest ≡ 46 ∷ digits)))
+    → fraction places rest ≡ Some value → After places rest value
+after_any places rest value (inl none) is =
+    let zero_is : 0 ≡ value = grind only (is, none) in
+    ([], 0, none, omega, inl (refl, refl),
+      grind only (zero_is))
+after_any places rest value (inr (digits, some)) is =
+    subst (λ one. After places one value) (sym some)
+      (after_point places digits value (ap (fraction places) (sym some) ∙ is))
+
+-- A number with no sign, and the one with its sign.
+size_right : (places : ℕ) (text : List ℕ) (count : ℕ) (below : Bool)
+    → size places text ≡ Some count → IsDecimal places (sign below ++ text) below count
+size_right places text count below is =
+    go (zero_in_front (cut text).0) (number (cut text).0) (fraction places (cut text).1)
+      refl refl refl
+  where
+    whole : List ℕ
+    whole = (cut text).0
+    made : (units value : ℕ) → zero_in_front whole ≡ false → number whole ≡ Some units
+        → count ≡ units * 10 ^ places + value → After places (cut text).1 value
+        → IsDecimal places (sign below ++ text) below count
+    made units value fine read sum (digits, parts, rest, short, right, worth) = record {
+      whole = whole; fraction = digits; units = units; parts = parts;
+      written = ap (λ one. sign below ++ one)
+        ((cut_whole text).0 ∙ ap (λ one. whole ++ one) rest);
+      no_zero = no_zero whole units read fine; whole_is = read; short = short;
+      fraction_is = right;
+      adds_up = sum ∙ ap (λ one. units * 10 ^ places + one) worth;
+    }
+    go : (zeros : Bool) (first after : Option ℕ) → zero_in_front whole ≡ zeros
+        → number whole ≡ first → fraction places (cut text).1 ≡ after
+        → IsDecimal places (sign below ++ text) below count
+    go true _ _ a _ _ = absurd (grind only (is, a))
+    go false None _ a b _ = absurd (grind only (is, a, b))
+    go false (Some units) None a b c = absurd (grind only (is, a, b, c))
+    go false (Some units) (Some value) a b c =
+        made units value a b (grind only (is, a, b, c))
+          (after_any places (cut text).1 value (cut_whole text).1 c)
+
+-- What was read is a decimal number with this value.
+pub sound : (places : ℕ) (text : List ℕ) (value : ℤ) → decimal places text ≡ Some value
+    → (below : Bool) × (count : ℕ) × IsDecimal places text below count
+      × (value ≡ signed below count)
+sound places [] value is = absurd (grind only (is))
+sound places (first ∷ rest) value is = go (eqb first 45) refl
+  where
+    go : (minus : Bool) → eqb first 45 ≡ minus
+        → (below : Bool) × (count : ℕ) × IsDecimal places (first ∷ rest) below count
+          × (value ≡ signed below count)
+    go true minus = under (size places rest) refl
+      where
+        under : (read : Option ℕ) → size places rest ≡ read
+            → (below : Bool) × (count : ℕ) × IsDecimal places (first ∷ rest) below count
+              × (value ≡ signed below count)
+        under None read = absurd (grind only (is, minus, read))
+        under (Some count) read =
+            let sign_is : first ≡ 45 = grind only (minus) in
+            (true, count,
+              subst (λ one. IsDecimal places (one ∷ rest) true count) (sym sign_is)
+                (size_right places rest count true read),
+              grind only (is, minus, read))
+    go false minus = over (size places (first ∷ rest)) refl
+      where
+        over : (read : Option ℕ) → size places (first ∷ rest) ≡ read
+            → (below : Bool) × (count : ℕ) × IsDecimal places (first ∷ rest) below count
+              × (value ≡ signed below count)
+        over None read = absurd (grind only (is, minus, read))
+        over (Some count) read =
+            (false, count, size_right places (first ∷ rest) count false read,
+              grind only (is, minus, read))
+
+-- ---- Every number is read
+
+-- The digits after a point are read.
+fraction_read : (places : ℕ) (digits : List ℕ) (parts : ℕ) → length digits ≤ places
+    → IsFraction digits parts
+    → fraction places (pointed digits) ≡ Some (parts * 10 ^ (places - length digits))
+fraction_read places [] parts short (inl (_, none)) =
+    rw none (ap Some (sym (zero-mul (10 ^ (places - 0)))))
+fraction_read places [] parts short (inr is) = absurd (grind only (is))
+fraction_read places (first ∷ rest) parts short (inl (none, _)) = absurd (grind only (none))
+fraction_read places (first ∷ rest) parts short (inr is) = grind only (short, is)
+
+-- So is the number, if it is below 1,000.
+size_read : (places : ℕ) (text : List ℕ) (below : Bool) (count : ℕ)
+    (is : IsDecimal places text below count) → is.units < 1000
+    → size places (is.whole ++ pointed is.fraction) ≡ Some count
+size_read places text below count is few =
+    let parts = cut_digits_of is.whole is.fraction is.units is.whole_is in
+    let front = fine_front is.whole is.no_zero in
+    let back = fraction_read places is.fraction is.parts is.short is.fraction_is in
+    let small : leb 1000 is.units ≡ false = grind only (few) in
+    rw (parts, front, is.whole_is, back, small) (ap Some (sym is.adds_up))
+
+-- The first byte of a number with no sign is no minus sign.
+no_minus : (places : ℕ) (whole after : List ℕ) (units count : ℕ) → number whole ≡ Some units
+    → size places (whole ++ pointed after) ≡ Some count
+    → decimal places (whole ++ pointed after) ≡ Some (pos count)
+no_minus places [] after units count is _ = absurd (grind only (is))
+no_minus places (first ∷ rest) after units count is read =
+    let good : leb 48 first && leb first 57 ≡ true = grind only (is) in
+    let other : eqb first 45 ≡ false = grind only (good) in
+    rw (other, read) refl
+
+pub complete : (places : ℕ) (text : List ℕ) (below : Bool) (count : ℕ)
+    (is : IsDecimal places text below count) → is.units < 1000
+    → decimal places text ≡ Some (signed below count)
+complete places text true count is few =
+    ap (decimal places) is.written ∙ ap below_zero (size_read places text true count is few)
+complete places text false count is few =
+    ap (decimal places) is.written
+    ∙ no_minus places is.whole is.fraction is.units count is.whole_is
+        (size_read places text false count is few)
+
+-- ---- Between two numbers
+
+-- The program looks at the number with its sign, and the contract at how far from 0 it may be.
+pub inside : (places low high : ℕ) (below : Bool) (size : ℕ)
+    → neg_ℤ (pos low *ℤ pos (10 ^ places)) ≤ℤ signed below size
+    → signed below size ≤ℤ pos high *ℤ pos (10 ^ places)
+    → size ≤ cond below low high * 10 ^ places
+inside places low high true size above _ = grind only (above, integers)
+inside places low high false size _ under = grind only (under, integers)
+
+pub from_inside : (places low high : ℕ) (below : Bool) (size : ℕ)
+    → size ≤ cond below low high * 10 ^ places
+    → (neg_ℤ (pos low *ℤ pos (10 ^ places)) ≤ℤ signed below size)
+      × (signed below size ≤ℤ pos high *ℤ pos (10 ^ places))
+from_inside places low high true size most = (grind only (most, integers), grind only (integers))
+from_inside places low high false size most = (grind only (integers), grind only (most, integers))
+
+-- What is not above 180 is read.
+pub few_units : (places : ℕ) (text : List ℕ) (below : Bool) (size bound : ℕ)
+    (is : IsDecimal places text below size) → size ≤ bound * 10 ^ places → bound ≤ 180
+    → is.units < 1000
+few_units places text below size bound is most small =
+    let some : 0 < 10 ^ places = one-le-pow places 10 omega in
+    let whole : is.units * 10 ^ places ≤ bound * 10 ^ places =
+        omega only (is.adds_up, most) in
+    let units : is.units ≤ bound = le_of_mul-le-mul_right whole some in
+    omega only (units, small)

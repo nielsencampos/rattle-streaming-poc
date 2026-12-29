@@ -1,0 +1,269 @@
+-- What a tool gets has only one outcome: a question or a sentence, and always the same. So what is
+-- good is never refused, and what is wrong never goes to PostgreSQL.
+
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.json.specs.Value use Value
+from Rattle.mcp.specs.Asking use
+    AllGo, Asks, OneStops, Refuses, disagrees, fits, is_day, is_of, question
+from Rattle.mcp.specs.Decimals use signed
+from Rattle.mcp.specs.Lemmas.Decimals use complete, few_units
+from Rattle.mcp.specs.Lemmas.Times use guessed
+from Rattle.mcp.specs.Queries use types
+from Rattle.mcp.specs.Reading use decimal, guess
+from Rattle.mcp.specs.Times use moment_text, seconds
+from Rattle.mcp.specs.Tools use name, takes
+from Rattle.mcp.specs.Values use Goes, Is, IsBy, IsId, IsMoment, IsNumber, IsWhole, Stops, otherwise
+from Rattle.mcp.types use
+    asking-Question as Question, queries-Query as Query, sentences-Sentence as Sentence,
+    tools-Argument as Argument, tools-Tool as Tool, values-Held as Held
+from Rattle.tremor_mcp.specs.Protocol use given
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIntegers.Integer use pos
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], map, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- One value
+
+one_moment : (value : Value) (a b : Held) → IsMoment value a → IsMoment value b → a ≡ b
+one_moment value a b (one, it, is, right, held) (other, that, same, good, kept) =
+    let texts : one ≡ other = cc only (is, same) in
+    let read : Some it ≡ Some that =
+        sym (guessed one it right) ∙ ap guess texts ∙ guessed other that good in
+    let times : it ≡ that = cc only (read) in
+    held ∙ ap (λ t. Held.Time (moment_text t) (seconds t)) times ∙ sym kept
+
+within : (low high : ℕ) → low ≤ 180 → high ≤ 180 → (below : Bool) → cond below low high ≤ 180
+within low high few _ true = few
+within low high _ few false = few
+
+one_number : (places low high : ℕ) (value : Value) (a b : Held) → low ≤ 180 → high ≤ 180
+    → IsNumber places low high value a → IsNumber places low high value b → a ≡ b
+one_number places low high value a b few_low few_high
+    (one, below, size, is, right, most, held) (other, under, count, same, good, top, kept) =
+    let texts : one ≡ other = cc only (is, same) in
+    let first = complete places one below size right
+      (few_units places one below size (cond below low high) right most
+        (within low high few_low few_high below)) in
+    let second = complete places other under count good
+      (few_units places other under count (cond under low high) good top
+        (within low high few_low few_high under)) in
+    let read : Some (signed below size) ≡ Some (signed under count) =
+        sym first ∙ ap (decimal places) texts ∙ second in
+    let sizes : signed below size ≡ signed under count = cc only (read) in
+    held ∙ ap (λ t. Held.Decimal t (signed below size)) texts ∙ ap (Held.Decimal other) sizes
+      ∙ sym kept
+
+one_whole : (most : ℕ) (value : Value) (a b : Held) → IsWhole most value a → IsWhole most value b
+    → a ≡ b
+one_whole most value a b (one, count, is, read, _, _, held) (other, that, same, found, _, _, kept) =
+    cc only (is, same, read, found, held, kept)
+
+one_id : (value : Value) (a b : Held) → IsId value a → IsId value b → a ≡ b
+one_id value a b (one, is, _, _, _, held) (other, same, _, _, _, kept) =
+    cc only (is, same, held, kept)
+
+one_by : (value : Value) (a b : Held) → IsBy value a → IsBy value b → a ≡ b
+one_by value a b (one, is, _, held) (other, same, _, kept) = cc only (is, same, held, kept)
+
+one_value : (argument : Argument) (value : Value) (a b : Held) → Is argument value a
+    → Is argument value b → a ≡ b
+one_value Argument.Start = one_moment
+one_value Argument.End = one_moment
+one_value Argument.MinLatitude = λ v a b. one_number 6 90 90 v a b omega omega
+one_value Argument.MaxLatitude = λ v a b. one_number 6 90 90 v a b omega omega
+one_value Argument.MinLongitude = λ v a b. one_number 6 180 180 v a b omega omega
+one_value Argument.MaxLongitude = λ v a b. one_number 6 180 180 v a b omega omega
+one_value Argument.MinMagnitude = λ v a b. one_number 2 3 10 v a b omega omega
+one_value Argument.MaxMagnitude = λ v a b. one_number 2 3 10 v a b omega omega
+one_value Argument.Days = one_whole 150000
+one_value Argument.EventId = one_id
+one_value Argument.By = one_by
+one_value Argument.Limit = one_whole 100
+
+-- The same, if it may be missing.
+one_goes : (argument : Argument) (found : Option Value) (a b : Held) → Goes argument found a
+    → Goes argument found b → a ≡ b
+one_goes argument None a b first second = cc only (first, second)
+one_goes argument (Some value) a b first second = one_value argument value a b first second
+
+-- What is good has no sentence.
+never_both : (argument : Argument) (found : Option Value) (held : Held) (why : Sentence)
+    → Goes argument found held → ¬ (Stops argument found why)
+never_both argument None held why goes (none, _) = absurd (cc only (goes, none))
+never_both argument (Some value) held why goes (bad, _) = bad held goes
+
+one_stop : (argument : Argument) (found : Option Value) (a b : Sentence) → Stops argument found a
+    → Stops argument found b → a ≡ b
+one_stop argument None a b (_, first) (_, second) = first ∙ sym second
+one_stop argument (Some value) a b (_, first) (_, second) = first ∙ sym second
+
+-- ---- All of them
+
+one_list : (came : Value) (arguments : List Argument) (a b : List Held) → AllGo came arguments a
+    → AllGo came arguments b → a ≡ b
+one_list came [] a b first second = first ∙ sym second
+one_list came (argument ∷ rest) a b (one, more, is, goes, all) (other, others, same, good, every) =
+    let head = one_goes argument (given (name argument) came) one other goes good in
+    let tail = one_list came rest more others all every in
+    is ∙ ap (λ held. held ∷ more) head ∙ ap (λ held. other ∷ held) tail ∙ sym same
+
+no_stop : (came : Value) (arguments : List Argument) (held : List Held) (why : Sentence)
+    → AllGo came arguments held → ¬ (OneStops came arguments why)
+no_stop came [] held why _ stops = stops
+no_stop came (argument ∷ rest) held why (one, _, _, goes, _) (inl stops) =
+    never_both argument (given (name argument) came) one why goes stops
+no_stop came (argument ∷ rest) held why (_, more, _, _, all) (inr (_, _, stops)) =
+    no_stop came rest more why all stops
+
+one_reason : (came : Value) (arguments : List Argument) (a b : Sentence)
+    → OneStops came arguments a → OneStops came arguments b → a ≡ b
+one_reason came [] a b first _ = absurd first
+one_reason came (argument ∷ rest) a b (inl first) (inl second) =
+    one_stop argument (given (name argument) came) a b first second
+one_reason came (argument ∷ rest) a b (inl first) (inr (held, goes, _)) =
+    absurd (never_both argument (given (name argument) came) held a goes first)
+one_reason came (argument ∷ rest) a b (inr (held, goes, _)) (inl second) =
+    absurd (never_both argument (given (name argument) came) held b goes second)
+one_reason came (argument ∷ rest) a b (inr (_, _, first)) (inr (_, _, second)) =
+    one_reason came rest a b first second
+
+-- ---- The types
+
+-- What PostgreSQL waits for in the place of each argument.
+abbrev type_of : Argument → ℕ
+type_of Argument.Days = 23
+type_of Argument.Limit = 23
+type_of _ = 25
+
+number_fits : (places low high : ℕ) (value : Value) (held : Held)
+    → IsNumber places low high value held → is_of 25 held ≡ true
+number_fits places low high value held (_, _, _, _, _, _, is) = ap (is_of 25) is
+
+moment_fits : (value : Value) (held : Held) → IsMoment value held → is_of 25 held ≡ true
+moment_fits value held (_, _, _, _, is) = ap (is_of 25) is
+
+whole_fits : (most : ℕ) (value : Value) (held : Held) → IsWhole most value held
+    → is_of 23 held ≡ true
+whole_fits most value held (_, _, _, _, _, _, is) = ap (is_of 23) is
+
+value_fits : (argument : Argument) (value : Value) (held : Held) → Is argument value held
+    → is_of (type_of argument) held ≡ true
+value_fits Argument.Start = moment_fits
+value_fits Argument.End = moment_fits
+value_fits Argument.MinLatitude = number_fits 6 90 90
+value_fits Argument.MaxLatitude = number_fits 6 90 90
+value_fits Argument.MinLongitude = number_fits 6 180 180
+value_fits Argument.MaxLongitude = number_fits 6 180 180
+value_fits Argument.MinMagnitude = number_fits 2 3 10
+value_fits Argument.MaxMagnitude = number_fits 2 3 10
+value_fits Argument.Days = whole_fits 150000
+value_fits Argument.EventId = λ _ _ (_, _, _, _, _, is). ap (is_of 25) is
+value_fits Argument.By = λ _ _ (_, _, _, is). ap (is_of 25) is
+value_fits Argument.Limit = whole_fits 100
+
+one_fits : (type : ℕ) (one held : Held) → Some one ≡ Some held → is_of type one ≡ true
+    → is_of type held ≡ true
+one_fits type one held is good = cc only (is, good)
+
+missing_fits : (argument : Argument) (held : Held) → otherwise argument ≡ Some held
+    → is_of (type_of argument) held ≡ true
+missing_fits Argument.Start held is = one_fits 25 Held.Missing held is refl
+missing_fits Argument.End held is = one_fits 25 Held.Missing held is refl
+missing_fits Argument.MinLatitude held is = one_fits 25 Held.Missing held is refl
+missing_fits Argument.MaxLatitude held is = one_fits 25 Held.Missing held is refl
+missing_fits Argument.MinLongitude held is = one_fits 25 Held.Missing held is refl
+missing_fits Argument.MaxLongitude held is = one_fits 25 Held.Missing held is refl
+missing_fits Argument.MinMagnitude held is = one_fits 25 Held.Missing held is refl
+missing_fits Argument.MaxMagnitude held is = one_fits 25 Held.Missing held is refl
+missing_fits Argument.Days held is = one_fits 23 (Held.Whole (pos 7)) held is refl
+missing_fits Argument.EventId held is = absurd (cc only (is))
+missing_fits Argument.By held is = absurd (cc only (is))
+missing_fits Argument.Limit held is = one_fits 23 (Held.Whole (pos 20)) held is refl
+
+goes_fits : (argument : Argument) (found : Option Value) (held : Held) → Goes argument found held
+    → is_of (type_of argument) held ≡ true
+goes_fits argument None held goes = missing_fits argument held goes
+goes_fits argument (Some value) held goes = value_fits argument value held goes
+
+all_fit : (came : Value) (arguments : List Argument) (held : List Held)
+    → AllGo came arguments held → fits (map type_of arguments) held ≡ true
+all_fit came [] held is = ap (fits []) is
+all_fit came (argument ∷ rest) held (one, more, is, goes, all) =
+    ap (fits (map type_of (argument ∷ rest))) is
+    ∙ ap (λ first. first && fits (map type_of rest) more)
+      (goes_fits argument (given (name argument) came) one goes)
+    ∙ all_fit came rest more all
+
+-- The two queries of `earthquake_counts` wait for the same.
+either_way : (by_day : Bool) (rest : List Held) → fits [ 25, 25 ] rest ≡ true
+    → fits (types (cond by_day Query.CountsByDay Query.CountsByMagnitude)) rest ≡ true
+either_way true rest is = is
+either_way false rest is = is
+
+-- Each value of a question is one that its query waits for, and none is missing or left over.
+pub question_fits : (tool : Tool) (came : Value) (asked : Question) → Asks tool came asked
+    → fits (types asked.query) asked.values ≡ true
+question_fits Tool.DataFreshness came asked (held, _, all, _, is) =
+    ap (λ one. fits (types one.query) one.values) is ∙ all_fit came [] held all
+question_fits Tool.EarthquakeRevisions came asked (held, _, all, _, is) =
+    ap (λ one. fits (types one.query) one.values) is
+    ∙ all_fit came (takes Tool.EarthquakeRevisions) held all
+question_fits Tool.GetEarthquake came asked (held, _, all, _, is) =
+    ap (λ one. fits (types one.query) one.values) is
+    ∙ all_fit came (takes Tool.GetEarthquake) held all
+question_fits Tool.LargestEarthquakes came asked (held, _, all, _, is) =
+    ap (λ one. fits (types one.query) one.values) is
+    ∙ all_fit came (takes Tool.LargestEarthquakes) held all
+question_fits Tool.ListRejectedEvents came asked (held, _, all, _, is) =
+    ap (λ one. fits (types one.query) one.values) is
+    ∙ all_fit came (takes Tool.ListRejectedEvents) held all
+question_fits Tool.SearchEarthquakes came asked (held, _, all, _, is) =
+    ap (λ one. fits (types one.query) one.values) is
+    ∙ all_fit came (takes Tool.SearchEarthquakes) held all
+question_fits Tool.EarthquakeCounts came asked (held, _, (by_what, rest, whole, _, all), _, is) =
+    ap (λ one. fits (types one.query) one.values)
+      (is ∙ ap (question Tool.EarthquakeCounts) whole)
+    ∙ either_way (is_day by_what) rest (all_fit came [ Argument.Start, Argument.End ] rest all)
+
+-- ---- The outcome
+
+-- There is only one question.
+pub one_question : (tool : Tool) (came : Value) (a b : Question) → Asks tool came a
+    → Asks tool came b → a ≡ b
+one_question tool came a b (one, _, all, _, is) (other, _, every, _, same) =
+    is ∙ ap (question tool) (one_list came (takes tool) one other all every) ∙ sym same
+
+-- What is good is not refused.
+pub good_is_asked : (tool : Tool) (came : Value) (asked : Question) (why : Sentence)
+    → Asks tool came asked → ¬ (Refuses tool came why)
+good_is_asked tool came asked why (_, known, _, _, _) (inl (unknown, _)) =
+    absurd (cc only (known, unknown))
+good_is_asked tool came asked why (held, _, all, _, _) (inr (inl (_, stops))) =
+    no_stop came (takes tool) held why all stops
+good_is_asked tool came asked why (held, _, all, none, _) (inr (inr (other, _, every, some))) =
+    let same = one_list came (takes tool) held other all every in
+    absurd (cc only (sym none ∙ ap (disagrees tool) same ∙ some))
+
+-- What is wrong has only one sentence.
+pub one_sentence : (tool : Tool) (came : Value) (a b : Sentence) → Refuses tool came a
+    → Refuses tool came b → a ≡ b
+one_sentence tool came a b (inl (_, first)) (inl (_, second)) = first ∙ sym second
+one_sentence tool came a b (inl (unknown, _)) (inr (inl (known, _))) =
+    absurd (cc only (known, unknown))
+one_sentence tool came a b (inl (unknown, _)) (inr (inr (_, known, _, _))) =
+    absurd (cc only (known, unknown))
+one_sentence tool came a b (inr (inl (known, _))) (inl (unknown, _)) =
+    absurd (cc only (known, unknown))
+one_sentence tool came a b (inr (inr (_, known, _, _))) (inl (unknown, _)) =
+    absurd (cc only (known, unknown))
+one_sentence tool came a b (inr (inl (_, first))) (inr (inl (_, second))) =
+    one_reason came (takes tool) a b first second
+one_sentence tool came a b (inr (inl (_, stops))) (inr (inr (held, _, all, _))) =
+    absurd (no_stop came (takes tool) held a all stops)
+one_sentence tool came a b (inr (inr (held, _, all, _))) (inr (inl (_, stops))) =
+    absurd (no_stop came (takes tool) held b all stops)
+one_sentence tool came a b (inr (inr (held, _, all, first))) (inr (inr (other, _, every, second))) =
+    let same = one_list came (takes tool) held other all every in
+    cc only (sym first ∙ ap (disagrees tool) same ∙ second)

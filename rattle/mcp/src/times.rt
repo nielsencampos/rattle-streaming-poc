@@ -1,0 +1,217 @@
+//! Times: a day or a moment, in UTC, as the assistant writes it and as PostgreSQL gets it.
+//!
+//! `leap` and `month_days` are small copies of the ones of `log`, whose calendar is not public. The
+//! rules are the same ones, `Rattle.log.specs.Calendar`.
+
+ghost { use Rattle.log.specs.Calendar as calendar };
+ghost { use Rattle.mcp.specs.Reading as reading };
+ghost { use Rattle.mcp.specs.Times as rules };
+
+/// A time, by its parts. It may be one that does not exist, such as the month 13.
+#[derive(Clone, Copy)]
+pub struct Moment {
+    /// The year.
+    pub year: u32,
+    /// The month, from 1 on.
+    pub month: u32,
+    /// The day of the month, from 1 on.
+    pub day: u32,
+    /// The hour, from 0 on.
+    pub hour: u32,
+    /// The minute, from 0 on.
+    pub minute: u32,
+    /// The second, from 0 on.
+    pub second: u32,
+}
+
+/// Whether a year has a 29th of February.
+///
+/// Args:
+///     year: The year.
+///
+/// Returns:
+///     True only if it has.
+fn leap(year: u32) -> bool
+    ensures { result ≡ calendar.leap year }
+{
+    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+}
+
+/// How many days a month has.
+///
+/// Args:
+///     year: The year, which matters only for February.
+///     month: The month, from 1 to 12.
+///
+/// Returns:
+///     Its days.
+fn month_days(year: u32, month: u32) -> u32
+    ensures { result ≡ calendar.month_days year month }
+{
+    match month {
+        2 => if leap(year) { 29 } else { 28 },
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+/// The number of two digits.
+///
+/// Args:
+///     tens: The first digit. What is not a digit gives some number too.
+///     ones: The second one.
+///
+/// Returns:
+///     The number.
+fn pair(tens: u8, ones: u8) -> u32
+    ensures { result ≡ (tens - 48) * 10 + (ones - 48) }
+{
+    (tens as u32).saturating_sub(48) * 10 + (ones as u32).saturating_sub(48)
+}
+
+/// Takes the numbers out of their places. It does not look at what is between them, nor at what
+/// they are.
+///
+/// Args:
+///     text: The text.
+///
+/// Returns:
+///     The time that the text is, if it is one, or `None` if it has the size of none.
+fn guess(text: &[u8]) -> Option<Moment>
+    ensures { result ≡ reading.guess text.now }
+{
+    match *text {
+        [a, b, c, d, _, e, f, _, g, h] => Some(Moment {
+            year: pair(a, b) * 100 + pair(c, d),
+            month: pair(e, f),
+            day: pair(g, h),
+            hour: 0,
+            minute: 0,
+            second: 0,
+        }),
+        [a, b, c, d, _, e, f, _, g, h, _, i, j, _, k, l, _, m, n, _] => Some(Moment {
+            year: pair(a, b) * 100 + pair(c, d),
+            month: pair(e, f),
+            day: pair(g, h),
+            hour: pair(i, j),
+            minute: pair(k, l),
+            second: pair(m, n),
+        }),
+        _ => None,
+    }
+}
+
+/// Whether a time exists.
+///
+/// Args:
+///     it: The time.
+///
+/// Returns:
+///     True only if its day is in the calendar, from the year 1 to 9999, and its hour is of a day.
+fn exists(it: Moment) -> bool
+    ensures yes { result ≡ true → rules.Exists it }
+    ensures no { result ≡ false → rules.Exists it → ⊥ }
+{
+    1 <= it.year
+        && it.year <= 9999
+        && 1 <= it.month
+        && it.month <= 12
+        && 1 <= it.day
+        && it.day <= month_days(it.year, it.month)
+        && it.hour < 24
+        && it.minute < 60
+        && it.second < 60
+}
+
+/// Writes a digit.
+///
+/// Args:
+///     number: The number, whose last digit is the one to write.
+///
+/// Returns:
+///     The digit, in ASCII.
+fn digit(number: u32) -> u8
+    ensures { result ≡ 48 + number % 10 }
+{
+    b'0' + (number % 10) as u8
+}
+
+/// Writes a time.
+///
+/// Args:
+///     it: The time, which exists.
+///
+/// Returns:
+///     Its text, `YYYY-MM-DDThh:mm:ssZ`.
+pub(crate) fn write(it: Moment) -> [u8; 20]
+    requires { rules.Exists it }
+    ensures { result ≡ rules.moment_text it }
+{
+    let (year, month, day) = (it.year, it.month, it.day);
+    let (hour, minute, second) = (it.hour, it.minute, it.second);
+    [
+        digit(year / 1000),
+        digit(year / 100),
+        digit(year / 10),
+        digit(year),
+        b'-',
+        digit(month / 10),
+        digit(month),
+        b'-',
+        digit(day / 10),
+        digit(day),
+        b'T',
+        digit(hour / 10),
+        digit(hour),
+        b':',
+        digit(minute / 10),
+        digit(minute),
+        b':',
+        digit(second / 10),
+        digit(second),
+        b'Z',
+    ]
+}
+
+/// Reads a time.
+///
+/// Args:
+///     text: A text.
+///
+/// Returns:
+///     The time that it is, or `None` if it is not one.
+pub(crate) fn read(text: &[u8]) -> Option<Moment>
+    ensures found { (it : _) → result ≡ Some it → rules.IsTime text.now it }
+    ensures only { (it : _) → rules.IsTime text.now it → result ≡ Some it }
+{
+    let it = guess(text)?;
+    if !exists(it) {
+        return None;
+    }
+    let whole = write(it);
+    if *text == whole[..] || *text == whole[..10] {
+        Some(it)
+    } else {
+        None
+    }
+}
+
+/// The seconds of a time since the first moment of the year 1.
+///
+/// Args:
+///     it: The time, which exists.
+///
+/// Returns:
+///     The seconds, with 86,400 for every day.
+pub(crate) fn seconds(it: Moment) -> u64
+    requires { rules.Exists it }
+    ensures { result ≡ rules.seconds it }
+{
+    let years = it.year - 1;
+    let mut days = years * 365 + years / 4 - years / 100 + years / 400;
+    for month in 1..it.month {
+        days += month_days(it.year, month);
+    }
+    days += it.day - 1;
+    days as u64 * 86400 + (it.hour * 3600 + it.minute * 60 + it.second) as u64
+}
