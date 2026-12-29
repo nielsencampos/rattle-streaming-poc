@@ -135,4 +135,6 @@ The maintainer chose who to thank, and asked the assistant for the words. They c
 
 **What the reviews of the report found.** `ponytail-review` did all the sums again from the raw files, and `ponytail-audit` compared the report with the rest of the project. No new defect in the code. But some sentences said more than the numbers: that one run of each is enough to see the 8%, that the decimals were the only suspect of the slower saving, when the consumer in Rattle itself also works more there, and that almost all the refused records are at the start. The report now says what is known.
 
+**What the maintainer decided after reading the list.** The plan no longer says that the report is to come, nor that the first run wrote twice as much. And the report has its own place in the menu of the site, and not in "More". It is an exception to the freeze ([decision 73](../adr/0073-nothing-that-runs-changes.md)), only for the menu.
+
 **Not checked:** how much of the slower saving of Rattle comes from PostgreSQL and how much from the consumer, the reading and the decoding by themselves, and why Rattle uses less network. The first two need new code, which is frozen.

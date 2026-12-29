@@ -17,7 +17,7 @@ Pero el plan todavía pedía código nuevo: un comando para las nueve ejecucione
 
 ## Decisión
 
-**La segunda.** El código, las pruebas y las imágenes quedan como están en la `v0.4.0`. Si una revisión encuentra un defecto en ellos, va al diario y al responsable del proyecto, y no se corrige. Solo dos cosas que no son texto pueden cambiar: el número de la versión, en `pyproject.toml` y `uv.lock`, y las palabras en las que LanguageTool se equivoca, en `scripts/text_check.toml`.
+**La segunda.** El código, las pruebas y las imágenes quedan como están en la `v0.4.0`. Si una revisión encuentra un defecto en ellos, va al diario y al responsable del proyecto, y no se corrige. Solo dos cosas que no son texto pueden cambiar: el número de la versión, en `pyproject.toml` y `uv.lock`, y las palabras en las que LanguageTool se equivoca, en `scripts/text_check.toml`. Desde el 29/12/2026, el menú del sitio también puede cambiar, por decisión del responsable del proyecto, para que el informe y el artículo tengan un lugar en él.
 
 **Las nueve ejecuciones usan un solo PostgreSQL,** con una base de datos y nueve esquemas, para que el SQL pueda comparar sus filas. También usan un solo Kafka, con el tópico llenado una vez. `scripts/rehearse.py` hace un ciclo, siempre en el mismo orden, y crea un PostgreSQL nuevo cada vez. Así que un programa corto, fuera del repositorio, usa sus funciones sin cambiarlas, y el informe muestra su texto.
 

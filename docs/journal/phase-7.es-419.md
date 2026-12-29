@@ -135,4 +135,6 @@ El responsable eligió a quién agradecer y le pidió las palabras al asistente.
 
 **Lo que encontraron las revisiones del informe.** `ponytail-review` hizo de nuevo todas las cuentas a partir de los archivos en bruto, y `ponytail-audit` comparó el informe con el resto del proyecto. Ningún defecto nuevo en el código. Pero algunas frases decían más que los números: que una ejecución de cada uno basta para ver el 8%, que los decimales eran el único sospechoso de la demora al guardar, cuando el propio consumer en Rattle también trabaja más ahí, y que casi todos los registros rechazados están al comienzo. El informe ahora dice lo que se sabe.
 
+**Lo que decidió el responsable del proyecto después de leer la lista.** El plan ya no dice que el informe está por llegar, ni que la primera ejecución escribió el doble. Y el informe tiene su propio lugar en el menú del sitio, y no en "Más". Es una excepción al congelamiento ([decisión 73](../adr/0073-nothing-that-runs-changes.es-419.md)), solo para el menú.
+
 **No verificado:** cuánto de la demora de Rattle al guardar viene de PostgreSQL y cuánto del consumer, la lectura y la decodificación por separado, y por qué Rattle usa menos red. Los dos primeros piden código nuevo, que está congelado.

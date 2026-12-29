@@ -135,4 +135,6 @@ O mantenedor escolheu a quem agradecer e pediu as palavras ao assistente. Elas p
 
 **O que as revisões do relatório acharam.** A `ponytail-review` refez todas as contas a partir dos arquivos brutos, e a `ponytail-audit` comparou o relatório com o resto do projeto. Nenhum defeito novo no código. Mas algumas frases diziam mais que os números: que uma execução de cada um basta para ver os 8%, que os decimais eram o único suspeito da demora ao salvar, quando o próprio consumer em Rattle também trabalha mais ali, e que quase todos os registros recusados estão no começo. O relatório agora diz o que se sabe.
 
+**O que o mantenedor decidiu depois de ler a lista.** O plano não diz mais que o relatório está por vir, nem que a primeira execução gravou o dobro. E o relatório tem um lugar próprio no menu do site, e não em "Mais". É uma exceção ao congelamento ([decisão 73](../adr/0073-nothing-that-runs-changes.pt-BR.md)), só para o menu.
+
 **Não conferido:** quanto da demora do Rattle ao salvar vem do PostgreSQL e quanto vem do consumer, a leitura e a decodificação sozinhas, e por que o Rattle usa menos rede. Os dois primeiros pedem código novo, que está congelado.
