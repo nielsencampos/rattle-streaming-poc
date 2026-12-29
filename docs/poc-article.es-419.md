@@ -42,7 +42,7 @@ Antes que nada, tenía curiosidad por saber qué es el vibe coding [14] en su es
 #### ¿Por qué terremotos? ¿Por qué Rattle?
 
 - Para producir material "de experto", decidí ir por mi propia área en TI: Ingeniería de Plataformas de Datos.
-- Elegí Rattle porque era un lenguaje de programación nuevo, lanzado solo seis días antes del primer commit de este proyecto, y era perfecto para mi intención de explorar un "Mundo Feliz".
+- Elegí Rattle porque era un lenguaje de programación nuevo, lanzado solo seis días antes del primer commit de este proyecto, y era perfecto para mi intención de explorar un "Brave New World" (Un mundo feliz).
 - Después llegó el primer hito: ¿qué podía usar sin sufrir, ni causar problemas legales a nadie? Así que, desde el comienzo, mi investigación fue sobre qué datos podía usar, y cuál era lo más desafiante que podía construir: streaming, con Kafka. Después de investigar un poco, encontré el sitio del USGS, y vi que podía usar sus datos en esta POC.
 
 #### ¿Qué esperaba, antes de empezar?
