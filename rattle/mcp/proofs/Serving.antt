@@ -10,12 +10,12 @@ from Rattle.mcp.specs.Calls use Quiet
 from Rattle.mcp.specs.Feeding use Stands
 from Rattle.mcp.specs.Hearing use Heard
 from RattleStatements.Proofs.OwnCalls use own_steps
-from Rattle.mcp.specs.Lemmas.Calls use and_then, none_yet, ticks
+from Rattle.mcp.specs.Lemmas.Calls use and_then, none_yet
 from Rattle.mcp.specs.Lemmas.Feeding use is_next
 from Rattle.mcp.specs.Serving use
-    Alone, Conversed, Means, Next, Served, Serving, Stopped, after_lines, alone, answered, answers,
-    asks, begins, closes, converses, cut, handles, hears, inquires, leaves, rests, silent, so_far,
-    unanswered, unread, waits, without
+    Alone, Conversed, Means, Next, Served, Serving, after_lines, alone, answered, answers, asks,
+    begins, closes, cut, handles, hears, inquires, rests, silent, so_far, unanswered, unread, waits,
+    without
 from Rattle.mcp.types use
     feeding-Feed as Feed, tools-Tool as Tool, trying-Database as Database, waiting-End as End
 from Rattle.pg_client.types use connection-Connection as Connection
@@ -35,42 +35,31 @@ no_tool {tool = tool} none some =
 
 -- ---- A question
 
-pub serving-consult-io-why-always : needs.serving-consult-io-why-always-goal
-serving-consult-io-why-always known =
-    own_steps λ now quiet. waits (and_then known.is_ready.ensures.io quiet)
-
-pub serving-consult-io-returns-then-is_ready : needs.serving-consult-io-returns-then-is_ready-goal
-serving-consult-io-returns-then-is_ready known =
-    record { plain = tt; io = leaves _ (and_then known.is_ready.ensures.io known.why.ensures.io); }
-
 pub serving-consult-io-inquire-outcome-always
     : needs.serving-consult-io-inquire-outcome-always-goal
 serving-consult-io-inquire-outcome-always known =
-    own_steps λ now inquiring. inquires _ known.is_ready.ensures.io inquiring
+    own_steps λ now inquiring. inquires inquiring
 
-pub serving-consult-io-why-then-is_cut-always
-    : needs.serving-consult-io-why-then-is_cut-always-goal
-serving-consult-io-why-then-is_cut-always known =
-    own_steps λ now quiet.
-      rests _ _ _ _ known.is_ready.ensures.io known.inquire-outcome.ensures.io quiet
+pub serving-consult-io-why-always : needs.serving-consult-io-why-always-goal
+serving-consult-io-why-always known =
+    own_steps λ now quiet. rests _ _ _ known.inquire-outcome.ensures.io quiet
 
 pub serving-consult-io-returns-then-is_cut : needs.serving-consult-io-returns-then-is_cut-goal
 serving-consult-io-returns-then-is_cut known =
     record {
       plain = tt;
-      io = cut _ _ _ _ _ known.is_ready.ensures.io known.inquire-outcome.ensures.io
-        (sym known.is_cut.ensures.value ∙ known.if-is_cut.is) known.why-then-is_cut.ensures.io;
+      io = cut _ _ _ _ known.inquire-outcome.ensures.io
+        (sym known.is_cut.ensures.value ∙ known.if-is_cut.is) known.why.ensures.io;
     }
 
 pub serving-consult-io-time_now-always : needs.serving-consult-io-time_now-always-goal
 serving-consult-io-time_now-always known =
-    own_steps λ now quiet.
-      rests _ _ _ _ known.is_ready.ensures.io known.inquire-outcome.ensures.io quiet
+    own_steps λ now quiet. rests _ _ _ known.inquire-outcome.ensures.io quiet
 
 pub serving-consult-io-tell-always : needs.serving-consult-io-tell-always-goal
 serving-consult-io-tell-always known =
     own_steps λ now quiet.
-      rests _ _ _ _ known.is_ready.ensures.io known.inquire-outcome.ensures.io
+      rests _ _ _ known.inquire-outcome.ensures.io
         (and_then known.time_now.ensures.io quiet)
 
 pub serving-consult-io-returns : needs.serving-consult-io-returns-goal
@@ -78,7 +67,7 @@ serving-consult-io-returns known =
     let tells = rw (known.as_str.ensures.value) at known.answer-answer.ensures.line in
     record {
       plain = tt;
-      io = answered _ _ _ _ _ _ _ known.is_ready.ensures.io known.inquire-outcome.ensures.io
+      io = answered _ _ _ _ _ _ known.inquire-outcome.ensures.io
         (and_then known.time_now.ensures.io known.tell.ensures.io) known.said-text.ensures.value
         (_, known.whole.ensures.value, tells);
     }

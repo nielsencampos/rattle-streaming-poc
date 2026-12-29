@@ -6,7 +6,6 @@ pub mod Guarantee
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 from Rattle.mcp_server.crate.needs use main-returns-goal
 from Rattle.std.specs.Lemmas.Claims use only_own
-from std.Path use refl, ◌≡◌
 
 pub main-returns {𝓁} : main-returns-goal {𝓁}
 main-returns known log ends =

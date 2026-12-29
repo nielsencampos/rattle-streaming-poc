@@ -351,3 +351,44 @@ All were refused, and the copy with no change was accepted in each round. The 6 
 **Mistakes in the work:** the first round of broken programs took almost 8 minutes, since a new folder makes Bazel prove Rattle's whole standard library again. The next ones had 8 programs each, in the same folder.
 
 **Not checked:** a real PostgreSQL, which comes with the program. The CI has no compiler of Rattle, so it does not prove or test this folder, and only checks its copies and its comments.
+
+## The MCP server in Rattle, the whole program
+
+2026-12-28 and 2026-12-29, on the mini PC. `rattle/mcp` now reads its input, asks PostgreSQL and answers, and `rattle/mcp/program` is the executable. [Decision 72](../adr/0072-when-the-mcp-server-in-rattle-leaves.md) says when it leaves.
+
+**Proved, for all the system calls of the process, from the first one, and at any moment:**
+
+- A question goes to PostgreSQL only for a line that came in the input, that is a good call of a tool that exists, with good arguments. It is the question of those arguments.
+- It goes at most twice, and the second time only if the connection fell after the first one.
+- The lines are handled in the order of the input, and each answer goes out whole before the next line. The text of a good answer is the one that PostgreSQL gave, byte by byte.
+- After an error of the client there is no connection left, and one that is there at the end closes once. Nothing panics.
+
+`specs/Serving.antt` and `specs/Running.antt` say this, and can be read with the [contract](../mcp.md) at the side.
+
+**Only tested:** the times, the exit codes, what the log says, that the server leaves, and that Linux and PostgreSQL do what they say. `scripts/check_mcp.py`, which is new, has 28 cases: an input in pieces, in a file and in a terminal, lines of 64 KiB and of 64 MiB, an output and a log that nobody reads, closed descriptors, and an end in the middle of a question. With 20 answers of almost 1 MiB, the server used about 5 MiB of memory at most. Its first answer came in at most 18 ms.
+
+**The three servers answer the same** in `compare_mcp.py`. One step of it had to change. The question of more than 5 seconds came when no connection was open, with a table locked. The one in Rattle prepares all its questions when it connects, so the lock stopped the connection, and the sentence was another one. Now a good question comes before the lock.
+
+**What got stuck:** the claim about the whole program was refused at first, since a `main` with the mark `#[unconfined]` cannot promise anything. Without the mark it can, because what it calls says what it does. The rest was slow, but nothing had to become weaker.
+
+**So the code was broken on purpose, 48 times:**
+
+| | 48 programs, with the code wrong |
+|---|---|
+| A goal was not proved | 22 |
+| The proof only stopped fitting the new text | 13 |
+| The type of the connection refused it | 1 |
+| The proof accepted it | 12 |
+
+The copy with no change was accepted in each round. The 13 of the second line are weaker evidence, and 7 of the mistakes were made again in another way. The 12 that the proof accepted are about what it does not say, such as a code, a time or what the log says. The new check or the comparison saw 11 of them. The other one changed nothing: the server looked if the input was over before it asked, and the client of PostgreSQL already sends nothing then. So that code left, and a new case tests it.
+
+**Mistakes in the work:**
+
+- The program did not write `started: waiting for questions`. The proof does not see the lines of the log, and the comparison did.
+- The server said `the answer is too large` also for a row that says that it has less than 4 bytes. The maintainer found it in the review. Now the size has to be over the limit, in the code and in the specification, and a test has the case.
+- The new check waited without end for a server that never reads. It came out with a made-up server that only sleeps.
+- The same check closed a pipe twice, and sometimes the second time closed one of another group. It failed one time in a few, each time in another place.
+
+**For the general review:** the server in Python still ran after 20 seconds in two cases: with the input open and nobody to read its output, and with a full output after the input ended. The one in Rattle leaves at once in the first case, and after 5 seconds in the second. When its terminal closes, the one in Python writes `broke: ExceptionGroup`.
+
+**Not checked:** a real assistant. There is no public image of this server yet, and the CI has no compiler of Rattle, so it does not prove it or run it.

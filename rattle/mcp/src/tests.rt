@@ -219,6 +219,7 @@ fn the_sentences_of_the_page() {
         Line::Answered { tool, ms: 45 },
         Line::Refused { tool, sentence },
         Line::AskingAgain,
+        Line::LinesLost(3),
         Line::Failed { tool, why },
         Line::InputEnded,
         Line::Signal,

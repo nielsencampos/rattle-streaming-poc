@@ -351,3 +351,44 @@ Todos foram recusados, e a cópia sem defeito foi aceita em cada rodada. Os 6 s�
 **Erros no trabalho:** a primeira rodada de programas quebrados levou quase 8 minutos, porque uma pasta nova faz o Bazel provar de novo a biblioteca padrão inteira do Rattle. As seguintes tiveram 8 programas cada, na mesma pasta.
 
 **Não verificado:** um PostgreSQL de verdade, que vem com o programa. O CI não tem o compilador do Rattle, então não prova nem testa esta pasta, e só confere as cópias e os comentários dela.
+
+## O servidor MCP em Rattle, o programa inteiro
+
+28 e 29/12/2026, no mini PC. O `rattle/mcp` agora lê a entrada, pergunta ao PostgreSQL e responde, e o `rattle/mcp/program` é o executável. A [decisão 72](../adr/0072-when-the-mcp-server-in-rattle-leaves.pt-BR.md) diz quando ele sai.
+
+**Provado, para todas as chamadas de sistema do processo, desde a primeira, e em qualquer momento:**
+
+- Uma pergunta só vai ao PostgreSQL por uma linha que veio na entrada, que é uma chamada boa de uma ferramenta que existe, com argumentos bons. Ela é a pergunta desses argumentos.
+- Ela vai no máximo duas vezes, e a segunda só se a conexão caiu depois da primeira.
+- As linhas são tratadas na ordem da entrada, e cada resposta sai inteira antes da próxima linha. O texto de uma resposta boa é o que o PostgreSQL deu, byte a byte.
+- Depois de um erro do cliente não sobra conexão, e a que existe no fim fecha uma vez. Nada entra em pânico.
+
+`specs/Serving.antt` e `specs/Running.antt` dizem isso, e podem ser lidos com o [contrato](../mcp.pt-BR.md) ao lado.
+
+**Só testado:** os tempos, os códigos de saída, qual linha do log sai, que o servidor sai, e que o Linux e o PostgreSQL fazem o que dizem. O `scripts/check_mcp.py`, que é novo, tem 28 casos: uma entrada em pedaços, em um arquivo e em um terminal, linhas de 64 KiB e de 64 MiB, uma saída e um log que ninguém lê, descritores fechados, e um fim no meio de uma pergunta. Com 20 respostas de quase 1 MiB, o servidor usou no máximo uns 5 MiB de memória. A primeira resposta veio em no máximo 18 ms.
+
+**Os três servidores respondem o mesmo** no `compare_mcp.py`. Um passo dele teve de mudar. A pergunta de mais de 5 segundos vinha quando não havia conexão aberta, com uma tabela trancada. O de Rattle prepara todas as perguntas quando se conecta, então a tranca parava a conexão, e a frase era outra. Agora uma pergunta boa vem antes da tranca.
+
+**O que travou:** a afirmação sobre o programa inteiro foi recusada no começo, porque um `main` com a marca `#[unconfined]` não pode prometer nada. Sem a marca ele pode, porque o que ele chama diz o que faz. O resto foi demorado, mas nada precisou ficar mais fraco.
+
+**Então o código foi quebrado de propósito, 48 vezes:**
+
+| | 48 programas, com o código errado |
+|---|---|
+| Um objetivo não foi provado | 22 |
+| A prova só deixou de encaixar no texto novo | 13 |
+| O tipo da conexão recusou | 1 |
+| A prova aceitou | 12 |
+
+A cópia sem mudança foi aceita em cada rodada. Os 13 da segunda linha são uma evidência mais fraca, e 7 dos erros foram feitos de novo de outro jeito. Os 12 que a prova aceitou são sobre o que ela não diz, como um código, um tempo ou uma linha do log. Juntas, a verificação nova e a comparação viram 11 deles. O outro não mudava nada: o servidor olhava se a entrada tinha acabado antes de perguntar, e o cliente do PostgreSQL já não envia nada nesse caso. Então esse código saiu, e um caso novo testa isso.
+
+**Erros no trabalho:**
+
+- O programa não escrevia `started: waiting for questions`. A prova não vê as linhas do log, e a comparação viu.
+- O servidor dizia `the answer is too large` também para uma linha do banco que diz ter menos de 4 bytes. Quem mantém o projeto achou isso na revisão. Agora o tamanho tem de passar do limite, no código e na especificação, e um teste tem o caso.
+- A verificação nova esperava sem fim por um servidor que nunca lê. Um servidor inventado, que não faz nada, mostrou isso.
+- A mesma verificação fechava um pipe duas vezes, e às vezes a segunda fechava o de outro grupo. Ela falhava só às vezes, cada vez em outro lugar.
+
+**Para a revisão geral:** o servidor em Python ainda rodava depois de 20 segundos em dois casos: com a entrada aberta e ninguém para ler a sua saída, e com a saída cheia depois do fim da entrada. O de Rattle sai na hora no primeiro caso, e depois de 5 segundos no segundo. Quando o terminal fecha, o de Python escreve `broke: ExceptionGroup`.
+
+**Não verificado:** um assistente de verdade. Ainda não há uma imagem pública deste servidor, e o CI não tem o compilador do Rattle, então não o prova nem o roda.

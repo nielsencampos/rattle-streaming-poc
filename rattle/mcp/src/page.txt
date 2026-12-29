@@ -2,6 +2,7 @@ INFO started: waiting for questions
 INFO answered: largest_earthquakes, 45 ms
 WARNING refused: largest_earthquakes, limit must be a whole number from 1 to 100
 WARNING connection lost: asking again
+WARNING 3 log lines lost
 ERROR failed: largest_earthquakes, PostgreSQL 28P01: the password is wrong
 INFO stopped: the input ended
 INFO stopped: a signal asked for it

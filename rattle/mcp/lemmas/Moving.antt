@@ -10,7 +10,7 @@ from RattleIntegers.Integer use negsuc, pos, ℤ
 from native.List use drop
 from std.Bool use Bool, false
 from std.List use List, [], ◌++◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
 -- What a call moved is what it said.
 moved : {E : Type 0} (failed : ℕ → E) (answer : ℤ) (count : ℕ)

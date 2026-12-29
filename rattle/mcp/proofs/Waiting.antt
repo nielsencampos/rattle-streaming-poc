@@ -5,24 +5,23 @@ mod Waiting {𝓁} ⦃this_target : ThisTarget⦄ where
 
 use Rattle.mcp.crate.needs {𝓁} as needs
 from Prim.Native.Nat use ℕ
-from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.mcp.specs.Calls use Puts, Quiet, begins, waits, writes
+from Rattle.mcp.specs.Calls use Quiet, begins, waits
 from Rattle.mcp.specs.Feeding use Stands
-from Rattle.mcp.specs.Hearing use Hears, ends, more_came, reads
+from Rattle.mcp.specs.Hearing use Hears, ends, more_came
 from Rattle.mcp.specs.Hearing use begins as nothing_yet, waits as waits_more
-from Rattle.mcp.specs.Lemmas.Calls use and_then, none_yet, once, told, telling
+from Rattle.mcp.specs.Lemmas.Calls use and_then, none_yet, told, telling
 from Rattle.mcp.specs.Lemmas.Moving use
     count_is, count_none, heard_more, heard_on, nothing_read, put_some
 from Rattle.std.specs.Lemmas.Io use take-drop
-from Rattle.std.specs.System.Io use Exchange, bytes_read, count_of
+from Rattle.std.specs.System.Io use bytes_read, count_of
 from Rattle.std.types use io-Errno as Errno
 from RattleSpecs.SystemCalls use next_entry, no_entries
 from RattleStatements.Proofs.OwnCalls use own_steps
 from native.List use drop, take
 from std.Bool use true
-from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.List use List, [], ◌∷◌, append-nil, append_assoc, ◌++◌
 from std.Logic use inl, inr
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
 -- An error of Linux, by its number.
 abbrev errno : ℕ → Errno

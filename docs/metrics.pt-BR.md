@@ -10,7 +10,7 @@ Quanto cada módulo de `rattle/` levou para ser escrito e provado. Cada pull req
 - **Especificação:** as linhas de `specs/`, as definições que os contratos usam.
 - **Prova:** as linhas de `proofs/` e `lemmas/`.
 - **Linhas** como o `wc -l` conta, então comentários e linhas em branco também contam.
-- **Programas auxiliares,** que só os testes usam, contam como linhas de teste do módulo a que servem, e as provas deles como provas dele. O `consumer/program` é o próprio consumer, então conta como programa.
+- **Programas auxiliares,** que só os testes usam, contam como linhas de teste do módulo a que servem, e as provas deles como provas dele. O `consumer/program` e o `mcp/program` são o próprio consumer e o próprio servidor MCP, então contam como programa.
 - **Totais:** as linhas com o total são do fim de cada fase, e não mudam depois. A linha de um módulo é de agora, então a soma dos módulos não dá os totais.
 - **Build:** o tempo do `bazel build` do módulo no mini PC, com a biblioteca padrão já no cache do Bazel. Com o cache vazio, a biblioteca soma uns 5 min 40 s ao primeiro build.
 - **Tentativas:** as execuções de `bazel run //PACOTE:NOME.dev` e `bazel build` até o build passar.
@@ -39,6 +39,6 @@ Quanto cada módulo de `rattle/` levou para ser escrito e provado. Cada pull req
 | Fase 5, no total | 5 | 4.938, e 7.010 de testes | 1.744 | 4.445 | 7 min 42 s com caches vazios, com 12 processos, e com as Fases 2 a 4 | umas 157, e 311 quebras de propósito |
 | `json` | 6 | 1.316, e 1.708 de testes | 792 | 4.295 | 9 s | umas 100, e 103 quebras de propósito |
 | `tremor_mcp` | 6 | 934, e 2.854 de testes | 584 | 391 | 6 s | umas 20, e 96 quebras de propósito |
-| `mcp` | 6 | 2.061, e 445 de testes | 804 | 867 | 8 s | umas 47, e 62 quebras de propósito |
+| `mcp` | 6 | 3.276, e 491 de testes | 1.368 | 2.145 | 10 s | umas 111, e 110 quebras de propósito |
 
 Até a Fase 4, `line` era uma parte de `client`, então a linha da Fase 3 conta os dois, como eram no fim dela. As tentativas que `line` levou naquela época estão nas de `client`. A linha da primeira parte da Fase 4 também conta `line`, e 4 quebras de propósito que estão nas de `client`. A linha da Fase 4 conta tudo das duas partes, e cada quebra de propósito uma vez só, mesmo quando ela está nas linhas de dois módulos. A linha da Fase 5 é a soma dos seus três módulos: o que a fase mudou nos mais antigos está nas linhas deles.

@@ -1264,6 +1264,7 @@ MCP_WORDS: Final[dict[str, str]] = {
     "stopped: WHY": "stopped: POSTGRES_MCP_PASSWORD is missing or empty",
     "SENTENCE": "limit must be a whole number from 1 to 100",
     "TOOL": "largest_earthquakes",
+    "LINES": "3",
     "MS": "45",
     "CODE": "28P01",
     "WHY": "the password is wrong",

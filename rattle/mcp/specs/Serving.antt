@@ -97,32 +97,28 @@ is_cut (Outcome.NotOpen (Cause.Line Broken.Signal)) = true
 is_cut (Outcome.NotAnswered (Cause.Line Broken.Signal)) = true
 is_cut _ = false
 
--- What became of a question. It may never go out, or have no answer, but only if the server leaves.
+-- What became of a question. It may have no answer, but only if the server leaves.
 pub data Consulted (server : Server) (database : Database) (call : Call) (question : Question)
     (link : Option Connection) (before after : List Exchange)
     : Result (Option (List ℕ)) End → (left : Option Connection) → Type 0 where
-  leaves : (end : End) → Quiet before after
-      → Consulted server database call question link before after (Err end) link
-  cut : (one two : List Exchange) (outcome : Outcome) (left : Option Connection) (end : End)
-      → Quiet before one → Inquired database question link one two outcome left
-      → is_cut outcome ≡ true → Quiet two after
+  cut : (one : List Exchange) (outcome : Outcome) (left : Option Connection) (end : End)
+      → Inquired database question link before one outcome left
+      → is_cut outcome ≡ true → Quiet one after
       → Consulted server database call question link before after (Err end) left
-  answered : (one two : List Exchange) (outcome : Outcome) (left : Option Connection)
+  answered : (one : List Exchange) (outcome : Outcome) (left : Option Connection)
       (text : List ℕ) (is_error : Bool) (out : List ℕ)
-      → Quiet before one → Inquired database question link one two outcome left
-      → Quiet two after → Said outcome text is_error → Tells server call text is_error out
+      → Inquired database question link before one outcome left
+      → Quiet one after → Said outcome text is_error → Tells server call text is_error out
       → Consulted server database call question link before after (Ok (Some out)) left
 
 -- The same at any moment.
 pub data Consulting (database : Database) (question : Question) (link : Option Connection)
     (before now : List Exchange) : Type 0 where
-  waits : Quiet before now → Consulting database question link before now
-  inquires : (one : List Exchange) → Quiet before one
-      → Inquiring database question link one now
+  inquires : Inquiring database question link before now
       → Consulting database question link before now
-  rests : (one two : List Exchange) (outcome : Outcome) (left : Option Connection)
-      → Quiet before one → Inquired database question link one two outcome left
-      → Quiet two now → Consulting database question link before now
+  rests : (one : List Exchange) (outcome : Outcome) (left : Option Connection)
+      → Inquired database question link before one outcome left
+      → Quiet one now → Consulting database question link before now
 
 -- What became of a line. `started` is whether an `initialize` came before it, and `starts` is the
 -- same after it.

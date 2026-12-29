@@ -1,7 +1,7 @@
 -- The calls that are quiet, one after the other.
 
 from Prim.Native.Nat use ℕ
-from Rattle.line.specs.Line use TimeRead, clock
+from Rattle.line.specs.Line use TimeRead
 from Rattle.line.types use line-Broken as Broken
 from Rattle.log.specs.Output use Writing, Wrote, asked, no_room, put_out, timed, tried
 from Rattle.log.types use text-Level as Level
@@ -14,7 +14,7 @@ from Rattle.std.types use signal-Signal as Signal
 from RattleDenotation.Platform use SystemRequest
 from RattleGenerated.Prelude use Err, Ok, Result
 from RattleLanguage.Options use all
-from std.Bool use Bool, true, ◌&&◌
+from std.Bool use Bool, true
 from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 

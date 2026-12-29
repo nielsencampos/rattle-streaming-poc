@@ -1,5 +1,5 @@
-//! The MCP server of the earthquakes. The contract is `docs/mcp.md`, and `run` is the whole program:
-//! `program/` only gives it the environment.
+//! The MCP server of the earthquakes. The contract is `docs/mcp.md`, and `run` is the whole
+//! program: `program/` only gives it the environment.
 //!
 //! `ask` takes the arguments of a call, and gives a question or a sentence. A question is one of
 //! eight, whose SQL is the one of the contract, and its values go apart. `explain` and `reply` say

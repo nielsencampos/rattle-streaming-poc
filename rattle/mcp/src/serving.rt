@@ -8,7 +8,7 @@ use crate::sentences::Sentence;
 use crate::telling::Teller;
 use crate::tools::Tool;
 use crate::trying::{Database, Outcome, inquire};
-use crate::waiting::{End, Leaving, is_ready, next_line, put, why};
+use crate::waiting::{End, Leaving, next_line, put, why};
 use line::read_clock;
 use pg_client::{Connection, close};
 use tremor_mcp::{Call, Conversation, Decision, Server};
@@ -122,7 +122,8 @@ fn is_cut(outcome: &Outcome) -> bool
     }
 }
 
-/// Asks PostgreSQL what a call wants, and writes the answer.
+/// Asks PostgreSQL what a call wants, and writes the answer. If the end already came, the client
+/// sends nothing, which is only tested.
 ///
 /// Args:
 ///     place: What the server is, with a port that is not 0.
@@ -154,9 +155,6 @@ fn consult(
             result.0 result.1
     }
 {
-    if is_ready(place.leaving.any) {
-        return (Err(why(place.leaving)), link);
-    }
     let (outcome, left) = inquire(place.database, question, link, teller);
     if is_cut(&outcome) {
         return (Err(why(place.leaving)), left);

@@ -5,14 +5,14 @@ mod Trying {𝓁} ⦃this_target : ThisTarget⦄ where
 
 use Rattle.mcp.crate.needs {𝓁} as needs
 from Rattle.mcp.specs.Trying use
-    Has, Tried, asked, asks, not_open, once, outcome_of, left_of, rests, tries, tries_again, twice
+    Has, Tried, asked, asks, not_open, outcome_of, left_of, rests, tries_again, twice
 from Rattle.mcp.specs.Asking use sent
 from Rattle.mcp.specs.Queries use name
 from RattleGenerated.Prelude use Some
 from RattleStatements.Proofs.OwnCalls use own_steps
 from std.List use map
 from std.Logic use inl, inr
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
 
 pub trying-try_once-io-returns-in-Err : needs.trying-try_once-io-returns-in-Err-goal
 trying-try_once-io-returns-in-Err known =

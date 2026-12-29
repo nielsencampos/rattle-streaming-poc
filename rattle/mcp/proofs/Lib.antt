@@ -31,9 +31,8 @@ pub from Rattle.mcp.crate.proofs.Trying use
     trying-try_once-io-read-always, trying-try_once-io-returns, trying-try_once-io-returns-in-Err
 pub from Rattle.mcp.crate.proofs.Serving use
     serving-consult-io-inquire-outcome-always, serving-consult-io-returns,
-    serving-consult-io-returns-then-is_cut, serving-consult-io-returns-then-is_ready,
-    serving-consult-io-tell-always, serving-consult-io-time_now-always,
-    serving-consult-io-why-always, serving-consult-io-why-then-is_cut-always,
+    serving-consult-io-returns-then-is_cut, serving-consult-io-tell-always,
+    serving-consult-io-time_now-always, serving-consult-io-why-always,
     serving-converse-io-handle-given-always, serving-converse-io-lines-init,
     serving-converse-io-lines-preserved, serving-converse-io-next_line-always,
     serving-converse-io-put-always, serving-converse-io-returns-in-Err,

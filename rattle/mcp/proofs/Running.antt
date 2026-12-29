@@ -6,8 +6,8 @@ mod Running {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.mcp.crate.needs {𝓁} as needs
 from RattleStatements.Proofs.OwnCalls use own_steps
 from Rattle.mcp.specs.Lemmas.Calls use and_then, at_start, once, subscribed
-from Rattle.mcp.specs.Running use IsOf, only_starts, served, serves, starts
-from std.Path use ap, refl, sym, ◌∙◌
+from Rattle.mcp.specs.Running use only_starts, served, serves, starts
+from std.Path use refl, sym, ◌∙◌
 
 pub running-listen-io-watch-input-always : needs.running-listen-io-watch-input-always-goal
 running-listen-io-watch-input-always known =

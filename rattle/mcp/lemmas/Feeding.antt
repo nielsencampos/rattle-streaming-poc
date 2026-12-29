@@ -4,7 +4,7 @@ from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
 from Rattle.mcp.specs.Feeding use
     Stands, begun, cut, ended, kept, lines, longer, rest
 from Rattle.mcp.types use feeding-Feed as Feed
-from RattleGenerated.Prelude use None, Option, Some
+from RattleGenerated.Prelude use Option, Some
 from native.Bool use eqb
 from native.List use drop, get_elem?, length, lengths
 from std.Bool use Bool, cond, false, true

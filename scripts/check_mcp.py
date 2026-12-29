@@ -17,6 +17,7 @@ With names of groups after the program, such as `full_output terminal`, only tho
 
 import contextlib
 import fcntl
+import io
 import json
 import os
 import pty
@@ -33,12 +34,13 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from check_postgres import waits
+from check_postgres import one, waits
 from check_sql import Admin, Case, named, verdict
 from compare_consumers import postgres
 from compare_mcp import ENDED, FOLDER, NO_ANSWER, PASSWORD, PORT, STARTED
 from real_kafka import free_ports
 
+type Act = Callable[[subprocess.Popen[bytes], io.FileIO], object]
 type Group = Callable[[str, dict[str, str]], Iterator[Case]]
 # How long something may take to happen, how long the server may take to leave after a signal or the
 # end of the input, and how long it may take to answer for the first time.
@@ -221,13 +223,13 @@ def running(
     kept: list[tuple[int, bytearray]] = []
     given: list[int] = []
     out_bytes, log_bytes = bytearray(), bytearray()
-    for one, target in ((out, out_bytes), (log, log_bytes)):
-        if one is None:
+    for pipe, target in ((out, out_bytes), (log, log_bytes)):
+        if pipe is None:
             reader, writer = os.pipe()
             kept.append((reader, target))
             given.append(writer)
         else:
-            given.append(one)
+            given.append(pipe)
     process = subprocess.Popen(
         [path],
         env=os.environ | variables,
@@ -236,8 +238,8 @@ def running(
         stderr=given[1],
         start_new_session=True,
     )
-    for one in {source, *given}:
-        os.close(one)
+    for number in {source, *given}:
+        os.close(number)
     server = Running(process, out_bytes, log_bytes)
     for reader, target in kept:
         server.keep(reader, target)
@@ -430,13 +432,12 @@ def full_output(path: str, variables: dict[str, str]) -> Iterator[Case]:
     params = f'{{"_meta":{{{meta}}}}}'
     asked = b"".join(request(number, "tools/list", params) for number in range(9))
 
-    def stuck(how: Callable[[subprocess.Popen[bytes], int], object], limit_s: float) -> object:
+    def stuck(how: Act, limit_s: float) -> object:
         """
         Fills its output, does something and waits for it to leave.
 
         Args:
-            how (Callable[[subprocess.Popen[bytes], int], object]): What to do with the program and
-                the pipe of its input.
+            how (Act): What to do with the program and the pipe of its input.
             limit_s (float): In how long it has to leave.
 
         Returns:
@@ -445,19 +446,18 @@ def full_output(path: str, variables: dict[str, str]) -> Iterator[Case]:
         """
         source, writer = os.pipe()
         reader, out = small_pipe()
-        with running(path, variables, source, out) as server:
+        # A file, since closing one twice does nothing, and never closes the pipe of another group.
+        with io.FileIO(writer, "w") as pipe, running(path, variables, source, out) as server:
             send(writer, asked)
             is_full = until(lambda: waiting_bytes(reader) == PAGE)
-            how(server.process, writer)
+            how(server.process, pipe)
             code = server.leaves(limit_s)
         os.close(reader)
-        with contextlib.suppress(OSError):
-            os.close(writer)
         return is_full, *code, server.lines()[-1:]
 
     with ThreadPoolExecutor() as pool:
         by_signal = pool.submit(stuck, lambda one, _: one.send_signal(signal.SIGTERM), SOON_S)
-        by_input = pool.submit(stuck, lambda _, writer: os.close(writer), 7.0)
+        by_input = pool.submit(stuck, lambda _, pipe: pipe.close(), 7.0)
     yield "full, and SIGTERM", by_signal.result(), (True, 0, True, [SIGNAL])
     yield "full, and the input ends", by_input.result(), (True, 0, True, [ENDED])
     source, writer = os.pipe()
@@ -623,6 +623,8 @@ def questions(path: str, variables: dict[str, str]) -> Iterator[Case]:
                 in_a_question(path, own, admin, about),
                 (True, True, 0, True, [0, 1], [last]),
             )
+        about = "a question that comes with the end does not go to PostgreSQL"
+        yield about, not_asked(path, own, admin), (True, 0, True, [0, 1], True)
         yield from large(path, own, admin)
 
 
@@ -662,6 +664,38 @@ def in_a_question(path: str, variables: dict[str, str], admin: Admin, how: str) 
         if how == "SIGTERM":
             os.close(writer)
     return came, waited, *code, server.ids(), server.lines()[-1:]
+
+
+def not_asked(path: str, variables: dict[str, str], admin: Admin) -> object:
+    """
+    Sends a question and the end at once, with a connection open and the table locked. If the
+    question went out, its session would stay behind, waiting for the lock.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): Its settings.
+        admin (Admin): The connection of the owner of the tables.
+
+    Returns:
+        object: Whether the first question was answered, the code, whether it was soon, the answers,
+            and whether no session waited for the lock.
+    """
+    source, writer = os.pipe()
+    with running(path, variables, source) as server:
+        send(writer, HELLO + question(1))
+        came = server.answered(2)
+        with admin.transaction():
+            admin.execute("LOCK TABLE earthquakes")
+            server.process.send_signal(signal.SIGSTOP)
+            send(writer, question(2))
+            os.close(writer)
+            server.process.send_signal(signal.SIGCONT)
+            code = server.leaves()
+            sessions = "SELECT count(*) FROM pg_stat_activity WHERE usename = 'tremor_mcp'"
+            waiting = "SELECT count(*) FROM pg_locks WHERE NOT granted"
+            until(lambda: one(admin, sessions) == 0 or one(admin, waiting))
+            is_free = one(admin, waiting) == 0
+    return came, *code, server.ids(), is_free
 
 
 def large(path: str, variables: dict[str, str], admin: Admin) -> Iterator[Case]:

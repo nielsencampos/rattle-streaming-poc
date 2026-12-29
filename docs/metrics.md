@@ -10,7 +10,7 @@ How much each module of `rattle/` took to write and to prove. Each pull request 
 - **Specification:** the lines of `specs/`, the definitions that the contracts use.
 - **Proof:** the lines of `proofs/` and `lemmas/`.
 - **Lines** as `wc -l` counts them, so comments and blank lines count too.
-- **Helper programs,** which only the tests use, count as lines of tests of the module they are for, and their proofs as its proofs. `consumer/program` is the consumer itself, so it counts as program.
+- **Helper programs,** which only the tests use, count as lines of tests of the module they are for, and their proofs as its proofs. `consumer/program` and `mcp/program` are the consumer and the MCP server themselves, so they count as program.
 - **Totals:** the lines "in all" are of the end of each phase, and do not change after it. The line of a module is of now, so the modules do not add up to the totals.
 - **Build:** the time of `bazel build` of the module on the mini PC, with the standard library already in Bazel's cache. With an empty cache, the library adds about 5 min 40 s to the first build.
 - **Tries:** the runs of `bazel run //PACKAGE:NAME.dev` and `bazel build` until the build passed.
@@ -39,6 +39,6 @@ How much each module of `rattle/` took to write and to prove. Each pull request 
 | Phase 5, in all | 5 | 4,938, and 7,010 of tests | 1,744 | 4,445 | 7 min 42 s from empty caches, with 12 jobs, and with Phases 2 to 4 | about 157, and 311 broken on purpose |
 | `json` | 6 | 1,316, and 1,708 of tests | 792 | 4,295 | 9 s | about 100, and 103 broken on purpose |
 | `tremor_mcp` | 6 | 934, and 2,854 of tests | 584 | 391 | 6 s | about 20, and 96 broken on purpose |
-| `mcp` | 6 | 2,061, and 445 of tests | 804 | 867 | 8 s | about 47, and 62 broken on purpose |
+| `mcp` | 6 | 3,276, and 491 of tests | 1,368 | 2,145 | 10 s | about 111, and 110 broken on purpose |
 
 Until Phase 4, `line` was a part of `client`, so the line of Phase 3 counts both, as they were at the end of it. The tries that `line` took back then are in the ones of `client`. The line of Phase 4a counts `line` too, and 4 programs broken on purpose that are in the ones of `client`. The line of Phase 4 counts everything of both parts, and each program broken on purpose once, also when it is in the lines of two modules. The line of Phase 5 is the sum of its three modules: what the phase changed in the older ones is in their own lines.
