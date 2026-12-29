@@ -445,3 +445,24 @@ The migrations also failed with an empty `TREMOR_POSTGRES_PORT`, which counts as
 - **If the command is killed,** no container stays behind to hold one of the 5 connections.
 
 The images are not public yet. The one in Rattle, and the new ones of the consumers in Go and Python, come next.
+
+## The image of the server in Rattle
+
+2026-12-29. `scripts/build_rattle_image.sh` now builds the two images in Rattle, and takes the name of one. The proofs did not run again: `rattle/` is the same, file by file, as in the commit `e05271d`, where everything was proved from zero. The label of the image has the [pull request](https://github.com/nielsencampos/rattle-streaming-poc/pull/168) with that output.
+
+The CI downloads the image, compares the server with the contract, and fails if a folder of `rattle/` that it uses changed after the commit of its label.
+
+## The six images are public
+
+2026-12-29. The maintainer published the three servers and the three consumers with one tag, `phase6-pre-rehearsal`, for the rehearsal of this phase. The one of the consumer in Rattle is the same as `phase-6.1`, with one more name. The other five were built from the commit `7aede18`.
+
+| Image | SHA-256 |
+|---|---|
+| `tremor-consumer-rattle` | `sha256:f0e08f6b77cdddf08e027063e455e74f5b39456366ae363fc5e93afeb08c00c7` |
+| `tremor-consumer-python` | `sha256:86fe11f38db9a7f3a53629a4a6d6166ba31c46c509e65673ef3e20c8c3be5b71` |
+| `tremor-consumer-go` | `sha256:eb12331037733e068db5ea0ca5610000454717b14289168420db59c4590d322f` |
+| `tremor-mcp-rattle` | `sha256:fdb2b3032b6a60ef5db98a7bcf85ec9e779e1228b2d8208df53f65aaf3692339` |
+| `tremor-mcp-python` | `sha256:11b6de858165d8dc57d8b510ff1a7e3c73ad95008fe66bd5e46f094d4a254370` |
+| `tremor-mcp-go` | `sha256:57caeeb51427eb681e25f79035eb034a4b289062be1ab01759cbb7ba83526a10` |
+
+**Personal data:** a container in the cloud downloaded the six with no login, and searched every layer, label and history for the personal folder, the name of the computer and the email of the maintainer, for tokens of GitHub and for passwords. Nothing was found. The Python code in the images is equal to the one of the project.

@@ -54,12 +54,12 @@ SUMS = ROOT / "measurements" / "catalog.sha256"
 REGISTRY = "ghcr.io/nielsencampos/tremor-consumer-"
 # The public images, in the order of the runs. In Phase 5 it was Go, Python and Rattle.
 IMAGES = {
-    "rattle": f"{REGISTRY}rattle:phase-6.1"
+    "rattle": f"{REGISTRY}rattle:phase6-pre-rehearsal"
     "@sha256:f0e08f6b77cdddf08e027063e455e74f5b39456366ae363fc5e93afeb08c00c7",
-    "python": f"{REGISTRY}python:v0.3.0-rc.1"
-    "@sha256:00af69c94e3e512dca27551cb5e947806b1822f2d22b2b1aa0dfe8a71fa379df",
-    "go": f"{REGISTRY}go:v0.3.0-rc.1"
-    "@sha256:2965b4da2a3030d8bac2d957618c0eeab349568fff93eb5ac0d73633022f136e",
+    "python": f"{REGISTRY}python:phase6-pre-rehearsal"
+    "@sha256:86fe11f38db9a7f3a53629a4a6d6166ba31c46c509e65673ef3e20c8c3be5b71",
+    "go": f"{REGISTRY}go:phase6-pre-rehearsal"
+    "@sha256:eb12331037733e068db5ea0ca5610000454717b14289168420db59c4590d322f",
 }
 TOPIC = "earthquakes"
 MEMORY = "16g"

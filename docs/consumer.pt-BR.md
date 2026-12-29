@@ -32,7 +32,7 @@ docker compose --env-file .env -f docker/docker-compose.yml stop consume-go
 A imagem do de Rattle tem um comando próprio, porque o programa vem do compilador, e não do Docker. Ele só funciona no computador que tem o compilador, sem mudança fora do Git e com o programa já feito. O log e a parada são como acima, com `consume-rattle`:
 
 ```bash
-scripts/build_rattle_image.sh
+scripts/build_rattle_image.sh consume-rattle
 docker compose --env-file .env -f docker/docker-compose.yml up --detach consume-rattle
 ```
 
@@ -41,8 +41,8 @@ As etiquetas dela dizem de onde o programa vem: o commit deste projeto e o do Ra
 As três também são públicas, nos [pacotes do projeto](https://github.com/nielsencampos?tab=packages&repo_name=rattle-streaming-poc), para x86-64, e a [release](https://github.com/nielsencampos/rattle-streaming-poc/releases) de cada tag tem os digests delas. Assim, a do Rattle também roda em um computador sem o compilador. O segundo comando dá a ela o nome que o Compose procura:
 
 ```bash
-docker pull ghcr.io/nielsencampos/tremor-consumer-rattle:phase-6.1
-docker tag ghcr.io/nielsencampos/tremor-consumer-rattle:phase-6.1 tremor-consumer-rattle:phase-6
+docker pull ghcr.io/nielsencampos/tremor-consumer-rattle:phase6-pre-rehearsal
+docker tag ghcr.io/nielsencampos/tremor-consumer-rattle:phase6-pre-rehearsal tremor-consumer-rattle:phase-6
 docker compose --env-file .env -f docker/docker-compose.yml up --detach consume-rattle
 ```
 
