@@ -414,3 +414,9 @@ En el CI del servidor en Rattle, `test_a_wrong_client_is_refused`, del cliente d
 Ahora el error tiene el estado del contenedor, que dice si terminó o se quedó sin memoria, y las últimas 60 líneas de su log. Esto no corrige la falla: deja que la próxima diga qué fue. Un puerto que otro programa tomó ya está descartado, al menos para los servidores que tienen una red propia, como estos: Docker lo rechaza de inmediato, con otro error. El CI inicia cuatro de ellos al mismo tiempo, y una computadora con demasiado trabajo todavía es solo una sospecha.
 
 **Las pruebas que inician Kafka y PostgreSQL con Docker Compose muestran lo mismo,** las de Go y las del producer y del consumer en Python. En Go, la prueba lo muestra después de cualquier falla, así que también cuando Kafka no vuelve después de detenerse, como [pasó dos veces en la Fase 5](phase-5.es-419.md).
+
+### Listo para servidores en contenedores, y para sockets
+
+**La memoria en el ensayo.** `rehearse_mcp.py` solo veía los procesos que él iniciaba, así que, con un servidor en un contenedor, habría medido el comando `docker`. Ahora le da una etiqueta al contenedor, lo encuentra y lee la memoria del programa que está adentro. El servidor en Go, en un contenedor y fuera de él, pasó el ensayo completo con las filas del contrato, y usó la misma memoria, unos 13,9 MB, en los dos.
+
+**Sockets.** Un asistente hecho con Node le da al servidor sockets, y no pipes, como entrada y salida. `check_mcp.py` tiene tres casos nuevos para eso: la entrada termina, termina con la salida llena, y el lector se va con la salida llena. Los servidores en Python y Go pasan. El de Rattle tiene que ejecutarse en el mini PC.

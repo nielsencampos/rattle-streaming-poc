@@ -2,9 +2,9 @@
 log and its code.
 
 `compare_mcp.py` says that it answers what the others answer, on a good day. This is about what the
-proof leaves out: when a wait ends, how the end of the input is seen in a pipe, a file and a
-terminal, what happens when nobody reads the output or the log, a missing descriptor, the memory and
-the time to start (ADR 72).
+proof leaves out: when a wait ends, how the end of the input is seen in a pipe, a socket, a file
+and a terminal, what happens when nobody reads the output or the log, a missing descriptor, the
+memory and the time to start (ADR 72).
 
 The groups run at the same time, since they mostly wait for an event, and the time to start is
 measured after them, alone. Only `questions` needs PostgreSQL, and has one of its own. Needs Docker,
@@ -24,6 +24,7 @@ import pty
 import re
 import select
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -92,6 +93,10 @@ HELLO = request(
     "initialize",
     '{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"c","version":"1"}}',
 )
+# The new version needs no start, so the first answer has more than one page.
+META = '"io.modelcontextprotocol/protocolVersion":"2026-07-28"'
+META += ',"io.modelcontextprotocol/clientCapabilities":{}'
+LISTS = b"".join(request(number, "tools/list", f'{{"_meta":{{{META}}}}}') for number in range(9))
 
 
 @dataclass
@@ -415,6 +420,68 @@ def pieces(path: str, variables: dict[str, str]) -> Iterator[Case]:
     yield "a last line with no line break", (*code, server.ids()[-1:]), (0, True, [6])
 
 
+def sockets(path: str, variables: dict[str, str]) -> Iterator[Case]:
+    """
+    Gives it sockets in the place of the pipes, as an assistant made with Node does.
+
+    Args:
+        path (str): The path of the program.
+        variables (dict[str, str]): Its settings.
+
+    Yields:
+        Case: The code, whether it was in time, the answers and the last line of the log.
+    """
+    ours, source = socket.socketpair()
+    theirs, out = socket.socketpair()
+    with running(path, variables, source.detach(), out.detach()) as server:
+        server.keep(theirs.detach(), server.out)
+        send(ours.fileno(), HELLO + request(1))
+        came = server.answered(2)
+        ours.shutdown(socket.SHUT_WR)
+        code = server.leaves()
+    ours.close()
+    yield (
+        "sockets, and the input ends",
+        (came, *code, server.ids(), server.lines()),
+        (True, 0, True, [0, 1], [STARTED, ENDED]),
+    )
+
+    def stuck(how: Callable[[socket.socket, socket.socket], object], limit_s: float) -> object:
+        """
+        Fills its output, does something and waits for it to leave.
+
+        Args:
+            how (Callable[[socket.socket, socket.socket], object]): What to do with our side of its
+                input and of its output.
+            limit_s (float): In how long it has to leave.
+
+        Returns:
+            object: Whether the output was full, the code, whether it was in time, and the last line
+                of the log.
+        """
+        ours, source = socket.socketpair()
+        theirs, out = socket.socketpair()
+        out.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, PAGE)
+        seen = out.dup()
+        with (
+            ours,
+            theirs,
+            seen,
+            running(path, variables, source.detach(), out.detach()) as server,
+        ):
+            send(ours.fileno(), LISTS)
+            is_full = until(lambda: not select.select([], [seen], [], 0)[1])
+            how(ours, theirs)
+            code = server.leaves(limit_s)
+        return is_full, *code, server.lines()[-1:]
+
+    with ThreadPoolExecutor() as pool:
+        by_input = pool.submit(stuck, lambda one, _: one.shutdown(socket.SHUT_WR), 7.0)
+        by_reader = pool.submit(stuck, lambda _, one: one.close(), SOON_S)
+    yield "full sockets, and the input ends", by_input.result(), (True, 0, True, [ENDED])
+    yield "full sockets, and the reader leaves", by_reader.result(), (True, 0, True, [ENDED])
+
+
 def full_output(path: str, variables: dict[str, str]) -> Iterator[Case]:
     """
     Reads its output slowly, or not at all.
@@ -426,11 +493,6 @@ def full_output(path: str, variables: dict[str, str]) -> Iterator[Case]:
     Yields:
         Case: The code, the answers and the last line of the log.
     """
-    # The new version needs no start, so the first answer has more than one page.
-    meta = '"io.modelcontextprotocol/protocolVersion":"2026-07-28"'
-    meta += ',"io.modelcontextprotocol/clientCapabilities":{}'
-    params = f'{{"_meta":{{{meta}}}}}'
-    asked = b"".join(request(number, "tools/list", params) for number in range(9))
 
     def stuck(how: Act, limit_s: float) -> object:
         """
@@ -448,7 +510,7 @@ def full_output(path: str, variables: dict[str, str]) -> Iterator[Case]:
         reader, out = small_pipe()
         # A file, since closing one twice does nothing, and never closes the pipe of another group.
         with io.FileIO(writer, "w") as pipe, running(path, variables, source, out) as server:
-            send(writer, asked)
+            send(writer, LISTS)
             is_full = until(lambda: waiting_bytes(reader) == PAGE)
             how(server.process, pipe)
             code = server.leaves(limit_s)
@@ -463,7 +525,7 @@ def full_output(path: str, variables: dict[str, str]) -> Iterator[Case]:
     source, writer = os.pipe()
     reader, out = small_pipe()
     with running(path, variables, source, out) as server:
-        send(writer, asked)
+        send(writer, LISTS)
         os.close(writer)
         is_full = until(lambda: waiting_bytes(reader) == PAGE)
         server.keep(reader, server.out)
@@ -770,6 +832,7 @@ GROUPS: list[Group] = [
     descriptors,
     files,
     pieces,
+    sockets,
     full_output,
     terminal,
     idle,

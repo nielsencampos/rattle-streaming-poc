@@ -2,8 +2,8 @@
 Test Check MCP
 
 The check of the MCP server in Rattle must accept a right server and refuse a wrong one. The CI does
-not have the compiler of Rattle, so the right one is the server in Python, in the group that is only
-about what all the servers do. The PostgreSQL is real.
+not have the compiler of Rattle, so the right one is the server in Python, in the groups that are
+only about what all the servers do. The PostgreSQL is real.
 """
 
 import sys
@@ -28,13 +28,13 @@ def test_the_server_in_python(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """
-    A group is right with a server that does what the page of the servers says.
+    These groups are right with a server that does what the page of the servers says.
 
     Args:
         monkeypatch (pytest.MonkeyPatch): Changes the command line, and gives it more time.
         capsys (pytest.CaptureFixture[str]): Reads what the check says.
     """
-    monkeypatch.setattr(sys, "argv", ["check_mcp.py", RIGHT, "idle", "start"])
+    monkeypatch.setattr(sys, "argv", ["check_mcp.py", RIGHT, "idle", "sockets", "start"])
     monkeypatch.setattr(check_mcp, "SOON_S", 10.0)
     monkeypatch.setattr(check_mcp, "START_S", 10.0)
     code = check_mcp.main()
