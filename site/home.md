@@ -29,7 +29,7 @@ The USGS publishes the earthquakes of the whole world. A producer, in Python, re
 
 ## Where it is now
 
-Phases 0 to 6 are done, and the [plan](../docs/plan.md) describes them all. Only Phase 7 is left: the final measurements and the report.
+Phases 0 to 6 are done, and the [plan](../docs/plan.md) describes them all. Phase 7, the last one, is in progress: the final measurements, the report and an article.
 
 | Phase | What it brings | State |
 |---|---|---|
@@ -40,7 +40,7 @@ Phases 0 to 6 are done, and the [plan](../docs/plan.md) describes them all. Only
 | 4 | PostgreSQL client, in Rattle | Done |
 | 5 | Earthquake consumer, in Rattle, checked by others in Python and Go | Done |
 | 6 | MCP servers, to ask about the earthquakes, in Rattle, Go and Python | Done |
-| 7 | Report and final review | Only this site |
+| 7 | Measurements, report, article and final review | In progress |
 
 ## What is proved, and what is not
 

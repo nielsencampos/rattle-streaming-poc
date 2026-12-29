@@ -47,7 +47,7 @@ All of it works today. The consumer is all in Rattle, its Kafka and PostgreSQL c
 | 4 | The PostgreSQL client, in Rattle | ✅ Done, [journal](docs/journal/phase-4.md) |
 | 5 | The earthquake consumer, in Rattle, checked by others in Python and Go | ✅ Done, [journal](docs/journal/phase-5.md) |
 | 6 | The MCP servers, for AI assistants | ✅ Done, [journal](docs/journal/phase-6.md) |
-| 7 | Final report and delivery | ⏳ To do |
+| 7 | Final report and delivery | ⏳ In progress, [journal](docs/journal/phase-7.md) |
 
 ## The first proof
 

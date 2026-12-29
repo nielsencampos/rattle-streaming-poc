@@ -29,7 +29,7 @@ El USGS publica los terremotos de todo el mundo. Un producer, en Python, los lee
 
 ## En qué punto está
 
-Las Fases 0 a 6 están listas, y el [plan](../docs/plan.es-419.md) las describe todas. Solo falta la Fase 7: las mediciones finales y el informe.
+Las Fases 0 a 6 están listas, y el [plan](../docs/plan.es-419.md) las describe todas. La Fase 7, la última, está en curso: las mediciones finales, el informe y un artículo.
 
 | Fase | Qué trae | Situación |
 |---|---|---|
@@ -40,7 +40,7 @@ Las Fases 0 a 6 están listas, y el [plan](../docs/plan.es-419.md) las describe 
 | 4 | Cliente de PostgreSQL, en Rattle | Lista |
 | 5 | Consumer de terremotos, en Rattle, verificado por otros en Python y en Go | Lista |
 | 6 | Servidores MCP, para preguntar sobre los terremotos, en Rattle, Go y Python | Lista |
-| 7 | Informe y revisión final | Solo este sitio |
+| 7 | Mediciones, informe, artículo y revisión final | En curso |
 
 ## Qué está probado y qué no
 

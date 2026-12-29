@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](phase-7.pt-BR.md) · [Español (Latinoamérica)](phase-7.es-419.md)
 
-What was tried, what got stuck and how it was solved. This phase is not open yet: only the site came early, to let people read the journal while the work goes on, and some notes for the final report are kept here, while they are fresh.
+What was tried, what got stuck and how it was solved. The site came early, to let people read the journal while the work went on, and some notes for the final report were kept here, while they were fresh. The phase itself [started](#the-start-of-the-phase) on 2026-12-29.
 
 ## The site
 
@@ -81,6 +81,26 @@ The maintainer chose who to thank, and asked the assistant for the words. They c
 >
 > This project reads earthquakes: the Earth moves, somebody measures it, and the number crosses the world until it reaches a table. Those who taught me to look at this kind of data with curiosity were people like him, who talks about volcanoes on Mars, black holes and artificial intelligence as if we were chatting at the kitchen table.
 >
-> I have tried twice to take the graduate course in astronomy with Sérgio Sacani himself. It has not worked out yet, but the curiosity stayed, and a part of it is here.
+> I have twice started the graduate course in astronomy with Sérgio Sacani himself, and have not finished it yet. But the curiosity stayed, and a part of it is here.
 >
 > And to the [U.S. Geological Survey](https://www.usgs.gov/) (USGS), the institution that made it possible for me to test Kafka. It measures the earthquakes of the whole world and leaves the numbers open to anyone, also to a laboratory like this one.
+
+## The start of the phase
+
+2026-12-29, on the mini PC. The work is done by an AI assistant, with the maintainer. Before any change, it read the plan, the decisions and the journals, and looked at the real state: nothing open on GitHub, the CI green, and no image, container or volume left in Docker. The six public images, of the three consumers and the three servers, are in the registry.
+
+**What the maintainer decided:**
+
+- **Nothing that runs changes.** Code, tests and images are frozen ([decision 73](../adr/0073-nothing-that-runs-changes.md)).
+- **One PostgreSQL, with one database and nine schemas,** so that the runs can be compared.
+- **The article is a Markdown file.** It is updated and reviewed in English, and translated only after that.
+- **Both reviews on each pull request,** and not only the audit at the end.
+- **The last version is `v0.5.0`,** `Yes, it was myyyyyyy waaaaaaay!`.
+
+**Where the plan and the freeze did not fit.** The plan asked for one command for the nine runs, a notebook with the API of the USGS, the reading and the decoding measured apart, and an article in LaTeX. All of them are new code, so they left the plan. The nine runs stay, with a short program outside the repository.
+
+**What the assistant had proposed, and the maintainer changed.** It had followed the plan, with a new PostgreSQL in each cycle and three databases at the end. The maintainer asked for one, to compare. What is lost is that each program would be the first one once in a new PostgreSQL. Now only `go_1` is.
+
+**The thanks, corrected.** The draft above said that the maintainer had tried twice to take the course in astronomy. They started it twice, and did not finish it.
+
+**Not checked yet:** the short program of the nine runs is not written, and nothing was proved again, since `rattle/` did not change.

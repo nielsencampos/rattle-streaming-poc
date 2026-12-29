@@ -29,7 +29,7 @@ A USGS publica os terremotos do mundo todo. Um producer, em Python, lê esses da
 
 ## Em que ponto está
 
-As Fases 0 a 6 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas. Só falta a Fase 7: as medidas finais e o relatório.
+As Fases 0 a 6 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas. A Fase 7, a última, está em andamento: as medidas finais, o relatório e um artigo.
 
 | Fase | O que traz | Situação |
 |---|---|---|
@@ -40,7 +40,7 @@ As Fases 0 a 6 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas
 | 4 | Cliente PostgreSQL, em Rattle | Pronta |
 | 5 | Consumer de terremotos, em Rattle, conferido por outros em Python e em Go | Pronta |
 | 6 | Servidores MCP, para perguntar sobre os terremotos, em Rattle, Go e Python | Pronta |
-| 7 | Relatório e revisão final | Só este site |
+| 7 | Medidas, relatório, artigo e revisão final | Em andamento |
 
 ## O que foi provado e o que não foi
 
