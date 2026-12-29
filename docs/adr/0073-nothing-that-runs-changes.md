@@ -17,7 +17,7 @@ But the plan still asked for new code: one command for the nine runs, a notebook
 
 ## Decision
 
-**The second one.** Code, tests and images stay as they are in `v0.4.0`. If a review finds a defect in them, it goes to the journal and to the maintainer, and is not corrected. Only two things that are not text may change: the number of the version, in `pyproject.toml` and `uv.lock`, and the words that LanguageTool gets wrong, in `scripts/text_check.toml`. Since 2026-12-29, the menu of the site may change too, by the maintainer's decision, so that the report and the article have a place in it.
+**The second one.** Code, tests and images stay as they are in `v0.4.0`. If a review finds a defect in them, it goes to the journal and to the maintainer, and is not corrected. Only two things that are not text may change: the number of the version, in `pyproject.toml` and `uv.lock`, and the words that the checks of the texts get wrong, in `scripts/text_check.toml` and, for codespell, in `pyproject.toml`. Since 2026-12-29, the menu of the site may change too, by the maintainer's decision, so that the report and the article have a place in it. By another decision of the same day, there is one new notebook, `notebooks/measurements-phase-7.ipynb`. It only reads the raw numbers and the tables that the nine runs left, and makes the charts of the article.
 
 **The nine runs share one PostgreSQL,** with one database and nine schemas, so that SQL can compare their rows. They also share one Kafka, with the topic filled once. `scripts/rehearse.py` does one cycle, always in the same order, and makes a new PostgreSQL each time. So a short program, outside the repository, uses its functions without changing them, and the report shows its text.
 

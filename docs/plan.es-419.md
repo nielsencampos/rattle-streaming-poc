@@ -2,8 +2,8 @@
 
 [English](plan.md) · [Português (Brasil)](plan.pt-BR.md) · **Español (Latinoamérica)**
 
-Estado: **aprobado** por el responsable del proyecto el 23/12/2026. Las Fases 0 y 1 están listas, en la release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), y las Fases 2 a 6 también están listas. Solo falta la Fase 7.
-La versión final será la `v0.5.0`, con el nombre `Yes, it was myyyyyyy waaaaaaay!`.
+Estado: **aprobado** por el responsable del proyecto el 23/12/2026. Las Fases 0 y 1 están listas, en la release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), y las Fases 2 a 7 también están listas. **El proyecto está completo:** no hay otra fase planeada.
+La versión final es la `v0.5.0`, con el nombre `Yes, it was myyyyyyy waaaaaaay!`.
 Toda sesión de ejecución lee este archivo antes de empezar.
 
 ## Reglas para todas las fases
@@ -13,7 +13,7 @@ Toda sesión de ejecución lee este archivo antes de empezar.
 - Nada de `latest`: imágenes por tag y digest, paquetes por versión exacta, Rattle por commit.
 - Ningún secreto en el repositorio, ningún SQL armado con textos, ninguna FFI, ningún `proved = False`, ningún axioma, ningún hueco (`?`) en una fase terminada.
 - Antes de cada pull request: los ADR, el diario de la fase, las métricas de las pruebas formales y `docs/architecture.md`, en inglés, portugués y español.
-- Números de los ADR: del 0001 al 0009 son de la Fase 0, del 0010 al 0013 son de la Fase 1, del 0014 al 0016 son de la Fase 2, del 0017 al 0027 son de la Fase 3, del 0028 al 0038 son de la Fase 4, del 0039 al 0063 son de la Fase 5, del 0064 al 0072 son de la Fase 6, y la Fase 7 empieza en 0073.
+- Números de los ADR: del 0001 al 0009 son de la Fase 0, del 0010 al 0013 son de la Fase 1, del 0014 al 0016 son de la Fase 2, del 0017 al 0027 son de la Fase 3, del 0028 al 0038 son de la Fase 4, del 0039 al 0063 son de la Fase 5, del 0064 al 0072 son de la Fase 6, y el 0073 es de la Fase 7.
 - Verificaciones: `bazel build` de todos los objetivos en Rattle, ruff, mypy, pytest con cobertura, codespell, LanguageTool.
 - Las verificaciones de texto van primero: codespell y LanguageTool son lo primero que monta la Fase 1, antes de cualquier otro código, y también revisan los docs que ya existen.
 - Dos skills de revisión, `ponytail-review` y `ponytail-audit`, están en `.claude/skills/`, adaptadas de Dummy User Manager a este stack. `ponytail-review` corre en cada pull request antes de que el responsable lo lea, y `ponytail-audit` corre al final de cada fase. En la Fase 7, las dos corren en cada pull request. Solo señalan problemas. La Fase 1 trae las dos, y la Fase 2 agrega lo que Rattle necesita.
@@ -28,7 +28,7 @@ Toda sesión de ejecución lee este archivo antes de empezar.
 - [x] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, el intercambio de mensajes, prueba de integración. Una contraseña equivocada detiene al cliente: no lo intenta de nuevo. Lista el 25/12/2026 ([diario](journal/phase-4.es-419.md)).
 - [x] **5. Consumer de terremotos** (Rattle). Primero, una biblioteca pequeña para las [líneas de log](#decisiones). Después, el validador, que también rechaza un texto con el carácter cero (U+0000), porque PostgreSQL no lo acepta, una transacción por lote, prueba de caída, consultas SQL y una migration con las [horas de llegada](#horas-de-llegada). Corre como servicio: arranca con un comando, queda activo y, al recibir SIGTERM, termina el lote y sale. Siempre exige la contraseña de PostgreSQL: si falta o está vacía en la configuración, se detiene con un error claro antes de abrir una conexión. Dos pruebas más: un `record` sin hora, enviado a propósito, porque nuestro producer siempre envía una, y cuántos eventos por segundo guarda en las tablas de verdad, con terremotos reales, para preparar la comparación de la Fase 7. Los consumers en Python y en Go también entran en esta fase, para [verificar el de Rattle](#tres-consumers-que-se-verifican). El último paso es un [ensayo de la Fase 7](#un-ensayo-de-la-fase-7). Lista el 28/12/2026 ([diario](journal/phase-5.es-419.md)).
 - [x] **6. Servidores MCP** (Rattle, Go y Python, solo lectura). Tres servidores con las mismas tools. El de Rattle habla por la entrada y la salida estándar, y necesita un lector y un escritor de JSON nuestros, con pruebas formales y sin recursión, y un cliente de PostgreSQL que acepte más de una pregunta por conexión. Por probar: sea lo que sea que mande el asistente, solo envía a PostgreSQL las consultas que están escritas en él. Los de Go y de Python usan la biblioteca oficial de cada lenguaje. El [orden](#el-orden-de-la-fase-6) dice qué viene y cuándo. El último paso es un [ensayo](#un-ensayo-de-los-servidores-mcp). Hecha el 29/12/2026 ([diario](journal/phase-6.es-419.md)).
-- [ ] **7. Entrega.** [Informe y artículo](#el-informe-final), velocidad de los tres consumers lado a lado, los README, notas de la versión, revisión final del catálogo de datos. El código, las pruebas y las imágenes están congelados ([ADR 73](adr/0073-nothing-that-runs-changes.es-419.md)), y cada pull request pasa por las dos revisiones, `ponytail-review` y `ponytail-audit`. El sitio se adelantó, justo después de la Fase 0 ([diario](journal/phase-7.es-419.md)).
+- [x] **7. Entrega.** [Informe y artículo](#el-informe-final), velocidad de los tres consumers lado a lado, los README, notas de la versión, revisión final del catálogo de datos. El código, las pruebas y las imágenes están congelados ([ADR 73](adr/0073-nothing-that-runs-changes.es-419.md)), y cada pull request pasa por las dos revisiones, `ponytail-review` y `ponytail-audit`. El sitio se adelantó, justo después de la Fase 0. Hecha el 29/12/2026 ([diario](journal/phase-7.es-419.md)).
 
 ## Lo que encontró el reconocimiento
 
@@ -330,7 +330,7 @@ Si la misma versión llega otra vez, la fila no cambia: vale la primera llegada.
 
 ## Carpetas
 
-El [árbol del proyecto](architecture.es-419.md#el-árbol-del-proyecto) tiene las carpetas de hoy. Todavía está por llegar: `docs/poc-article.md`.
+El [árbol del proyecto](architecture.es-419.md#el-árbol-del-proyecto) tiene todas las carpetas.
 
 ## El informe final
 
@@ -358,8 +358,8 @@ La Fase 7 escribe `docs/poc-report.md`, con:
 - **El lenguaje, visto desde este proyecto:** qué ayudó en Rattle, qué estorbó y qué le falta todavía, cada punto con un ejemplo de los diarios: aprender el lenguaje, escribir las pruebas formales, el tiempo de compilación, los errores del compilador, las bibliotecas que aún no existen y la velocidad.
 - **Lo que hace falta para repetir esto:** las dos máquinas que compilaron el compilador en la Fase 0, al lado de lo que pide el README de Rattle. Una quedó por debajo, con un tercio de los núcleos y menos de la mitad de la memoria, y las dos llegaron al mismo compilador, byte por byte.
 - **Lo que esto no es:** es un laboratorio, sin promesa de estabilidad ni de seguridad, y no es para producción. Ningún especialista en infraestructura, DevOps o seguridad lo revisó, así que nadie debe usarlo en producción sin eso. Las pruebas formales cubren lo que dicen los contratos, y no el proyecto entero.
-- **Las conclusiones del responsable del proyecto,** con sus propias palabras y firmadas, están en el artículo. El asistente solo señala errores de tipeo y las traduce.
-- **Un artículo, en `docs/poc-article.md`:** la historia del proyecto, para desarrolladores y para quien tenga curiosidad. El responsable del proyecto lo escribe en inglés, y el asistente ayuda a actualizarlo y a revisarlo. Las traducciones al portugués y al español solo llegan después de que el responsable aprueba el texto en inglés, en el mismo pull request, que queda abierto hasta que estén los tres. No pasa por revisión por pares, y lo dice. También dice cómo se usó la IA. Los números salen de los mismos archivos que el informe. La dedicatoria y los agradecimientos los elige el responsable, que aprueba cada palabra.
+- **Las conclusiones del responsable del proyecto,** con sus propias palabras y firmadas, están en el artículo. El asistente corrige el inglés, traduce, y puede sugerir líneas, como cuenta el propio artículo.
+- **Un artículo, en `docs/poc-article.md`:** la historia del proyecto, para desarrolladores y para quien tenga curiosidad. El responsable del proyecto escribe en inglés el resumen, las secciones 1, 2 y 7 y la parte del "Plot twist", y el asistente escribe el resto. Las traducciones al portugués y al español solo llegan después de que el responsable aprueba el texto en inglés, en el mismo pull request, que queda abierto hasta que estén los tres. No pasa por revisión por pares, y lo dice. También dice cómo se usó la IA. Los números salen de los mismos archivos que el informe. La dedicatoria y los agradecimientos los elige el responsable, que aprueba cada palabra.
 
 ## Lo que las pruebas formales dirán y lo que no
 

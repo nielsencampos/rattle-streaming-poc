@@ -256,13 +256,15 @@ docker/                  Kafka, PostgreSQL e as imagens, só nesta máquina
   rattle-compiler.sh     roda as provas, dentro dessa imagem
 docs/                    os textos, cada um em três idiomas
   adr/                   as decisões, com os motivos
+  images/                os gráficos e a foto do artigo
   journal/               o que aconteceu em cada fase
   consumer.md            a configuração e o log dos três consumers
   data-model.md          cada tabela e coluna
   mcp.md                 as tools, as respostas e os erros dos servidores MCP
   message-format.md      a mensagem, byte a byte, e o que é recusado
   metrics.md             o tamanho e o custo das provas
-  plan.md                as fases, e o que vem depois
+  plan.md                as fases, e o que foi decidido
+  poc-article.md         a história do projeto, contada pelo mantenedor
   poc-report.md          o relatório final
 go/                      o que confere os programas em Rattle, em Go
   cmd/                   o consumer, o servidor MCP e um cliente para uma captura

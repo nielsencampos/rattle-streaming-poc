@@ -138,3 +138,31 @@ El responsable eligió a quién agradecer y le pidió las palabras al asistente.
 **Lo que decidió el responsable del proyecto después de leer la lista.** El plan ya no dice que el informe está por llegar, ni que la primera ejecución escribió el doble. Y el informe tiene su propio lugar en el menú del sitio, y no en "Más". Es una excepción al congelamiento ([decisión 73](../adr/0073-nothing-that-runs-changes.es-419.md)), solo para el menú.
 
 **No verificado:** cuánto de la demora de Rattle al guardar viene de PostgreSQL y cuánto del consumer, la lectura y la decodificación por separado, y por qué Rattle usa menos red. Los dos primeros piden código nuevo, que está congelado.
+
+## El artículo y el fin del proyecto
+
+29/12/2026. La fase, y con ella el proyecto, termina aquí. Lo que pedía el plan, y dónde está:
+
+| Pedido | Entregado |
+|---|---|
+| Los tres consumers, medidos uno al lado del otro | [Nueve ejecuciones](#las-nueve-ejecuciones), con las mismas tablas en todas |
+| Un informe | [El informe final](../poc-report.es-419.md) |
+| Un artículo | [El artículo](../poc-article.es-419.md), en los tres idiomas |
+| Los README y el sitio | Dicen que el proyecto está completo, y llevan al artículo |
+| Una revisión final del catálogo de datos | [Nada que cambiar](../data-model.es-419.md): ninguna tabla o columna cambió desde la Fase 6, y los tests comparan cada una con su texto |
+| Notas de la versión | Para el responsable del proyecto, que publica la `v0.5.0` |
+
+**Quién escribió qué en el artículo.** El resumen, las secciones 1, 2 y 7, y la parte del "Plot twist" son del responsable del proyecto. El asistente escribió el resto, y releyó esas partes solo para ver si todo se conectaba. Encontró siete frases para corregir o completar, y el responsable las aceptó todas. Otro asistente también leyó el borrador, y de él vinieron tres cambios más.
+
+**Una excepción más al congelamiento.** El responsable del proyecto pidió un [notebook](../../notebooks/measurements-phase-7.ipynb) de las nueve ejecuciones, más completo que los de los ensayos. Solo lee. Rehace las tablas y los gráficos a partir de los números en bruto, y los promedios son los del informe. También compara las nueve tablas fuera de PostgreSQL, con un número para cada fila, y busca cada offset del tópico. La [decisión 73](../adr/0073-nothing-that-runs-changes.es-419.md) lo dice.
+
+**Pequeñas diferencias entre el notebook y el informe.** En la red, el notebook da de 1 a 2 bytes menos por registro en algunas ejecuciones, porque empieza y termina la cuenta en otras lecturas.
+
+**Lo que encontraron las revisiones de este cambio.** El responsable del proyecto pidió las dos solo sobre lo que se entregó aquí, y no sobre todo el proyecto de nuevo. `ponytail-review` rehizo las cuentas a partir de los archivos en bruto, y dibujó los mismos gráficos, byte por byte. Los promedios estaban bien, y algunas frases no. El catálogo empieza en 1568, y no en 1728, que es el evento más antiguo que se guardó: el diario de la Fase 5 tenía el mismo error, y se corrigió. El tiempo para repetir las pruebas formales era de antes de la Fase 6. El cliente sin brokers se vio con un Kafka falso, y el texto no lo decía. `ponytail-audit` comparó las traducciones, y encontró lugares donde "con tests" o "con prueba formal" había cambiado.
+
+**Queda como está, con el código congelado:**
+
+- Lo que la Fase 6 [no corrigió](phase-6.es-419.md#el-final-de-la-fase), y los bytes que `rehearse.py` cuenta tres veces.
+- GitHub avisa de una falla en Pillow, una biblioteca que Matplotlib trae para los notebooks: una división en su `ImageMath` puede terminar el programa. No había una versión corregida ese día. Ningún programa ni imagen tiene Pillow, y nada aquí usa `ImageMath`.
+
+**No verificado:** nada se demostró de nuevo en esta fase, porque `rattle/` no cambió. La estimación del precio en el artículo no se probó en AWS.

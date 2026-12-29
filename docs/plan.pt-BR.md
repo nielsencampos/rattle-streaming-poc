@@ -2,8 +2,8 @@
 
 [English](plan.md) · **Português (Brasil)** · [Español (Latinoamérica)](plan.es-419.md)
 
-Situação: **aprovado** pelo mantenedor em 23/12/2026. As Fases 0 e 1 estão prontas, na release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), e as Fases 2 a 6 também estão prontas. Só falta a Fase 7.
-A versão final será a `v0.5.0`, com o nome `Yes, it was myyyyyyy waaaaaaay!`.
+Situação: **aprovado** pelo mantenedor em 23/12/2026. As Fases 0 e 1 estão prontas, na release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), e as Fases 2 a 7 também estão prontas. **O projeto está completo:** nenhuma outra fase está planejada.
+A versão final é a `v0.5.0`, com o nome `Yes, it was myyyyyyy waaaaaaay!`.
 Toda sessão de execução lê este arquivo antes de começar.
 
 ## Regras para todas as fases
@@ -13,7 +13,7 @@ Toda sessão de execução lê este arquivo antes de começar.
 - Nada de `latest`: imagens por tag e digest, pacotes por versão exata, Rattle por commit.
 - Nenhum segredo no repositório, nenhum SQL montado com textos, nenhuma FFI, nenhum `proved = False`, nenhum axioma, nenhuma lacuna (`?`) em uma fase terminada.
 - Antes de cada pull request: ADRs, o diário da fase, as métricas das provas e `docs/architecture.md`, em inglês, português e espanhol.
-- Números dos ADRs: de 0001 a 0009 são da Fase 0, de 0010 a 0013 são da Fase 1, de 0014 a 0016 são da Fase 2, de 0017 a 0027 são da Fase 3, de 0028 a 0038 são da Fase 4, de 0039 a 0063 são da Fase 5, de 0064 a 0072 são da Fase 6, e a Fase 7 começa em 0073.
+- Números dos ADRs: de 0001 a 0009 são da Fase 0, de 0010 a 0013 são da Fase 1, de 0014 a 0016 são da Fase 2, de 0017 a 0027 são da Fase 3, de 0028 a 0038 são da Fase 4, de 0039 a 0063 são da Fase 5, de 0064 a 0072 são da Fase 6, e o 0073 é da Fase 7.
 - Checagens: `bazel build` de todos os alvos em Rattle, ruff, mypy, pytest com cobertura, codespell, LanguageTool.
 - As checagens de texto vêm primeiro: codespell e LanguageTool são a primeira coisa que a Fase 1 monta, antes de qualquer outro código, e também conferem os docs que já existem.
 - Duas skills de revisão, `ponytail-review` e `ponytail-audit`, ficam em `.claude/skills/`, adaptadas do Dummy User Manager para esta stack. A `ponytail-review` roda em cada pull request antes de o mantenedor ler, e a `ponytail-audit` roda no fim de cada fase. Na Fase 7, as duas rodam em cada pull request. Elas só apontam problemas. A Fase 1 traz as duas, e a Fase 2 acrescenta o que o Rattle precisa.
@@ -28,7 +28,7 @@ Toda sessão de execução lê este arquivo antes de começar.
 - [x] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, a troca de mensagens, teste de integração. Com uma senha errada, o cliente para e não tenta de novo. Pronta em 25/12/2026 ([diário](journal/phase-4.pt-BR.md)).
 - [x] **5. Consumer de terremotos** (Rattle). Primeiro, uma biblioteca pequena para as [linhas de log](#decisões). Depois, o validador, que também recusa um texto com o caractere zero (U+0000), porque o PostgreSQL não o aceita, uma transação por lote, teste de queda, consultas SQL e uma migration com as [horas de chegada](#horas-de-chegada). Roda como serviço: sobe com um comando, fica no ar e, ao receber SIGTERM, termina o lote e sai. Sempre exige a senha do PostgreSQL: se ela falta ou está vazia na configuração, para com um erro claro antes de abrir uma conexão. Mais dois testes: um record sem hora, enviado de propósito, porque o nosso producer sempre envia uma, e quantos eventos por segundo ele salva nas tabelas de verdade, com terremotos reais, para preparar a comparação da Fase 7. Os consumers em Python e em Go também entram nesta fase, para [conferir o de Rattle](#três-consumers-que-se-conferem). O último passo é um [ensaio da Fase 7](#um-ensaio-da-fase-7). Pronta em 28/12/2026 ([diário](journal/phase-5.pt-BR.md)).
 - [x] **6. Servidores MCP** (Rattle, Go e Python, só leitura). Três servidores com as mesmas tools. O de Rattle conversa pela entrada e pela saída padrão, e precisa de um leitor e de um escritor de JSON nossos, com provas e sem recursão, e de um cliente PostgreSQL que aceite mais de uma pergunta por conexão. A provar: seja o que for que o assistente mandar, ele só envia ao PostgreSQL as consultas que estão escritas nele. Os de Go e de Python usam a biblioteca oficial de cada linguagem. A [ordem](#a-ordem-da-fase-6) diz o que vem quando. A última etapa é um [ensaio](#um-ensaio-dos-servidores-mcp). Feita em 29/12/2026 ([diário](journal/phase-6.pt-BR.md)).
-- [ ] **7. Entrega.** [Relatório e artigo](#o-relatório-final), velocidade dos três consumers lado a lado, READMEs, notas da versão, revisão final do catálogo de dados. Código, testes e imagens estão congelados ([ADR 73](adr/0073-nothing-that-runs-changes.pt-BR.md)), e cada pull request passa pelas duas revisões, `ponytail-review` e `ponytail-audit`. O site foi adiantado, logo depois da Fase 0 ([diário](journal/phase-7.pt-BR.md)).
+- [x] **7. Entrega.** [Relatório e artigo](#o-relatório-final), velocidade dos três consumers lado a lado, READMEs, notas da versão, revisão final do catálogo de dados. Código, testes e imagens estão congelados ([ADR 73](adr/0073-nothing-that-runs-changes.pt-BR.md)), e cada pull request passa pelas duas revisões, `ponytail-review` e `ponytail-audit`. O site foi adiantado, logo depois da Fase 0. Feita em 29/12/2026 ([diário](journal/phase-7.pt-BR.md)).
 
 ## O que o reconhecimento encontrou
 
@@ -330,7 +330,7 @@ Se a mesma versão vier de novo, a linha não muda: vale a primeira chegada. Com
 
 ## Pastas
 
-A [árvore do projeto](architecture.pt-BR.md#a-árvore-do-projeto) tem as pastas de hoje. Ainda vai chegar: `docs/poc-article.md`.
+A [árvore do projeto](architecture.pt-BR.md#a-árvore-do-projeto) tem todas as pastas.
 
 ## O relatório final
 
@@ -358,8 +358,8 @@ A Fase 7 escreve o `docs/poc-report.md`, com:
 - **A linguagem, vista deste projeto:** o que ajudou no Rattle, o que atrapalhou e o que ainda falta nele, cada ponto com um exemplo dos diários: aprender a linguagem, escrever as provas, o tempo de compilação, os erros do compilador, as bibliotecas que ainda não existem e a velocidade.
 - **O que é preciso para repetir isto:** as duas máquinas que compilaram o compilador na Fase 0, ao lado do que o README do Rattle pede. Uma ficou abaixo, com um terço dos núcleos e menos da metade da memória, e as duas chegaram ao mesmo compilador, byte a byte.
 - **O que isto não é:** é um laboratório, sem promessa de estabilidade nem de segurança, e não é para produção. Nenhum especialista em infraestrutura, DevOps ou segurança o revisou, então ninguém deve usá-lo em produção sem isso. As provas cobrem o que os contratos dizem, e não o projeto inteiro.
-- **As conclusões do mantenedor,** com as suas próprias palavras e assinadas, ficam no artigo. O assistente só aponta erros de digitação e as traduz.
-- **Um artigo, em `docs/poc-article.md`:** a história do projeto, para desenvolvedores e para quem tiver curiosidade. O mantenedor o escreve em inglês, e o assistente ajuda a atualizar e a revisar. As traduções para o português e o espanhol só vêm depois que o mantenedor aprova o texto em inglês, no mesmo pull request, que fica aberto até os três estarem lá. Ele não passa por revisão por pares, e diz isso. Também diz como a IA foi usada. Os números vêm dos mesmos arquivos do relatório. A homenagem e os agradecimentos são escolha do mantenedor, que aprova cada palavra.
+- **As conclusões do mantenedor,** com as suas próprias palavras e assinadas, ficam no artigo. O assistente corrige o inglês, traduz, e pode sugerir linhas, como o próprio artigo conta.
+- **Um artigo, em `docs/poc-article.md`:** a história do projeto, para desenvolvedores e para quem tiver curiosidade. O mantenedor escreve em inglês o resumo, as seções 1, 2 e 7 e o "Plot twist!", e o assistente escreve o resto. As traduções para o português e o espanhol só vêm depois que o mantenedor aprova o texto em inglês, no mesmo pull request, que fica aberto até os três estarem lá. Ele não passa por revisão por pares, e diz isso. Também diz como a IA foi usada. Os números vêm dos mesmos arquivos do relatório. A homenagem e os agradecimentos são escolha do mantenedor, que aprova cada palavra.
 
 ## O que as provas vão dizer e o que não vão
 

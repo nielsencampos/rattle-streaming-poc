@@ -47,7 +47,7 @@ All of it works today. The consumer is all in Rattle, its Kafka and PostgreSQL c
 | 4 | The PostgreSQL client, in Rattle | ✅ Done, [journal](docs/journal/phase-4.md) |
 | 5 | The earthquake consumer, in Rattle, checked by others in Python and Go | ✅ Done, [journal](docs/journal/phase-5.md) |
 | 6 | The MCP servers, for AI assistants | ✅ Done, [journal](docs/journal/phase-6.md) |
-| 7 | Final report and delivery | ⏳ In progress, [journal](docs/journal/phase-7.md) |
+| 7 | Final report and delivery | ✅ Done, [journal](docs/journal/phase-7.md) |
 
 ## The first proof
 
@@ -157,6 +157,7 @@ If a proof fails, the message says where the log is, but `--rm` deletes the cont
 | What Kafka is, without knowing IT | [Kafka on a vinyl record](docs/kafka-on-vinyl.md) |
 | What happened, with times and mistakes | Journal of phases [0](docs/journal/phase-0.md), [1](docs/journal/phase-1.md), [2](docs/journal/phase-2.md), [3](docs/journal/phase-3.md), [4](docs/journal/phase-4.md), [5](docs/journal/phase-5.md), [6](docs/journal/phase-6.md) and [7](docs/journal/phase-7.md) |
 | How to ask an AI assistant about the earthquakes | [The MCP servers](docs/mcp.md) |
+| The story of the project, told by the maintainer | [Article](docs/poc-article.md) |
 | What was measured, and what each check caught | [Final report](docs/poc-report.md) |
 | What comes next | [Plan](docs/plan.md) |
 | How the parts fit together | [Architecture](docs/architecture.md) |

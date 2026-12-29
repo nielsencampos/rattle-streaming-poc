@@ -1835,7 +1835,7 @@ Before that, `compare_consumers.py` ran the image and `uv run consume` in its tw
 
 ### What it shows
 
-**The three left the same tables, and lost nothing.** They read the same 4,937,093 real events, everything that the USGS had from 1728 to 2026-12-27. Two programs say it, each in its own way: `rehearse.py`, inside PostgreSQL, and the [notebook](../../notebooks/rehearsal-phase-5.ipynb), with pandas.
+**The three left the same tables, and lost nothing.** They read the same 4,937,093 real events, everything that the USGS had from 1568 to 2026-12-27. Two programs say it, each in its own way: `rehearse.py`, inside PostgreSQL, and the [notebook](../../notebooks/rehearsal-phase-5.ipynb), with pandas.
 
 |  | Go | Python | Rattle |
 |---|---|---|---|

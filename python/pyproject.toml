@@ -1,6 +1,6 @@
 [project]
 name = "rattle-streaming-poc"
-version = "0.4.0"
+version = "0.5.0"
 description = "The Python side of rattle-streaming-poc: the earthquake producer and consumer, the migrations and the MCP server."
 requires-python = "==3.15.*"
 dependencies = [
@@ -49,8 +49,9 @@ skip = "*/.git,*/.venv,*/.cache,*/.*_cache,*/uv.lock,*.geojson,*.pt-BR.md,*.es-4
 check-hidden = true
 # The pictures of the notebooks are text too, and not words.
 ignore-regex = '"image/png": .*'
-# `alse` is `false` without its first letter, in the reader of JSON.
-ignore-words-list = "alse"
+# `alse` is `false` without its first letter, in the reader of JSON, and `dum` is a drum in a joke of
+# the article.
+ignore-words-list = "alse,dum"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

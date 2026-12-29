@@ -4,7 +4,7 @@
 
 Can we trust the code that an AI writes? This project tried to find out with a real task: earthquakes that come from Kafka and go to PostgreSQL, with none lost or repeated. An AI assistant wrote the same consumer three times, in Rattle, Go and Python. The one in Rattle carries a proof. This page has what was measured, what each check caught, and what is still not known.
 
-The AI assistant wrote this report, from the raw numbers and the [journals](journal/phase-7.md). The conclusions of the maintainer will be in an article, in their own words.
+The AI assistant wrote this report, from the raw numbers and the [journals](journal/phase-7.md). The conclusions of the maintainer are in the [article](poc-article.md), in their own words.
 
 ## The short answer
 
