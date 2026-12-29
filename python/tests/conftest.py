@@ -30,7 +30,8 @@ class Stack:
 
     def compose(self, *arguments: str) -> str:
         """
-        Run Docker Compose on the project of the tests.
+        Run Docker Compose on the project of the tests. If a container does not start, the error
+        has how each one is and the end of its log, since they are deleted soon after.
 
         Args:
             *arguments (str): What to run.
@@ -45,6 +46,9 @@ class Stack:
             capture_output=True,
             text=True,
         )
+        if result.returncode and arguments[0] == "up":
+            result.stderr += self.compose("ps", "--all") + self.compose("logs", "--tail=60")
+
         assert result.returncode == 0, result.stderr
 
         return result.stdout

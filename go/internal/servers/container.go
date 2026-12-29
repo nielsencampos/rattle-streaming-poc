@@ -64,7 +64,8 @@ func environment(postgresPort uint16) []string {
 		"POSTGRES_MCP_PASSWORD=example-mcp-password")
 }
 
-// start starts a service, and takes it away with its data when the test ends.
+// start starts a service, and takes it away with its data when the test ends. If the test failed,
+// it says before that how the container is, and shows the end of its log.
 //
 // Args:
 //
@@ -79,7 +80,12 @@ func start(t *testing.T, service string, inside int) *container {
 	name := strings.ToLower(strings.ReplaceAll(t.Name(), "/", "-"))
 	c := &container{service: service, inside: inside,
 		project: fmt.Sprintf("tremor-go-%d-%s-%s", os.Getpid(), name, service)}
-	t.Cleanup(func() { c.compose(t, "down", "--volumes", "--timeout", "1") })
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Log(c.compose(t, "ps", "--all") + c.compose(t, "logs", "--tail=60"))
+		}
+		c.compose(t, "down", "--volumes", "--timeout", "1")
+	})
 	c.compose(t, "up", "--detach", "--wait", service)
 	return c
 }
