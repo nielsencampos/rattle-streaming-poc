@@ -380,7 +380,7 @@ All were refused, and the copy with no change was accepted in each round. The 6 
 | The type of the connection refused it | 1 |
 | The proof accepted it | 12 |
 
-The copy with no change was accepted in each round. The 13 of the second line are weaker evidence, and 7 of the mistakes were made again in another way. The 12 that the proof accepted are about what it does not say, such as a code, a time or what the log says. The new check or the comparison saw 11 of them. The other one changed nothing: the server looked if the input was over before it asked, and the client of PostgreSQL already sends nothing then. So that code left, and a new case tests it.
+The copy with no change was accepted in each round. The 13 that only stopped fitting are weaker evidence, and 7 of the mistakes were made again in another way. The 12 that the proof accepted are about what it does not say, such as a code, a time or what the log says. The new check or the comparison saw 11 of them. The other one changed nothing: the server looked if the input was over before it asked, and the client of PostgreSQL already sends nothing then. So that code left, and a new case tests it.
 
 **Mistakes in the work:**
 
