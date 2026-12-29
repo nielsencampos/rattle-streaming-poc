@@ -283,3 +283,33 @@ Todos fueron rechazados, y la copia sin defecto, en el mismo camino, fue aceptad
 **Un error en el trabajo:** la primera ronda de las roturas llevó 8 minutos, en un solo comando. La de las 6 llevó cerca de un minuto.
 
 **No verificado:** un asistente de verdad, y una línea de muchos megabytes, cuyo límite es del servidor.
+
+## Las respuestas de MCP, en Rattle
+
+28/12/2026, en el mini PC. Ahora `rattle/tremor_mcp` también escribe las respuestas ([decisión 71](../adr/0071-an-answer-is-what-a-reader-finds.es-419.md)). El nombre del servidor, las instrucciones, las herramientas y el texto de cada respuesta vienen de quien usa la biblioteca.
+
+**Probado:** toda respuesta tiene el `id` de su pedido, y lo que no tiene un `id` bueno, como una notificación, nunca recibe una. Cada error tiene el código de su motivo. Quien lee la respuesta de una herramienta encuentra los bytes que se entregaron. Cada respuesta es una línea, sin ningún byte por debajo de 32. Nada de lo que se probó sobre `decide` cambió.
+
+**Lo que se trabó:** nada en las pruebas del programa, que pasaron a la primera. La especificación dice qué encuentra quien lee en cada nombre, y todos los nombres son fijos, así que el verificador solo tiene que calcular.
+
+**Por eso el código se rompió a propósito 36 veces,** como un `id` perdido, `isError` en una respuesta buena, o los nombres de la versión nueva en una respuesta antigua. Todas fueron rechazadas, cada una por una meta que no se probó, y la copia sin defecto fue aceptada. 6 más tuvieron el mismo error en el código y en la especificación: la prueba aceptó las 6, como se esperaba, y los tests rechazaron las 6.
+
+**Las respuestas de Go y de Python se capturaron,** con un PostgreSQL solo para ellas y las filas del contrato: 30 líneas en las dos versiones, una de ellas una notificación. Son iguales a las nuestras, menos en lo que el [contrato](../mcp.es-419.md) deja libre:
+
+| Fuera de la comparación | Por qué |
+|---|---|
+| El nombre del servidor y su versión | Cada servidor tiene el suyo |
+| `ttlMs` y `cacheScope` | Los elige la biblioteca de cada lenguaje. Go dice `public` y Python `private`, y Go los escribe también en la versión antigua |
+| `supportedVersions`, y `supported` en `-32022` | Son las versiones que habla cada biblioteca: Go dice cinco, y Python una |
+| `listChanged` | Python dice que su lista de herramientas no cambia, y Go no dice nada |
+| `isError` cuando es falso | Python lo escribe, y Go no |
+| El mensaje de un error del protocolo, y sus datos, menos `requested` | Solo el código es el mismo en los tres |
+| La hora en `data_freshness` | A cada servidor se le preguntó en otro momento |
+
+El orden de los nombres tampoco cuenta.
+
+**Los modelos oficiales de Python aceptan todas nuestras respuestas,** las de arriba y las de las líneas hechas a mano. Para una llamada, la verificación general de la biblioteca también acepta una respuesta sin `content`, porque una llamada puede tener otro tipo de resultado. Un test que quita cada nombre mostró esto, y ahora cada respuesta pasa por el modelo exacto de su método.
+
+**Un error en el trabajo:** el primer test pedía las herramientas como valores separados, y `rattle/json` no sabe separar una lista. El servidor las leerá de un archivo, así que ahora entrega la lista completa.
+
+**No verificado:** un asistente de verdad. La biblioteca no revisa si las herramientas son lo que pide MCP.

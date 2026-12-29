@@ -10,8 +10,9 @@ Python goes to `event` too, in `src/utf8.rt`. The settings of the consumers beco
 `consumer`, in `src/environments.rt`, and so do the sentences of docs/consumer.md, in `src/page.rt`:
 a sentence of the page with no example here is an error. The lines of JSON become tests of `json`,
 in `src/examples.rt`, and the tools of the MCP servers go next to it, as they are and as Python
-writes them. What the MCP clients write becomes tests of `tremor_mcp`, in `src/examples.rt`. A test
-in Python fails if a copy is not what this script writes. In `python/`:
+writes them. What the MCP clients write becomes tests of `tremor_mcp`, in `src/examples.rt`, and
+what the library has to answer goes next to it, in two files. A test in Python fails if a copy is
+not what this script writes. In `python/`:
 
     uv run python ../scripts/rattle_testdata.py
 """
@@ -20,6 +21,7 @@ import json
 import re
 import sys
 import textwrap
+from dataclasses import dataclass
 from itertools import product
 from pathlib import Path
 from typing import Any, Final
@@ -57,6 +59,9 @@ WRITTEN_TARGET: Final[Path] = JSON_TARGET.with_name("tools-written.json")
 MCP_REQUESTS: Final[Path] = ROOT / "testdata" / "mcp-requests.json"
 MCP_LINES: Final[Path] = ROOT / "testdata" / "mcp-lines.json"
 MCP_TARGET: Final[Path] = ROOT / "rattle" / "tremor_mcp" / "src" / "examples.rt"
+MCP_CAPTURED: Final[Path] = ROOT / "testdata" / "mcp-answers.json"
+MCP_CAPTURED_TARGET: Final[Path] = MCP_TARGET.with_name("answers-captured.jsonl")
+MCP_HAND_TARGET: Final[Path] = MCP_TARGET.with_name("answers-by-hand.jsonl")
 WIDTH: Final[int] = 100
 
 HEADER: Final[
@@ -870,8 +875,7 @@ def generate_written(tools: Path = TOOLS) -> str:
     Returns:
         str: The text, in one line.
     """
-    value = json.loads(tools.read_text(encoding="utf-8"))
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n"
+    return compact(json.loads(tools.read_text(encoding="utf-8"))) + "\n"
 
 
 MCP_HEADER: Final[
@@ -908,12 +912,11 @@ def mcp_decision(message: dict[str, Any], version: str) -> str:
     """
     if "id" not in message:
         return "silence"
-    asks = f"{json.dumps(message['id'])} {version}"
+    asks = f"{compact(message['id'])} {version}"
     if message["method"] != "tools/call":
         return f"{MCP_ANSWERS[message['method']]} {asks}"
     params = message["params"]
-    arguments = json.dumps(params["arguments"], ensure_ascii=False, separators=(",", ":"))
-    return f"call {asks} {params['name']} {arguments}"
+    return f"call {asks} {params['name']} {compact(params['arguments'])}"
 
 
 def mcp_test(place: int, one: dict[str, Any]) -> str:
@@ -983,9 +986,226 @@ def generate_mcp(requests: Path = MCP_REQUESTS, lines: Path = MCP_LINES) -> str:
     return "\n".join((MCP_HEADER, *captured, *by_hand))
 
 
+# The errors of `tremor_mcp`, by the words of `mcp-lines.json`, and the one of a tool that is not
+# there: the code, and what it says.
+MCP_ERRORS: Final[dict[str, tuple[int, str]]] = {
+    "request": (-32600, "this is not a request of JSON-RPC 2.0"),
+    "version": (-32022, "the server does not speak this version of the protocol"),
+    "meta": (-32602, "_meta is wrong, or has no capabilities of the client"),
+    "no method": (-32601, "this version has no such method"),
+    "not started": (-32600, "initialize has to come first"),
+    "params": (-32602, "params is not what this method takes"),
+    "no such tool": (-32602, "there is no such tool"),
+}
+# The versions that it speaks.
+MCP_NEW: Final[str] = "2026-07-28"
+MCP_OLD: Final[str] = "2025-11-25"
+
+
+@dataclass(frozen=True)
+class McpExchange:
+    """A line of the assistant, what the tool says to it, and what has to go back."""
+
+    line: str
+    decision: str  # as in `mcp-lines.json`
+    started: bool  # whether an `initialize` came before
+    text: str = ""  # of the tool, if it is a call
+    is_error: bool = False  # of the tool
+    exists: bool = True  # the tool
+
+
+def compact(value: object) -> str:
+    """
+    Write a value as `json` has to: with no spaces, and escapes only where it needs them.
+
+    Args:
+        value (object): The value.
+
+    Returns:
+        str: The JSON.
+    """
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def mcp_error(reason: str) -> dict[str, Any]:
+    """
+    Make the error that a refusal gets.
+
+    Args:
+        reason (str): The reason, as in `mcp-lines.json`.
+
+    Returns:
+        dict[str, Any]: The error.
+    """
+    word, _, requested = reason.partition("version ")
+    code, message = MCP_ERRORS[word or "version"]
+    error: dict[str, Any] = {"code": code, "message": message}
+    if not word:
+        error["data"] = {"supported": [MCP_NEW, MCP_OLD], "requested": requested}
+    return error
+
+
+def mcp_result(kind: str, version: str, server: dict[str, Any], one: McpExchange) -> dict[str, Any]:
+    """
+    Make the result that a request gets.
+
+    Args:
+        kind (str): `discover`, `initialize`, `ping`, `list` or `call`.
+        version (str): The version of the request.
+        server (dict[str, Any]): What the server is: `name`, `version`, `instructions` and `tools`.
+        one (McpExchange): The exchange, for what the tool says.
+
+    Returns:
+        dict[str, Any]: The result, with its names in the order of `tremor_mcp`.
+    """
+    info = {"name": server["name"], "version": server["version"]}
+    can: dict[str, Any] = {"tools": {}}
+    says = {"instructions": server["instructions"]}
+    kept = {"ttlMs": 0, "cacheScope": "private"} if version == MCP_NEW else {}
+    about = {"io.modelcontextprotocol/serverInfo": info}
+    complete = {"resultType": "complete", "_meta": about} if version == MCP_NEW else {}
+    match kind:
+        case "discover":
+            speaks = {"supportedVersions": [MCP_NEW, MCP_OLD], "capabilities": can}
+            return speaks | says | kept | complete
+        case "initialize":
+            return {"protocolVersion": MCP_OLD, "capabilities": can, "serverInfo": info} | says
+        case "list":
+            return {"tools": server["tools"]} | kept | complete
+        case "call":
+            error = {"isError": True} if one.is_error else {}
+            return {"content": [{"type": "text", "text": one.text}]} | error | complete
+    return {}
+
+
+def mcp_answer(server: dict[str, Any], one: McpExchange) -> str:
+    """
+    Write what `tremor_mcp` has to answer. The `id` goes back as it came, also a number such as
+    `-0`, which Python would change.
+
+    Args:
+        server (dict[str, Any]): What the server is.
+        one (McpExchange): The exchange.
+
+    Returns:
+        str: The line, or nothing if there is no answer.
+    """
+    kind, _, rest = one.decision.partition(" ")
+    if kind == "silence":
+        return ""
+    end = json.JSONDecoder().raw_decode(rest)[1]
+    number, about = rest[:end], rest[end + 1 :]
+    if kind == "refuse" or not one.exists:
+        name, inside = "error", mcp_error(about if kind == "refuse" else "no such tool")
+    else:
+        name, inside = "result", mcp_result(kind, about.partition(" ")[0], server, one)
+    return f'{{"jsonrpc":"2.0","id":{number},"{name}":{compact(inside)}}}'
+
+
+def mcp_refusal(message: dict[str, Any], error: dict[str, Any]) -> str:
+    """
+    Say why a request that was captured is refused, from the code that the servers gave.
+
+    Args:
+        message (dict[str, Any]): The request.
+        error (dict[str, Any]): The error of a server.
+
+    Returns:
+        str: The decision, as in `mcp-lines.json`.
+    """
+    meta = message["params"].get("_meta", {})
+    match error["code"]:
+        case -32601:
+            reason = "no method"
+        case -32022:
+            reason = f"version {error['data']['requested']}"
+        case _:
+            lacks = meta and "io.modelcontextprotocol/clientCapabilities" not in meta
+            reason = "meta" if lacks else "params"
+    return f"refuse {compact(message['id'])} {reason}"
+
+
+def mcp_captured(captured: Path = MCP_CAPTURED) -> tuple[dict[str, Any], list[McpExchange]]:
+    """
+    Read the exchanges that the servers in Python and Go had, for the library in Rattle to answer.
+
+    Args:
+        captured (Path): The JSON file.
+
+    Returns:
+        tuple[dict[str, Any], list[McpExchange]]: What the server in Rattle is, with the
+            instructions and the tools of all of them, and the exchanges.
+    """
+    found = []
+    for talk in json.loads(captured.read_text(encoding="utf-8"))["conversations"]:
+        for place, kept in enumerate(talk["exchanges"]):
+            message, came = json.loads(kept["request"]), kept["python"] or {}
+            result, error = came.get("result", {}), came.get("error")
+            exists = message.get("params", {}).get("name") != "no_such_tool"
+            found.append(
+                McpExchange(
+                    kept["request"],
+                    mcp_refusal(message, error)
+                    if error and exists
+                    else mcp_decision(message, talk["version"]),
+                    talk["version"] == MCP_OLD and place > 0,
+                    result["content"][0]["text"] if "content" in result else "",
+                    result.get("isError", False),
+                    exists,
+                )
+            )
+    announced = json.loads(TOOLS.read_text(encoding="utf-8"))
+    says = {name: announced[name] for name in ("instructions", "tools")}
+    return {"name": "tremor-rattle", "version": "1"} | says, found
+
+
+def mcp_by_hand(lines: Path = MCP_LINES) -> tuple[dict[str, Any], list[McpExchange]]:
+    """
+    Give the exchanges of the lines written by hand. The tool says a text with characters that need
+    care, and it is an error of the tool in the ones that come after `initialize`.
+
+    Args:
+        lines (Path): The JSON file.
+
+    Returns:
+        tuple[dict[str, Any], list[McpExchange]]: What the server is, with nothing of this project,
+            and the exchanges.
+    """
+    strange = 'é "\\\n\t\x01\x7f\u2028🌋 </a>'
+    server = {"name": strange, "version": "", "instructions": strange, "tools": []}
+    groups = json.loads(lines.read_text(encoding="utf-8"))["examples"]
+    return server, [
+        McpExchange(line["line"], line["decision"], started, strange, started)
+        for one in groups
+        for line in one["lines"]
+        for started in one["started"]
+    ]
+
+
+def generate_answers(server: dict[str, Any], exchanges: list[McpExchange]) -> str:
+    """
+    Write the exchanges for a test of `tremor_mcp`. The first line is the server. After it, each
+    exchange has three: what the test needs to know, the line of the assistant, and the answer, or
+    nothing if there is none.
+
+    Args:
+        server (dict[str, Any]): What the server is.
+        exchanges (list[McpExchange]): The exchanges.
+
+    Returns:
+        str: The text of the file.
+    """
+    lines = [compact(server)]
+    for one in exchanges:
+        about = {"started": one.started, "text": one.text}
+        about |= {"is_error": one.is_error, "exists": one.exists}
+        lines += [compact(about), one.line, mcp_answer(server, one)]
+    return "\n".join(lines) + "\n"
+
+
 def main() -> int:
     """
-    Write the sixteen files. The login goes to two libraries: the tests of each one read their own.
+    Write the eighteen files. The login goes to two libraries: the tests of each one read their own.
 
     Returns:
         int: 0.
@@ -1007,6 +1227,8 @@ def main() -> int:
         TOOLS_TARGET: TOOLS.read_text(encoding="utf-8"),
         WRITTEN_TARGET: generate_written(),
         MCP_TARGET: generate_mcp(),
+        MCP_CAPTURED_TARGET: generate_answers(*mcp_captured()),
+        MCP_HAND_TARGET: generate_answers(*mcp_by_hand()),
     }
     for path, text in files.items():
         path.write_text(text, encoding="utf-8")

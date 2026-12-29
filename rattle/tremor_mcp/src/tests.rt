@@ -2,6 +2,7 @@
 //! that is not in UTF-8, one with its line break, and how a conversation starts.
 
 use super::*;
+use json::Kind;
 
 /// Puts the text of a version after a space.
 ///
@@ -144,4 +145,90 @@ fn a_line_that_is_not_utf8() {
 fn a_line_with_its_line_break() {
     let line = b" { \"jsonrpc\" : \"2.0\" , \"id\" : 7 , \"method\" : \"ping\" } \r\n";
     decides(&mut Conversation::new(), line, b"ping 7 2025-11-25");
+}
+
+/// Gives a text of an object that a test reads.
+///
+/// Args:
+///     value: The object.
+///     name: The name of the text.
+///
+/// Returns:
+///     The text.
+#[partial]
+fn text_in<'a>(value: Part<'a>, name: &str) -> &'a str {
+    text_of(value.find(name)).unwrap()
+}
+
+/// Says whether a name of an object that a test reads is `true`.
+///
+/// Args:
+///     value: The object.
+///     name: The name.
+///
+/// Returns:
+///     True if it is `true`.
+#[partial]
+fn is_true(value: Part<'_>, name: &str) -> bool {
+    matches!(value.find(name).unwrap().kind(), Kind::Bool(true))
+}
+
+/// Answers a line as a server does.
+///
+/// Args:
+///     server: What the server is.
+///     about: What the tool says, if the line is a call, and whether the tool exists.
+///     line: The line of the assistant.
+///
+/// Returns:
+///     The answer, with nothing in it if there is none.
+#[partial]
+fn answered(server: &Server, about: Part<'_>, line: &str) -> Vec<u8> {
+    let mut conversation = Conversation {
+        started: is_true(about, "started"),
+    };
+    match conversation.decide(line.as_bytes()) {
+        Decision::Ask(call) if is_true(about, "exists") => {
+            call.answer(server, text_in(about, "text"), is_true(about, "is_error"))
+        }
+        Decision::Ask(call) => call.no_such_tool(),
+        decision => decision.answer(server).unwrap_or_default(),
+    }
+}
+
+/// Checks the answers of a file that `scripts/rattle_testdata.py` writes.
+///
+/// Args:
+///     file: The file: a line with the server, and three for each exchange.
+#[partial]
+fn answers_as_in(file: &str) {
+    let mut lines = file.split('\n');
+    let first = read(lines.next().unwrap().as_bytes()).unwrap();
+    let is = first.whole();
+    let tools = is.find("tools").unwrap().copy();
+    let (name, version) = (text_in(is, "name"), text_in(is, "version"));
+    let server = Server::new(name, version, text_in(is, "instructions"), tools);
+    let mut is_empty = true;
+    while let (Some(about), Some(line)) = (lines.next(), lines.next()) {
+        let about = read(about.as_bytes()).unwrap();
+        let answer = answered(&server, about.whole(), line);
+        assert!(answer.as_slice() == lines.next().unwrap().as_bytes());
+        is_empty = false;
+    }
+    assert!(!is_empty);
+}
+
+/// The requests that the servers in Python and Go answered get the same from here, as
+/// `python/tests/test_capture_answers.py` compares it.
+#[test]
+#[partial]
+fn the_answers_to_what_was_captured() {
+    answers_as_in(include_str!("answers-captured.jsonl"));
+}
+
+/// Every line written by hand gets the answer of its decision, before `initialize` and after it.
+#[test]
+#[partial]
+fn the_answers_to_the_lines_by_hand() {
+    answers_as_in(include_str!("answers-by-hand.jsonl"));
 }

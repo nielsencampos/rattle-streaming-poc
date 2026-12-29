@@ -1,0 +1,57 @@
+-- From the line of the assistant to the answer: what `decide` and `answer` promise, put together.
+
+from Rattle.json.specs.Value use Value, find
+from Rattle.tremor_mcp.specs.Answers use Answers, IsAnswer
+from Rattle.tremor_mcp.specs.Lemmas.Cases use one_case
+from Rattle.tremor_mcp.specs.Protocol use Answered, HasId, Refused, Row, given
+from Rattle.tremor_mcp.specs.Words use ID
+from Rattle.tremor_mcp.types use Answer, Call, Decision, Reason, Server
+from RattleGenerated.Prelude use Some
+from Prim.Native.Nat use ℕ
+from std.List use List
+from std.Bool use Bool
+from std.Logic use inl
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
+
+-- A refusal has the `id` of the message.
+refused_id : (started : Bool) (message id : Value) (reason : Reason)
+    → Refused started message id reason → given ID message ≡ Some id
+refused_id _ _ _ Reason.NotRequest (has, _, _) = has.0
+refused_id _ _ _ (Reason.OtherVersion _) (_, request, _) = request.has_id.0
+refused_id _ _ _ Reason.BadMeta (_, request, _) = request.has_id.0
+refused_id _ _ _ Reason.NoMethod (_, _, request, _, _) = request.has_id.0
+refused_id _ _ _ Reason.NotStarted (_, _, known, _) = known.request.has_id.0
+refused_id _ _ _ Reason.BadParams (_, _, known, _, _) = known.request.has_id.0
+
+-- So has a request that the library answers.
+answered_id : (started : Bool) (message id : Value) (asked : Answer)
+    → Answered started message id asked → given ID message ≡ Some id
+answered_id _ _ _ Answer.Discover good = good.known.request.has_id.0
+answered_id _ _ _ Answer.Initialize good = good.known.request.has_id.0
+answered_id _ _ _ Answer.Ping good = good.known.request.has_id.0
+answered_id _ _ _ (Answer.Tools _) good = good.known.request.has_id.0
+
+-- An answer of the library has the `id` that is in the line.
+pub same_id : (started : Bool) (message : Value) (decision : Decision) (server : Server)
+    (answer : Value) → Row started message decision → Answers decision server answer
+    → find ID answer ≡ given ID message
+same_id _ _ Decision.Silence _ _ _ none = absurd none
+same_id started message (Decision.Refuse id reason) _ _ row (_, is, _) =
+    is.same_id ∙ sym (refused_id started message id reason row)
+same_id started message (Decision.Reply id asked) _ _ row (_, is, _) =
+    is.same_id ∙ sym (answered_id started message id asked row)
+same_id _ _ (Decision.Ask _) _ _ _ none = absurd none
+
+-- So has the answer to a call, of the tool or an error.
+pub call_id : (started : Bool) (message : Value) (call : Call) (kind : List ℕ)
+    (inside answer : Value) → Row started message (Decision.Ask call)
+    → IsAnswer call.id kind inside answer → find ID answer ≡ given ID message
+call_id _ _ _ _ _ _ (good, _, _) is = is.same_id ∙ sym good.known.request.has_id.0
+
+-- What has no good `id`, as every notification, gets no answer.
+pub no_answer : (started : Bool) (message : Value) (decision : Decision) (server : Server)
+    (answer : Value) → ((id : Value) → ¬ (HasId message id)) → Row started message decision
+    → ¬ (Answers decision server answer)
+no_answer started message decision server answer no_id row is =
+    subst (λ one. Answers one server answer)
+      (one_case started message decision Decision.Silence row (inl no_id)) is

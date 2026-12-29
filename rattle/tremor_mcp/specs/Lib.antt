@@ -1,6 +1,8 @@
--- What `tremor_mcp` claims: `Words` has the texts of the protocol, and `Protocol` says what each
--- line asks for. `Lemmas` proves that a line is only one case.
+-- What `tremor_mcp` claims: `Words` has the texts of the protocol, `Protocol` says what each line
+-- asks for, and `Answers` says what goes back. `Lemmas` proves that a line is only one case, and
+-- that an answer has the `id` of its line.
 
+pub mod Answers
 pub mod Lemmas
 pub mod Protocol
 pub mod Words

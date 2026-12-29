@@ -257,7 +257,7 @@ rattle/                  what is proved
   line/                  the socket of both clients, with a time limit
   log/                   the log lines
   tremor_kafka/          the Kafka client: messages, CRC32C and the loop
-  tremor_mcp/            what each line of an AI assistant asks for
+  tremor_mcp/            reads the lines of an AI assistant and writes the answers
   tremor_pg/             the PostgreSQL client: messages, password and session
   wire/                  integers and bytes, never past the end
 scripts/                 the checks and the captures
@@ -324,7 +324,7 @@ README.md                where to start
 | The comparison of the MCP servers | Python | 6 | The ones in Python and Go answer as the contract says. Also tested with wrong ones |
 | The MCP server in Go | Go | 6 | Tested with a real PostgreSQL, also with the connection cut and silent |
 | Reading JSON, for the MCP server in Rattle | Rattle | 6 | Proved, with its texts always in UTF-8, and tested with shared examples, with the JSON of Python and with a million lists, one inside the other |
-| What each line of an AI assistant asks for, for the MCP server in Rattle | Rattle | 6 | Proved, and tested with the lines of the official clients in Python and Go. The answers are not written yet |
+| The protocol of MCP, for the server in Rattle: what each line asks for, and the answer | Rattle | 6 | Proved, and tested with the lines of the official clients, the answers of our servers in Python and Go, and the official models |
 | The MCP server in Rattle | Rattle | 6 | Planned |
 
 The reasons for each choice are in the [decisions](adr/README.md), and the order of the work is in the [plan](plan.md).

@@ -1,0 +1,185 @@
+-- What goes back to the assistant, in the two versions of MCP that the servers speak (docs/mcp.md
+-- and ADR 71). It says what a reader finds under each name, and which names there are, so that
+-- nothing else goes out. How the line is written is in `json`.
+
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Numbers.Decimal use of_integer
+from Rattle.json.specs.Value use
+    Value, bool, find, list, names, no_members, no_values, number, object, text,
+    value_and
+from Rattle.tremor_mcp.specs.Protocol use IsText
+from Rattle.tremor_mcp.specs.Words use
+    CAN, CODE, COMPLETE, CONTENT, DATA, ERROR, ID, INSTRUCTIONS, IS_ERROR, JSONRPC, MESSAGE, META,
+    NAME, NEW, NUMBER, OLD, PRIVATE, PROTOCOL_VERSION, REQUESTED, RESULT, RESULT_TYPE, SCOPE,
+    SERVER_INFO, SERVER_INFO_OLD, SUPPORTED, SUPPORTED_VERSIONS, TEXT, TOOLS, TTL, TWO, TYPE
+from Rattle.tremor_mcp.types use Answer, Decision, Reason, Server, Version
+from RattleGenerated.Prelude use None, Some
+from RattleIntegers.Integer use negsuc, ℤ
+from std.Bool use Bool, cond, true
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- ---- Any answer
+
+-- An answer to the request with this `id`: it has a result or an error, never both, and nothing
+-- else.
+pub record IsAnswer (id : Value) (kind : List ℕ) (inside answer : Value) : Type 0 where
+  pub only : names answer ≡ [ JSONRPC, ID, kind ]
+  pub jsonrpc : find JSONRPC answer ≡ Some (text TWO)
+  pub same_id : find ID answer ≡ Some id
+  pub has : find kind answer ≡ Some inside
+
+-- ---- Errors
+
+-- The code of each reason. `negsuc n` is -1 - n.
+abbrev pub code : Reason → ℤ
+code Reason.NotRequest = negsuc 32599
+code (Reason.OtherVersion _) = negsuc 32021
+code Reason.BadMeta = negsuc 32601
+code Reason.NoMethod = negsuc 32600
+code Reason.NotStarted = negsuc 32599
+code Reason.BadParams = negsuc 32601
+
+-- The versions that the server speaks.
+abbrev pub versions : Value
+versions = list (value_and (text NEW) (value_and (text OLD) no_values))
+
+-- The data of a version that the server does not speak: the ones that it does, and that one.
+pub record IsUnsupported (requested : List ℕ) (told : Value) : Type 0 where
+  pub only : names told ≡ [ SUPPORTED, REQUESTED ]
+  pub supported : find SUPPORTED told ≡ Some versions
+  pub asked : find REQUESTED told ≡ Some (text requested)
+
+-- An error with a code and a message. The words of the message are free: the contract compares only
+-- the code.
+pub record IsPlainError (is : ℤ) (error : Value) : Type 0 where
+  pub only : names error ≡ [ CODE, MESSAGE ]
+  pub code : find CODE error ≡ Some (number (of_integer is))
+  pub message : IsText (find MESSAGE error)
+
+-- The same, for a version that the server does not speak.
+pub record IsVersionError (requested : List ℕ) (error : Value) : Type 0 where
+  pub told : Value
+  pub only : names error ≡ [ CODE, MESSAGE, DATA ]
+  pub code : find CODE error ≡ Some (number (of_integer (code (Reason.OtherVersion requested))))
+  pub message : IsText (find MESSAGE error)
+  pub has_told : find DATA error ≡ Some told
+  pub unsupported : IsUnsupported requested told
+
+-- The error of each reason.
+abbrev pub IsErrorOf : Reason → (error : Value) → Type 0
+IsErrorOf (Reason.OtherVersion requested) error = IsVersionError requested error
+IsErrorOf Reason.NotRequest error = IsPlainError (code Reason.NotRequest) error
+IsErrorOf Reason.BadMeta error = IsPlainError (code Reason.BadMeta) error
+IsErrorOf Reason.NoMethod error = IsPlainError (code Reason.NoMethod) error
+IsErrorOf Reason.NotStarted error = IsPlainError (code Reason.NotStarted) error
+IsErrorOf Reason.BadParams error = IsPlainError (code Reason.BadParams) error
+
+-- ---- What the server is
+
+-- The name of the server and its version.
+pub record IsServer (server : Server) (value : Value) : Type 0 where
+  pub only : names value ≡ [ NAME, NUMBER ]
+  pub name : find NAME value ≡ Some (text server.name)
+  pub version : find NUMBER value ≡ Some (text server.version)
+
+-- It has tools, and says nothing more of them, such as that their list may change.
+pub record HasTools (value : Value) : Type 0 where
+  pub only : names value ≡ [ TOOLS ]
+  pub tools : find TOOLS value ≡ Some (object no_members)
+
+-- ---- Results
+
+-- What the new version asks of every result: that it is complete, and who gives it.
+pub record IsComplete (server : Server) (result : Value) : Type 0 where
+  pub about : Value
+  pub info : Value
+  pub complete : find RESULT_TYPE result ≡ Some (text COMPLETE)
+  pub has_about : find META result ≡ Some about
+  pub only_info : names about ≡ [ SERVER_INFO ]
+  pub has_info : find SERVER_INFO about ≡ Some info
+  pub server_is : IsServer server info
+
+-- What the new version asks of a result that could be kept: here nobody keeps it, since it is old
+-- after 0 ms, and only for who asked.
+pub record IsNotKept (result : Value) : Type 0 where
+  pub ttl : find TTL result ≡ Some (number [ 48 ])
+  pub scope : find SCOPE result ≡ Some (text PRIVATE)
+
+-- The result of `server/discover`.
+pub record IsDiscovered (server : Server) (result : Value) : Type 0 where
+  pub can : Value
+  pub only : names result
+      ≡ [ SUPPORTED_VERSIONS, CAN, INSTRUCTIONS, TTL, SCOPE, RESULT_TYPE, META ]
+  pub speaks : find SUPPORTED_VERSIONS result ≡ Some versions
+  pub has_can : find CAN result ≡ Some can
+  pub tools : HasTools can
+  pub instructions : find INSTRUCTIONS result ≡ Some (text server.instructions)
+  pub not_kept : IsNotKept result
+  pub complete : IsComplete server result
+
+-- The result of `initialize`.
+pub record IsInitialized (server : Server) (result : Value) : Type 0 where
+  pub can : Value
+  pub info : Value
+  pub only : names result ≡ [ PROTOCOL_VERSION, CAN, SERVER_INFO_OLD, INSTRUCTIONS ]
+  pub speaks : find PROTOCOL_VERSION result ≡ Some (text OLD)
+  pub has_can : find CAN result ≡ Some can
+  pub tools : HasTools can
+  pub has_info : find SERVER_INFO_OLD result ≡ Some info
+  pub server_is : IsServer server info
+  pub instructions : find INSTRUCTIONS result ≡ Some (text server.instructions)
+
+-- The result of `tools/list`: all the tools, as the server gave them, and no other page.
+abbrev pub IsListed : Version → (server : Server) (result : Value) → Type 0
+IsListed Version.Old server result =
+    (names result ≡ [ TOOLS ]) × (find TOOLS result ≡ Some server.tools)
+IsListed Version.New server result =
+    (names result ≡ [ TOOLS, TTL, SCOPE, RESULT_TYPE, META ])
+    × (find TOOLS result ≡ Some server.tools) × IsNotKept result × IsComplete server result
+
+-- A content that is this text, byte by byte.
+pub record IsContent (means : List ℕ) (content : Value) : Type 0 where
+  pub only : names content ≡ [ TYPE, TEXT ]
+  pub type : find TYPE content ≡ Some (text TEXT)
+  pub same : find TEXT content ≡ Some (text means)
+
+-- The names of the result of a call, in each version. `isError` is there only if it is one.
+abbrev pub names_of_call : Version → (is_error : Bool) → List (List ℕ)
+names_of_call Version.Old is_error = cond is_error [ CONTENT, IS_ERROR ] [ CONTENT ]
+names_of_call Version.New is_error =
+    cond is_error [ CONTENT, IS_ERROR, RESULT_TYPE, META ] [ CONTENT, RESULT_TYPE, META ]
+
+-- What the version of a call asks of its result.
+abbrev pub CompleteIn : Version → (server : Server) (result : Value) → Type 0
+CompleteIn Version.Old _ result = result ≡ result
+CompleteIn Version.New server result = IsComplete server result
+
+-- The result of `tools/call`: one text, the one that the server gave.
+pub record IsCalled
+    (version : Version) (server : Server) (means : List ℕ) (is_error : Bool) (result : Value)
+    : Type 0 where
+  pub content : Value
+  pub only : names result ≡ names_of_call version is_error
+  pub has_content : find CONTENT result ≡ Some (list (value_and content no_values))
+  pub same : IsContent means content
+  pub error : find IS_ERROR result ≡ cond is_error (Some (bool true)) None
+  pub complete : CompleteIn version server result
+
+-- ---- The table
+
+-- The result of what the library answers by itself.
+abbrev pub IsResultOf : Answer → (server : Server) (result : Value) → Type 0
+IsResultOf Answer.Discover server result = IsDiscovered server result
+IsResultOf Answer.Initialize server result = IsInitialized server result
+IsResultOf Answer.Ping _ result = result ≡ object no_members
+IsResultOf (Answer.Tools version) server result = IsListed version server result
+
+-- The answer to each decision. There is none to silence, and the one of a call is up to the server.
+abbrev pub Answers : Decision → (server : Server) (answer : Value) → Type 0
+Answers Decision.Silence _ _ = ⊥
+Answers (Decision.Refuse id reason) _ answer =
+    (error : Value) × IsAnswer id ERROR error answer × IsErrorOf reason error
+Answers (Decision.Reply id asked) server answer =
+    (result : Value) × IsAnswer id RESULT result answer × IsResultOf asked server result
+Answers (Decision.Ask _) _ _ = ⊥
