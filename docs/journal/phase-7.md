@@ -101,6 +101,18 @@ The maintainer chose who to thank, and asked the assistant for the words. They c
 
 **What the assistant had proposed, and the maintainer changed.** It had followed the plan, with a new PostgreSQL in each cycle and three databases at the end. The maintainer asked for one, to compare. What is lost is that each program would be the first one once in a new PostgreSQL. Now only `go_1` is.
 
-**The thanks, corrected.** The draft above said that the maintainer had tried twice to take the course in astronomy. They started it twice, and did not finish it.
+**The thanks, corrected.** Until this day, the draft above said that the maintainer had tried twice to take the course in astronomy. They started it twice, and did not finish it. The draft says so now.
 
 **Not checked yet:** the short program of the nine runs is not written, and nothing was proved again, since `rattle/` did not change.
+
+## What the reviews found
+
+2026-12-29. `ponytail-review` and `ponytail-audit` read the project before the first pull request of the phase. They found no lost data and no secret in sight. The texts were corrected. What is in the code is only written here, since it is frozen.
+
+**The bytes written to disk were counted three times.** The disk of the mini PC has three layers: LVM, the encryption and the disk itself. Linux counts each write in each one, and `scripts/rehearse.py` adds them all. In the raw numbers of the six runs, more than 99 in 100 values divide exactly by 3. So PostgreSQL wrote about 8.0, 3.7 and 3.8 GB in Phase 5, in the order Go, Python and Rattle, and about 7.9, 3.8 and 3.8 GB in Phase 6, in the order Rattle, Python and Go. The first to run still wrote twice as much. The raw files and the notebooks keep the old numbers, and nobody edits them.
+
+**A new suspicion about that double, not tested:** the later runs may write as much, and Linux may count a part of it outside the container, since PostgreSQL starts again before each run. The nine runs will also keep the bytes that the whole disk wrote, to tell one thing from the other.
+
+**What the short program has to do,** since `rehearse.py` only does it when it runs alone: give each run its own schema name, keep Kafka away from the processors of the consumer, leave PostgreSQL there at the end, take the containers away after a SIGTERM, and refuse a folder that already has results. The images of the MCP servers also have to be downloaded before, or their download messages would look like errors.
+
+**One question of the MCP servers gets old:** the largest earthquake of the week counts from today, and the catalog ends on 2026-12-27. From about 2027-01-04 on, the right answer is an empty list.

@@ -155,7 +155,7 @@ If a proof fails, the message says where the log is, but `--rm` deletes the cont
 |---|---|
 | Why this project exists | [The bet](docs/why.md) |
 | What Kafka is, without knowing IT | [Kafka on a vinyl record](docs/kafka-on-vinyl.md) |
-| What happened, with times and mistakes | Journal of phases [0](docs/journal/phase-0.md), [1](docs/journal/phase-1.md), [2](docs/journal/phase-2.md), [3](docs/journal/phase-3.md), [4](docs/journal/phase-4.md), [5](docs/journal/phase-5.md) and [6](docs/journal/phase-6.md) |
+| What happened, with times and mistakes | Journal of phases [0](docs/journal/phase-0.md), [1](docs/journal/phase-1.md), [2](docs/journal/phase-2.md), [3](docs/journal/phase-3.md), [4](docs/journal/phase-4.md), [5](docs/journal/phase-5.md), [6](docs/journal/phase-6.md) and [7](docs/journal/phase-7.md) |
 | How to ask an AI assistant about the earthquakes | [The MCP servers](docs/mcp.md) |
 | What comes next | [Plan](docs/plan.md) |
 | How the parts fit together | [Architecture](docs/architecture.md) |

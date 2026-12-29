@@ -22,6 +22,7 @@ Qué se intentó, qué se trabó, cómo se resolvió y cuánto tiempo tomó.
 - [Fase 4](../docs/journal/phase-4.es-419.md): el cliente de PostgreSQL, demostrado en Rattle, la entrada con contraseña, solo en un servidor que firma, las muertes en medio de lotes con un PostgreSQL real, y qué hacer cuando nadie sabe si un lote se guardó.
 - [Fase 5](../docs/journal/phase-5.es-419.md): el consumer de terremotos, en Rattle, con el camino del offset probado, y otros dos, en Python y en Go, para verificarlo. Los tres leyeron los 4.937.093 eventos del catálogo completo del USGS y dejaron las mismas tablas, sin perder ni repetir ninguno. Sus [imágenes](../docs/consumer.es-419.md#en-un-contenedor) son públicas.
 - [Fase 6](../docs/journal/phase-6.es-419.md): los servidores MCP, en Rattle, Go y Python. Los tres dan las mismas respuestas, y correctas, con el catálogo completo del USGS, y un asistente de IA los usó. Sus [imágenes](../docs/mcp.es-419.md#iniciarlo-en-un-contenedor) son públicas.
+- [Fase 7](../docs/journal/phase-7.es-419.md), en curso: el sitio, notas para el informe, y las mediciones finales, que todavía faltan.
 
 ## Qué es
 

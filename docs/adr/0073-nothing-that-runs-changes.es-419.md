@@ -29,7 +29,8 @@ Pero el plan todavía pedía código nuevo: un comando para las nueve ejecucione
 
 - Los números son de las mismas imágenes que cualquiera puede descargar.
 - Solo la primera de las nueve ejecuciones, `go_1`, tiene un PostgreSQL nuevo. En los dos ensayos, la primera ejecución en un PostgreSQL nuevo escribió el doble en el disco. Con un PostgreSQL nuevo en cada ciclo, cada programa habría sido el primero una vez. El informe muestra los tres números de cada programa, con esta advertencia.
-- Si solo `go_1` escribe el doble, eso apunta al PostgreSQL nuevo, y no al programa. No dice la causa.
+- Si solo `go_1` escribe el doble, eso apunta al PostgreSQL nuevo, o a cómo se cuentan sus escrituras, y no al programa. No dice la causa.
 - Los defectos que la Fase 6 [dejó como están](../journal/phase-6.es-419.md#el-final-de-la-fase) siguen ahí.
 - Nadie revisa las tablas con la API del USGS, y nadie sabe cuánto del tiempo es lectura y decodificación. El informe dice las dos cosas.
+- Por qué un lote de Rattle tarda más, una [pregunta de la Fase 5](../journal/phase-5.es-419.md#preguntas-para-la-fase-7), queda con una sospecha y ninguna medición.
 - El programa corto no tiene pruebas propias en el CI. Corre primero con una carga pequeña.

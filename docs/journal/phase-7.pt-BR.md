@@ -101,6 +101,18 @@ O mantenedor escolheu a quem agradecer e pediu as palavras ao assistente. Elas p
 
 **O que o assistente tinha proposto, e o mantenedor mudou.** Ele tinha seguido o plano, com um PostgreSQL novo em cada ciclo e três bancos no fim. O mantenedor pediu um só, para comparar. O que se perde é que cada programa seria o primeiro uma vez em um PostgreSQL novo. Agora só o `go_1` é.
 
-**O agradecimento, corrigido.** O rascunho acima dizia que o mantenedor tinha tentado duas vezes fazer a pós-graduação em astronomia. Ele a começou duas vezes, e não a concluiu.
+**O agradecimento, corrigido.** Até este dia, o rascunho acima dizia que o mantenedor tinha tentado duas vezes fazer a pós-graduação em astronomia. Ele a começou duas vezes, e não a concluiu. Agora o rascunho diz isso.
 
 **Ainda não verificado:** o programa curto das nove execuções não está escrito, e nada foi provado de novo, porque o `rattle/` não mudou.
+
+## O que as revisões acharam
+
+29/12/2026. A `ponytail-review` e a `ponytail-audit` leram o projeto antes do primeiro pull request da fase. Não acharam nenhum dado perdido nem segredo à vista. Os textos foram corrigidos. O que está no código fica só escrito aqui, porque ele está congelado.
+
+**Os bytes gravados no disco foram contados três vezes.** O disco do mini PC tem três camadas: o LVM, a criptografia e o próprio disco. O Linux conta cada gravação em cada uma, e o `scripts/rehearse.py` soma todas. Nos números brutos das seis execuções, mais de 99 em cada 100 valores se dividem exatamente por 3. Então o PostgreSQL gravou cerca de 8,0, 3,7 e 3,8 GB na Fase 5, na ordem Go, Python e Rattle, e cerca de 7,9, 3,8 e 3,8 GB na Fase 6, na ordem Rattle, Python e Go. O primeiro a rodar continua com o dobro. Os arquivos brutos e os notebooks ficam com os números antigos, e ninguém os edita.
+
+**Uma suspeita nova sobre esse dobro, não testada:** as execuções seguintes podem gravar o mesmo tanto, e o Linux pode contar uma parte fora do contêiner, porque o PostgreSQL reinicia antes de cada uma. As nove execuções também vão guardar os bytes que o disco inteiro gravou, para separar uma coisa da outra.
+
+**O que o programa curto precisa fazer,** porque o `rehearse.py` só faz isso quando roda sozinho: dar a cada execução o nome do seu schema, manter o Kafka longe dos processadores do consumer, deixar o PostgreSQL lá no fim, tirar os contêineres depois de um SIGTERM, e recusar uma pasta que já tem resultados. As imagens dos servidores MCP também precisam ser baixadas antes, ou as mensagens do download pareceriam erros.
+
+**Uma pergunta dos servidores MCP envelhece:** o maior terremoto da semana conta a partir de hoje, e o catálogo termina em 27/12/2026. A partir de cerca de 04/01/2027, a resposta certa é uma lista vazia.

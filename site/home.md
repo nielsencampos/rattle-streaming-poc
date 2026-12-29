@@ -22,6 +22,7 @@ What was tried, what got stuck, how it was solved and how long it took.
 - [Phase 4](../docs/journal/phase-4.md): the PostgreSQL client, proved in Rattle, the entry with a password, only in a server that signs, the kills in the middle of batches with a real PostgreSQL, and what to do when nobody knows if a batch was saved.
 - [Phase 5](../docs/journal/phase-5.md): the earthquake consumer, in Rattle, with the path of the offset proved, and two others, in Python and Go, to check it. The three read the 4,937,093 events of the whole catalog of the USGS and left the same tables, with none lost or repeated. Their [images](../docs/consumer.md#in-a-container) are public.
 - [Phase 6](../docs/journal/phase-6.md): the MCP servers, in Rattle, Go and Python. The three give the same answers, and right ones, with the whole catalog of the USGS, and an AI assistant used them. Their [images](../docs/mcp.md#start-one-in-a-container) are public.
+- [Phase 7](../docs/journal/phase-7.md), in progress: the site, notes for the report, and the final measurements to come.
 
 ## What it is
 

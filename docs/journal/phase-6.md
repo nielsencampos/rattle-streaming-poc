@@ -484,6 +484,8 @@ The CI downloads the image, compares the server with the contract, and fails if 
 | Time of a batch: half take up to, and 99 in 100 up to | 241 and 257 ms | 220 and 246 ms | 229 and 251 ms |
 | The slowest batch | 336 ms | 633 ms | 1,280 ms |
 
+**Corrected on 2026-12-29:** the bytes written to disk are about three times too large, since each write was counted in the three layers of the disk. The proportions between the runs are right ([journal](phase-7.md#what-the-reviews-found)).
+
 - **PostgreSQL is still the limit,** and the total times are even closer: 5% between the first and the last, and 9% in Phase 5.
 - **Who writes twice as much to disk is the first to run, and not Go.** This answers one [question of Phase 5](phase-5.md#questions-for-phase-7). There, Go was the first and wrote 24.0 GB. Now it was Rattle, with 23.5, and Go wrote 11.4. The extra goes on during the whole run. The cause is still not known.
 - **The place in the line may also weigh on the time.** From the last place to the first, Rattle took 1% less. Python, in the middle both times, took the same. From the first to the last, Go took 3% more. That is less than what one run of each can show, so Phase 7 gives each place to each program once.

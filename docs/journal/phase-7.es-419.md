@@ -101,6 +101,18 @@ El responsable eligió a quién agradecer y le pidió las palabras al asistente.
 
 **Lo que el asistente había propuesto, y el responsable cambió.** Había seguido el plan, con un PostgreSQL nuevo en cada ciclo y tres bases de datos al final. El responsable pidió una sola, para comparar. Lo que se pierde es que cada programa sería el primero una vez en un PostgreSQL nuevo. Ahora solo lo es `go_1`.
 
-**El agradecimiento, corregido.** El borrador de arriba decía que el responsable había intentado dos veces hacer el posgrado en astronomía. Lo empezó dos veces, y no lo terminó.
+**El agradecimiento, corregido.** Hasta este día, el borrador de arriba decía que el responsable había intentado dos veces hacer el posgrado en astronomía. Lo empezó dos veces, y no lo terminó. Ahora el borrador lo dice.
 
 **Todavía sin verificar:** el programa corto de las nueve ejecuciones no está escrito, y nada se probó formalmente de nuevo, porque `rattle/` no cambió.
+
+## Lo que encontraron las revisiones
+
+29/12/2026. `ponytail-review` y `ponytail-audit` leyeron el proyecto antes del primer pull request de la fase. No encontraron datos perdidos ni secretos a la vista. Los textos se corrigieron. Lo que está en el código solo queda escrito aquí, porque está congelado.
+
+**Los bytes escritos en el disco se contaron tres veces.** El disco del mini PC tiene tres capas: LVM, el cifrado y el propio disco. Linux cuenta cada escritura en cada una, y `scripts/rehearse.py` las suma todas. En los números en bruto de las seis ejecuciones, más de 99 de cada 100 valores se dividen exactamente por 3. Así que PostgreSQL escribió unos 8,0, 3,7 y 3,8 GB en la Fase 5, en el orden Go, Python y Rattle, y unos 7,9, 3,8 y 3,8 GB en la Fase 6, en el orden Rattle, Python y Go. El primero en correr sigue con el doble. Los archivos en bruto y los notebooks quedan con los números viejos, y nadie los edita.
+
+**Una sospecha nueva sobre ese doble, sin verificar:** las ejecuciones siguientes pueden escribir lo mismo, y Linux puede contar una parte fuera del contenedor, porque PostgreSQL se reinicia antes de cada una. Las nueve ejecuciones también van a guardar los bytes que escribió el disco entero, para separar una cosa de la otra.
+
+**Lo que tiene que hacer el programa corto,** porque `rehearse.py` solo lo hace cuando corre solo: dar a cada ejecución el nombre de su esquema, mantener a Kafka lejos de los procesadores del consumer, dejar PostgreSQL ahí al final, quitar los contenedores después de un SIGTERM, y rechazar una carpeta que ya tiene resultados. Las imágenes de los servidores MCP también se tienen que descargar antes, o los mensajes de la descarga parecerían errores.
+
+**Una pregunta de los servidores MCP envejece:** el mayor terremoto de la semana cuenta desde hoy, y el catálogo termina el 27/12/2026. A partir de alrededor del 04/01/2027, la respuesta correcta es una lista vacía.
