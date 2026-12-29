@@ -23,6 +23,8 @@ But the plan still asked for new code: one command for the nine runs, a notebook
 
 **Only the public images run,** by their digests. All of them are downloaded before the first run.
 
+**The MCP servers are not measured again.** The report shows the results of the rehearsal of Phase 6, which passed.
+
 **Out of the plan:** the notebook with the API of the USGS, the reading and the decoding measured apart, and LaTeX with its PDF. The article is a Markdown file.
 
 ## Consequences

@@ -23,6 +23,8 @@ Mas o plano ainda pedia código novo: um comando para as nove execuções, um no
 
 **Só as imagens públicas rodam,** pelos seus digests. Todas são baixadas antes da primeira execução.
 
+**Os servidores MCP não são medidos de novo.** O relatório mostra os resultados do ensaio da Fase 6, que passou.
+
 **Fora do plano:** o notebook com a API da USGS, a leitura e a decodificação medidas à parte, e o LaTeX com o seu PDF. O artigo é um arquivo Markdown.
 
 ## Consequências

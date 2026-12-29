@@ -23,6 +23,8 @@ Pero el plan todavía pedía código nuevo: un comando para las nueve ejecucione
 
 **Solo corren las imágenes públicas,** por sus digests. Todas se descargan antes de la primera ejecución.
 
+**Los servidores MCP no se miden de nuevo.** El informe muestra los resultados del ensayo de la Fase 6, que pasó.
+
 **Fuera del plan:** el notebook con la API del USGS, la medición aparte de la lectura y la decodificación, y LaTeX con su PDF. El artículo es un archivo Markdown.
 
 ## Consecuencias

@@ -93,6 +93,7 @@ The maintainer chose who to thank, and asked the assistant for the words. They c
 
 - **Nothing that runs changes.** Code, tests and images are frozen ([decision 73](../adr/0073-nothing-that-runs-changes.md)).
 - **One PostgreSQL, with one database and nine schemas,** so that the runs can be compared.
+- **The MCP servers are not measured again.** The report shows the results of the rehearsal of Phase 6.
 - **The article is a Markdown file.** It is updated and reviewed in English, and translated only after that.
 - **Both reviews on each pull request,** and not only the audit at the end.
 - **The last version is `v0.5.0`,** `Yes, it was myyyyyyy waaaaaaay!`.
@@ -109,10 +110,8 @@ The maintainer chose who to thank, and asked the assistant for the words. They c
 
 2026-12-29. `ponytail-review` and `ponytail-audit` read the project before the first pull request of the phase. They found no lost data and no secret in sight. The texts were corrected. What is in the code is only written here, since it is frozen.
 
-**The bytes written to disk were counted three times.** The disk of the mini PC has three layers: LVM, the encryption and the disk itself. Linux counts each write in each one, and `scripts/rehearse.py` adds them all. In the raw numbers of the six runs, more than 99 in 100 values divide exactly by 3. So PostgreSQL wrote about 8.0, 3.7 and 3.8 GB in Phase 5, in the order Go, Python and Rattle, and about 7.9, 3.8 and 3.8 GB in Phase 6, in the order Rattle, Python and Go. The first to run still wrote twice as much. The raw files and the notebooks keep the old numbers, and nobody edits them.
+**The bytes written to disk were counted three times.** The disk of the mini PC has three layers: LVM, the encryption and the disk itself. Linux counts each write in each one, and `scripts/rehearse.py` adds them all. In the raw numbers of the six runs, more than 99 in 100 values divide exactly by 3. So PostgreSQL wrote about 8.0, 3.7 and 3.8 GB in Phase 5, in the order Go, Python and Rattle, and about 7.8, 3.8 and 3.8 GB in Phase 6, in the order Rattle, Python and Go. The first to run still wrote twice as much. The raw files and the notebooks keep the old numbers, and nobody edits them.
 
-**A new suspicion about that double, not tested:** the later runs may write as much, and Linux may count a part of it outside the container, since PostgreSQL starts again before each run. The nine runs will also keep the bytes that the whole disk wrote, to tell one thing from the other.
+**A new suspicion about that double, not tested:** the later runs may write as much, and Linux may count a part of it outside the container, since PostgreSQL starts again before each run. The nine runs will also keep the bytes that the whole disk wrote, to tell one thing from the other. PostgreSQL also starts again before the first run, so this alone does not explain it.
 
-**What the short program has to do,** since `rehearse.py` only does it when it runs alone: give each run its own schema name, keep Kafka away from the processors of the consumer, leave PostgreSQL there at the end, take the containers away after a SIGTERM, and refuse a folder that already has results. The images of the MCP servers also have to be downloaded before, or their download messages would look like errors.
-
-**One question of the MCP servers gets old:** the largest earthquake of the week counts from today, and the catalog ends on 2026-12-27. From about 2027-01-04 on, the right answer is an empty list.
+**What the short program has to do,** since `rehearse.py` only does it when it runs alone: keep Kafka away from the processors of the consumer, leave PostgreSQL there at the end, take the containers away after a SIGTERM, and refuse a folder that already has results. It also has to give each run its own schema name, since `rehearse.py` always uses `_1`, and to count each write to the disk only once.

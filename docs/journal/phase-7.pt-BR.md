@@ -93,6 +93,7 @@ O mantenedor escolheu a quem agradecer e pediu as palavras ao assistente. Elas p
 
 - **Nada que roda muda.** Código, testes e imagens estão congelados ([decisão 73](../adr/0073-nothing-that-runs-changes.pt-BR.md)).
 - **Um só PostgreSQL, com um banco e nove `schemas`,** para que as execuções possam ser comparadas.
+- **Os servidores MCP não são medidos de novo.** O relatório mostra os resultados do ensaio da Fase 6.
 - **O artigo é um arquivo Markdown.** Ele é atualizado e revisado em inglês, e só é traduzido depois disso.
 - **As duas revisões em cada pull request,** e não só a auditoria no fim.
 - **A última versão é a `v0.5.0`,** `Yes, it was myyyyyyy waaaaaaay!`.
@@ -109,10 +110,8 @@ O mantenedor escolheu a quem agradecer e pediu as palavras ao assistente. Elas p
 
 29/12/2026. A `ponytail-review` e a `ponytail-audit` leram o projeto antes do primeiro pull request da fase. Não acharam nenhum dado perdido nem segredo à vista. Os textos foram corrigidos. O que está no código fica só escrito aqui, porque ele está congelado.
 
-**Os bytes gravados no disco foram contados três vezes.** O disco do mini PC tem três camadas: o LVM, a criptografia e o próprio disco. O Linux conta cada gravação em cada uma, e o `scripts/rehearse.py` soma todas. Nos números brutos das seis execuções, mais de 99 em cada 100 valores se dividem exatamente por 3. Então o PostgreSQL gravou cerca de 8,0, 3,7 e 3,8 GB na Fase 5, na ordem Go, Python e Rattle, e cerca de 7,9, 3,8 e 3,8 GB na Fase 6, na ordem Rattle, Python e Go. O primeiro a rodar continua com o dobro. Os arquivos brutos e os notebooks ficam com os números antigos, e ninguém os edita.
+**Os bytes gravados no disco foram contados três vezes.** O disco do mini PC tem três camadas: o LVM, a criptografia e o próprio disco. O Linux conta cada gravação em cada uma, e o `scripts/rehearse.py` soma todas. Nos números brutos das seis execuções, mais de 99 em cada 100 valores se dividem exatamente por 3. Então o PostgreSQL gravou cerca de 8,0, 3,7 e 3,8 GB na Fase 5, na ordem Go, Python e Rattle, e cerca de 7,8, 3,8 e 3,8 GB na Fase 6, na ordem Rattle, Python e Go. O primeiro a rodar continua com o dobro. Os arquivos brutos e os notebooks ficam com os números antigos, e ninguém os edita.
 
-**Uma suspeita nova sobre esse dobro, não testada:** as execuções seguintes podem gravar o mesmo tanto, e o Linux pode contar uma parte fora do contêiner, porque o PostgreSQL reinicia antes de cada uma. As nove execuções também vão guardar os bytes que o disco inteiro gravou, para separar uma coisa da outra.
+**Uma suspeita nova sobre esse dobro, não testada:** as execuções seguintes podem gravar o mesmo tanto, e o Linux pode contar uma parte fora do contêiner, porque o PostgreSQL reinicia antes de cada uma. As nove execuções também vão guardar os bytes que o disco inteiro gravou, para separar uma coisa da outra. O PostgreSQL também reinicia antes da primeira, então isso sozinho não explica.
 
-**O que o programa curto precisa fazer,** porque o `rehearse.py` só faz isso quando roda sozinho: dar a cada execução o nome do seu schema, manter o Kafka longe dos processadores do consumer, deixar o PostgreSQL lá no fim, tirar os contêineres depois de um SIGTERM, e recusar uma pasta que já tem resultados. As imagens dos servidores MCP também precisam ser baixadas antes, ou as mensagens do download pareceriam erros.
-
-**Uma pergunta dos servidores MCP envelhece:** o maior terremoto da semana conta a partir de hoje, e o catálogo termina em 27/12/2026. A partir de cerca de 04/01/2027, a resposta certa é uma lista vazia.
+**O que o programa curto precisa fazer,** porque o `rehearse.py` só faz isso quando roda sozinho: manter o Kafka longe dos processadores do consumer, deixar o PostgreSQL lá no fim, tirar os contêineres depois de um SIGTERM, e recusar uma pasta que já tem resultados. Ele também precisa dar a cada execução o seu próprio nome de schema, porque o `rehearse.py` sempre usa `_1`, e contar cada gravação no disco uma vez só.
