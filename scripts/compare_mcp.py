@@ -22,6 +22,7 @@ import shlex
 import signal
 import socket
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Iterator
@@ -758,7 +759,10 @@ def main() -> int:
     """
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     parser.add_argument("--server", action="append", required=True, type=named, metavar="NAME=CMD")
-    servers = dict(parser.parse_args().server)
+    pairs = parser.parse_args().server
+    servers = dict(pairs)
+    if len(servers) < len(pairs):
+        parser.error("two servers have the same name")
     good = True
     whole: dict[str, Outcomes] = {}
     with ThreadPoolExecutor() as pool:
@@ -770,8 +774,8 @@ def main() -> int:
             print(f"{name}: {error}")
             good = False
             continue
-        pairs = [("what is expected", wanted), *list(whole.items())[:1]]
-        for other, theirs in pairs:
+        others = [("what is expected", wanted), *list(whole.items())[:1]]
+        for other, theirs in others:
             if other == name:
                 continue
             wrong = differences(whole[name], theirs)
@@ -783,4 +787,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    # So that a SIGTERM to this program also takes away the containers.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    sys.exit(main())

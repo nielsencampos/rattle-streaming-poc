@@ -113,7 +113,7 @@ Também é um erro da tool. O assistente só recebe uma destas frases, e o detal
 
 | Frase | Quando |
 |---|---|
-| `the database did not answer: try again in a moment` | Ele não está lá, está iniciando ou parando, não tem lugar para mais uma conexão, ou o tempo acabou |
+| `the database did not answer: try again in a moment` | Ele não está lá, está iniciando ou parando, não tem lugar para mais uma conexão, o tempo acabou, ou deu outro erro que passa sozinho ([decisão 30](adr/0030-which-errors-of-postgresql-pass.pt-BR.md)), como um disco cheio |
 | `the question took more than 5 seconds: ask for less, such as a shorter period` | O PostgreSQL parou a pergunta, no limite dele para este usuário |
 | `the answer is too large: ask for fewer with limit` | Tem mais de 1 MiB |
 | `the database gave an error: the log of the server says which one` | Qualquer outro, como uma senha errada ou uma tabela que falta |
@@ -175,7 +175,7 @@ A saída padrão pertence ao protocolo, então o log vai para a saída de erro, 
 | `INFO` | `answered: TOOL, MS ms` | O PostgreSQL respondeu, também que um evento não existe. O tempo inclui a espera por outras perguntas. No de Rattle, que responde uma linha por vez, ele começa quando o servidor pega a linha |
 | `WARNING` | `refused: TOOL, SENTENCE` | Um valor errado, ou uma resposta grande demais. A frase é a que o assistente recebeu |
 | `WARNING` | `connection lost: asking again` | Antes da única repetição |
-| `WARNING` | `LINES log lines lost` | Só em Rattle. Linhas que não acharam espaço, contadas como nos [consumers](consumer.pt-BR.md#linhas-que-se-perderam) |
+| `WARNING` | `LINES log lines lost` | Linhas que não acharam espaço, contadas como nos [consumers](consumer.pt-BR.md#linhas-que-se-perderam) |
 | `ERROR` | `failed: TOOL, PostgreSQL CODE: WHY` | Uma pergunta que falhou. `CODE` e `WHY` são como nos [consumers](consumer.pt-BR.md#por-que-parou) |
 | `INFO` | `stopped: the input ended` | O assistente o fechou. O código do programa é 0 |
 | `INFO` | `stopped: a signal asked for it` | SIGTERM ou SIGINT. O código é 0 |

@@ -20,7 +20,7 @@ Antes da decisão, um programa em Rattle rodou no Linux 7.0 com cada tipo de sa�
 
 ## Opções
 
-- **Escrever e esperar.** Quem para de ler o log para o consumer.
+- **Escrever e esperar.** Quem para de ler o log faz o consumer parar.
 - **Fazer a saída de erros não esperar nunca.** Isso também muda a saída de quem a divide com o programa.
 - **Guardar as linhas na memória e tentar depois.** Mais código, um limite para escolher e linhas fora de ordem.
 - **Perguntar se há espaço, e desistir da linha se não houver.**

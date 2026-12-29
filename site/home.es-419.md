@@ -21,7 +21,7 @@ Qué se intentó, qué se trabó, cómo se resolvió y cuánto tiempo tomó.
 - [Fase 3](../docs/journal/phase-3.es-419.md): el cliente de Kafka, con prueba formal en Rattle y tests con un Kafka real que se detiene, muere y vuelve, lo que la revisión logró que la prueba aceptara, y el defecto que los tests encontraron en nuestro producer.
 - [Fase 4](../docs/journal/phase-4.es-419.md): el cliente de PostgreSQL, demostrado en Rattle, la entrada con contraseña, solo en un servidor que firma, las muertes en medio de lotes con un PostgreSQL real, y qué hacer cuando nadie sabe si un lote se guardó.
 - [Fase 5](../docs/journal/phase-5.es-419.md): el consumer de terremotos, en Rattle, con el camino del offset probado, y otros dos, en Python y en Go, para verificarlo. Los tres leyeron los 4.937.093 eventos del catálogo completo del USGS y dejaron las mismas tablas, sin perder ni repetir ninguno. Sus [imágenes](../docs/consumer.es-419.md#en-un-contenedor) son públicas.
-- [Fase 6](../docs/journal/phase-6.es-419.md): los servidores MCP, en Rattle, Go y Python, en curso. Los tres dan las mismas respuestas, y correctas, con el catálogo completo del USGS, y un asistente de IA los usó. Sus [imágenes](../docs/mcp.es-419.md#iniciarlo-en-un-contenedor) son públicas. Solo falta la última auditoría.
+- [Fase 6](../docs/journal/phase-6.es-419.md): los servidores MCP, en Rattle, Go y Python. Los tres dan las mismas respuestas, y correctas, con el catálogo completo del USGS, y un asistente de IA los usó. Sus [imágenes](../docs/mcp.es-419.md#iniciarlo-en-un-contenedor) son públicas.
 
 ## Qué es
 
@@ -29,7 +29,7 @@ El USGS publica los terremotos de todo el mundo. Un producer, en Python, los lee
 
 ## En qué punto está
 
-Las Fases 0 a 5 están listas, y el [plan](../docs/plan.es-419.md) las describe todas. La Fase 6, la de los servidores MCP, está en curso.
+Las Fases 0 a 6 están listas, y el [plan](../docs/plan.es-419.md) las describe todas. Solo falta la Fase 7: las mediciones finales y el informe.
 
 | Fase | Qué trae | Situación |
 |---|---|---|
@@ -39,7 +39,7 @@ Las Fases 0 a 5 están listas, y el [plan](../docs/plan.es-419.md) las describe 
 | 3 | Cliente de Kafka, en Rattle | Lista |
 | 4 | Cliente de PostgreSQL, en Rattle | Lista |
 | 5 | Consumer de terremotos, en Rattle, verificado por otros en Python y en Go | Lista |
-| 6 | Servidores MCP, para preguntar sobre los terremotos | En curso |
+| 6 | Servidores MCP, para preguntar sobre los terremotos, en Rattle, Go y Python | Lista |
 | 7 | Informe y revisión final | Solo este sitio |
 
 ## Qué está probado y qué no

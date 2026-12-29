@@ -318,7 +318,7 @@ El orden de los nombres tampoco cuenta.
 
 28/12/2026, en el mini PC. `rattle/mcp` tiene todo lo del servidor que no necesita IO: qué recibe cada herramienta, qué pregunta va a PostgreSQL y con qué valores, qué significa un error de PostgreSQL, las líneas del log y las configuraciones. La conexión, la entrada y la salida vienen en el próximo pull request.
 
-**La especificación son las tablas del [contrato](../mcp.es-419.md),** y no dice cómo lee el programa. Por ejemplo, un texto es un tiempo si es un tiempo del calendario escrito en una de las dos formas. El programa hace lo contrario: adivina el tiempo por los dígitos, lo escribe de nuevo y compara.
+**La especificación son las tablas del [contrato](../mcp.es-419.md),** y no dice cómo lee el programa. Por ejemplo, un texto es una fecha si es una fecha del calendario escrita en una de las dos formas. El programa hace lo contrario: adivina la fecha por los dígitos, la escribe de nuevo y compara.
 
 **Probado:**
 
@@ -403,7 +403,7 @@ La copia sin cambios fue aceptada en cada ronda. Los 13 de la segunda línea son
 
 **Ahora salen,** como dice el [contrato](../mcp.es-419.md#el-protocolo). El de Python también sale de inmediato si quien leía se fue y la entrada está abierta. Él mismo escribe sus respuestas, en pedazos, y mira el fin de la entrada mientras espera, ya que la biblioteca puede quedarse trabada antes de leer hasta allí. En Go, un límite de 5 segundos comienza en el fin de la entrada.
 
-**Probado:** una salida llena, un lector que se fue y miles de líneas incorrectas cuyas respuestas nadie lee. `broke: BrokenPipeError` ya no aparece.
+**Con tests:** una salida llena, un lector que se fue y miles de líneas incorrectas cuyas respuestas nadie lee. `broke: BrokenPipeError` ya no aparece.
 
 **Quedaron como están, las últimas respuestas:** llegaron nueve preguntas sobre las tools, la salida estaba llena, la entrada terminó, y solo entonces alguien leyó. El de Rattle dio las nueve respuestas. En tres ejecuciones, los otros dos dieron como máximo tres, y a veces ninguna. El contrato deja que cada servidor haga lo suyo aquí, y un asistente que cerró la entrada ya no espera respuestas. Por eso `scripts/check_mcp.py`, hecho para el de Rattle, dice `WRONG` en este caso para los otros dos.
 
@@ -411,9 +411,9 @@ La copia sin cambios fue aceptada en cada ronda. Los 13 de la segunda línea son
 
 ### Un Kafka que no arrancó, y no dejó rastro
 
-En el CI del servidor en Rattle, `test_a_wrong_client_is_refused`, del cliente de Kafka, [falló una vez](https://github.com/nielsencampos/rattle-streaming-poc/actions/runs/52443071788/attempts/1): uno de sus servidores no respondió en 90 segundos. La segunda ejecución pasó. **La causa no se conoce,** ya que la prueba borra el contenedor, y el log se fue con él.
+En el CI del servidor en Rattle, `test_a_wrong_client_is_refused`, del cliente de Kafka, [falló una vez](https://github.com/nielsencampos/rattle-streaming-poc/actions/runs/52443071788/attempts/1): uno de sus `brokers` no respondió en 90 segundos. La segunda ejecución pasó. **La causa no se conoce,** ya que la prueba borra el contenedor, y el log se fue con él.
 
-Ahora el error tiene el estado del contenedor, que dice si terminó o se quedó sin memoria, y las últimas 60 líneas de su log. Esto no corrige la falla: deja que la próxima diga qué fue. Un puerto que otro programa tomó ya está descartado, al menos para los servidores que tienen una red propia, como estos: Docker lo rechaza de inmediato, con otro error. El CI inicia cuatro de ellos al mismo tiempo, y una computadora con demasiado trabajo todavía es solo una sospecha.
+Ahora el error tiene el estado del contenedor, que dice si terminó o se quedó sin memoria, y las últimas 60 líneas de su log. Esto no corrige la falla: deja que la próxima diga qué fue. Un puerto que otro programa tomó ya está descartado, al menos para los `brokers` que tienen una red propia, como estos: Docker lo rechaza de inmediato, con otro error. El CI inicia cuatro de ellos al mismo tiempo, y una computadora con demasiado trabajo todavía es solo una sospecha.
 
 **Las pruebas que inician Kafka y PostgreSQL con Docker Compose muestran lo mismo,** las de Go y las del producer y del consumer en Python. En Go, la prueba lo muestra después de cualquier falla, así que también cuando Kafka no vuelve después de detenerse, como [pasó dos veces en la Fase 5](phase-5.es-419.md).
 
@@ -438,7 +438,7 @@ Las migraciones también fallaban con una `TREMOR_POSTGRES_PORT` vacía, que cue
 
 2026-12-29. Cada una tiene su `Dockerfile`, como las de los consumers. Un asistente la inicia con `docker compose run`, que toma la contraseña de `.env`, también con sus comillas.
 
-**Probado,** en un contenedor en la nube:
+**Con tests,** en un contenedor en la nube:
 
 - **Con `docker run`,** los dos son iguales al contrato entero: las respuestas, el log y cómo salen.
 - **Con Compose,** todas las respuestas también son iguales. Cinco resultados no lo son, los mismos en los dos servidores, y son de Compose: rechaza por su cuenta una contraseña vacía y un puerto equivocado, y después de un `SIGTERM` sale con el código 130, antes del final del log. El [contrato](../mcp.es-419.md#iniciarlo-en-un-contenedor) lo dice.
@@ -541,3 +541,45 @@ El tiempo es casi todo de PostgreSQL. El orden fue siempre el mismo, así que un
 **No verificado:** otros asistentes, otros modelos, y cada pregunta más de una vez.
 
 **Los números en bruto** están en `measurements/phase-6/`: `load/`, `rehearsal/`, de la parte sin IA, y `assistant/`.
+
+### Cuánto costó cada servidor
+
+Las líneas se cuentan como en las [métricas](../metrics.es-419.md), con los comentarios y sin los tests.
+
+|  | Programa | Especificación | Demostración | Código de fuera |
+|---|---|---|---|---|
+| Python | 862 líneas | ninguna | ninguna | la biblioteca oficial de MCP y el cliente de PostgreSQL |
+| Go | 1.054 líneas | ninguna | ninguna | la biblioteca oficial de MCP y el cliente de PostgreSQL |
+| Rattle | 5.531 líneas | 2.744 líneas | 6.831 líneas | ninguno |
+
+Es solo lo que escribió la Fase 6. Los tres también usan partes de sus consumers, como el log y el cliente de PostgreSQL, que no están en estos números. El de Rattle tiene su propio JSON y su propio protocolo, y eso es la mayor parte de la diferencia: **no es una comparación de lenguajes.**
+
+## El final de la fase
+
+29/12/2026. La fase fue del 28/12/2026 a este día. Lo que pidió el plan, y dónde está:
+
+| Pedido | Entregado |
+|---|---|
+| Tres servidores con las mismas tools, que solo leen | [Las siete tools](../mcp.es-419.md), con las mismas respuestas en Rattle, Go y Python |
+| Un lector y un escritor de JSON nuestros, con pruebas formales y sin recursión | `rattle/json` |
+| Un cliente de PostgreSQL que acepte más de una pregunta por conexión | El cliente de la Fase 4, que ahora acepta una lista de preguntas, [por sus nombres](../adr/0067-many-questions-by-their-names.es-419.md) |
+| Sea lo que sea que mande el asistente, solo las preguntas escritas van a PostgreSQL | Demostrado, salvo lo que dice el SQL de cada una, que tiene tests |
+| Un ensayo, con y sin IA | [Pasó](#el-ensayo-los-servidores-sin-ia), y [pasó](#el-ensayo-con-un-asistente-de-ia) |
+
+**La auditoría del final de la fase leyó todo el proyecto,** en siete partes. No encontró datos perdidos, secretos a la vista ni huecos en las pruebas formales, y nada en los consumers o en los servidores que tenga que cambiar. Lo que encontró y está corregido:
+
+- **Textos:** frases que el ensayo ya había respondido, una página que decía que solo el servidor en Rattle cuenta las líneas de log perdidas, y traducciones que cambiaban el sentido. En español, algunas decían "probado" donde solo había tests.
+- **Tests:** dos límites iguales, dos rangos equivocados al mismo tiempo, y tres límites del de Go no tenían test.
+- **Scripts:** con dos servidores del mismo nombre en el comando, uno quedaba fuera sin aviso. En el ensayo los nombres eran diferentes. Varios scripts también dejaban sus contenedores atrás después de un SIGTERM.
+
+**Encontrado, y dejado como está,** por decisión del responsable del proyecto. Quien busca siempre encuentra algo que pulir, pero en una prueba de concepto la ganancia de estos no paga su costo. Algunos pedirían incluso una imagen nueva, y entonces otro ensayo.
+
+- El producer termina si el USGS envía un JSON con listas anidadas demasiado profundas. Ningún test lo cubre. Si se inicia de nuevo en menos de una semana, no pierde nada.
+- Las migrations obedecen a `PGHOSTADDR`, una variable de PostgreSQL que los programas ignoran. Ningún test lo cubre.
+- Ocho comentarios de `rattle/` están incompletos: los encabezados de cuatro `Lib.antt`, `consumer/src/lib.rt`, `announced.rt`, `cause.rt` y `connection.rt`. Ninguno cambia lo que está demostrado.
+- Los dos casos nuevos de los rangos están en los tests de Go y de Python, y no en `cases.json`, que tiene una copia dentro de `rattle/mcp`. El servidor en Rattle tiene un test propio para límites iguales.
+- Limpieza pequeña: `main` es igual en dos scripts, una verificación en Go que nunca hace diferencia, comentarios en Go que solo nombran a los consumers, y dos notebooks con el mismo código.
+
+**No verificado por la auditoría:** nada se demostró de nuevo, ya que `rattle/` no cambió. Las pruebas formales se leyeron solo en parte.
+
+**Queda para la Fase 7:** las mediciones finales, y por qué el primero en ejecutarse escribe el doble en el disco.

@@ -534,12 +534,16 @@ func TestEveryErrorOfKafka(t *testing.T) {
 }
 
 // TestDefaultLimits has the times of the program: 5 seconds to gather records (ADR 19), 30 with
-// nothing before a question (ADR 53), and 60 for a missing topic (ADR 21).
+// nothing before a question (ADR 53), and 60 for a missing topic (ADR 21). A request has 10
+// seconds (ADR 21), and a response at most 100 MiB and 1 KiB (ADR 20).
 func TestDefaultLimits(t *testing.T) {
 	t.Parallel()
 	want := Limits{Gather: 5 * time.Second, Quiet: 30 * time.Second, Missing: 60 * time.Second}
 	if DefaultLimits != want {
 		t.Errorf("%+v", DefaultLimits)
+	}
+	if requestLimit != 10*time.Second || maxResponse != 104_858_624 {
+		t.Errorf("a request has %v, and a response %d bytes", requestLimit, maxResponse)
 	}
 }
 

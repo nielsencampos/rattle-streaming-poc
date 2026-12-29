@@ -13,7 +13,7 @@ Tres cosas pueden salir mal: un texto que no está en UTF-8, bytes que no son un
 ## Opciones
 
 - **`write` puede fallar.** Entonces quien llama necesita una respuesta para un error que nunca debería ocurrir.
-- **`write` pide valores buenos.** Entonces quien llama tiene que probarlo, y un programa sin prueba puede romper la regla.
+- **`write` pide valores buenos.** Entonces quien llama tiene que probarlo, y un programa sin prueba formal puede romper la regla.
 - **No se puede crear un valor malo.** El trabajo se hace una sola vez, en la biblioteca.
 
 ## Decisión

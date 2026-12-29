@@ -425,3 +425,11 @@ func TestWrongSettings(t *testing.T) {
 		lines.want(t, "ERROR stopped: "+want)
 	}
 }
+
+// TestLastLimit keeps the 5 seconds of docs/mcp.md, since the test of the end follows any value.
+func TestLastLimit(t *testing.T) {
+	t.Parallel()
+	if lastLimit != 5*time.Second {
+		t.Errorf("the last answers have %v", lastLimit)
+	}
+}

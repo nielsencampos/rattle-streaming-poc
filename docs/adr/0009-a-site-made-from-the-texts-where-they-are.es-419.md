@@ -22,7 +22,7 @@ Starlight, a partir del sitio de Dummy User Manager, con la versión más nueva 
 
 Los textos se quedan donde están y no se copian en Git. Un script, [`site/prepare.mjs`](../../site/prepare.mjs), arma las páginas durante el build, y Git las ignora. Un texto no tiene nada que solo el sitio entienda.
 
-El sitio se publica con cada merge a `main`, después de que pasaron todas las verificaciones. Dummy User Manager es un programa que la gente instala, así que su sitio describe la versión que se puede descargar. Aquí todavía no hay nada que instalar ni una versión: lo que importa es la historia, y cambia con cada pull request.
+El sitio se publica con cada merge a `main`, después de que pasaron todas las verificaciones. Dummy User Manager es un programa que la gente instala, así que su sitio describe la versión que se puede descargar. Aquí, en esa fecha, no había nada que instalar ni una versión: lo que importa es la historia, y cambia con cada pull request.
 
 ## Consecuencias
 

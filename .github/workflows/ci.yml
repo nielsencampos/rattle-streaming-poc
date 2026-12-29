@@ -113,8 +113,9 @@ jobs:
 
       # They mostly wait, so they run at the same time. The job `test` leaves these scripts out of
       # its coverage, and here each one has to get to the same limit alone. The programs in Go go
-      # through check_stops.py and compare_mcp.py in the job `go`.
+      # through check_stops.py and compare_mcp.py in the job `go`. The limit is as in the job `test`.
       - name: Run the tests of the four scripts, and check the coverage of each
+        timeout-minutes: 9
         run: |
           part() { COVERAGE_FILE=".coverage.$1" uv run pytest --cov --cov-report= --cov-fail-under=0 "tests/test_$1.py" "${@:2}"; }
           part measure_consumer > measure.log 2>&1 &
@@ -127,12 +128,16 @@ jobs:
           wait "$measure" || failed=1
           wait "$stops" || failed=1
           wait "$mcp" || failed=1
-          cat measure.log stops.log mcp.log
           uv run coverage combine
           for script in check_outages check_stops compare_mcp measure_consumer; do
             uv run coverage report --include="../scripts/$script.py" || failed=1
           done
           [ -z "${failed:-}" ]
+
+      # Also if the time is over, to see how far each one got.
+      - name: Show the logs of the other three parts
+        if: always()
+        run: tail -n +1 measure.log stops.log mcp.log
 
   go:
     runs-on: ubuntu-24.04

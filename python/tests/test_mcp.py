@@ -191,6 +191,17 @@ def test_each_value(case: dict[str, Any]) -> None:
         assert str(caught.value) == case["error"]
 
 
+def test_equal_limits_and_the_first_wrong_range() -> None:
+    """One magnitude is a good range. With two wrong ranges, the latitude is the one told."""
+    equal = {"min_magnitude": "5", "max_magnitude": "5.00"}
+    assert ask("search_earthquakes", equal).values[6:8] == ["5", "5.00"]
+
+    box = {name: "0" for name in ("max_latitude", "max_longitude")}
+    box |= {name: "1" for name in ("min_latitude", "min_longitude")}
+    with pytest.raises(Refused, match="^min_latitude must not be above max_latitude$"):
+        ask("search_earthquakes", box)
+
+
 @pytest.mark.parametrize("value", [True, "20", 0, 101, 10**400, [], {}])
 def test_a_limit_that_is_not_a_number(value: object) -> None:
     """

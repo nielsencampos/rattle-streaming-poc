@@ -21,7 +21,7 @@ O que foi tentado, o que travou, como foi resolvido e quanto tempo levou.
 - [Fase 3](../docs/journal/phase-3.pt-BR.md): o cliente Kafka, provado em Rattle e testado com um Kafka real que para, morre e volta, o que a revisão conseguiu fazer a prova aceitar, e o defeito que os testes acharam no nosso producer.
 - [Fase 4](../docs/journal/phase-4.pt-BR.md): o cliente PostgreSQL, provado em Rattle, a entrada com senha, só em um servidor que assina, as mortes no meio de lotes com um PostgreSQL real, e o que fazer quando ninguém sabe se um lote foi salvo.
 - [Fase 5](../docs/journal/phase-5.pt-BR.md): o consumer de terremotos, em Rattle, com o caminho do offset provado, e outros dois, em Python e em Go, para conferi-lo. Os três leram os 4.937.093 eventos do catálogo inteiro da USGS e deixaram as mesmas tabelas, sem perder nem repetir nenhum. As [imagens](../docs/consumer.pt-BR.md#em-um-contêiner) deles são públicas.
-- [Fase 6](../docs/journal/phase-6.pt-BR.md): os servidores MCP, em Rattle, Go e Python, em andamento. Os três dão as mesmas respostas, e certas, com o catálogo inteiro da USGS, e um assistente de IA os usou. As [imagens](../docs/mcp.pt-BR.md#iniciar-em-um-contêiner) deles são públicas. Só falta a última auditoria.
+- [Fase 6](../docs/journal/phase-6.pt-BR.md): os servidores MCP, em Rattle, Go e Python. Os três dão as mesmas respostas, e certas, com o catálogo inteiro da USGS, e um assistente de IA os usou. As [imagens](../docs/mcp.pt-BR.md#iniciar-em-um-contêiner) deles são públicas.
 
 ## O que é
 
@@ -29,7 +29,7 @@ A USGS publica os terremotos do mundo todo. Um producer, em Python, lê esses da
 
 ## Em que ponto está
 
-As Fases 0 a 5 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas. A Fase 6, a dos servidores MCP, está em andamento.
+As Fases 0 a 6 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas. Só falta a Fase 7: as medidas finais e o relatório.
 
 | Fase | O que traz | Situação |
 |---|---|---|
@@ -39,7 +39,7 @@ As Fases 0 a 5 estão prontas, e o [plano](../docs/plan.pt-BR.md) descreve todas
 | 3 | Cliente Kafka, em Rattle | Pronta |
 | 4 | Cliente PostgreSQL, em Rattle | Pronta |
 | 5 | Consumer de terremotos, em Rattle, conferido por outros em Python e em Go | Pronta |
-| 6 | Servidores MCP, para perguntar sobre os terremotos | Em andamento |
+| 6 | Servidores MCP, para perguntar sobre os terremotos, em Rattle, Go e Python | Pronta |
 | 7 | Relatório e revisão final | Só este site |
 
 ## O que foi provado e o que não foi

@@ -34,7 +34,7 @@ O consumer em Python usa o `confluent-kafka`, feito com a `librdkafka`, um clien
 
 **Uma pergunta que perde o broker** também passa. Se o Kafka é morto enquanto o consumer pergunta onde o log termina, a `librdkafka` pode dar `_DESTROY_BROKER`: ela abandonou o broker, com a pergunta em andamento. Depois de uma conexão que cai, ela pergunta de novo sozinha, e depois deste erro não. Então o consumer avisa no log, continua lendo e pergunta de novo depois de, no máximo, mais 30 segundos sem nada novo. Isso contorna um comportamento da biblioteca, e não o corrige ([issue 70](https://github.com/nielsencampos/rattle-streaming-poc/issues/70)).
 
-**Um offset que volta para trás** para o consumer. O Kafka nunca faz isso.
+**Um offset que volta para trás** faz o consumer parar. O Kafka nunca faz isso.
 
 ## Consequências
 
@@ -43,4 +43,4 @@ O consumer em Python usa o `confluent-kafka`, feito com a `librdkafka`, um clien
 - Um sinal espera a leitura em andamento: cerca de 1 segundo, ou até 2 enquanto o consumer pergunta algo.
 - A leitura que ficou parada parece ser o defeito da `librdkafka` que a [decisão 11](0011-confluent-kafka-for-the-producer.pt-BR.md) encontrou no producer: ela esquece o único broker e nunca mais se conecta. Foi vista uma vez aqui, e a causa não foi procurada.
 - Se o log termina com a marca de uma transação, o consumer reabre a leitura e repete o aviso a cada 30 segundos, sem fim: a marca conta no fim do log, e nunca vem como um record. Nada se perde, e o nosso producer não usa transações.
-- Não testado: uma cota e um CRC errado. Pela configuração, um CRC errado para o consumer.
+- Não testado: uma cota e um CRC errado. Pela configuração, um CRC errado faz o consumer parar.

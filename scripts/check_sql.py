@@ -17,6 +17,7 @@ import contextlib
 import json
 import os
 import random
+import signal
 import struct
 import subprocess
 import sys
@@ -597,4 +598,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # So that a SIGTERM to this program also takes away the containers.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     sys.exit(main())

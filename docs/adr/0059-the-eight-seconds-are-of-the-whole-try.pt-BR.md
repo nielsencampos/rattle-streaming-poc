@@ -25,7 +25,7 @@ A leitura também precisava de regras: quando fazer, quem decide com o que ela e
 
 **Um sinal** interrompe a conexão e a leitura na hora. Nunca interrompe uma transação.
 
-**Uma linha que não faz sentido para o consumer:** dois offsets que não são seguidos, ou um número que não tem 8 bytes. Só o consumer escreve ali, então adivinhar poderia perder registros.
+**Uma linha que não faz sentido faz o consumer parar:** dois offsets que não são seguidos, ou um número que não tem 8 bytes. Só o consumer escreve ali, então adivinhar poderia perder registros.
 
 **Uma mensagem do PostgreSQL** pode ter tantos bytes quanto uma resposta do Kafka: 104.858.624. A linha do offset tem a chave de um registro, que pode ser grande.
 

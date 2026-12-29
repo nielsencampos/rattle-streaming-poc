@@ -831,10 +831,13 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--server", action="append", required=True, type=named, metavar="NAME=CMD")
     parser.add_argument("--out", type=Path, default=OUT)
     options = parser.parse_args(arguments)
+    servers = dict(options.server)
+    if len(servers) < len(options.server):
+        parser.error("two servers have the same name")
     options.out.mkdir(parents=True, exist_ok=True)
     if any(options.out.iterdir()):
         raise Failed(f"{options.out} has results already, and nobody writes over them")
-    wrong = rehearse(Place(options.container, options.schema), dict(options.server), options.out)
+    wrong = rehearse(Place(options.container, options.schema), servers, options.out)
     for one in wrong[:SHOWN]:
         print(f"WRONG: {one[:LONGEST_LINE]}")
     print(f"{len(wrong)} wrong, and all of it is in {options.out}" if wrong else "ok: all is right")

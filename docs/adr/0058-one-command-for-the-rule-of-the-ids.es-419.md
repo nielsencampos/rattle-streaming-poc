@@ -39,4 +39,4 @@ El tiempo de cada 1.000 eventos, con cada comando en el consumer en Python, en 9
 - **Un error en este comando ahora está en los tres,** y la comparación de los consumers no lo ve. Lo que todavía lo ve no viene de ningún consumer: las tablas de `testdata/records-v1.json`, y un modelo simple y sin SQL, en 150 historiales aleatorios.
 - Un cambio en este comando se hace en los tres consumers en el mismo pull request, o la prueba falla.
 - En Python, una prueba cuenta las filas leídas, por un índice o no, a partir de tres comienzos: una tabla nueva, una vacía después de `VACUUM`, y una con 1 fila después de `ANALYZE`. Con el comando de antes, el tercero falla.
-- Lo demás que es diferente en el SQL de los tres queda para la revisión antes del ensayo de la Fase 7 ([plan](../plan.es-419.md#un-ensayo-de-la-fase-7)).
+- Los otros comandos de los tres hacen lo mismo. Solo Rattle convierte los enteros en decimales dentro del SQL ([plan](../plan.es-419.md#un-ensayo-de-la-fase-7)).

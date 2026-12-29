@@ -64,4 +64,4 @@ O preço é um nível a mais de recuo. Isso não fecha tudo: um `SELECT` ainda p
 - Os exemplos também foram postos à prova: cada consulta foi quebrada em um ponto, 60 vezes ao todo, e as respostas do `cases.json` notaram todas.
 - A provar em Rattle: o único SQL que sai é o que está escrito no programa, e os valores vão separados dele. O que o PostgreSQL responde é só testado.
 - A busca em tudo, cinco de uma vez, fica perto do limite. Em uma máquina mais lenta ela pode passar, e aí o assistente recebe uma frase que pede menos.
-- **Não verificado:** o mini PC, uma tabela em que o consumer está escrevendo, e dados que não estão na memória, com este SQL final.
+- **Não verificado:** uma tabela em que o consumer está escrevendo, e dados que não estão na memória, com este SQL final. O mini PC foi verificado depois, no [ensaio](../journal/phase-6.pt-BR.md#o-ensaio-os-servidores-sem-ia).

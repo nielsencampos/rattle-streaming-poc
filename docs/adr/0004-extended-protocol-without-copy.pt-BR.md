@@ -23,4 +23,4 @@ O protocolo estendido, versão 3.0, e sem COPY. Inteiros e datas vão em formato
 - Um valor com aspas e ponto e vírgula é só um valor. Um teste mostra isso.
 - Depois de um erro, o servidor ignora tudo até o Sync. A máquina de estados da sessão precisa saber disso, e isso é provado.
 - ErrorResponse, NoticeResponse e ParameterStatus são tratados em qualquer ponto em que o protocolo permita.
-- Carregar milhões de linhas seria lento. Se esse dia chegar, o COPY ganha o seu próprio ADR.
+- Carregar milhões de linhas seria lento. Se esse dia chegar, o COPY ganha o seu próprio ADR. Os ensaios das Fases 5 e 6 carregaram 4,9 milhões de records assim, em menos de 20 minutos cada um, e o COPY não fez falta.

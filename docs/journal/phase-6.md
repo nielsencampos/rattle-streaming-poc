@@ -541,3 +541,45 @@ The time is almost all of PostgreSQL. The order was always the same, so a few mi
 **Not checked:** other assistants, other models, and each question more than once.
 
 **The raw numbers** are in `measurements/phase-6/`: `load/`, `rehearsal/`, for the part with no AI, and `assistant/`.
+
+### What each server cost
+
+The lines are counted as in the [metrics](../metrics.md), with the comments and without the tests.
+
+|  | Program | Specification | Proof | Code from outside |
+|---|---|---|---|---|
+| Python | 862 lines | none | none | the official MCP library, and the client of PostgreSQL |
+| Go | 1,054 lines | none | none | the official MCP library, and the client of PostgreSQL |
+| Rattle | 5,531 lines | 2,744 lines | 6,831 lines | none |
+
+It is only what Phase 6 wrote. The three also use parts of their consumers, such as the log and the client of PostgreSQL, which are not in these numbers. The one in Rattle has its own JSON and its own protocol, and that is most of the difference: **it is not a comparison of languages.**
+
+## The end of the phase
+
+2026-12-29. The phase took from 2026-12-28 to this day. What the plan asked for, and where it is:
+
+| Asked | Delivered |
+|---|---|
+| Three servers with the same tools, that only read | [The seven tools](../mcp.md), with the same answers in Rattle, Go and Python |
+| A reader and a writer of JSON of our own, with proofs and no recursion | `rattle/json` |
+| A PostgreSQL client that takes more than one question for each connection | The client of Phase 4, which now takes a list of questions, [by their names](../adr/0067-many-questions-by-their-names.md) |
+| Whatever the assistant sends, only the written questions go to PostgreSQL | Proved, but for what the SQL of each one says, which is tested |
+| A rehearsal, with and without AI | [Passed](#the-rehearsal-the-servers-with-no-ai), and [passed](#the-rehearsal-with-an-ai-assistant) |
+
+**The audit of the end of the phase read the whole project,** in seven parts. It found no lost data, no secret in sight and no hole in the proofs, and nothing in the consumers or in the servers that has to change. What it found and is corrected:
+
+- **Texts:** sentences that the rehearsal had already answered, a page that said that only the server in Rattle counts lost log lines, and translations that changed the meaning. In Spanish, some said "proved" where there were only tests.
+- **Tests:** two limits that are equal, two wrong ranges at the same time, and three limits of the one in Go had no test.
+- **Scripts:** two servers with the same name in the command, and one was left out with no warning. In the rehearsal the names were different. Several scripts also left their containers behind after a SIGTERM.
+
+**Found, and left as it is,** by a decision of the maintainer. Whoever looks always finds something to polish, but in a proof of concept the gain of these does not pay for their cost. Some would even need a new image, and then another rehearsal.
+
+- The producer ends if the USGS sends JSON with lists nested too deep. No test covers it. Started again within a week, it loses nothing.
+- The migrations obey `PGHOSTADDR`, a variable of PostgreSQL that the programs ignore. No test covers it.
+- Eight comments of `rattle/` are incomplete: the headers of four `Lib.antt`, `consumer/src/lib.rt`, `announced.rt`, `cause.rt` and `connection.rt`. None changes what is proved.
+- The two new cases of the ranges are in the tests of Go and Python, and not in `cases.json`, which has a copy inside `rattle/mcp`. The server in Rattle has a test of its own for equal limits.
+- Small cleaning: `main` is the same in two scripts, a check in Go that never matters, comments in Go that name only the consumers, and two notebooks with the same code.
+
+**Not checked by the audit:** nothing was proved again, since `rattle/` did not change. The proofs were read only in part.
+
+**Left for Phase 7:** the final measurements, and why the first to run writes twice as much to the disk.

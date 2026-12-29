@@ -20,7 +20,7 @@ A USGS publica cada terremoto e o altera depois, quando uma pessoa o revisa. O p
 
 ## Contêineres
 
-Os dois rodam no Docker, só nesta máquina: nenhuma porta fica aberta para a rede. O `docker/docker-compose.yml` tem as versões exatas.
+O Kafka e o PostgreSQL rodam no Docker, só nesta máquina: nenhuma porta fica aberta para a rede. O `docker/docker-compose.yml` tem as versões exatas.
 
 ```mermaid
 flowchart LR
@@ -28,13 +28,11 @@ flowchart LR
     producer["Producer<br/>Python"]
     kafka[("Kafka 4.4.0<br/>tópico earthquakes")]
     consumer["Consumers<br/>Rattle, Python e Go"]
-    others["Consumers que o conferem<br/>Python e Go"]
     postgres[("PostgreSQL 19.0<br/>banco tremor")]
     mcp["Servidores MCP<br/>Rattle, Python e Go"]
     migrations["Migrations<br/>Alembic"]
 
     usgs --> producer --> kafka --> consumer --> postgres
-    kafka --> others --> postgres
     migrations --> postgres
     postgres --> mcp
 ```
@@ -296,7 +294,7 @@ scripts/                 as verificações e as capturas
   check_rattle.sh        todas as provas, com o compilador
   compare_consumers.py   se os consumers deixam o mesmo
   compare_mcp.py         se os servidores MCP respondem o mesmo
-  rehearse.py            roda e mede as três imagens, com o catálogo inteiro
+  rehearse.py            roda e mede as imagens dos três consumers, com o catálogo inteiro
   rehearse_mcp.py        faz perguntas aos servidores MCP sobre o catálogo inteiro
 site/                    o site, feito a partir destes textos
   src/                   as cores, e o que as páginas têm em comum
@@ -348,7 +346,6 @@ README.md                por onde começar
 | As imagens dos três servidores MCP | Docker | 6 | Iguais ao contrato, em um contêiner real. O CI testa a pública do servidor em Rattle, como a do consumer |
 | Uma imagem com o compilador, para repetir as provas | Docker | 5 | Todas as provas rodaram nela, do zero. O CI não a constrói |
 | A comparação do que os consumers deixam | Python | 5 | O resultado dos três é igual, também com o catálogo inteiro da USGS. Também testada com outros errados |
-| Os outros dois consumers, que o conferem | Python e Go | 5 | Prontos |
 | O servidor MCP em Python | Python | 6 | Testado com um PostgreSQL de verdade, também com a conexão cortada e muda |
 | A comparação dos servidores MCP | Python | 6 | Os três respondem como o contrato diz. Também testada com errados |
 | O servidor MCP em Go | Go | 6 | Testado com um PostgreSQL de verdade, também com a conexão cortada e muda |

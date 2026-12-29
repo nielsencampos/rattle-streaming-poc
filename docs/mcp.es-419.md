@@ -113,7 +113,7 @@ También es un error de la tool. El asistente solo recibe una de estas frases, y
 
 | Frase | Cuándo |
 |---|---|
-| `the database did not answer: try again in a moment` | No está, se está iniciando o deteniendo, no tiene lugar para una conexión más, o se acabó el tiempo |
+| `the database did not answer: try again in a moment` | No está, se está iniciando o deteniendo, no tiene lugar para una conexión más, se acabó el tiempo, o dio otro error que pasa solo ([decisión 30](adr/0030-which-errors-of-postgresql-pass.es-419.md)), como un disco lleno |
 | `the question took more than 5 seconds: ask for less, such as a shorter period` | PostgreSQL detuvo la pregunta, en su límite para este usuario |
 | `the answer is too large: ask for fewer with limit` | Tiene más de 1 MiB |
 | `the database gave an error: the log of the server says which one` | Cualquier otro, como una contraseña equivocada o una tabla que falta |
@@ -175,7 +175,7 @@ La salida estándar pertenece al protocolo, así que el log va a la salida de er
 | `INFO` | `answered: TOOL, MS ms` | PostgreSQL respondió, también que un evento no existe. El tiempo incluye la espera por otras preguntas. En el de Rattle, que responde una línea a la vez, empieza cuando el servidor toma la línea |
 | `WARNING` | `refused: TOOL, SENTENCE` | Un valor equivocado, o una respuesta demasiado grande. La frase es la que recibió el asistente |
 | `WARNING` | `connection lost: asking again` | Antes de la única repetición |
-| `WARNING` | `LINES log lines lost` | Solo en Rattle. Líneas que no encontraron lugar, contadas como en los [consumers](consumer.es-419.md#líneas-que-se-perdieron) |
+| `WARNING` | `LINES log lines lost` | Líneas que no encontraron lugar, contadas como en los [consumers](consumer.es-419.md#líneas-que-se-perdieron) |
 | `ERROR` | `failed: TOOL, PostgreSQL CODE: WHY` | Una pregunta que falló. `CODE` y `WHY` son como en los [consumers](consumer.es-419.md#por-qué-se-detuvo) |
 | `INFO` | `stopped: the input ended` | El asistente lo cerró. El código del programa es 0 |
 | `INFO` | `stopped: a signal asked for it` | SIGTERM o SIGINT. El código es 0 |

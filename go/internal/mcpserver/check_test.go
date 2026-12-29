@@ -122,6 +122,30 @@ func TestEachValue(t *testing.T) {
 	}
 }
 
+// TestRanges takes a range with two equal limits. With two wrong ranges, the latitude is the one
+// that is told.
+func TestRanges(t *testing.T) {
+	t.Parallel()
+	_, tools, err := readContract()
+	servers.Must(t, err)
+	const latitude = "min_latitude must not be above max_latitude"
+	const both = `{"min_longitude":"1","max_longitude":"0","min_latitude":"1","max_latitude":"0"}`
+	for sent, want := range map[string]string{
+		`{"min_magnitude":"5","max_magnitude":"5.00"}`: "",
+		both: latitude,
+	} {
+		came, err := decode([]byte(sent))
+		servers.Must(t, err)
+		said := ""
+		if _, err = tools["search_earthquakes"].ask(came); err != nil {
+			said = err.Error()
+		}
+		if said != want {
+			t.Errorf("%s: %q", sent, said)
+		}
+	}
+}
+
 // TestTheNamesOfATool writes them in the sentence, also when there is only one.
 func TestTheNamesOfATool(t *testing.T) {
 	t.Parallel()

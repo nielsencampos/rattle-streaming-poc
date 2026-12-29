@@ -39,4 +39,4 @@ The time of each 1,000 events, with each command in the consumer in Python, 9 ru
 - **A mistake in this command is now in all three,** and comparing the consumers does not see it. What still sees it does not come from any consumer: the tables of `testdata/records-v1.json`, and a simple model with no SQL, in 150 random histories.
 - A change in this command is made in the three consumers in the same pull request, or the test fails.
 - In Python, a test counts the rows that are read, by an index or not, from three starts: a new table, an empty one after `VACUUM`, and one with 1 row after `ANALYZE`. With the command of before, the third one fails.
-- What else is different in the SQL of the three stays for the review before the rehearsal of Phase 7 ([plan](../plan.md#a-rehearsal-of-phase-7)).
+- The other commands of the three do the same. Only Rattle turns the integers into decimals inside the SQL ([plan](../plan.md#a-rehearsal-of-phase-7)).

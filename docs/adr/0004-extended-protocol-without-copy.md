@@ -23,4 +23,4 @@ The extended protocol, version 3.0, and no COPY. Integers and times go in binary
 - A value with quotes and semicolons is only a value. A test shows it.
 - After an error, the server ignores everything until Sync. The session's state machine has to know that, and it is proved.
 - ErrorResponse, NoticeResponse and ParameterStatus are handled wherever the protocol allows them.
-- Loading millions of rows would be slow. If that day comes, COPY gets its own ADR.
+- Loading millions of rows would be slow. If that day comes, COPY gets its own ADR. The rehearsals of Phases 5 and 6 loaded 4.9 million records like this, in less than 20 minutes each, and COPY was not needed.

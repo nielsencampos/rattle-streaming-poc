@@ -16,6 +16,7 @@ speed makes it fail.
 import json
 import os
 import re
+import signal
 import statistics
 import sys
 import time
@@ -385,4 +386,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # So that a SIGTERM to this program also takes away the containers.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     sys.exit(main())

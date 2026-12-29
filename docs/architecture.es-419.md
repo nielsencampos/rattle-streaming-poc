@@ -20,7 +20,7 @@ El USGS publica cada terremoto y lo cambia después, cuando una persona lo revis
 
 ## Contenedores
 
-Los dos corren en Docker, solo en esta máquina: ningún puerto queda abierto a la red. `docker/docker-compose.yml` tiene las versiones exactas.
+Kafka y PostgreSQL corren en Docker, solo en esta máquina: ningún puerto queda abierto a la red. `docker/docker-compose.yml` tiene las versiones exactas.
 
 ```mermaid
 flowchart LR
@@ -28,13 +28,11 @@ flowchart LR
     producer["Producer<br/>Python"]
     kafka[("Kafka 4.4.0<br/>tópico earthquakes")]
     consumer["Consumers<br/>Rattle, Python y Go"]
-    others["Consumers que lo verifican<br/>Python y Go"]
     postgres[("PostgreSQL 19.0<br/>base de datos tremor")]
     mcp["Servidores MCP<br/>Rattle, Python y Go"]
     migrations["Migrations<br/>Alembic"]
 
     usgs --> producer --> kafka --> consumer --> postgres
-    kafka --> others --> postgres
     migrations --> postgres
     postgres --> mcp
 ```
@@ -296,7 +294,7 @@ scripts/                 las verificaciones y las capturas
   check_rattle.sh        todas las pruebas formales, con el compilador
   compare_consumers.py   si los consumers dejan lo mismo
   compare_mcp.py         si los servidores MCP responden lo mismo
-  rehearse.py            ejecuta y mide las tres imágenes, con el catálogo entero
+  rehearse.py            ejecuta y mide las imágenes de los tres consumers, con el catálogo entero
   rehearse_mcp.py        hace preguntas a los servidores MCP sobre el catálogo entero
 site/                    el sitio, hecho a partir de estos textos
   src/                   los colores, y lo que comparten las páginas
@@ -318,14 +316,14 @@ README.md                por dónde empezar
 | Las pruebas en un comando, y la búsqueda de huecos y axiomas | Bash y Python | 2 | Lista |
 | Bytes en la red: enteros, varints, un lector que nunca pasa del final | Rattle | 2 | Probada |
 | CRC32C de un record batch, con una tabla | Rattle | 2 | Probada |
-| Encabezados de pedido y de respuesta, y ApiVersions v3 | Rattle | 2 | Probada, y probada con un broker real |
-| Metadata v4 y ListOffsets v1 | Rattle | 2 | Probada, y probada con un broker real |
-| `Record batch` v2, con su CRC32C | Rattle | 2 | Probada, y probada con un broker real |
-| Fetch v4 | Rattle | 2 | Probada, y probada con un broker real |
+| Encabezados de pedido y de respuesta, y ApiVersions v3 | Rattle | 2 | Probada, y puesta a prueba con un broker real |
+| Metadata v4 y ListOffsets v1 | Rattle | 2 | Probada, y puesta a prueba con un broker real |
+| `Record batch` v2, con su CRC32C | Rattle | 2 | Probada, y puesta a prueba con un broker real |
+| Fetch v4 | Rattle | 2 | Probada, y puesta a prueba con un broker real |
 | Kafka, PostgreSQL y las tablas | Docker y SQL | 1 | Lista |
 | Producer | Python | 1 | Lista |
 | Sitio | Astro y Starlight | 7, adelantada | Lista |
-| Cliente de Kafka | Rattle | 3 | Probada, y probada con un broker real |
+| Cliente de Kafka | Rattle | 3 | Probada, y puesta a prueba con un broker real |
 | La biblioteca del socket de los dos clientes: abre, espera con límite de tiempo y cierra | Rattle | 4 | Probado, y puesto a prueba con el cliente de Kafka |
 | Los mensajes de PostgreSQL, en bytes | Rattle | 4 | Demostrados, y puestos a prueba con los bytes de libpq y de un servidor real |
 | Las reglas de una sesión con PostgreSQL, sin IO | Rattle | 4 | Demostradas, y puestas a prueba con las respuestas de un servidor real |
@@ -341,17 +339,16 @@ README.md                por dónde empezar
 | Las verificaciones de cada record, para el consumer en Python | Python | 5 | Puestas a prueba con los ejemplos compartidos |
 | Lo que el consumer en Python guarda en PostgreSQL, en partes | Python | 5 | Puesto a prueba con un PostgreSQL real |
 | El programa del consumer en Python | Python | 5 | Puesto a prueba con Kafka y PostgreSQL reales, también detenidos y muertos |
-| Las verificaciones de cada record y las líneas de log, para el consumer en Go | Go | 5 | Probadas con los ejemplos compartidos |
-| Lo que el consumer en Go guarda en PostgreSQL, en partes | Go | 5 | Probado con un PostgreSQL real |
-| El programa del consumer en Go | Go | 5 | Probado con un Kafka y un PostgreSQL reales, también detenidos y muertos |
-| Las imágenes de los tres consumers | Docker | 5 | Probadas en contenedores reales, también detenidos y muertos. El CI prueba la pública del consumer en Rattle, y solo la máquina que tiene el compilador la construye |
+| Las verificaciones de cada record y las líneas de log, para el consumer en Go | Go | 5 | Puestas a prueba con los ejemplos compartidos |
+| Lo que el consumer en Go guarda en PostgreSQL, en partes | Go | 5 | Puesto a prueba con un PostgreSQL real |
+| El programa del consumer en Go | Go | 5 | Puesto a prueba con un Kafka y un PostgreSQL reales, también detenidos y muertos |
+| Las imágenes de los tres consumers | Docker | 5 | Puestas a prueba en contenedores reales, también detenidos y muertos. El CI prueba la pública del consumer en Rattle, y solo la máquina que tiene el compilador la construye |
 | Las imágenes de los tres servidores MCP | Docker | 6 | Iguales al contrato, en un contenedor real. El CI prueba la pública del servidor en Rattle, como la de su consumer |
 | Una imagen con el compilador, para repetir las pruebas formales | Docker | 5 | Todas las pruebas formales corrieron en ella, desde cero. El CI no la construye |
 | La comparación de lo que dejan los consumers | Python | 5 | Los tres dejan lo mismo, también con el catálogo completo del USGS. También puesta a prueba con otros equivocados |
-| Los otros dos consumers, que lo verifican | Python y Go | 5 | Listos |
-| El servidor MCP en Python | Python | 6 | Probado con un PostgreSQL real, también con la conexión cortada y muda |
-| La comparación de los servidores MCP | Python | 6 | Los tres responden como dice el contrato. También probada con equivocados |
-| El servidor MCP en Go | Go | 6 | Probado con un PostgreSQL real, también con la conexión cortada y muda |
+| El servidor MCP en Python | Python | 6 | Puesto a prueba con un PostgreSQL real, también con la conexión cortada y muda |
+| La comparación de los servidores MCP | Python | 6 | Los tres responden como dice el contrato. También puesta a prueba con equivocados |
+| El servidor MCP en Go | Go | 6 | Puesto a prueba con un PostgreSQL real, también con la conexión cortada y muda |
 | La lectura y la escritura de JSON, para el servidor MCP en Rattle | Rattle | 6 | Probadas, con los textos siempre en UTF-8, y verificadas con ejemplos compartidos, con el JSON de Python y con un millón de listas, una dentro de otra |
 | El protocolo MCP, para el servidor en Rattle: lo que pide cada línea, y la respuesta | Rattle | 6 | Probado, y verificado con las líneas de los clientes oficiales, las respuestas de nuestros servidores en Python y Go, y los modelos oficiales |
 | Qué recibe, pregunta y dice cada herramienta del servidor MCP en Rattle, sin IO | Rattle | 6 | Probado, y verificado con los casos, las configuraciones y las frases del contrato |

@@ -44,6 +44,6 @@ Este orden es solo del servidor en Rattle. No está en el contrato, porque los o
 ## Consecuencias
 
 - Probado: cada línea recibe la decisión de su fila en la tabla, ninguna línea tiene dos, y una línea que no es JSON no recibe nada. Lo que entrega una llamada es lo que dice la línea. La conversación solo empieza con un `initialize` bueno. `decide` nunca entra en pánico, y siempre termina.
-- Solo comprobado con tests: que los nombres de la tabla son los del protocolo. Si la tabla y el programa tuvieran el mismo nombre equivocado, la prueba pasaría, y las líneas de los clientes oficiales no.
+- Solo comprobado con tests: que los nombres de la tabla son los del protocolo. Si la tabla y el programa tuvieran el mismo nombre equivocado, la prueba formal pasaría, y las líneas de los clientes oficiales no.
 - La comparación de los servidores solo tiene casos en los que los tres coinciden. Ahora tiene un pedido sin `clientCapabilities`.
 - El servidor corta la entrada en líneas y limita su tamaño. La biblioteca no.
