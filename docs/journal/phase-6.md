@@ -392,3 +392,17 @@ The copy with no change was accepted in each round. The 13 that only stopped fit
 **For the general review:** the server in Python still ran after 20 seconds in two cases: with the input open and nobody to read its output, and with a full output after the input ended. The one in Rattle leaves at once in the first case, and after 5 seconds in the second. When its terminal closes, the one in Python writes `broke: ExceptionGroup`.
 
 **Not checked:** a real assistant. There is no public image of this server yet, and the CI has no compiler of Rattle, so it does not prove it or run it.
+
+## The general review
+
+2026-12-29. `ponytail-audit` read what this phase brought, before the images. It found no lost data, no secret and no SQL built from text. Small pull requests fix what it did find.
+
+### The servers in Go and Python that did not leave
+
+**The one in Go had the defect too.** With its output full and nobody to read it, it still ran 20 seconds after the end of the input, as the one in Python. We only knew about that one: `scripts/check_mcp.py` was made for the server in Rattle, and nobody had run it on the other two. Five servers left like that held the 5 connections of `tremor_mcp`, and the sixth answered `the database did not answer`.
+
+**Now they leave,** as the [contract](../mcp.md#the-protocol) says. The one in Python also leaves at once if its reader is gone and the input is open. It writes its answers by itself, in pieces, and looks at the end of the input while it waits, since the library may be stuck before it reads that far. In Go, a limit of 5 seconds starts at the end of the input.
+
+**Tested:** a full output, a reader that is gone, and thousands of wrong lines whose answers nobody reads. `broke: BrokenPipeError` does not come any more.
+
+**Left as it is:** `broke: ExceptionGroup`, when the terminal of the one in Python closes. It is only a line of the log, and the server leaves.

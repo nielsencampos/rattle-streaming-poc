@@ -8,12 +8,13 @@ starts it, and talks to it through its standard input and output. In `python/`:
 import json
 import logging
 import os
+import select
 import signal
 import sys
 import time
+from collections.abc import Callable
 from contextlib import suppress
-from types import FrameType
-from typing import IO, BinaryIO, Final, cast
+from typing import IO, BinaryIO, Final, NoReturn, cast
 
 import anyio
 from mcp import types
@@ -24,6 +25,7 @@ from mcp.shared.exceptions import MCPError
 from tremor_consumer.log import Log
 from tremor_mcp.check import ANNOUNCED, TOOLS, Refused, ask
 from tremor_mcp.database import Database, Failed
+from tremor_mcp.output import Output
 from tremor_producer.settings import BadSettings, forget_postgres, password_of, port_of
 
 LARGEST_ANSWER: Final[int] = 1 << 20  # bytes
@@ -192,6 +194,19 @@ class GoodLines:
             source (BinaryIO): Where the bytes come from.
         """
         self.source: Final[BinaryIO] = source
+        self.ended: bool = False
+
+    def is_over(self) -> bool:
+        """
+        Say whether the input ended, also if nobody read up to its end yet.
+
+        Returns:
+            bool: True if it was read to the end, or if nobody can write in it any more.
+        """
+        watched: select.poll = select.poll()
+        watched.register(self.source, select.POLLRDHUP)
+
+        return self.ended or bool(watched.poll(0))
 
     def readline(self) -> str:
         """
@@ -216,23 +231,28 @@ class GoodLines:
             while line and not line.endswith(b"\n"):
                 line = self.source.readline(LONGEST_LINE)
 
+        self.ended = True
+
         return ""
 
 
-async def serve(database: Database, log: Log) -> None:
+async def serve(database: Database, log: Log, leave: Callable[[], NoReturn]) -> None:
     """
     Answer until the standard input ends.
 
     Args:
         database (Database): Who answers.
         log (Log): Where the lines go.
+        leave (Callable[[], NoReturn]): Ends the program, when nobody reads the answers.
     """
     server: Server = server_of(Tools(database, log))
-    # `readline` is all that the library asks of it.
-    lines: IO[str] = cast(IO[str], GoodLines(sys.stdin.buffer))
+    lines: GoodLines = GoodLines(sys.stdin.buffer)
+    output: Output = Output(sys.stdout.fileno(), lines.is_over, leave)
+    # `readline`, `write` and `flush` are all that the library asks of them.
+    streams = (anyio.wrap_file(cast(IO[str], one)) for one in (lines, output))
 
     try:
-        async with stdio_server(stdin=anyio.wrap_file(lines)) as (reader, writer):
+        async with stdio_server(*streams) as (reader, writer):
             await server.run(reader, writer, server.create_initialization_options())
     finally:
         await database.close()
@@ -243,8 +263,8 @@ def main() -> int:
     Run the server.
 
     Returns:
-        int: 0 if the assistant closed it, or 1 if a setting is wrong. After a signal it leaves with
-            0 from inside.
+        int: 0 if the assistant closed it, or 1 if a setting is wrong. After a signal, or if nobody
+            reads the answers, it leaves with 0 from inside.
     """
     log: Log = Log()  # before anything else is opened
     log.catch_the_rest()
@@ -263,24 +283,26 @@ def main() -> int:
 
         return 1
 
-    def leave(_: int, __: FrameType | None) -> None:
+    def leave(why: str) -> NoReturn:
         """
         Leave at once. Nothing is lost: the server only reads.
+
+        Args:
+            why (str): What the log says.
+
+        Returns:
+            NoReturn: Never.
         """
-        log.write("INFO", "stopped: a signal asked for it")
+        log.write("INFO", f"stopped: {why}")
         # The library waits for a line in a thread, and a normal end would wait for it too.
         os._exit(0)
 
     for number in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(number, leave)
+        signal.signal(number, lambda *_: leave("a signal asked for it"))
 
     log.write("INFO", "started: waiting for questions")
 
-    try:
-        anyio.run(serve, database, log)
-    except* BrokenPipeError:
-        pass  # the assistant left before it read an answer
-
+    anyio.run(serve, database, log, lambda: leave("the input ended"))
     log.write("INFO", "stopped: the input ended")
 
     return 0

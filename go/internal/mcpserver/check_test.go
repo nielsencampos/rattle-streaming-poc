@@ -188,7 +188,7 @@ func TestLines(t *testing.T) {
 			want = c.line + "\n" + want
 		}
 		for _, end := range []string{"\n", ""} { // the last line may have no line break
-			got, err := io.ReadAll(newLines(strings.NewReader(c.line + "\n" + good + end)))
+			got, err := io.ReadAll(newLines(strings.NewReader(c.line+"\n"+good+end), func() {}))
 			if err != nil || strings.TrimSpace(string(got)) != strings.TrimSpace(want) {
 				t.Errorf("%s: %d bytes, %v", name, len(got), err)
 			}
