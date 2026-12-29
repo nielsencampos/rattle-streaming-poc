@@ -290,7 +290,7 @@ Vibe coding é possível e viável? Claro que é. Mas vamos imaginar um cenário
 
 A criatividade está no caminho entre imaginar um objetivo e conseguir torná-lo real no final.
 
-Estou muito feliz com os resultados desta POC. Durante a fase de planejamento, eu não esperava mesmo que desse certo. Para mim, o objetivo foi alcançado: a linguagem deu conta de uma carga real. Com certeza, a ideia precisa amadurecer: aqui é um pontapé inicial.
+Estou muito feliz com os resultados desta POC. Durante a fase de planejamento, eu não esperava mesmo que desse certo. Para mim, o objetivo foi alcançado: a linguagem deu conta de uma carga real. Com certeza, a ideia precisa amadurecer: isto é só o pontapé inicial.
 
 #### Eu respondi à pergunta da seção 1?
 
@@ -310,7 +310,7 @@ O único "NÃO" que vou gritar: nunca vou usá-lo em produção antes que a comu
 
 #### O que eu diria a quem está para começar?
 
-Defina os seus dogmas antes de começar. Gosto de pensar nisto como arquitetura prática, de dados e de software. Estes são todos os dogmas que usei nesta solução:
+Defina os seus dogmas antes de começar. Gosto de pensar nisto como arquitetura de dados e de software, mão na massa. Estes são todos os dogmas que usei nesta solução:
 
 - Mantenha um diário que explique cada decisão, e um plano com marcos.
 - Não tenha medo de errar. Entenda os seus próprios limites, e procure ir além das suas próprias crenças.
