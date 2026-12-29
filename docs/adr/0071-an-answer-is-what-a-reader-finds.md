@@ -37,4 +37,4 @@ The answer has many fixed words, so a specification can easily be a copy of the 
 
 - Proved: every answer has the `id` of its request, and a line with no good `id` never gets one. The code of each error is the one of decision 70. Who reads the answer of a tool finds the same bytes that the server handed over. Each answer is one line of JSON, with no byte below 32.
 - Only tested: that the names of the fields are the ones of the protocol. The proof would not see the same wrong name in the program and in the specification. The official models of Python, and the answers of our servers in Python and Go, do.
-- `-32603`, for an error that nobody expected, is not here: the library has no such case. The server in Rattle will say if it needs one.
+- `-32603`, for an error that nobody expected, is not here: the library has no such case. The server in Rattle does not need one ([contract](../mcp.md)).

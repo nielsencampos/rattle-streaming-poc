@@ -78,7 +78,7 @@ Os anos 1 a 9999 vão de -62.135.596.800.000 a 253.402.300.799.999 ms. O motivo 
 - **Arredondamento:** latitude e longitude para 6 casas decimais, profundidade para 3 e magnitude para 2. Um empate vai para o dígito par: 2,345 vira 234 centésimos, e 2,355 vira 236.
 - **O arredondamento vem antes dos limites.** Uma latitude de 90,0000004 chega como 90, que é válida.
 - **Valores impossíveis** seguem em frente: quem recusa uma magnitude de 99 é o consumer, e não o producer.
-- **Um evento que não cabe,** porque falta um campo obrigatório porque um número é grande demais ou porque a mensagem tem mais de 900.000 bytes, é registrado no log, contado e deixado de fora. Os outros seguem.
+- **Um evento que não cabe,** porque falta um campo obrigatório, porque um número é grande demais ou porque a mensagem tem mais de 900.000 bytes, é registrado no log, contado e deixado de fora. Os outros seguem.
 
 ## Um exemplo
 

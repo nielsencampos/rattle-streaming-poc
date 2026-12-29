@@ -153,10 +153,23 @@ def test_the_differences() -> None:
     ]
 
 
-def test_the_command_line() -> None:
-    """A server needs a name and a command."""
+def test_the_command_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    A server needs a name and a command, and two need different names.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Gives the command line.
+        capsys (pytest.CaptureFixture[str]): What it prints.
+    """
     assert named("go=./server --fast=1") == ("go", "./server --fast=1")
 
     for wrong in ("go", "go=", "=x", "Go=x"):
         with pytest.raises(Exception, match="not NAME=COMMAND"):
             named(wrong)
+
+    monkeypatch.setattr(sys, "argv", ["compare", "--server", "go=x", "--server", "go=y"])
+    with pytest.raises(SystemExit):
+        main()
+    assert "two servers have the same name" in capsys.readouterr().err

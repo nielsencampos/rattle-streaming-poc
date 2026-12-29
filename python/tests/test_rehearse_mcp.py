@@ -217,3 +217,16 @@ def test_an_answer_that_is_not_as_it_should(back: object) -> None:
         back (object): What came.
     """
     assert "NOW" not in str(read(back))
+
+
+def test_two_servers_with_the_same_name(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    """
+    Nothing starts, since only one of them would be asked.
+
+    Args:
+        capsys (pytest.CaptureFixture[str]): What it prints.
+        tmp_path (Path): Where the files would go.
+    """
+    with pytest.raises(SystemExit):
+        main(["none", "--server", "go=x", "--server", "go=y", "--out", str(tmp_path)])
+    assert "two servers have the same name" in capsys.readouterr().err

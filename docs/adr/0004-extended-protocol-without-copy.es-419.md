@@ -23,4 +23,4 @@ El protocolo extendido, versión 3.0, y sin COPY. Los enteros y las fechas van e
 - Un valor con comillas y punto y coma es solo un valor. Una prueba lo muestra.
 - Después de un error, el servidor ignora todo hasta el Sync. La máquina de estados de la sesión tiene que saberlo, y eso se prueba.
 - ErrorResponse, NoticeResponse y ParameterStatus se manejan en cualquier punto en que el protocolo lo permita.
-- Cargar millones de filas sería lento. Si ese día llega, COPY tendrá su propio ADR.
+- Cargar millones de filas sería lento. Si ese día llega, COPY tendrá su propio ADR. Los ensayos de las Fases 5 y 6 cargaron 4,9 millones de `records` así, en menos de 20 minutos cada uno, y COPY no hizo falta.

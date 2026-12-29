@@ -48,4 +48,4 @@ So the consumer needs the first one to work well in any database, and each progr
 - **A risk for a new command.** The setting is for every command of the consumer, also those that do not exist yet. A general plan does not look at the values, so it may be bad for a command whose best plan depends on them. Whoever adds a command has to count the rows that it reads, with full tables.
 - **A database that already exists does not change,** since the file runs only when the volume is empty. The [data model](../data-model.md#who-may-do-what) has the command for it, and the one to check.
 - A test asks each of the three users: only `tremor_consumer` has the setting.
-- **Not checked:** a load of real earthquakes only, more than 364,001 records, and the containers with 2 CPUs of Phase 7. Almost all the other IDs of this load are invented.
+- **Not checked on that date:** a load of real earthquakes only, more than 364,001 records, and the containers with 2 CPUs of Phase 7. Almost all the other IDs of this load are invented. The [rehearsal of Phase 7](../journal/phase-5.md#the-rehearsal-of-phase-7-with-the-whole-catalog) did the three later.

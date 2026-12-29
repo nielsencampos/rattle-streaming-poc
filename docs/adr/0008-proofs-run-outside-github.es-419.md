@@ -25,6 +25,7 @@ Las pruebas corren donde se compiló el compilador. El pull request trae el coma
 - Cualquier persona puede repetirlo desde el commit fijado, con memoria y tiempo suficientes.
 - Si aparece un binario oficial, esta decisión se debe volver a tomar.
 - Una imagen con el compilador listo, para quien quiere repetir las pruebas formales, llegó en la Fase 5: [decisión 63](0063-an-image-with-the-compiler.es-419.md).
+- Desde la Fase 5, el CI también verifica el Go, y prueba las imágenes públicas en Rattle. Las pruebas formales siguen fuera.
 
 ## Medido de nuevo, el 24/12/2026
 

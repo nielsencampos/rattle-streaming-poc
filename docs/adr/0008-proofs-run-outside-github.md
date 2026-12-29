@@ -25,6 +25,7 @@ The proofs run where the compiler was built. The pull request brings the command
 - Anybody can repeat it from the pinned commit, with enough memory and time.
 - If an official binary appears, this decision should be made again.
 - An image with the finished compiler, for whoever wants to repeat the proofs, came in Phase 5: [decision 63](0063-an-image-with-the-compiler.md).
+- Since Phase 5, the CI also checks the Go, and tests the public images in Rattle. The proofs stay outside.
 
 ## Measured again, on 2026-12-24
 

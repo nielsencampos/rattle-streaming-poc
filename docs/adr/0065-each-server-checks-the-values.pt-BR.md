@@ -26,7 +26,7 @@ Um número do JSON já é um problema por si só. O Python lê `5.1` como ponto 
 
 ## Consequências
 
-- Um assistente que manda `4.5`, e não `"4.5"`, recebe um erro e tem de perguntar de novo. A frase mostra como. Só o ensaio vai dizer com que frequência isso acontece.
+- Um assistente que manda `4.5`, e não `"4.5"`, recebe um erro e tem de perguntar de novo. A frase mostra como. Ainda não se sabe com que frequência isso acontece: no [ensaio](../journal/phase-6.pt-BR.md#o-ensaio-com-um-assistente-de-ia), o assistente não mandou nenhum decimal.
 - O `cases.json` tem os valores errados que os três têm de recusar, também SQL no lugar de uma data.
 - Programas pequenos, feitos só para isso e jogados fora, mostraram que a parte de baixo nível das duas bibliotecas entrega os valores, e deixa o servidor escolher os erros.
 - A provar em Rattle: só valores dentro dessas regras vão para o PostgreSQL.

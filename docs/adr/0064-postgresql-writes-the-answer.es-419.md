@@ -64,4 +64,4 @@ El precio es un nivel más de sangría. Esto no cierra todo: un `SELECT` todaví
 - Los ejemplos también se pusieron a prueba: cada consulta se rompió en un punto, 60 veces en total, y las respuestas de `cases.json` notaron todas.
 - Por probar en Rattle: el único SQL que sale es el que está escrito en el programa, y los valores van separados de él. Lo que responde PostgreSQL solo se testea.
 - La búsqueda en todo, cinco a la vez, queda cerca del límite. En una máquina más lenta puede pasarlo, y entonces el asistente recibe una frase que pide menos.
-- **No verificado:** la mini PC, una tabla en la que el consumer está escribiendo, y datos que no están en la memoria, con este SQL final.
+- **No verificado:** una tabla en la que el consumer está escribiendo, y datos que no están en la memoria, con este SQL final. La mini PC se verificó después, en el [ensayo](../journal/phase-6.es-419.md#el-ensayo-los-servidores-sin-ia).

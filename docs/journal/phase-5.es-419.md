@@ -438,7 +438,7 @@ Una ejecución extra, que nadie había pedido, cambió un número del broker fal
 | El código y la especificación, con el mismo error: cualquier número de `brokers`, un límite de 60 segundos, y también otro líder | Las tres leyes |
 | La especificación sin el `import` de `zero`, que entonces sería cualquier número | El propio verificador, y las leyes |
 
-**Probado:** `check_run.py` tiene 5 casos nuevos, y ahora son 45. Sin broker y sin error, con el líder -1 y con el líder 1, el cliente antiguo se detiene y el nuevo sigue desde el mismo offset. Con 8 de esas respuestas seguidas, las esperas crecen hasta 5 segundos, y un SIGTERM termina la última. Dos `brokers`, u otro líder, siguen deteniendo al cliente. `check_kafka.py` tiene el Kafka congelado, y ahora son 15 casos. El programa de prueba dice el motivo.
+**Con tests:** `check_run.py` tiene 5 casos nuevos, y ahora son 45. Sin broker y sin error, con el líder -1 y con el líder 1, el cliente antiguo se detiene y el nuevo sigue desde el mismo offset. Con 8 de esas respuestas seguidas, las esperas crecen hasta 5 segundos, y un SIGTERM termina la última. Dos `brokers`, u otro líder, siguen deteniendo al cliente. `check_kafka.py` tiene el Kafka congelado, y ahora son 15 casos. El programa de prueba dice el motivo.
 
 **Sin demostrar:** que Kafka nunca dé esa respuesta por otro motivo. En ese caso el cliente lo intenta para siempre, y solo sus eventos lo dicen.
 
@@ -1606,7 +1606,7 @@ Algunos comentarios antiguos estaban mal:
 
 **Roto a propósito,** y rechazado por el compilador: una `nothing_left` que deja pasar un byte, un Fetch que no la llama, y un consumer que pregunta por ninguna contraseña.
 
-**Probado de nuevo,** una verificación a la vez: las 13 de los programas, con servidores falsos y reales, pasaron en todos los casos. Después `check_stops.py` se ejecutó una vez más, solo, con los dos campos nuevos de `Words`: 67 de 67. Esto cierra el "Sin verificar" de la sección "El consumer en Go también pasa por todos los grupos de check_stops.py".
+**Puesto a prueba de nuevo,** una verificación a la vez: las 13 de los programas, con servidores falsos y reales, pasaron en todos los casos. Después `check_stops.py` se ejecutó una vez más, solo, con los dos campos nuevos de `Words`: 67 de 67. Esto cierra el "Sin verificar" de la sección "El consumer en Go también pasa por todos los grupos de check_stops.py".
 
 ### La velocidad, antes y después
 

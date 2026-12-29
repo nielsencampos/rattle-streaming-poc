@@ -113,7 +113,7 @@ It is an error of the tool too. The assistant gets only one of these sentences, 
 
 | Sentence | When |
 |---|---|
-| `the database did not answer: try again in a moment` | It is not there, it is starting or stopping, it has no room for one more connection, or the time is over |
+| `the database did not answer: try again in a moment` | It is not there, it is starting or stopping, it has no room for one more connection, the time is over, or it gave another error that passes by itself ([decision 30](adr/0030-which-errors-of-postgresql-pass.md)), such as a full disk |
 | `the question took more than 5 seconds: ask for less, such as a shorter period` | PostgreSQL stopped the question, at its limit for this user |
 | `the answer is too large: ask for fewer with limit` | It has more than 1 MiB |
 | `the database gave an error: the log of the server says which one` | Any other, such as a wrong password or a table that is missing |
@@ -175,7 +175,7 @@ The standard output belongs to the protocol, so the log goes to the standard err
 | `INFO` | `answered: TOOL, MS ms` | PostgreSQL answered, also that an event does not exist. The time includes the wait for other questions. In the one in Rattle, which answers one line at a time, it starts when the server takes the line |
 | `WARNING` | `refused: TOOL, SENTENCE` | A wrong value, or an answer that is too large. The sentence is the one that the assistant got |
 | `WARNING` | `connection lost: asking again` | Before the only repetition |
-| `WARNING` | `LINES log lines lost` | Only in Rattle. Lines that found no room, counted as in the [consumers](consumer.md#lines-that-were-lost) |
+| `WARNING` | `LINES log lines lost` | Lines that found no room, counted as in the [consumers](consumer.md#lines-that-were-lost) |
 | `ERROR` | `failed: TOOL, PostgreSQL CODE: WHY` | A question that failed. `CODE` and `WHY` are as in the [consumers](consumer.md#why-it-stopped) |
 | `INFO` | `stopped: the input ended` | The assistant closed it. The code of the program is 0 |
 | `INFO` | `stopped: a signal asked for it` | SIGTERM or SIGINT. The code is 0 |

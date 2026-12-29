@@ -318,7 +318,7 @@ A ordem dos nomes também não conta.
 
 28/12/2026, no mini PC. O `rattle/mcp` tem tudo do servidor que não precisa de IO: o que cada ferramenta recebe, qual pergunta vai ao PostgreSQL e com quais valores, o que um erro do PostgreSQL quer dizer, as linhas do log e as configurações. A conexão, a entrada e a saída vêm no próximo pull request.
 
-**A especificação são as tabelas do [contrato](../mcp.pt-BR.md),** e não diz como o programa lê. Por exemplo, um texto é um tempo se é um tempo do calendário escrito em uma das duas formas. O programa faz o contrário: adivinha o tempo pelos dígitos, escreve de novo e compara.
+**A especificação são as tabelas do [contrato](../mcp.pt-BR.md),** e não diz como o programa lê. Por exemplo, um texto é uma data se é uma data do calendário escrita em uma das duas formas. O programa faz o contrário: adivinha a data pelos dígitos, escreve-a de novo e compara.
 
 **Provado:**
 
@@ -541,3 +541,45 @@ O tempo é quase todo do PostgreSQL. A ordem foi sempre a mesma, então alguns m
 **Não verificado:** outros assistentes, outros modelos, e cada pergunta mais de uma vez.
 
 **Os números brutos** estão em `measurements/phase-6/`: `load/`, `rehearsal/`, da parte sem IA, e `assistant/`.
+
+### Quanto custou cada servidor
+
+As linhas são contadas como nas [métricas](../metrics.pt-BR.md), com os comentários e sem os testes.
+
+|  | Programa | Especificação | Prova | Código de fora |
+|---|---|---|---|---|
+| Python | 862 linhas | nenhuma | nenhuma | a biblioteca oficial de MCP e o cliente do PostgreSQL |
+| Go | 1.054 linhas | nenhuma | nenhuma | a biblioteca oficial de MCP e o cliente do PostgreSQL |
+| Rattle | 5.531 linhas | 2.744 linhas | 6.831 linhas | nenhum |
+
+É só o que a Fase 6 escreveu. Os três também usam partes dos seus consumers, como o log e o cliente do PostgreSQL, que não estão nestes números. O de Rattle tem o seu próprio JSON e o seu próprio protocolo, e quase toda a diferença vem daí: **não é um comparativo de linguagens.**
+
+## O fim da fase
+
+29/12/2026. A fase foi de 28/12/2026 até este dia. O que o plano pediu, e onde está:
+
+| Pedido | Entregue |
+|---|---|
+| Três servidores com as mesmas tools, que só leem | [As sete tools](../mcp.pt-BR.md), com as mesmas respostas em Rattle, Go e Python |
+| Um leitor e um escritor de JSON nossos, com provas e sem recursão | `rattle/json` |
+| Um cliente PostgreSQL que aceite mais de uma pergunta por conexão | O cliente da Fase 4, que agora aceita uma lista de perguntas, [pelos nomes delas](../adr/0067-many-questions-by-their-names.pt-BR.md) |
+| Seja o que for que o assistente mandar, só as perguntas escritas vão ao PostgreSQL | Provado, menos o que o SQL de cada uma diz, que é testado |
+| Um ensaio, com e sem IA | [Passou](#o-ensaio-os-servidores-sem-ia), e [passou](#o-ensaio-com-um-assistente-de-ia) |
+
+**A auditoria do fim da fase leu o projeto inteiro,** em sete partes. Ela não achou dado perdido, segredo à vista nem buraco nas provas, e nada nos consumers ou nos servidores que precise mudar. O que ela achou e está corrigido:
+
+- **Textos:** frases que o ensaio já tinha respondido, uma página que dizia que só o servidor em Rattle conta as linhas de log perdidas, e traduções que mudavam o sentido. Em espanhol, algumas diziam "provado" onde só havia testes.
+- **Testes:** dois limites iguais, dois intervalos errados ao mesmo tempo, e três limites do de Go não tinham teste.
+- **Scripts:** com dois servidores de mesmo nome no comando, um ficava de fora sem aviso. No ensaio os nomes eram diferentes. Vários scripts também deixavam os seus contêineres para trás depois de um SIGTERM.
+
+**Achado, e deixado como está,** por decisão do mantenedor. Quem procura sempre acha algo para polir, mas em uma prova de conceito o ganho destes não paga o custo. Alguns pediriam até uma imagem nova, e então outro ensaio.
+
+- O producer termina se a USGS mandar um JSON com listas aninhadas fundo demais. Nenhum teste cobre isso. Iniciado de novo em até uma semana, ele não perde nada.
+- As migrations obedecem a `PGHOSTADDR`, uma variável do PostgreSQL que os programas ignoram. Nenhum teste cobre isso.
+- Oito comentários de `rattle/` estão incompletos: os cabeçalhos de quatro `Lib.antt`, `consumer/src/lib.rt`, `announced.rt`, `cause.rt` e `connection.rt`. Nenhum muda as provas.
+- Os dois casos novos dos intervalos estão nos testes de Go e de Python, e não em `cases.json`, que tem uma cópia dentro de `rattle/mcp`. O servidor em Rattle tem um teste próprio para limites iguais.
+- Limpeza pequena: `main` é igual em dois scripts, uma verificação em Go que nunca faz diferença, comentários em Go que só citam os consumers, e dois notebooks com o mesmo código.
+
+**Não verificado pela auditoria:** nada foi provado de novo, já que `rattle/` não mudou. As provas foram lidas só em parte.
+
+**Fica para a Fase 7:** as medidas finais, e por que o primeiro a rodar escreve o dobro no disco.

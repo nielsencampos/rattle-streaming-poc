@@ -26,7 +26,7 @@ A JSON number is also a problem in itself. Python reads `5.1` as floating point 
 
 ## Consequences
 
-- An assistant that sends `4.5` and not `"4.5"` gets an error, and has to ask again. The sentence shows how. How often that happens is only known in the rehearsal.
+- An assistant that sends `4.5` and not `"4.5"` gets an error, and has to ask again. The sentence shows how. How often that happens is still not known: in the [rehearsal](../journal/phase-6.md#the-rehearsal-with-an-ai-assistant), the assistant sent no decimal.
 - `cases.json` has the wrong values that the three have to refuse, also SQL in the place of a time.
 - Small programs, made only for this and thrown away, showed that the low-level part of both libraries hands over the values, and lets the server choose the errors.
 - To be proved in Rattle: only values inside these rules go to PostgreSQL.

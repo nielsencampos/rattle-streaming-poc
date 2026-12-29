@@ -2,7 +2,7 @@
 
 [English](plan.md) · **Português (Brasil)** · [Español (Latinoamérica)](plan.es-419.md)
 
-Situação: **aprovado** pelo mantenedor em 23/12/2026. As Fases 0 e 1 estão prontas, na release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), e as Fases 2 a 5 também estão prontas. A Fase 6 está em andamento.
+Situação: **aprovado** pelo mantenedor em 23/12/2026. As Fases 0 e 1 estão prontas, na release [v0.0.0](https://github.com/nielsencampos/rattle-streaming-poc/releases/tag/v0.0.0), e as Fases 2 a 6 também estão prontas. Só falta a Fase 7.
 A versão final ainda não tem número, e deve ficar abaixo da v1.0.
 Toda sessão de execução lê este arquivo antes de começar.
 
@@ -13,7 +13,7 @@ Toda sessão de execução lê este arquivo antes de começar.
 - Nada de `latest`: imagens por tag e digest, pacotes por versão exata, Rattle por commit.
 - Nenhum segredo no repositório, nenhum SQL montado com textos, nenhuma FFI, nenhum `proved = False`, nenhum axioma, nenhuma lacuna (`?`) em uma fase terminada.
 - Antes de cada pull request: ADRs, o diário da fase, as métricas das provas e `docs/architecture.md`, em inglês, português e espanhol.
-- Números dos ADRs: de 0001 a 0009 são da Fase 0, de 0010 a 0013 são da Fase 1, de 0014 a 0016 são da Fase 2, de 0017 a 0027 são da Fase 3, de 0028 a 0038 são da Fase 4, de 0039 a 0063 são da Fase 5, e a Fase 6 começa em 0064.
+- Números dos ADRs: de 0001 a 0009 são da Fase 0, de 0010 a 0013 são da Fase 1, de 0014 a 0016 são da Fase 2, de 0017 a 0027 são da Fase 3, de 0028 a 0038 são da Fase 4, de 0039 a 0063 são da Fase 5, de 0064 a 0072 são da Fase 6, e a Fase 7 começa em 0073.
 - Checagens: `bazel build` de todos os alvos em Rattle, ruff, mypy, pytest com cobertura, codespell, LanguageTool.
 - As checagens de texto vêm primeiro: codespell e LanguageTool são a primeira coisa que a Fase 1 monta, antes de qualquer outro código, e também conferem os docs que já existem.
 - Duas skills de revisão, `ponytail-review` e `ponytail-audit`, ficam em `.claude/skills/`, adaptadas do Dummy User Manager para esta stack. A `ponytail-review` roda em cada pull request antes de o mantenedor ler, e a `ponytail-audit` roda no fim de cada fase. Elas só apontam problemas. A Fase 1 traz as duas, e a Fase 2 acrescenta o que o Rattle precisa.
@@ -27,7 +27,7 @@ Toda sessão de execução lê este arquivo antes de começar.
 - [x] **4a. Codec, sessão e cliente do PostgreSQL** (Rattle). Mensagens, protocolo estendido, estados da transação, erros, e o cliente em um socket real, ainda sem senha. Pronta em 25/12/2026 ([diário](journal/phase-4.pt-BR.md)).
 - [x] **4b. SCRAM-SHA-256** (Rattle). SHA-256, HMAC, PBKDF2, Base64, a troca de mensagens, teste de integração. Com uma senha errada, o cliente para e não tenta de novo. Pronta em 25/12/2026 ([diário](journal/phase-4.pt-BR.md)).
 - [x] **5. Consumer de terremotos** (Rattle). Primeiro, uma biblioteca pequena para as [linhas de log](#decisões). Depois, o validador, que também recusa um texto com o caractere zero (U+0000), porque o PostgreSQL não o aceita, uma transação por lote, teste de queda, consultas SQL e uma migration com as [horas de chegada](#horas-de-chegada). Roda como serviço: sobe com um comando, fica no ar e, ao receber SIGTERM, termina o lote e sai. Sempre exige a senha do PostgreSQL: se ela falta ou está vazia na configuração, para com um erro claro antes de abrir uma conexão. Mais dois testes: um record sem hora, enviado de propósito, porque o nosso producer sempre envia uma, e quantos eventos por segundo ele salva nas tabelas de verdade, com terremotos reais, para preparar a comparação da Fase 7. Os consumers em Python e em Go também entram nesta fase, para [conferir o de Rattle](#três-consumers-que-se-conferem). O último passo é um [ensaio da Fase 7](#um-ensaio-da-fase-7). Pronta em 28/12/2026 ([diário](journal/phase-5.pt-BR.md)).
-- [ ] **6. Servidores MCP** (Rattle, Go e Python, só leitura). Três servidores com as mesmas tools. O de Rattle conversa pela entrada e pela saída padrão, e precisa de um leitor e de um escritor de JSON nossos, com provas e sem recursão, e de um cliente PostgreSQL que aceite mais de uma pergunta por conexão. A provar: seja o que for que o assistente mandar, ele só envia ao PostgreSQL as consultas que estão escritas nele. Os de Go e de Python usam a biblioteca oficial de cada linguagem. A [ordem](#a-ordem-da-fase-6) diz o que vem quando. A última etapa é um [ensaio](#um-ensaio-dos-servidores-mcp).
+- [x] **6. Servidores MCP** (Rattle, Go e Python, só leitura). Três servidores com as mesmas tools. O de Rattle conversa pela entrada e pela saída padrão, e precisa de um leitor e de um escritor de JSON nossos, com provas e sem recursão, e de um cliente PostgreSQL que aceite mais de uma pergunta por conexão. A provar: seja o que for que o assistente mandar, ele só envia ao PostgreSQL as consultas que estão escritas nele. Os de Go e de Python usam a biblioteca oficial de cada linguagem. A [ordem](#a-ordem-da-fase-6) diz o que vem quando. A última etapa é um [ensaio](#um-ensaio-dos-servidores-mcp). Feita em 29/12/2026 ([diário](journal/phase-6.pt-BR.md)).
 - [ ] **7. Entrega.** [Relatório](#o-relatório-final), velocidade dos três consumers lado a lado, notebook, READMEs, notas da versão, revisão final do catálogo de dados. O site foi adiantado, logo depois da Fase 0 ([diário](journal/phase-7.pt-BR.md)).
 
 ## O que o reconhecimento encontrou
@@ -78,7 +78,7 @@ Toda sessão de execução lê este arquivo antes de começar.
 3. **Versões do Kafka:** ApiVersions v3, Metadata v4, ListOffsets v1, Fetch v4.
 4. **Autenticação:** SCRAM-SHA-256, em uma fase própria (4b). Senhas em ASCII imprimível, em que o SASLprep não muda nada.
 5. **Escopo do PostgreSQL:** como no briefing, sem COPY, que não tem `ON CONFLICT`. Inteiros e horários vão em formato binário.
-6. **MCP:** tools escolhidas, nenhuma tool de SQL livre, as mesmas nos três servidores. O de Python usa `mcp` 2.4.1, e o de Go usa `modelcontextprotocol/go-sdk` 1.9.1. Os três respondem na versão 2026-07-28 do protocolo, que não tem troca de abertura, e na 2025-11-25, que tem. A Fase 6 escreve as decisões do de Rattle.
+6. **MCP:** tools escolhidas, nenhuma tool de SQL livre, as mesmas nos três servidores. O de Python usa `mcp` 2.4.1, e o de Go usa `modelcontextprotocol/go-sdk` 1.9.1. Os três respondem na versão 2026-07-28 do protocolo, que não tem troca de abertura, e na 2025-11-25, que tem. As decisões do de Rattle são os ADRs 67 a 72.
 7. **Biblioteca do producer:** `confluent-kafka` 2.16.2, `compression.type=none`, e `compression.type=uncompressed` no tópico.
 8. **Feed:** `all_day` a cada minuto e `all_week` a cada hora. O producer pula um par (`id`, `updated`) que já enviou.
 9. **IDs trocados:** a linha com o ID antigo é marcada com `superseded_by`, na mesma transação.
@@ -124,7 +124,7 @@ A Fase 7 mede a velocidade dos três consumers. Antes de a Fase 5 terminar, cada
 - **Parar e avisar, nunca pular em silêncio.** O cliente para com um erro se o offset salvo aponta para uma parte do log que o Kafka já descartou, se um lote está corrompido ou se só chega um lote cortado. Ele não salta para outro offset por conta própria nem repete o mesmo pedido para sempre.
 - **A rede é outra história.** Quando a conexão cai ou o broker está fora do ar, ele reconecta, esperando mais a cada vez, e continua do mesmo offset.
 - **Um limite para cada mensagem.** O tamanho que o broker declara é comparado com um máximo antes de qualquer memória ser reservada para ele.
-- **Outro log embaixo do mesmo offset.** Se o tópico for recriado, ou se o Kafka perder o fim do log, e o log depois passar do offset salvo, o cliente perde records sem nenhum aviso ([ADR 22](adr/0022-where-the-client-connects-and-starts.pt-BR.md)). A Fase 5 decide o que o consumer faz com isso e o que o producer envia de novo.
+- **Outro log embaixo do mesmo offset.** Se o tópico for recriado, ou se o Kafka perder o fim do log, e o log depois passar do offset salvo, o cliente perde records sem nenhum aviso ([ADR 22](adr/0022-where-the-client-connects-and-starts.pt-BR.md)). No início, o consumer procura isso, e para ([ADR 41](adr/0041-the-consumer-recognizes-the-log.pt-BR.md)).
 - **A hora de cada record.** O cliente a entrega com o record, porque o consumer a salva. A Fase 5 precisa dela.
 - **Uma parada limpa.** Ao receber SIGTERM, ele termina os records que já entregou, fecha a conexão e sai.
 
@@ -317,7 +317,7 @@ A Fase 5 acrescenta duas colunas à `earthquake_revisions`, em uma migration nov
 - `published_at timestamptz NOT NULL`: quando o producer mandou esta versão para o Kafka. É a hora que o record já traz.
 - `ingested_at timestamptz NOT NULL DEFAULT now()`: quando começou a transação que salvou esta versão. O PostgreSQL a preenche, então o consumer não tem como esquecer.
 
-Se a mesma versão vier de novo, a linha não muda: vale a primeira chegada. Com o `updated_at`, elas dizem de quem é o atraso: até o `published_at`, do feed e do producer; dali até o `ingested_at`, do Kafka e do consumer em Rattle.
+Se a mesma versão vier de novo, a linha não muda: vale a primeira chegada. Com o `updated_at`, elas dizem de quem é o atraso: até o `published_at`, do feed e do producer; dali até o `ingested_at`, do Kafka e do consumer.
 
 ### Catálogo de dados
 

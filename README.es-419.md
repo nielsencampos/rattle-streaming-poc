@@ -46,7 +46,7 @@ Todo esto ya funciona. El consumer está todo en Rattle, y sus clientes de Kafka
 | 3 | El cliente de Kafka, en Rattle | ✅ Lista, [diario](docs/journal/phase-3.es-419.md) |
 | 4 | El cliente de PostgreSQL, en Rattle | ✅ Lista, [diario](docs/journal/phase-4.es-419.md) |
 | 5 | El consumer de terremotos, en Rattle, verificado por otros en Python y en Go | ✅ Lista, [diario](docs/journal/phase-5.es-419.md) |
-| 6 | Los servidores MCP, para asistentes de IA | 🚧 En curso, [diario](docs/journal/phase-6.es-419.md) |
+| 6 | Los servidores MCP, para asistentes de IA | ✅ Lista, [diario](docs/journal/phase-6.es-419.md) |
 | 7 | Informe final y entrega | ⏳ Por hacer |
 
 ## La primera prueba formal
@@ -98,7 +98,7 @@ La Fase 5 escribió el programa que une los dos clientes: verifica cada terremot
 - Cada intento recibe los próximos `records`, en orden, y el offset que dejó el intento anterior.
 - Al inicio, el primer `record` solo se toma como ya guardado si es el último que tiene la base de datos: el mismo offset, la misma hora y la misma clave.
 
-Tres líneas que unen esas partes quedan fuera del alcance de la prueba, y solo los tests ven un error ahí. Lo que va al log y cuándo, las esperas al inicio y cómo termina el programa solo tienen tests, y el SQL también. Al programa se lo mató, y a un Kafka real y a un PostgreSQL real se los mató, detuvo y congeló: nada se perdió ni se repitió. Los consumers en Python y en Go, cada uno escrito a partir de los mismos textos, salvo un comando SQL que los tres comparten, dejaron las mismas tablas con los mismos tópicos. Con los 4.937.093 eventos del catálogo completo del USGS fue igual, sin perder ni repetir ninguno. El [diario](docs/journal/phase-5.es-419.md) lo cuenta todo.
+Tres líneas que unen esas partes quedan fuera del alcance de la prueba, y solo los tests ven un error ahí. Lo que va al log y cuándo, las esperas al inicio y cómo termina el programa solo tienen tests, y el SQL también. Al programa se lo mató, y a un Kafka real y a un PostgreSQL real se los mató, detuvo y congeló: nada se perdió ni se repitió. Los consumers en Python y en Go, cada uno escrito por separado a partir de los mismos textos, salvo un comando SQL que los tres comparten, dejaron las mismas tablas con los mismos tópicos. Con los 4.937.093 eventos del catálogo completo del USGS fue igual, sin perder ni repetir ninguno. El [diario](docs/journal/phase-5.es-419.md) lo cuenta todo.
 
 ## El servidor MCP, probado en parte
 

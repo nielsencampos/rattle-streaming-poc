@@ -64,4 +64,4 @@ The price is one more level of indentation. It does not close everything: a `SEL
 - The examples were tried too: each query was broken in one place, 60 times in all, and the answers of `cases.json` noticed each one.
 - To be proved in Rattle: the only SQL that goes out is the one written in the program, and the values go apart from it. What PostgreSQL answers is only tested.
 - Search in everything, five at once, is close to the limit. On a slower machine it may pass it, and then the assistant gets a sentence that asks for less.
-- **Not checked:** the mini PC, a table that the consumer is writing to, and data that is not in memory with this final SQL.
+- **Not checked:** a table that the consumer is writing to, and data that is not in memory with this final SQL. The mini PC was checked later, in the [rehearsal](../journal/phase-6.md#the-rehearsal-the-servers-with-no-ai).

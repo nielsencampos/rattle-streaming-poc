@@ -383,7 +383,7 @@ func TestPanic(t *testing.T) {
 			!strings.Contains(place, ".go:") || strings.Contains(place, "\n") {
 			t.Errorf("%s: %q", name, p.log())
 		}
-		if name != "a nil call" && name != "an error" && start != "ERROR broke: "+c.kind {
+		if start != "ERROR broke: "+c.kind {
 			t.Errorf("%s: %q", name, start)
 		}
 	}

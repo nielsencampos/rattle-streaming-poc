@@ -48,4 +48,4 @@ Então o consumer precisa da primeira para funcionar bem em qualquer banco, e ca
 - **Um risco para um comando novo.** A configuração vale para todo comando do consumer, também para os que ainda não existem. Um plano geral não olha os valores, então pode ser ruim para um comando cujo melhor plano depende deles. Quem acrescentar um comando tem que contar as linhas que ele lê, com as tabelas cheias.
 - **Um banco que já existe não muda,** já que o arquivo só roda quando o volume está vazio. O [modelo de dados](../data-model.pt-BR.md#quem-pode-fazer-o-quê) tem o comando para ele, e o de conferir.
 - Um teste pergunta a cada um dos três usuários: só o `tremor_consumer` tem a configuração.
-- **Não conferido:** uma carga só de terremotos reais, mais de 364.001 registros, e os contêineres com 2 CPUs da Fase 7. Quase todos os outros IDs desta carga são inventados.
+- **Não conferido naquela data:** uma carga só de terremotos reais, mais de 364.001 registros, e os contêineres com 2 CPUs da Fase 7. Quase todos os outros IDs desta carga são inventados. O [ensaio da Fase 7](../journal/phase-5.pt-BR.md#o-ensaio-da-fase-7-com-o-catálogo-inteiro) fez os três depois.

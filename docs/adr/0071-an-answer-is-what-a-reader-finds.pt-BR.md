@@ -37,4 +37,4 @@ A resposta tem muitas palavras fixas, então é fácil a especificação ser uma
 
 - Provado: toda resposta tem o `id` do seu pedido, e uma linha sem um `id` bom nunca recebe uma. O código de cada erro é o da decisão 70. Quem lê a resposta de uma ferramenta encontra os mesmos bytes que o servidor entregou. Cada resposta é uma linha de JSON, sem byte abaixo de 32.
 - Só testado: que os nomes dos campos são os do protocolo. A prova não veria o mesmo nome errado no programa e na especificação. Os modelos oficiais de Python, e as respostas dos nossos servidores em Python e Go, veem.
-- O `-32603`, para um erro que ninguém esperava, não está aqui: a biblioteca não tem esse caso. O servidor em Rattle dirá se precisa de um.
+- O `-32603`, para um erro que ninguém esperava, não está aqui: a biblioteca não tem esse caso. O servidor em Rattle não precisa de um ([contrato](../mcp.pt-BR.md)).

@@ -15,6 +15,7 @@ that are wrong. The servers share a PostgreSQL of its own, with the rows of
 
 import argparse
 import json
+import signal
 import sys
 import tempfile
 from pathlib import Path
@@ -182,4 +183,6 @@ def main(arguments: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # So that a SIGTERM to this program also takes away the containers.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     sys.exit(main())

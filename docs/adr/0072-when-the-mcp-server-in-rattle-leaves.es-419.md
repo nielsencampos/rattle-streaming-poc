@@ -40,5 +40,5 @@ Así que, después del fin de la entrada, nunca se queda trabado para siempre: c
 - Un `ping` espera a la pregunta que vino antes: hasta 30 segundos, si la conexión se abre despacio y se cae, dos veces.
 - `Ctrl+D` en una terminal solo se ve después de la pregunta. Cerrar la terminal se ve en el momento.
 - Probado, para todas las llamadas de sistema del proceso: cada pregunta a PostgreSQL viene de una línea de la entrada que es una llamada buena de una herramienta, con argumentos buenos. Va como máximo dos veces, y la segunda solo si la conexión se cayó. Cada respuesta sale entera antes de tratar la línea siguiente, menos la última. Después de un error del cliente no queda conexión, y la que existe al final se cierra una vez.
-- Solo verificado, por `scripts/check_mcp.py`: los tiempos, los códigos de salida, qué línea del log sale, y que el servidor sale. Un programa que nunca termina pasaría la prueba.
+- Solo verificado, por `scripts/check_mcp.py`: los tiempos, los códigos de salida, qué línea del log sale, y que el servidor sale. Un programa que nunca termina pasaría la prueba formal.
 - La conexión prepara las ocho preguntas cuando se abre, como hace el cliente. Así que una tabla que falta da el error en todas las preguntas.

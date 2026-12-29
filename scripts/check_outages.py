@@ -21,6 +21,7 @@ at the end, it also writes the log of the outages, without the lines of the refu
 import contextlib
 import itertools
 import os
+import signal
 import sys
 import time
 from collections import Counter, deque
@@ -861,4 +862,6 @@ def main(groups: list[Group] = GROUPS) -> int:
 
 
 if __name__ == "__main__":
+    # So that a SIGTERM to this program also takes away the containers.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     sys.exit(main())
