@@ -8,7 +8,7 @@ Decimal, never as float, so what is rounded is what the USGS wrote.
 import json
 import logging
 from dataclasses import dataclass
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, Field, ValidationError
@@ -148,6 +148,40 @@ def explain(error: Exception) -> str:
     return "; ".join(": ".join(filter(None, part)) for part in parts)
 
 
+def read_decimal(text: str) -> Decimal:
+    """
+    Read a number with a fraction or an exponent.
+
+    Args:
+        text (str): The number, as JSON writes it.
+
+    Returns:
+        Decimal: The number, or NaN if its exponent is beyond what Decimal has. Then only the event
+            that has it is refused, and not the whole feed.
+    """
+    try:
+        return Decimal(text)
+    except InvalidOperation:
+        return Decimal("NaN")
+
+
+def read_integer(text: str) -> int | Decimal:
+    """
+    Read a number with no fraction and no exponent.
+
+    Args:
+        text (str): The number, as JSON writes it.
+
+    Returns:
+        int | Decimal: The number, or NaN if it has more digits than Python reads, for the same
+            reason.
+    """
+    try:
+        return int(text)
+    except ValueError:
+        return Decimal("NaN")
+
+
 def parse(text: bytes) -> tuple[list[Record], int]:
     """
     Read a feed. A malformed event is logged, counted and left out.
@@ -161,7 +195,9 @@ def parse(text: bytes) -> tuple[list[Record], int]:
     Raises:
         ValueError: If the whole text is not a feed.
     """
-    feed: Feed = Feed.model_validate(json.loads(text, parse_float=Decimal))
+    feed: Feed = Feed.model_validate(
+        json.loads(text, parse_float=read_decimal, parse_int=read_integer)
+    )
     records: list[Record] = []
 
     for index, item in enumerate(feed.features):

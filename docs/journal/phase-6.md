@@ -422,3 +422,14 @@ Now the error has the state of the container, which says if it ended or had no m
 **The memory in the rehearsal.** `rehearse_mcp.py` only saw the processes that it started, so with a server in a container it would have measured the `docker` command. Now it gives the container a label, finds it and reads the memory of the program inside. The server in Go, in a container and out of it, passed the whole rehearsal with the rows of the contract, and used the same memory, about 13.9 MB, in both.
 
 **Sockets.** An assistant made with Node gives the server sockets, and not pipes, as its input and output. `check_mcp.py` has three new cases for that: the input ends, it ends with the output full, and the reader leaves with the output full. The three servers pass, the one in Rattle on the mini PC.
+
+### The second reading
+
+2026-12-29. With the fixes of the first one in place, the whole project was read again, also all the decisions and the parts of Phase 5 that had not changed. No event is lost, changed or replaced by an older one, and no code breaks a decision. Two defects were in the producer, both with data that the USGS was never seen to send:
+
+- **A number with an exponent beyond what `Decimal` has,** such as `1e9999999999999999999`, ended the program, again at each start while the event was in the feed. An integer of 5,000 digits refused the whole feed. Now only the event that has it is left out.
+- **An event whose message has more than 1 MB,** which needs some 100,000 IDs, did the same, because the Kafka library refuses it. Now the producer leaves out a message of more than 900,000 bytes.
+
+The migrations also failed with an empty `TREMOR_POSTGRES_PORT`, which counts as missing everywhere else.
+
+**The rest is text:** five decisions had sentences that got old, and comments in Rattle said a little more than the proof does, or named the wrong error. One of them is in the PostgreSQL client, so the consumer needs a new image. One limit was not written: with a terminal as the output, and nobody to read it, the server in Python never leaves. The code of the one in Rattle has the same wait. The one in Go leaves in 5 seconds.

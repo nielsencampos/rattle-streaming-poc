@@ -78,7 +78,7 @@ Los años 1 a 9999 van de -62.135.596.800.000 a 253.402.300.799.999 ms. El motiv
 - **Redondeo:** latitud y longitud a 6 decimales, profundidad a 3 y magnitud a 2. Un empate va al dígito par: 2,345 son 234 centésimas, y 2,355 son 236.
 - **El redondeo va antes de los límites.** Una latitud de 90,0000004 llega como 90, que es válida.
 - **Los valores imposibles** siguen adelante: quien rechaza una magnitud de 99 es el consumer, y no el producer.
-- **Un evento que no cabe,** porque le falta un campo obligatorio o porque un número es demasiado grande, se registra en el log, se cuenta y se deja fuera. Los demás siguen.
+- **Un evento que no cabe,** porque le falta un campo obligatorio porque un número es demasiado grande o porque el mensaje tiene más de 900.000 bytes, se registra en el log, se cuenta y se deja fuera. Los demás siguen.
 
 ## Un ejemplo
 

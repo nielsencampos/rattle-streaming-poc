@@ -31,7 +31,7 @@ El asistente inicia el servidor, y lo termina cerrando su entrada, o con una se�
 | La entrada terminó | Espera hasta 5 veces, 1 segundo cada una. Cada pedazo que sale empieza la cuenta otra vez. Después de eso, sale con el código 0 |
 | Quien leía se fue | Sale en el momento, con el código 0 y `stopped: the input ended` |
 
-Así que, después del fin de la entrada, nunca se queda trabado para siempre: cada pedazo espera como máximo 5 segundos, y las respuestas que faltan son un número fijo de pedazos.
+Así que, después del fin de la entrada, nunca se queda trabado para siempre: cada pedazo espera como máximo 5 segundos, y las respuestas que faltan son un número fijo de pedazos. Eso vale para pipes y sockets, que son los que usan los asistentes. Una terminal que nadie lee puede decir que tiene lugar y después retener la escritura, sin fin.
 
 **Sin ninguna línea en el log, sale con el código 1** si el descriptor 0, 1 o 2 está cerrado cuando se inicia. El próximo que abriera recibiría ese número, y una respuesta podría ir a PostgreSQL. Es igual si Linux rechaza las señales o `epoll`, o si el contrato dentro del programa está mal.
 

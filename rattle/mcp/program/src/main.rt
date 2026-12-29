@@ -27,7 +27,8 @@ fn found() -> Found<'static> {
 ///     1: The server could not start or go on. The log says why, or has no line (docs/mcp.md).
 ///
 /// Not proved:
-///     What the two codes mean. That is tested.
+///     What the two codes mean, and that the settings are the ones of the environment. Both are
+///     tested.
 #[partial]
 #[never_panics]
 fn main() -> u8

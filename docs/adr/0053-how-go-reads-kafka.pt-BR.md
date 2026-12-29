@@ -55,4 +55,4 @@ Zero em 120 é um bom sinal, e não uma prova. Pelo código e em testes, a bibli
 - Depois de uma marca, o offset no banco é o seguinte ao último record, e não à marca. O próximo início lê a marca de novo.
 - Uma queda é contada uma vez para cada tipo de erro, e de novo a cada 30 segundos.
 - Fechar a biblioteca pode levar 2 segundos com um Kafka que não responde. O programa só espera meio segundo, para ficar nos 10 do `docker stop`.
-- Não testado: uma cota, um CRC errado, uma queda de energia e o Docker iniciando o programa de novo. Ainda não há imagem.
+- Não testado: uma cota, um CRC errado e uma queda de energia. O Docker iniciando o programa de novo é testado, com a imagem que veio depois.

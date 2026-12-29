@@ -30,6 +30,6 @@ Un error de PostgreSQL también puede tener valores, o detalles de la base de da
 ## Consecuencias
 
 - Un error que no es de la conexión, como una contraseña equivocada, no se repite.
-- En el peor caso, la respuesta tarda unos 25 segundos: 10 por la primera respuesta que no llega, 5 por la conexión nueva y 10 por la segunda.
+- En el peor caso, la respuesta tarda unos 30 segundos: 5 por una conexión y 10 por una respuesta que no llega, dos veces. Con la conexión ya abierta, 25.
 - Un servidor quieto guarda una de las 5 conexiones de `tremor_mcp`. Con 5 abiertos, el sexto recibe `the database did not answer`.
-- Nada de esto se testeó todavía: no hay servidor.
+- Verificado en los tres servidores, por `scripts/compare_mcp.py`, con la conexión cortada una vez, cortada dos veces y en silencio.

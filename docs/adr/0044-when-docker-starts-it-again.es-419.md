@@ -30,7 +30,7 @@ Se probaron programas que solo duermen o salen con Docker 29.10.2, una vez cada 
 
 `restart: on-failure`. El programa sale con el código 0 después de un SIGTERM, y también cuando se detiene del todo: una contraseña incorrecta, una configuración rechazada, una versión desconocida, otro log. La última línea de su log dice cuál fue, como un error. Cualquier otro código significa que no eligió salir: lo mataron, o se rompió.
 
-**La imagen** se hace con un `Dockerfile` de este repositorio, con el programa que se compiló y se demostró fuera de GitHub ([decisión 8](0008-proofs-run-outside-github.es-419.md)). En la Fase 5, solo se usa en la computadora donde se hizo. Funciona en la red de la computadora, ya que los clientes solo se conectan a `127.0.0.1`. La configuración llega en variables de entorno, sin ninguna contraseña en la imagen.
+**La imagen** se hace con un `Dockerfile` de este repositorio, con el programa que se compiló y se demostró fuera de GitHub ([decisión 8](0008-proofs-run-outside-github.es-419.md)). Al principio, solo se usaba en la computadora donde se hizo, y antes del fin de la Fase 5 pasó a ser [pública](../consumer.es-419.md). Funciona en la red de la computadora, ya que los clientes solo se conectan a `127.0.0.1`. La configuración llega en variables de entorno, sin ninguna contraseña en la imagen.
 
 ## Consecuencias
 

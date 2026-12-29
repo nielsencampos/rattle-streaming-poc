@@ -422,3 +422,14 @@ Agora o erro tem o estado do contêiner, que diz se ele terminou ou ficou sem me
 **A memória no ensaio.** O `rehearse_mcp.py` só via os processos que ele iniciava, então, com um servidor em um contêiner, teria medido o comando `docker`. Agora ele dá uma etiqueta ao contêiner, o encontra e lê a memória do programa lá dentro. O servidor em Go, em um contêiner e fora dele, passou no ensaio inteiro com as linhas do contrato, e usou a mesma memória, cerca de 13,9 MB, nos dois.
 
 **Sockets.** Um assistente feito com Node dá ao servidor sockets, e não pipes, como entrada e saída. O `check_mcp.py` tem três casos novos para isso: a entrada termina, ela termina com a saída cheia, e o leitor vai embora com a saída cheia. Os três servidores passam, o de Rattle no mini PC.
+
+### A segunda leitura
+
+2026-12-29. Com as correções da primeira no lugar, o projeto inteiro foi lido de novo, também todas as decisões e as partes da Fase 5 que não tinham mudado. Nenhum evento se perde, muda ou é trocado por um mais velho, e nenhum código descumpre uma decisão. Dois defeitos estavam no producer, os dois com dados que a USGS nunca foi vista mandando:
+
+- **Um número com um expoente além do que o `Decimal` tem,** como `1e9999999999999999999`, encerrava o programa, de novo a cada início enquanto o evento estivesse no feed. Um inteiro de 5.000 dígitos recusava o feed inteiro. Agora só o evento que o tem fica de fora.
+- **Um evento cuja mensagem tem mais de 1 MB,** o que pede uns 100.000 IDs, fazia o mesmo, porque a biblioteca do Kafka a recusa. Agora o producer deixa de fora uma mensagem de mais de 900.000 bytes.
+
+As migrações também falhavam com uma `TREMOR_POSTGRES_PORT` vazia, que conta como ausente nos outros programas.
+
+**O resto é texto:** cinco decisões tinham frases que envelheceram, e comentários em Rattle diziam um pouco mais do que a prova, ou o erro errado. Um deles está no cliente PostgreSQL, então o consumer precisa de uma imagem nova. Um limite não estava escrito: com um terminal como saída, e ninguém para ler, o servidor em Python nunca sai. O código do de Rattle tem a mesma espera. O de Go sai em 5 segundos.

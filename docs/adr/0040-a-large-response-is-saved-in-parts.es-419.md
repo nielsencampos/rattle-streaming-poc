@@ -34,7 +34,7 @@ Cada `save` tiene un límite de 8 segundos. Con el segundo de la despedida, toda
 
 ## Consecuencias
 
-- Con el índice, 1.000 eventos tardaron de 0,21 a 0,26 s en el mismo contenedor. El programa en Rattle todavía no se midió.
+- Con el índice, 1.000 eventos tardaron de 0,21 a 0,26 s en el mismo contenedor. El programa en Rattle se midió después, en el [diario de la Fase 5](../journal/phase-5.es-419.md).
 - Una respuesta deja de ser todo o nada. Cada parte sí lo es, y eso es lo que pide la [decisión 5](0005-the-offset-lives-with-the-data.es-419.md).
 - Más transacciones cuestan más escrituras en el disco. Con unos 250 eventos por día, eso no cambia nada. La comparación de la Fase 7 usa las mismas partes en los tres consumers.
 - Por demostrar: que cada record de una parte está en sus comandos, guardado o rechazado, y que el último comando es el offset, con exactamente 1 fila.

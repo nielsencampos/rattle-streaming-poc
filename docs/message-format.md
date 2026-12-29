@@ -78,7 +78,7 @@ The years 1 to 9999 go from -62,135,596,800,000 to 253,402,300,799,999 ms. The r
 - **Rounding:** latitude and longitude to 6 decimal places, depth to 3 and magnitude to 2. A tie goes to the even digit: 2.345 is 234 hundredths, and 2.355 is 236.
 - **The rounding comes before the limits.** A latitude of 90.0000004 arrives as 90, which is valid.
 - **Impossible values** go on: a magnitude of 99 is refused by the consumer, and not by the producer.
-- **An event that does not fit,** because it lacks a required field or a number is too large, is logged, counted and left out. The others go on.
+- **An event that does not fit,** because it lacks a required field or a number is too large, or its message has more than 900,000 bytes, is logged, counted and left out. The others go on.
 
 ## An example
 

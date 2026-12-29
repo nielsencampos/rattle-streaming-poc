@@ -123,7 +123,8 @@ const QUESTIONS: [Statement<'static>; 8] = [
 ///
 /// Not proved:
 ///     That the SQL is the one of the contract, byte by byte, and that each name has its own. Tests
-///     compare the files, and the name of each one.
+///     compare the files, and the name of each one. They also count them: a ninth question that
+///     starts with SELECT would pass the proof.
 pub fn questions() -> &'static [Statement<'static>]
     ensures select { connection.all_ask result.now ≡ true }
     ensures there {

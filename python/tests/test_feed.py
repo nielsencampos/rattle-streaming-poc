@@ -69,6 +69,7 @@ def test_real_events() -> None:
         {"properties": {"status": None}},
         {"properties": {"place": "x" * 40000}},
         {"properties": {"place": "\ud800"}},
+        {"properties": {"ids": ",".join(f"us{number:07}" for number in range(90_000))}},
     ],
 )
 def test_a_malformed_event_does_not_stop_the_others(
@@ -86,6 +87,22 @@ def test_a_malformed_event_does_not_stop_the_others(
     assert (len(records), malformed) == (5, 1)
     assert "malformed event 1, id " in caplog.text
     assert "\n" not in caplog.text.strip()
+
+
+@pytest.mark.parametrize("number", ["1e9999999999999999999", "9" * 5000])
+@pytest.mark.parametrize("field", ["mag", "time"])
+def test_a_number_that_python_cannot_read(field: str, number: str) -> None:
+    """
+    It costs only its own event too, and not the whole feed.
+
+    Args:
+        field (str): The property that has it.
+        number (str): The number, which `json.dumps` cannot write.
+    """
+    text = feed_with({"properties": {field: "here"}}).replace(b'"here"', number.encode())
+    records, malformed = parse(text)
+
+    assert (len(records), malformed) == (5, 1)
 
 
 def test_an_event_that_is_not_an_object(caplog: pytest.LogCaptureFixture) -> None:

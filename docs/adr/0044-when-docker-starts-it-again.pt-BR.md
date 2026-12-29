@@ -30,7 +30,7 @@ Programas que só dormem ou saem foram testados com o Docker 29.10.2, uma vez ca
 
 `restart: on-failure`. O programa sai com o código 0 depois de um SIGTERM, e também quando para de vez: uma senha errada, uma configuração recusada, uma versão desconhecida, outro log. A última linha do log dele diz qual foi, como um erro. Qualquer outro código quer dizer que ele não escolheu sair: foi morto, ou quebrou.
 
-**A imagem** é feita por um `Dockerfile` deste repositório, com o programa que foi compilado e provado fora do GitHub ([decisão 8](0008-proofs-run-outside-github.pt-BR.md)). Na Fase 5, ela só é usada no computador onde foi feita. Ela roda na rede do computador, já que os clientes só se conectam a `127.0.0.1`. A configuração vem em variáveis de ambiente, sem nenhuma senha na imagem.
+**A imagem** é feita por um `Dockerfile` deste repositório, com o programa que foi compilado e provado fora do GitHub ([decisão 8](0008-proofs-run-outside-github.pt-BR.md)). No começo, ela só era usada no computador onde foi feita, e antes do fim da Fase 5 ficou [pública](../consumer.pt-BR.md). Ela roda na rede do computador, já que os clientes só se conectam a `127.0.0.1`. A configuração vem em variáveis de ambiente, sem nenhuma senha na imagem.
 
 ## Consequências
 

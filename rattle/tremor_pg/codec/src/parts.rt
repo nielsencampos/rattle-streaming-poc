@@ -7,7 +7,7 @@ ghost { use Rattle.pg_codec.specs.Parts as rules };
 pub enum Why {
     /// The bytes end in the middle of a field.
     Wire { error: wire::Error },
-    /// A text, or a list of fields, with no zero byte at its end.
+    /// A text with no zero byte at its end, or a report with no bytes.
     Unterminated,
     /// `left` bytes follow the last field.
     Trailing { left: usize },

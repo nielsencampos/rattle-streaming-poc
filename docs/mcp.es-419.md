@@ -145,7 +145,7 @@ Lo que está mal en el propio pedido, y no en un valor, es un error del protocol
 
 **Las respuestas pueden venir en otro orden.** El `id` dice de qué pedido es cada una.
 
-**Cuando nadie lee las respuestas** después del fin de la entrada, el servidor sale con el código 0. El de Go lo hace 5 segundos después del fin. Los de Rattle y Python lo hacen después de 5 segundos seguidos sin lugar para el siguiente pedazo. Así, un servidor olvidado no retiene una de las 5 conexiones.
+**Cuando nadie lee las respuestas** después del fin de la entrada, el servidor sale con el código 0. El de Go lo hace 5 segundos después del fin. Los de Rattle y Python lo hacen después de 5 segundos seguidos sin lugar para el siguiente pedazo. Así, un servidor olvidado no retiene una de las 5 conexiones. Si la salida es una terminal, y no un pipe o un socket como en un asistente, los de Rattle y Python pueden no salir nunca.
 
 **Lo que puede ser diferente en cada servidor,** porque viene de la biblioteca de cada lenguaje, o de cómo está hecho el servidor:
 

@@ -213,7 +213,7 @@ fn text_of(line: Line) -> Vec<u8>
 /// Returns:
 ///     Its level and its text, in the words of `docs/mcp.md`. Nothing that the assistant sent and
 ///     nothing that PostgreSQL wrote is there, but for the code of an error, if it is 5 capital
-///     letters or digits.
+///     letters or digits, and the size that a message says it has.
 ///
 /// Raises:
 ///     Nothing.

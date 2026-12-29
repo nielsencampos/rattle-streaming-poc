@@ -26,7 +26,7 @@ def database_url() -> URL:
         username="tremor_owner",
         password=os.environ["POSTGRES_OWNER_PASSWORD"],
         host="127.0.0.1",
-        port=int(os.environ.get("TREMOR_POSTGRES_PORT", "5432")),
+        port=int(os.environ.get("TREMOR_POSTGRES_PORT") or "5432"),
         database="tremor",
     )
 
