@@ -14,7 +14,7 @@ from random import Random
 from threading import Thread
 
 import pytest
-from confluent_kafka import Producer
+from confluent_kafka import KafkaException, Producer
 from confluent_kafka.admin import AdminClient
 
 import check_kafka
@@ -175,3 +175,24 @@ def test_a_wrong_client_is_refused(tmp_path: Path) -> None:
         problems = dict(zip(MISTAKES, pool.map(seen, MISTAKES), strict=True))
 
     assert [mistake for mistake, found in problems.items() if not found] == []
+
+
+def test_a_broker_that_does_not_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    The error has the state of the container and the end of its log, which are gone after it.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Makes the wait short, and a setting wrong.
+    """
+    usual = real_kafka.settings
+    monkeypatch.setattr(real_kafka, "START_LIMIT_S", 5.0)
+    monkeypatch.setattr(
+        real_kafka, "settings", lambda *given: usual(*given) | {"PROCESS_ROLES": "nobody"}
+    )
+
+    with pytest.raises(KafkaException) as caught, real_kafka.broker("broken"):
+        pass
+
+    (note,) = caught.value.__notes__
+    assert '"Status":"exited"' in note
+    assert "Invalid value nobody for configuration process.roles" in note

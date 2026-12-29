@@ -34,6 +34,7 @@ COMPOSE = Path(__file__).resolve().parent.parent / "docker" / "docker-compose.ym
 BIN, DATA = "/opt/kafka/bin", "/var/lib/kafka/data"
 START_LIMIT_S = 90.0
 READ_LIMIT_S = 30.0
+LAST_LINES = 60
 
 # The time, the key and the value of a record. Any of them may be missing.
 type Raw = tuple[int | None, bytes | None, bytes | None]
@@ -68,6 +69,29 @@ def docker(*arguments: str) -> str:
     if done.returncode:
         raise RuntimeError(f"docker {arguments[0]}: {done.stderr or done.stdout}")
     return done.stdout
+
+
+def last_words(name: str) -> str:
+    """
+    Asks Docker how a container is, and for the end of its log. It never fails, since it is asked
+    after another failure.
+
+    Args:
+        name (str): The name of the container.
+
+    Returns:
+        str: What Docker said, also if it is an error.
+    """
+    texts = []
+    for command in (
+        ("inspect", "--format={{json .State}}", name),
+        ("logs", f"--tail={LAST_LINES}", name),
+    ):
+        done = subprocess.run(
+            ["docker", *command], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        )
+        texts.append(done.stdout)
+    return "".join(texts)
 
 
 def free_ports(count: int) -> list[int]:
@@ -226,15 +250,17 @@ class Broker:
         Waits until it answers.
 
         Raises:
-            KafkaException: If it does not answer in `START_LIMIT_S` seconds.
+            KafkaException: If it does not answer in `START_LIMIT_S` seconds. The end of its log
+                goes with it, since the container is deleted soon after.
         """
         late = time.monotonic() + START_LIMIT_S
         while True:
             try:
                 self.admin.list_topics(timeout=2)
                 return
-            except KafkaException:
+            except KafkaException as error:
                 if time.monotonic() > late:
+                    error.add_note(last_words(self.name))
                     raise
                 time.sleep(0.3)
 
