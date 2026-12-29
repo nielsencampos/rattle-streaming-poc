@@ -176,7 +176,7 @@ The consumers show their differences in what they spend:
 
 **How much are those 8% in real life?** They are 86 seconds in almost 5 million events: 17 millionths of a second for each one. In 2026, the catalog has about 385 events a day. So Rattle would be 7 thousandths of a second behind Go, per day, and would need about 35 years to add up to those 86 seconds.
 
-**Where do they come from?** From the saving, and only from there. There are two suspects of about the same size. One is PostgreSQL, which works 76 s more with Rattle: our consumer sends integers, and the database turns them into decimals. I underestimated that conversion. The other is the consumer itself, which uses more processor than the one in Go while it saves. Nobody measured how much each one weighs.
+**Where do they come from?** From the saving, and only from there. There are two suspects of about the same size. One is PostgreSQL, which works 76 s more with Rattle, perhaps because our consumer sends integers, and the database turns them into decimals. I underestimated that conversion. The other is the consumer itself, which uses more processor than the one in Go while it saves. Nobody measured how much each one weighs.
 
 **And the size?** The image of the consumer in Rattle is 56 times smaller than the one in Go, and almost 380 times smaller than the one in Python.
 
