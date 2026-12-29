@@ -283,3 +283,33 @@ All were refused, and the copy with no change, on the same path, was accepted. T
 **A mistake in the work:** the first round of the broken programs took 8 minutes, in one command. The one for the 6 took about one minute.
 
 **Not checked:** a real assistant, and a line of many megabytes, whose limit is of the server.
+
+## The answers of MCP, in Rattle
+
+2026-12-28, on the mini PC. `rattle/tremor_mcp` now writes the answers too ([decision 71](../adr/0071-an-answer-is-what-a-reader-finds.md)). The name of the server, its instructions, its tools and the text of each answer come from who uses it.
+
+**Proved:** every answer has the `id` of its request, and what has no good `id`, as a notification, never gets one. Each error has the code of its reason. Who reads the answer of a tool finds the bytes that were handed over. Each answer is one line, with no byte below 32. Nothing that was proved about `decide` changed.
+
+**What got stuck:** nothing in the proofs of the program, which passed the first time. The specification says what a reader finds under each name, and all the names are fixed, so the checker only has to compute.
+
+**So the code was broken on purpose, 36 times,** such as a lost `id`, `isError` in a good answer, or the names of the new version in an old answer. All were refused, each one by a goal that was not proved, and the copy with no change was accepted. 6 more had the same mistake in the code and in the specification: the proof accepted the 6, as expected, and the tests refused the 6.
+
+**The answers of Go and Python were captured,** with a PostgreSQL of their own and the rows of the contract: 30 lines in the two versions, one of them a notification. They are the same as ours, but for what the [contract](../mcp.md) leaves free:
+
+| Left out of the comparison | Why |
+|---|---|
+| The name of the server and its version | Each server has its own |
+| `ttlMs` and `cacheScope` | The library of each language chooses them. Go says `public` and Python `private`, and Go also writes them in the old version |
+| `supportedVersions`, and `supported` in `-32022` | They are the versions that each library speaks: Go says five, and Python one |
+| `listChanged` | Python says that its list of tools does not change, and Go says nothing |
+| `isError` when it is false | Python writes it, and Go leaves it out |
+| The message of an error of the protocol, and its data, but for `requested` | Only the code is the same in the three |
+| The time in `data_freshness` | Each server was asked at another moment |
+
+The order of the names does not count either.
+
+**The official models of Python accept all our answers,** the ones above and the ones to the lines written by hand. For a call, the general check of the library also takes an answer with no `content`, since a call may have another kind of result. A test that takes each name away showed this, and now each answer goes through the exact model of its method.
+
+**A mistake in the work:** the first test asked for the tools as separate values, and `rattle/json` cannot take a list apart. The server will read them from a file, so now it hands over the whole list.
+
+**Not checked:** a real assistant. The library does not check that the tools are what MCP asks for.
