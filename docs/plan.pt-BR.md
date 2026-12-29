@@ -330,7 +330,7 @@ Se a mesma versão vier de novo, a linha não muda: vale a primeira chegada. Com
 
 ## Pastas
 
-A [árvore do projeto](architecture.pt-BR.md#a-árvore-do-projeto) tem as pastas de hoje. Ainda vão chegar: `rattle/tremor_mcp/`, `rattle/mcp/`, `measurements/phase-6/`, `measurements/phase-7/` e `docs/poc-report.md`.
+A [árvore do projeto](architecture.pt-BR.md#a-árvore-do-projeto) tem as pastas de hoje. Ainda vão chegar: `measurements/phase-6/`, `measurements/phase-7/` e `docs/poc-report.md`.
 
 ## O relatório final
 

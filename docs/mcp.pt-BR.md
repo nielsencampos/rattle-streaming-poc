@@ -152,8 +152,9 @@ O que está errado no próprio pedido, e não em um valor, é um erro do protoco
 - O nome do servidor e a sua versão, a ordem das chaves, e os campos sobre cache e sobre o que o servidor anuncia além das tools.
 - As palavras de um erro do protocolo. Só o código é igual.
 - O que acontece com uma linha que não é JSON ou não é UTF-8, vários pedidos em uma linha, um pedido antes do `initialize`, e uma linha de mais de 64 KiB. Nenhum servidor pode mandar nada ao PostgreSQL por causa deles, nem deixar de responder a pedidos bons por mais do que isso. O de Go pula essas linhas em silêncio, mas dá um erro a um pedido antes do `initialize`.
+- O que acontece com metade de um par de escapes `\u`, como `\ud800` sozinho, que não é nenhum caractere. Para os de Rattle e Python, a linha não é JSON: o primeiro não responde, e o segundo dá um erro. O de Go lê outro caractere no lugar, e continua.
 - O que acontece quando falta uma tabela. O de Rattle prepara todas as perguntas quando se conecta, então qualquer pergunta dá o erro, também uma que não usa essa tabela. Nos de Python e Go, só as perguntas que a usam.
-- O que acontece com os pedidos que chegaram logo antes do fim da entrada. O de Rattle não pergunta nada ao PostgreSQL depois do fim, mas, se a entrada for um arquivo, responde tudo ([decisão 72](adr/0072-when-the-mcp-server-in-rattle-leaves.pt-BR.md)).
+- O que acontece com os pedidos que chegaram logo antes do fim da entrada. O de Rattle não pergunta nada ao PostgreSQL depois do fim, mas, se a entrada for um arquivo, responde tudo ([decisão 72](adr/0072-when-the-mcp-server-in-rattle-leaves.pt-BR.md)). Ele entrega as respostas prontas a quem ainda as lê. Os de Python e Go podem sair sem entregar algumas, mesmo assim.
 
 ## Configuração e log
 

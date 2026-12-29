@@ -31,10 +31,10 @@ Una prueba de concepto: clientes de Kafka y PostgreSQL escritos en [Rattle](http
 flowchart LR
     usgs["Feeds del USGS"] --> producer["Producer<br/>Python"] --> kafka[("Kafka")]
     kafka --> consumer["Consumer<br/>Rattle"] --> postgres[("PostgreSQL")]
-    postgres -.-> mcp["Servidores MCP<br/>Rattle, Go y Python"] -.-> assistant["Asistente de IA"]
+    postgres --> mcp["Servidores MCP<br/>Rattle, Go y Python"] --> assistant["Asistente de IA"]
 ```
 
-Las líneas continuas ya funcionan. Las punteadas están por llegar. El consumer está todo en Rattle, y sus clientes de Kafka y de PostgreSQL también. Otros dos, en Python y en Go, leen el mismo tópico para verificarlo, nunca al mismo tiempo.
+Todo esto ya funciona. El consumer está todo en Rattle, y sus clientes de Kafka y de PostgreSQL también. Otros dos, en Python y en Go, leen el mismo tópico para verificarlo, nunca al mismo tiempo.
 
 ## En qué está
 
@@ -144,7 +144,8 @@ Si una prueba formal falla, el mensaje dice dónde está el log, pero `--rm` bor
 |---|---|
 | El motivo de este proyecto | [La apuesta](docs/why.es-419.md) |
 | Qué es Kafka, sin saber TI | [Kafka en un disco de vinilo](docs/kafka-on-vinyl.es-419.md) |
-| Qué pasó, con tiempos y errores | Diario de las fases [0](docs/journal/phase-0.es-419.md), [1](docs/journal/phase-1.es-419.md), [2](docs/journal/phase-2.es-419.md), [3](docs/journal/phase-3.es-419.md), [4](docs/journal/phase-4.es-419.md) y [5](docs/journal/phase-5.es-419.md) |
+| Qué pasó, con tiempos y errores | Diario de las fases [0](docs/journal/phase-0.es-419.md), [1](docs/journal/phase-1.es-419.md), [2](docs/journal/phase-2.es-419.md), [3](docs/journal/phase-3.es-419.md), [4](docs/journal/phase-4.es-419.md), [5](docs/journal/phase-5.es-419.md) y [6](docs/journal/phase-6.es-419.md) |
+| Cómo preguntarle a un asistente de IA sobre los terremotos | [Los servidores MCP](docs/mcp.es-419.md) |
 | Qué viene después | [Plan](docs/plan.es-419.md) |
 | Cómo encajan las partes | [Arquitectura](docs/architecture.es-419.md) |
 | Qué significa cada tabla y columna | [Modelo de datos](docs/data-model.es-419.md) |

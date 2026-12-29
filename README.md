@@ -31,10 +31,10 @@ A proof of concept: Kafka and PostgreSQL clients written in [Rattle](https://git
 flowchart LR
     usgs["USGS feeds"] --> producer["Producer<br/>Python"] --> kafka[("Kafka")]
     kafka --> consumer["Consumer<br/>Rattle"] --> postgres[("PostgreSQL")]
-    postgres -.-> mcp["MCP servers<br/>Rattle, Go and Python"] -.-> assistant["AI assistant"]
+    postgres --> mcp["MCP servers<br/>Rattle, Go and Python"] --> assistant["AI assistant"]
 ```
 
-Solid lines work today. Dotted ones are still to come. The consumer is all in Rattle, its Kafka and PostgreSQL clients too. Two others, in Python and in Go, read the same topic to check it, never at the same time.
+All of it works today. The consumer is all in Rattle, its Kafka and PostgreSQL clients too. Two others, in Python and in Go, read the same topic to check it, never at the same time.
 
 ## Where it is
 
@@ -144,7 +144,8 @@ If a proof fails, the message says where the log is, but `--rm` deletes the cont
 |---|---|
 | Why this project exists | [The bet](docs/why.md) |
 | What Kafka is, without knowing IT | [Kafka on a vinyl record](docs/kafka-on-vinyl.md) |
-| What happened, with times and mistakes | Journal of phases [0](docs/journal/phase-0.md), [1](docs/journal/phase-1.md), [2](docs/journal/phase-2.md), [3](docs/journal/phase-3.md), [4](docs/journal/phase-4.md) and [5](docs/journal/phase-5.md) |
+| What happened, with times and mistakes | Journal of phases [0](docs/journal/phase-0.md), [1](docs/journal/phase-1.md), [2](docs/journal/phase-2.md), [3](docs/journal/phase-3.md), [4](docs/journal/phase-4.md), [5](docs/journal/phase-5.md) and [6](docs/journal/phase-6.md) |
+| How to ask an AI assistant about the earthquakes | [The MCP servers](docs/mcp.md) |
 | What comes next | [Plan](docs/plan.md) |
 | How the parts fit together | [Architecture](docs/architecture.md) |
 | What each table and column means | [Data model](docs/data-model.md) |
